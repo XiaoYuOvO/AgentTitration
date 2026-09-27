@@ -32,30 +32,29 @@
   \centering
   \resizebox{0.96\textwidth}{!}{%
   \begin{tikzpicture}[
-    node distance=8mm and 10mm,
     box/.style={draw=mainblue,rounded corners=2mm,fill=lightblue,minimum height=12mm,text width=31mm,align=center,font=\small},
     agent/.style={draw=accentgreen,rounded corners=2mm,fill=lightgreen,minimum height=12mm,text width=34mm,align=center,font=\small},
     result/.style={draw=accentorange,rounded corners=2mm,fill=lightorange,minimum height=12mm,text width=34mm,align=center,font=\small},
     arrow/.style={-{Latex[length=2.2mm]},thick,draw=textgray}
   ]
-    \node[box] (image) {逐帧图像与关键帧};
-    \node[box,below=of image] (process) {体积、速度与颜色概率};
-    \node[box,below=of process] (log) {工作站步骤与运行记录};
+    \node[box] (image) at (0,1.5) {逐帧图像与关键帧};
+    \node[box] (process) at (0,0) {体积、速度与颜色概率};
+    \node[box] (log) at (0,-1.5) {工作站步骤与运行记录};
 
-    \node[agent,right=18mm of image] (vision) {专用视觉模型\\实时识别与终点控制};
-    \node[agent,right=18mm of log] (multi) {多模态 Agent\\图像复核与综合解释};
+    \node[agent] (vision) at (4.3,0.95) {专用视觉模型\\实时识别与终点控制};
+    \node[agent] (multi) at (4.3,-0.95) {多模态 Agent\\图像复核与综合解释};
 
-    \node[result,right=20mm of vision,yshift=-12mm] (assessment) {实验质量评价\\结果、稳定性与异常};
-    \node[result,right=of assessment] (decision) {实验报告或\\下一轮优化方案};
+    \node[result] (assessment) at (8.4,0) {实验质量评价\\结果、稳定性与异常};
+    \node[result] (decision) at (12.5,0) {实验报告或\\下一轮优化方案};
 
-    \draw[arrow] (image) -- (vision);
-    \draw[arrow] (image.east) -- ++(7mm,0) |- (multi.west);
-    \draw[arrow] (process.east) -- ++(7mm,0) |- (vision.south);
-    \draw[arrow] (process.east) -- ++(10mm,0) |- (multi.north);
-    \draw[arrow] (log) -- (multi);
-    \draw[arrow] (vision) -- (assessment);
-    \draw[arrow] (multi) -- (assessment);
-    \draw[arrow] (assessment) -- (decision);
+    \draw[arrow] (image.east) -- (vision.north west);
+    \draw[arrow] (process.east) -- (vision.south west);
+    \draw[arrow] (process.east) -- (multi.north west);
+    \draw[arrow] (log.east) -- (multi.south west);
+    \draw[arrow] (vision.south) -- (multi.north);
+    \draw[arrow] (vision.east) -- (assessment.north west);
+    \draw[arrow] (multi.east) -- (assessment.south west);
+    \draw[arrow] (assessment.east) -- (decision.west);
   \end{tikzpicture}%
   }
   \caption{视觉与实验数据融合分析流程}
