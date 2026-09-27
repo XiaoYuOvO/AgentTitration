@@ -1,6 +1,6 @@
 \documentclass[UTF8,zihao=-4,scheme=chinese,fontset=fandol]{ctexart}
 
-\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.6cm,right=2.6cm]{geometry}
+\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.4cm,right=2.4cm]{geometry}
 \usepackage{setspace}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -38,7 +38,8 @@
   pdfauthor={湖南大学 摩尔庄园队}
 }
 
-\setstretch{1.35}
+\setstretch{1.20}
+\emergencystretch=2em
 \setlength{\parindent}{2em}
 \setlength{\parskip}{0.15em}
 \setlist{itemsep=0.25em,topsep=0.4em,parsep=0em}
@@ -48,8 +49,8 @@
 \titleformat{\section}{\zihao{3}\bfseries\color{mainblue}}{第\chinese{section}章}{0.8em}{}
 \titleformat{\subsection}{\zihao{4}\bfseries\color{mainblue}}{\thesubsection}{0.7em}{}
 \titleformat{\subsubsection}{\zihao{-4}\bfseries\color{textgray}}{\thesubsubsection}{0.6em}{}
-\titlespacing*{\section}{0pt}{1.8em}{0.9em}
-\titlespacing*{\subsection}{0pt}{1.2em}{0.55em}
+\titlespacing*{\section}{0pt}{1.35em}{0.65em}
+\titlespacing*{\subsection}{0pt}{1.0em}{0.4em}
 
 \setlength{\headheight}{14pt}
 \pagestyle{fancy}
@@ -60,7 +61,7 @@
 \renewcommand{\headrulewidth}{0.4pt}
 
 \captionsetup{font=small,labelfont=bf,labelsep=quad}
-\renewcommand{\arraystretch}{1.25}
+\renewcommand{\arraystretch}{1.16}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 \newtcolorbox{summarybox}[1][]{
@@ -88,6 +89,7 @@
 }
 
 \begin{document}
+\raggedbottom
 
 \begin{titlepage}
   \centering
@@ -99,6 +101,8 @@
   {\zihao{0}\bfseries\color{mainblue} AI 自主实验工作流\par}
   \vspace{0.9cm}
   {\zihao{3}\color{textgray}参赛方案\par}
+  \vspace{1.2cm}
+  {\zihao{-3}\color{textgray}自然语言设计\quad·\quad 自动实验执行\quad·\quad 视觉数据融合\quad·\quad 安全域内自主优化\par}
   \vfill
   \begin{tabular}{rl}
     \zihao{3}\bfseries 参赛团队：& \zihao{3}摩尔庄园队\\[0.7em]
