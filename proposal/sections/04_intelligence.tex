@@ -33,9 +33,11 @@
   \resizebox{0.96\textwidth}{!}{%
   \begin{tikzpicture}[
     box/.style={draw=mainblue,rounded corners=2mm,fill=lightblue,minimum height=12mm,text width=31mm,align=center,font=\small},
-    agent/.style={draw=accentgreen,rounded corners=2mm,fill=lightgreen,minimum height=12mm,text width=34mm,align=center,font=\small},
+    agent/.style={draw=accentgreen,rounded corners=2mm,fill=lightgreen,minimum height=14mm,text width=34mm,align=center,font=\small},
     result/.style={draw=accentorange,rounded corners=2mm,fill=lightorange,minimum height=12mm,text width=34mm,align=center,font=\small},
-    arrow/.style={-{Latex[length=2.2mm]},thick,draw=textgray}
+    link/.style={draw=textgray},
+    arrow/.style={-{Latex[length=2.2mm]},draw=textgray},
+    junction/.style={circle,fill=textgray,inner sep=1.1pt}
   ]
     \node[box] (image) at (0,1.5) {逐帧图像与关键帧};
     \node[box] (process) at (0,0) {体积、速度与颜色概率};
@@ -47,10 +49,16 @@
     \node[result] (assessment) at (8.4,0) {实验质量评价\\结果、稳定性与异常};
     \node[result] (decision) at (12.5,0) {实验报告或\\下一轮优化方案};
 
-    \draw[arrow] (image.east) -- (vision.north west);
-    \draw[arrow] (process.east) -- (vision.south west);
-    \draw[arrow] (process.east) -- (multi.north west);
-    \draw[arrow] (log.east) -- (multi.south west);
+    \coordinate (visionin) at ($(vision.west)+(-4mm,0)$);
+    \coordinate (multiin) at ($(multi.west)+(-4mm,0)$);
+    \draw[link] (image.east) -- (visionin);
+    \draw[link] (process.east) -- (visionin);
+    \node[junction] at (visionin) {};
+    \draw[arrow] (visionin) -- (vision.west);
+    \draw[link] (process.east) -- (multiin);
+    \draw[link] (log.east) -- (multiin);
+    \node[junction] at (multiin) {};
+    \draw[arrow] (multiin) -- (multi.west);
     \draw[arrow] (vision.south) -- (multi.north);
     \draw[arrow] (vision.east) -- (assessment.north west);
     \draw[arrow] (multi.east) -- (assessment.south west);
