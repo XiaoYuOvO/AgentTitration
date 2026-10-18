@@ -6,6 +6,8 @@
 
 当前规格已确定模块边界、类组织、执行方式与任务生命周期。逐动作类型、通信字段和构建配置仍待细化。对应需求见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。
 
+依赖固件行为的动作阶段和协议问题暂缓确认，统一维护在[Pico 固件分析问题清单](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。固件分析回填后，再选择沿用、局部修改或重写。不依赖固件的服务器契约继续定义。
+
 ## 技术栈与交付
 
 | 对象 | 当前选择 |
