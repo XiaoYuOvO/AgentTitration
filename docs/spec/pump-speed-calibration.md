@@ -2,7 +2,7 @@
 
 ## 用途与运行方式
 
-脚本用于一次性测量注射泵的速度参数与脉冲/秒的关系。脚本复用现有 `ctr.uart_2`、`ctr.check_sum()` 和 `ctr.read_command()`。硬件依据见[外围硬件文档](<H:/llw_mcp-main/docs/peripheral-hardware.md>)。
+脚本用于一次性测量注射泵的速度参数与脉冲/秒的关系。脚本复用现有 `ctr.uart_2`、`ctr.check_sum()` 和 `ctr.read_command()`。硬件依据见[外围硬件文档](<H:/llw_mcp-main/docs/spec/peripheral-hardware.md>)。
 
 导入模块不操作硬件。调用 `run(ctr)` 后直接执行标定。默认速度为 `(100, 200, 400)`，每档往返一次，单程 `20000` 脉冲。脚本不切换阀位、不回零、不清计数。
 

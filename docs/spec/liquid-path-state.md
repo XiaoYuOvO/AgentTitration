@@ -11,7 +11,7 @@
 
 来源未知或跳过依据失效时，执行前置清洗。前置清洗策略不改变动作中明确指定的后置清洗次数。
 
-需求依据见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。固件行为待查项见[Pico 固件分析问题清单](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。
+需求依据见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。固件职责见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)，实体液路与旧行为证据见[原固件研究](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。
 
 ## 状态归属与事件依据
 
@@ -36,12 +36,16 @@
 
 结果不确定时，继续遵守[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)中的锁定规则。前置清洗不能用于绕过未知状态限制。
 
-## 待固件回填后定义的内容
+## 清洗流程边界与待定内容
 
-- 前置与后置 `TC|clear` 的完整流程及完成规则。
-- 独立清洗动作与 `TC|clear` 的职责区别。
+清洗由共享服务组合阀输出、泵和位置原语，Pico 不提供旧 `TC|clear` 复合入口。固件边界见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)。
+
+以下内容仍需实体液路与动作阶段规格：
+
+- 前置、后置与独立清洗的完整流程及完成规则。
 - 针筒余液、来源兼容性及加水后跳过的物理前提。
-- 每类原生命令对液路状态的影响。
+- 各原语对液路状态和来源依据的影响。
+- 阀输出版本、位置条件和计数参考的校验。
 - 暂停、取消和恢复期间的状态前置条件。
 
-本规格只确认跳过策略与状态归属，尚未定义可直接执行的清洗协议流程。
+本规格确认跳过策略与状态归属，尚未形成可直接执行的实体清洗流程。
