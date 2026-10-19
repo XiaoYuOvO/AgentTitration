@@ -15,6 +15,8 @@
 - [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
 - [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
 - [本机客户端接口](<spec/client-api.md>)：HTTP 路由、视觉 WS、请求结果、版本和错误。
+- [视觉协作与预算](<spec/vision-collaboration.md>)：有限体积、自动补取、受控急刹、确认量和预算修订。
+- [C# 泵接口兼容](<spec/csharp-pump-compatibility.md>)：IPumpDevice 方法映射、独立计量与最小对接范围。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
 - [LW1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。

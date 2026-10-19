@@ -93,9 +93,9 @@ scope 默认为 active，只列 accepted、running、pausing、paused、cancelli
 
 pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。request_id 可省略并由适配器生成。
 
-暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、中断、超时或服务重启后的原任务。
+暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
 
-revise_titration_budget 除共用字段外，还关联当前暂停位置、expected_plan_revision、现场液量、追加预算、用户说明和授权来源。字段形状、是否同时继续及视觉会话切换由下一组视觉与预算规格确定。
+revise_titration_budget 另需 pause_id、expected_plan_revision、declared_current_volume_ml、additional_budget_ml、reason 和 authorization_source。resume_after_revision 默认 false，保持暂停；true 时先检查追加与恢复的全部条件，再一并提交。具体规则见[预算修订](<../../../docs/spec/vision-collaboration.md#人工预算修订>)。
 
 预算修订不修改原始执行事实，不解除未知锁定。确认授权与容量校验均需满足后才能提交。
 
@@ -119,7 +119,7 @@ section 选择 service、devices、config 或 logs。设备状态和配置使用
 
 command 使用当前固件的设备原语字段，包括整数脉冲、原始速度、通道与必要状态版本。线帧、CRC、SYNC 和编号由服务持有，调用方不能绕过调度写串口。
 
-C# 分段适配器由后续工作实现，新速度从下一有限分段生效。具体原语集合与允许条件由待补齐的 LW1 操作矩阵规定。
+C# 分段适配器提交有限体积，服务统一量化。常规速度更新作用于下一段，显式停止与自然终点按[受控急刹](<../../../docs/spec/vision-collaboration.md#受控急刹>)核对执行量。具体原语与允许条件由 LW1 操作矩阵补齐。
 
 ## 后续规格与验收
 
