@@ -21,6 +21,7 @@
 ## 共享服务内部规格
 
 - [命令模型](<../shared-service/docs/spec/command-model.md>)。
+- [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。

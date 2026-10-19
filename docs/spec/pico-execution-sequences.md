@@ -133,7 +133,7 @@ sequenceDiagram
 
 运动期间的查询和 PING 逐条等待 A，运动终态仍属于 n。协议编号按登记推进，动作进度按设备成功结果推进。
 
-## 图 4：显式并行组
+## 图 4：跨板显式并行组
 
 ```mermaid
 sequenceDiagram
@@ -166,6 +166,8 @@ sequenceDiagram
 ```
 
 业务校验失败时，Pico 在 A 后返回整组 REJECTED，编号已消耗，设备尚未下发。成员乱序完成仍按固定下标关联。
+
+清洗所需的注射泵与水泵同板组，改为向板 2 提交一条包含两个通道的 ALLRUN。Pico 分别核对两个成员，全部成功后发送整组 R；其余登记、持久化和故障处置遵守同一流程。默认液路见[动作规格](<../../shared-service/docs/spec/action-behavior.md>)。
 
 ## 图 5：登记、拒绝、坏帧和重复
 

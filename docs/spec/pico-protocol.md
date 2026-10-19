@@ -138,9 +138,16 @@ ENABLE、PROBE、REF 与查询可在通信同步且未 ARM 时按资源条件执
 
 ## 显式并行组
 
-首版 PAR 含两个成员：MXY 与 PMOVE WATER。Pico 全体校验并预留资源后才开始设备下发。组合经跨板运行验证后开放，固定独立水路依据见[固件目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)。
+首版 PAR 每组含两个成员，只允许已明确的组合：
 
-登记 PAR 后先发送 A。业务校验失败则返回整组 REJECTED，该编号仍已消耗。成功开放后，两路 UART 分别串行提交帧，运动可重叠，成员启动不是原子操作。
+| 组合 | 板级下发 |
+|---|---|
+| MXY 与 PMOVE WATER | 两块板分别提交完整运动帧 |
+| PMOVE SYRINGE 与 PMOVE WATER | 合成为板 2 的一条 ALLRUN，保留两个成员的独立结果 |
+
+Pico 先校验全部成员并预留资源，再下发设备帧。组合的开放需通过对应板级验证，液路依据见[固件目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)与[清洗动作](<../../shared-service/docs/spec/action-behavior.md>)。
+
+登记 PAR 后先发送 A。业务校验失败则返回整组 REJECTED，该编号已消耗。跨板组合分别提交，启动不是原子操作。同板双泵组合只提交一条 ALLRUN，不依赖同板动态追加 RUN；完成与停止仍按两个成员分别核对。其他通道的零运动字段按板协议编码，其资源影响需在驱动验证中确认。
 
 一个 PAR 对应一个请求 id，成员下标从 0 开始。截止时间从整组首次设备受理计算，查询和同步不延长原期限。全部成员终态后才能释放普通槽；发生故障则关闭继续启动入口并停止整组。
 
