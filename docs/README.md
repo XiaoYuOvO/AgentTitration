@@ -18,6 +18,7 @@
 - [视觉协作与预算](<spec/vision-collaboration.md>)：有限体积、自动补取、受控急刹、确认量和预算修订。
 - [C# 泵接口兼容](<spec/csharp-pump-compatibility.md>)：IPumpDevice 方法映射、独立计量与最小对接范围。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
+- [设备人工核对](<spec/reconciliation.md>)：逐项核对、余液声明、设备解锁与故障任务结束。
 - [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
 - [LW1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
 - [执行时序图](<spec/pico-execution-sequences.md>)：正常执行、并行、中断、失联和两端重启。
@@ -32,6 +33,7 @@
 - [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
+- [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 

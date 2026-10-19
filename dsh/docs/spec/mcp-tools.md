@@ -38,6 +38,8 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | revise_titration_budget | 声明现场液量并追加预算 |
 | get_request_status | 查询当前服务进程内的请求记录 |
 | get_lab_diagnostics | 查询设备、脱敏配置和诊断记录 |
+| get_device_reconciliation | 查询案例列表或指定案例的核对要求 |
+| submit_device_reconciliation | 按现场结果和明确授权提交核对项 |
 | execute_device_command | 提交获准的原生命令，默认不注册 |
 
 暂停、取消、恢复与预算修订各用独立工具。管理工具返回受理结果和当前任务状态，最终状态通过任务查询取得。
@@ -107,9 +109,19 @@ request_id 必填。purpose 默认 mcp，可明确查询获准用途的脱敏结
 
 ## get_lab_diagnostics
 
-section 选择 service、devices、config 或 logs。设备状态和配置使用脱敏结果，日志支持筛选、limit 和 cursor。任务专属记录也可由 get_execution_status 的明确详情模式读取。
+section 选择 service、devices、config 或 logs。service 包含诊断健康、丢失计数和有界耗时统计。设备与配置返回脱敏结果，日志支持筛选、limit 和 cursor。任务记录也可用 get_execution_status 详情模式读取。
 
-诊断查询不能重载配置、生成令牌或解除设备锁定。这些管理写入仅由 management 客户端或 CLI 调用。
+诊断查询只读取状态。配置、凭据和格式迁移写入由 management 客户端或 CLI 调用。人工核对使用专用工具。
+
+## 人工核对工具
+
+get_device_reconciliation 可提供 reconciliation_id 读取完整核对要求；省略时返回有界案例列表，scope 默认 open。支持 limit、cursor。结果包含当前实例、案例版本、设备状态版本、适用任务版本与 remaining_items。
+
+submit_device_reconciliation 需要 reconciliation_id、service_instance_id、expected_reconciliation_version、expected_device_state_version、observations、reason 和 authorization_source。有未结束关联任务时另需 expected_task_version。request_id 可省略并由适配器生成。
+
+调用方先取得用户的现场结果和明确授权。字段与条件见[人工核对](<../../../docs/spec/reconciliation.md>)。工具返回受理记录，完成结果提供新版本、缺失项、设备阻塞原因及原任务处置。原故障任务保持不可续跑。
+
+核对可以逐项保存。全部必需项通过后，服务统一保存设备状态，并将原锁定暂停任务标为 failed。interrupted 等终态保持原值。部分核对不会开放新运动。
 
 ## execute_device_command
 
@@ -123,7 +135,7 @@ C# 分段适配器提交有限体积，服务统一量化。常规速度更新�
 
 ## 后续规格与验收
 
-预算修订字段、视觉业务、配置上限、日志详情和正式工具 schema 生成由对应规格补齐。开发时按已确定字段生成工具定义，统计首轮模型上下文，避免重复参数说明。
+预算修订与视觉业务使用[视觉契约](<../../../docs/spec/vision-collaboration.md>)，核对使用[核对契约](<../../../docs/spec/reconciliation.md>)。配置上限与正式工具 schema 生成继续细化。开发时统计首轮工具上下文，字段规则只在参数 schema 定义一次。
 
 MCP 验收覆盖：
 
@@ -135,3 +147,4 @@ MCP 验收覆盖：
 - JSON 文本输出可解析，错误和执行状态分别表达。
 - 底层工具默认隐藏，重新加载后反映能力变化。
 - 拒绝通过诊断和任务管理越过配置或凭据权限。
+- 核对查询提供缺失项，写入检查现场授权、案例与设备版本。

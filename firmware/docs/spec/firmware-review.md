@@ -508,7 +508,7 @@ POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动
 | 主机协议 | LW1 紧凑文本，不兼容旧协议语义 | 分片、错误、中断和结果查询 |
 | 电机控制板 | 保留已探明发送协议，独立驱动适配 | 完整返回帧、计数、完成与停止语义 |
 
-9 类动作的准备、清洗、余液及正常收尾规则见[共享服务动作规格](<../../../shared-service/docs/spec/action-behavior.md>)。默认清洗液路沿用旧 clear，同板双泵以一条 ALLRUN 下发；完整结果核对采用新规则。实验流程仍由共享服务组合原语，数值、视觉和日志字段继续细化。
+9 类动作的准备、清洗、余液及正常收尾规则见[共享服务动作规格](<../../../shared-service/docs/spec/action-behavior.md>)。默认清洗液路沿用旧 clear，同板双泵以一条 ALLRUN 下发；完整结果核对采用新规则。实验流程仍由共享服务组合原语。数值与视觉使用[数值契约](<../../../docs/spec/numeric-contract.md>)和[视觉契约](<../../../docs/spec/vision-collaboration.md>)，日志使用[执行记录](<../../../shared-service/docs/spec/execution-records.md>)。
 
 ## 不受本轮固件分析阻塞的议题
 

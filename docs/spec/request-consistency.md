@@ -31,7 +31,7 @@ task_version、plan_revision 初始为 1，progress_seq 初始为 0。开始执�
 产生状态变化或设备副作用的请求都需提供 `request_id` 和 `service_instance_id`。范围包括：
 
 - 实验任务提交。
-- 暂停、取消、恢复及人工预算修订。
+- 暂停、取消、恢复、人工预算修订及设备核对。
 - 获准的底层设备操作。
 - 其他通过服务接口执行的配置或管理写操作。
 
@@ -53,7 +53,7 @@ task_version、plan_revision 初始为 1，progress_seq 初始为 0。开始执�
 
 认证令牌值、连接会话、传输方式和纯等待参数不参与比较。相同原生命令经 HTTP 或视觉 WS 到达时仍属同一业务操作。重复受理使用原固定快照。
 
-vision_session_id、dose_epoch、logical_operation_id 和 pump_run_id 属于业务上下文，参与内容比较。连接会话与业务上下文分别处理。
+vision_session_id、dose_epoch、logical_operation_id 和 pump_run_id 属于业务上下文，参与内容比较。核对请求的案例、观测项与预期版本同样参与比较。连接会话与业务上下文分别处理。
 
 服务先验证当前身份、权限与实例，完成静态消息规范化，再查询去重记录。匹配的重复请求直接取得原记录，不重新检查旧版本、当前布局或设备条件并再次执行。只有新请求才进入并发检查与状态修改流程。
 
@@ -123,4 +123,4 @@ vision_session_id、dose_epoch、logical_operation_id 和 pump_run_id 属于业�
 
 ## 待细化内容
 
-内存与队列上限、日志关联格式继续细化。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。
+内存与队列上限由配置组确定。日志关联采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。

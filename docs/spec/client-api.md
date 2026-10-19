@@ -45,6 +45,8 @@ HTTP 业务写请求的 JSON 对象包含 request_id、service_instance_id，以
 
 成功响应包含 service_instance_id 和 data。业务写响应还包含 request_id。失败响应以 error 替代 data。error 至少包含 code、message 和 details；details 中的字段错误包含 path、code、message，可关联 action_index。
 
+人工核对字段与设备版本遵守[核对契约](<reconciliation.md>)。device_state_version 在影响设备依赖或信任依据的状态提交时增加，单纯查询不增加该版本。
+
 任务和设备执行状态使用各自字段。HTTP 成功响应只表示本次接口处理完成。受理回执中的 accepted 不代表设备已经开始或任务已经成功。
 
 写操作通过权限、实例、去重和前置条件检查后登记请求。受理回执提供请求状态及关联 task_id 或设备操作标识。设备发送、执行结果和任务推进继续按持久化契约提交。
@@ -61,9 +63,12 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 |---|---|
 | GET /service | 当前实例、服务状态、用途能力及设备就绪摘要 |
 | GET /layout | 当前有效完整布局，支持有界分页 |
-| GET /devices | 已知设备、资源、参考、版本和锁定状态 |
+| GET /devices | 已知设备、资源、参考、device_state_version 和锁定状态 |
+| GET /reconciliations | 有界案例列表，默认 open |
+| GET /reconciliations/{reconciliation_id} | 核对项、依据、版本与缺失项 |
+| POST /reconciliations/{reconciliation_id}/observations | 保存一组现场核对结果，全部满足后完成案例 |
 | GET /config | 当前脱敏配置及生效版本 |
-| GET /diagnostics | 有界诊断记录，支持筛选和分页 |
+| GET /diagnostics | view=records 返回有界记录，view=metrics 返回有界计数及耗时直方图；默认 records |
 | POST /plans/preview | 校验对象计划并预览动作与预算，不创建任务 |
 | POST /tasks | 校验并受理模拟或真实任务，返回请求及任务信息 |
 | GET /tasks | 任务摘要列表，默认只列未结束任务 |
@@ -156,7 +161,7 @@ WS 使用相同业务错误代码，错误附原 request_id；请求标识本身
 
 ## 后续规格与验收
 
-视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对、配置与凭据文件、资源上限和受控急刹的 LW1 字段继续细化。
+视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与凭据文件、资源上限和受控急刹的 LW1 字段继续细化。
 
 客户端验收覆盖：
 
