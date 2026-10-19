@@ -4,7 +4,7 @@
 
 共享服务独占 Pico 连接，使用严格连续请求编号。主动 SYNC 通过本次新鲜校验值与有序输出建立边界。通信门禁与运动许可分别表达。
 
-字段以[LW1 协议](<H:/llw_mcp-main/docs/spec/pico-protocol.md>)为准。目标见[固件重写目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)，提交边界见[持久化规格](<H:/llw_mcp-main/docs/spec/persistence.md>)，任务恢复见[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)。
+字段以[LW1 协议](<pico-protocol.md>)为准。目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，提交边界见[持久化规格](<../../shared-service/docs/spec/persistence.md>)，任务恢复见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。
 
 - `n` 表示普通请求编号，`L` 表示 Pico 最近登记编号。
 - `g` 表示服务本地通信代次，仅用于记录和回调关联。

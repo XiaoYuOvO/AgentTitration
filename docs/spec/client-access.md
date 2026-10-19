@@ -4,7 +4,7 @@
 
 设备服务只监听环回地址，按用途分配独立令牌。服务端根据凭据确定权限，不根据请求自报的客户端类型授予权限。
 
-本规格依据[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。请求标识、并发检查和重连规则见[请求一致性与连接恢复](<H:/llw_mcp-main/docs/spec/request-consistency.md>)。
+本规格依据[共享服务目标](<../../shared-service/docs/intent/001-shared-device-service.md>)。请求标识、并发检查和重连规则见[请求一致性与连接恢复](<request-consistency.md>)。
 
 ## 用途与任务管理
 

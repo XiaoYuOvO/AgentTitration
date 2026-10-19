@@ -2,7 +2,7 @@
 
 ## 用途与运行方式
 
-脚本用于一次性测量注射泵的速度参数与脉冲/秒的关系。脚本复用现有 `ctr.uart_2`、`ctr.check_sum()` 和 `ctr.read_command()`。硬件依据见[外围硬件文档](<H:/llw_mcp-main/docs/spec/peripheral-hardware.md>)。
+脚本用于一次性测量注射泵的速度参数与脉冲/秒的关系。脚本复用现有 `ctr.uart_2`、`ctr.check_sum()` 和 `ctr.read_command()`。硬件依据见[外围硬件文档](<../spec/peripheral-hardware.md>)。
 
 导入模块不操作硬件。调用 `run(ctr)` 后直接执行标定。默认速度为 `(100, 200, 400)`，每档往返一次，单程 `20000` 脉冲。脚本不切换阀位、不回零、不清计数。
 
@@ -36,10 +36,10 @@
 
 ## 操作命令
 
-脚本位于 `tools/pump_speed_calibration.py`。先上传脚本，再按原有流程准备 `ctr`。COM 端口需要替换为现场值：
+脚本见[标定脚本](<../../tools/pump_speed_calibration.py>)。以下命令从仓库根目录执行。先上传脚本，再按原有流程准备 `ctr`，COM 端口替换为现场值：
 
 ```powershell
-mpremote connect COM5 fs cp tools/pump_speed_calibration.py :pump_speed_calibration.py
+mpremote connect COM5 fs cp firmware/tools/pump_speed_calibration.py :pump_speed_calibration.py
 mpremote connect COM5 repl
 ```
 
@@ -64,10 +64,10 @@ results = cal.run(ctr, speeds=(100, 200, 400), stroke=20000,
 
 ## 主机验证
 
-模拟验证使用 `tests/test_pump_speed_calibration.py`，不连接硬件：
+从仓库根目录运行[主机测试](<../../tests/test_pump_speed_calibration.py>)，测试不连接硬件：
 
 ```powershell
-python -B -m unittest discover -s tests -p test_pump_speed_calibration.py -v
+python -B -m unittest discover -s firmware/tests -p test_pump_speed_calibration.py -v
 ```
 
 验证覆盖已知速度系数、正反向、时钟回绕、边界检查和中断停止。实际控制板的速度系数仍由本次实机标定确定。结果只适用于该控制板、注射泵通道和已测速度范围。

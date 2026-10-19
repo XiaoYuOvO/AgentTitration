@@ -1,0 +1,34 @@
+# DSH 插件目标与约束
+
+## 交付目标
+
+DSH 插件通过本地 `.tgz` 同包提供 preset、skill、MCP 入口和共享设备服务。项目整体目标见[项目目标](<../../../docs/intent/project.md>)。
+
+用户安装后可在 DSH 使用实验工具，无需为上位机服务配置 Python 环境。首版提供安装说明，通过工具、管理命令和配置文件操作设备。
+
+## MCP 兼容范围
+
+- 保留 `query_lab_layout`、`execute_moves` 和 `get_execution_status`。
+- 保留每个动作使用 7 项数组的 `move_list` 格式。
+- 保留启动、添加、滴加、滴定、清洗、加水、UV、振荡和等待共 9 类动作。
+- 保留 `confirm=false`、`mock=true` 的默认值。
+- 保留 `async_exec=false` 的同步等待能力。
+- 工具可返回结构化结果。
+
+真实执行需要显式传入 `confirm=true`、`mock=false`。客户端负责取得用户授权。`confirm=false` 时只校验并预览计划。
+
+计划输入与液量约束统一引用[计划输入契约](<../../../docs/spec/plan-contract.md>)。适配器将请求交给共享服务，计划校验和实验编排由服务统一处理。
+
+## 会话与任务
+
+MCP stdio 连接关闭后，已受理任务继续由共享服务执行。同步等待超时或断线只结束客户端等待，任务的取消和中断需要明确请求。
+
+MCP 提供任务查询、暂停、取消、恢复及预算修订入口。用途权限与用户授权分别检查，具体约束见[客户端身份与权限](<../../../docs/spec/client-access.md>)。
+
+新 MCP 会话可管理已有任务。请求恢复规则见[请求一致性与连接恢复](<../../../docs/spec/request-consistency.md>)，任务约束见[任务生命周期](<../../../shared-service/docs/spec/task-lifecycle.md>)。
+
+## 安装验收
+
+正式安装包需要验证 preset、skill 和 MCP 工具可用。共享服务及原生串口依赖必须来自安装后的包目录。
+
+包名、入口名称、preset 名称、skill 结构和构建命令仍待定义。技术方案见[DSH 插件架构](<../spec/architecture.md>)。

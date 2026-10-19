@@ -2,9 +2,9 @@
 
 ## 范围与状态
 
-本规格定义计划输入、初始液量、滴定预算和人工预算修订。需求依据见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。动作类与执行进度见[动作类与原生命令类](<H:/llw_mcp-main/docs/spec/command-model.md>)。
+本规格定义计划输入、初始液量、滴定预算和人工预算修订。需求依据见[共享服务目标](<../../shared-service/docs/intent/001-shared-device-service.md>)。动作类与执行进度见[动作类与原生命令类](<../../shared-service/docs/spec/command-model.md>)。
 
-逐动作字段约束、完整 MCP 工具 schema 与视觉请求字段仍待细化。任务暂停和恢复规则见[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)。
+逐动作字段约束、完整 MCP 工具 schema 与视觉请求字段仍待细化。任务暂停和恢复规则见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。
 
 ## 外部动作格式
 

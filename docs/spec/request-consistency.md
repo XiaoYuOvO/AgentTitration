@@ -4,7 +4,7 @@
 
 所有写操作使用唯一请求标识去重。去重记录只保存在当前服务进程内。WebSocket 每次重连都重新取得快照，不补发断线期间的事件。
 
-身份权限见[本机客户端身份与权限](<H:/llw_mcp-main/docs/spec/client-access.md>)。任务状态约束见[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)。JSONL 任务记录继续持久化，不承担跨进程请求去重职责。
+身份权限见[本机客户端身份与权限](<client-access.md>)。任务状态约束见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。JSONL 任务记录继续持久化，不承担跨进程请求去重职责。
 
 ## 标识与版本
 

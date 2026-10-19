@@ -12,7 +12,7 @@
 F66523FB1AE87AD0AD529887341A7171E5A0AD2236131F8A05A08B28F4EC2107
 ```
 
-其他文件摘要及行为缺陷见[固件研究报告](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。板上部署版本和实体接线尚未核对。
+其他文件摘要及行为缺陷见[固件研究报告](<firmware-review.md>)。板上部署版本和实体接线尚未核对。
 
 本文使用 2 种证据状态：
 

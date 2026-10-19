@@ -2,9 +2,9 @@
 
 ## 设计选择
 
-项目采用两套独立的浅继承体系。实验动作继承 `ActionCommand`，设备原生命令继承 `NativeCommand`。需求依据见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。
+项目采用两套独立的浅继承体系。实验动作继承 `ActionCommand`，设备原生命令继承 `NativeCommand`。需求依据见[共享服务目标](<../intent/001-shared-device-service.md>)。
 
-动作类采用显式进度驱动。每次调用只决定一个执行单元，由统一执行器调度。暂停、取消与恢复规则见[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)。
+动作类采用显式进度驱动。每次调用只决定一个执行单元，由统一执行器调度。暂停、取消与恢复规则见[任务生命周期](<task-lifecycle.md>)。
 
 ## 术语与职责
 
@@ -43,7 +43,7 @@ flowchart TD
 
 `ActionRegistry` 按动作类型选择对应类。9 类动作分别使用 `StartAction`、`AddAction`、`DropwiseAction`、`TitrateAction`、`CleanAction`、`WaterAction`、`UvAction`、`ShakeAction` 和 `WaitAction`。
 
-`NativeCommandRegistry` 按 LW1 操作类型选择对应类，例如 `PMOVE`、`MXY`、`MZ`、`VALVE` 和 `HOME`。容器编号和体积先由共享服务转换，不直接作为固件原语。命令参数与应答字段见[Pico 主机协议](<H:/llw_mcp-main/docs/spec/pico-protocol.md>)。
+`NativeCommandRegistry` 按 LW1 操作类型选择对应类，例如 `PMOVE`、`MXY`、`MZ`、`VALVE` 和 `HOME`。容器编号和体积先由共享服务转换，不直接作为固件原语。命令参数与应答字段见[Pico 主机协议](<../../../docs/spec/pico-protocol.md>)。
 
 两套注册表在服务装配时显式注册。重复类型视为装配错误，未知类型返回校验错误。请求数据不包含可任意加载的类名或模块路径。
 
@@ -72,7 +72,7 @@ flowchart TD
 
 组内完成顺序不改变成员下标。只有全组成功结果持久化后，动作进度才能越过该单元。暂停和普通取消在整个单元边界生效。
 
-动作参数校验与计划液量校验使用[计划输入与液量契约](<H:/llw_mcp-main/docs/spec/plan-contract.md>)。动作类消费已校验的动作描述，不在 MCP 与 HTTP 入口分别复制业务校验。
+动作参数校验与计划液量校验使用[计划输入与液量契约](<../../../docs/spec/plan-contract.md>)。动作类消费已校验的动作描述，不在 MCP 与 HTTP 入口分别复制业务校验。
 
 ## 原生命令基类
 
@@ -88,7 +88,7 @@ flowchart TD
 
 任务进度以 JSON 数据保存。进度至少能定位当前动作、动作内阶段、循环位置及下一条待执行命令。计时步骤保存截止时间；滴定步骤关联预算及计划修订号。
 
-动作阶段与循环进度保存在任务上下文中。共享设备的液路状态由服务统一维护，具体规则见[液路状态与前置清洗](<H:/llw_mcp-main/docs/spec/liquid-path-state.md>)。上一次取液来源等物理状态依据不能只保存在类实例或单个任务中。
+动作阶段与循环进度保存在任务上下文中。共享设备的液路状态由服务统一维护，具体规则见[液路状态与前置清洗](<liquid-path-state.md>)。上一次取液来源等物理状态依据不能只保存在类实例或单个任务中。
 
 执行器按以下顺序处理一个设备执行单元：
 
@@ -140,4 +140,4 @@ Pico 保留一个普通执行槽，槽内为单条原语或一个显式并行组
 - LW1 命令到 TypeScript 类型及类的映射，以及已验证的控制板反馈。
 - 进度数据版本与类型定义。
 
-原生命令参数以 LW1 为准。准备、清洗与收尾的具体阶段仍需实体液路和机械条件，不照搬旧固件调用序列。缺陷与待实测证据见[原固件研究](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。
+原生命令参数以 LW1 为准。准备、清洗与收尾的具体阶段仍需实体液路和机械条件，不照搬旧固件调用序列。缺陷与待实测证据见[原固件研究](<../../../firmware/docs/spec/firmware-review.md>)。

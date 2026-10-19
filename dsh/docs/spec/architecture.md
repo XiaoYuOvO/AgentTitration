@@ -1,0 +1,52 @@
+# DSH 插件架构
+
+## 范围与交付
+
+DSH 插件装配 preset、skill、MCP 适配入口和同包共享服务。需求见[插件目标](<../intent/001-dsh-plugin.md>)，系统职责见[跨组件架构](<../../../docs/spec/architecture.md>)。
+
+DSH 插件与共享服务使用 1 个 npm 包。发布物是包含编译后 MCP、设备服务、管理入口和运行依赖的本地 `.tgz`。
+
+## 模块职责
+
+| 包内模块或资源 | 职责 |
+|---|---|
+| `mcp/` | MCP 工具、输入转换、同步等待与结果转换 |
+| `bundle/` | DSH 接入及包内资源定位 |
+| `skills/` | 随包发布的操作指引 |
+| `presets/` | MCP 入口与操作指引配置 |
+
+共享服务的领域、任务、串口和存储模块归[服务架构](<../../../shared-service/docs/spec/architecture.md>)维护。preset 挂载和卸载不控制已受理实验的生命周期。
+
+## MCP 与共享服务连接
+
+MCP 适配器通过 stdio 面向 DSH 或通用 MCP 客户端，通过 HTTP、WebSocket 访问共享服务。串口由服务独占。
+
+适配器根据用户配置的运行目录发现或请求启动服务。地址、实例和身份校验遵守[服务发现](<../../../docs/spec/service-discovery.md>)及[客户端权限](<../../../docs/spec/client-access.md>)。
+
+写请求、任务版本与事件重连遵守[请求一致性契约](<../../../docs/spec/request-consistency.md>)。等待超时或连接断开后，适配器保存可查询的任务标识。
+
+## 工具与等待模式
+
+保留工具与默认参数见[插件目标](<../intent/001-dsh-plugin.md>)。完整工具 schema 和新增任务管理工具名称仍待定义。
+
+`execute_moves` 把 7 项动作数组和初始液量参数转换为服务请求。输入和预算使用[计划契约](<../../../docs/spec/plan-contract.md>)，计划校验与编排调用服务能力。
+
+同步模式等待任务终态，异步模式返回受理与任务信息。两种模式都依赖服务端任务，取消、暂停与恢复使用明确管理请求。任务限制见[生命周期规格](<../../../shared-service/docs/spec/task-lifecycle.md>)。
+
+## 运行时与资源打包
+
+DSH 入口拟使用 Host 的 `process.execPath`。通用 MCP 客户端可显式配置 Node.js 路径。DSH 实际运行时与串口原生模块的兼容性继续安装验收。
+
+原生 `.node` 文件作为磁盘文件随包发布。安装测试需确认依赖来自安装包，测试环境独立于源码目录和全局依赖。
+
+[前期迁移报告](<H:/PythonProject/llw_mcp/verification/ts-migration/README.md>)覆盖 Windows x64、Node.js v24.19.0 下的串口模块加载和依赖随包运行。正式 bundle 仍需在本分支单独验收。
+
+## 验证与待定内容
+
+- 本地 `.tgz` 可安装并启用，preset、skill 与 MCP 工具可用。
+- 安装后的 MCP 入口能发现或启动共享服务。
+- 多个 MCP 会话使用同一设备服务，退出单个会话后任务继续。
+- 同步等待断线不触发任务取消或设备命令重放。
+- 资源路径、Node.js 运行时和原生依赖在实际 DSH 环境有效。
+
+包名、导出入口、preset 名称、skill 结构、构建工具和安装验证命令仍待定义。

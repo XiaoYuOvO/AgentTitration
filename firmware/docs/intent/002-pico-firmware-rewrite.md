@@ -4,7 +4,7 @@
 
 项目重写 Pico 的 MicroPython 固件。旧固件存在结果判定、阻塞调度及状态维护缺口，新固件采用设备原语和显式状态推进。
 
-硬件依据见[外围硬件资源与接口](<H:/llw_mcp-main/docs/spec/peripheral-hardware.md>)，缺陷证据见[原固件研究](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。接线与发送格式来自源码，控制板返回帧、停止能力及机械范围仍需验证。
+硬件依据见[外围硬件资源与接口](<../spec/peripheral-hardware.md>)，缺陷证据见[原固件研究](<../spec/firmware-review.md>)。接线与发送格式来自源码，控制板返回帧、停止能力及机械范围仍需验证。
 
 ## 职责与连接
 
@@ -61,4 +61,4 @@ ABORT 可越过普通设备队列，仍遵守同一连续序列。上一登记�
 
 正式采用无启动标识设计，实机开放以验证通过为前提。模拟与目标运行时验证覆盖端到端有序、已交付字节隔离与跨复位缓冲。还需验证同步屏障和每次复位恢复未同步状态。
 
-目标板型、MicroPython 版本、控制板样本、期限数值、配置字段、标定与部署回退仍需补齐。架构见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)，字段见[LW1 协议](<H:/llw_mcp-main/docs/spec/pico-protocol.md>)。
+目标板型、MicroPython 版本、控制板样本、期限数值、配置字段、标定与部署回退仍需补齐。架构见[Pico 固件架构](<../spec/pico-firmware.md>)，字段见[LW1 协议](<../../../docs/spec/pico-protocol.md>)。

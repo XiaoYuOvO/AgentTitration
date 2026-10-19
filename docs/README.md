@@ -1,0 +1,39 @@
+# 项目文档导航
+
+## 按组件阅读
+
+| 范围 | intent：目标与约束 | spec：设计与契约 | impl：当前代码与运行 |
+|---|---|---|---|
+| 跨组件 | [项目目标](<intent/project.md>) | [系统架构](<spec/architecture.md>) | [集成状态](<impl/README.md>) |
+| DSH 插件 | [插件目标](<../dsh/docs/intent/001-dsh-plugin.md>) | [插件架构](<../dsh/docs/spec/architecture.md>) | [插件实现状态](<../dsh/docs/impl/README.md>) |
+| 共享上位机服务 | [服务目标](<../shared-service/docs/intent/001-shared-device-service.md>) | [服务架构](<../shared-service/docs/spec/architecture.md>) | [服务实现状态](<../shared-service/docs/impl/README.md>) |
+| PicoPython 固件 | [固件目标](<../firmware/docs/intent/002-pico-firmware-rewrite.md>) | [固件架构](<../firmware/docs/spec/pico-firmware.md>) | [固件实现状态](<../firmware/docs/impl/README.md>) |
+
+## 根目录：跨组件契约
+
+- [计划输入与液量](<spec/plan-contract.md>)：动作数组、初始液量、滴定预算和人工修订。
+- [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
+- [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
+- [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
+- [LW1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
+- [执行时序图](<spec/pico-execution-sequences.md>)：正常执行、并行、中断、失联和两端重启。
+
+## 共享服务内部规格
+
+- [命令模型](<../shared-service/docs/spec/command-model.md>)。
+- [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
+- [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
+- [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
+- [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
+
+## 固件依据与工具
+
+- [外围硬件资源与接口](<../firmware/docs/spec/peripheral-hardware.md>)。
+- [原固件研究](<../firmware/docs/spec/firmware-review.md>)。
+- [注射泵速度参数标定](<../firmware/docs/impl/pump-speed-calibration.md>)。
+
+## 归属规则
+
+每个文档目录都采用 intent、spec、impl 三层。单组件内容在所属组件维护，跨组件共同遵守的契约在根目录维护。混合文档按职责拆分，其他位置通过引用使用。
+
+文档只保存当前有效内容，历史由 Git 管理。完整工作约定见[项目约定](<../AGENTS.md>)。

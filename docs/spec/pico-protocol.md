@@ -4,7 +4,7 @@
 
 LW1 用于共享设备服务与 Pico 的一对一连接。普通帧使用严格连续的请求编号；启动恢复采用独立的通信同步状态、一次性握手校验值与有序输出屏障。
 
-目标见[固件重写目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<H:/llw_mcp-main/docs/spec/pico-execution-sequences.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
+目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<../../firmware/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<pico-execution-sequences.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
 
 ## 帧与字段
 
@@ -138,7 +138,7 @@ ENABLE、PROBE、REF 与查询可在通信同步且未 ARM 时按资源条件执
 
 ## 显式并行组
 
-首版 PAR 含两个成员：MXY 与 PMOVE WATER。Pico 全体校验并预留资源后才开始设备下发。组合经跨板运行验证后开放，固定独立水路依据见[固件目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)。
+首版 PAR 含两个成员：MXY 与 PMOVE WATER。Pico 全体校验并预留资源后才开始设备下发。组合经跨板运行验证后开放，固定独立水路依据见[固件目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)。
 
 登记 PAR 后先发送 A。业务校验失败则返回整组 REJECTED，该编号仍已消耗。成功开放后，两路 UART 分别串行提交帧，运动可重叠，成员启动不是原子操作。
 

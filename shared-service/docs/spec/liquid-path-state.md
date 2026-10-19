@@ -11,7 +11,7 @@
 
 来源未知或跳过依据失效时，执行前置清洗。前置清洗策略不改变动作中明确指定的后置清洗次数。
 
-需求依据见[项目意图与约束](<H:/llw_mcp-main/docs/intent/001-typescript-shared-device-service.md>)。固件职责见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)，实体液路与旧行为证据见[原固件研究](<H:/llw_mcp-main/docs/spec/firmware-review.md>)。
+需求依据见[共享服务目标](<../intent/001-shared-device-service.md>)。固件职责见[Pico 固件架构](<../../../firmware/docs/spec/pico-firmware.md>)，实体液路与旧行为证据见[原固件研究](<../../../firmware/docs/spec/firmware-review.md>)。
 
 ## 状态归属与事件依据
 
@@ -22,7 +22,7 @@
 - 使跳过依据失效的命令与原因。
 - 最近一次状态更新对应的命令结果与事件位置。
 
-阶段所需状态与进度按[动作类与原生命令类](<H:/llw_mcp-main/docs/spec/command-model.md>)记录。命令完成与设备状态更新需要可关联。命令仅受理或进入队列时，不能提前记录取液或清洗成功。
+阶段所需状态与进度按[动作类与原生命令类](<command-model.md>)记录。命令完成与设备状态更新需要可关联。命令仅受理或进入队列时，不能提前记录取液或清洗成功。
 
 跨任务的来源识别、清洗完成后如何更新来源，以及“上一个动作”何时提交仍待细化。进程重启后不能仅凭旧日志推断物理液路未改变。
 
@@ -34,11 +34,11 @@
 
 服务需要在决定跳过后、执行依赖该决定的节点前检查状态变化。其他客户端改变液路后，动作不能继续使用旧依据。检查字段与具体处理节点待动作阶段规格定义。
 
-结果不确定时，继续遵守[任务生命周期](<H:/llw_mcp-main/docs/spec/task-lifecycle.md>)中的锁定规则。前置清洗不能用于绕过未知状态限制。
+结果不确定时，继续遵守[任务生命周期](<task-lifecycle.md>)中的锁定规则。前置清洗不能用于绕过未知状态限制。
 
 ## 清洗流程边界与待定内容
 
-清洗由共享服务组合阀输出、泵和位置原语，Pico 不提供旧 `TC|clear` 复合入口。固件边界见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)。
+清洗由共享服务组合阀输出、泵和位置原语，Pico 不提供旧 `TC|clear` 复合入口。固件边界见[Pico 固件架构](<../../../firmware/docs/spec/pico-firmware.md>)。
 
 以下内容仍需实体液路与动作阶段规格：
 
