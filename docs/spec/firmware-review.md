@@ -87,7 +87,7 @@ END
 
 待实机验证：记录上电到握手结束的原始字节流。核对 LF、CRLF、UTF-8 和分片读取行为。使用脱离运动的测试环境确认长帧和无换行输入的边界。
 
-原固件不满足可靠发现和版本兼容判断。新接口使用 LW1 的 HELLO、启动标识、会话及能力查询，见[Pico 主机协议](<H:/llw_mcp-main/docs/spec/pico-protocol.md>)。旧 GRIP 和身份子串探测不再兼容。
+原固件不满足可靠发现和版本兼容判断。新接口使用带新鲜校验值的 LW1 HELLO、启动标识及能力查询，见[Pico 主机协议](<H:/llw_mcp-main/docs/spec/pico-protocol.md>)。旧 GRIP 和身份子串探测不再兼容。
 
 ## F02：受理、完成与错误应答
 

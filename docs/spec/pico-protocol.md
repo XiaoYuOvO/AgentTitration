@@ -34,11 +34,17 @@ CRC 使用 CRC-16/CCITT-FALSE：多项式 `0x1021`，初值 `0xFFFF`，不反射
 
 ## 启动、编号与保活
 
-`HELLO` 使用 `boot=0,id=0`，只读返回当前 boot、版本、编号高水位及能力上限。回复使用实际 boot。其余请求必须匹配当前 boot。
+`HELLO` 使用 `boot=0,id=0,data=challenge`。challenge 由共享服务为每次握手新生成，格式为受限 ASCII 标识，长度上限在资源配置中固定。Pico 只读返回该 challenge、实际 boot、版本、编号高水位及能力上限。其余请求必须匹配当前 boot。
 
-每次 Pico 重启必须改变 boot，固定芯片 ID 不能作为启动标识。主机直接同步设备状态与编号，保活只用于检测通信失效。
+连接、重连或服务重启后，共享服务先关闭本地普通发送入口，冻结旧回调并撤销未发送帧。已经可能发送的旧单元保留原记录，不能因重新握手认定未执行。共享服务在已提交字节之后发送一个 HELLO，等待匹配回复，不同时排队 ARM、REF 或运动请求。超时后本次 challenge 失效；再次握手使用新的 challenge。
 
-共享服务统一分配递增 id，按实际帧发送顺序使用，不在同一 boot 内复用。服务重启或重连后先取得 HELLO、设备状态及当前结果，再从高水位之后分配编号。旧任务不自动重发。
+Pico 使用同一个有序输出器发送协议帧。在处理 HELLO 的调度边界读取快照，并将回复排在此前已入队帧之后。输出满时有界失败，不能让握手回复越过旧帧。共享服务忽略不匹配 challenge 的发现回复，旧回调不得推进新流程；匹配回复只建立本次发现边界，不表示设备已就绪。
+
+HELLO 不申请运动许可，不续期保活，不停止在途操作，不清除故障、结果或编号高水位。已有操作在 HELLO 之后产生的事件继续携带原 boot 和 id，按原操作记录核对，不能直接推进新任务。该屏障依赖有序输出，跨复位缓冲行为仍需目标运行时验证。
+
+boot 应在各次启动间区分，生成方式及碰撞或复用保证仍待目标运行时验证。固定芯片 ID 不能作为启动标识。当前保留逐帧 boot，不引入无 boot 候选方案的主动 SYNC 或控制会话。
+
+共享服务统一分配递增 id，按实际帧发送顺序使用，不在同一 boot 内复用。匹配 HELLO 后，根据返回的高水位及自身已分配上界继续编号，再查询当前状态与保留结果。相同 boot 内不能因握手清零编号。旧任务不自动重发。握手完成不自动 ARM，不解除 HOLD、FAULT 或服务端未知结果锁定。
 
 除 HELLO 外，格式与校验有效的新请求都推进编号高水位，包含查询、保活及业务拒绝。编号不可回绕；耗尽时拒绝新操作，由管理流程处置，不自动重启设备。
 
@@ -68,7 +74,7 @@ reason,effect,basis[,operation_payload...]
 
 | 操作 | 参数顺序 | 行为 |
 |---|---|---|
-| `HELLO` | `-` | 发现当前启动、版本及编号边界 |
+| `HELLO` | `challenge` | 原样回显本次校验值，发现当前启动、版本及编号边界 |
 | `PING` | `-` | 主机保活 |
 | `CAPS` | `page` | 分页查询能力及验证状态 |
 | `STATE` | `resource` | 查询软件快照及数据年龄 |
@@ -146,7 +152,7 @@ member_record 与成员事件字段相同，且全部为 TERMINAL。成员附加
 
 | 操作 | 单条原语或查询的附加字段 |
 |---|---|
-| `HELLO` | `firmware_version,profile_version,state_version,mode,highest_id,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
+| `HELLO` | `challenge,firmware_version,profile_version,state_version,mode,highest_id,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
 | `PING` | `state_version,heartbeat_remaining_ms` |
 | `ARM`、`DISARM`、`RECOVER` | `state_version,mode` |
 | `REF` | `resource_version,ref_kind,reference_steps` |
@@ -218,10 +224,12 @@ UART 可能已发送后出现错误，必须按失败或未知结果处理，不
 以下只展示校验前正文，数值仅解释字段：
 
 ```text
-LW1|Q|0|0|HELLO|-
+LW1|Q|0|0|HELLO|new_challenge
 LW1|Q|0123456789ABCDEF|12|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
 LW1|A|0123456789ABCDEF|12|ACCEPTED|-
 LW1|Q|0123456789ABCDEF|13|ABORT|12
 ```
 
-最大帧长、队列上限、保活与执行超时仍需目标板验证。控制板忙时查询、跨板并发、独立完成判断及停止行为未通过验证前，PAR_MOVE_WATER 保持关闭。协议变化先替换规格并提交，再编写代码。
+最大帧长、challenge 长度、队列上限、保活与执行超时仍需目标板验证。控制板忙时查询、跨板并发、独立完成判断及停止行为未通过验证前，PAR_MOVE_WATER 保持关闭。协议变化先替换规格并提交，再编写代码。
+
+握手、正常执行及故障处置的交互顺序见[命令执行时序图](<H:/llw_mcp-main/docs/spec/pico-execution-sequences.md>)。图中设备完成反馈代表待验证的驱动契约，不表示已有实机验收结果。
