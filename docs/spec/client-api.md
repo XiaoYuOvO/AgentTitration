@@ -1,0 +1,169 @@
+# 本机客户端接口
+
+## 范围
+
+本契约由共享服务、MCP 适配器、C# 视觉软件和管理客户端共同遵守。权限见[客户端权限](<client-access.md>)，一致性见[请求一致性](<request-consistency.md>)，输入见[动作对象](<plan-contract.md>)与[数值规则](<numeric-contract.md>)。
+
+MCP 工具映射由[工具契约](<../../dsh/docs/spec/mcp-tools.md>)定义。Pico 帧、编号与硬件原语继续遵守[LW1](<pico-protocol.md>)。
+
+## 地址、认证与会话
+
+服务使用发现信息中的环回 HTTP 地址，HTTP API 前缀为 /v1，WebSocket 地址为同一端口的 /v1/events。地址和进程校验遵守[服务发现](<service-discovery.md>)。
+
+HTTP 与 WebSocket 握手均通过 `Authorization: Bearer <token>` 认证。令牌不放进 URL、查询参数、任务记录或诊断日志。服务根据当前凭据确定用途，并在写操作受理时复核。
+
+客户端可在 X-LLW-Session-Id 中提供本次接入的 UUID，用于关联 HTTP 和事件连接。缺省时服务为本次连接分配会话标识。会话标识仅用于关联，不授予权限，不参与去重。
+
+认证后的服务查询、快照和操作结果提供 service_instance_id。设备可用性单独表达，服务能够响应不代表运动条件已满足。
+
+## 标识与版本
+
+客户端 request_id 使用 UUID 文本，服务规范化为小写。服务生成的实例、任务、请求和事件流标识使用随机 UUID。Pico 连续整数编号使用独立字段，不能用裸设备编号替代任务或请求标识。
+
+| 字段 | 规则 |
+|---|---|
+| service_instance_id | 绑定当前服务进程；所有业务写请求必填 |
+| request_id | 调用方的一次写操作；HTTP 和 WS 共用去重范围 |
+| task_id | 一次实验任务；单任务查询和管理必填 |
+| expected_task_version | 任务管理写请求的预期版本 |
+| expected_plan_revision | 预算修订的预期计划版本 |
+| task_version | 管理状态版本，创建时为 1 |
+| plan_revision | 有效计划版本，初始为 1 |
+| progress_seq | 任务普通进度序号，初始为 0 |
+| stream_id | 本次 WS 连接，重连后更新 |
+| event_seq | 当前事件流内的连续序号，快照为 0 |
+
+整数版本与序号必须保持精确。开始执行、生命周期转换、预算修订和待处置条件变化增加 task_version。普通节点与成员进度提交增加 progress_seq；普通进度不单独增加管理版本。一次提交同时改变两类信息时分别更新。
+
+预算修订增加 plan_revision，同时增加 task_version。暂停、取消与恢复保持原计划修订。版本检查与状态提交由同一次串行判定完成。
+
+## 通用请求与响应
+
+HTTP 业务写请求的 JSON 对象包含 request_id、service_instance_id，以及该操作的业务字段。任务管理另含 expected_task_version。完整预算和视觉会话字段由对应规格定义。
+
+只读查询无需写请求标识。预览只解析并校验计划，不登记写请求，不创建执行任务。
+
+成功响应包含 service_instance_id 和 data。业务写响应还包含 request_id。失败响应以 error 替代 data。error 至少包含 code、message 和 details；details 中的字段错误包含 path、code、message，可关联 action_index。
+
+任务和设备执行状态使用各自字段。HTTP 成功响应只表示本次接口处理完成。受理回执中的 accepted 不代表设备已经开始或任务已经成功。
+
+写操作通过权限、实例、去重和前置条件检查后登记请求。受理回执提供请求状态及关联 task_id 或设备操作标识。设备发送、执行结果和任务推进继续按持久化契约提交。
+
+只读与预览成功返回 HTTP 200，业务写入成功受理返回 202。写请求响应包含 request_registered：未登记的拒绝为 false，已登记为 true。登记后的失败或未知结果仍保留记录。
+
+REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可能仍在传输中。客户端沿用原请求标识核对，不能据此创建新标识重复执行。
+
+## HTTP 路由
+
+以下均相对于 /v1。查询采用权限矩阵中的用途投影，配置和日志返回脱敏内容。
+
+| 方法和路径 | 用途 |
+|---|---|
+| GET /service | 当前实例、服务状态、用途能力及设备就绪摘要 |
+| GET /layout | 当前有效完整布局，支持有界分页 |
+| GET /devices | 已知设备、资源、参考、版本和锁定状态 |
+| GET /config | 当前脱敏配置及生效版本 |
+| GET /diagnostics | 有界诊断记录，支持筛选和分页 |
+| POST /plans/preview | 校验对象计划并预览动作与预算，不创建任务 |
+| POST /tasks | 校验并受理模拟或真实任务，返回请求及任务信息 |
+| GET /tasks | 任务摘要列表，默认只列未结束任务 |
+| GET /tasks/{task_id} | 明确标识的任务状态，可有界等待 |
+| GET /tasks/{task_id}/plan | 固定计划及配置、布局、标定版本 |
+| GET /tasks/{task_id}/units | 设备单元与成员记录，按顺序分页 |
+| GET /tasks/{task_id}/logs | 关联任务记录，按顺序分页 |
+| POST /tasks/{task_id}/pause | 请求在单元边界暂停 |
+| POST /tasks/{task_id}/cancel | 阻止后续单元并进入取消流程 |
+| POST /tasks/{task_id}/resume | 检查恢复资格后继续任务 |
+| POST /tasks/{task_id}/budget-revisions | 声明现场液量并提交追加预算 |
+| GET /requests/{purpose}/{request_id} | 查询当前进程内请求受理及处理结果 |
+| POST /device-commands | 提交获准的结构化原生命令 |
+| GET /vision/context | 当前视觉协作摘要及必要布局、参数 |
+| POST /config/reload | 重载并校验配置，按生效规则应用 |
+| POST /credentials/{purpose}/rotate | 生成并保存该用途的新凭据，撤销旧凭据 |
+| POST /credentials/{purpose}/revoke | 撤销该用途凭据 |
+
+任务提交的业务字段为 move_list、initial_volumes_ml、mock 和 confirm。confirm 必须为 true，mock 默认 true；预览使用 /plans/preview。动作和液量约束见[计划契约](<plan-contract.md>)。HTTP 提交返回受理结果，同步等待由客户端在任务查询上完成。
+
+任务列表支持 scope=active、terminal、all，缺省 active。支持按明确状态筛选，按创建顺序从新到旧返回。摘要包含标识、模式、状态、版本、时间、暂停原因与可查询的关联信息。
+
+单任务查询必须提供 task_id。wait_timeout_ms 缺省 0，表示立即返回；大于 0 时等待至任务暂停、终态或指定上限。已处于暂停或终态时立即返回。服务只结束本次等待，任务生命周期保持原规则。
+
+分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。
+
+设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理线协议编号与串口。原语集合及允许状态由 LW1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
+
+令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据初始化、文件与 CLI 命令由配置规格确定。
+
+## 任务与请求的查询内容
+
+任务状态至少包含 task_id、mock、status、task_version、plan_revision、progress_seq、动作位置、当前阶段、暂停原因、预算摘要、在途单元和本用途允许的操作。原计划、完整单元与日志通过明确详情入口查询。
+
+当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
+
+请求状态区分 accepted、running、succeeded、failed 和 unknown。accepted 表示受理，running 表示处理尚未结束，其他三项为已确定成功、已确定失败和结果未知。返回关联任务或设备操作及当前可查询结果。
+
+同一任务可以关联多个请求。任务暂停、取消请求和设备 ABORT 的结果分别保存。查询结果不把取消受理解释为物理停止。
+
+MCP 与管理用途可查询各用途的脱敏请求状态。视觉用途只能查询 vision 范围的请求。查询不改变执行状态。
+
+## WebSocket 通道
+
+WS 用于状态订阅和视觉双向业务。任务提交、暂停、取消、恢复、预算修订及配置管理走 HTTP。视觉端通过 WS 提交有限原生命令与协作结果，所有写请求进入与 HTTP 相同的认证、去重和调度入口。
+
+视觉 WS 请求包含 type=request、request_id、service_instance_id、operation 和业务 payload。operation 区分 device_command 与视觉协作操作。device_command 的原生语义与 HTTP 相同，原生操作的去重比较不因传输方式改变。
+
+服务先给出 receipt，表达受理或拒绝。已受理但尚未结束的操作随后提供 result，当前结果也可通过 HTTP 请求查询取得。响应丢失时不自动生成新标识重投。
+
+服务输出帧包含 type、service_instance_id、stream_id、event_seq 和该类型的数据。输出类型为 snapshot、event、receipt、result、error、heartbeat。每条应用层输出依次增加 event_seq，角色过滤后才编号。
+
+连接建立后，服务先发送 event_seq=0 的权限范围快照，再发送边界后的输出。快照与订阅边界一致，不补发旧连接历史。服务为每个连接生成新 stream_id。
+
+客户端检测到流标识、实例或连续序号不符合预期时停止拼接视图，并重新取得快照。队列溢出或无法保证顺序时关闭连接，不能静默跳过输出。已登记请求仍按其记录查询。
+
+连接维护消息不产生实验业务写入。视觉就绪、协作心跳、会话关联、结果上报和失联处理由视觉规格定义。
+
+## 视觉调速边界
+
+C# 适配器把期望速度转换为有限分段原生命令。新速度从下一有限分段生效，C# 保留最新期望速度，不积压旧速度更新。
+
+C# 适配器由后续工作实现。WS 减少传输开销，实际调速延迟仍受分段长度、串口、控制板、登记与持久化耗时约束。
+
+## 用途投影
+
+路由与事件使用[用途权限矩阵](<client-access.md>)。视觉端通过 /vision/context 取得协作摘要，通用任务列表、完整计划和历史详情不开放。各连接快照、后续事件与详情查询使用一致的权限投影。
+
+## 错误结构与分类
+
+| HTTP 状态 | 代码示例 | 含义 |
+|---|---|---|
+| 400 | INVALID_JSON、INVALID_REQUEST | 消息编码或基础结构无效 |
+| 401 | AUTH_REQUIRED、AUTH_INVALID | 缺少或失效凭据 |
+| 403 | PERMISSION_DENIED | 用途没有操作或读取权限 |
+| 404 | TASK_NOT_FOUND、REQUEST_NOT_FOUND | 当前查询范围内没有对应记录 |
+| 409 | INSTANCE_MISMATCH | 写请求关联旧实例 |
+| 409 | REQUEST_CONFLICT | 同用途和请求标识对应不同业务内容 |
+| 409 | TASK_VERSION_CONFLICT、PLAN_REVISION_CONFLICT | 预期版本不匹配 |
+| 409 | EXPERIMENT_BUSY、TASK_STATE_CONFLICT | 实验名额或任务状态不允许 |
+| 409 | PRECONDITION_FAILED、UNKNOWN_STATE_LOCKED | 当前依赖或已知性不满足 |
+| 422 | VALIDATION_FAILED | 动作、数值、布局、容量或字段校验失败 |
+| 429 | RESOURCE_LIMIT | 去重、队列或消息资源达到上限 |
+| 503 | DEVICE_NOT_READY、PERSISTENCE_UNAVAILABLE | 当前设备或持久化不可用 |
+| 500 | INTERNAL_ERROR | 未预期的服务错误，返回关联诊断信息 |
+
+WS 使用相同业务错误代码，错误附原 request_id；请求标识本身无效时返回消息错误。HTTP 状态对应传输分类，具体原因放在 code 与 details。
+
+冲突响应在权限范围内提供当前实例、版本或占用任务摘要。客户端不能自动替换实例或预期版本重试。已受理操作的执行失败属于可查询结果，不把其失败状态伪装成接口未受理。
+
+## 后续规格与验收
+
+视觉会话和具体 payload、预算修订业务字段、人工核对记录、配置和凭据文件，以及分页与队列资源上限在后续组确定。
+
+客户端验收覆盖：
+
+- 各用途直接调用未获准路由、字段与 WS 操作时被拒绝。
+- MCP 跨会话管理任务，视觉投影不包含历史或完整计划。
+- HTTP 与 WS 原生操作共享去重记录，不能因换通道重复执行。
+- 普通进度不使管理版本持续失效，自动暂停与终态仍更新版本。
+- WS 先快照后连续输出，重连不回放，溢出要求重连。
+- 凭据轮换立即限制旧连接，诊断和请求结果中没有令牌。
+- 任务查询等待到暂停、终态或上限返回，超时不取消任务。

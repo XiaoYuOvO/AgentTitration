@@ -1,0 +1,137 @@
+# MCP 工具契约
+
+## 范围
+
+MCP 适配器通过 stdio 提供实验工具，通过[本机 API](<../../../docs/spec/client-api.md>)访问共享服务。用途权限由服务端检查，输入遵守[动作对象](<../../../docs/spec/plan-contract.md>)和[数值规则](<../../../docs/spec/numeric-contract.md>)。
+
+## 输出格式
+
+每次工具调用只返回一个 JSON 文本结果，使用 MCP text 内容块。结果以[API 响应](<../../../docs/spec/client-api.md>)为基础，包含当前实例、业务数据或固定错误对象。
+
+文本前后不附加自然语言摘要，不重复提供 structuredContent。任务标识、请求标识、版本、状态、暂停原因和处置要求采用固定字段。
+
+工具调用失败使用 error，并设置 MCP isError。成功查询到失败或中断任务时，返回该任务状态；查询成功不改写任务结论。
+
+列表、布局、日志和详情采用有界输出，明确提供 next_cursor 或完整标记。调用方用对应工具继续取详情，不能用省略后的数据推断完整计划。
+
+## 写请求与发现
+
+写工具显式接收 service_instance_id，任务修改另接收 expected_task_version。调用方从查询结果取得当前值。过期时返回冲突，不由适配器替换版本重试。
+
+request_id 可省略，适配器在本次写调用发送前生成，并在所有可返回的结果中提供。一次调用内的重试保留同一标识和业务内容。调用方提供标识时，适配器沿用该值。
+
+响应丢失且不知道生成的标识时，调用方先查询任务与现场。适配器不能因等待超时、连接中断或新服务实例而生成新标识重投。当前进程内的请求结果通过 get_request_status 查询。
+
+只读与预览不生成写请求。布局、列表和状态结果提供 service_instance_id，供后续写入使用。
+
+## 工具清单
+
+| 工具 | 职责 |
+|---|---|
+| query_lab_layout | 查询当前或指定任务固定的布局 |
+| execute_moves | 校验预览，或提交模拟、真实任务 |
+| get_execution_status | 按 task_id 查询或等待任务状态，读取明确详情 |
+| list_executions | 发现任务，默认只列未结束任务 |
+| pause_execution | 在单元边界暂停任务 |
+| cancel_execution | 阻止后续节点并进入取消流程 |
+| resume_execution | 检查恢复资格后继续任务 |
+| revise_titration_budget | 声明现场液量并追加预算 |
+| get_request_status | 查询当前服务进程内的请求记录 |
+| get_lab_diagnostics | 查询设备、脱敏配置和诊断记录 |
+| execute_device_command | 提交获准的原生命令，默认不注册 |
+
+暂停、取消、恢复与预算修订各用独立工具。管理工具返回受理结果和当前任务状态，最终状态通过任务查询取得。
+
+## query_lab_layout
+
+可传 task_id 查询任务固定的布局；省略时查询当前有效布局。支持 limit 和 cursor。返回布局版本、字段单位、来源格位、目标位置及查询范围。
+
+当前布局读取不改变在途任务。布局原始字段与规范化结果由配置组定义。
+
+## execute_moves
+
+| 参数 | 规则 |
+|---|---|
+| move_list | 必填，非空动作对象数组，只接受新格式 |
+| initial_volumes_ml | 默认 {}，按计划契约校验全部声明 |
+| confirm | 默认 false；false 只校验并预览 |
+| mock | 默认 true；确认执行时决定模拟或真实模式 |
+| async_exec | 默认 false，同步等待；true 立即返回受理结果 |
+| wait_timeout_ms | 同步等待默认 30000，受配置上限限制 |
+| service_instance_id | 确认执行时必填 |
+| request_id | 确认执行时可提供，省略则由适配器生成 |
+
+组合行为如下：
+
+| confirm | mock | 结果 |
+|---|---|---|
+| false | true 或 false | 计划校验与预览，不创建任务 |
+| true | true | 受理模拟任务，使用独立模拟硬件适配器 |
+| true | false | 受理真实任务，调用方已取得用户授权 |
+
+预览与执行共用计划和容量校验。模拟不向真实串口发命令。第二个执行任务被拒绝，不排队等待实验名额。
+
+同步等待在以下边界返回：任务进入 paused、任务终态、等待上限、连接中断。返回原因用 return_reason 表达，分别为 paused、terminal、wait_timeout、connection_lost。异步受理为 accepted，预览为 preview。
+
+暂停后返回暂停原因、待处置事项和允许操作。超时只结束等待，不能取消任务或改变单元状态。断线返回已知 task_id、request_id 和最后已知状态，明确标记其不是新鲜快照。
+
+## get_execution_status
+
+必须提供 task_id。wait_timeout_ms 默认 0，立即返回；正值等待至 paused、终态或上限。已暂停或结束时立即返回。单次等待受与提交相同的配置上限约束。
+
+可用 detail 指定 status、plan、units 或 logs，默认 status。plan 读取固定计划，units 与 logs 支持 limit、cursor。详情模式立即读取，不等待任务状态。
+
+各模式提供任务标识、版本和所选数据的关联位置。状态模式的立即读取与等待返回同一种结构。完整进度、预算与记录字段由对应规格定义。
+
+## list_executions
+
+scope 默认为 active，只列 accepted、running、pausing、paused、cancelling。历史查询显式使用 terminal 或 all，也可按明确状态筛选。
+
+列表使用 limit、cursor，按创建顺序从新到旧返回摘要。无符合任务时返回空列表，不隐式选择最近的已结束任务。
+
+## 任务管理工具
+
+pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。request_id 可省略并由适配器生成。
+
+暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、中断、超时或服务重启后的原任务。
+
+revise_titration_budget 除共用字段外，还关联当前暂停位置、expected_plan_revision、现场液量、追加预算、用户说明和授权来源。字段形状、是否同时继续及视觉会话切换由下一组视觉与预算规格确定。
+
+预算修订不修改原始执行事实，不解除未知锁定。确认授权与容量校验均需满足后才能提交。
+
+## get_request_status
+
+request_id 必填。purpose 默认 mcp，可明确查询获准用途的脱敏结果。返回当前 service_instance_id、受理状态、关联任务或设备操作及已有结果。
+
+实例已变化时，当前查询缺少记录不能证明旧请求未执行。调用方重新取得任务和现场状态，不能改成新实例后自动重投。
+
+## get_lab_diagnostics
+
+section 选择 service、devices、config 或 logs。设备状态和配置使用脱敏结果，日志支持筛选、limit 和 cursor。任务专属记录也可由 get_execution_status 的明确详情模式读取。
+
+诊断查询不能重载配置、生成令牌或解除设备锁定。这些管理写入仅由 management 客户端或 CLI 调用。
+
+## execute_device_command
+
+适配器连接时读取服务能力。MCP 原生命令权限关闭时不注册本工具。权限变更后重新加载 MCP 连接，更新工具列表；服务端即时检查当前权限。
+
+工具要求 service_instance_id 和严格的 command 对象。request_id 可省略，wait_timeout_ms 默认 30000，0 表示只等待受理。非终态操作到期返回标识供查询。
+
+command 使用当前固件的设备原语字段，包括整数脉冲、原始速度、通道与必要状态版本。线帧、CRC、SYNC 和编号由服务持有，调用方不能绕过调度写串口。
+
+C# 分段适配器由后续工作实现，新速度从下一有限分段生效。具体原语集合与允许条件由待补齐的 LW1 操作矩阵规定。
+
+## 后续规格与验收
+
+预算修订字段、视觉业务、配置上限、日志详情和正式工具 schema 生成由对应规格补齐。开发时按已确定字段生成工具定义，统计首轮模型上下文，避免重复参数说明。
+
+MCP 验收覆盖：
+
+- 默认预览、确认模拟与确认真实的组合。
+- 默认同步 30 秒，暂停立即返回，超时与 stdio 断开不取消任务。
+- task_id 必填，列表默认未结束，历史显式查询。
+- 可选请求标识的生成、返回与响应丢失处置。
+- 管理版本冲突、规范化去重及跨会话管理。
+- JSON 文本输出可解析，错误和执行状态分别表达。
+- 底层工具默认隐藏，重新加载后反映能力变化。
+- 拒绝通过诊断和任务管理越过配置或凭据权限。

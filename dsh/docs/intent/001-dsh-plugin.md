@@ -12,8 +12,8 @@ DSH 插件通过本地 `.tgz` 同包提供 preset、skill、MCP 入口和共享�
 - move_list 使用按动作定义的对象数组，首版只接受新格式。
 - 保留启动、添加、滴加、滴定、清洗、加水、UV、振荡和等待共 9 类动作。
 - 保留 `confirm=false`、`mock=true` 的默认值。
-- 保留 `async_exec=false` 的同步等待能力。
-- 工具可返回结构化结果。
+- async_exec 默认 false，同步等待默认最多 30 秒，暂停时立即返回。
+- 工具只返回 JSON 文本，使用固定业务与错误字段。
 
 真实执行需要显式传入 `confirm=true`、`mock=false`。客户端负责取得用户授权。`confirm=false` 时只校验并预览计划。
 

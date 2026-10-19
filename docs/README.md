@@ -14,10 +14,15 @@
 - [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
 - [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
 - [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
+- [本机客户端接口](<spec/client-api.md>)：HTTP 路由、视觉 WS、请求结果、版本和错误。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
 - [LW1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
 - [执行时序图](<spec/pico-execution-sequences.md>)：正常执行、并行、中断、失联和两端重启。
+
+## DSH 插件接口
+
+- [MCP 工具](<../dsh/docs/spec/mcp-tools.md>)：工具参数、JSON 文本结果、等待和底层工具可见性。
 
 ## 共享服务内部规格
 

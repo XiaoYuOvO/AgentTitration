@@ -37,7 +37,7 @@ HTTP 框架、校验库、TypeScript 版本和测试框架尚未选定。
 
 运行目录由用户指定，目录锁与设备独占权分别管理。内部布局和启动顺序见[运行目录](<runtime-directory.md>)；客户端的地址发现与启动协作见[服务发现契约](<../../../docs/spec/service-discovery.md>)。
 
-HTTP 负责提交命令、查询状态和管理任务。WebSocket 推送进度、设备状态与视觉协作事件。认证、去重和重连分别遵守[客户端权限](<../../../docs/spec/client-access.md>)与[请求一致性](<../../../docs/spec/request-consistency.md>)。
+HTTP 负责实验提交、状态查询和任务管理，视觉高频原生命令与协作上报使用双向 WS。路由和响应见[客户端 API](<../../../docs/spec/client-api.md>)。认证、去重与重连分别遵守[客户端权限](<../../../docs/spec/client-access.md>)和[请求一致性](<../../../docs/spec/request-consistency.md>)。
 
 Windows 下的锁、独立进程创建、退出和文件原子替换继续实测。运行数据恢复失败时，保留故障依据并关闭设备动作受理。
 
@@ -93,7 +93,7 @@ JSONL 是权威恢复依据，关键记录逐条刷盘。先保存发送意图�
 ## 待细化方案
 
 1. 动作进度与事件 schema；对象字段和量化分别遵守[计划契约](<../../../docs/spec/plan-contract.md>)与[数值契约](<../../../docs/spec/numeric-contract.md>)。
-2. 人工核对记录、预算修订精度与视觉步骤关联。
+2. 人工核对记录、预算修订字段与视觉步骤关联。
 3. 配置字段、Windows 锁后端和规范化设备标识。
 4. JSONL schema、进度版本、基线和段目录提交协议。
 5. 诊断、事件队列、去重表和日志清理的资源上限。
