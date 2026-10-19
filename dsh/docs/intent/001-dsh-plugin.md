@@ -9,7 +9,7 @@ DSH 插件通过本地 `.tgz` 同包提供 preset、skill、MCP 入口和共享�
 ## MCP 兼容范围
 
 - 保留 `query_lab_layout`、`execute_moves` 和 `get_execution_status`。
-- 保留每个动作使用 7 项数组的 `move_list` 格式。
+- move_list 使用按动作定义的对象数组，首版只接受新格式。
 - 保留启动、添加、滴加、滴定、清洗、加水、UV、振荡和等待共 9 类动作。
 - 保留 `confirm=false`、`mock=true` 的默认值。
 - 保留 `async_exec=false` 的同步等待能力。
@@ -19,7 +19,7 @@ DSH 插件通过本地 `.tgz` 同包提供 preset、skill、MCP 入口和共享�
 
 计划输入与液量约束统一引用[计划输入契约](<../../../docs/spec/plan-contract.md>)。适配器将请求交给共享服务，计划校验和实验编排由服务统一处理。
 
-7 项数组的字段含义与旧计划转换统一遵守[动作规格](<../../../shared-service/docs/spec/action-behavior.md>)。MCP 入口使用同一字段校验，预览反映当前动作语义。
+动作对象字段遵守[计划契约](<../../../docs/spec/plan-contract.md>)与[数值契约](<../../../docs/spec/numeric-contract.md>)。MCP 入口严格校验字段，预览反映当前动作语义。旧数组计划由调用方先转换。
 
 ## 会话与任务
 

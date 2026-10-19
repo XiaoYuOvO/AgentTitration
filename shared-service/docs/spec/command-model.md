@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart TD
-    INPUT[7 项动作数组] --> PARSE[解析与计划校验]
+    INPUT[动作对象数组] --> PARSE[解析与计划校验]
     PARSE --> SPEC[类型化动作描述]
     SPEC --> AR[ActionRegistry]
     AR --> ACTION[ActionCommand 子类]
@@ -138,7 +138,7 @@ Pico 保留一个普通执行槽，槽内为单条原语或一个显式并行组
 
 以下内容仍需细化：
 
-- 逐动作字段类型、来源表示和数值量化。
+- 已确定的[动作对象与数值规则](<../../../docs/spec/plan-contract.md>)到 TypeScript schema 的具体映射。
 - LW1 到 TypeScript 类型及类的映射、控制板反馈适配。
 - 进度数据版本、视觉协作与预算提交字段。
 

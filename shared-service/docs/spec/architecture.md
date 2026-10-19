@@ -92,7 +92,7 @@ JSONL 是权威恢复依据，关键记录逐条刷盘。先保存发送意图�
 
 ## 待细化方案
 
-1. 逐动作字段类型、分批量化与进度 schema，行为依据见[动作规格](<action-behavior.md>)。
+1. 动作进度与事件 schema；对象字段和量化分别遵守[计划契约](<../../../docs/spec/plan-contract.md>)与[数值契约](<../../../docs/spec/numeric-contract.md>)。
 2. 人工核对记录、预算修订精度与视觉步骤关联。
 3. 配置字段、Windows 锁后端和规范化设备标识。
 4. JSONL schema、进度版本、基线和段目录提交协议。

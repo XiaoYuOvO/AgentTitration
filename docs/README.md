@@ -11,7 +11,8 @@
 
 ## 根目录：跨组件契约
 
-- [计划输入与液量](<spec/plan-contract.md>)：动作数组、初始液量、滴定预算和人工修订。
+- [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
+- [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
 - [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
