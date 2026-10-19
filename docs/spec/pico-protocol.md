@@ -1,158 +1,174 @@
 # Pico 主机协议 LW1
 
-## 范围
+## 范围与状态
 
-LW1 用于一对一连接的共享设备服务与 Pico。客户端身份和权限由共享服务管理。Pico 处理设备原语、显式并行组、请求关联与故障锁定。
+LW1 用于共享设备服务与 Pico 的一对一连接。普通帧使用严格连续的请求编号；启动恢复采用独立的通信同步状态、一次性握手校验值与有序输出屏障。
 
-目标见[固件重写目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)，执行模型见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)。电机板的 UART 协议独立适配，依据见[外围硬件资源与接口](<H:/llw_mcp-main/docs/spec/peripheral-hardware.md>)。
+目标见[固件重写目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<H:/llw_mcp-main/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<H:/llw_mcp-main/docs/spec/pico-execution-sequences.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
 
-## 帧与类型
+## 帧与字段
 
 ```text
-LW1|kind|boot|id|code|data*CRC16\n
+LW1|kind|id|code|data*CRC16\n
 ```
 
-| 字段 | 约束 |
+| 字段 | 定义 |
 |---|---|
-| `LW1` | 主版本标识，严格匹配 |
-| `kind` | `Q` 请求、`A` 受理、`R` 终态或查询结果、`E` 事件 |
-| `boot` | 本次 Pico 启动标识，16 位十六进制 |
-| `id` | 请求关联整数，范围 `1..2147483647`；HELLO 和无请求归属事件用 `0` |
-| `code` | 请求操作、结果代码或事件类型 |
-| `data` | 固定顺序字段；无参数为 `-` |
+| `LW1` | 主版本标识 |
+| `kind` | Q 请求、A 协议登记确认、R 登记后终态或查询结果、E 事件 |
+| `id` | 普通请求为 `1..2147483647`；SYNC 与无请求归属事件为 0 |
+| `code` | 操作码、确认码、结果码或事件类型 |
+| `data` | 固定顺序字段，无参数为 `-` |
 | `CRC16` | 四位大写十六进制校验 |
 
-线上使用 ASCII 子集，以 UTF-8 编码。标识只允许字母、数字、点、下划线和连字符。逗号分隔记录字段，分号分隔并行成员或查询包装。字段不包含管道符、星号、空白或换行，无任意文本转义。
+线上采用 ASCII 子集，以 UTF-8 编码。标识允许字母、数字、点、下划线和连字符。逗号分隔字段，分号分隔组成员或查询包装。字段使用受限字符，无任意文本转义。
 
-请求整数使用十进制，无加号、小数或指数。脉冲为有符号 32 位整数，速度使用非负原始字段。设备配置施加实际允许范围。人工处置说明留在共享服务。
+整数使用十进制，无加号、小数或指数。脉冲为有符号 32 bit 整数，速度为非负原始字段。配置规定实际允许范围。发送器以 LF 结束，接收器允许 LF 前的一个 CR。
 
-发送器以 LF 结束。接收器允许 LF 前的一个 CR，其余控制字符拒绝。校验字节段为帧首 `L` 至 data 末字节的闭区间。
+CRC 覆盖帧首 L 至 data 末字节，使用 CRC-16/CCITT-FALSE：多项式 `0x1021`、初值 `0xFFFF`、不反射、结果不异或。标准向量 `123456789` 的结果为 `29B1`。电机板的字节和校验由独立驱动处理。
 
-CRC 使用 CRC-16/CCITT-FALSE：多项式 `0x1021`，初值 `0xFFFF`，不反射，结果不异或。标准向量 `123456789` 的结果为 `29B1`。电机板仍使用独立的字节和校验。
+增量缓冲、帧长、发送队列和等待期限都有固定上限。受控丢弃到 LF 后才能重新解析完整帧。损坏帧、超长帧或无法解析的帧触发通信未同步状态。
 
-增量接收缓冲有固定上限，不用阻塞式 readline。超长或损坏帧丢弃至明确行界，不执行。不能信任关联字段时，只发限流的错误事件。帧长必须容纳完整并行终态，不能只按单条命令估算。
+## 连续编号与协议登记
 
-## 启动、编号与保活
+Pico 保存 `last_received_id`，初始为 0。共享服务保存 `last_confirmed_id` 与至多一个 `pending_request`。编号代表协议登记顺序，设备执行结果另外表达。
 
-`HELLO` 使用 `boot=0,id=0,data=challenge`。challenge 由共享服务为每次握手新生成，格式为受限 ASCII 标识，长度上限在资源配置中固定。Pico 只读返回该 challenge、实际 boot、版本、编号高水位及能力上限。其余请求必须匹配当前 boot。
+正常通信的下一新请求编号为 `last_received_id + 1`。共享服务在发送提交点计算候选编号，等待该请求的 A 后才推进已确认编号并发送下一编号请求。
 
-连接、重连或服务重启后，共享服务先关闭本地普通发送入口，冻结旧回调并撤销未发送帧。已经可能发送的旧单元保留原记录，不能因重新握手认定未执行。共享服务在已提交字节之后发送一个 HELLO，等待匹配回复，不同时排队 ARM、REF 或运动请求。超时后本次 challenge 失效；再次握手使用新的 challenge。
+| 收到的请求 | Pico 处理 |
+|---|---|
+| 帧完整、信封有效、编号恰为预期值 | 登记请求与内容，推进接收编号，先回复 A，再判断业务并产生 R |
+| 已登记但参数越界、未 ARM、BUSY 或其他业务拒绝 | 返回 R REJECTED；该编号已经消耗 |
+| 编号相同且保留内容相同 | 返回原登记确认及可用结果，接收编号保持原值 |
+| 相同编号对应不同内容 | 返回冲突事件，进入未同步状态 |
+| 旧编号且结果已覆盖 | 返回 STALE_ID 或 RESULT_EXPIRED 事件，保留当前编号 |
+| 新编号大于预期值 | 返回 SEQUENCE_GAP 事件，进入未同步状态 |
+| CRC、信封或帧结构损坏 | 丢弃损坏帧，进入未同步状态，编号保持原值 |
 
-Pico 使用同一个有序输出器发送协议帧。在处理 HELLO 的调度边界读取快照，并将回复排在此前已入队帧之后。输出满时有界失败，不能让握手回复越过旧帧。共享服务忽略不匹配 challenge 的发现回复，旧回调不得推进新流程；匹配回复只建立本次发现边界，不表示设备已就绪。
+请求登记和 A 入队发生在设备副作用之前。所有已登记请求都先发送 `A|id|REGISTERED|-`，包括查询、PING、ABORT 和随后被业务拒绝的请求。A 只确认登记事实。
 
-HELLO 不申请运动许可，不续期保活，不停止在途操作，不清除故障、结果或编号高水位。已有操作在 HELLO 之后产生的事件继续携带原 boot 和 id，按原操作记录核对，不能直接推进新任务。该屏障依赖有序输出，跨复位缓冲行为仍需目标运行时验证。
+R 按登记顺序的输出约束排在本请求 A 之后。共享服务以匹配的 A 推进确认编号；A 超时、损坏或出现无法解释的 R 时，冻结发送并重新同步。后续 R 作为核对证据处理。
 
-boot 应在各次启动间区分，生成方式及碰撞或复用保证仍待目标运行时验证。固定芯片 ID 不能作为启动标识。当前保留逐帧 boot，不引入无 boot 候选方案的主动 SYNC 或控制会话。
+一个普通运动或 PAR 可以仍在执行，同时后续查询、保活与 ABORT 已分别登记。接收登记串行，不要求等待前一个设备操作完成。
 
-共享服务统一分配递增 id，按实际帧发送顺序使用，不在同一 boot 内复用。匹配 HELLO 后，根据返回的高水位及自身已分配上界继续编号，再查询当前状态与保留结果。相同 boot 内不能因握手清零编号。旧任务不自动重发。握手完成不自动 ARM，不解除 HOLD、FAULT 或服务端未知结果锁定。
+编号只在 Pico 当前运行期间连续。普通 SYNC 保留编号，Pico 真正重启后恢复初值。实现前需按最坏保活、诊断与停止需求确定预留编号预算，剩余不足时关闭新运动入口。
 
-除 HELLO 外，格式与校验有效的新请求都推进编号高水位，包含查询、保活及业务拒绝。编号不可回绕；耗尽时拒绝新操作，由管理流程处置，不自动重启设备。
+编号到达上限后保持耗尽状态，SYNC 继续可用。管理端在处理完现场状态后安排重启。预留阈值与耗尽控制流程纳入实机开放验证。
 
-优先控制请求不得使较小编号的暂缓帧在其后发送。尚未发送的旧帧应撤销并留存发送边界记录。
+## 发送提交点
 
-`PING` 只更新主机存活时间，不发送电机板命令。重复或过期编号不续期。保活期限是通信故障检测参数，不表示控制权租约。恢复保活不自动解锁。
+共享服务只有一个发送器。队列内保存尚未编号的请求描述；普通暂停或取消可撤销这些描述。
 
-## 受理与结果
+发送器选定请求后锁定待确认槽，计算候选编号。设备副作用请求先保存编号、完整描述和发送意图并等待刷盘，然后提交串口发送。普通暂停或取消等待本次提交完成，已进入提交阶段的请求保持原内容。
 
-一个普通请求表示一个执行单元：单条原语或显式并行组。普通执行单元校验通过后返回 A，结束后返回 R。查询直接返回 R。受理不证明硬件已开始或完成。
+写入失败、刷盘失败、进程退出或连接中断使本次提交转入故障处置。已经可能发送的请求保留待核对记录。只有收到 A，服务才更新 `last_confirmed_id`；同步前保持 pending 事实。
 
-R 的 code 为 `OK`、`REJECTED`、`FAILED`、`ABORTED` 或 `UNKNOWN`。`REJECTED` 仅用于有依据确认尚未产生设备副作用的拒绝。
+查询和 PING 也通过同一个编号发送器；其诊断记录与关键落盘要求分别配置。ABORT 优先选择下一个发送提交位置，但仍遵守待确认槽和连续编号。
 
-单条原语结果 data 为：
+## SYNC：主动同步与通信门禁
 
-```text
-reason,effect,basis[,operation_payload...]
-```
+SYNC 使用 `id=0,data=challenge`，直接返回 R。challenge 由共享服务为本次握手新生成，超时后废弃。长度与生成方式在资源规格中固定。
 
-- reason 为稳定错误码，无错误为 `NONE`。
-- effect 为 `N` 无设备影响、`F` 请求步骤完整完成、`P` 已知未完整执行、`U` 影响不确定。
-- basis 为 `SW`、`BOARD`、`OPERATOR`、`OUTPUT` 或 `UNKNOWN`。
+Pico 的通信状态为 `UNSYNCED` 或 `SYNCED`，独立于运动模式。启动、坏帧、向前跳号、编号内容冲突、连接重建或保活失效时进入 UNSYNCED。进入该状态立即撤销后续运动许可；已受理有限单元按原成员与原截止时间继续。
 
-控制板反馈和输出已应用不等于真实机械测量。未知数值用 `?`。受理后终态保留该操作的附加字段位置；业务拒绝可只返回统一三项。
+UNSYNCED 期间仅处理有效 SYNC。其他请求返回 NEED_SYNC 事件，接收编号保持原值。进入未同步状态本身不向电机板发送运动或停止帧。
 
-## 控制与查询
+同步流程如下：
 
-| 操作 | 参数顺序 | 行为 |
+1. 服务冻结旧发送源、旧回调和任务推进，保存已提交请求的待核对记录。
+2. 服务在已提交字节之后追加完整 SYNC。必要的行界恢复与驱动写入顺序必须可验证。
+3. Pico 在一个调度步骤撤销后续运动许可、转为 SYNCED，并更新状态版本；保留接收编号、当前操作、参考、故障和结果。
+4. Pico 取得上述更新后的原子快照，回显 challenge，把回复排在此前入队输出之后。
+5. 服务只接受匹配 challenge 的回复，建立新的本地通信代次，隔离旧快照与回调。
+6. 服务采用回复中的 `last_received_id` 作为当前序列基准，按新编号查询状态和保留结果，再决定明确处置。
+
+SYNC 不消耗普通编号，也不作为普通 A 的替代。SYNC 建立通信恢复边界，运动许可另行申请。空闲且无故障时保持 UNARMED；已有 HOLD 或 FAULT 继续保留。同步前正在运行的单元结束后，在许可已撤销的条件下进入 HOLD。
+
+成功处理 SYNC 时，以当前时间启动同一保活窗口，随后由 PING 维持。该窗口使主机有机会收到回复并提交首个连续编号请求。SYNC 和 PING 均不改变当前设备操作的原截止时间。
+
+握手期间只允许一个 SYNC 待回复，等待期间关闭普通请求提交。匹配回复之后的新事件可能来自仍在执行的旧单元，服务按当前活动快照核对。
+
+当前 Pico 运行内的活动编号继续有效。跨同步记录采用本地代次区分；相同裸编号只能作为当前状态中的索引，不能单独证明与旧记录属于同一次执行。
+
+SYNC 回复产生后若 Pico 再复位，通信重新变为 UNSYNCED，下一状态变更请求被拒绝。服务重新使用新 challenge 同步，旧任务仍按已有中断规则处置。
+
+## 受理确认丢失与 ABORT
+
+普通请求发送后，服务在有界期限内等待 A。A 不明时暂停后续编号发送，通过 SYNC 核对接收状态，不自动重发设备命令。
+
+若候选为 n，同步快照的接收编号小于 n，可能是请求未登记，也可能是 Pico 复位后丢失 RAM 记录。服务保留原发送意图和未知影响，结合当前状态核对。接收编号已达到 n 时，登记事实仍需与执行结果分别判定。
+
+ABORT 与查询共用连续序列。需要中断但上一 A 不明时，先通过有界 SYNC，取得新基准和当前活动目标，再提交 ABORT。停止请求的最坏等待时间包含确认超时和同步过程。
+
+同步超时或传输不可用时，服务保持关闭并报告通信故障。Pico 当前有限操作的执行截止时间仍生效。主机通信恢复不能替代现场停止与人工核对。
+
+## 操作与参数
+
+除 SYNC 外，下表请求均按连续序列登记，并产生 A 与 R。
+
+| 操作 | data 参数顺序 | 行为 |
 |---|---|---|
-| `HELLO` | `challenge` | 原样回显本次校验值，发现当前启动、版本及编号边界 |
-| `PING` | `-` | 主机保活 |
-| `CAPS` | `page` | 分页查询能力及验证状态 |
-| `STATE` | `resource` | 查询软件快照及数据年龄 |
-| `RESULT` | `target_id` | 查询当前执行单元或最近普通终态 |
-| `ARM` | `state_version,profile_version` | 申请运动许可，不自动使能 |
-| `DISARM` | `state_version` | 空闲时解除许可，运动中不隐式中断 |
-| `REF` | `resource,position_steps,resource_version` | 人工校对后的参考声明，不移动设备 |
-| `RECOVER` | `state_version,profile_version` | 人工处置后解除可恢复锁定，保持未授权运动 |
-| `ABORT` | `target_id` | 旁路中断整个在途执行单元 |
+| `SYNC` | `challenge` | 序列外主动同步，直接 R |
+| `PING` | `-` | 同步状态下更新主机存活时间 |
+| `CAPS` | `page` | 分页查询已验证能力 |
+| `STATE` | `resource` | 当前软件快照 |
+| `RESULT` | `target_id` | 查询保留的当前或最近普通结果 |
+| `ARM` | `state_version,profile_version` | 建立运动许可 |
+| `DISARM` | `state_version` | 空闲时解除许可 |
+| `REF` | `resource,position_steps,resource_version` | 人工校对后的参考声明 |
+| `RECOVER` | `state_version,profile_version` | 人工处置后解除可恢复锁定，许可仍关闭 |
+| `ABORT` | `target_id` | 中断当前整个普通单元 |
+| `PROBE` | `board,timeout_ms` | 有界读取电机板状态与计数 |
+| `ENABLE` | `board` | 显式使能 |
+| `STOP` | `-` | 普通队列中的全板停止 |
+| `HOME` | `group,speed_raw,timeout_ms` | 已验证的专用回零组 |
+| `MXY` | `dx,dy,sx,sy,platform_version,timeout_ms` | 双 X 联动，检查 Z 条件 |
+| `MZ` | `dz,speed_raw,z_version,timeout_ms` | 有限 Z 相对运动 |
+| `PMOVE` | `pump,delta_steps,speed_raw,pump_version,valve_version,timeout_ms` | 有限泵运动 |
+| `CMOVE` | `delta_steps,speed_raw,camera_version,timeout_ms` | 相机滑台运动 |
+| `RMOVE` | `delta_steps,speed_raw,rack_version,timeout_ms` | 试管架运动 |
+| `VALVE` | `pulse_width_us,settle_ms,valve_version` | 50 Hz PWM 输出与稳定等待 |
+| `PAR` | `count;operation0,args0...;operation1,args1...` | 显式并行组 |
 
-RESULT 与 ABORT 的目标是整个普通请求 id。并行成员不另建请求 id，首版不提供只停止某个成员的接口。
+board 为 B1、B2；pump 为 SYRINGE、WATER、UV。逻辑资源包括 SYSTEM、PLATFORM、X、Y、Z、CAMERA、RACK、VALVE。双 X 始终作为一个运动资源。
 
-STATE 不暗示刚完成硬件查询。需要读取电机板时使用 PROBE，占用普通执行槽。REF 和 RECOVER 不由普通实验自动调用，人工授权记录留在共享服务。
+ENABLE、PROBE、REF 与查询可在通信同步且未 ARM 时按资源条件执行。运动类、HOME 和 VALVE 需要运动许可；HOME 按已验证流程建立参考。ABORT、STOP 在通信已同步时可用于停止处置。
 
-## 单条设备原语
+普通活动槽每次容纳一个设备原语或 PAR。另一个普通设备请求会登记并返回 BUSY 拒绝。查询、PING、ABORT 通过控制分派处理。零脉冲只登记并报告无运动结果。
 
-| 操作 | 参数顺序 | 约束 |
-|---|---|---|
-| `PROBE` | `board,timeout_ms` | 显式读取状态与计数，不要求运动许可 |
-| `ENABLE` | `board` | 显式使能，不建立参考 |
-| `STOP` | `-` | 顺序停止两块板，保持 PWM |
-| `HOME` | `group,speed_raw,timeout_ms` | 只开放已验证回零组 |
-| `MXY` | `dx,dy,sx,sy,platform_version,timeout_ms` | 双 X 联动，检查 Z 安全条件 |
-| `MZ` | `dz,speed_raw,z_version,timeout_ms` | 有界 Z 相对运动 |
-| `PMOVE` | `pump,delta_steps,speed_raw,pump_version,valve_version,timeout_ms` | 校验泵行程及适用阀状态 |
-| `CMOVE` | `delta_steps,speed_raw,camera_version,timeout_ms` | 相机滑台相对运动 |
-| `RMOVE` | `delta_steps,speed_raw,rack_version,timeout_ms` | 有界试管架运动 |
-| `VALVE` | `pulse_width_us,settle_ms,valve_version` | 50 Hz PWM，脉宽与等待受限 |
+## 显式并行组
 
-board 为 `B1`、`B2`；pump 为 `SYRINGE`、`WATER`、`UV`。逻辑资源还包括 SYSTEM、PLATFORM、X、Y、Z、CAMERA、RACK、VALVE，不开放左右 X 独立运动。
+首版 PAR 含两个成员：MXY 与 PMOVE WATER。Pico 全体校验并预留资源后才开始设备下发。组合经跨板运行验证后开放，固定独立水路依据见[固件目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md>)。
 
-无阀依赖的泵使用 `valve_version=0`。注射泵匹配有效阀输出版本。阀输出不能证明实际到位或接管正确。
+登记 PAR 后先发送 A。业务校验失败则返回整组 REJECTED，该编号仍已消耗。成功开放后，两路 UART 分别串行提交帧，运动可重叠，成员启动不是原子操作。
 
-零脉冲不发运动帧，不改变未变化的资源版本。非零运动检查所需参考、方向、行程和速度。HOME 无已验证能力时拒绝，不隐式替换成回移或清零。
+一个 PAR 对应一个请求 id，成员下标从 0 开始。截止时间从整组首次设备受理计算，查询和同步不延长原期限。全部成员终态后才能释放普通槽；发生故障则关闭继续启动入口并停止整组。
 
-普通执行槽占用时，另一普通请求返回 BUSY，不在 Pico 排队。查询、PING 与 ABORT 仍可处理。
-
-## 显式并行组 PAR
-
-PAR 的 data 为：
-
-```text
-count;operation0,args0...;operation1,args1...
-```
-
-首版 count 为 2，只开放经过验证的跨板组合：一个 MXY 与一个 `PMOVE WATER`。固定独立水路依据见[固件重写目标](<H:/llw_mcp-main/docs/intent/002-pico-firmware-rewrite.md#L22>)。成员顺序按输入保存，下标为 0、1。
-
-PAR 使用一层固定成员列表，成员仅为上述两个运动原语。组合按已验证能力开放；同板并发及其他组合须先补充验证和规格。
-
-Pico 先校验全部成员、资源版本、运动许可、机械与液路条件，再整体预留资源并返回 A。校验失败则整组拒绝，无成员开始运动。
-
-受理后在两路 UART 上分别启动成员并持续推进。UART 事务各自串行，电机执行可重叠。启动不是原子操作，不承诺同时到达硬件。先启动的成员可能已经运动，而另一个成员随后启动失败。
-
-成员截止时间从整组首次受理起计算，不因查询或重复请求延长。单个成员完成不释放整个普通执行槽。全部成员取得终态后才结束组；任一故障立即关闭继续启动入口，并尝试停止整组。
-
-成员事件使用组 id、code 为 MEMBER，data 为：
+成员事件为 E MEMBER，使用组 id，data 为：
 
 ```text
 index,operation,phase,result_code,reason,effect,basis[,member_payload...]
 ```
 
-phase 为 `PENDING`、`RUNNING`、`ABORTING`、`TERMINAL`。活动成员的 result_code 为 NONE。未启动即终止的成员使用 `NOT_STARTED`，effect=N。其他终态使用 OK、FAILED、ABORTED、UNKNOWN。
+phase 为 PENDING、RUNNING、ABORTING、TERMINAL。未结束时 result_code=NONE；未启动即终止为 NOT_STARTED、effect=N。
 
-PAR 的 R data 固定为：
+PAR 的 R data 为：
 
 ```text
 reason,effect,basis;count;member_record0;member_record1
 ```
 
-member_record 与成员事件字段相同，且全部为 TERMINAL。成员附加字段沿用其原语结果。成员事件可先后到达，整组 R 是推进后续实验的依据。
+member_record 使用成员事件形状，终态全部为 TERMINAL。全体成功才返回组 OK；任一成员未知则组 UNKNOWN；执行故障且影响明确为 FAILED；显式中断且停止已确认可为 ABORTED。成功成员保留原事实。
 
-全部成员成功才返回组 OK。任何成员结果未知，组结果为 UNKNOWN。无未知但发生执行故障则为 FAILED；显式中断且停止已确认可为 ABORTED。已成功的成员保留成功事实，不统一改成中断。
+## 结果字段
 
-## 附加结果字段
+单条原语和查询的 R data 以 `reason,effect,basis` 开始，再追加下表字段。
 
-| 操作 | 单条原语或查询的附加字段 |
+R code 为 OK、REJECTED、FAILED、ABORTED、UNKNOWN。effect 为 N 无设备影响、F 步骤完整完成、P 已知未完整执行、U 影响不确定。basis 为 SW、BOARD、OPERATOR、OUTPUT、UNKNOWN。
+
+| 操作 | 附加字段顺序 |
 |---|---|
-| `HELLO` | `challenge,firmware_version,profile_version,state_version,mode,highest_id,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
+| `SYNC` | `challenge,firmware_version,profile_version,last_received_id,comm_state,mode,state_version,active_id,active_operation,active_count,last_terminal_id,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
 | `PING` | `state_version,heartbeat_remaining_ms` |
 | `ARM`、`DISARM`、`RECOVER` | `state_version,mode` |
 | `REF` | `resource_version,ref_kind,reference_steps` |
@@ -165,71 +181,60 @@ member_record 与成员事件字段相同，且全部为 TERMINAL。成员附加
 | `HOME` | `platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est` |
 | `ABORT` | `target_id,state_version,b1_stop_state,b2_stop_state,target_phase` |
 | `CAPS` | `page,next_page,resource,unit,can_move,can_home,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified` |
-| `STATE SYSTEM` | `state_version,mode,armed,link,active_id,active_operation,active_count,last_terminal_id,heartbeat_remaining_ms,fault_code` |
+| `STATE SYSTEM` | `state_version,mode,armed,comm_state,last_received_id,active_id,active_operation,active_count,last_terminal_id,heartbeat_remaining_ms,fault_code` |
 | `STATE PLATFORM` | `state_version,platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est,z_safe` |
 | `STATE` 单资源 | `state_version,resource_version,ref_kind,estimated_steps,board_steps,board_source,output_us,busy,age_ms,fault_code` |
 
-板 1 的 count4 使用 `?`。sent_steps 只表示完整下发帧中的脉冲；board_delta 需有已验证的计数依据。阀结果仅表示输出应用与稳定等待结束。
+未知数值为 `?`。板 1 count4 为 `?`。布尔字段为 0 或 1。无活动请求时 active_id=0、active_operation=NONE、active_count=0。
 
-ref_kind 为 NONE、HOME、MANUAL、UNKNOWN。board_source 和 counter_source 为 COMMAND、ENCODER、UNKNOWN；编码器来源需明确证实。run_state 为 IDLE、RUNNING、FAULT、UNKNOWN。enable_status 为 CONFIRMED、UNKNOWN。
+ref_kind 为 NONE、HOME、MANUAL、UNKNOWN。board_source 和 counter_source 为 COMMAND、ENCODER、UNKNOWN；ENCODER 需要明确硬件证据。run_state 为 IDLE、RUNNING、FAULT、UNKNOWN。enable_status 为 CONFIRMED、UNKNOWN。停止状态为 NOT_SENT、SENT、CONFIRMED、UNKNOWN。
 
-停止状态为 NOT_SENT、SENT、CONFIRMED、UNKNOWN。link 为 NONE、VALID、EXPIRED。布尔值为 0 或 1。计数或位置不适用时用 `?`，无活动请求时 active_id=0、active_operation=NONE、active_count=0。
+CAPS 的 unit 为 STEP、US、NONE，末页 next_page=-1。并发组合资源为 PAR_MOVE_WATER，verified=1 才开放。SYNC 的 max_parallel_members 只表示结构上限。
 
-CAPS 的 unit 为 STEP、US、NONE，末页 next_page=-1。并发能力使用资源标识 `PAR_MOVE_WATER`，verified=1 才可开放。HELLO 的 max_parallel_members 表示结构上限，不代替组合验证。
+RESULT 使用包装 `NONE,N,SW;target_id,operation,phase,result_code;original_data`。original_data 沿用目标原语或 PAR 的结果形状，活动结果的 result_code=NONE。查询返回的是核对证据，服务仍按任务恢复规则判定后续操作。
 
-RESULT 的 data 使用以下包装，前两个分号分隔查询信息，剩余内容按目标操作解析：
+## 事件、版本与缓存
 
-```text
-NONE,N,SW;target_id,operation,phase,result_code;original_data
-```
+E STATE 使用 id=0，data 为 `state_version,mode,comm_state,active_id,active_count,fault_code`。E ERROR 使用 id=0，data 为 `reason,received_id,expected_id,state_version`。字段不可信时 received_id 为 `?`。登记前的协议错误使用 E ERROR，不能冒充已登记请求的 R。
 
-活动执行单元的 result_code=NONE；original_data 提供当前结果快照。原语按其结果形状提供已知字段，PAR 按组结果形状提供各成员快照。查询成功不代表运动完成。
+资源在操作受理导致变化、操作结束、参考变化或可信度失效时递增版本。全局 state_version 还包含通信、许可、模式和故障变化。SYNC 完成后重新取得有效版本；版本在 Pico 本次运行内单调，管理配置处理耗尽情况。
 
-## 状态版本与事件
+Pico 在 RAM 中保存当前普通单元、最近普通终态及最近协议请求。普通 SYNC 保留这些内容；故障关联结果固定保留，诊断不覆盖。请求比较使用完整规范化字段，CRC 只用于帧完整性。
 
-资源在受理导致状态变化、操作结束、参考变化或可信度失效时递增版本。platform_version 汇总 X、Y、Z。全局 state_version 在资源、模式、连接有效性或故障变化时递增。只读查询、正常保活续期与年龄计算不递增版本。
+服务日志按服务实例、本地通信代次、请求 id 和成员下标关联。SYNC 之后发现的旧活动操作，保存其新鲜快照与原记录的核对关系。跨 Pico 重启的 RAM 结果不保证可得，原任务按中断或未知规则处理。
 
-PAR 的全体版本检查与资源预留在一个调度步骤完成，不能先启动一个成员再校验另一个。版本不可在同一 boot 内回绕复用。
+## 实机开放前置条件
 
-E STATE 使用 id=0，data 为 `state_version,mode,active_id,active_count,fault_code`。E ERROR 使用 id=0，data 为 `reason,state_version`。MEMBER 事件使用所属 PAR 的 id。事件不替代终态查询，错误事件限流。
+以下条件必须通过模拟与目标运行时验证：
 
-## 中断与结果保留
+- 两端端到端有序，已交付字节不会被重新播放。
+- 旧已提交帧位于 SYNC 之前，旧应答不能越过匹配同步屏障后重新注入。
+- 同步控制严格等待回复，冻结期间没有旧 ARM 或运动帧从其他发送源进入。
+- 每次软复位、硬复位和通信重建都恢复 UNSYNCED。
+- A 丢失、业务拒绝、坏帧、向前跳号、同号冲突和握手中复位均按契约处理。
+- 主动同步保留运行中的有限操作与接收编号，原截止时间持续生效。
+- 主机与 Pico 的等待期限、输出上限和帧界恢复均有界。
 
-ABORT 校验 boot 与 target_id，关闭后续普通受理，优先在完整 UART 帧边界请求两块板停止。现有停止证据只有全通道帧，不承诺单成员停止。
+验证失败时保持实机能力关闭，先修订设计并提交。目标板型、MicroPython 镜像、期限数值、challenge 上限及控制板完整反馈仍需补齐。
 
-ABORT 自身应答与目标 R 分别使用各自 id。停止请求已发出不等于停止已确认。停止已确认但执行量未知时，目标可为 ABORTED、effect=U；停止未确认时为 UNKNOWN。阀 PWM 保持原输出。
-
-目标已经结束时返回已结束事实，不把成功成员改成中断，也不停止编号不匹配的新执行单元。中断竞争不恢复已撤销的实验节点。
-
-Pico 在 RAM 中只保留当前普通执行单元、最近普通终态及最近控制请求，不建立多项历史请求索引。当前组的成员快照属于同一记录，不另占全局请求条目。
-
-相同 boot、id 且内容相同的保留请求返回已有状态，不重复执行。相同键不同内容返回 ID_CONFLICT。高水位以内且记录已覆盖的请求返回 RESULT_EXPIRED 或 STALE_ID，不重新执行。CRC16 不能用于判断内容相同。
-
-RESULT 只能查询仍保留的当前或最近普通执行单元。查询与 PING 不覆盖普通终态。存在未解决故障时，该单元结果固定保留，PROBE 等诊断不能覆盖；人工恢复后才可由新普通终态替换。
-
-跨 Pico 重启不承诺结果缓存或去重；找不到结果不能证明操作未发生。
-
-## 错误与实现边界
+错误码至少包括：
 
 ```text
 BAD_FRAME BAD_CRC FRAME_TOO_LONG VERSION_UNSUPPORTED BAD_ARGUMENT
-BOOT_MISMATCH HEARTBEAT_EXPIRED STALE_ID ID_CONFLICT RESULT_EXPIRED
+NEED_SYNC SEQUENCE_GAP ID_CONFLICT STALE_ID RESULT_EXPIRED ID_EXHAUSTED
 BUSY NOT_ARMED NOT_REFERENCED STALE_STATE PROFILE_MISMATCH
 RANGE_VIOLATION INTERLOCK UNSUPPORTED RESOURCE_CONFLICT TARGET_MISMATCH
 BOARD_TIMEOUT BOARD_PROTOCOL BOARD_FAULT EXECUTION_TIMEOUT STOP_UNCONFIRMED
 ```
 
-UART 可能已发送后出现错误，必须按失败或未知结果处理，不返回无影响拒绝。一个成员异常不能被另一个成员成功掩盖。
-
-以下只展示校验前正文，数值仅解释字段：
+以下示例省略 CRC，假定同步返回 last_received_id=20：
 
 ```text
-LW1|Q|0|0|HELLO|new_challenge
-LW1|Q|0123456789ABCDEF|12|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
-LW1|A|0123456789ABCDEF|12|ACCEPTED|-
-LW1|Q|0123456789ABCDEF|13|ABORT|12
+LW1|Q|0|SYNC|fresh_challenge
+LW1|Q|21|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
+LW1|A|21|REGISTERED|-
+LW1|Q|22|ABORT|21
+LW1|A|22|REGISTERED|-
 ```
 
-最大帧长、challenge 长度、队列上限、保活与执行超时仍需目标板验证。控制板忙时查询、跨板并发、独立完成判断及停止行为未通过验证前，PAR_MOVE_WATER 保持关闭。协议变化先替换规格并提交，再编写代码。
-
-握手、正常执行及故障处置的交互顺序见[命令执行时序图](<H:/llw_mcp-main/docs/spec/pico-execution-sequences.md>)。图中设备完成反馈代表待验证的驱动契约，不表示已有实机验收结果。
+示例只解释字段。实际参数以已验证的资源范围为准。
