@@ -1,0 +1,192 @@
+# 布局、药品数据与来源库存
+
+## 运行格式与数据归属
+
+首版运行时统一使用 JSON 序列化布局与药品数据。序列化端口与领域数据分开，预留其他编码实现入口；首版只提供 JSON 实现。
+
+XLSX 用于明确发起的导入、导出及 CLI 编辑往返，不作为任务运行时的数据源。运行 JSON 由共享服务维护。外部 JSON 修改通过导入或编辑接口校验后生效。
+
+数据分为药品、来源容器、机械布局与来源库存。来源使用独立 x、y 字段，name 表达名称。同名药品可位于不同来源，重复占用格位返回错误。首版采用新字段结构，旧中文列工作簿需要显式转换。
+
+机械布局使用独立 JSON 文档，维护来源几何映射、目标管深度与容量、相机和废液位。来源药品数据与机械布局统一校验，任务固定所需快照。
+
+## 稳定身份与状态
+
+药品、来源容器、液体批次与位置分别标识。编辑名称不更换容器身份。更换容器内液体需要明确的新批次，不能仅靠改名称保留旧余液复用依据。
+
+来源格位在任务受理时解析为容器、液体批次与布局版本。针筒余液保存来源与批次依据。位置或液体身份变化时，受影响任务检查固定快照的依赖是否仍成立。
+
+来源库存是实时共享状态，不固定为任务可重复使用的旧余额。任务的标定、动作和布局快照继续固定。
+
+药品浓度使用独立数值和单位，未知时留空。首版保留并校验原单位，不自动换算浓度。
+
+同批补充保留液体身份，换批生成新身份。余液复用检查来源容器与批次，不能仅凭名称相同推断可复用。实体 ID 及 JSON/XLSX 字段采用下文的统一 schema。
+
+## 库存覆盖与量化
+
+库存覆盖药品、水、清洗液和 UV 泵等固定液源。多个泵共用同一实际液源时，共用一份来源库存。
+
+从来源吸出液体时，按确认吸入名义量扣减。独立输液泵按确认输送名义量扣减其入口来源。后续从针筒排向目标或废液时不再次扣来源库存。
+
+取满针筒扣减全部确认吸入量，不只扣实验交付量。来源扣减、目标交付、废液排放与针筒余量分别记账。
+
+库存使用脉冲及固定标定比例计算，名义量与实测量分别表达。人工初始量、补充或盘点保存用户依据。已知余额、预留与未知影响分开。
+
+## 预留与结果
+
+取液发送前预留计划从来源吸出的名义量。并行组需要全部入口来源满足预留条件后才发送。
+
+完整完成后预留转为扣减。受控急刹按确认吸入量扣减，释放未执行部分。能够证明未发送或明确拒绝且无吸液时释放预留。
+
+无法确定吸出量时保留占用，锁定该来源，并建立人工核对项。不得把未知量当作 0 或直接扣原请求量。
+
+库存变化与设备结果、针筒余量和任务进度使用同一[业务提交](<../../shared-service/docs/spec/execution-records.md#统一业务提交>)。JSON 当前状态由权威记录重建，文件保存不能绕过日志提交。
+
+## 库存不足
+
+滴定初始取液与补取采用以下可取液量：针筒剩余容量、允许行程对应量和来源可用库存三者中的最小值，再按泵比例量化。
+
+补取后针筒的确认可交付量不小于当前段所需量时可以继续，不要求每次都取满。
+
+无法支持当前段且尚未吸液时，任务因库存不足普通暂停。实际补充并更新库存后，用户明确恢复，服务重新检查来源身份、针筒余液、预算与资源条件。
+
+固定清洗或其他不可缩量操作需要足额库存，不能自行减少脉冲后执行。未知吸液结果继续遵守故障核对与原任务不可续跑规则。
+
+模拟运行使用独立库存状态，不扣减真实来源库存。预览只读取并校验，不预留实际库存。
+
+## 共享编辑与权限
+
+DSH 面板、CLI 与 Agent 使用共享服务的同一组数据查询、编辑和导入能力。MCP 与 management 用途可修改，Agent 需取得用户明确授权。服务配置与凭据管理权限保持独立。
+
+编辑先产生类型化变更并校验依赖。一次修改涉及多条记录时，全部通过后统一提交。任一字段错误或冲突均保持原数据，返回可独立判断的错误。
+
+运行期间按影响分类检查：
+
+- 文字说明可保存，当前任务的固定快照保持原值。
+- 影响位置、液体身份或库存的修改先暂停依赖任务，并核对在途取液。
+- 已有取液预留或未知影响时，先完成撤回、执行或核对处置。
+- 生效后重新检查当前任务依赖，不能自动把新布局替换进固定快照。
+
+明确恢复时只继续依赖仍有效的任务。因位置或液体身份改变而无法满足原快照时，需处置原任务并重新提交计划。
+
+## 导入、导出与并发编辑
+
+导出保存格式版本、实体稳定标识和编辑基线。导入按基线、用户编辑值和当前服务值比较，只提交用户修改字段。
+
+未修改字段保留服务最新值。同一字段发生并发修改时返回冲突，不覆盖服务数据。涉及坐标、来源绑定和库存的跨记录约束全部重新校验。
+
+XLSX 与 JSON 采用同一提交规则。没有有效基线的新数据按显式创建或更新请求处理，不能据此整库覆盖已有实时库存。
+
+## CLI 编辑往返
+
+CLI 导出严格格式的 XLSX，并按配置打开本地表格编辑器。用户保存后返回终端按回车，程序自动读取、校验并导入编辑差异。
+
+导入错误或冲突保留编辑文件并返回位置和原因。编辑器退出不作为唯一完成信号。导出表不是运行文件，保存工作簿不会直接改变实验数据。
+
+## DSH 图形编辑
+
+首版插件提供布局与药品数据编辑面板。面板支持来源与药品查看、编辑、库存更新及导入导出，保存与 CLI 和 Agent 共用服务逻辑。
+
+面板草稿保留编辑基线，显示冲突与生效条件。服务最新库存不会被未修改的草稿库存覆盖。具体 UI 组织与 Host 桥接由[插件架构](<../../dsh/docs/spec/architecture.md>)维护。
+
+## JSON 文档与字段
+
+所有文档包含 schema_version=1。实体 ID 使用 UUID，version 使用安全正整数。新增记录可由服务分配 ID，更新保留原 ID。配置与导出都校验未知字段。
+
+| 实体 | 字段 |
+|---|---|
+| drug | drug_id、version、name、cas_number、description |
+| batch | batch_id、version、drug_id、concentration、prepared_on、notes |
+| source | source_id、version、kind、batch_id、grid、capacity_ml、active |
+| inventory | source_id、version、knowledge、remaining、reserved、basis、evidence_ids |
+| layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions、fixed_source_bindings |
+
+kind 为 grid 或 fixed。grid 来源包含非负整数 x、y，fixed 来源由液路绑定定位。capacity_ml 可为 null；已声明容量时库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
+
+浓度为 {value,unit} 或 null。value 为非负有限 JSON 数字。首版单位为 mol/L、mmol/L、mol/mL、g/L、mg/mL、percent_mass、percent_volume、percent_mass_volume。百分比值范围为 0 至 100。日期 prepared_on 使用 YYYY-MM-DD 或 null，CAS、日期和说明可省略为 null。
+
+inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/execution-records.md#精确量与已知性>)中的精确比例。查询另提供名义 ml 展示值。人工量输入仍使用 1 nl 步长，不把显示近似值写回精确余额。
+
+coordinate_unit 为 legacy_logic。source_grid 保存原点、两个格位方向向量。targets 按 tube_id 保存平台 x、y、depth_z、capacity_ml 与 camera_position_id。camera_positions 保存独立滑台的逻辑目标。waste_positions 保存 waste_id、x、y 与 depth_z。
+
+fixed_source_bindings 将阀路取水、清洗注射泵、水泵和 UV 泵的入口绑定到 source_id。同一来源的绑定可重复使用其 ID，不能复制库存余额。
+
+## 库存修改与液源约束
+
+库存修改使用类型化操作：
+
+| 操作 | 参数与语义 |
+|---|---|
+| replenish | source_id、expected_inventory_version、volume_ml；明确同批增加量 |
+| count | source_id、expected_inventory_version、volume_ml；声明当前绝对量，可为 0 |
+| replace_batch | source_id、expected_inventory_version、new_batch、volume_ml；建立新批次与初始量 |
+
+操作保存 reason、authorization_source 与现场观察依据。修改前无该来源的在途取液和未解决预留，依赖该来源的任务按运行期间编辑规则暂停。库存有未知影响时，普通盘点不能替代[人工核对](<reconciliation.md>)。
+
+原生真实取液也需确定唯一入口液源。无法从位置、阀路和绑定确认来源时拒绝执行。无液体标定使用明确的独立模式，不扣虚构库存；模式准入在 LW1 操作矩阵中确定。
+
+取液量按各自标定比例精确相加。一次操作涉及共用来源的多个成员时，预留全部成员的总吸出量，逐成员确认事实不重复扣减。
+
+归还液体、换液和库存盘点需要明确操作。针筒剩余量不因任务结束自动返还来源库存。
+
+## XLSX 工作表
+
+首版固定工作表为 meta、drugs、batches、sources、inventory、targets、camera_positions、waste_positions、bindings。meta 保存格式版本、运行目录数据身份、导出范围和编辑基线。所有实体表保留 ID 与版本列。
+
+| 工作表 | 可编辑业务列 |
+|---|---|
+| drugs | name、cas_number、description |
+| batches | drug_id、concentration_value、concentration_unit、prepared_on、notes |
+| sources | kind、batch_id、x、y、capacity_ml、active |
+| inventory | action、volume_ml、reason；action 为 keep、replenish、count 或 replace_batch |
+| targets | tube_id、x、y、depth_z、capacity_ml、camera_position_id |
+| camera_positions | camera_position_id、position |
+| waste_positions | waste_id、x、y、depth_z |
+| bindings | binding_id、source_id |
+
+inventory 的当前量、预留、已知性为只读列。默认 action=keep；用户显式填写库存操作才生成库存修改。换批操作另引用本次创建的新批次。未改库存时保留服务在编辑期间产生的扣减。
+
+来源网格映射属于 layout 元数据，导出为 meta 中的固定结构字段，UI 用表单编辑。来源位置和目标管编号仍需经过布局校验。
+
+新增行的 ID 留空由服务分配。已有行 ID 不能改作另一实体。来源删除采用 active=false，历史及余额保留；缺行本身不删除实体。公式与外部链接返回错误，不求值。
+
+错误定位提供工作表、行、列和规范 JSON 字段路径。单行错误不能导致其他有效行先提交。
+
+## 数据查询与写入接口
+
+| 路由 | 行为 |
+|---|---|
+| GET /v1/lab-data/schema | 按资源或操作读取首版字段 schema |
+| GET /v1/lab-data/{section} | 查询 drugs、batches、sources、inventory 或 layout，支持有界分页 |
+| POST /v1/lab-data/changes/preview | 校验类型化修改与影响，返回错误或可提交变更 |
+| POST /v1/lab-data/changes | 明确提交通过检查的修改 |
+| POST /v1/lab-data/imports/preview | 解析 JSON/XLSX 并返回编辑差异、冲突与运行影响 |
+| POST /v1/lab-data/imports | 校验并原子提交导入差异 |
+| POST /v1/lab-data/exports | 生成包含编辑基线的 JSON 或 XLSX 导出 |
+
+预览不更改领域数据。写入包含公共请求字段、changes、reason、authorization_source，以及受影响实体的预期版本。布局修改另需 expected_layout_version。有依赖任务时需对应 expected_task_version。
+
+服务不自动暂停后保存。预览返回需要暂停的任务；调用方先明确暂停、处理在途取液，再提交基于当前版本的修改。确认状态变化后保持原授权范围，不能自动覆盖冲突字段重试。
+
+导出基线包含 export_id、被编辑字段值与版本，并关联本运行目录的数据身份。导出记录先保存到权威日志，导入时核对原基线、范围和引用。原基线记录已清理时，先重新预览差异，不按未经验证的文件基线覆盖当前数据。
+
+无基线导入通过当前预览建立新提交依据，只允许明确的创建和更新。
+
+XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比较规范化变更，不以 ZIP 压缩字节判断业务是否相同。文件大小、行数与输出上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+
+## 持久化与恢复
+
+数据修改、库存预留与确认通过权威事件保存，运行 JSON 为当前可序列化数据视图。重启先重建库存及未知占用，再核对物理液源和针筒。数据文件不能覆盖日志中较新的余额。
+
+当前有效目录、批次、来源和库存持续保留。旧详情按日志保留规则清理；当前任务、未解决库存影响和针筒来源引用继续保护。
+
+## 验收
+
+- JSON 为唯一运行数据编码，XLSX 只作显式往返。
+- 同名不同位置、稳定实体与批次身份均可区分。
+- 库存按确认吸出量扣减，满针筒、共用来源和未知结果正确记账。
+- 不足库存普通暂停，明确补充后才允许恢复。
+- 导入未改字段保留最新值，重叠修改和无效引用整次拒绝。
+- CLI 回车后自动导入，错误保留编辑文件。
+- 面板、CLI 与 Agent 返回相同业务结果与版本冲突。
+- 模拟不改变真实库存，原生取液不绕过来源检查。

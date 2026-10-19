@@ -15,7 +15,15 @@ HTTP 与 WebSocket 共用由系统分配的空闲端口。服务取得独占权�
 ```text
 <runtime>/
   config/
-    service.json           服务配置及布局文件路径
+    service.json           服务配置及数据文件路径
+    layout.json            服务管理的机械布局 JSON
+  data/
+    catalog.json           药品、批次与来源 JSON 视图
+    inventory.json         实时库存 JSON 视图
+    vision-projects/       固定版本的项目 JSON
+  artifacts/
+    tasks/                 C# 结果与图像、视频产物
+    exports/               带编辑基线的 JSON/XLSX 导出
   credentials/
     access.json            各用途凭据与有效状态
   discovery/
@@ -37,7 +45,7 @@ HTTP 与 WebSocket 共用由系统分配的空闲端口。服务取得独占权�
     YYYY-MM-DD/            按本地日期组织的诊断 JSONL 分段
 ```
 
-相对配置路径以运行目录解析。Excel 布局文件可独立配置路径；运行目录限制不等同于要求布局文件存放在运行目录内。
+相对配置路径以运行目录解析。运行布局与药品数据使用服务管理的 JSON；XLSX 导入导出文件可另选路径。文件身份与字段见[数据契约](<../../../docs/spec/lab-data.md>)。JSON 当前视图由权威日志重建，用户修改通过导入接口提交。
 
 启动前检查目录位置、访问权限、配置与凭据格式。凭据不可读时拒绝认证启动。恢复记录不可验证时，具备有效凭据的服务只提供诊断，设备动作保持关闭。初始化与运行分开，缺少配置或凭据时返回初始化要求，不静默生成并覆盖已有数据。
 
@@ -102,4 +110,4 @@ Windows 锁后端与依赖选型仍需实测。不能用定时删除锁文件代
 
 ## 待细化内容
 
-初始化与启动命令、锁后端、文件字段、路径身份规则、连接等待上限及平台依赖仍待定义。以上为设计契约，不能替代 Windows 下的锁与文件系统验收。
+初始化、CLI 能力、软件等待与数据文件见[服务配置](<configuration.md>)。命令入口、锁后端、路径身份和平台依赖由工程组固定，并完成 Windows 锁与文件系统验收。

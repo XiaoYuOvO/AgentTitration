@@ -12,10 +12,12 @@
 ## 根目录：跨组件契约
 
 - [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
+- [布局、药品与来源库存](<spec/lab-data.md>)：JSON 运行数据、库存扣减、共享编辑及 XLSX 往返。
 - [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
 - [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
 - [本机客户端接口](<spec/client-api.md>)：HTTP 路由、视觉 WS、请求结果、版本和错误。
 - [视觉协作与预算](<spec/vision-collaboration.md>)：有限体积、自动补取、受控急刹、确认量和预算修订。
+- [视觉项目资源](<spec/vision-projects.md>)：Agent 生成配置、固定版本引用与 C# 加载。
 - [C# 泵接口兼容](<spec/csharp-pump-compatibility.md>)：IPumpDevice 方法映射、独立计量与最小对接范围。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [设备人工核对](<spec/reconciliation.md>)：逐项核对、余液声明、设备解锁与故障任务结束。
@@ -26,6 +28,7 @@
 ## DSH 插件接口
 
 - [MCP 工具](<../dsh/docs/spec/mcp-tools.md>)：工具参数、JSON 文本结果、等待和底层工具可见性。
+- [布局与药品编辑面板](<../dsh/docs/spec/lab-data-panel.md>)：图形编辑、库存、导入导出及共享 Host 操作。
 
 ## 共享服务内部规格
 
@@ -35,6 +38,7 @@
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
+- [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 
 ## 固件依据与工具

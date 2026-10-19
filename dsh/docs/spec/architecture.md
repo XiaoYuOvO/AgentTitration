@@ -2,7 +2,7 @@
 
 ## 范围与交付
 
-DSH 插件装配 preset、skill、MCP 适配入口和同包共享服务。需求见[插件目标](<../intent/001-dsh-plugin.md>)，系统职责见[跨组件架构](<../../../docs/spec/architecture.md>)。
+DSH 插件装配 preset、skill、MCP 适配入口、布局与药品编辑面板，以及同包共享服务。需求见[插件目标](<../intent/001-dsh-plugin.md>)，系统职责见[跨组件架构](<../../../docs/spec/architecture.md>)。
 
 DSH 插件与共享服务使用 1 个 npm 包。发布物是包含编译后 MCP、设备服务、管理入口和运行依赖的本地 `.tgz`。
 
@@ -11,7 +11,8 @@ DSH 插件与共享服务使用 1 个 npm 包。发布物是包含编译后 MCP�
 | 包内模块或资源 | 职责 |
 |---|---|
 | `mcp/` | MCP 工具、输入转换、同步等待与结果转换 |
-| `bundle/` | DSH 接入及包内资源定位 |
+| `bundle/` | DSH 接入、Host 数据桥接及包内资源定位 |
+| `client/` | 布局与药品数据编辑面板 |
 | `skills/` | 随包发布的操作指引 |
 | `presets/` | MCP 入口与操作指引配置 |
 
@@ -32,6 +33,16 @@ MCP 适配器通过 stdio 面向 DSH 或通用 MCP 客户端，通过 HTTP、Web
 execute_moves 把动作对象数组和初始液量参数转换为服务请求。输入与预算使用[计划契约](<../../../docs/spec/plan-contract.md>)，数值和量化使用[数值契约](<../../../docs/spec/numeric-contract.md>)。计划校验与编排调用服务能力。
 
 同步模式等待至暂停、终态或上限，异步模式立即返回受理信息。两种模式都依赖服务端任务，取消、暂停和恢复使用明确管理请求。任务限制见[生命周期规格](<../../../shared-service/docs/spec/task-lifecycle.md>)。
+
+## 布局与药品编辑面板
+
+面板在 sidebar.panellist 注册独立入口，main 使用同名唯一 key。当前 DSH 已提供这两个 root 作用域插槽，无需绑定某个聊天会话。
+
+Client 以 React 组件显示服务数据，Host 桥接连接同一运行目录下的共享服务。面板、CLI 与 Agent 共用[数据编辑与库存规则](<../../../docs/spec/lab-data.md>)，不在 Client 复制库存扣减或覆盖运行 JSON。
+
+样式使用 Harness 主题 token，文本使用 locale。面板操作与 Agent 工具调用同一 Host 应用操作，再由共享服务校验权限、版本和运行条件。
+
+Host 桥接、面板字段与验收见[编辑面板规格](<lab-data-panel.md>)。Remote 生成及插件实现随工程阶段完成。
 
 ## 运行时与资源打包
 

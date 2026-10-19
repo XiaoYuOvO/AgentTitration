@@ -35,6 +35,7 @@ GET /v1/reconciliations 使用 scope=open、resolved 或 all，默认 open，支
 | valve_state | resource_id、state | 已验证观测或现场人工确认 |
 | syringe_contents | resource_id、volume_ml、source | 人工声明或当前可验证记录 |
 | target_contents | target_id、declared_current_volume_ml | 需要确定当前目标管液量时的人工声明 |
+| source_stock | source_id、batch_id、declared_volume_ml | 对未知来源吸液影响的现场库存声明 |
 | historical_effect | operation_id、disposition、note | 对无法重建的历史影响明确处置 |
 
 source 为当前布局的来源标识；空针筒使用 null。volume_ml=0 表示已确认空，正量需要已知来源才可复用。不能确认来源时先保留来源未知，再明确处置液体。
@@ -66,7 +67,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 ## 当前状态与历史量
 
-针筒人工余量需要符合设备容量和参考行程。目标管人工液量需要符合布局容量。内部数值检查使用[数值契约](<numeric-contract.md>)。
+针筒人工余量需要符合容量和参考行程，目标管液量需要符合布局容量。source_stock 核对同时结算来源的未知占用并保留历史量未知事实。内部数值检查使用[数值契约](<numeric-contract.md>)。
 
 核对可解除当前主机的未知影响阻塞，完成原任务处置。Pico 故障解除、参考和运动许可仍需满足已验证的 LW1 条件。resolved 不表示设备自动取得运动许可。
 

@@ -16,7 +16,7 @@ C# 视觉端持续读取摄像头并更新目标流速。C# 分段适配器把�
 
 同一步的预算修订保持动作身份和历史用量。服务用 task_id、action_id 和 plan_revision 关联记录。action_id 在该任务的原动作位置保持稳定，不因预算修订更换。
 
-服务优先绑定已就绪且可用的视觉连接。视觉未就绪时按配置尝试启动程序，并有界等待。启动失败或就绪超时后暂停任务。已绑定连接失效后不自动换用其他连接继续加液。
+Agent 先创建[视觉项目资源](<vision-projects.md>)，滴定动作引用固定版本。步骤准备时服务绑定空闲可用连接；没有已连接视觉程序时启动 C#。已连接但被其他项目占用时暂停等待处置。服务交付项目并有界等待加载就绪。失败或超时后暂停任务。已绑定连接失效后不自动换用其他连接继续加液。
 
 ## 上下文与就绪
 
@@ -25,6 +25,7 @@ C# 视觉端持续读取摄像头并更新目标流速。C# 分段适配器把�
 - task_id、action_id、action_index 和 plan_revision。
 - vision_session_id 和本次绑定的连接标识。
 - 目标管、协作所需布局与当前机械阶段。
+- 固定项目 ID、版本、内容哈希与加载配置。
 - 当前预算、已用量、预留量和可执行额度。
 - 针筒容量、余量已知性及当前名义余量。
 - 当前允许的操作和待处置原因。
@@ -96,7 +97,7 @@ max_available_volume_ml 对应当前可执行的名义量。标定比例导致�
 
 ## 自动补取与披露
 
-滴定开始和需要补取时，服务复用可信同来源余液，并尽量取满针筒。补取量不受本步剩余预算限制，仍受针筒容量与行程限制。
+滴定开始和需要补取时，服务复用可信同来源同批余液，在已知来源库存、容量和行程内尽量取满。补取量不受目标管剩余预算限制，确认吸入量扣来源库存。无法满足当前段时普通暂停，补充后明确恢复。规则见[来源库存](<lab-data.md>)。
 
 下一段超过当前可信余量、但本身未超过设备容量和预算时，该段暂不成为设备加液单元。服务开始补取流程，不保留待补取后执行的旧速度请求。
 
@@ -179,12 +180,14 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 
 | operation | 业务 payload |
 |---|---|
-| vision_ready | vision_session_id、plan_revision；应用初始就绪时两者同时省略 |
+| vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash；应用初始就绪时步骤字段省略 |
 | titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml |
 | brake_segment | vision_session_id、plan_revision、dose_epoch、target_request_id |
 | vision_completed | vision_session_id、plan_revision、reason=all_endpoints_completed |
 | vision_needs_more | vision_session_id、plan_revision、final_review_id |
 | vision_unavailable | vision_session_id、plan_revision、reason、可选 details |
+| vision_result | 当前绑定、项目版本、终点下标与有界结构化结果 |
+| vision_artifact | 当前绑定、项目版本、产物索引与录制状态 |
 
 vision_needs_more 只响应当前最终判断请求。vision_unavailable 的 reason 使用 camera_error、inference_error、controller_error 或 operator_stop。details 提供诊断说明。
 
@@ -224,4 +227,4 @@ resume_after_revision=false 时只提交修订并保持暂停。预算问题已�
 - 视觉主动异常、心跳失联与设备通信故障的不同处置。
 - 修订保持暂停、显式合并继续与并发版本冲突。
 
-启动配置与心跳、就绪、最终判断期限由配置组确定。记录 schema 采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。受控急刹编码和硬件验证由 LW1 组补齐。
+启动及软件期限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，项目加载与结果见[项目契约](<vision-projects.md>)。记录采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。受控急刹编码与硬件验证由 LW1 组补齐。

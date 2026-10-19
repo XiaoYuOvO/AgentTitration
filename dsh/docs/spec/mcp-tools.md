@@ -40,6 +40,11 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | get_lab_diagnostics | 查询设备、脱敏配置和诊断记录 |
 | get_device_reconciliation | 查询案例列表或指定案例的核对要求 |
 | submit_device_reconciliation | 按现场结果和明确授权提交核对项 |
+| query_lab_data | 有界查询药品、批次、来源、库存、布局和视觉项目能力 |
+| edit_lab_data | 预览或提交类型化数据、库存修改 |
+| import_lab_data | 预览或提交 JSON/XLSX 编辑差异 |
+| export_lab_data | 导出包含编辑基线的 JSON/XLSX |
+| save_vision_project | 校验预览、创建项目或保存项目新版本 |
 | execute_device_command | 提交获准的原生命令，默认不注册 |
 
 暂停、取消、恢复与预算修订各用独立工具。管理工具返回受理结果和当前任务状态，最终状态通过任务查询取得。
@@ -48,7 +53,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 
 可传 task_id 查询任务固定的布局；省略时查询当前有效布局。支持 limit 和 cursor。返回布局版本、字段单位、来源格位、目标位置及查询范围。
 
-当前布局读取不改变在途任务。布局原始字段与规范化结果由配置组定义。
+当前布局读取不改变在途任务。字段与规范化结果遵守[数据契约](<../../../docs/spec/lab-data.md>)。
 
 ## execute_moves
 
@@ -123,6 +128,22 @@ submit_device_reconciliation 需要 reconciliation_id、service_instance_id、ex
 
 核对可以逐项保存。全部必需项通过后，服务统一保存设备状态，并将原锁定暂停任务标为 failed。interrupted 等终态保持原值。部分核对不会开放新运动。
 
+## 数据与视觉项目工具
+
+query_lab_data 的 section 为 drugs、batches、sources、inventory、layout、vision_models、vision_projects 或 schemas。可按实体 ID 查询详情；列表使用 limit、cursor。schemas 只返回指定资源或操作的 schema。项目详情需明确 ID 与版本。
+
+edit_lab_data 接收 mode=preview 或 commit，默认 preview，以及 changes、reason、authorization_source。commit 需公共写请求字段和受影响实体的预期版本。库存使用 replenish、count、replace_batch 操作，语义见[数据契约](<../../../docs/spec/lab-data.md>)。
+
+import_lab_data 接收 input_path、format=json 或 xlsx、mode=preview 或 commit，默认 preview。Host 按调用者文件权限读取输入，再调用同一导入服务。commit 使用公共写字段、编辑基线及授权说明。字段冲突整次返回，不替换版本重投。
+
+export_lab_data 接收 format、scope 和 output_path。写文件前检查调用方的文件权限；服务生成带基线的导出。返回实际文件位置、格式、数据范围和版本。服务端导出使用公共写请求关联，不能覆盖未授权路径。
+
+save_vision_project 接收 mode=preview、create 或 new_version，默认 preview，以及结构化 project。new_version 另需 vision_project_id 和 expected_project_version。写入使用实例、请求、reason 与 authorization_source。返回项目 ID、固定版本、内容哈希及查询入口，不启动 C#。
+
+滴定执行引用固定项目版本，模型与标签先通过 query_lab_data 取得。项目字段、Critical 策略、默认视频和结果读取见[视觉项目](<../../../docs/spec/vision-projects.md>)。
+
+数据工具与[DSH 面板](<lab-data-panel.md>)共用 Host 应用操作。生成正式工具 schema 后，统计默认工具上下文，并检查分页、错误、权限和两种调用方的一致性。
+
 ## execute_device_command
 
 适配器连接时读取服务能力。MCP 原生命令权限关闭时不注册本工具。权限变更后重新加载 MCP 连接，更新工具列表；服务端即时检查当前权限。
@@ -135,7 +156,7 @@ C# 分段适配器提交有限体积，服务统一量化。常规速度更新�
 
 ## 后续规格与验收
 
-预算修订与视觉业务使用[视觉契约](<../../../docs/spec/vision-collaboration.md>)，核对使用[核对契约](<../../../docs/spec/reconciliation.md>)。配置上限与正式工具 schema 生成继续细化。开发时统计首轮工具上下文，字段规则只在参数 schema 定义一次。
+预算修订与视觉业务使用[视觉契约](<../../../docs/spec/vision-collaboration.md>)，核对使用[核对契约](<../../../docs/spec/reconciliation.md>)。配置上限见[服务配置](<../../../shared-service/docs/spec/configuration.md>)，正式工具 schema 随工程生成。开发时统计首轮工具上下文，字段规则只在参数 schema 定义一次。
 
 MCP 验收覆盖：
 

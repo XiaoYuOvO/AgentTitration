@@ -62,7 +62,7 @@ PauseAsync 确认停止后返回 VoidResult，原运行的完成任务继续等�
 
 ## 视觉协作桥接
 
-视觉桥接在设备适配器之外接收服务上下文，绑定本次 C# 运行。桥接复用已配置的视觉项目与启动流程，报告步骤就绪、内部终点切换和最终结论。
+视觉桥接在设备适配器之外接收服务上下文。桥接加载 Agent 预先创建的[固定项目版本](<vision-projects.md>)，再绑定本次 C# 运行。桥接报告项目与模型就绪、内部终点切换、最终结论、结构化结果和产物。
 
 受管滴定与独立运行显式区分。受管运行失去上下文时等待或报告错误，不能自动降级为独立加液。当前有独立运行时先结束该范围，再明确接受新绑定。
 
@@ -130,6 +130,8 @@ WS 段结果直接返回确认名义量。适配器按请求标识与进度位�
 | [滴定计量视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L296>) | 使用确认累计量更新曲线、记录和图像标注 |
 | [数据采集视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/DataCollect/DataCollectProgressViewModel.cs#L179>) | 通过 IPumpDevice 与独立计量能力读取状态，替换具体类型判断 |
 | [终点处理](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L268>) | 区分内部策略切换、全部自然完成和人工停止 |
+| [C# 启动](<H:/CSharpProjects/AITitration/AITitration.UI/App.xaml.cs#L12>) | 接收运行目录，连接服务并加载固定项目 |
+| [项目初始化](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L109>) | 取液交由服务；录制错误告警继续，并回传结果和产物索引 |
 
 服务依据替换本地计量校正系数。摄像头采集、推理模型和速度策略继续复用。
 
@@ -138,6 +140,8 @@ WS 段结果直接返回确认名义量。适配器按请求标识与进度位�
 OnEndPointComplete 的中间分支切换策略。全部终点完成的分支才发送 vision_completed。TitrationCompleted 也会在手动停止流程触发，不能直接作为自然完成依据。
 
 切换内部终点策略前结束旧控制队列，保持单一发令方。相同服务视觉上下文继续有效，累计预算和交付量不重置。
+
+DrainFirst 和 DrainVolume 的旧预吸液由服务初始取液策略替代，项目桥接不再次排入 C# 反向命令。默认保存视频和结构化结果；录制失败告警继续，摄像头或推理错误按视觉异常处理。
 
 人工停止、模型错误和断开使用明确原因上报。StopCommand 本身只表达泵停止，不证明视觉终点。
 

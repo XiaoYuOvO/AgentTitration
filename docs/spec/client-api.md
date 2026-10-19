@@ -83,6 +83,9 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | GET /requests/{purpose}/{request_id} | 查询当前进程内请求受理及处理结果 |
 | POST /device-commands | 提交获准的结构化原生命令 |
 | GET /vision/context | 当前视觉协作摘要及必要布局、参数 |
+| /lab-data/* | [数据契约](<lab-data.md#数据查询与写入接口>)定义的查询、编辑、导入及导出路由 |
+| /vision/projects/*、/vision/models/*、/vision/capabilities | [项目资源](<vision-projects.md>)定义的配置、模型及策略查询 |
+| /tasks/{task_id}/vision-results、/tasks/{task_id}/artifacts、/artifacts/{artifact_id}/content | [视觉结果与产物](<vision-projects.md#结构化结果与产物>)的获准查询 |
 | POST /config/reload | 重载并校验配置，按生效规则应用 |
 | POST /credentials/{purpose}/rotate | 生成并保存该用途的新凭据，撤销旧凭据 |
 | POST /credentials/{purpose}/revoke | 撤销该用途凭据 |
@@ -161,7 +164,7 @@ WS 使用相同业务错误代码，错误附原 request_id；请求标识本身
 
 ## 后续规格与验收
 
-视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与凭据文件、资源上限和受控急刹的 LW1 字段继续细化。
+视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。受控急刹和硬件期限的 LW1 字段继续细化。
 
 客户端验收覆盖：
 

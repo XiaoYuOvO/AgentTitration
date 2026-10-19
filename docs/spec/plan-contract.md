@@ -17,7 +17,7 @@ MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象
 | 启动 | 无 | 无 |
 | 添加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
 | 滴加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
-| 滴定 | source、volume_ml、target_tube | post_clean_count，默认 0 |
+| 滴定 | source、volume_ml、target_tube、vision_project_id、vision_project_version | post_clean_count，默认 0 |
 | 清洗 | cycles | 无 |
 | 加水 | volume_ml、target_tube | 无 |
 | UV | volume_ml | 无 |
@@ -44,6 +44,8 @@ MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象
   {"action":"等待","seconds":0.5}
 ]
 ```
+
+滴定引用 Agent 预先创建的[视觉项目资源](<vision-projects.md>)固定版本，任务受理保存完整项目快照。
 
 滴加份数和间隔由任务配置快照提供，不增加动作字段。UV 是固定独立液路的泵输液，不需要 target_tube，也不计入目标管液量。振荡 cycles 的 1 次表示一次完整往返。
 
@@ -142,4 +144,4 @@ initial_volumes_ml 与 move_list 同级，缺省值为 {}。显式 null、数组
 
 三类清洗、废液定位及默认旧 clear 液路见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。固定 5 ml 抽排不进入目标管，不增加或扣减目标管预算。水泵辅助运动属于同一清洗单元的成员结果。
 
-客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。配置、资源上限与 TypeScript schema 映射继续细化，提交方案后再编码。
+客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。TypeScript schema 映射随工程方案固定，提交后再编码。

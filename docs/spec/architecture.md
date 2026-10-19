@@ -8,7 +8,7 @@ DSH 插件与共享服务仍使用 1 个 npm 包，共同随 DSH bundle 发布�
 
 | 组件 | 职责 | 内部架构 |
 |---|---|---|
-| DSH 插件 | preset、skill、MCP 适配和安装包资源装配 | [插件架构](<../../dsh/docs/spec/architecture.md>) |
+| DSH 插件 | preset、skill、MCP 适配、数据编辑面板和安装包资源装配 | [插件架构](<../../dsh/docs/spec/architecture.md>) |
 | 共享上位机服务 | 串口独占、实验计划、命令调度、视觉协作及运行数据 | [共享服务架构](<../../shared-service/docs/spec/architecture.md>) |
 | PicoPython 固件 | MicroPython 设备原语、资源联动、UART 事务与板端状态 | [固件架构](<../../firmware/docs/spec/pico-firmware.md>) |
 
@@ -17,6 +17,8 @@ DSH 插件与共享服务仍使用 1 个 npm 包，共同随 DSH bundle 发布�
 ```mermaid
 flowchart LR
     DSH[DSH preset] -->|stdio| MCP[MCP 适配进程]
+    PANEL[DSH 数据编辑面板] --> HOST[插件 Host 数据桥接]
+    HOST -->|HTTP / WebSocket| SERVICE[共享上位机服务]
     GENERIC[通用 MCP 客户端] -->|stdio| MCP
     MCP -->|HTTP / WebSocket| SERVICE[共享上位机服务]
     VISION[C# 视觉软件] -->|HTTP / WebSocket| SERVICE
@@ -37,6 +39,8 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 | 契约 | 参与方 | 权威文档 |
 |---|---|---|
 | 计划输入与液量 | MCP、共享服务、视觉客户端 | [计划输入契约](<plan-contract.md>) |
+| 布局、药品与来源库存 | DSH 面板、CLI、MCP、共享服务 | [数据契约](<lab-data.md>) |
+| 视觉项目与结果 | MCP、共享服务、C# | [项目契约](<vision-projects.md>) |
 | 数值、单位与量化 | 计划客户端、共享服务及设备适配 | [数值契约](<numeric-contract.md>) |
 | 本机身份与权限 | MCP、共享服务、视觉和管理客户端 | [客户端权限](<client-access.md>) |
 | HTTP、视觉 WS 与错误结构 | 本机客户端与共享服务 | [客户端 API](<client-api.md>) |
@@ -62,4 +66,4 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 
 ## 待细化接口
 
-视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置与凭据文件、工程交付、资源上限和 LW1 受控急刹继续细化。方案提交后再编码。
+视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程交付、平台锁与文件发布、LW1 受控急刹继续细化，方案提交后再编码。

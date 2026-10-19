@@ -54,6 +54,10 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | vision_context_committed | 绑定、窗口和最终判断上下文 |
 | vision_conclusion_committed | 视觉结论与有效范围 |
 | budget_revision_committed | 授权、现场量、新预算与可选恢复 |
+| lab_data_committed | 数据实体、库存人工修改、版本、授权及编辑基线 |
+| lab_export_committed | 导出 ID、范围、基线值、版本与文件哈希 |
+| vision_project_committed | 项目固定版本、模型与标签引用 |
+| vision_result_committed | 终点结果、计算信息、产物索引和录制告警 |
 | reconciliation_committed | 核对项、信任依据、案例与任务处置 |
 | recovery_committed | 重建状态、原任务中断与物理候选状态 |
 | tail_isolated | 无换行尾片段的隔离依据 |
@@ -74,6 +78,7 @@ effect_committed 使用 commit_id 和输入事实的 event_id，包含以下内�
 - 确认脉冲、固定标定比例与版本。
 - 交付量、吸入量、废液排放量及各自去向。
 - 预算已用与预留、针筒余量和来源依据。
+- 来源库存预留、扣减、批次及已知性。
 - 动作进度、task_version、progress_seq 及暂停处置事项。
 
 实体只列本次受影响对象。提交先验证全部旧版本，再一次写入并刷盘。内存状态、查询快照和业务结果随后同时切换到新值。
@@ -92,7 +97,7 @@ command_derived 与 board_reported 均为名义或板端依据。只有独立测
 
 ## 配置与布局快照
 
-任务受理保存解析后的配置、布局和标定内容，附格式版本与内容哈希。快照不依赖原 Excel 路径仍可访问，也不依赖配置文件以后保持不变。
+任务受理保存解析后的配置、布局和标定内容，附格式版本与内容哈希。任务使用已提交的 JSON 内容快照，不依赖以后可变的运行文件。
 
 快照只包含本任务需要的运行内容。凭据与完整环境变量不进入快照。重复任务受理沿用原快照，预算修订保持固定快照。
 
