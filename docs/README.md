@@ -11,6 +11,8 @@
 
 ## 根目录：跨组件契约
 
+- [开工与多 Agent 实施计划](<spec/implementation-plan.md>)：里程碑、Agent 分工、工期、依赖与并行边界。
+- [实施任务清单](<spec/implementation-tasks.md>)：按 Agent 维护的工作包和阶段验收状态。
 - [工程结构、构建与交付](<spec/engineering-delivery.md>)：依赖、Schema、构建命令、验收与停机升级。
 - [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
 - [布局、药品与来源库存](<spec/lab-data.md>)：JSON 运行数据、库存扣减、共享编辑及 XLSX 往返。
