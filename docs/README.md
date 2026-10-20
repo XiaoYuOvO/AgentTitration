@@ -24,7 +24,7 @@
 - [设备人工核对](<spec/reconciliation.md>)：逐项核对、余液声明、设备解锁与故障任务结束。
 - [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
 - [LW1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
-- [LW1 操作与停止](<spec/lw1-control.md>)：操作门禁、受控 ABORT、故障 HALT、异步结果与存储故障停止。
+- [LW1 操作与停止](<spec/lw1-control.md>)：操作门禁、受控 ABORT、设备 HALT、异步结果与存储故障停止。
 - [执行时序图](<spec/pico-execution-sequences.md>)：正常执行、并行、中断、失联和两端重启。
 
 ## DSH 插件接口
