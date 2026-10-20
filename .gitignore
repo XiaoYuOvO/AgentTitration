@@ -3,3 +3,11 @@
 /LLMCW-组装体还原/
 /verification/
 /logging/
+node_modules/
+dist/
+artifacts/
+coverage/
+.vitest/
+.npm-cache/
+.agent-worktrees/
+*.tsbuildinfo

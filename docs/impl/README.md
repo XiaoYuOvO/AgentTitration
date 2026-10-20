@@ -1,6 +1,6 @@
 # 当前集成状态
 
-TypeScript 共享服务、MCP 适配器和重写后的 Pico 固件仍处于规格阶段，正式 DSH bundle 尚未生成。各组件当前状态分别见：
+Node 工程已建立，包含严格 TypeScript、Vitest 和 ESM 构建。公共值 Schema 与严格输入校验已实现。共享服务执行流程、MCP 适配器、DSH bundle 和重写固件尚待接入。各组件当前状态分别见：
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。
