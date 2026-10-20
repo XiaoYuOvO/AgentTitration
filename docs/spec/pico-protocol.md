@@ -4,7 +4,7 @@
 
 LW1 用于共享设备服务与 Pico 的一对一连接。普通帧使用严格连续的请求编号；启动恢复采用独立的通信同步状态、一次性握手校验值与有序输出屏障。
 
-目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<../../firmware/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<pico-execution-sequences.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
+目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<../../firmware/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<pico-execution-sequences.md>)。术语名称与定义见[LW1 词汇表](<lw1-glossary.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
 
 ## 帧与字段
 
