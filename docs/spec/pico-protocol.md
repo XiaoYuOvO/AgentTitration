@@ -45,11 +45,11 @@ Pico 保存 `last_received_id`，初始为 0。共享服务保存 `last_confirme
 | 新编号大于预期值 | 返回 SEQUENCE_GAP 事件，进入未同步状态 |
 | CRC、信封或帧结构损坏 | 丢弃损坏帧，进入未同步状态，编号保持原值 |
 
-请求登记和 A 入队发生在设备副作用之前。所有已登记请求都先发送 `A|id|REGISTERED|-`，包括查询、PING、ABORT 和随后被业务拒绝的请求。A 只确认登记事实。
+请求登记和 A 入队发生在设备副作用之前。所有已登记请求都先发送 `A|id|REGISTERED|-`，包括查询、PING、HALT 和随后被业务拒绝的请求。A 只确认登记事实。
 
 R 按登记顺序的输出约束排在本请求 A 之后。共享服务以匹配的 A 推进确认编号；A 超时、损坏或出现无法解释的 R 时，冻结发送并重新同步。后续 R 作为核对证据处理。
 
-一个普通运动或 PAR 可以仍在执行，同时后续查询、保活与 ABORT 已分别登记。接收登记串行，不要求等待前一个设备操作完成。
+一个普通运动或 PAR 可以仍在执行，同时后续查询、保活与 HALT 已分别登记。接收登记串行，不要求等待前一个设备操作完成。
 
 编号只在 Pico 当前运行期间连续。普通 SYNC 保留编号，Pico 真正重启后恢复初值。实现前需按最坏保活、诊断与停止需求确定预留编号预算，剩余不足时关闭新运动入口。
 
@@ -59,11 +59,13 @@ R 按登记顺序的输出约束排在本请求 A 之后。共享服务以匹配
 
 共享服务只有一个发送器。队列内保存尚未编号的请求描述；普通暂停或取消可撤销这些描述。
 
-发送器选定请求后锁定待确认槽，计算候选编号。设备副作用请求先保存编号、完整描述和发送意图并等待刷盘，然后提交串口发送。普通暂停或取消等待本次提交完成，已进入提交阶段的请求保持原内容。
+发送器选定请求后锁定待确认槽，计算候选编号。正常设备副作用请求先保存编号、完整描述和发送意图并等待刷盘，然后提交串口发送。普通暂停或取消等待本次提交完成，已进入提交阶段的请求保持原内容。
 
 写入失败、刷盘失败、进程退出或连接中断使本次提交转入故障处置。已经可能发送的请求保留待核对记录。只有收到 A，服务才更新 `last_confirmed_id`；同步前保持 pending 事实。
 
-查询和 PING 也通过同一个编号发送器；其诊断记录与关键落盘要求分别配置。ABORT 优先选择下一个发送提交位置，但仍遵守待确认槽和连续编号。
+查询和 PING 也通过同一个编号发送器；其诊断记录与关键落盘要求分别配置。ABORT 与 HALT 优先选择下一个发送提交位置，仍遵守待确认槽和连续编号。
+
+权威存储故障时，必要同步、查询及故障停止按[受限停止规则](<lw1-control.md#权威存储故障停止>)发送，不等待日志恢复。新运动与正常任务推进保持关闭。
 
 ## SYNC：主动同步与通信门禁
 
@@ -92,19 +94,21 @@ SYNC 不消耗普通编号，也不作为普通 A 的替代。SYNC 建立通信�
 
 SYNC 回复产生后若 Pico 再复位，通信重新变为 UNSYNCED，下一状态变更请求被拒绝。服务重新使用新 challenge 同步，旧任务仍按已有中断规则处置。
 
-## 受控急刹的待定义契约
+## ABORT 受控急刹
 
-视觉接口需要优先停止当前单泵段，并在停止和执行量均明确时结束原段，允许后续新段。业务条件见[视觉契约](<vision-collaboration.md#受控急刹>)。
+ABORT 使用独立请求编号和 target_id，优先停止获准的单泵 PMOVE。正反向执行量按已验证计数确定；停止成功且原许可仍有效时保留许可。原段未完整执行时返回 ABORTED，不补原段余量。
 
-受控急刹的操作码、目标匹配、许可转换、结果与缓存字段仍待 LW1 操作矩阵组统一确定。现有 ABORT 保持故障中断语义，不能直接用于自动继续。线协议补齐并验证前，受控急刹后的继续能力保持关闭。
+原段结果与 ABORT 结果分别保存。任务只有在停止、用量、参考及业务提交均满足[视觉契约](<vision-collaboration.md#受控急刹>)时才能继续。PAR 与其他运动不接受 ABORT，故障中断使用 HALT。
 
-## 受理确认丢失与 ABORT
+目标匹配、许可转换、控制竞争与结果保留遵守[操作与停止契约](<lw1-control.md>)。停止或执行量无法确认时撤销许可并锁定；能力实测通过后才开放正常继续。
+
+## 受理确认丢失与 HALT
 
 普通请求发送后，服务在有界期限内等待 A。A 不明时暂停后续编号发送，通过 SYNC 核对接收状态，不自动重发设备命令。
 
 若候选为 n，同步快照的接收编号小于 n，可能是请求未登记，也可能是 Pico 复位后丢失 RAM 记录。服务保留原发送意图和未知影响，结合当前状态核对。接收编号已达到 n 时，登记事实仍需与执行结果分别判定。
 
-ABORT 与查询共用连续序列。需要中断但上一 A 不明时，先通过有界 SYNC，取得新基准和当前活动目标，再提交 ABORT。停止请求的最坏等待时间包含确认超时和同步过程。
+HALT 与查询共用连续序列。需要中断但上一 A 不明时，先通过有界 SYNC，取得新基准和当前活动目标，再提交 HALT。停止请求的最坏等待时间包含确认超时和同步过程。
 
 同步超时或传输不可用时，服务保持关闭并报告通信故障。Pico 当前有限操作的执行截止时间仍生效。主机通信恢复不能替代现场停止与人工核对。
 
@@ -123,7 +127,8 @@ ABORT 与查询共用连续序列。需要中断但上一 A 不明时，先通�
 | `DISARM` | `state_version` | 空闲时解除许可 |
 | `REF` | `resource,position_steps,resource_version` | 人工校对后的参考声明 |
 | `RECOVER` | `state_version,profile_version` | 人工处置后解除可恢复锁定，许可仍关闭 |
-| `ABORT` | `target_id` | 中断当前整个普通单元 |
+| `HALT` | `target_id` | 故障中断当前整个普通单元 |
+| `ABORT` | `target_id` | 受控终结获准的单泵 PMOVE |
 | `PROBE` | `board,timeout_ms` | 有界读取电机板状态与计数 |
 | `ENABLE` | `board` | 显式使能 |
 | `STOP` | `-` | 普通队列中的全板停止 |
@@ -138,9 +143,9 @@ ABORT 与查询共用连续序列。需要中断但上一 A 不明时，先通�
 
 board 为 B1、B2；pump 为 SYRINGE、WATER、UV。逻辑资源包括 SYSTEM、PLATFORM、X、Y、Z、CAMERA、RACK、VALVE。双 X 始终作为一个运动资源。
 
-ENABLE、PROBE、REF 与查询可在通信同步且未 ARM 时按资源条件执行。运动类、HOME 和 VALVE 需要运动许可；HOME 按已验证流程建立参考。ABORT、STOP 在通信已同步时可用于停止处置。
+各操作的活动槽、许可、参考、停止与故障前置条件遵守[操作允许矩阵](<lw1-control.md#操作允许矩阵>)。ARM 不要求所有资源先有参考，具体运动和 HOME 校验各自条件。
 
-普通活动槽每次容纳一个设备原语或 PAR。另一个普通设备请求会登记并返回 BUSY 拒绝。查询、PING、ABORT 通过控制分派处理。零脉冲只登记并报告无运动结果。
+普通活动槽每次容纳一个设备原语或 PAR。另一个普通设备请求会登记并返回 BUSY 拒绝。查询、PING、ABORT 与 HALT 通过控制分派处理。零脉冲也需通过许可、版本与互锁检查，成功时返回无运动结果。
 
 ## 显式并行组
 
@@ -163,25 +168,25 @@ Pico 先校验全部成员并预留资源，再下发设备帧。组合的开放
 index,operation,phase,result_code,reason,effect,basis[,member_payload...]
 ```
 
-phase 为 PENDING、RUNNING、ABORTING、TERMINAL。未结束时 result_code=NONE；未启动即终止为 NOT_STARTED、effect=N。
+phase 为 PENDING、RUNNING、HALTING、TERMINAL。未结束时 result_code=NONE；未启动即终止为 NOT_STARTED、effect=N。
 
-PAR 的 R data 为：
+PAR 非拒绝终态的 R data 为：
 
 ```text
 reason,effect,basis;count;member_record0;member_record1
 ```
 
-member_record 使用成员事件形状，终态全部为 TERMINAL。全体成功才返回组 OK；任一成员未知则组 UNKNOWN；执行故障且影响明确为 FAILED；显式中断且停止已确认可为 ABORTED。成功成员保留原事实。
+member_record 使用成员事件形状，终态全部为 TERMINAL。全体成功才返回组 OK；任一成员未知则组 UNKNOWN；执行故障且影响明确为 FAILED；显式中断且停止已确认可为 HALTED。成功成员保留原事实。
 
 ## 结果字段
 
-单条原语和查询的 R data 以 `reason,effect,basis` 开始，再追加下表字段。
+R REJECTED 的 data 统一为 `reason,N,SW`，不追加操作字段。其他单条原语和查询的 R data 以 `reason,effect,basis` 开始，再追加下表字段。
 
-R code 为 OK、REJECTED、FAILED、ABORTED、UNKNOWN。effect 为 N 无设备影响、F 步骤完整完成、P 已知未完整执行、U 影响不确定。basis 为 SW、BOARD、OPERATOR、OUTPUT、UNKNOWN。
+R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表示被有效 ABORT 终结的未完整单泵段。effect 为 N 无设备影响、F 步骤完整完成、P 已知未完整执行、U 影响不确定。basis 为 SW、BOARD、OPERATOR、OUTPUT、UNKNOWN。
 
 | 操作 | 附加字段顺序 |
 |---|---|
-| `SYNC` | `challenge,firmware_version,profile_version,last_received_id,comm_state,mode,state_version,active_id,active_operation,active_count,last_terminal_id,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
+| `SYNC` | `challenge,firmware_version,profile_version,last_received_id,comm_state,mode,state_version,active_id,active_operation,active_count,last_terminal_id,active_control_id,active_control_operation,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
 | `PING` | `state_version,heartbeat_remaining_ms` |
 | `ARM`、`DISARM`、`RECOVER` | `state_version,mode` |
 | `REF` | `resource_version,ref_kind,reference_steps` |
@@ -192,19 +197,24 @@ R code 为 OK、REJECTED、FAILED、ABORTED、UNKNOWN。effect 为 N 无设备�
 | `MZ`、`PMOVE`、`CMOVE`、`RMOVE` | `resource_version,requested_steps,sent_steps,board_delta` |
 | `VALVE` | `valve_version,applied_us,settle_elapsed_ms` |
 | `HOME` | `platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est` |
-| `ABORT` | `target_id,state_version,b1_stop_state,b2_stop_state,target_phase` |
-| `CAPS` | `page,next_page,resource,unit,can_move,can_home,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified` |
-| `STATE SYSTEM` | `state_version,mode,armed,comm_state,last_received_id,active_id,active_operation,active_count,last_terminal_id,heartbeat_remaining_ms,fault_code` |
+| `HALT` | `target_id,state_version,mode,b1_stop_state,b2_stop_state,target_operation,target_phase,target_result_code;target_data` |
+| `ABORT` | `target_id,state_version,mode,pump,resource_version,b1_stop_state,b2_stop_state,requested_steps,executed_steps,target_phase,target_result_code;target_data` |
+| `CAPS` | `page,next_page,resource,unit,can_move,can_home,can_abort,can_halt,can_report_executed_steps,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified` |
+| `STATE SYSTEM` | `state_version,mode,armed,comm_state,last_received_id,active_id,active_operation,active_count,last_terminal_id,active_control_id,active_control_operation,heartbeat_remaining_ms,fault_code` |
 | `STATE PLATFORM` | `state_version,platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est,z_safe` |
 | `STATE` 单资源 | `state_version,resource_version,ref_kind,estimated_steps,board_steps,board_source,output_us,busy,age_ms,fault_code` |
 
-未知数值为 `?`。板 1 count4 为 `?`。布尔字段为 0 或 1。无活动请求时 active_id=0、active_operation=NONE、active_count=0。
+未知数值为 `?`。板 1 count4 为 `?`。布尔字段为 0 或 1。无普通活动请求时 active_id=0、active_operation=NONE、active_count=0。无主机停止控制请求时 active_control_id=0、active_control_operation=NONE，本地故障仍可处于 HALTING。ABORT 升级为 HALT 时显示 HALT 控制编号。
+
+ABORT 与 HALT 的 target_data 按原操作解析；控制终态保存原目标的固定终态 data，活动查询保存当前快照。原目标拒绝时使用拒绝头。ABORT 的 executed_steps 是确认的有符号执行脉冲，不以 sent_steps 代替。控制结果 OK 与原单元成功分别判断，完整规则见[异步结果](<lw1-control.md#异步结果与保留>)。
 
 ref_kind 为 NONE、HOME、MANUAL、UNKNOWN。board_source 和 counter_source 为 COMMAND、ENCODER、UNKNOWN；ENCODER 需要明确硬件证据。run_state 为 IDLE、RUNNING、FAULT、UNKNOWN。enable_status 为 CONFIRMED、UNKNOWN。停止状态为 NOT_SENT、SENT、CONFIRMED、UNKNOWN。
 
-CAPS 的 unit 为 STEP、US、NONE，末页 next_page=-1。并发组合资源为 PAR_MOVE_WATER，verified=1 才开放。SYNC 的 max_parallel_members 只表示结构上限。
+CAPS 的 unit 为 STEP、US、NONE，末页 next_page=-1。can_abort、can_halt 与 can_report_executed_steps 分别表示受控单泵中止、故障停止与执行量反馈已验证，值为 0 或 1。服务开放 ABORT 需要对应泵 can_abort=1、can_report_executed_steps=1，并满足当前参考与液路条件。
 
-RESULT 使用包装 `NONE,N,SW;target_id,operation,phase,result_code;original_data`。original_data 沿用目标原语或 PAR 的结果形状，活动结果的 result_code=NONE。查询返回的是核对证据，服务仍按任务恢复规则判定后续操作。
+并发组合资源为 PAR_MOVE_WATER 与 PAR_SYRINGE_WATER，分别表示跨板移位取水与同板双泵清洗。verified=1 才开放。SYNC 的 max_parallel_members 只表示结构上限。
+
+RESULT 使用包装 `NONE,N,SW;target_id,operation,phase,result_code;original_data`。目标可为保留的普通操作或停止控制。original_data 沿用目标操作形状；活动结果的 result_code=NONE、phase 为 PENDING、RUNNING、ABORTING 或 HALTING，并提供当前快照。终态结果使用固定快照。查询返回核对证据，服务仍按任务恢复规则判定后续操作。
 
 ## 事件、版本与缓存
 
@@ -212,7 +222,7 @@ E STATE 使用 id=0，data 为 `state_version,mode,comm_state,active_id,active_c
 
 资源在操作受理导致变化、操作结束、参考变化或可信度失效时递增版本。全局 state_version 还包含通信、许可、模式和故障变化。SYNC 完成后重新取得有效版本；版本在 Pico 本次运行内单调，管理配置处理耗尽情况。
 
-Pico 在 RAM 中保存当前普通单元、最近普通终态及最近协议请求。普通 SYNC 保留这些内容；故障关联结果固定保留，诊断不覆盖。请求比较使用完整规范化字段，CRC 只用于帧完整性。
+Pico 在 RAM 中保存普通单元、停止事务、最近停止终态和最近协议请求，容量与覆盖条件见[结果保留规则](<lw1-control.md#异步结果与保留>)。普通 SYNC 保留这些内容；故障关联结果固定保留，诊断不覆盖。请求比较使用完整规范化字段，CRC 只用于帧完整性。
 
 服务日志按服务实例、本地通信代次、请求 id 和成员下标关联。SYNC 之后发现的旧活动操作，保存其新鲜快照与原记录的核对关系。跨 Pico 重启的 RAM 结果不保证可得，原任务按中断或未知规则处理。
 
@@ -228,7 +238,7 @@ Pico 在 RAM 中保存当前普通单元、最近普通终态及最近协议请�
 - 主动同步保留运行中的有限操作与接收编号，原截止时间持续生效。
 - 主机与 Pico 的等待期限、输出上限和帧界恢复均有界。
 
-验证失败时保持实机能力关闭，先修订设计并提交。目标板型、MicroPython 镜像、期限数值、challenge 上限及控制板完整反馈仍需补齐。
+验证失败时保持实机能力关闭，先修订设计并提交。目标运行时为 Pico / Pico H、MicroPython 1.24.1。期限数值、challenge 上限及控制板完整反馈按[开放条件](<lw1-control.md#期限编号与开放条件>)实测后固定。
 
 错误码至少包括：
 
@@ -246,7 +256,7 @@ BOARD_TIMEOUT BOARD_PROTOCOL BOARD_FAULT EXECUTION_TIMEOUT STOP_UNCONFIRMED
 LW1|Q|0|SYNC|fresh_challenge
 LW1|Q|21|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
 LW1|A|21|REGISTERED|-
-LW1|Q|22|ABORT|21
+LW1|Q|22|HALT|21
 LW1|A|22|REGISTERED|-
 ```
 

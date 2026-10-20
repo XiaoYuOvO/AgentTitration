@@ -66,4 +66,4 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 
 ## 待细化接口
 
-视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程结构、构建与升级见[工程交付](<engineering-delivery.md>)，平台锁与文件发布见[Windows 适配](<../../shared-service/docs/spec/windows-platform.md>)。LW1 操作矩阵、受控急刹和异常响应继续细化，方案提交后再编码。
+视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程结构、构建与升级见[工程交付](<engineering-delivery.md>)，平台锁与文件发布见[Windows 适配](<../../shared-service/docs/spec/windows-platform.md>)。LW1 操作矩阵、受控 ABORT、故障 HALT、异步结果和存储故障停止见[停止契约](<lw1-control.md>)。硬件反馈与期限仍需实测，能力按验证状态开放。
