@@ -1,20 +1,20 @@
-# Pico 主机协议 LW1
+# Pico 主机协议 AT1
 
 ## 范围与状态
 
-LW1 用于共享设备服务与 Pico 的一对一连接。普通帧使用严格连续的请求编号；启动恢复采用独立的通信同步状态、一次性握手校验值与有序输出屏障。
+AT1 是 AgentTitration（AT）的第 1 主版本设备通信协议，用于共享服务与 Pico 的一对一连接。普通帧使用严格连续的请求编号；启动恢复采用独立的通信同步状态、一次性握手校验值与有序输出屏障。
 
-目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<../../firmware/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<pico-execution-sequences.md>)。术语名称与定义见[LW1 词汇表](<lw1-glossary.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
+目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，设备分层见[Pico 固件架构](<../../firmware/docs/spec/pico-firmware.md>)，执行场景见[命令时序图](<pico-execution-sequences.md>)。术语名称与定义见[AT1 词汇表](<at1-glossary.md>)。本规格是正式设计，实机开放以协议与传输验证通过为前提。
 
 ## 帧与字段
 
 ```text
-LW1|kind|id|code|data*CRC16\n
+AT1|kind|id|code|data*CRC16\n
 ```
 
 | 字段 | 定义 |
 |---|---|
-| `LW1` | 主版本标识 |
+| `AT1` | 协议主版本标识，严格匹配 |
 | `kind` | Q 请求、A 协议登记确认、R 登记后终态或查询结果、E 事件 |
 | `id` | 普通请求为 `1..2147483647`；SYNC 与无请求归属事件为 0 |
 | `code` | 操作码、确认码、结果码或事件类型 |
@@ -25,7 +25,7 @@ LW1|kind|id|code|data*CRC16\n
 
 整数使用十进制，无加号、小数或指数。脉冲为有符号 32 bit 整数，速度为非负原始字段。配置规定实际允许范围。发送器以 LF 结束，接收器允许 LF 前的一个 CR。
 
-CRC 覆盖帧首 L 至 data 末字节，使用 CRC-16/CCITT-FALSE：多项式 `0x1021`、初值 `0xFFFF`、不反射、结果不异或。标准向量 `123456789` 的结果为 `29B1`。电机板的字节和校验由独立驱动处理。
+CRC 覆盖帧首 A 至 data 末字节，使用 CRC-16/CCITT-FALSE：多项式 `0x1021`、初值 `0xFFFF`、不反射、结果不异或。标准向量 `123456789` 的结果为 `29B1`。电机板的字节和校验由独立驱动处理。
 
 增量缓冲、帧长、发送队列和等待期限都有固定上限。受控丢弃到 LF 后才能重新解析完整帧。损坏帧、超长帧或无法解析的帧触发通信未同步状态。
 
@@ -65,7 +65,7 @@ R 按登记顺序的输出约束排在本请求 A 之后。共享服务以匹配
 
 查询和 PING 也通过同一个编号发送器；其诊断记录与关键落盘要求分别配置。ABORT 与 HALT 优先选择下一个发送提交位置，仍遵守待确认槽和连续编号。
 
-权威存储故障时，必要同步、查询及故障停止按[受限停止规则](<lw1-control.md#权威存储故障停止>)发送，不等待日志恢复。新运动与正常任务推进保持关闭。
+权威存储故障时，必要同步、查询及故障停止按[受限停止规则](<at1-control.md#权威存储故障停止>)发送，不等待日志恢复。新运动与正常任务推进保持关闭。
 
 ## SYNC：主动同步与通信门禁
 
@@ -100,7 +100,7 @@ ABORT 使用独立请求编号和 target_id，优先停止获准的单泵 PMOVE�
 
 原段结果与 ABORT 结果分别保存。任务只有在停止、用量、参考及业务提交均满足[视觉契约](<vision-collaboration.md#受控急刹>)时才能继续。PAR 与其他运动不接受 ABORT，故障中断使用 HALT。
 
-目标匹配、许可转换、控制竞争与结果保留遵守[操作与停止契约](<lw1-control.md>)。停止或执行量无法确认时撤销许可并锁定；能力实测通过后才开放正常继续。
+目标匹配、许可转换、控制竞争与结果保留遵守[操作与停止契约](<at1-control.md>)。停止或执行量无法确认时撤销许可并锁定；能力实测通过后才开放正常继续。
 
 ## 受理确认丢失与 HALT
 
@@ -142,11 +142,11 @@ HALT 与查询共用连续序列。需要停止但上一 A 不明时，先通过
 
 board 为 B1、B2；pump 为 SYRINGE、WATER、UV。逻辑资源包括 SYSTEM、PLATFORM、X、Y、Z、CAMERA、RACK、VALVE。双 X 始终作为一个运动资源。
 
-HALT 固定包含两个字段。指定活动单元时 target_id 为普通请求正编号，state_version=0，按目标编号检查。无活动设备停止使用 target_id=0，state_version 必须为新鲜正版本，并同时检查普通槽为空。其他组合返回 BAD_ARGUMENT。两种目标的原子校验与锁定见[HALT 契约](<lw1-control.md#halt-设备停止与控制竞争>)。
+HALT 固定包含两个字段。指定活动单元时 target_id 为普通请求正编号，state_version=0，按目标编号检查。无活动设备停止使用 target_id=0，state_version 必须为新鲜正版本，并同时检查普通槽为空。其他组合返回 BAD_ARGUMENT。两种目标的原子校验与锁定见[HALT 契约](<at1-control.md#halt-设备停止与控制竞争>)。
 
 ABORT 的 target_id 与 RESULT 的查询目标均为正请求编号；0 只在 HALT 参数中表示没有普通目标。HALT 自身仍使用普通连续正编号。
 
-各操作的活动槽、许可、参考、停止与故障前置条件遵守[操作允许矩阵](<lw1-control.md#操作允许矩阵>)。ARM 不要求所有资源先有参考，具体运动和 HOME 校验各自条件。
+各操作的活动槽、许可、参考、停止与故障前置条件遵守[操作允许矩阵](<at1-control.md#操作允许矩阵>)。ARM 不要求所有资源先有参考，具体运动和 HOME 校验各自条件。
 
 普通活动槽每次容纳一个设备原语或 PAR。另一个普通设备请求会登记并返回 BUSY 拒绝。查询、PING、ABORT 与 HALT 通过控制分派处理。零脉冲也需通过许可、版本与互锁检查，成功时返回无运动结果。
 
@@ -212,7 +212,7 @@ R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表�
 
 无活动 HALT 的结果中，target_id=0，target_operation、target_phase、target_result_code 均为 NONE，target_data 为 -。HALT 仍以自身编号返回 R，并可通过 RESULT 查询；不生成编号 0 的普通结果。
 
-ABORT 的 executed_steps 是确认的有符号执行脉冲，不以 sent_steps 代替。控制结果 OK 与原单元成功分别判断，完整规则见[异步结果](<lw1-control.md#异步结果与保留>)。
+ABORT 的 executed_steps 是确认的有符号执行脉冲，不以 sent_steps 代替。控制结果 OK 与原单元成功分别判断，完整规则见[异步结果](<at1-control.md#异步结果与保留>)。
 
 ref_kind 为 NONE、HOME、MANUAL、UNKNOWN。board_source 和 counter_source 为 COMMAND、ENCODER、UNKNOWN；ENCODER 需要明确硬件证据。run_state 为 IDLE、RUNNING、FAULT、UNKNOWN。enable_status 为 CONFIRMED、UNKNOWN。停止状态为 NOT_SENT、SENT、CONFIRMED、UNKNOWN。
 
@@ -232,7 +232,7 @@ E STATE 使用 id=0，data 为 `state_version,mode,comm_state,active_id,active_c
 
 SYNC 完成后重新取得有效版本；版本在 Pico 本次运行内单调，管理配置处理耗尽情况。
 
-Pico 在 RAM 中保存普通单元、停止事务、最近停止终态和最近协议请求，容量与覆盖条件见[结果保留规则](<lw1-control.md#异步结果与保留>)。普通 SYNC 保留这些内容；故障关联结果固定保留，诊断不覆盖。请求比较使用完整规范化字段，CRC 只用于帧完整性。
+Pico 在 RAM 中保存普通单元、停止事务、最近停止终态和最近协议请求，容量与覆盖条件见[结果保留规则](<at1-control.md#异步结果与保留>)。普通 SYNC 保留这些内容；故障关联结果固定保留，诊断不覆盖。请求比较使用完整规范化字段，CRC 只用于帧完整性。
 
 服务日志按服务实例、本地通信代次、请求 id 和成员下标关联。SYNC 之后发现的旧活动操作，保存其新鲜快照与原记录的核对关系。跨 Pico 重启的 RAM 结果不保证可得，原任务按中断或未知规则处理。
 
@@ -248,7 +248,7 @@ Pico 在 RAM 中保存普通单元、停止事务、最近停止终态和最近�
 - 主动同步保留运行中的有限操作与接收编号，原截止时间持续生效。
 - 主机与 Pico 的等待期限、输出上限和帧界恢复均有界。
 
-验证失败时保持实机能力关闭，先修订设计并提交。目标运行时为 Pico / Pico H、MicroPython 1.24.1。期限数值、challenge 上限及控制板完整反馈按[开放条件](<lw1-control.md#期限编号与开放条件>)实测后固定。
+验证失败时保持实机能力关闭，先修订设计并提交。目标运行时为 Pico / Pico H、MicroPython 1.24.1。期限数值、challenge 上限及控制板完整反馈按[开放条件](<at1-control.md#期限编号与开放条件>)实测后固定。
 
 错误码至少包括：
 
@@ -263,18 +263,18 @@ BOARD_TIMEOUT BOARD_PROTOCOL BOARD_FAULT EXECUTION_TIMEOUT STOP_UNCONFIRMED
 以下示例省略 CRC，假定同步返回 last_received_id=20：
 
 ```text
-LW1|Q|0|SYNC|fresh_challenge
-LW1|Q|21|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
-LW1|A|21|REGISTERED|-
-LW1|Q|22|HALT|21,0
-LW1|A|22|REGISTERED|-
+AT1|Q|0|SYNC|fresh_challenge
+AT1|Q|21|PAR|2;MXY,1000,0,500,500,7,5000;PMOVE,WATER,2000,1200,4,0,5000
+AT1|A|21|REGISTERED|-
+AT1|Q|22|HALT|21,0
+AT1|A|22|REGISTERED|-
 ```
 
 另一个独立场景中，服务已取得 last_received_id=8、active_id=0、state_version=37 的新鲜快照：
 
 ```text
-LW1|Q|9|HALT|0,37
-LW1|A|9|REGISTERED|-
+AT1|Q|9|HALT|0,37
+AT1|A|9|REGISTERED|-
 ```
 
 Pico 在副作用前再次检查空槽与版本。该请求的控制结果归属编号 9，原普通结果保持不变。

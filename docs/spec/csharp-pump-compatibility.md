@@ -4,7 +4,7 @@
 
 共享服务模式保留 C# IPumpDevice 的方法签名。新 SharedServicePumpDevice 实现该接口，在内部完成分段微量加液。共享服务接收有限体积请求，负责量化、机械编排和确认量。
 
-摄像头与速度推理持续运行。C# 移除自动补取，由服务执行并披露。视觉协作、预算与急刹遵守[视觉契约](<vision-collaboration.md>)，MCP 原生设备接口继续使用[LW1](<pico-protocol.md>)语义。
+摄像头与速度推理持续运行。C# 移除自动补取，由服务执行并披露。视觉协作、预算与急刹遵守[视觉契约](<vision-collaboration.md>)，MCP 原生设备接口继续使用[AT1](<pico-protocol.md>)语义。
 
 ## 源码依据
 

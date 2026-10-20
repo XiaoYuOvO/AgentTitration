@@ -152,7 +152,7 @@ save_vision_project 接收 mode=preview、create 或 new_version，默认 previe
 
 command 使用当前固件的设备原语字段，包括整数脉冲、原始速度、通道与必要状态版本。线帧、CRC、SYNC 和编号由服务持有，调用方不能绕过调度写串口。
 
-C# 分段适配器提交有限体积，服务统一量化。常规速度更新作用于下一段，显式停止与自然终点按[受控急刹](<../../../docs/spec/vision-collaboration.md#受控急刹>)核对执行量。具体原语见[LW1](<../../../docs/spec/pico-protocol.md>)，允许条件见[操作矩阵](<../../../docs/spec/lw1-control.md#操作允许矩阵>)。
+C# 分段适配器提交有限体积，服务统一量化。常规速度更新作用于下一段，显式停止与自然终点按[受控急刹](<../../../docs/spec/vision-collaboration.md#受控急刹>)核对执行量。具体原语见[AT1](<../../../docs/spec/pico-protocol.md>)，允许条件见[操作矩阵](<../../../docs/spec/at1-control.md#操作允许矩阵>)。
 
 ## 后续规格与验收
 

@@ -60,4 +60,4 @@ DSH 入口使用 Host 的 `process.execPath`，启动前检查 Node.js 24。通�
 - 同步等待断线不触发任务取消或设备命令重放。
 - 资源路径、Node.js 运行时和原生依赖在实际 DSH 环境有效。
 
-包名 llw-mcp、导出入口、preset llw、skill、构建和安装验收见[插件交付](<build-delivery.md>)。首版允许联网安装，安装后的本机设备运行支持离线。升级在任务处置完成、服务退出后实施。
+包名 agent-titration、导出入口、preset agent-titration、skill、构建和安装验收见[插件交付](<build-delivery.md>)。首版允许联网安装，安装后的本机设备运行支持离线。升级在任务处置完成、服务退出后实施。

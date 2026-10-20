@@ -2,7 +2,7 @@
 
 ## 包与入口
 
-上位机发布一个名为 llw-mcp 的 ESM npm 包，通过本地 tgz 安装。包包含 DSH Host 插件、Client 面板、preset、skill、MCP 入口、管理命令与共享服务。共同构建规则见[工程交付](<../../../docs/spec/engineering-delivery.md>)。
+上位机发布一个名为 agent-titration 的 ESM npm 包，通过本地 tgz 安装。包包含 DSH Host 插件、Client 面板、preset、skill、MCP 入口、管理命令与共享服务。共同构建规则见[工程交付](<../../../docs/spec/engineering-delivery.md>)。
 
 以下为发布包的固定入口：
 
@@ -14,11 +14,12 @@
 | MCP exports["./mcp"] | ./dist/dsh/mcp/main.js |
 | 管理入口 exports["./cli"] | ./dist/shared-service/cli/main.js |
 | 公共传输类型 exports["./contracts"] | ./dist/contracts/index.js 及声明 |
-| npm bin: llw | ./dist/shared-service/cli/main.js |
-| npm bin: llw-mcp | ./dist/dsh/mcp/main.js |
+| npm bin: agent-titration | ./dist/shared-service/cli/main.js |
+| npm bin: agent-titration-mcp | ./dist/dsh/mcp/main.js |
 | DSH bundle patch | ./dsh/cordis.patch.yml |
-| preset | ./dsh/presets/llw.yml，稳定标识 llw |
-| 操作 skill | ./dsh/skills/llw-lab/SKILL.md |
+| preset | ./dsh/presets/agent-titration.yml，稳定标识 agent-titration |
+| 操作 skill | ./dsh/skills/at-lab/SKILL.md |
+| 插件显示名称 | AgentTitration |
 | 显示资源 | locale/en.json、locale/zh.json 与 icon.svg |
 
 入口仅在直接运行时启动对应进程。导入公共类型、Host 插件或管理模块不打开串口，不初始化运行数据。设备服务只通过明确的发现与启动流程运行。
@@ -43,7 +44,7 @@ Host 与 Client 的类型化 Remote 产物由构建阶段生成。生成结果�
 
 ## preset 与 skill
 
-preset llw 装配 MCP 连接与 llw-lab 操作 skill。Host 数据桥接和全局面板随 bundle 装配，不随单个聊天会话挂载。
+preset agent-titration 装配 MCP 连接与 at-lab 操作 skill。Host 数据桥接和全局面板随 bundle 装配，不随单个聊天会话挂载。
 
 DSH MCP 连接使用 Host 的 Node.js 路径，启动前检查 Node.js 24。通用 MCP 客户端显式配置 Node.js 路径、MCP 入口与运行目录。参数使用数组，路径相对安装包解析，不依赖源码目录或当前 shell。
 

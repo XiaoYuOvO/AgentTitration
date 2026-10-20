@@ -2,7 +2,7 @@
 
 ## 范围
 
-本契约由 MCP、计划提交客户端与共享服务共同遵守。动作对象见[计划输入](<plan-contract.md>)，动作执行见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。Pico 接口继续使用[LW1 整数原语](<pico-protocol.md>)。
+本契约由 MCP、计划提交客户端与共享服务共同遵守。动作对象见[计划输入](<plan-contract.md>)，动作执行见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。Pico 接口继续使用[AT1 整数原语](<pico-protocol.md>)。
 
 ## 输入类型
 
@@ -101,7 +101,7 @@ Q_available 为 0 时，预算没有可执行额度。存在可执行额度时�
 
 外部以秒表示的时长最多 3 位小数，转换为整数毫秒。已有 `_ms` 字段直接使用整数毫秒。输入分辨率为 1 ms，不承诺主机或设备达到该响应精度。
 
-等待动作时长必须大于 0。动作间隔、清洗等待及软件期限与上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，硬件期限由 LW1 定义。Pico 的期限还需满足目标单调时钟的回绕比较约束。
+等待动作时长必须大于 0。动作间隔、清洗等待及软件期限与上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，硬件期限由 AT1 定义。Pico 的期限还需满足目标单调时钟的回绕比较约束。
 
 滴加间隔表示上一逻辑份完成到下一份开始的最短时间。第一份前与最后一份后不额外等待。补取、排队和暂停耗时可计入该间隔，开始下一份前仍需通过状态与任务检查。
 

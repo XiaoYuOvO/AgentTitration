@@ -4,7 +4,7 @@
 
 共享服务独占 Pico 连接，使用严格连续请求编号。主动 SYNC 通过本次新鲜校验值与有序输出建立边界。通信门禁与运动许可分别表达。
 
-字段以[LW1 协议](<pico-protocol.md>)为准。目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，提交边界见[持久化规格](<../../shared-service/docs/spec/persistence.md>)，任务恢复见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。
+字段以[AT1 协议](<pico-protocol.md>)为准。目标见[固件重写目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)，提交边界见[持久化规格](<../../shared-service/docs/spec/persistence.md>)，任务恢复见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。
 
 - `n` 表示普通请求编号，`L` 表示 Pico 最近登记编号。
 - `g` 表示服务本地通信代次，仅用于记录和回调关联。
@@ -480,7 +480,7 @@ sequenceDiagram
     end
 ```
 
-权威存储故障时，服务冻结旧发送回调，仍通过唯一发送器完成必要同步、查询与故障 HALT。停止不等待日志恢复，发送和结果保留于有界内存并标记证据缺口。恢复写入后先验证日志并重新核对，原任务保持锁定。完整规则见[受限故障停止](<lw1-control.md#权威存储故障停止>)。
+权威存储故障时，服务冻结旧发送回调，仍通过唯一发送器完成必要同步、查询与故障 HALT。停止不等待日志恢复，发送和结果保留于有界内存并标记证据缺口。恢复写入后先验证日志并重新核对，原任务保持锁定。完整规则见[受限故障停止](<at1-control.md#权威存储故障停止>)。
 
 ## 图 14：人工恢复
 
@@ -619,4 +619,4 @@ HALT 的目标 0 表示没有普通单元，不表示无条件停止。即使设
 - 无活动 HALT 校验状态版本与空槽后立即关闭普通受理。
 - 旧版本、目标变化与重复控制请求均不会停止后续新单元。
 
-目标运行时为 Pico / Pico H、MicroPython 1.24.1。期限数值、challenge 上限与控制板反馈仍需实测。编号保留预算、异常响应和存储故障停止遵守[LW1 停止契约](<lw1-control.md>)。验证失败时保持实机能力关闭，先修订设计。
+目标运行时为 Pico / Pico H、MicroPython 1.24.1。期限数值、challenge 上限与控制板反馈仍需实测。编号保留预算、异常响应和存储故障停止遵守[AT1 停止契约](<at1-control.md>)。验证失败时保持实机能力关闭，先修订设计。

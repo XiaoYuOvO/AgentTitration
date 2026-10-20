@@ -8,7 +8,7 @@ DSH 插件提供常驻的“布局与药品”面板，编辑来源、药品、�
 
 ## 挂载位置
 
-Client 在 sidebar.panellist 注册 id=llw-lab-data，在 main 注册 key=llw-lab-data。两者处于 root 作用域，不要求选择聊天会话。
+Client 在 sidebar.panellist 注册 id=at-lab-data，在 main 注册 key=at-lab-data。两者处于 root 作用域，不要求选择聊天会话。
 
 这两个插槽及其注册选项已通过当前 DSH Inspect 核对。侧栏负责导航按钮，插件提供图标与 label。main 只注册自有 key，不替换 conversation。
 

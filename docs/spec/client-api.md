@@ -4,7 +4,7 @@
 
 本契约由共享服务、MCP 适配器、C# 视觉软件和管理客户端共同遵守。权限见[客户端权限](<client-access.md>)，一致性见[请求一致性](<request-consistency.md>)，输入见[动作对象](<plan-contract.md>)与[数值规则](<numeric-contract.md>)。
 
-MCP 工具映射由[工具契约](<../../dsh/docs/spec/mcp-tools.md>)定义。Pico 帧、编号与硬件原语继续遵守[LW1](<pico-protocol.md>)。
+MCP 工具映射由[工具契约](<../../dsh/docs/spec/mcp-tools.md>)定义。Pico 帧、编号与硬件原语继续遵守[AT1](<pico-protocol.md>)。
 
 ## 地址、认证与会话
 
@@ -12,7 +12,7 @@ MCP 工具映射由[工具契约](<../../dsh/docs/spec/mcp-tools.md>)定义。Pi
 
 HTTP 与 WebSocket 握手均通过 `Authorization: Bearer <token>` 认证。令牌不放进 URL、查询参数、任务记录或诊断日志。服务根据当前凭据确定用途，并在写操作受理时复核。
 
-客户端可在 X-LLW-Session-Id 中提供本次接入的 UUID，用于关联 HTTP 和事件连接。缺省时服务为本次连接分配会话标识。会话标识仅用于关联，不授予权限，不参与去重。
+客户端可在 X-AT-Session-Id 中提供本次接入的 UUID，用于关联 HTTP 和事件连接。缺省时服务为本次连接分配会话标识。会话标识仅用于关联，不授予权限，不参与去重。
 
 认证后的服务查询、快照和操作结果提供 service_instance_id。设备可用性单独表达，服务能够响应不代表运动条件已满足。
 
@@ -99,7 +99,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。
 
-设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理线协议编号与串口。原语集合及允许状态由 LW1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
+设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理线协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
 
 令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据初始化、文件与 CLI 命令由配置规格确定。
 
@@ -176,7 +176,7 @@ WS 使用相同业务错误代码，错误附原 request_id；请求标识本身
 
 ## 后续规格与验收
 
-视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。受控急刹和硬件期限的 LW1 字段继续细化。
+视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。受控急刹和硬件期限的 AT1 字段继续细化。
 
 客户端验收覆盖：
 

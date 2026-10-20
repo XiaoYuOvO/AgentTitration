@@ -6,7 +6,7 @@ C# 视觉端持续读取摄像头并更新目标流速。C# 分段适配器把�
 
 共享服务负责机械编排、体积量化、预算与执行记录。清洗、取液、目标定位和补取由服务执行。MCP 底层接口继续使用固件原生语义。
 
-接口封装见[客户端 API](<client-api.md>)，数值见[数值契约](<numeric-contract.md>)。C# 方法与状态映射见[泵接口兼容](<csharp-pump-compatibility.md>)。设备停止遵守[LW1](<pico-protocol.md>)与[操作及停止契约](<lw1-control.md>)。
+接口封装见[客户端 API](<client-api.md>)，数值见[数值契约](<numeric-contract.md>)。C# 方法与状态映射见[泵接口兼容](<csharp-pump-compatibility.md>)。设备停止遵守[AT1](<pico-protocol.md>)与[操作及停止契约](<at1-control.md>)。
 
 ## 滴定步骤与视觉运行
 
@@ -138,7 +138,7 @@ WS 提供关联当前加液请求的受控急刹。StopCommand 和自然终点�
 
 受控急刹不同于故障 HALT。停止或执行量无法确认时保持故障锁定，原任务不能原位续跑。故障中断、超时、失联与重启限制仍生效。
 
-原代码只有全板 STOP、状态及累计脉冲查询，停止应答与计数语义仍[待验证](<../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息>)。ABORT 的线编码、许可转换、结果缓存与存储故障停止见[LW1 停止契约](<lw1-control.md>)。实机验证通过后才能开放急刹后的继续能力。
+原代码只有全板 STOP、状态及累计脉冲查询，停止应答与计数语义仍[待验证](<../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息>)。ABORT 的线编码、许可转换、结果缓存与存储故障停止见[AT1 停止契约](<at1-control.md>)。实机验证通过后才能开放急刹后的继续能力。
 
 停止请求到下发、下发到停机确认分别计时。连续编号确认、同步、UART 帧边界和持久化等待仍需纳入期限，不能仅以 WS 收到请求作为停车完成。
 
@@ -227,4 +227,4 @@ resume_after_revision=false 时只提交修订并保持暂停。预算问题已�
 - 视觉主动异常、心跳失联与设备通信故障的不同处置。
 - 修订保持暂停、显式合并继续与并发版本冲突。
 
-启动及软件期限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，项目加载与结果见[项目契约](<vision-projects.md>)。记录采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。ABORT 编码见[停止契约](<lw1-control.md>)，硬件能力按实测结果开放。
+启动及软件期限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，项目加载与结果见[项目契约](<vision-projects.md>)。记录采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。ABORT 编码见[停止契约](<at1-control.md>)，硬件能力按实测结果开放。

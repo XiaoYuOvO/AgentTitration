@@ -101,7 +101,7 @@ MCP 与管理用途可跨会话管理任务，权限见[本机客户端身份与
 
 处于 pausing、cancelling 或已暂停的任务保持原管理意图。急刹成功不自动恢复任务。普通暂停中的新终点可更新原因、pause_id 和 task_version，仍等待明确恢复。
 
-受控急刹使用 ABORT，正常继续需满足[视觉契约](<../../../docs/spec/vision-collaboration.md>)。HALT 表达故障停止，保持原任务锁定。线编码、许可与结果缓存见[LW1 停止契约](<../../../docs/spec/lw1-control.md>)。
+受控急刹使用 ABORT，正常继续需满足[视觉契约](<../../../docs/spec/vision-collaboration.md>)。HALT 表达故障停止，保持原任务锁定。线编码、许可与结果缓存见[AT1 停止契约](<../../../docs/spec/at1-control.md>)。
 
 ## 在途中断与固件锁定
 
