@@ -101,12 +101,10 @@ JSONL 是权威恢复依据，关键记录逐条刷盘。先保存发送意图�
 
 接口认证、请求去重和快照边界的共同验收引用根目录契约。真实控制板和物理精度验收引用[固件架构](<../../../firmware/docs/spec/pico-firmware.md>)。
 
-## 待细化方案
+## 工程映射与验证依据
 
-1. 动作进度到 TypeScript 类型的映射，遵守[计划契约](<../../../docs/spec/plan-contract.md>)和[执行记录](<execution-records.md>)。
-2. Windows 锁后端、规范化设备标识与路径身份。
-3. Windows 文件同步、发布与异常退出验证。
-4. 依赖版本、服务入口、Host/Client 构建及组件测试命令。
-5. AT1 操作允许矩阵、硬件期限与存储故障停止路径。
+动作进度、TypeScript Schema、端口与业务提交采用[M1 工程映射](<m1-contracts.md>)。Windows 锁、路径身份和原子发布采用[平台规格](<windows-platform.md>)。AT1 资源与模拟参数见[协议工程映射](<../../../docs/spec/at1-engineering.md>)。
 
-这些规格完成并提交后，再开始对应代码。
+工程命令采用[工程交付](<../../../docs/spec/engineering-delivery.md>)，精确依赖版本由锁文件固定。硬件期限、板级反馈与真实停止计数保持实测要求。Host/Client 构建和 DSH 安装在 M2 验收。
+
+对应规格提交后再编写代码；平台和实机能力按实际验证结果开放。

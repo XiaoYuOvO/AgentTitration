@@ -50,7 +50,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |
 | protocol_registered | 当前代次下已验证的 Pico 登记事实 |
 | device_observation | 成员事件、终态、状态、计数及证据来源 |
-| effect_committed | 单元结果对应的完整业务状态更新 |
+| effect_committed | 预留、结算、释放或标记未知的完整业务状态更新；phase 区分 reserve、settle、release、mark_unknown |
 | vision_context_committed | 绑定、窗口和最终判断上下文 |
 | vision_conclusion_committed | 视觉结论与有效范围 |
 | budget_revision_committed | 授权、现场量、新预算与可选恢复 |
@@ -59,7 +59,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | vision_project_committed | 项目固定版本、模型与标签引用 |
 | vision_result_committed | 终点结果、计算信息、产物索引和录制告警 |
 | reconciliation_committed | 核对项、信任依据、案例与任务处置 |
-| recovery_committed | 重建状态、原任务中断与物理候选状态 |
+| recovery_committed | 验证边界、新旧实例、原任务中断、物理候选、未决影响、幸存故障停止证据及缺口；保留原观察时间 |
 | tail_isolated | 无换行尾片段的隔离依据 |
 | baseline_published | 新基线代次及序号、哈希范围 |
 | retention_committed | 清理范围、受保护引用及摘要 |
@@ -73,7 +73,9 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 
 ## 统一业务提交
 
-effect_committed 使用 commit_id 和输入事实的 event_id，包含以下内容：
+effect_committed 使用 commit_id、phase、输入事实的 event_id、结算身份和实体完整替换。reserve 可在设备事实产生前提交，input_event_ids 为空。settle 引用已验证设备事实。字段和去重身份见[M1 工程映射](<m1-contracts.md#提交结果与身份>)。
+
+业务提交包含以下内容：
 
 - 设备单元、成员终态和停止控制的关联。
 - 各受影响实体的预期版本与完整替换后的值。
@@ -85,7 +87,7 @@ effect_committed 使用 commit_id 和输入事实的 event_id，包含以下内�
 
 实体只列本次受影响对象。提交先验证全部旧版本，再一次写入并刷盘。内存状态、查询快照和业务结果随后同时切换到新值。
 
-同一事实只进入一次有效业务提交。串行写入器检查 commit_id 与事件关联，重建时按序应用一次；这不构成跨进程客户端请求去重。
+同一结算身份只生效一次。fact_key 标识原操作的不可变事实，settlement_key 标识原操作在特定阶段的业务结算。重复观测保留原事实身份，矛盾证据触发核对。串行写入器同时检查 commit_id、结算身份和实体版本；恢复重建这些索引。协议证据可被多次引用，客户端请求去重仍只在当前进程有效。
 
 已保存设备事实但缺少 effect_committed 时，恢复保留待核对影响。服务重启仍将原未结束任务标为 interrupted，不自动补业务成功、发送余段或重建可继续运行的任务。
 

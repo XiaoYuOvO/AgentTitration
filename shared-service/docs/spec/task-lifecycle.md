@@ -175,4 +175,4 @@ HTTP 状态与 WebSocket 事件提供相同的处置信息。MCP 状态结果向
 
 ## 待细化内容
 
-任务管理使用[客户端 API](<../../../docs/spec/client-api.md>)和[MCP 工具](<../../../dsh/docs/spec/mcp-tools.md>)。视觉绑定、人工核对分别遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)和[核对契约](<../../../docs/spec/reconciliation.md>)。日志与提交见[持久化](<persistence.md>)和[执行记录](<execution-records.md>)。各动作的类型化进度字段在实现映射前补齐。
+任务管理使用[客户端 API](<../../../docs/spec/client-api.md>)和[MCP 工具](<../../../dsh/docs/spec/mcp-tools.md>)。视觉绑定、人工核对分别遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)和[核对契约](<../../../docs/spec/reconciliation.md>)。日志与提交见[持久化](<persistence.md>)和[执行记录](<execution-records.md>)。各动作的类型化进度字段采用[M1 工程映射](<m1-contracts.md#动作进度>)。

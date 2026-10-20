@@ -137,6 +137,10 @@ init 不覆盖已有运行数据。已存在有效目录时报告其状态；缺
 
 初始化生成 vision、mcp 和 management 三类独立随机令牌，每个至少 32 字节随机量。保存到专用凭据存储，CLI 返回用途与配置位置。日志和普通查询不返回令牌原文。
 
+credentials/access.json 采用严格 schema_version=1，entries 固定包含 vision、mcp、management。每项保存 token、credential_version、status、updated_at。credential_version 初始为 1；status 为 active 或 revoked；时间为 RFC 3339。token 使用至少 32 字节随机量的无填充 base64url。撤销后 token 可为 null，active 时必须存在。文件只在凭据管理和认证适配内部读取。
+
+M1 的 ServiceConfig 使用本规格的分组名称，包含 schema_version、data、serial、devices、calibration、actions、vision、media、timeouts、limits、persistence、access、editors。真实未验证范围和外部可执行路径可为 null。模拟执行另固定[M1 快照](<m1-contracts.md#m1-配置与夹具>)，不会以模拟能力补齐真实配置。
+
 数据写入连接持锁服务。服务未运行时使用正常发现与启动流程，CLI 不绕过服务直接改实时库存。文件导出、离线校验与初次初始化可在无设备连接时执行。
 
 ## C# 启动与编辑器

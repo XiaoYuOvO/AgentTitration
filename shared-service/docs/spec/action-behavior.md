@@ -2,7 +2,7 @@
 
 ## 范围
 
-本规格规定 9 类动作的行为。类组织与进度提交见[命令模型](<command-model.md>)，对象字段及预算见[计划契约](<../../../docs/spec/plan-contract.md>)，单位与量化见[数值契约](<../../../docs/spec/numeric-contract.md>)。视觉消息使用[协作契约](<../../../docs/spec/vision-collaboration.md>)，提交使用[执行记录](<execution-records.md>)。各动作的类型化进度在工程映射时补齐。
+本规格规定 9 类动作的行为。类组织与进度提交见[命令模型](<command-model.md>)，对象字段及预算见[计划契约](<../../../docs/spec/plan-contract.md>)，单位与量化见[数值契约](<../../../docs/spec/numeric-contract.md>)。视觉消息使用[协作契约](<../../../docs/spec/vision-collaboration.md>)，提交使用[执行记录](<execution-records.md>)。各动作的类型化进度采用[M1 工程映射](<m1-contracts.md#动作进度>)。
 
 ## 共用执行规则
 
@@ -121,7 +121,7 @@ seconds 为正秒数，最多 3 位小数。等待不发送位置或泵命令。
 
 ## 后续规格与验收
 
-视觉协作见[视觉契约](<../../../docs/spec/vision-collaboration.md>)，统一业务提交见[执行记录](<execution-records.md>)。来源与批次见[数据契约](<../../../docs/spec/lab-data.md>)，参数和上限见[服务配置](<configuration.md>)。各动作的类型化进度在工程映射时补齐。
+视觉协作见[视觉契约](<../../../docs/spec/vision-collaboration.md>)，统一业务提交见[执行记录](<execution-records.md>)。来源与批次见[数据契约](<../../../docs/spec/lab-data.md>)，参数和上限见[服务配置](<configuration.md>)。各动作的类型化进度采用[M1 工程映射](<m1-contracts.md#动作进度>)。
 
 动作验收至少覆盖：
 

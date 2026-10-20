@@ -1,0 +1,214 @@
+# M1 类型、端口与状态映射
+
+## 范围与模块归属
+
+M1 使用模拟设备，复用正式计划、任务和持久化规则。验收范围见[实施计划](<../../../docs/spec/implementation-plan.md>)。本规格补齐共享服务的工程字段，业务含义继续由引用的契约维护。
+
+公共 JSON Schema 与传输类型放在 `contracts/src/`。设备、存储、时钟、文件发布和应用服务接口放在 `shared-service/src/ports/`。公共类型由 A0 维护，模块通过类型导入使用。领域规则不依赖适配器或框架。
+
+## Schema 与数值映射
+
+公共对象采用 TypeBox，类型由 Schema 推导。对象关闭额外字段。Ajv 关闭类型转换、字段删除与自动缺省值。结构校验通过后，应用层填入已规定的缺省值，并执行领域校验。
+
+| 对象 | 映射 |
+|---|---|
+| 计划 | `move_list` 为 9 类动作的判别联合，判别字段为 `action` |
+| 来源 | 严格对象 `x、y、depth_z`，保留旧逻辑 Z 单位 |
+| 液量声明 | 规范非负管号文本到 JSON 数字的映射 |
+| 外部版本 | JSON 安全正整数；初始为 1 |
+| 进度序号 | JSON 安全非负整数；初始为 0 |
+| 精确比例 | `numerator、denominator` 为规范十进制整数字符串；分母为正 |
+| 已知物理量 | `knowledge、value、basis、evidence_ids、device_state_version` |
+| 未知物理量 | `knowledge=unknown、value=null`，另存原因和旧候选值 |
+
+计划字段和缺省值遵守[计划输入](<../../../docs/spec/plan-contract.md>)。外部输入继续使用数字；内部 BigInt 仅用于精确运算。序列化使用规范字符串。输入纳升、分份、容量和预算算法见[数值契约](<../../../docs/spec/numeric-contract.md>)。
+
+版本达到上限时关闭对应修改入口并报告资源耗尽。编号耗尽规则与业务版本分别处理。
+
+## 动作进度
+
+`ActionProgress` 是带 `schema_version=1` 和 `action` 判别字段的 JSON 联合。全部动作保存以下共同字段。
+
+| 字段 | 含义 |
+|---|---|
+| action_id、action_index | 任务内稳定动作身份和下标 |
+| node_id | 当前节点 UUID；重试计算保持原身份 |
+| stage | 该动作的闭合阶段枚举 |
+| node_index | 已提交节点位置，非负安全整数 |
+| dependency_versions | 本节点依赖的设备、资源、阀、液路和来源版本 |
+| pending_unit_id | 已计划或在途单元，缺省为 null |
+| completed | 动作是否已完成 |
+
+各动作补充以下进度。阶段枚举与字段由同一联合类型维护。
+
+| action | 阶段 | 专有进度 |
+|---|---|---|
+| 启动 | inspect、enable、reference、arm、done | required_resources、resource_index、board_index |
+| 添加 | inspect、pre_clean、source、aspirate、target、dispense、post_clean、done | total_steps、delivered_steps、batch_index、batch_steps、clean_progress |
+| 滴加 | inspect、source、aspirate、target、dispense、interval、post_clean、done | total_steps、delivered_steps、portion_index、portion_steps、portion_delivered_steps、batch_index、deadline_at、clean_progress |
+| 滴定 | inspect、source、aspirate、target、vision、refill、final_review、residue、post_clean、done | vision_session_id、dose_epoch、plan_revision、budget_nl、used_steps、reserved_steps、endpoint、refill_stage、clean_progress |
+| 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、deadline_at |
+| 加水 | inspect、source、aspirate、target、dispense、done | total_steps、delivered_steps、batch_index、batch_steps |
+| UV | inspect、pump、done | total_steps、confirmed_steps |
+| 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at |
+| 等待 | waiting、done | deadline_at |
+
+精确步数使用规范整数字符串。截止时间为带时区的 RFC 3339 文本或 null。滴定 `endpoint` 为未结论、仍需加液或最终完成，并保存结论事件身份。`refill_stage` 使用显式机械子阶段。
+
+添加、滴加、滴定和加水共享组合式取排液流程。`transfer_progress` 为 null 或显式子对象，保存以下字段。
+
+| 字段 | 含义 |
+|---|---|
+| stage | lift、move、lower、valve、pump、lift_after、done |
+| direction | aspirate 或 dispense |
+| location | source、target、waste 判别对象；分别携带来源身份、管号或废液位 ID |
+| selected_steps、confirmed_steps | 本批选定脉冲和已确认脉冲 |
+| source_id、batch_id | 来源和批次，固定水源批次可为 null |
+| calibration_id、calibration_version | 本批固定标定 |
+| node_id、pending_unit_id | 子节点与在途单元身份 |
+
+`clean_progress` 为 null 或清洗子对象。子对象保存 strategy、stage、cycle_index、cycle_count、waste_id、deadline_at、node_id、pending_unit_id。strategy 为 pre、post、standalone；stage 使用清洗动作阶段。三类清洗共享进度形状，各有独立策略。组合遵守[动作行为](<action-behavior.md>)的用量和余液条件。
+
+滴定额外保存 `active_segment`、`final_review` 和 `endpoint`，缺省均为 null。active_segment 保存 request_id、logical_operation_id、operation_id、unit_id、dose_epoch、reserved_steps 和处理阶段。final_review 保存 final_review_id、progress_seq、deadline_at 和当前结论。endpoint 保存 conclusion、event_id、vision_session_id、plan_revision、binding_id。结论为 needs_more 或 completed，最终判断窗口关闭前保持 null。来源不足触发补取的请求保存处理身份，不能伪装为已受理视觉段。
+
+`ActionCommand.next` 返回 device、parallel、wait、vision、done、pause 的判别联合。设备单元携带 unit_id、operation_id、node_id、plan_revision、command、dependency_versions 和 member_effects。parallel 使用同一设备字段，command 为 PAR；成员影响按固定下标保存。
+
+wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 保存完整动作结果；pause 保存原因、pause_id、锁定标记、处置事项和允许操作。准备仍通过显式 device 节点执行。所有分支携带可提交的下一进度，设备成功前不能提前采用该进度。
+
+只读 ActionContext 包含固定计划快照、当前 task/device/inventory 实体、当前时间和本节点已保存事实。上下文不提供设备、文件或网络句柄。执行器通过端口取得事实，再统一提交进度。
+
+member_effects 为业务影响描述，不改变 AT1 线字段。每项包含 member_index、origin、kind、source_id、batch_id、calibration_id、calibration_version、requested_steps、destination 和 liquid_path_effect。origin 为 task 或 external。kind 为 none、aspirate、dispense、transfer、valve、position、reference。destination 为 syringe、target、waste、fixed 的判别对象。无适用来源或标定时用 null。liquid_path_effect 为 preserve、update、invalidate。清洗 PAR 的 2 个成员分别绑定注射泵清洗液和 WATER 入口。
+
+## 应用与外部端口
+
+所有端口接收类型化数据。副作用通过装配注入，应用类不导入 Fastify、串口或 Win32。
+
+| 端口 | 职责和边界 |
+|---|---|
+| `Clock` | 提供墙钟、单调时间和可取消等待；测试可注入时钟 |
+| `DevicePort` | 入队未编号描述，输出 registered、observe、terminal 和传输故障；只允许撤回未提交描述 |
+| `AuthoritativeFactPort` | 保存 send_intent、protocol_registered、device_observation；返回刷盘结果 |
+| `BusinessCommitPort` | 在同一串行边界验证实体版本、结算身份并写入业务事件 |
+| `RecoveryPort` | 校验已发布入口，重建 M1 实体，保存中断与核对结果，报告 verified 或 read_only |
+| `AtomicFilePort` | 独占创建、完整追加、同步、同卷发布和重读验证 |
+| `RuntimeOwnershipPort` | 获取实际目录身份与独占句柄，释放时核对持有身份 |
+| `ProcessPort` | 用绝对运行时与入口、参数数组及独立诊断目标启动脱离进程 |
+| `RequestAdmissionPort` | 在应用协调边界完成规范内容比较、新请求占位和处理记录维护 |
+| `VisionPort` | 发布固定项目上下文、窗口和计量结果，接收有类型的绑定、段和结论 |
+| `ServiceApplicationPort` | 提供计划预览、受理、任务管理、查询、核对和视觉业务；HTTP/MCP 不重复领域规则 |
+
+应用协调器串行业务判定。存储写入器串行全部权威记录及维护发布。公共接口不得拆开版本检查与提交。`ServiceApplicationPort` 的操作映射使用同一请求和响应类型；权限主体由服务层传入，应用层复核业务权限和前置条件。
+
+`Principal` 保存 purpose、session_id、credential_version，不含令牌。`ServiceApplicationPort.query` 与 `submit` 按 OperationMap 关联输入输出。公开数据使用严格 Schema。Page 保存 items、next_cursor；ServiceSnapshot 分开表达实例、目录身份、存储验证、设备就绪和本用途能力。
+
+请求登记实现由 A4 提供，注入 A1 的应用协调器。应用协调器与任务结果处理共用一个串行边界。服务层先验证当前凭据、用途、实例及静态输入，再调用 submit。submit 在串行边界调用 RequestAdmissionPort：同内容重复返回原记录；新请求才检查动态条件、建立占位并启动处理。HTTP 层不得先查表再单独执行。登记状态、处理状态和任务状态分别保存，跨进程不恢复请求表。
+
+## 文件、锁与进程接口
+
+`RuntimePath` 为运行目录内的规范相对路径。平台适配解析后检查路径仍属于持锁目录。字节偏移使用非负安全整数，超过范围报告资源耗尽。不透明 FileHandle 和 RuntimeLease 只在本进程有效。
+
+| 方法 | 契约 |
+|---|---|
+| createExclusive(path) | 创建新文件，已存在时报错 |
+| openExisting(path,mode) | mode 为 read 或 append，不创建或截断 |
+| read(handle,{offset,max_bytes}) | 返回 bytes 和 eof，读取有界 |
+| appendFull(handle,{expected_offset,bytes}) | 同句柄串行校验偏移并完整追加，返回 start_offset/end_offset |
+| sync(handle)、close(handle) | 分别同步与释放句柄 |
+| publishPrepared({source_path,target_path,mode}) | mode 为 create_only 或 replace_existing；返回 published、unchanged 或 uncertain |
+
+A2 负责预发布文件同步、重读哈希与发布后引用验证。A4 实现 Windows 同卷字节发布。平台故障保存操作、阶段、稳定错误码、平台错误码及写入或发布结果确定性。写入过任意字节时不能标为 not_started。
+
+RuntimeDirectoryIdentity 保存 canonical_path、volume_id、directory_file_id，大整数身份采用文本。acquire 返回 owned、occupied、access_denied、not_found、unsupported_filesystem 或 platform_error。release 仅接受原 lease，返回 released、identity_mismatch 或 platform_error。首个执行后端验证本机 NTFS；其他文件系统保持未验证并报告 unsupported_filesystem。
+
+ProcessPort.launchDetached 接受绝对 node_executable、service_entry、cwd、参数数组和 diagnostic_target，返回 pid 或 launch_error。启动不等于就绪，调用方通过发现与认证查询确认。设备互斥和串口身份在真实连接实现时接入，模拟虚拟串口验收不开放实机能力。
+
+## 设备端口与发送边界
+
+设备描述使用 AT1 操作为判别字段。`NativeParamsMap` 按[线协议](<../../../docs/spec/pico-protocol.md#操作与参数>)逐操作保存参数。SYNC 使用独立描述，不接受普通请求编号。
+
+`DevicePort` 提供 `submit`、`withdraw`、`synchronize`、`snapshot`、`close`。提交返回稳定 ticket。ticket 的登记、终态及观测分开表达。A REGISTERED 不推进业务进度。传输故障区分 `not_submitted` 和 `possibly_submitted`。
+
+发送边界区分 normal 与 restricted_stop。normal 通过注入的 `beforeSend` 保存完整意图并等待刷盘。回执携带存储门禁代次。发送前再次检查通信代次、存储门禁和 ticket 有效性。迟到回执不能启动已冻结的发送。
+
+restricted_stop 使用当前 storage_epoch 的受限许可，只接受[存储故障停止白名单](<../../../docs/spec/at1-control.md#权威存储故障停止>)。该模式先保存有界未持久化证据，再通过同一发送器提交必要控制，不等待权威刷盘。ABORT 不属于该白名单。受限许可不使旧 normal 回执重新有效。
+
+查询与控制继续共用连续编号，控制优先级见[命令模型](<command-model.md>)。
+
+`NativeResultMap` 按原请求解析 R。REJECTED 没有操作附加数据。成员、组终态与停止控制分别保存。允许未知的数值从 `?` 映射为 null。RESULT 和控制目标保留嵌套类型。HALT 目标 0 映射为无普通目标，不生成请求 0 的执行结果。
+
+参数集合、模拟上限和结果包装见[AT1 工程映射](<../../../docs/spec/at1-engineering.md>)。模拟 Pico 在字节传输对端独立运行，不通过直接返回成功绕过协议。
+
+## 原子业务状态
+
+存储实体使用 `entity_kind、entity_id、version、value` 信封。`version` 是存储实体版本，与任务的 `task_version、plan_revision、progress_seq` 分别维护。
+
+M1 实体种类为 task、device、inventory、vision_project、vision_result、reconciliation。各实体的 value 使用闭合 Schema。未知必要实体或事件使恢复进入只读诊断。
+
+| 实体 | value 的必需状态 |
+|---|---|
+| task | task_id、mock、status、task_version、plan_revision、progress_seq、固定快照、action_index、progress、pause、inflight_unit、预算、时间和取消意图 |
+| device | device_state_version、连接模式、通信代次、运动许可、运动模式、资源状态、liquid_path、unresolved_effects 和能力验证状态 |
+| inventory | source_id、batch_id、knowledge、精确 remaining/reserved、basis、evidence_ids 和 unresolved_effects |
+| vision_project | project_id、project_version、内容、内容哈希和模型引用 |
+| vision_result | 任务、动作、固定项目版本、终点结论、确认量和产物引用 |
+| reconciliation | 案例与设备版本、关联任务和操作、required_items、observations、remaining_items、处置及解决状态 |
+
+pause 保存 pause_id、reason、action_id、locked、required_items、allowed_operations 和关联案例。故障锁定属于 task，历史未知占用同时保存在 device 与受影响 inventory 的 unresolved_effects，使用相同 operation_id 关联。核对统一提交全部受影响实体。
+
+资源状态分别保存 resource_version、参考、位置、停止事实与各项已知性。device.liquid_path 保存[液路字段](<liquid-path-state.md#状态字段与依赖>)。syringe_contents 的 value 为精确余量与 source_id/batch_id，逐项保存 knowledge、basis、evidence_ids 和 candidate。last_source、skip_basis 与 invalidated_by 为可空严格对象；顶层 knowledge 只汇总，不覆盖逐项未知。阀版本保存在 valve.valve_version，液路版本保存在 liquid_path.version。
+
+业务提交携带 `commit_id、input_event_ids、settlement_keys、changes`。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
+
+任务普通进度只增加 `progress_seq`。管理状态和待处置条件变化增加 `task_version`。预算修订同时增加 `plan_revision`。规则见[客户端版本契约](<../../../docs/spec/client-api.md#标识与版本>)。
+
+## 提交结果与身份
+
+刷盘回执包含 `event_id、record_seq、record_hash、segment_id、storage_epoch`。正常返回值区分 durable、already_committed、rejected、storage_fault。
+
+`storage_fault` 保存失败阶段、错误码、最后刷盘边界和 `write_outcome`。该字段为 not_started 或 uncertain。完整行可能已写入时使用 uncertain。失败立即增加 `storage_epoch`，冻结正常写入与旧发送回调。应用状态只在取得当前有效刷盘回执后发布。
+
+`commit_id` 相同且规范内容相同，返回原提交。相同 ID 的内容不同，返回冲突。该规则为权威业务提交去重，不恢复客户端跨进程请求去重。
+
+事实和结算使用独立身份。
+
+- `fact_key` 由原 operation_id、事实类别、成员下标或 group/control 范围组成。
+- 一个不可变终态的重复 R 或 RESULT 观察使用同一 fact_key。
+- 同一 fact_key 出现不同终态或计数时，保存冲突证据并锁定核对。
+- `settlement_key` 由原 operation_id、成员或 group 范围及 reserve、settle、release、mark_unknown 阶段组成。
+- 同一阶段只生效一次；引用证据不等于消耗结算身份。
+
+没有设备操作的管理提交使用独立节点 operation_id。结算身份不得由帧原始字节或本次观察代次重新生成。
+
+## 故障停止证据
+
+故障停止证据与普通诊断队列分开。内存缓冲上限为 256 条且不超过 1 MiB。缓冲保留原实例、通信代次、operation_id、观察时间和原始证据。
+
+空间不足时保留已登记的停止目标、最新两板停止状态和缺口摘要。其余证据按最旧顺序移出，并累计缺失条数与时间范围。恢复写入时通过 recovery_committed 保存幸存证据与缺口。缺口继续保留未知量和任务锁定。
+
+核对依据 `device_verified` 只表达核对项合格。写入物理状态时仍根据证据选择 command_derived、board_reported、operator_declared 或 measured。只有独立测量能使用 measured。
+
+## M1 配置与夹具
+
+`SimulationSnapshot` 保存 profile_id、profile_version、config_id、config_version、layout、calibrations、actions、bindings、resource_profiles 和内容哈希。独立模拟夹具不作为真实 service.json 的能力回退值。
+
+| 分组 | 必需字段 |
+|---|---|
+| layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions |
+| calibrations | 按泵保存 calibration_id、version、reference_nl、reference_steps、basis |
+| resource_profiles | 板与通道、方向、逻辑换算比例、位置范围、最大单次量、原始速度、操作期限、参考与能力 |
+| actions | syringe_capacity_nl、dropwise_portions、dropwise_interval_ms、pre_clean、post_clean、standalone_clean、shake、vision_final_review_timeout_ms |
+| bindings | valve_water、syringe_clean、water_pump、uv_pump 到 source_id 的映射 |
+
+清洗策略各自保存 waste_id、cycles、阀取排输出与稳定等待。泵参数分别保存注射泵取液，以及 PAR 内注射泵排液和水泵的步数、速度。振荡保存半程脉冲、速度和停留时间。夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
+
+布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
+
+默认目标容量 3 ml、针筒容量 5 ml。容量分批测试另提供目标容量大于针筒容量的布局变体。共用清洗液源时，每循环预留合计注射泵 5 ml 与 WATER 名义 1.75 ml。参考分别提供已声明与未知变体；板端仍以运动许可关闭启动。
+
+## M1 能力与验收
+
+M1 的真实设备运动保持关闭。模拟库存、布局、标定、参考和项目为独立夹具。预览只读；模拟任务使用与真实任务相同的名额、版本及恢复规则。
+
+工程基线提供严格计划 Schema、设备参数联合、端口类型和可校验样例。生成命令只生成已实现的公共 Schema。DSH Remote 与 Client 构建在 M2 接入，不能用占位产物报告已通过。
+
+M1-G0 验证计划结构、未知字段、数值类型、HALT 参数组合、已知与未知执行量，以及端口调用的类型边界。后续跨模块验收增加刷盘门禁、停止竞争、重复事实、恢复和独立进程场景。

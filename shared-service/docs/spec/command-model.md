@@ -134,14 +134,10 @@ HALT 原生命令类严格接受两种参数：活动单元编号与版本占位
 - 预算修订后，旧执行单元不能继续发送。
 - 原生命令编码与应答判断分别覆盖协议样例。
 
-## 待细化内容
+## 工程映射与硬件依据
 
-9 类动作的已确认阶段、准备、余液和清洗行为见[动作行为](<action-behavior.md>)。三类清洗各自采用独立策略，默认复用以旧 clear 为依据的液路循环。
+9 类动作的阶段、准备、余液和清洗行为见[动作行为](<action-behavior.md>)。三类清洗各自采用独立策略，默认复用以旧 clear 为依据的液路循环。
 
-以下内容仍需细化：
-
-- 已确定的[动作对象与数值规则](<../../../docs/spec/plan-contract.md>)到 TypeScript schema 的具体映射。
-- AT1 到 TypeScript 类型及类的映射、控制板反馈适配。
-- 各动作的类型化进度字段；统一提交采用[执行记录](<execution-records.md>)，视觉业务使用[协作契约](<../../../docs/spec/vision-collaboration.md>)。
+计划 Schema、类型化进度、端口和提交身份采用[M1 工程映射](<m1-contracts.md>)。AT1 参数和结果采用[AT1 工程映射](<../../../docs/spec/at1-engineering.md>)，控制板反馈仍需独立实测。
 
 原生命令参数以 AT1 为准。默认清洗同板双泵组通过一条 ALLRUN 下发，阀与等待由共享服务编排。缺陷与待实测证据见[原固件研究](<../../../firmware/docs/spec/firmware-review.md>)。

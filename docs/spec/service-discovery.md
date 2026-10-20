@@ -31,6 +31,8 @@ HTTP 与 WebSocket 共用系统分配的空闲端口。客户端通过运行目�
 - 服务进程标识、启动信息与运行目录关联。
 - 协议兼容信息及可查询的启动状态。
 
+发现信息采用严格 schema_version=1。字段为 service_instance_id、host、port、pid、started_at、runtime_identity、api_version、protocol_version、startup_status。host 首版为 127.0.0.1，port 为实际绑定端口，api_version 为 v1，protocol_version 为 AT1。startup_status 为 ready 或 read_only。runtime_identity 包含 canonical_path、volume_id、directory_file_id，身份中的大整数使用文本。GET /service 返回同一目录关联。
+
 发现信息不包含令牌。客户端显式配置自身用途的凭据，规则见[客户端身份与权限](<client-access.md>)。
 
 读取到发现信息后，客户端连接并验证认证结果、实例和目录关联。文件时间或 PID 相同不能单独证明连接到原服务。

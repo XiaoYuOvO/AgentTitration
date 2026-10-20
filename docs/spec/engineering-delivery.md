@@ -104,6 +104,12 @@ DSH 生成物与公共 Schema 均在构建阶段产生并检查。普通 TypeScr
 
 构建输出与发布产物不进入源码提交。锁文件、配置模板、Schema 定义和测试样例进入源码提交。发布检查使用已构建产物，安装阶段不重新编译项目代码。
 
+M1 按已实现入口开放命令。A02 提供 Node 类型检查、Vitest 和 Node 构建；A03 接入公共 Schema 生成及依赖方向检查。平台与包验收命令在对应实现集成时加入。M2 再纳入 DSH Remote、Host/Client 和完整资源。未实现的检查不能通过空命令报告成功。
+
+M1 测试使用 Vitest，测试文件位于各角色负责目录。工程配置使用严格 TypeScript、ESM 和 NodeNext。源码导入带 `.js` 扩展名，类型使用 `import type`。Node 与测试配置分别检查。构建输出位于 dist，缓存、node_modules 和 `.agent-worktrees` 不进入提交。
+
+并行 worktree 的根目录依赖清单和锁文件由 A0 同步。各 worktree 使用自己的依赖目录与测试缓存，不共享可写 node_modules。npm 缓存可放在主工作区的忽略目录内；依赖安装由 A0 调度。
+
 Node 构建与 Client 构建分别校验，Client 共享 DSH 提供的 React。串口和 Koffi 原生模块保留为磁盘文件。依赖随包发布的范围及 DSH peer 依赖见[插件交付](<../../dsh/docs/spec/build-delivery.md>)。
 
 ## 测试层次
