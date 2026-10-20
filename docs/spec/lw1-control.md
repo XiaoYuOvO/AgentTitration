@@ -6,6 +6,72 @@
 
 通信状态与运动模式分别判断。UNSYNCED 仅处理有效 SYNC，其余请求不登记。SYNCED 下，完整有效信封且编号匹配的请求先登记并回复 A，再检查下表业务条件。
 
+## Pico 状态转移图
+
+通信门禁和运动模式分别维护，以下两图共同描述 Pico 状态。Pico 复位时，两者同时回到 UNSYNCED 和 UNARMED。
+
+### 通信门禁
+
+```mermaid
+stateDiagram-v2
+    direction TB
+    [*] --> UNSYNCED
+    state "UNSYNCED：通信未同步" as UNSYNCED
+    state "SYNCED：通信已同步" as SYNCED
+
+    UNSYNCED --> SYNCED: 有效 SYNC / 回显校验值并撤销许可
+    UNSYNCED --> UNSYNCED: 普通请求 / NEED_SYNC，不登记
+    SYNCED --> SYNCED: 有效 SYNC / 撤销许可并重置保活窗口
+    SYNCED --> UNSYNCED: 失步、失联、输出堵塞或 Pico 复位
+```
+
+Pico 持续运行时，失步、失联或 SYNC 会撤销运动许可。在途有限单元和停止事务仍按原截止时间推进。SYNC 保留当前操作、参考、故障与结果。
+
+### 运动模式
+
+图中命令触发的迁移，均以通信已同步、参数及操作门禁校验通过为前提。执行完成、驱动故障和超时由 Pico 自行推进。
+
+```mermaid
+stateDiagram-v2
+    direction TB
+    [*] --> UNARMED
+    state "UNARMED：未授权" as UNARMED
+    state "IDLE：已授权且空闲" as IDLE
+    state "RUNNING：有限单元执行中" as RUNNING
+    state "ABORTING：单泵受控中止" as ABORTING
+    state "HALTING：设备停止中" as HALTING
+    state "HOLD：许可关闭，等待处置" as HOLD
+    state "FAULT：执行故障或结果未知" as FAULT
+
+    UNARMED --> IDLE: ARM / 版本及配置匹配，无未解决执行故障
+    IDLE --> UNARMED: DISARM、SYNC 或通信失效 / 撤销许可
+    IDLE --> RUNNING: 受理合法的普通有限单元
+    RUNNING --> IDLE: 单元成功，许可仍有效
+    RUNNING --> HOLD: 单元成功，但许可已撤销
+
+    RUNNING --> ABORTING: ABORT / 单泵目标匹配且能力已验证
+    ABORTING --> IDLE: 停止与脉冲已确认，参考及许可有效
+    ABORTING --> HOLD: 停止与脉冲已确认，参考有效但许可已撤销
+    ABORTING --> FAULT: 停止事务结束，停止、计数或参考未满足成功条件
+
+    RUNNING --> HALTING: 指定目标的 HALT，或执行故障、超时
+    ABORTING --> HALTING: HALT 升级，或故障要求全组停止
+    UNARMED --> HALTING: HALT 0,v / 空槽与版本匹配
+    IDLE --> HALTING: HALT 0,v / 空槽与版本匹配
+    HOLD --> HALTING: HALT 0,v / 空槽与版本匹配
+    FAULT --> HALTING: HALT / 目标校验通过，保留原故障
+    HALTING --> HOLD: 两板停止已确认，无未解决执行故障
+    HALTING --> FAULT: 停止失败、结果未知或已有执行故障
+
+    HOLD --> UNARMED: RECOVER / 停止已确认，处置完成且版本匹配
+    FAULT --> UNARMED: RECOVER / 停止已确认，故障已处置且版本匹配
+```
+
+- RUNNING、ABORTING、HALTING 中发生 SYNC 或通信失效时，先撤销许可，当前执行或停止流程继续。完成后按许可与故障状态进入 HOLD 或 FAULT。
+- STATE、RESULT、CAPS、PING 和业务拒绝保持运动模式。REF 与 ENABLE 不授予许可，也不解除 HOLD 或 FAULT。
+- ABORT 回到 IDLE 只表示板端条件满足。共享服务仍需提交确认量、预算和进度，才可派发新段。
+- Pico 复位会清空 RAM 记录，控制板仍可能运行。服务重新同步后，按新鲜状态选择指定目标或无活动目标的 HALT。
+
 ## 操作允许矩阵
 
 | 操作 | 活动单元 | 许可与状态要求 |
