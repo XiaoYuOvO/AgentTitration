@@ -11,6 +11,7 @@
 
 ## 根目录：跨组件契约
 
+- [工程结构、构建与交付](<spec/engineering-delivery.md>)：依赖、Schema、构建命令、验收与停机升级。
 - [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
 - [布局、药品与来源库存](<spec/lab-data.md>)：JSON 运行数据、库存扣减、共享编辑及 XLSX 往返。
 - [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
@@ -27,6 +28,7 @@
 
 ## DSH 插件接口
 
+- [插件构建与交付](<../dsh/docs/spec/build-delivery.md>)：包入口、preset、skill、依赖与安装验收。
 - [MCP 工具](<../dsh/docs/spec/mcp-tools.md>)：工具参数、JSON 文本结果、等待和底层工具可见性。
 - [布局与药品编辑面板](<../dsh/docs/spec/lab-data-panel.md>)：图形编辑、库存、导入导出及共享 Host 操作。
 
@@ -38,11 +40,13 @@
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
+- [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 
 ## 固件依据与工具
 
+- [固件构建、部署与回退](<../firmware/docs/spec/build-deployment.md>)。
 - [外围硬件资源与接口](<../firmware/docs/spec/peripheral-hardware.md>)。
 - [原固件研究](<../firmware/docs/spec/firmware-review.md>)。
 - [注射泵速度参数标定](<../firmware/docs/impl/pump-speed-calibration.md>)。

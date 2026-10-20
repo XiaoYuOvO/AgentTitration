@@ -50,4 +50,4 @@ HTTP 与 WebSocket 共用系统分配的空闲端口。客户端通过运行目�
 - 临时不可达的持锁服务不被自动终止或抢占。
 - 目录别名、动态端口和实例变化按契约处理。
 
-初始化与软件等待见[服务配置](<../../shared-service/docs/spec/configuration.md>)。发现字段与路径身份后端由工程组固定，Windows 锁和文件系统行为由共享服务实测。
+初始化与软件等待见[服务配置](<../../shared-service/docs/spec/configuration.md>)。Windows 路径身份、目录独占、设备实例 ID 与文件发布见[平台适配](<../../shared-service/docs/spec/windows-platform.md>)，验收范围见[工程交付](<engineering-delivery.md>)。

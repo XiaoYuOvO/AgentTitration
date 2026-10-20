@@ -4,7 +4,7 @@
 
 项目由 DSH 插件、共享上位机服务和 PicoPython 固件组成。需求依据见[项目目标](<../intent/project.md>)。
 
-DSH 插件与共享服务仍使用 1 个 npm 包，共同随 DSH bundle 发布。组件文档目录划分职责，包导出与构建入口由后续规格确定。
+DSH 插件与共享服务使用 1 个名为 llw-mcp 的 npm 包，共同随 DSH bundle 发布。上位机采用 Node.js 24、npm 和 ESM。组件目录、包入口、构建与升级遵守[工程交付](<engineering-delivery.md>)。固件为 Pico / Pico H、MicroPython 1.24.1 的独立源码部署包。
 
 | 组件 | 职责 | 内部架构 |
 |---|---|---|
@@ -66,4 +66,4 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 
 ## 待细化接口
 
-视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程交付、平台锁与文件发布、LW1 受控急刹继续细化，方案提交后再编码。
+视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程结构、构建与升级见[工程交付](<engineering-delivery.md>)，平台锁与文件发布见[Windows 适配](<../../shared-service/docs/spec/windows-platform.md>)。LW1 操作矩阵、受控急刹和异常响应继续细化，方案提交后再编码。

@@ -1,0 +1,147 @@
+# 工程结构、构建与交付
+
+## 当前选择
+
+DSH 插件、MCP 入口、管理命令和共享服务使用一个 npm 包，包名为 llw-mcp。源码按组件目录分开，根目录维护依赖与构建。固件独立生成源码部署包。
+
+| 项目 | 方案 |
+|---|---|
+| 上位机运行时 | Node.js 24，Windows 10/11 x64 |
+| 依赖管理 | npm，提交 package-lock.json，构建使用 npm ci |
+| Node 模块 | TypeScript 严格模式，ESM，NodeNext 模块解析 |
+| 服务技术栈 | Fastify、TypeBox/Ajv、Vitest，见[服务架构](<../../shared-service/docs/spec/architecture.md>) |
+| Node 构建 | tsc 生成 JavaScript 与声明，保留运行依赖的磁盘加载 |
+| DSH Client 构建 | tsdown 生成符合 DSH 懒加载工厂契约的浏览器产物 |
+| 固件 | Pico / Pico H（RP2040），MicroPython 1.24.1 |
+| 安装条件 | 允许联网安装，安装后的本机设备运行支持离线 |
+| 升级方式 | 任务处置完成后停机升级 |
+
+TypeScript、框架及构建工具的精确版本由工程建立时的锁文件固定。依赖升级需重新执行受影响的兼容与发布检查。DSH 接入以 0.2.0-rc.2 为首个适配基线，兼容声明以实际安装验收为依据。
+
+## 源码边界
+
+以下为目标结构：
+
+```text
+<repo>/
+  package.json
+  package-lock.json
+  tsconfig*.json
+  scripts/                    构建、生成与发布检查
+  contracts/                  跨入口 JSON Schema、传输类型与协议样例
+  dsh/
+    src/
+      bundle/                 Host 插件与数据桥接
+      client/                 React 面板
+      mcp/                    stdio 适配入口
+    presets/
+    skills/
+    locale/
+    docs/
+  shared-service/
+    src/
+      domain/
+      application/
+      ports/
+      infrastructure/
+      service/
+      cli/
+    tests/
+    docs/
+  firmware/
+    main.py
+    app/
+    protocol/
+    drivers/
+    devices/
+    commands/
+    config/
+    tools/
+    tests/
+    docs/
+  dist/                       上位机构建产物
+  artifacts/                  发布包与验收记录
+```
+
+正式固件模块名遵守[固件架构](<../../firmware/docs/spec/pico-firmware.md#模块规划>)。组件目录表达职责，不拆为多个 npm 发布包。
+
+contracts 只保存跨入口的数据结构、编解码规则和样例。预算、库存、任务迁移和动作推进由共享服务维护。Client 不导入串口、凭据存储或 Win32 适配。
+
+动作类与原生命令类遵守[命令模型](<../../shared-service/docs/spec/command-model.md>)。依赖从入口装配；领域层保持纯数据与规则，应用层通过端口访问外部能力。
+
+## Schema 与类型生成
+
+TypeBox 定义公共 API、计划、项目及数据编辑的 JSON Schema。类型从定义推导，避免在 HTTP、MCP 与面板分别维护字段。
+
+- 各入口按相同契约拒绝未知字段、错误类型与越界数值。
+- 明确允许的缺省值由应用层处理，校验器不隐式改写输入。
+- HTTP 文档从路由 Schema 生成；WS 消息提供类型与可校验样例。
+- MCP 工具 Schema 适配同一输入定义，工具名称与返回格式遵守[工具契约](<../../dsh/docs/spec/mcp-tools.md>)。
+- DSH Remote 使用目标 SDK 的生成契约，业务参数复用公共传输类型。
+- 领域校验负责库存、预算、引用、权限和状态前置条件。
+
+十进制输入、整数范围、脉冲与名义量遵守[数值契约](<numeric-contract.md>)。JSON 安全整数以外的内部数值通过规定的文本形式序列化，不直接写入 BigInt。
+
+DSH 生成物与公共 Schema 均在构建阶段产生并检查。普通 TypeScript 转译通过，不能替代 Remote 注册和浏览器加载验收。
+
+## 构建与发布命令
+
+以下为工程实现必须提供的命令接口：
+
+| 命令 | 职责 |
+|---|---|
+| npm ci | 按锁文件安装开发与构建依赖 |
+| npm run generate | 生成公共 Schema、接口文档与 DSH Remote 产物 |
+| npm run typecheck | 检查 Node、Host、Client 的独立类型边界 |
+| npm run lint | 检查代码、依赖方向与导入边界 |
+| npm test | 执行 Vitest 领域、契约与模拟集成测试 |
+| npm run test:platform | 执行 Windows 原生锁、进程、路径与文件发布测试 |
+| npm run build | 生成全部上位机入口、Client 及包内静态资源 |
+| npm run test:package | 在独立目录验收 tgz 内容、依赖与入口 |
+| npm run build:firmware | 生成固件源码 ZIP、版本清单与部署说明 |
+| npm run verify:release | 汇总软件检查、包检查和明确的实机验收状态 |
+| npm pack | 生成 llw-mcp 的本地 tgz |
+
+构建输出与发布产物不进入源码提交。锁文件、配置模板、Schema 定义和测试样例进入源码提交。发布检查使用已构建产物，安装阶段不重新编译项目代码。
+
+Node 构建与 Client 构建分别校验，Client 共享 DSH 提供的 React。串口和 Koffi 原生模块保留为磁盘文件。依赖随包发布的范围及 DSH peer 依赖见[插件交付](<../../dsh/docs/spec/build-delivery.md>)。
+
+## 测试层次
+
+| 层次 | 验证内容 |
+|---|---|
+| 领域与契约 | 9 类动作、量化边界、预算、库存、版本冲突与严格输入 |
+| 模拟集成 | HTTP、WS、MCP、视觉模拟器、LW1 模拟器与持久化恢复 |
+| 故障注入 | 登记丢失、迟到结果、断连、进程退出、刷盘失败与发布中断 |
+| Windows 平台 | 并发启动、目录别名、设备锁、脱离进程、文件替换及异常退出 |
+| 发布包 | 独立目录、无源码依赖、原生依赖来源、入口与资源完整性 |
+| DSH 安装 | preset、skill、MCP、无会话面板、Remote 与资源释放 |
+| 板端与实机 | MicroPython 1.24.1、UART 样本、停止计数、机械边界与实际液量 |
+
+模拟接口和实机接口实现同一设备端口。测试时钟、串口帧、文件失败点和视觉消息可注入。模拟成功不标记为硬件能力已验证。
+
+固件纯协议与调度测试可在 CPython 中运行。兼容性仍需在目标板的 MicroPython 1.24.1 验证，不能用 CPython 测试结果代替板端结果。
+
+## 发布与版本
+
+发布清单保存组件版本、Git 提交、构建环境、Node 与 MicroPython 范围、API/LW1/记录格式版本、文件哈希及验收状态。语义版本表示对外兼容变化，协议和记录格式使用各自版本。
+
+同次集成交付关联上位机 tgz、固件源码 ZIP 与各自清单。C# 程序和模型独立部署，兼容接口与必要版本记入集成清单。
+
+发布归档保存于发布产物中，仓库文档只描述当前方案。发布能力按验证范围标注；板级能力未验证时，正式服务维持对应能力关闭。
+
+## 升级与回退
+
+升级前必须完成或明确结束所有未结束任务，并结算在途操作。普通暂停不构成升级条件。未知设备影响需要先完成[人工核对](<reconciliation.md>)，使设备停止依据明确。
+
+1. 关闭共享服务并确认目录与设备独占权已释放。
+2. 备份已停止服务的运行目录和当前安装版本清单。
+3. 替换插件包或部署固件。
+4. 校验版本、配置、凭据和记录格式。
+5. 启动新服务并重新建立设备参考与运动许可。
+
+管理入口遇到仍持锁的旧服务时报告占用，不强制终止实验进程。DSH 替换包后是否需重启，以安装器结果为依据；共享服务切换仍遵守停机升级流程。
+
+记录格式转换使用[显式迁移](<../../shared-service/docs/spec/persistence.md#格式迁移>)，普通启动不自动转换。回退前检查旧版本能否读取现有配置和记录；不兼容时停止回退，等待明确恢复方案。
+
+固件回退遵守[部署规格](<../../firmware/docs/spec/build-deployment.md>)。上位机历史数据与板端物理状态分别核对，恢复旧包不恢复旧位置或自动续跑实验。

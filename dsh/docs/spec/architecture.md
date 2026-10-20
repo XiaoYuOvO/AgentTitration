@@ -42,11 +42,11 @@ Client 以 React 组件显示服务数据，Host 桥接连接同一运行目录�
 
 样式使用 Harness 主题 token，文本使用 locale。面板操作与 Agent 工具调用同一 Host 应用操作，再由共享服务校验权限、版本和运行条件。
 
-Host 桥接、面板字段与验收见[编辑面板规格](<lab-data-panel.md>)。Remote 生成及插件实现随工程阶段完成。
+Host 桥接、面板字段与验收见[编辑面板规格](<lab-data-panel.md>)。Remote 生成与包入口见[插件交付](<build-delivery.md>)。
 
 ## 运行时与资源打包
 
-DSH 入口拟使用 Host 的 `process.execPath`。通用 MCP 客户端可显式配置 Node.js 路径。DSH 实际运行时与串口原生模块的兼容性继续安装验收。
+DSH 入口使用 Host 的 `process.execPath`，启动前检查 Node.js 24。通用 MCP 客户端显式配置 Node.js 路径。Host 版本不满足时需升级 DSH 或指定兼容运行时，实际入口与原生模块须通过安装验收。
 
 原生 `.node` 文件作为磁盘文件随包发布。安装测试需确认依赖来自安装包，测试环境独立于源码目录和全局依赖。
 
@@ -60,4 +60,4 @@ DSH 入口拟使用 Host 的 `process.execPath`。通用 MCP 客户端可显式�
 - 同步等待断线不触发任务取消或设备命令重放。
 - 资源路径、Node.js 运行时和原生依赖在实际 DSH 环境有效。
 
-包名、导出入口、preset 名称、skill 结构、构建工具和安装验证命令仍待定义。
+包名 llw-mcp、导出入口、preset llw、skill、构建和安装验收见[插件交付](<build-delivery.md>)。首版允许联网安装，安装后的本机设备运行支持离线。升级在任务处置完成、服务退出后实施。

@@ -6,18 +6,25 @@
 
 | 项目 | 当前选择 |
 |---|---|
-| 语言与运行时 | TypeScript、Node.js |
+| 语言与运行时 | TypeScript、Node.js 24 |
 | 包组织 | 与 MCP 入口共同属于 1 个 npm 包 |
+| HTTP 框架 | Fastify |
+| 接口结构与校验 | TypeBox 定义 JSON Schema 和静态类型，Ajv 校验输入 |
+| 测试框架 | Vitest |
 | 串口组件 | 以已验证的 `serialport@13.0.0` 为迁移基础 |
 | 本机通信 | 环回 HTTP + WebSocket |
 | 存储 | JSONL 日志与权威恢复基线，JSON 快照作为缓存 |
 | 目标系统 | Windows 10/11，原生模块验证目前覆盖 Windows x64 |
 
-HTTP 框架、校验库、TypeScript 版本和测试框架尚未选定。
+首版仅支持 Node.js 24。安装验收检查 DSH 实际使用的运行时；版本不满足时需升级 DSH 或显式指定兼容运行时。
+
+接口结构以同一套 JSON Schema 维护，供请求校验、接口文档和类型定义使用。Fastify 与 Ajv 遵守[严格数值输入](<../../../docs/spec/numeric-contract.md>)，不自动转换类型、删除未知字段或补入缺省值后受理。明确允许的缺省值由应用层按契约处理。预算、库存与状态迁移仍由领域规则校验。
+
+npm 管理依赖，tsc 构建 Node 入口。工程布局、Schema 生成、构建命令与分层验收见[工程交付](<../../../docs/spec/engineering-delivery.md>)。
 
 ## 内部模块
 
-以下名称表示 TypeScript 包内的模块职责，具体构建入口待定义。
+以下名称表示 TypeScript 包内的模块职责。源码前缀为 shared-service/src，构建入口与目录见[工程交付](<../../../docs/spec/engineering-delivery.md#源码边界>)。
 
 | 模块 | 职责 |
 |---|---|
@@ -39,7 +46,7 @@ HTTP 框架、校验库、TypeScript 版本和测试框架尚未选定。
 
 HTTP 负责实验提交、状态查询和任务管理。视觉有限体积、受控急刹、原生命令和协作上报使用双向 WS。路由和响应见[客户端 API](<../../../docs/spec/client-api.md>)。认证、去重与重连分别遵守[客户端权限](<../../../docs/spec/client-access.md>)和[请求一致性](<../../../docs/spec/request-consistency.md>)。
 
-Windows 下的锁、独立进程创建、退出和文件原子替换继续实测。运行数据恢复失败时，保留故障依据并关闭设备动作受理。
+Windows 使用 Koffi 接入目录锁、设备实例 ID、设备互斥、进程与文件发布。接口与验收见[Windows 平台适配](<windows-platform.md>)。运行数据恢复失败时，保留故障依据并关闭设备动作受理。
 
 ## 配置与布局快照
 
