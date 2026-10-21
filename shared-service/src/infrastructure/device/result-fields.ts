@@ -55,5 +55,7 @@ export class ResultFields {
     };
   }
 
-  finish(): void { if (this.index !== this.fields.length) throw new ResultDataError(); }
+  get remaining(): number { return this.fields.length - this.index; }
+
+  finish(): void { if (this.remaining !== 0) throw new ResultDataError(); }
 }

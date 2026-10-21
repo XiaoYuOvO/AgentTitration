@@ -6,7 +6,7 @@ type OrdinaryCode = Exclude<TerminalCode, "REJECTED">;
 const MIN_STEPS = -2_147_483_648;
 const MAX_STEPS = 2_147_483_647;
 
-function checkHead(operation: NativeOperation, code: OrdinaryCode, head: ResultHead, zero?: boolean): void {
+export function checkOrdinaryHead(operation: NativeOperation, code: OrdinaryCode, head: ResultHead, zero?: boolean): void {
   if ((code === "UNKNOWN") !== (head.effect === "U") || (code === "ABORTED" && operation !== "PMOVE")) {
     throw new ResultDataError();
   }
@@ -34,7 +34,7 @@ export function decodeOrdinaryResult(
     case "CMOVE":
     case "RMOVE": {
       const payload = movePayload(fields);
-      checkHead(operation, code, head, payload.requested_steps === 0);
+      checkOrdinaryHead(operation, code, head, payload.requested_steps === 0);
       if (code === "ABORTED") {
         const executed = payload.board_delta;
         if (executed === null || Math.abs(executed) >= Math.abs(payload.requested_steps)
@@ -57,7 +57,7 @@ export function decodeOrdinaryResult(
         xr_board_delta: fields.nullableInteger(MIN_STEPS, MAX_STEPS, true),
         y_board_delta: fields.nullableInteger(MIN_STEPS, MAX_STEPS, true),
       };
-      checkHead(operation, code, head, payload.dx_requested === 0 && payload.dy_requested === 0);
+      checkOrdinaryHead(operation, code, head, payload.dx_requested === 0 && payload.dy_requested === 0);
       return { operation, result_code: code, ...head, payload };
     }
     case "HOME": {
@@ -68,7 +68,7 @@ export function decodeOrdinaryResult(
         x_ref: reference(), x_est: estimate(), y_ref: reference(), y_est: estimate(),
         z_ref: reference(), z_est: estimate(),
       };
-      checkHead(operation, code, head);
+      checkOrdinaryHead(operation, code, head);
       return { operation, result_code: code, ...head, payload };
     }
     case "VALVE": {
@@ -77,7 +77,7 @@ export function decodeOrdinaryResult(
         applied_us: fields.nullableInteger(0, Number.MAX_SAFE_INTEGER),
         settle_elapsed_ms: fields.integer(0, Number.MAX_SAFE_INTEGER),
       };
-      checkHead(operation, code, head);
+      checkOrdinaryHead(operation, code, head);
       return { operation, result_code: code, ...head, payload };
     }
     default: return undefined;
