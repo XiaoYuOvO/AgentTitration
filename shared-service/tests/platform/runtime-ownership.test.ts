@@ -14,7 +14,7 @@ function backend() {
   };
   const api = {
     openDirectory: vi.fn((_path: string) => directory),
-    openLocksDirectory: vi.fn((_path: string) => locks),
+    openDirectoryNoFollow: vi.fn((_path: string) => locks),
     inspectDirectory: vi.fn((handle: Win32Handle): DirectoryInspection => handle === directory ? inspection : {
       ...inspection,
       identity: { ...inspection.identity, canonical_path: win32.join(inspection.identity.canonical_path, "locks"), directory_file_id: "locks" },
@@ -202,9 +202,9 @@ describe("运行目录持有凭据", () => {
 
   it("locks 条目为重解析点时拒绝获取，并释放运行目录句柄", async () => {
     const { api, directory } = backend();
-    api.openLocksDirectory.mockImplementation(() => { throw new Win32CallError("LocksDirectoryReparsePoint", 4390); });
+    api.openDirectoryNoFollow.mockImplementation(() => { throw new Win32CallError("DirectoryReparsePoint", 4390); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error", platform_code: 4390 });
-    expect(api.openLocksDirectory).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
+    expect(api.openDirectoryNoFollow).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
     expect(api.openLock).not.toHaveBeenCalled();
     expect(api.close.mock.calls).toEqual([[directory]]);
   });
@@ -218,7 +218,7 @@ describe("运行目录持有凭据", () => {
     const acquired = await owner.acquire("C:\\runtime");
     if (acquired.status !== "owned") throw new Error(acquired.message);
     expect(api.openDirectory).toHaveBeenCalledTimes(1);
-    expect(api.openLocksDirectory).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
+    expect(api.openDirectoryNoFollow).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
     expect(api.openLock).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\LOCKS\\service.lock");
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
   });

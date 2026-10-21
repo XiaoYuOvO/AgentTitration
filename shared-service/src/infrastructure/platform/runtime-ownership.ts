@@ -53,7 +53,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
       const identity = Object.freeze({ ...inspected.identity });
       const locksPath = win32.join(identity.canonical_path, "locks");
       api.ensureDirectory(locksPath);
-      const locksDirectory = api.openLocksDirectory(locksPath);
+      const locksDirectory = api.openDirectoryNoFollow(locksPath);
       handles.push(locksDirectory);
       const locks = api.inspectDirectory(locksDirectory);
       if (locks.identity.volume_id !== identity.volume_id) {
