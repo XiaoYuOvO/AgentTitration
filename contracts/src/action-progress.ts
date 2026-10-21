@@ -71,5 +71,7 @@ export const ActionProgressSchema = Type.Union([
   StartupProgressSchema, AddProgressSchema, DropwiseProgressSchema, TitrationProgressSchema,
   CleanActionProgressSchema, WaterProgressSchema, UvProgressSchema, ShakeProgressSchema, WaitProgressSchema,
 ]);
+export const CompletedActionProgressSchema = Type.Union(ActionProgressSchema.anyOf.map((schema) => schema.anyOf[1]));
+export type CompletedActionProgress = DeepReadonly<Static<typeof CompletedActionProgressSchema>>;
 export type ActionProgress = DeepReadonly<Static<typeof ActionProgressSchema>>;
 export type ActionProgressOf<A extends ActionName> = Extract<ActionProgress, { action: A }>;
