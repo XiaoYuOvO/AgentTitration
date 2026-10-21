@@ -48,7 +48,7 @@ export function secondsToMs(input: unknown): bigint {
 }
 
 function calibrationRatio(calibration: Readonly<Calibration>): readonly [bigint, bigint] {
-  if (!/^[1-9][0-9]*$/.test(calibration.reference_nl) || !/^[1-9][0-9]*$/.test(calibration.reference_steps)) {
+  if (!/^[1-9][0-9]*(?![\s\S])/.test(calibration.reference_nl) || !/^[1-9][0-9]*(?![\s\S])/.test(calibration.reference_steps)) {
     throw new NumericError("INVALID_CALIBRATION", "标定体积和脉冲必须是规范正整数字符串。");
   }
   return [BigInt(calibration.reference_nl), BigInt(calibration.reference_steps)];

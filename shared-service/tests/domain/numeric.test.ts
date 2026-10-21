@@ -107,6 +107,19 @@ describe("泵完整比例量化", () => {
     }
   });
 
+  it.each([
+    { name: "LF", suffix: "\n" }, { name: "CR", suffix: "\r" },
+    { name: "CRLF", suffix: "\r\n" }, { name: "U+2028", suffix: "\u2028" },
+    { name: "U+2029", suffix: "\u2029" },
+  ])("拒绝标定比例末尾的 $name", ({ suffix }) => {
+    for (const field of ["reference_nl", "reference_steps"] as const) {
+      const calibration = { ...syringe, [field]: `1${suffix}` };
+      expect(() => minimumRequestNl(calibration)).toThrowError(expect.objectContaining({ code: "INVALID_CALIBRATION" }));
+      expect(() => quantizeVolumeNl(1n, calibration)).toThrowError(expect.objectContaining({ code: "INVALID_CALIBRATION" }));
+      expect(() => nominalVolumeNl(1n, calibration)).toThrowError(expect.objectContaining({ code: "INVALID_CALIBRATION" }));
+    }
+  });
+
   it("在多组标定中满足最小性与向下取整边界", () => {
     for (let c = 1n; c <= 15n; c++) {
       for (let p = 1n; p <= 15n; p++) {
