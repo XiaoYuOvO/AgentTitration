@@ -197,17 +197,24 @@ A21.1 可先用已注册事实和注入替身验证规范编码、哈希、追�
 
 ## M1 配置与夹具
 
-`SimulationSnapshot` 保存 profile_id、profile_version、config_id、config_version、layout、calibrations、actions、bindings、resource_profiles 和内容哈希。layout 复用[布局几何字段](<../../../docs/spec/lab-data.md#json-文档与字段>)，保留 schema_version、布局身份与版本。fixed_source_bindings 在快照中统一保存为 bindings。独立模拟夹具不作为真实 service.json 的能力回退值。
+`SimulationSnapshot` 保存 schema_version、profile_id、profile_version、config_id、config_version、layout、sources、calibrations、actions、bindings、resource_profiles 和 content_hash。快照明确标记 device_mode=simulated、hardware_verified=false。content_hash 对去掉自身字段后的完整对象采用 RFC 8785 编码并计算 SHA-256。
+
+layout 复用[布局几何字段](<../../../docs/spec/lab-data.md#json-文档与字段>)，保留 schema_version、布局身份与版本。fixed_source_bindings 在快照中统一保存为 bindings。sources 固定来源身份、批次和格位，用于解析计划依赖；库存余额继续读取实时 inventory 实体。独立模拟夹具不作为真实 service.json 的能力回退值。
 
 | 分组 | 必需字段 |
 |---|---|
 | layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions |
+| sources | 来源数组；各项保存 schema_version、source_id、version、kind、batch_id、grid、capacity_ml、active |
 | calibrations | 按泵保存 calibration_id、version、reference_nl、reference_steps、basis |
-| resource_profiles | 板与通道、方向、逻辑换算比例、位置范围、最大单次量、原始速度、操作期限、参考与能力 |
+| resource_profiles | board、channels、direction、logic_to_steps、min_position、max_position、max_delta、min_speed、max_speed、speed_raw、operation_timeout_ms、ref_kind、home_group、capabilities |
 | actions | syringe_capacity_nl、dropwise_portions、dropwise_interval_ms、pre_clean、post_clean、standalone_clean、shake、vision_final_review_timeout_ms |
 | bindings | valve_water、syringe_clean、water_pump、uv_pump 到 source_id 的映射 |
 
-清洗策略各自保存 waste_id、cycles、阀取排输出与稳定等待。泵参数分别保存注射泵取液，以及 PAR 内注射泵排液和水泵的步数、速度。振荡保存半程脉冲、速度和停留时间。夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
+resource_profiles 按运动资源保存。channels 为板内通道数组；direction 为 1 或 -1。logic_to_steps 为正的精确比例。ref_kind 保存模拟初始参考种类，当前有效参考仍读取 device 实体。capabilities 保存 motion、manual_reference、home、abort、stop_feedback、counter。home_group 可为 null。
+
+清洗策略保存 waste_id、intake_us、dispense_us、valve_settle_ms、before_dispense_wait_ms。aspirate、syringe_dispense、water_dispense 各自保存有符号 delta_steps 与 speed_raw。前置策略另保存 cycles；后置次数由 post_clean_count 决定，独立次数由动作 cycles 决定。次数只在对应入口计算，不与另一配置次数相乘。
+
+shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
 
 布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
 

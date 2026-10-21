@@ -101,7 +101,7 @@ CLI 导出严格格式的 XLSX，并按配置打开本地表格编辑器。用�
 | inventory | source_id、version、knowledge、remaining、reserved、basis、evidence_ids |
 | layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions、fixed_source_bindings |
 
-kind 为 grid 或 fixed。grid 来源包含非负整数 x、y，fixed 来源由液路绑定定位。capacity_ml 可为 null；已声明容量时库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
+kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。capacity_ml 可为 null；已声明容量必须大于 0，库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
 
 浓度为 {value,unit} 或 null。value 为非负有限 JSON 数字。首版单位为 mol/L、mmol/L、mol/mL、g/L、mg/mL、percent_mass、percent_volume、percent_mass_volume。百分比值范围为 0 至 100。日期 prepared_on 使用 YYYY-MM-DD 或 null，CAS、日期和说明可省略为 null。
 
