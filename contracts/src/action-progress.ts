@@ -66,3 +66,10 @@ export const TitrationProgressSchema = progress("滴定", [
   "inspect", "source", "aspirate", "target", "vision", "refill", "final_review", "residue", "post_clean",
 ], TitrationStateSchema.properties);
 export type TitrationProgress = DeepReadonly<Static<typeof TitrationProgressSchema>>;
+
+export const ActionProgressSchema = Type.Union([
+  StartupProgressSchema, AddProgressSchema, DropwiseProgressSchema, TitrationProgressSchema,
+  CleanActionProgressSchema, WaterProgressSchema, UvProgressSchema, ShakeProgressSchema, WaitProgressSchema,
+]);
+export type ActionProgress = DeepReadonly<Static<typeof ActionProgressSchema>>;
+export type ActionProgressOf<A extends ActionName> = Extract<ActionProgress, { action: A }>;

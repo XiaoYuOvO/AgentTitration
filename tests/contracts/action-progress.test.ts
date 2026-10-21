@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanProgressSchema, DependencyVersionsSchema, TransferProgressSchema } from "../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../contracts/src/validation.js";
-import { AddProgressSchema, CleanActionProgressSchema, DropwiseProgressSchema, ShakeProgressSchema, StartupProgressSchema, TitrationProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
+import { ActionProgressSchema, AddProgressSchema, CleanActionProgressSchema, DropwiseProgressSchema, ShakeProgressSchema, StartupProgressSchema, TitrationProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const dependencies = {
@@ -166,5 +166,33 @@ describe("滴定窗口与补取进度", () => {
     expect(check({ ...titration, final_review: { ...final_review, deadline_at: null } }).valid).toBe(false);
     expect(check({ ...titration, endpoint: { conclusion: "completed", event_id: id, vision_session_id: id, plan_revision: 1, binding_id: id } }).valid).toBe(true);
     expect(check({ ...titration, budget_nl: 1000000 }).valid).toBe(false);
+  });
+});
+
+const validateProgress = createValidator(ActionProgressSchema);
+const batch = { total_steps: "1000", delivered_steps: "0", batch_index: 0, batch_steps: "1000", transfer_progress: null };
+const initialProgress = [
+  { ...baseProgress, action: "启动", stage: "inspect", required_resources: [], resource_index: 0, board_index: 0 },
+  { ...baseProgress, ...batch, action: "添加", stage: "inspect", clean_progress: null },
+  { ...baseProgress, action: "滴加", stage: "inspect", total_steps: "1000", delivered_steps: "0", portion_index: 0,
+    portion_steps: "100", portion_delivered_steps: "0", batch_index: 0, deadline_at: null, clean_progress: null, transfer_progress: null },
+  titration,
+  { ...baseProgress, ...clean, action: "清洗" },
+  { ...baseProgress, ...batch, action: "加水", stage: "inspect" },
+  { ...baseProgress, action: "UV", stage: "inspect", total_steps: "1000", confirmed_steps: "0" },
+  { ...baseProgress, action: "振荡", stage: "inspect", cycle_index: 0, cycle_count: 1, deadline_at: null },
+  { ...baseProgress, action: "等待", stage: "waiting", deadline_at: null },
+];
+
+describe("9 类动作进度联合", () => {
+  it.each(initialProgress)("按 action 和完成阶段闭合校验：$action", (value) => {
+    expect(validateProgress(value).valid).toBe(true);
+    expect(validateProgress({ ...value, stage: "done", completed: false }).valid).toBe(false);
+    expect(validateProgress({ ...value, stage: "done", completed: true }).valid).toBe(true);
+  });
+
+  it("不能通过更改动作名借用另一动作的进度形状", () => {
+    expect(validateProgress({ ...baseProgress, action: "添加", stage: "inspect", deadline_at: null }).valid).toBe(false);
+    expect(validateProgress({ ...titration, action: "等待", stage: "waiting" }).valid).toBe(false);
   });
 });
