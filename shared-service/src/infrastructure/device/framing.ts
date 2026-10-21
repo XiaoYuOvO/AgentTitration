@@ -1,0 +1,88 @@
+import type { FrameParseResult, WireFrame } from "../../ports/device.js";
+import { crc16CcittFalse } from "./crc16.js";
+
+const MAX_REQUEST_ID = 2_147_483_647;
+const identifier = /^[A-Za-z0-9._-]+$/;
+
+function checkLimit(maxFrameBytes: number): void {
+  if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes < 1) {
+    throw new RangeError("maxFrameBytes must be a positive safe integer");
+  }
+}
+
+function validEnvelope(frame: WireFrame): boolean {
+  if (!["Q", "A", "R", "E"].includes(frame.kind)
+    || !Number.isInteger(frame.id) || frame.id < 0 || frame.id > MAX_REQUEST_ID
+    || !identifier.test(frame.code)) return false;
+  if (frame.kind === "Q") return (frame.code === "SYNC") === (frame.id === 0);
+  return frame.kind !== "A" || frame.id > 0;
+}
+
+export function encodeFrame(frame: WireFrame, maxFrameBytes: number): Uint8Array {
+  checkLimit(maxFrameBytes);
+  if (!validEnvelope(frame) || !/^[\x21-\x7e]+$/.test(frame.data) || /[|*]/.test(frame.data)) {
+    throw new TypeError("Invalid AT1 frame envelope or data");
+  }
+  const body = `AT1|${frame.kind}|${frame.id}|${frame.code}|${frame.data}`;
+  if (body.length + 6 > maxFrameBytes) throw new RangeError("AT1 frame exceeds maxFrameBytes");
+  const checksum = crc16CcittFalse(Buffer.from(body, "ascii")).toString(16).toUpperCase().padStart(4, "0");
+  return Buffer.from(`${body}*${checksum}\n`, "ascii");
+}
+
+function parseLine(bytes: Uint8Array): FrameParseResult {
+  const error = (code: "BAD_FRAME" | "BAD_CRC", received_id: number | null = null): FrameParseResult =>
+    ({ kind: "error", code, received_id });
+  const bodyBytes = bytes.at(-1) === 13 ? bytes.subarray(0, -1) : bytes;
+  for (const byte of bodyBytes) {
+    if (byte < 0x21 || byte > 0x7e) return error("BAD_FRAME");
+  }
+  const line = Buffer.from(bodyBytes).toString("ascii");
+  const match = /^([^*]+)\*([0-9A-F]{4})$/.exec(line);
+  if (!match) return error("BAD_FRAME");
+  const body = match[1]!;
+  if (crc16CcittFalse(Buffer.from(body, "ascii")) !== Number.parseInt(match[2]!, 16)) {
+    return error("BAD_CRC");
+  }
+  const fields = body.split("|");
+  const idText = fields[2];
+  const id = idText !== undefined && /^[0-9]+$/.test(idText) ? Number(idText) : NaN;
+  const receivedId = Number.isInteger(id) && id >= 0 && id <= MAX_REQUEST_ID ? id : null;
+  if (fields.length !== 5 || fields[0] !== "AT1" || receivedId === null) return error("BAD_FRAME", receivedId);
+  const kind = fields[1];
+  if (kind !== "Q" && kind !== "A" && kind !== "R" && kind !== "E") return error("BAD_FRAME", receivedId);
+  const frame: WireFrame = { kind, id, code: fields[3]!, data: fields[4]! };
+  if (!frame.data || !validEnvelope(frame)) return error("BAD_FRAME", receivedId);
+  return { kind: "frame", frame };
+}
+
+export class FrameDecoder {
+  private readonly buffer: Uint8Array;
+  private length = 0;
+  private discarding = false;
+
+  constructor(maxFrameBytes: number) {
+    checkLimit(maxFrameBytes);
+    this.buffer = new Uint8Array(maxFrameBytes - 1);
+  }
+
+  *push(bytes: Uint8Array): Generator<FrameParseResult, void> {
+    for (const byte of bytes) {
+      if (this.discarding) {
+        if (byte === 10) this.discarding = false;
+        continue;
+      }
+      if (byte === 10) {
+        const result = parseLine(this.buffer.subarray(0, this.length));
+        this.length = 0;
+        yield result;
+      } else if (this.length === this.buffer.length) {
+        this.length = 0;
+        this.discarding = true;
+        yield { kind: "error", code: "FRAME_TOO_LONG", received_id: null };
+      } else {
+        this.buffer[this.length] = byte;
+        this.length += 1;
+      }
+    }
+  }
+}
