@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanProgressSchema, DependencyVersionsSchema, TransferProgressSchema } from "../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../contracts/src/validation.js";
-import { CleanActionProgressSchema, ShakeProgressSchema, StartupProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
+import { AddProgressSchema, CleanActionProgressSchema, DropwiseProgressSchema, ShakeProgressSchema, StartupProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const dependencies = {
@@ -107,5 +107,28 @@ describe("清洗、UV 和加水进度", () => {
     expect(check({ ...value, batch_steps: "-1" }).valid).toBe(false);
     expect(check({ ...value, transfer_progress: { ...transfer, stage: "done" } }).valid).toBe(true);
     expect(check({ ...value, completed: true }).valid).toBe(false);
+  });
+});
+
+describe("添加与滴加的组合进度", () => {
+  it("添加独立保存当前批次及清洗子节点", () => {
+    const check = createValidator(AddProgressSchema);
+    const value = { ...baseProgress, action: "添加", stage: "pre_clean", total_steps: "8000", delivered_steps: "0",
+      batch_index: 0, batch_steps: "4000", transfer_progress: null, clean_progress: clean };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, clean_progress: { ...clean, stage: "done" } }).valid).toBe(true);
+    expect(check({ ...value, completed: true }).valid).toBe(false);
+    expect(check({ ...value, stage: "interval" }).valid).toBe(false);
+  });
+
+  it("滴加分别保存整动作、当前份和容量批次的进度", () => {
+    const check = createValidator(DropwiseProgressSchema);
+    const value = { ...baseProgress, action: "滴加", stage: "interval", total_steps: "8000", delivered_steps: "1600",
+      portion_index: 1, portion_steps: "800", portion_delivered_steps: "800", batch_index: 0,
+      deadline_at: "2026-10-11T12:00:00Z", clean_progress: null, transfer_progress: null };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, portion_delivered_steps: 800 }).valid).toBe(false);
+    expect(check({ ...value, portion_steps: ["800"] }).valid).toBe(false);
+    expect(check({ ...value, stage: "done", completed: true }).valid).toBe(true);
   });
 });

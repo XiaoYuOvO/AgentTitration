@@ -46,3 +46,17 @@ export const WaterProgressSchema = progress("加水", ["inspect", "source", "asp
 export type CleanActionProgress = DeepReadonly<Static<typeof CleanActionProgressSchema>>;
 export type UvProgress = DeepReadonly<Static<typeof UvProgressSchema>>;
 export type WaterProgress = DeepReadonly<Static<typeof WaterProgressSchema>>;
+
+const nullableClean = Type.Union([CleanProgressSchema, Type.Null()]);
+export const AddProgressSchema = progress("添加", ["inspect", "pre_clean", "source", "aspirate", "target", "dispense", "post_clean"], {
+  ...batchFields, clean_progress: nullableClean,
+});
+export const DropwiseProgressSchema = progress("滴加", ["inspect", "source", "aspirate", "target", "dispense", "interval", "post_clean"], {
+  total_steps: NonNegativeDecimalInteger, delivered_steps: NonNegativeDecimalInteger,
+  portion_index: NonNegativeInteger, portion_steps: NonNegativeDecimalInteger,
+  portion_delivered_steps: NonNegativeDecimalInteger, batch_index: NonNegativeInteger,
+  deadline_at: deadline, clean_progress: nullableClean,
+  transfer_progress: Type.Union([TransferProgressSchema, Type.Null()]),
+});
+export type AddProgress = DeepReadonly<Static<typeof AddProgressSchema>>;
+export type DropwiseProgress = DeepReadonly<Static<typeof DropwiseProgressSchema>>;
