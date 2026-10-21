@@ -1,6 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger } from "./common.js";
+import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, Uuid } from "./common.js";
 import { Identifier, Steps } from "./device.js";
 
 const fields = {
@@ -27,3 +27,23 @@ export const ResourceConfigurationSchema = Type.Union([
   }, { additionalProperties: false }),
 ]);
 export type ResourceConfiguration = Static<typeof ResourceConfigurationSchema>;
+
+const pumpStep = Type.Object({ delta_steps: Steps, speed_raw: NonNegativeInteger }, { additionalProperties: false });
+export const CleanStrategyConfigurationSchema = Type.Object({
+  waste_id: Uuid, intake_us: NonNegativeInteger, dispense_us: NonNegativeInteger,
+  valve_settle_ms: NonNegativeInteger, before_dispense_wait_ms: NonNegativeInteger,
+  aspirate: pumpStep, syringe_dispense: pumpStep, water_dispense: pumpStep,
+}, { additionalProperties: false });
+export const SimulationActionsSchema = Type.Object({
+  syringe_capacity_nl: PositiveDecimalInteger,
+  dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
+  pre_clean: Type.Object({ ...CleanStrategyConfigurationSchema.properties, cycles: PositiveInteger }, { additionalProperties: false }),
+  post_clean: CleanStrategyConfigurationSchema, standalone_clean: CleanStrategyConfigurationSchema,
+  shake: Type.Object({
+    half_stroke_steps: Type.Integer({ minimum: 1, maximum: 2_147_483_647 }),
+    speed_raw: NonNegativeInteger, dwell_ms: NonNegativeInteger,
+  }, { additionalProperties: false }),
+  vision_final_review_timeout_ms: PositiveInteger,
+}, { additionalProperties: false });
+export type CleanStrategyConfiguration = Static<typeof CleanStrategyConfigurationSchema>;
+export type SimulationActions = Static<typeof SimulationActionsSchema>;
