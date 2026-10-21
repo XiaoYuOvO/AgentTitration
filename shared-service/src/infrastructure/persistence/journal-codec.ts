@@ -47,7 +47,8 @@ function rejectDuplicateKeys(text: string): void {
 
 export function validateBoundary(boundary: JournalBoundary): void {
   if (!Number.isSafeInteger(boundary.record_seq) || boundary.record_seq < 0
-    || !/^[0-9a-f]{64}$/.test(boundary.record_hash)
+    || typeof boundary.record_hash !== "string" || boundary.record_hash.length !== 64
+    || /[^0-9a-f]/.test(boundary.record_hash)
     || (boundary.record_seq === 0 && boundary.record_hash !== GENESIS_HASH)) {
     throw new Error("Invalid journal boundary.");
   }

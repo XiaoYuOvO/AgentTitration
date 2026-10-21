@@ -5,7 +5,7 @@ import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.j
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, PublicationResult } from "../../src/ports/platform.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
+import { GENESIS_HASH, JournalCodec, validateBoundary } from "../../src/infrastructure/persistence/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -115,6 +115,28 @@ describe("RFC 8785 canonical JSON", () => {
 });
 
 describe("journal encoding and chain verification", () => {
+  it.each(["\n", "\r", "\r\n", "\u2028", "\u2029", "\n\n"])("rejects boundary hashes with trailing line separators %#", (suffix) => {
+    const boundary = { record_seq: 1, record_hash: `${"a".repeat(64)}${suffix}` };
+    expect(() => validateBoundary(boundary)).toThrow("Invalid journal boundary");
+    expect(() => codec().verifyLine(codec().encode(draft(), metadata).bytes, boundary)).toThrow("Invalid journal boundary");
+    const files = new TestFiles();
+    expect(() => writer(files, {
+      last_durable_boundary: { ...boundary, event_id: id, segment_id: id, storage_epoch: 1 },
+    })).toThrow("Invalid journal boundary");
+    expect(files.calls).toEqual([]);
+  });
+
+  it.each(["a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64), `${"a".repeat(63)}\n`])(
+    "requires exactly 64 lowercase hexadecimal boundary characters %#", (record_hash) => {
+      expect(() => validateBoundary({ record_seq: 1, record_hash })).toThrow("Invalid journal boundary");
+    },
+  );
+
+  it("accepts valid genesis and non-genesis SHA-256 boundaries", () => {
+    expect(() => validateBoundary(genesis)).not.toThrow();
+    expect(() => validateBoundary({ record_seq: 1, record_hash: "0123456789abcdef".repeat(4) })).not.toThrow();
+  });
+
   it("hashes all unsigned fields and emits exactly one LF", () => {
     const encoded = codec().encode(draft(), metadata);
     const expected = createHash("sha256").update(canonicalJson({ schema_version: 1, ...draft(), ...metadata })).digest("hex");
