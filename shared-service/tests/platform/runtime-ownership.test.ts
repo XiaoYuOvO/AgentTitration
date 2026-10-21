@@ -44,6 +44,126 @@ describe("运行目录持有凭据", () => {
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
   });
 
+  it("原 lease 只注册一个会话，活跃会话阻止目录释放", async () => {
+    const { api } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    expect(owner.registerFileSession({ ...acquired.lease })).toMatchObject({ status: "identity_mismatch" });
+    expect(new WindowsRuntimeOwnership(api).registerFileSession(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
+    const registered = owner.registerFileSession(acquired.lease);
+    if (registered.status !== "registered") throw new Error(registered.message);
+    expect(Object.isFrozen(registered.session)).toBe(true);
+    expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "session_active" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(api.close).not.toHaveBeenCalled();
+    expect(owner.closeFileSession(acquired.lease, registered.session)).toEqual({ status: "closed", message: null });
+    const next = owner.registerFileSession(acquired.lease);
+    if (next.status !== "registered") throw new Error(next.message);
+    expect(next.session).not.toBe(registered.session);
+    expect(owner.closeFileSession(acquired.lease, next.session)).toMatchObject({ status: "closed" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+    expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
+  });
+
+  it("复制凭据、伪造会话与其他适配器不能关闭或使会话失效", async () => {
+    const { api } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    const registered = owner.registerFileSession(acquired.lease);
+    if (registered.status !== "registered") throw new Error(registered.message);
+    const foreign = new WindowsRuntimeOwnership(api);
+    for (const change of ["closeFileSession", "invalidateFileSession"] as const) {
+      expect(owner[change]({ ...acquired.lease }, registered.session)).toMatchObject({ status: "identity_mismatch" });
+      expect(owner[change](acquired.lease, { ...registered.session })).toMatchObject({ status: "identity_mismatch" });
+      expect(owner[change](acquired.lease, { id: Symbol("forged") })).toMatchObject({ status: "identity_mismatch" });
+      expect(foreign[change](acquired.lease, registered.session)).toMatchObject({ status: "identity_mismatch" });
+    }
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(api.close).not.toHaveBeenCalled();
+    expect(owner.closeFileSession(acquired.lease, registered.session)).toMatchObject({ status: "closed" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+  });
+
+  it("旧会话的迟到关闭与失效回调不能修改新会话", async () => {
+    const { api } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    const old = owner.registerFileSession(acquired.lease);
+    if (old.status !== "registered") throw new Error(old.message);
+    expect(owner.closeFileSession(acquired.lease, old.session)).toMatchObject({ status: "closed" });
+    const current = owner.registerFileSession(acquired.lease);
+    if (current.status !== "registered") throw new Error(current.message);
+    expect(owner.closeFileSession(acquired.lease, old.session)).toMatchObject({ status: "identity_mismatch" });
+    expect(owner.invalidateFileSession(acquired.lease, old.session)).toMatchObject({ status: "identity_mismatch" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(owner.closeFileSession(acquired.lease, current.session)).toMatchObject({ status: "closed" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+  });
+
+  it("会话失效后迟到关闭不能解除释放屏障", async () => {
+    const { api } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    const registered = owner.registerFileSession(acquired.lease);
+    if (registered.status !== "registered") throw new Error(registered.message);
+    expect(owner.invalidateFileSession(acquired.lease, registered.session)).toEqual({ status: "invalidated", message: null });
+    expect(owner.closeFileSession(acquired.lease, registered.session)).toMatchObject({ status: "invalidated" });
+    expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "unavailable" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(owner.invalidateFileSession(acquired.lease, registered.session)).toMatchObject({ status: "invalidated" });
+    expect(owner.closeFileSession(acquired.lease, registered.session)).toMatchObject({ status: "invalidated" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(api.close).not.toHaveBeenCalled();
+  });
+
+  it("已释放 lease 的旧回调不能修改同目录的新持有者", async () => {
+    const { api } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const old = await owner.acquire("C:\\runtime");
+    if (old.status !== "owned") throw new Error(old.message);
+    const previous = owner.registerFileSession(old.lease);
+    if (previous.status !== "registered") throw new Error(previous.message);
+    expect(owner.closeFileSession(old.lease, previous.session)).toMatchObject({ status: "closed" });
+    expect(await owner.release(old.lease)).toMatchObject({ status: "released" });
+    const current = await owner.acquire("C:\\runtime");
+    if (current.status !== "owned") throw new Error(current.message);
+    const registered = owner.registerFileSession(current.lease);
+    if (registered.status !== "registered") throw new Error(registered.message);
+    for (const change of ["closeFileSession", "invalidateFileSession"] as const) {
+      expect(owner[change](old.lease, previous.session)).toMatchObject({ status: "identity_mismatch" });
+      expect(owner[change](current.lease, previous.session)).toMatchObject({ status: "identity_mismatch" });
+      expect(owner[change](old.lease, registered.session)).toMatchObject({ status: "identity_mismatch" });
+    }
+    expect(await owner.release(current.lease)).toMatchObject({ status: "platform_error" });
+    expect(owner.closeFileSession(current.lease, registered.session)).toMatchObject({ status: "closed" });
+    expect(await owner.release(current.lease)).toMatchObject({ status: "released" });
+  });
+
+  it.each([0, 1, 2])("第 %i 个关闭调用失败后原 lease 只能重试释放", async (index) => {
+    const { api, lock, locks, directory } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    const order = [lock, locks, directory];
+    let failed = false;
+    api.close.mockImplementation((handle) => {
+      if (handle === order[index] && !failed) {
+        failed = true;
+        throw new Win32CallError("CloseHandle", 6);
+      }
+    });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "unavailable" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+    expect(api.close.mock.calls.map(([handle]) => handle)).toEqual([
+      ...order.slice(0, index + 1), ...order.slice(index),
+    ]);
+  });
+
   it.each([
     [32, "occupied"], [33, "occupied"], [5, "access_denied"],
     [2, "not_found"], [3, "not_found"], [50, "unsupported_filesystem"], [87, "platform_error"],

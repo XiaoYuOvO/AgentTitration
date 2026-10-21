@@ -4,7 +4,20 @@ import type { AcquireRuntimeResult, RuntimeLease, RuntimeOwnershipPort } from ".
 import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
 import type { RuntimeWin32Api, Win32Handle } from "./win32-runtime.js";
 
-type HeldRuntime = { lease: RuntimeLease; handles: Win32Handle[]; directory: Win32Handle };
+export type RuntimeFileSession = Readonly<{ id: symbol }>;
+export type FileSessionRegistration =
+  | Readonly<{ status: "registered"; session: RuntimeFileSession }>
+  | Readonly<{ status: "identity_mismatch" | "session_active" | "unavailable"; message: string }>;
+export type FileSessionUpdate = Readonly<{
+  status: "closed" | "invalidated" | "identity_mismatch"; message: string | null;
+}>;
+type HeldRuntime = {
+  lease: RuntimeLease;
+  handles: Win32Handle[];
+  directory: Win32Handle;
+  state: "active" | "releasing" | "invalidated";
+  file_session: RuntimeFileSession | null;
+};
 const sameIdentity = (first: RuntimeDirectoryIdentity, second: RuntimeDirectoryIdentity): boolean =>
   first.canonical_path === second.canonical_path && first.volume_id === second.volume_id
   && first.directory_file_id === second.directory_file_id;
@@ -48,7 +61,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
       }
       handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock")));
       const lease: RuntimeLease = Object.freeze({ id: Symbol("runtime-lease"), identity });
-      this.#held.set(lease.id, { lease, handles, directory });
+      this.#held.set(lease.id, { lease, handles, directory, state: "active", file_session: null });
       return { status: "owned", lease };
     } catch (cause) {
       let cleanupFailed = false;
@@ -65,16 +78,55 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     }
   }
 
+  #findHeld(lease: RuntimeLease): HeldRuntime | undefined {
+    const held = this.#held.get(lease.id);
+    return held?.lease === lease ? held : undefined;
+  }
+
+  registerFileSession(lease: RuntimeLease): FileSessionRegistration {
+    const held = this.#findHeld(lease);
+    if (held === undefined) return { status: "identity_mismatch", message: "运行目录持有凭据不匹配。" };
+    if (held.state !== "active") return { status: "unavailable", message: "运行目录凭据已进入释放或失效状态。" };
+    if (held.file_session !== null) return { status: "session_active", message: "运行目录已有文件会话。" };
+    const session: RuntimeFileSession = Object.freeze({ id: Symbol("runtime-file-session") });
+    held.file_session = session;
+    return { status: "registered", session };
+  }
+
+  closeFileSession(lease: RuntimeLease, session: RuntimeFileSession): FileSessionUpdate {
+    const held = this.#findHeld(lease);
+    if (held === undefined || held.file_session !== session) {
+      return { status: "identity_mismatch", message: "文件会话凭据不匹配。" };
+    }
+    if (held.state === "invalidated") return { status: "invalidated", message: "文件会话已失效，目录持有凭据须保留。" };
+    held.file_session = null;
+    return { status: "closed", message: null };
+  }
+
+  invalidateFileSession(lease: RuntimeLease, session: RuntimeFileSession): FileSessionUpdate {
+    const held = this.#findHeld(lease);
+    if (held === undefined || held.file_session !== session) {
+      return { status: "identity_mismatch", message: "文件会话凭据不匹配。" };
+    }
+    held.state = "invalidated";
+    return { status: "invalidated", message: null };
+  }
+
   async release(lease: RuntimeLease): Promise<Readonly<{
     status: "released" | "identity_mismatch" | "platform_error"; message: string | null;
   }>> {
-    const held = this.#held.get(lease.id);
-    if (held === undefined || held.lease !== lease) return { status: "identity_mismatch", message: "运行目录持有凭据不匹配。" };
+    const held = this.#findHeld(lease);
+    if (held === undefined) return { status: "identity_mismatch", message: "运行目录持有凭据不匹配。" };
+    if (held.state === "invalidated" || held.file_session !== null) {
+      return { status: "platform_error", message: "文件会话尚未正常关闭，目录句柄须保留。" };
+    }
     try {
       const api = this.#api!;
       if (!sameIdentity(api.inspectDirectory(held.directory).identity, held.lease.identity)) {
         return { status: "identity_mismatch", message: "当前目录身份与持有身份不匹配。" };
       }
+      // 关闭过程可能只完成一部分，原凭据随后只能重试释放。
+      held.state = "releasing";
       while (held.handles.length > 0) {
         api.close(held.handles[held.handles.length - 1]!);
         held.handles.pop();
