@@ -51,7 +51,7 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 来源项按 source_id/batch_id 唯一。batch_id 可为 null。source_version 是固定来源配置版本，inventory_id 与 inventory_version 指向实时库存实体。
 
-各动作补充以下进度。阶段枚举与字段由同一联合类型维护。
+各动作补充以下进度。阶段枚举与字段由同一联合类型维护。stage 为 done 时，completed 必须为 true；其余阶段为 false。启动的 required_resources 使用需准备参考的 8 类资源枚举。
 
 | action | 阶段 | 专有进度 |
 |---|---|---|
