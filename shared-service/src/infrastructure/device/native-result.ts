@@ -4,6 +4,7 @@ import type { WireFrame } from "../../ports/device.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { decodeOrdinaryResult } from "./ordinary-results.js";
 import { decodeParallelResult } from "./parallel-results.js";
+import { decodeManagementResult } from "./management-results.js";
 
 export type ResultDecodeResult =
   | Readonly<{ ok: true; result: NativeResult }>
@@ -35,7 +36,8 @@ export function decodeNativeResult(operation: NativeOperation, frame: WireFrame)
       fields.finish();
       return { ok: true, result: { operation, result_code: code, ...head, payload } };
     }
-    const result = decodeOrdinaryResult(operation, code, head, fields);
+    const result = decodeOrdinaryResult(operation, code, head, fields)
+      ?? decodeManagementResult(operation, code, head, fields);
     if (result === undefined) return { ok: false, code: "UNSUPPORTED_OPERATION" };
     fields.finish();
     return { ok: true, result };
