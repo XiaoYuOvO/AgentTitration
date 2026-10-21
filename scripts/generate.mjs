@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
+import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
@@ -15,6 +16,8 @@ const schemas = {
   Action: ActionSchema,
   ActionProgress: ActionProgressSchema,
   ExecutionUnit: ExecutionUnitSchema,
+  TaskStatus: TaskStatusSchema,
+  TaskPause: TaskPauseSchema,
   Plan: PlanSchema,
   Source: SourceSchema,
   LayoutGeometry: LayoutGeometrySchema,
