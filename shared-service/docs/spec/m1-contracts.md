@@ -39,6 +39,18 @@ M1 使用模拟设备，复用正式计划、任务和持久化规则。验收�
 | pending_unit_id | 已计划或在途单元，缺省为 null |
 | completed | 动作是否已完成 |
 
+dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空字段为 null，资源映射与来源数组为空。
+
+| 字段 | 类型与含义 |
+|---|---|
+| device_state_version | 正设备版本或 null |
+| resource_versions | 按 X、Y、Z、SYRINGE、WATER、UV、CAMERA、RACK 保存正资源版本；无依赖的键省略 |
+| platform_version、valve_version | 正平台、阀版本或 null |
+| liquid_path_version | 正液路版本或 null |
+| sources | 来源依赖数组；每项保存 source_id、batch_id、source_version、inventory_id、inventory_version |
+
+来源项按 source_id/batch_id 唯一。batch_id 可为 null。source_version 是固定来源配置版本，inventory_id 与 inventory_version 指向实时库存实体。
+
 各动作补充以下进度。阶段枚举与字段由同一联合类型维护。
 
 | action | 阶段 | 专有进度 |
@@ -61,7 +73,7 @@ M1 使用模拟设备，复用正式计划、任务和持久化规则。验收�
 |---|---|
 | stage | lift、move、lower、valve、pump、lift_after、done |
 | direction | aspirate 或 dispense |
-| location | source、target、waste 判别对象；分别携带来源身份、管号或废液位 ID |
+| location | kind 为 source、target、waste；分别携带 source_id、tube_id、waste_id |
 | selected_steps、confirmed_steps | 本批选定脉冲和已确认脉冲 |
 | source_id、batch_id | 来源和批次，固定水源批次可为 null |
 | calibration_id、calibration_version | 本批固定标定 |
