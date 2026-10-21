@@ -1,6 +1,6 @@
 # 当前集成状态
 
-Node 工程已建立，包含严格 TypeScript、Vitest 和 ESM 构建。公共值 Schema 与严格输入校验已实现。共享服务执行流程、MCP 适配器、DSH bundle 和重写固件尚待接入。各组件当前状态分别见：
+M1-G0 已通过：工程具备严格类型、依赖边界检查、契约测试和 Schema 生成。首批公共契约覆盖计划、设备参数、运行身份、模拟配置、日志校验与外部端口。各角色从该基线以独立 Git worktree 开发。各组件当前状态分别见：
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。
