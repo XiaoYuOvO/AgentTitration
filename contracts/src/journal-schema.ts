@@ -1,6 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, Purpose, SchemaVersion, Sha256, Timestamp, Uuid } from "./common.js";
+import { DecimalInteger, NonNegativeInteger, PositiveInteger, Purpose, SchemaVersion, Sha256, Timestamp, Uuid } from "./common.js";
 import { NativeCommandSchema, RequestId, StateResourceSchema } from "./device.js";
 
 export const CorrelationSchema = Type.Object({
@@ -26,7 +26,7 @@ export const MemberEffectSchema = Type.Object({
   kind: Type.Union((["none", "aspirate", "dispense", "transfer", "valve", "position", "reference"] as const).map((value) => Type.Literal(value))),
   source_id: Type.Union([Uuid, Type.Null()]), batch_id: Type.Union([Uuid, Type.Null()]),
   calibration_id: Type.Union([Uuid, Type.Null()]), calibration_version: Type.Union([PositiveInteger, Type.Null()]),
-  requested_steps: Type.String({ pattern: "^(0|-?[1-9][0-9]*)$" }),
+  requested_steps: DecimalInteger,
   destination: Type.Union([
     Type.Object({ kind: Type.Literal("syringe") }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal("target"), tube_id: NonNegativeInteger }, { additionalProperties: false }),

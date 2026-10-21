@@ -1,6 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
+import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 
 export const SourceSchema = Type.Object(
   { x: NonNegativeInteger, y: NonNegativeInteger, depth_z: Type.Number({ minimum: 0 }) },
@@ -50,7 +50,7 @@ export const ActionSchema = Type.Union([
 export const PlanFields = {
   move_list: Type.Array(ActionSchema, { minItems: 1 }),
   initial_volumes_ml: Type.Optional(
-    Type.Record(Type.String({ pattern: "^(0|[1-9][0-9]*)$" }), Type.Number({ minimum: 0 }), {
+    Type.Record(NonNegativeDecimalInteger, Type.Number({ minimum: 0 }), {
       additionalProperties: false,
     }),
   ),

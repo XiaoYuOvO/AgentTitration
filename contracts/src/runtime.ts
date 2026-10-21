@@ -24,7 +24,7 @@ export const DiscoverySchema = Type.Object({
   startup_status: Type.Union([Type.Literal("ready"), Type.Literal("read_only")]),
 }, { additionalProperties: false });
 
-const token = Type.String({ pattern: "^[A-Za-z0-9_-]+$", minLength: 43, maxLength: 256 });
+const token = Type.String({ pattern: "^[A-Za-z0-9_-]+(?![\\s\\S])", minLength: 43, maxLength: 256 });
 export const CredentialEntrySchema = Type.Union([
   Type.Object({
     token,

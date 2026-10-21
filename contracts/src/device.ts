@@ -20,7 +20,7 @@ export const CapabilityResourceSchema = Type.Union([
   ReferenceResourceSchema, Type.Literal("PLATFORM"), Type.Literal("VALVE"),
   Type.Literal("PAR_MOVE_WATER"), Type.Literal("PAR_SYRINGE_WATER"),
 ]);
-export const Identifier = Type.String({ pattern: "^[A-Za-z0-9._-]+$", minLength: 1, maxLength: 256 });
+export const Identifier = Type.String({ pattern: "^[A-Za-z0-9._-]+(?![\\s\\S])", minLength: 1, maxLength: 256 });
 
 function command<const O extends string, P extends TProperties>(operation: O, params: P) {
   return Type.Object(
@@ -85,7 +85,7 @@ export const NativeCommandSchema = Type.Union([
   ParallelSchema,
 ]);
 export const SyncCommandSchema = command("SYNC", {
-  challenge: Type.String({ pattern: "^[0-9a-f]{32}$" }),
+  challenge: Type.String({ pattern: "^[0-9a-f]{32}$", minLength: 32, maxLength: 32 }),
 });
 
 export type Board = Static<typeof BoardSchema>;

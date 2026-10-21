@@ -15,14 +15,16 @@ export const PositiveInteger = Type.Integer({
   minimum: 1,
   maximum: Number.MAX_SAFE_INTEGER,
 });
-export const DecimalInteger = Type.String({ pattern: "^(0|-?[1-9][0-9]*)$" });
-export const NonNegativeDecimalInteger = Type.String({ pattern: "^(0|[1-9][0-9]*)$" });
-export const PositiveDecimalInteger = Type.String({ pattern: "^[1-9][0-9]*$" });
+// 全字符断言避免 $ 接受末尾行分隔符。
+export const DecimalInteger = Type.String({ pattern: "^(0|-?[1-9][0-9]*)(?![\\s\\S])" });
+export const NonNegativeDecimalInteger = Type.String({ pattern: "^(0|[1-9][0-9]*)(?![\\s\\S])" });
+export const PositiveDecimalInteger = Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])" });
 export const Uuid = Type.String({
   pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+  minLength: 36, maxLength: 36,
 });
 export const Timestamp = Type.String({ format: "date-time" });
-export const Sha256 = Type.String({ pattern: "^[0-9a-f]{64}$" });
+export const Sha256 = Type.String({ pattern: "^[0-9a-f]{64}$", minLength: 64, maxLength: 64 });
 export const Rational = Type.Object(
   { numerator: DecimalInteger, denominator: PositiveDecimalInteger },
   { additionalProperties: false },
