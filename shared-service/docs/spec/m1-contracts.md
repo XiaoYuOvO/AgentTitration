@@ -197,7 +197,7 @@ A21.1 可先用已注册事实和注入替身验证规范编码、哈希、追�
 
 ## M1 配置与夹具
 
-`SimulationSnapshot` 保存 profile_id、profile_version、config_id、config_version、layout、calibrations、actions、bindings、resource_profiles 和内容哈希。独立模拟夹具不作为真实 service.json 的能力回退值。
+`SimulationSnapshot` 保存 profile_id、profile_version、config_id、config_version、layout、calibrations、actions、bindings、resource_profiles 和内容哈希。layout 复用[布局几何字段](<../../../docs/spec/lab-data.md#json-文档与字段>)，保留 schema_version、布局身份与版本。fixed_source_bindings 在快照中统一保存为 bindings。独立模拟夹具不作为真实 service.json 的能力回退值。
 
 | 分组 | 必需字段 |
 |---|---|

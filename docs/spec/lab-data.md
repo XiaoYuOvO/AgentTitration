@@ -107,9 +107,11 @@ kind 为 grid 或 fixed。grid 来源包含非负整数 x、y，fixed 来源由�
 
 inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/execution-records.md#精确量与已知性>)中的精确比例。查询另提供名义 ml 展示值。人工量输入仍使用 1 nl 步长，不把显示近似值写回精确余额。
 
-coordinate_unit 为 legacy_logic。source_grid 保存原点、两个格位方向向量。targets 按 tube_id 保存平台 x、y、depth_z、capacity_ml 与 camera_position_id。camera_positions 保存独立滑台的逻辑目标。waste_positions 保存 waste_id、x、y 与 depth_z。
+coordinate_unit 为 legacy_logic。source_grid 保存 origin、x_vector、y_vector。每项都是包含 x、y 数字的严格对象，分别表达原点和两个格位方向向量。
 
-fixed_source_bindings 将阀路取水、清洗注射泵、水泵和 UV 泵的入口绑定到 source_id。同一来源的绑定可重复使用其 ID，不能复制库存余额。
+targets 为数组，各项保存 tube_id、x、y、depth_z、capacity_ml 与 camera_position_id。camera_positions 为数组，各项保存 camera_position_id 与 position。position 表达独立滑台的逻辑目标。waste_positions 为数组，各项保存 waste_id、x、y 与 depth_z。实体身份不得重复，全部引用必须能解析。
+
+fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 分别绑定对应入口的 source_id。同一来源的绑定可重复使用其 ID，不能复制库存余额。
 
 ## 库存修改与液源约束
 
