@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
+import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
@@ -10,6 +11,8 @@ const schemas = {
   Action: ActionSchema,
   Plan: PlanSchema,
   Source: SourceSchema,
+  LayoutGeometry: LayoutGeometrySchema,
+  Layout: LayoutSchema,
   NativeCommand: NativeCommandSchema,
   SyncCommand: SyncCommandSchema,
   Credentials: CredentialsSchema,
