@@ -102,6 +102,22 @@ wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上�
 
 只读 ActionContext 包含固定计划快照、当前 task/device/inventory 实体、当前时间和本节点已保存事实。上下文不提供设备、文件或网络句柄。执行器通过端口取得事实，再统一提交进度。
 
+非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
+
+暂停对象保存 pause_id、reason、action_id、locked、required_items、allowed_operations、reconciliation_id。reason 使用 manual_pause、budget_exhausted、vision_unavailable、vision_timeout、device_not_ready、device_failure、device_unknown、storage_unavailable、source_unavailable、capacity_exceeded、precondition_failed、configuration_changed。
+
+required_items 使用以下闭合变体，表示所需处置，不替代已提交观测。
+
+| kind | 附加字段 |
+|---|---|
+| budget_revision | action_id、plan_revision |
+| vision_ready | vision_session_id |
+| reconciliation | reconciliation_id、item_ids |
+| device_ready | 无 |
+| storage_verification | 无 |
+
+allowed_operations 使用 resume、cancel、revise_budget、reconcile 的唯一子集。locked=true 时只允许 cancel、reconcile。未锁定且 reason=budget_exhausted 时只允许 cancel、revise_budget。其他未锁定暂停可使用完整子集。客户端用途投影可以继续减少操作，不扩大权限。任务状态使用[任务生命周期](<task-lifecycle.md#任务状态>)中的 9 个枚举。
+
 member_effects 为业务影响描述，不改变 AT1 线字段。每项包含 member_index、origin、kind、source_id、batch_id、calibration_id、calibration_version、requested_steps、destination 和 liquid_path_effect。origin 为 task 或 external。kind 为 none、aspirate、dispense、transfer、valve、position、reference。
 
 destination 为 none、syringe、target、waste、fixed 的判别对象。无流向目的地时使用仅含 kind=none 的对象。无适用来源或标定时用 null。liquid_path_effect 为 preserve、update、invalidate。
@@ -250,6 +266,28 @@ shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已�
 布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
 
 默认目标容量 3 ml、针筒容量 5 ml。容量分批测试另提供目标容量大于针筒容量的布局变体。共用清洗液源时，每循环预留合计注射泵 5 ml 与 WATER 名义 1.75 ml。参考分别提供已声明与未知变体；板端仍以运动许可关闭启动。
+
+默认快照夹具采用以下确定值。候选几何与标定引用[配置规格](<configuration.md>)；其余条目为模拟选定值，不作为实测依据。
+
+| 项 | 默认值 |
+|---|---|
+| UUID | 统一前缀 00000000-0000-4000-8000-，尾部为补足 12 位的十进制标识 |
+| 默认身份 | profile=11、config=12、layout=21；全部版本 1 |
+| 位置身份 | 相机=31、废液=32 |
+| 来源与批次 | 网格来源=41/42，格位=(0,0)/(1,0)，批次=51/52，容量各 10 ml；固定水源=43、UV 源=44，容量各 100 ml，批次与格位均为 null；全部 active |
+| 网格 | 原点 (0,0.05)，X/Y 方向向量 (1,0)/(0,1) |
+| 目标、废液与相机 | 管 0=(7.9,0.2)，深度 1；废液=(7.3,0.2)，深度 2；相机位置 0 |
+| 入口绑定 | valve_water、syringe_clean、water_pump 绑定来源 43；uv_pump 绑定来源 44 |
+| 标定身份 | SYRINGE/WATER/UV 分别为 71/72/73；注射泵 5 ml、水泵与 UV 泵各 3.5 ml，均为 200000 步；basis=simulation_fixture |
+| 板与通道 | B1 的 X=[0,1]、Y=[2]、Z=[3]；B2 的 SYRINGE/WATER/CAMERA/RACK/UV 依次使用 [0]/[1]/[2]/[3]/[4] |
+| 方向与比例 | X/Y 方向 -1，其余 +1；XYZ 比例依次为 39729/8、25092/5、104550/1，其余为 1/1 |
+| 原始速度与能力 | 缺省 speed_raw=500；motion、manual_reference、stop_feedback、counter=true，home=false、home_group=null；abort 仅泵为 true；普通操作期限 60000 ms；行程、单段与速度上限沿用 AT1 模拟值 |
+| 清洗 | 3 类共用废液 32；阀 500/1500 µs，稳定与排液前等待均 500 ms；取液 +200000@1500；并行排液为注射泵 -200000@1080、水泵 +100000@1080；前置 1 次 |
+| 其他动作 | 滴加 10 份、间隔 1000 ms；振荡半程 100 步、速度 4000、停留 0 ms；最终判断期限 10000 ms |
+
+工厂提供 manual、no_reference、large_target 3 个固定变体。默认 manual 使用 MANUAL。no_reference 使用全 NONE、profile=15、config=14、layout=21。large_target 使用 MANUAL、profile=11、config=13、layout=22，目标容量为 10 ml。变体参数不任意组合。
+
+夹具对去掉 content_hash 的完整对象计算 RFC 8785 SHA-256，随后递归冻结对象。校验分别检查结构、内容哈希及引用、通道和行程等语义条件。工厂不填样例哈希。实时库存余额不进入快照；独立模拟库存为来源 41/42 各 10 ml、43/44 各 100 ml，预留为 0，初始化依据为带模拟证据的 operator_declared。
 
 ## M1 能力与验收
 
