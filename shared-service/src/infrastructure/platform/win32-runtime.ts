@@ -9,7 +9,7 @@ export type DirectoryInspection = Readonly<{
 }>;
 export interface RuntimeWin32Api {
   openDirectory(path: string): Win32Handle;
-  openLocksDirectory(path: string): Win32Handle;
+  openDirectoryNoFollow(path: string): Win32Handle;
   inspectDirectory(handle: Win32Handle): DirectoryInspection;
   ensureDirectory(path: string): void;
   openLock(path: string): Win32Handle;
@@ -65,9 +65,9 @@ export function createRuntimeWin32Api(): RuntimeWin32Api {
       // 省略 FILE_SHARE_DELETE，防止持有期间目录被重命名或替换。
       return open(path, 0x80, 0x3, 3, 0x02000000);
     },
-    openLocksDirectory(path) {
-      // 必须持有 locks 条目本身，避免 junction 被替换后出现第二个持有者。
-      return rejectReparse(open(path, 0x80, 0x3, 3, 0x02200000), "LocksDirectoryReparsePoint");
+    openDirectoryNoFollow(path) {
+      // 必须持有目录条目本身，避免 junction 被替换后绕过身份检查。
+      return rejectReparse(open(path, 0x80, 0x3, 3, 0x02200000), "DirectoryReparsePoint");
     },
     inspectDirectory(handle) {
       const standard = info(handle, 1, 24);
