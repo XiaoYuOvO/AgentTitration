@@ -1,7 +1,11 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, Uuid } from "./common.js";
-import { Identifier, Steps } from "./device.js";
+import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Sha256, Uuid } from "./common.js";
+import type { DeepReadonly } from "./common.js";
+import { Identifier, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { LayoutGeometrySchema, SourceBindingsSchema } from "./layout.js";
+import { CalibrationSchema } from "./simulation.js";
+import { SourceContainerSchema } from "./sources.js";
 
 const fields = {
   direction: Type.Union([Type.Literal(1), Type.Literal(-1)]),
@@ -47,3 +51,15 @@ export const SimulationActionsSchema = Type.Object({
 }, { additionalProperties: false });
 export type CleanStrategyConfiguration = Static<typeof CleanStrategyConfigurationSchema>;
 export type SimulationActions = Static<typeof SimulationActionsSchema>;
+
+export const SimulationSnapshotSchema = Type.Object({
+  schema_version: SchemaVersion,
+  device_mode: Type.Literal("simulated"), hardware_verified: Type.Literal(false),
+  profile_id: Uuid, profile_version: ProtocolVersion, config_id: Uuid, config_version: PositiveInteger,
+  layout: LayoutGeometrySchema, sources: Type.Array(SourceContainerSchema),
+  calibrations: Type.Record(PumpSchema, CalibrationSchema, { additionalProperties: false }),
+  actions: SimulationActionsSchema, bindings: SourceBindingsSchema,
+  resource_profiles: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema, { additionalProperties: false }),
+  content_hash: Sha256,
+}, { additionalProperties: false });
+export type SimulationSnapshot = DeepReadonly<Static<typeof SimulationSnapshotSchema>>;

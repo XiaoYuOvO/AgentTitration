@@ -5,6 +5,7 @@ import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
+import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 
@@ -22,6 +23,7 @@ const schemas = {
   Principal: PrincipalSchema,
   Calibration: CalibrationSchema,
   SimulationProfile: SimulationProfileSchema,
+  SimulationSnapshot: SimulationSnapshotSchema,
   RegisteredRecord: RegisteredRecordSchema,
   SendIntentRecord: SendIntentRecordSchema,
 };

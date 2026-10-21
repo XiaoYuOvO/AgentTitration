@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ResourceConfigurationSchema, SimulationActionsSchema } from "../../contracts/src/simulation-snapshot.js";
+import { ResourceConfigurationSchema, SimulationActionsSchema, SimulationSnapshotSchema } from "../../contracts/src/simulation-snapshot.js";
 import { createValidator } from "../../contracts/src/validation.js";
 
 const resource = {
@@ -51,5 +51,44 @@ describe("模拟动作固定配置", () => {
     expect(check({ ...actions, pre_clean: clean }).valid).toBe(false);
     expect(check({ ...actions, syringe_capacity_nl: "5000000\n" }).valid).toBe(false);
     expect(check({ ...actions, dropwise_portions: 0 }).valid).toBe(false);
+  });
+});
+
+const fixtureId = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+const snapshot = {
+  schema_version: 1, device_mode: "simulated", hardware_verified: false,
+  profile_id: fixtureId(11), profile_version: 1, config_id: fixtureId(12), config_version: 1,
+  layout: {
+    schema_version: 1, layout_id: fixtureId(21), version: 1, coordinate_unit: "legacy_logic",
+    source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
+    targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: 3, camera_position_id: fixtureId(1) }],
+    camera_positions: [{ camera_position_id: fixtureId(1), position: 0 }],
+    waste_positions: [{ waste_id: fixtureId(1), x: 7.3, y: 0.2, depth_z: 2 }],
+  },
+  sources: [0, 1].map((x) => ({ schema_version: 1, source_id: fixtureId(41 + x), version: 1,
+    kind: "grid", batch_id: fixtureId(51 + x), grid: { x, y: 0 }, capacity_ml: 10, active: true })),
+  calibrations: Object.fromEntries(["SYRINGE", "WATER", "UV"].map((pump, index) => [pump, {
+    calibration_id: fixtureId(71 + index), version: 1, reference_steps: "200000",
+    reference_nl: pump === "SYRINGE" ? "5000000" : "3500000", basis: "simulation_fixture",
+  }])),
+  actions,
+  bindings: { valve_water: fixtureId(41), syringe_clean: fixtureId(41), water_pump: fixtureId(41), uv_pump: fixtureId(41) },
+  resource_profiles: Object.fromEntries(([
+    ["X", "B1", [0, 1]], ["Y", "B1", [2]], ["Z", "B1", [3]],
+    ["SYRINGE", "B2", [0]], ["WATER", "B2", [1]], ["CAMERA", "B2", [2]], ["RACK", "B2", [3]], ["UV", "B2", [4]],
+  ] as const).map(([name, board, channels]) => [name, { ...resource, board, channels,
+    direction: name === "X" || name === "Y" ? -1 : 1 }])),
+  content_hash: "a".repeat(64),
+};
+
+describe("完整模拟快照结构", () => {
+  it("固定全部资源与泵标定，并明确区分模拟和真实验证", () => {
+    const check = createValidator(SimulationSnapshotSchema);
+    expect(check(snapshot).valid).toBe(true);
+    expect(check({ ...snapshot, device_mode: "real" }).valid).toBe(false);
+    expect(check({ ...snapshot, hardware_verified: true }).valid).toBe(false);
+    expect(check({ ...snapshot, calibrations: { SYRINGE: snapshot.calibrations["SYRINGE"], UV: snapshot.calibrations["UV"] } }).valid).toBe(false);
+    expect(check({ ...snapshot, resource_profiles: Object.fromEntries(Object.entries(snapshot.resource_profiles).filter(([key]) => key !== "RACK")) }).valid).toBe(false);
+    expect(check({ ...snapshot, layout: { ...snapshot.layout, fixed_source_bindings: snapshot.bindings } }).valid).toBe(false);
   });
 });
