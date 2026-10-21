@@ -1,0 +1,30 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
+import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
+import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
+import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
+import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
+import { createValidator } from "../dist/contracts/src/validation.js";
+
+const schemas = {
+  Action: ActionSchema,
+  Plan: PlanSchema,
+  Source: SourceSchema,
+  NativeCommand: NativeCommandSchema,
+  SyncCommand: SyncCommandSchema,
+  Credentials: CredentialsSchema,
+  Discovery: DiscoverySchema,
+  Principal: PrincipalSchema,
+  Calibration: CalibrationSchema,
+  SimulationProfile: SimulationProfileSchema,
+  RegisteredRecord: RegisteredRecordSchema,
+  SendIntentRecord: SendIntentRecordSchema,
+};
+for (const schema of Object.values(schemas)) createValidator(schema);
+await mkdir(new URL("../dist/contracts/", import.meta.url), { recursive: true });
+await writeFile(
+  new URL("../dist/contracts/schemas.json", import.meta.url),
+  `${JSON.stringify({ schema_version: 1, schemas }, null, 2)}\n`,
+  "utf8",
+);
+console.log(`Generated ${Object.keys(schemas).length} validated contract schemas.`);
