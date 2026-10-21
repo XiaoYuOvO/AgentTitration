@@ -4,6 +4,7 @@ import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, SchemaV
 import type { DeepReadonly } from "./common.js";
 import { ReferenceResourceSchema } from "./device.js";
 import type { ActionName } from "./plan.js";
+import { TitrationStateSchema } from "./titration-progress.js";
 import { CleanProgressSchema, CleanStageSchema, DependencyVersionsSchema, TransferProgressSchema } from "./action-subprogress.js";
 
 const fields = {
@@ -60,3 +61,8 @@ export const DropwiseProgressSchema = progress("滴加", ["inspect", "source", "
 });
 export type AddProgress = DeepReadonly<Static<typeof AddProgressSchema>>;
 export type DropwiseProgress = DeepReadonly<Static<typeof DropwiseProgressSchema>>;
+
+export const TitrationProgressSchema = progress("滴定", [
+  "inspect", "source", "aspirate", "target", "vision", "refill", "final_review", "residue", "post_clean",
+], TitrationStateSchema.properties);
+export type TitrationProgress = DeepReadonly<Static<typeof TitrationProgressSchema>>;

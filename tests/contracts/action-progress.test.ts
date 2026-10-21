@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanProgressSchema, DependencyVersionsSchema, TransferProgressSchema } from "../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../contracts/src/validation.js";
-import { AddProgressSchema, CleanActionProgressSchema, DropwiseProgressSchema, ShakeProgressSchema, StartupProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
+import { AddProgressSchema, CleanActionProgressSchema, DropwiseProgressSchema, ShakeProgressSchema, StartupProgressSchema, TitrationProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const dependencies = {
@@ -130,5 +130,41 @@ describe("添加与滴加的组合进度", () => {
     expect(check({ ...value, portion_delivered_steps: 800 }).valid).toBe(false);
     expect(check({ ...value, portion_steps: ["800"] }).valid).toBe(false);
     expect(check({ ...value, stage: "done", completed: true }).valid).toBe(true);
+  });
+});
+
+const titration = {
+  ...baseProgress, action: "滴定", stage: "vision", vision_session_id: id, dose_epoch: id, plan_revision: 1,
+  budget_nl: "1000000", used_steps: "0", reserved_steps: "0", active_segment: null,
+  refill_request: null, final_review: null, endpoint: null, refill_stage: null, clean_progress: null, transfer_progress: null,
+};
+
+describe("滴定窗口与补取进度", () => {
+  it("窗口关闭后在途段仍保留原窗口身份", () => {
+    const check = createValidator(TitrationProgressSchema);
+    expect(check(titration).valid).toBe(true);
+    const active_segment = { request_id: id, logical_operation_id: id, operation_id: id, unit_id: id,
+      dose_epoch: id, reserved_steps: "100", phase: "stopping" };
+    expect(check({ ...titration, dose_epoch: null, active_segment }).valid).toBe(true);
+    expect(check({ ...titration, active_segment: { ...active_segment, phase: "queued" } }).valid).toBe(false);
+    expect(check({ ...titration, dose_epoch: 1 }).valid).toBe(false);
+  });
+
+  it("触发补取的请求没有设备单元身份", () => {
+    const check = createValidator(TitrationProgressSchema);
+    const refill_request = { request_id: id, logical_operation_id: id, dose_epoch: id, phase: "refilling" };
+    const value = { ...titration, stage: "refill", dose_epoch: null, refill_request, refill_stage: "lower_source" };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, refill_request: { ...refill_request, unit_id: id } }).valid).toBe(false);
+    expect(check({ ...value, refill_stage: "refilling" }).valid).toBe(false);
+  });
+
+  it("最终判断保存有界期限，结论和计量状态分别表达", () => {
+    const check = createValidator(TitrationProgressSchema);
+    const final_review = { final_review_id: id, progress_seq: 2, deadline_at: "2026-10-11T12:00:00Z", conclusion: null };
+    expect(check({ ...titration, stage: "final_review", dose_epoch: null, final_review }).valid).toBe(true);
+    expect(check({ ...titration, final_review: { ...final_review, deadline_at: null } }).valid).toBe(false);
+    expect(check({ ...titration, endpoint: { conclusion: "completed", event_id: id, vision_session_id: id, plan_revision: 1, binding_id: id } }).valid).toBe(true);
+    expect(check({ ...titration, budget_nl: 1000000 }).valid).toBe(false);
   });
 });
