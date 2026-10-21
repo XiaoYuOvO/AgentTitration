@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanProgressSchema, DependencyVersionsSchema, TransferProgressSchema } from "../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../contracts/src/validation.js";
-import { ShakeProgressSchema, StartupProgressSchema, WaitProgressSchema } from "../../contracts/src/action-progress.js";
+import { CleanActionProgressSchema, ShakeProgressSchema, StartupProgressSchema, UvProgressSchema, WaitProgressSchema, WaterProgressSchema } from "../../contracts/src/action-progress.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const dependencies = {
@@ -78,5 +78,34 @@ describe("启动、等待和振荡进度", () => {
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, stage: "aspirate" }).valid).toBe(false);
     expect(check({ ...value, cycle_count: 0 }).valid).toBe(false);
+  });
+});
+
+describe("清洗、UV 和加水进度", () => {
+  it("独立清洗复用清洗子进度，并保存废液位与共同字段", () => {
+    const check = createValidator(CleanActionProgressSchema);
+    const value = { ...baseProgress, ...clean, action: "清洗", strategy: "standalone" };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, waste_id: null }).valid).toBe(false);
+    expect(check({ ...value, stage: "done" }).valid).toBe(false);
+    expect(check({ ...value, stage: "done", completed: true }).valid).toBe(true);
+  });
+
+  it("UV 独立保存请求与确认量，不接受数字代替精确字符串", () => {
+    const check = createValidator(UvProgressSchema);
+    const value = { ...baseProgress, action: "UV", stage: "pump", total_steps: "1000", confirmed_steps: "0" };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, confirmed_steps: 0 }).valid).toBe(false);
+    expect(check({ ...value, stage: "parallel_dispense" }).valid).toBe(false);
+  });
+
+  it("加水保存批次和当前取排液节点，整体完成前仍保留子进度", () => {
+    const check = createValidator(WaterProgressSchema);
+    const value = { ...baseProgress, action: "加水", stage: "dispense", total_steps: "1000", delivered_steps: "200",
+      batch_index: 1, batch_steps: "800", transfer_progress: transfer };
+    expect(check(value).valid).toBe(true);
+    expect(check({ ...value, batch_steps: "-1" }).valid).toBe(false);
+    expect(check({ ...value, transfer_progress: { ...transfer, stage: "done" } }).valid).toBe(true);
+    expect(check({ ...value, completed: true }).valid).toBe(false);
   });
 });

@@ -1,10 +1,10 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, SchemaVersion, Timestamp, Uuid } from "./common.js";
+import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, SchemaVersion, Timestamp, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { ReferenceResourceSchema } from "./device.js";
 import type { ActionName } from "./plan.js";
-import { DependencyVersionsSchema } from "./action-subprogress.js";
+import { CleanProgressSchema, CleanStageSchema, DependencyVersionsSchema, TransferProgressSchema } from "./action-subprogress.js";
 
 const fields = {
   schema_version: SchemaVersion, action_id: Uuid, action_index: NonNegativeInteger,
@@ -31,3 +31,18 @@ export const ShakeProgressSchema = progress("振荡", ["inspect", "outward", "dw
 export type StartupProgress = DeepReadonly<Static<typeof StartupProgressSchema>>;
 export type WaitProgress = DeepReadonly<Static<typeof WaitProgressSchema>>;
 export type ShakeProgress = DeepReadonly<Static<typeof ShakeProgressSchema>>;
+
+const batchFields = {
+  total_steps: NonNegativeDecimalInteger, delivered_steps: NonNegativeDecimalInteger,
+  batch_index: NonNegativeInteger, batch_steps: NonNegativeDecimalInteger,
+  transfer_progress: Type.Union([TransferProgressSchema, Type.Null()]),
+};
+const cleanStages = CleanStageSchema.anyOf.map((stage) => stage.const).filter((stage) => stage !== "done");
+export const CleanActionProgressSchema = progress("清洗", cleanStages, CleanProgressSchema.properties);
+export const UvProgressSchema = progress("UV", ["inspect", "pump"], {
+  total_steps: NonNegativeDecimalInteger, confirmed_steps: NonNegativeDecimalInteger,
+});
+export const WaterProgressSchema = progress("加水", ["inspect", "source", "aspirate", "target", "dispense"], batchFields);
+export type CleanActionProgress = DeepReadonly<Static<typeof CleanActionProgressSchema>>;
+export type UvProgress = DeepReadonly<Static<typeof UvProgressSchema>>;
+export type WaterProgress = DeepReadonly<Static<typeof WaterProgressSchema>>;
