@@ -161,6 +161,12 @@ pause 保存 pause_id、reason、action_id、locked、required_items、allowed_o
 
 任务普通进度只增加 `progress_seq`。管理状态和待处置条件变化增加 `task_version`。预算修订同时增加 `plan_revision`。规则见[客户端版本契约](<../../../docs/spec/client-api.md#标识与版本>)。
 
+## 日志运行时校验
+
+A0 提供日志壳、Correlation 和基础事实的严格 Schema。写入器按 event_type 注入闭合的 payload 校验器，写入和恢复均使用同一注册集合。未注册事件、缺少 payload 校验器或任一未知字段均返回校验失败；必要历史事件无法验证时进入只读诊断。
+
+A21.1 可先用已注册事实和注入替身验证规范编码、哈希、追加及刷盘。任务、业务实体和设备观测的完整校验器在对应工作包接入前由 A0 发布。类型断言不能代替运行时校验。业务 payload 必须为对象，禁止以 null、数组或标量作为完整提交。
+
 ## 提交结果与身份
 
 刷盘回执包含 `event_id、record_seq、record_hash、segment_id、storage_epoch`。正常返回值区分 durable、already_committed、rejected、storage_fault。
@@ -209,6 +215,8 @@ pause 保存 pause_id、reason、action_id、locked、required_items、allowed_o
 
 M1 的真实设备运动保持关闭。模拟库存、布局、标定、参考和项目为独立夹具。预览只读；模拟任务使用与真实任务相同的名额、版本及恢复规则。
 
-工程基线提供严格计划 Schema、设备参数联合、端口类型和可校验样例。生成命令只生成已实现的公共 Schema。DSH Remote 与 Client 构建在 M2 接入，不能用占位产物报告已通过。
+公共契约按工作包分批冻结。M1-G0 提供首批计划 Schema、设备描述、事实与文件端口、认证与请求登记、模拟配置及可校验样例。首批并行任务只使用该基线覆盖的接口。A12、A23、A43 等后续工作包在所需业务 DTO 和校验器发布后再启动。
+
+生成命令只生成已实现的公共 Schema。DSH Remote 与 Client 构建在 M2 接入，不能用占位产物报告已通过。
 
 M1-G0 验证计划结构、未知字段、数值类型、HALT 参数组合、已知与未知执行量，以及端口调用的类型边界。后续跨模块验收增加刷盘门禁、停止竞争、重复事实、恢复和独立进程场景。
