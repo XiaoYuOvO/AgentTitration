@@ -204,6 +204,23 @@ M1 实体种类为 task、device、inventory、vision_project、vision_result、
 
 pause 保存 pause_id、reason、action_id、locked、required_items、allowed_operations 和关联案例。故障锁定属于 task，历史未知占用同时保存在 device 与受影响 inventory 的 unresolved_effects，使用相同 operation_id 关联。核对统一提交全部受影响实体。
 
+M1 先发布 SimulationTask 与对应 task 存储信封，mock 固定为 true，snapshot 使用完整 SimulationSnapshot。真实任务模型在真实装配接入前单独发布。固定计划沿用 Plan 字段，但所有动作缺省字段均已填入，initial_volumes_ml 必填，可为空对象。
+
+| 字段 | 类型与用途 |
+|---|---|
+| schema_version、task_id | 1 与任务 UUID |
+| status、task_version、plan_revision、progress_seq | 生命周期与三类版本序号 |
+| plan、snapshot | 已填缺省值的固定计划与模拟配置快照 |
+| action_ids、action_index | 受理时分配的唯一动作 UUID 数组与当前下标；数组顺序对应 move_list |
+| progress、pause | ActionProgress、暂停对象，均可为 null |
+| inflight_unit | 未编号、发送或等待结果的设备/PAR 描述；无设备单元时为 null；事实阶段从对应记录重建 |
+| budgets | 数组，每项保存 action_id、action_index、budget_nl、used_steps、reserved_steps、calibration_id、calibration_version；无加液额度的动作不生成预算项 |
+| created_at、updated_at | 必填 RFC 3339 时间 |
+| started_at、finished_at | RFC 3339 时间或 null |
+| cancel_intent | 取消意图布尔值，取消请求来源由业务记录关联 |
+
+预算使用规范整数文本；budget_nl 为正，脉冲为非负。动作身份、预算和进度位置必须对应固定计划，实体 ID 必须等于 task_id。状态转换和时间条件由串行执行器校验。动作完成结果保存在业务记录中，任务值不累积完整历史结果。
+
 资源状态分别保存 resource_version、参考、位置、停止事实与各项已知性。device.liquid_path 保存[液路字段](<liquid-path-state.md#状态字段与依赖>)。syringe_contents 的 value 为精确余量与 source_id/batch_id，逐项保存 knowledge、basis、evidence_ids 和 candidate。last_source、skip_basis 与 invalidated_by 为可空严格对象；顶层 knowledge 只汇总，不覆盖逐项未知。阀版本保存在 valve.valve_version，液路版本保存在 liquid_path.version。
 
 业务提交携带 `commit_id、input_event_ids、settlement_keys、changes`。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
