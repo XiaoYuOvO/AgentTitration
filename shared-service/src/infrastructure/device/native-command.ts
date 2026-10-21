@@ -12,10 +12,17 @@ export abstract class NativeCommand<O extends NativeOperation> {
   abstract readonly operation: O;
   protected abstract readonly fields: readonly ParameterField[];
 
-  encode(params: NativeParamsMap[O]): string {
+  protected validate(params: unknown): ParameterResult<NativeCommandOf<O>> {
     const result = validate({ operation: this.operation, params });
-    if (!result.valid) throw new TypeError("BAD_ARGUMENT");
-    const values = new Map(Object.entries(result.value.params));
+    return result.valid
+      ? { ok: true, command: result.value as NativeCommandOf<O> }
+      : { ok: false, reason: "BAD_ARGUMENT" };
+  }
+
+  encode(params: NativeParamsMap[O]): string {
+    const result = this.validate(params);
+    if (!result.ok) throw new TypeError("BAD_ARGUMENT");
+    const values = new Map(Object.entries(result.command.params));
     return this.fields.length === 0 ? "-" : this.fields.map(([name]) => String(values.get(name))).join(",");
   }
 
@@ -35,10 +42,7 @@ export abstract class NativeCommand<O extends NativeOperation> {
         params[name] = value === 0 ? 0 : value;
       }
     }
-    const result = validate({ operation: this.operation, params });
-    return result.valid
-      ? { ok: true, command: result.value as NativeCommandOf<O> }
-      : { ok: false, reason: "BAD_ARGUMENT" };
+    return this.validate(params);
   }
 }
 
