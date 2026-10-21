@@ -94,13 +94,19 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 final_review 的 deadline_at 为带时区的 RFC 3339 文本。conclusion 为 needs_more 或 completed，final_review 中尚无本轮结论时为 null。尚未提交有效最终结论时，endpoint 为 null。来源不足触发补取时，保存 refill_request 的处理身份；补取就绪后，由客户端在新窗口提交新请求。
 
-`ActionCommand.next` 返回 device、parallel、wait、vision、done、pause 的判别联合。设备单元携带 unit_id、operation_id、node_id、plan_revision、command、dependency_versions 和 member_effects。parallel 使用同一设备字段，command 为 PAR；成员影响按固定下标保存。
+`ActionCommand.next` 返回 device、parallel、wait、vision、done、pause 的判别联合。设备与并行描述保存 schema_version=1、kind 和 next_progress。设备字段为 unit_id、operation_id、node_id、plan_revision、command、dependency_versions 和 member_effects。
+
+device 的 command 使用非 PAR 原生描述，member_effects 固定 1 项，下标为 0。parallel 的 command 为 PAR，member_effects 固定 2 项，下标依次为 0、1。成员描述继续保存业务来源，不从结果字段推造泵身份。
 
 wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 保存完整动作结果；pause 保存原因、pause_id、锁定标记、处置事项和允许操作。准备仍通过显式 device 节点执行。所有分支携带可提交的下一进度，设备成功前不能提前采用该进度。
 
 只读 ActionContext 包含固定计划快照、当前 task/device/inventory 实体、当前时间和本节点已保存事实。上下文不提供设备、文件或网络句柄。执行器通过端口取得事实，再统一提交进度。
 
-member_effects 为业务影响描述，不改变 AT1 线字段。每项包含 member_index、origin、kind、source_id、batch_id、calibration_id、calibration_version、requested_steps、destination 和 liquid_path_effect。origin 为 task 或 external。kind 为 none、aspirate、dispense、transfer、valve、position、reference。destination 为 syringe、target、waste、fixed 的判别对象。无适用来源或标定时用 null。liquid_path_effect 为 preserve、update、invalidate。清洗 PAR 的 2 个成员分别绑定注射泵清洗液和 WATER 入口。
+member_effects 为业务影响描述，不改变 AT1 线字段。每项包含 member_index、origin、kind、source_id、batch_id、calibration_id、calibration_version、requested_steps、destination 和 liquid_path_effect。origin 为 task 或 external。kind 为 none、aspirate、dispense、transfer、valve、position、reference。
+
+destination 为 none、syringe、target、waste、fixed 的判别对象。无流向目的地时使用仅含 kind=none 的对象。无适用来源或标定时用 null。liquid_path_effect 为 preserve、update、invalidate。
+
+kind=none 表示无设备影响。来源、批次、标定身份及版本均为 null，requested_steps 为规范文本 0，destination 为 none，liquid_path_effect 为 preserve。其他 kind 的来源与计量条件由业务层校验。清洗 PAR 的 2 个成员分别绑定注射泵清洗液和 WATER 入口。
 
 ## 应用与外部端口
 
