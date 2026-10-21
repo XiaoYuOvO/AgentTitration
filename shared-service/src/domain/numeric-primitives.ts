@@ -3,7 +3,8 @@ import type { Calibration } from "../../../contracts/src/simulation.js";
 export type NumericErrorCode =
   | "INVALID_NUMBER" | "NEGATIVE_VALUE" | "INVALID_PRECISION"
   | "INVALID_CALIBRATION" | "NON_POSITIVE_VOLUME" | "ZERO_STEPS"
-  | "INVALID_STEPS" | "INVALID_PORTIONS" | "INSUFFICIENT_STEPS";
+  | "INVALID_STEPS" | "INVALID_PORTIONS" | "INSUFFICIENT_STEPS"
+  | "INVALID_RATIO" | "INVALID_DIRECTION";
 type NumericErrorDetails =
   | Readonly<{ minimum_request_nl: bigint }>
   | Readonly<{ maximum_portions: bigint }>
@@ -37,11 +38,18 @@ export function decimalToScaledInteger(input: unknown, decimalPlaces: number): b
   return digits / divisor;
 }
 
+export function parsePositiveRatio(numerator: unknown, denominator: unknown): readonly [bigint, bigint] | null {
+  if (typeof numerator !== "string" || typeof denominator !== "string" ||
+      !/^[1-9][0-9]*(?![\s\S])/.test(numerator) || !/^[1-9][0-9]*(?![\s\S])/.test(denominator)) return null;
+  return [BigInt(numerator), BigInt(denominator)];
+}
+
 export function calibrationRatio(calibration: Readonly<Calibration>): readonly [bigint, bigint] {
-  if (!/^[1-9][0-9]*(?![\s\S])/.test(calibration.reference_nl) || !/^[1-9][0-9]*(?![\s\S])/.test(calibration.reference_steps)) {
+  const ratio = parsePositiveRatio(calibration.reference_nl, calibration.reference_steps);
+  if (ratio === null) {
     throw new NumericError("INVALID_CALIBRATION", "标定体积和脉冲必须是规范正整数字符串。");
   }
-  return [BigInt(calibration.reference_nl), BigInt(calibration.reference_steps)];
+  return ratio;
 }
 
 export function ceilDivideNonNegative(numerator: bigint, denominator: bigint): bigint {
