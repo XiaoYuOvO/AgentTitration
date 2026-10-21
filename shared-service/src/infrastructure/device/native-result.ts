@@ -3,6 +3,7 @@ import type { NativeResult } from "../../../../contracts/src/device-results.js";
 import type { WireFrame } from "../../ports/device.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { decodeOrdinaryResult } from "./ordinary-results.js";
+import { decodeParallelResult } from "./parallel-results.js";
 
 export type ResultDecodeResult =
   | Readonly<{ ok: true; result: NativeResult }>
@@ -15,6 +16,9 @@ export function decodeNativeResult(operation: NativeOperation, frame: WireFrame)
   const code = (["OK", "REJECTED", "FAILED", "HALTED", "ABORTED", "UNKNOWN"] as const).find((value) => value === frame.code);
   if (code === undefined) return invalid;
   try {
+    if (operation === "PAR" && code !== "REJECTED") {
+      return { ok: true, result: decodeParallelResult(code, frame.data) };
+    }
     const fields = new ResultFields(frame.data);
     const head = fields.head();
     if (code === "REJECTED") {
