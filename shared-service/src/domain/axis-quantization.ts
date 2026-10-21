@@ -1,0 +1,33 @@
+import type { ExactRational } from "./numeric.js";
+import { NumericError, decimalToScaledInteger, parsePositiveRatio } from "./numeric-primitives.js";
+
+export type AxisQuantization = Readonly<{
+  requested_micro_logic: bigint;
+  target_steps: bigint;
+  error_logic: ExactRational;
+}>;
+
+export function quantizeAxisPosition(
+  coordinate: unknown, stepsPerLogic: ExactRational, direction: number,
+): AxisQuantization {
+  const magnitude = decimalToScaledInteger(typeof coordinate === "number" ? Math.abs(coordinate) : coordinate, 6);
+  const ratio = parsePositiveRatio(stepsPerLogic.numerator, stepsPerLogic.denominator);
+  if (ratio === null) throw new NumericError("INVALID_RATIO", "轴换算比例必须为完整正比例。");
+  if (direction !== 1 && direction !== -1) throw new NumericError("INVALID_DIRECTION", "轴方向只能为 1 或 -1。");
+  const [numerator, denominator] = ratio;
+  const sign = typeof coordinate === "number" && coordinate < 0 ? -1n : 1n;
+  const requested = sign * magnitude;
+  const exactNumerator = magnitude * numerator;
+  const exactDenominator = 1_000_000n * denominator;
+  const rounded = exactNumerator / exactDenominator +
+    (2n * (exactNumerator % exactDenominator) >= exactDenominator ? 1n : 0n);
+  const target = sign * BigInt(direction) * rounded;
+  return {
+    requested_micro_logic: requested,
+    target_steps: target,
+    error_logic: {
+      numerator: (target * BigInt(direction) * denominator * 1_000_000n - requested * numerator).toString(),
+      denominator: (numerator * 1_000_000n).toString(),
+    },
+  };
+}
