@@ -59,7 +59,7 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 | 添加 | inspect、pre_clean、source、aspirate、target、dispense、post_clean、done | total_steps、delivered_steps、batch_index、batch_steps、clean_progress |
 | 滴加 | inspect、source、aspirate、target、dispense、interval、post_clean、done | total_steps、delivered_steps、portion_index、portion_steps、portion_delivered_steps、batch_index、deadline_at、clean_progress |
 | 滴定 | inspect、source、aspirate、target、vision、refill、final_review、residue、post_clean、done | vision_session_id、dose_epoch、plan_revision、budget_nl、used_steps、reserved_steps、endpoint、refill_stage、clean_progress |
-| 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、deadline_at |
+| 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、waste_id、deadline_at |
 | 加水 | inspect、source、aspirate、target、dispense、done | total_steps、delivered_steps、batch_index、batch_steps |
 | UV | inspect、pump、done | total_steps、confirmed_steps |
 | 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at |
@@ -79,7 +79,7 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 | calibration_id、calibration_version | 本批固定标定 |
 | node_id、pending_unit_id | 子节点与在途单元身份 |
 
-`clean_progress` 为 null 或清洗子对象。子对象保存 strategy、stage、cycle_index、cycle_count、waste_id、deadline_at、node_id、pending_unit_id。strategy 为 pre、post、standalone；stage 使用清洗动作阶段。三类清洗共享进度形状，各有独立策略。组合遵守[动作行为](<action-behavior.md>)的用量和余液条件。
+`clean_progress` 为 null 或清洗子对象。子对象保存 strategy、stage、cycle_index、cycle_count、waste_id、deadline_at、node_id、pending_unit_id。strategy 为 pre、post、standalone；stage 使用清洗动作阶段。清洗动作复用该形状并补充共同字段。三类清洗各有独立策略。组合遵守[动作行为](<action-behavior.md>)的用量和余液条件。
 
 滴定额外保存 `active_segment`、`final_review` 和 `endpoint`，缺省均为 null。active_segment 保存 request_id、logical_operation_id、operation_id、unit_id、dose_epoch、reserved_steps 和处理阶段。final_review 保存 final_review_id、progress_seq、deadline_at 和当前结论。endpoint 保存 conclusion、event_id、vision_session_id、plan_revision、binding_id。结论为 needs_more 或 completed，最终判断窗口关闭前保持 null。来源不足触发补取的请求保存处理身份，不能伪装为已受理视觉段。
 
