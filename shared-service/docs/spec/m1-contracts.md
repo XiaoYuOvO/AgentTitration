@@ -99,7 +99,9 @@ member_effects 为业务影响描述，不改变 AT1 线字段。每项包含 me
 
 应用协调器串行业务判定。存储写入器串行全部权威记录及维护发布。公共接口不得拆开版本检查与提交。`ServiceApplicationPort` 的操作映射使用同一请求和响应类型；权限主体由服务层传入，应用层复核业务权限和前置条件。
 
-`Principal` 保存 purpose、session_id、credential_version，不含令牌。`ServiceApplicationPort.query` 与 `submit` 按 OperationMap 关联输入输出。公开数据使用严格 Schema。Page 保存 items、next_cursor；ServiceSnapshot 分开表达实例、目录身份、存储验证、设备就绪和本用途能力。
+`Principal` 保存 purpose、session_id、credential_version，不含令牌。凭据重载逐用途检查版本；版本不得回退。token 或 status 改变时，新 credential_version 必须大于旧值。同版本仅能保留原 token 和 status，避免已认证连接在轮换后继续通过身份复核。
+
+`ServiceApplicationPort.query` 与 `submit` 按 OperationMap 关联输入输出。公开数据使用严格 Schema。Page 保存 items、next_cursor；ServiceSnapshot 分开表达实例、目录身份、存储验证、设备就绪和本用途能力。
 
 请求登记实现由 A4 提供，注入 A1 的应用协调器。应用协调器与任务结果处理共用一个串行边界。服务层先验证当前凭据、用途、实例及静态输入，再调用 submit。submit 在串行边界调用 RequestAdmissionPort：同内容重复返回原记录；新请求才检查动态条件、建立占位并启动处理。HTTP 层不得先查表再单独执行。登记状态、处理状态和任务状态分别保存，跨进程不恢复请求表。
 
