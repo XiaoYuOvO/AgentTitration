@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
+import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
@@ -13,6 +14,7 @@ import { createValidator } from "../dist/contracts/src/validation.js";
 const schemas = {
   Action: ActionSchema,
   ActionProgress: ActionProgressSchema,
+  ExecutionUnit: ExecutionUnitSchema,
   Plan: PlanSchema,
   Source: SourceSchema,
   LayoutGeometry: LayoutGeometrySchema,
