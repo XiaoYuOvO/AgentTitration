@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Type } from "@sinclair/typebox";
-import { RegisteredRecordSchema, createJournalRecordSchema } from "../../contracts/src/journal-schema.js";
+import { MemberEffectSchema, RegisteredRecordSchema, createJournalRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -17,6 +17,29 @@ const record = {
   prev_record_hash: "0".repeat(64), record_hash: "1".repeat(64),
 };
 const validate = createValidator(RegisteredRecordSchema);
+const validateEffect = createValidator(MemberEffectSchema);
+const noEffect = {
+  member_index: 0, origin: "task", kind: "none", source_id: null, batch_id: null,
+  calibration_id: null, calibration_version: null, requested_steps: "0",
+  destination: { kind: "none" }, liquid_path_effect: "preserve",
+};
+
+describe("成员影响与无目的地变体", () => {
+  it("无设备影响成员不携带来源、计量或液体流向", () => {
+    expect(validateEffect(noEffect).valid).toBe(true);
+    for (const change of [
+      { source_id: id }, { batch_id: id }, { calibration_id: id }, { calibration_version: 1 },
+      { requested_steps: "1" }, { destination: { kind: "syringe" } }, { liquid_path_effect: "update" },
+      { destination: { kind: "none", source_id: id } },
+    ]) expect(validateEffect({ ...noEffect, ...change }).valid).toBe(false);
+  });
+
+  it("其他影响保留目的地与未知元数据的独立表示", () => {
+    expect(validateEffect({ ...noEffect, kind: "position", requested_steps: "-100" }).valid).toBe(true);
+    expect(validateEffect({ ...noEffect, kind: "dispense", source_id: id, calibration_id: id, calibration_version: 1,
+      requested_steps: "100", destination: { kind: "target", tube_id: 0 }, liquid_path_effect: "update" }).valid).toBe(true);
+  });
+});
 
 describe("日志外壳与闭合 payload", () => {
   it("校验记录身份、顺序和完整哈希字段", () => {

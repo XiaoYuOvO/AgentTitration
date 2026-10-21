@@ -30,7 +30,7 @@ describe("规范字符串的完整边界", () => {
     const member = {
       member_index: 0, origin: "task", kind: "none", source_id: null, batch_id: null,
       calibration_id: null, calibration_version: null, requested_steps: "0",
-      destination: { kind: "syringe" }, liquid_path_effect: "preserve",
+      destination: { kind: "none" }, liquid_path_effect: "preserve",
     };
     expect(effect(member).valid).toBe(true);
     for (const ending of endings) {

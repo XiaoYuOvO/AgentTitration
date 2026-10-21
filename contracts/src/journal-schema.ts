@@ -20,21 +20,33 @@ export const FactIdentitySchema = Type.Object({
   pico_request_id: RequestId, observed_at: Timestamp, evidence_id: Uuid,
 }, { additionalProperties: false });
 
-export const MemberEffectSchema = Type.Object({
+const memberIdentity = {
   member_index: NonNegativeInteger,
   origin: Type.Union([Type.Literal("task"), Type.Literal("external")]),
-  kind: Type.Union((["none", "aspirate", "dispense", "transfer", "valve", "position", "reference"] as const).map((value) => Type.Literal(value))),
-  source_id: Type.Union([Uuid, Type.Null()]), batch_id: Type.Union([Uuid, Type.Null()]),
-  calibration_id: Type.Union([Uuid, Type.Null()]), calibration_version: Type.Union([PositiveInteger, Type.Null()]),
-  requested_steps: DecimalInteger,
-  destination: Type.Union([
-    Type.Object({ kind: Type.Literal("syringe") }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal("target"), tube_id: NonNegativeInteger }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal("waste"), waste_id: Uuid }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal("fixed"), source_id: Uuid }, { additionalProperties: false }),
-  ]),
-  liquid_path_effect: Type.Union([Type.Literal("preserve"), Type.Literal("update"), Type.Literal("invalidate")]),
-}, { additionalProperties: false });
+};
+const noDestination = Type.Object({ kind: Type.Literal("none") }, { additionalProperties: false });
+export const MemberEffectSchema = Type.Union([
+  Type.Object({
+    ...memberIdentity, kind: Type.Literal("none"), source_id: Type.Null(), batch_id: Type.Null(),
+    calibration_id: Type.Null(), calibration_version: Type.Null(), requested_steps: Type.Literal("0"),
+    destination: noDestination, liquid_path_effect: Type.Literal("preserve"),
+  }, { additionalProperties: false }),
+  Type.Object({
+    ...memberIdentity,
+    kind: Type.Union((["aspirate", "dispense", "transfer", "valve", "position", "reference"] as const).map((value) => Type.Literal(value))),
+    source_id: Type.Union([Uuid, Type.Null()]), batch_id: Type.Union([Uuid, Type.Null()]),
+    calibration_id: Type.Union([Uuid, Type.Null()]), calibration_version: Type.Union([PositiveInteger, Type.Null()]),
+    requested_steps: DecimalInteger,
+    destination: Type.Union([
+      noDestination,
+      Type.Object({ kind: Type.Literal("syringe") }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal("target"), tube_id: NonNegativeInteger }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal("waste"), waste_id: Uuid }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal("fixed"), source_id: Uuid }, { additionalProperties: false }),
+    ]),
+    liquid_path_effect: Type.Union([Type.Literal("preserve"), Type.Literal("update"), Type.Literal("invalidate")]),
+  }, { additionalProperties: false }),
+]);
 export const SendIntentPayloadSchema = Type.Object({
   operation_id: Uuid, unit_id: Type.Union([Uuid, Type.Null()]), command: NativeCommandSchema,
   communication_generation: Uuid, pico_request_id: RequestId,
