@@ -1,0 +1,108 @@
+import * as koffi from "koffi";
+import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
+
+export type Win32Handle = Readonly<{ value: unknown }>;
+export type DirectoryInspection = Readonly<{
+  identity: RuntimeDirectoryIdentity;
+  filesystem: string;
+  drive_type: number;
+}>;
+export interface RuntimeWin32Api {
+  openDirectory(path: string): Win32Handle;
+  openLocksDirectory(path: string): Win32Handle;
+  inspectDirectory(handle: Win32Handle): DirectoryInspection;
+  ensureDirectory(path: string): void;
+  openLock(path: string): Win32Handle;
+  close(handle: Win32Handle): void;
+}
+export class Win32CallError extends Error {
+  constructor(readonly operation: string, readonly code: number) {
+    super(`${operation} 失败，Windows 错误码 ${code}。`);
+    this.name = "Win32CallError";
+  }
+}
+
+export function createRuntimeWin32Api(): RuntimeWin32Api {
+  if (process.platform !== "win32" || process.arch !== "x64") throw new Error("运行目录后端只支持 Windows x64。");
+  const library = koffi.load("kernel32.dll");
+  const createFile = library.func("void * __stdcall CreateFileW(str16 path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *templateFile)");
+  const getLastError = library.func("uint32_t __stdcall GetLastError()");
+  const closeHandle = library.func("int __stdcall CloseHandle(void *handle)");
+  const createDirectory = library.func("int __stdcall CreateDirectoryW(str16 path, void *security)");
+  const finalPath = library.func("uint32_t __stdcall GetFinalPathNameByHandleW(void *handle, _Out_ uint16_t *buffer, uint32_t size, uint32_t flags)");
+  const fileInformation = library.func("int __stdcall GetFileInformationByHandleEx(void *handle, int infoClass, _Out_ void *buffer, uint32_t size)");
+  const volumeInformation = library.func("int __stdcall GetVolumeInformationByHandleW(void *handle, _Out_ uint16_t *name, uint32_t nameSize, _Out_ uint32_t *serial, _Out_ uint32_t *componentLength, _Out_ uint32_t *flags, _Out_ uint16_t *filesystem, uint32_t filesystemSize)");
+  const volumePath = library.func("int __stdcall GetVolumePathNameW(str16 path, _Out_ uint16_t *buffer, uint32_t size)");
+  const driveType = library.func("uint32_t __stdcall GetDriveTypeW(str16 root)");
+  const failure = (operation: string) => new Win32CallError(operation, Number(getLastError()));
+  const open = (path: string, access: number, share: number, disposition: number, flags: number): Win32Handle => {
+    const value: unknown = createFile(path, access, share, null, disposition, flags, null);
+    const code = Number(getLastError());
+    if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError("CreateFileW", code);
+    return { value };
+  };
+  const info = (handle: Win32Handle, infoClass: number, size: number): Buffer => {
+    const buffer = Buffer.alloc(size);
+    if (!fileInformation(handle.value, infoClass, buffer, size)) throw failure("GetFileInformationByHandleEx");
+    return buffer;
+  };
+  const rejectReparse = (handle: Win32Handle, operation: string): Win32Handle => {
+    try {
+      if ((info(handle, 9, 8).readUInt32LE(0) & 0x400) !== 0) throw new Win32CallError(operation, 4390);
+      return handle;
+    } catch (cause) {
+      if (!closeHandle(handle.value)) throw failure("CloseHandle");
+      throw cause;
+    }
+  };
+  const readUtf16 = (buffer: Buffer): string => {
+    let end = 0;
+    while (end + 1 < buffer.length && buffer.readUInt16LE(end) !== 0) end += 2;
+    return buffer.toString("utf16le", 0, end);
+  };
+  return {
+    openDirectory(path) {
+      // 省略 FILE_SHARE_DELETE，防止持有期间目录被重命名或替换。
+      return open(path, 0x80, 0x3, 3, 0x02000000);
+    },
+    openLocksDirectory(path) {
+      // 必须持有 locks 条目本身，避免 junction 被替换后出现第二个持有者。
+      return rejectReparse(open(path, 0x80, 0x3, 3, 0x02200000), "LocksDirectoryReparsePoint");
+    },
+    inspectDirectory(handle) {
+      const standard = info(handle, 1, 24);
+      if (standard[21] !== 1) throw new Win32CallError("DirectoryRequired", 267);
+      const id = info(handle, 18, 24);
+      const pathBuffer = Buffer.alloc(65_536);
+      const length = Number(finalPath(handle.value, pathBuffer, 32_768, 0));
+      if (length === 0) throw failure("GetFinalPathNameByHandleW");
+      if (length >= 32_768) throw new Win32CallError("GetFinalPathNameByHandleW", 206);
+      const canonicalPath = pathBuffer.toString("utf16le", 0, length * 2);
+      const filesystem = Buffer.alloc(128);
+      if (!volumeInformation(handle.value, null, 0, null, null, null, filesystem, 64)) throw failure("GetVolumeInformationByHandleW");
+      const root = Buffer.alloc(65_536);
+      if (!volumePath(canonicalPath, root, 32_768)) throw failure("GetVolumePathNameW");
+      return {
+        identity: {
+          canonical_path: canonicalPath,
+          volume_id: id.readBigUInt64LE(0).toString(16).padStart(16, "0"),
+          directory_file_id: id.subarray(8, 24).toString("hex"),
+        },
+        filesystem: readUtf16(filesystem),
+        drive_type: Number(driveType(readUtf16(root))),
+      };
+    },
+    ensureDirectory(path) {
+      if (!createDirectory(path, null)) {
+        const code = Number(getLastError());
+        if (code !== 183) throw new Win32CallError("CreateDirectoryW", code);
+      }
+    },
+    openLock(path) {
+      return rejectReparse(open(path, 0xc0000000, 0, 4, 0x00200080), "LockReparsePoint");
+    },
+    close(handle) {
+      if (!closeHandle(handle.value)) throw failure("CloseHandle");
+    },
+  };
+}
