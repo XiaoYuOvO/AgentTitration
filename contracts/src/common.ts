@@ -1,5 +1,7 @@
 import { Type } from "@sinclair/typebox";
 
+export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+
 export const SchemaVersion = Type.Literal(1);
 export const SafeInteger = Type.Integer({
   minimum: Number.MIN_SAFE_INTEGER,

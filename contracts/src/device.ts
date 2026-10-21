@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger } from "./common.js";
+import type { DeepReadonly } from "./common.js";
 
 export const ProtocolVersion = Type.Integer({ minimum: 1, maximum: 2_147_483_647 });
 export const RequestId = ProtocolVersion;
@@ -92,7 +93,7 @@ export type Pump = Static<typeof PumpSchema>;
 export type StateResource = Static<typeof StateResourceSchema>;
 export type ReferenceResource = Static<typeof ReferenceResourceSchema>;
 export type CapabilityResource = Static<typeof CapabilityResourceSchema>;
-export type NativeCommandDescription = Static<typeof NativeCommandSchema>;
+export type NativeCommandDescription = DeepReadonly<Static<typeof NativeCommandSchema>>;
 export type NativeOperation = NativeCommandDescription["operation"];
 export type NativeCommandOf<O extends NativeOperation> = Extract<NativeCommandDescription, { operation: O }>;
 export type NativeParamsMap = { [O in NativeOperation]: NativeCommandOf<O>["params"] };
