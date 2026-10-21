@@ -9,6 +9,7 @@
 - [完整模拟快照](<../../../contracts/src/simulation-snapshot.ts>)固定布局、来源、标定、动作、绑定与全部资源配置。
 - [动作进度](<../../../contracts/src/action-progress.ts>)定义 9 类动作的阶段与身份。[清洗与取排液进度](<../../../contracts/src/action-subprogress.ts>)分别保存选定脉冲与确认脉冲。
 - [滴定进度](<../../../contracts/src/titration-progress.ts>)分别保存已受理加液段与补取请求。最终判断保存期限与结论。
+- [执行单元](<../../../contracts/src/execution-unit.ts>)区分设备与 PAR 描述，固定成员数量与下标。[成员影响](<../../../contracts/src/journal-schema.ts>)用显式空目的地表示无设备影响。
 - [公共端口](<../../src/ports/index.ts>)定义设备、文件、存储、请求登记、时钟及独立进程接口。
 
 [输入校验器](<../../../contracts/src/validation.ts>)保留原输入，关闭类型转换、字段删除与自动缺省值。外部计划仍需领域层校验容量、精确步长和配置上限。模拟夹具与快照内容哈希验证尚待接入。
@@ -19,14 +20,16 @@
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)串行追加规范记录，校验哈希链并在同步失败时冻结写入。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
+- [管理结果解析](<../../src/infrastructure/device/management-results.ts>)接入许可、参考、使能与板查询结果。PROBE 分开保存 5 个计数，B1 缺失通道保持未知。
 - [运行目录持有](<../../src/infrastructure/platform/runtime-ownership.ts>)使用本机 NTFS 身份与独占句柄。内部 locks 和锁文件拒绝重解析点，运行目录本身支持别名。活跃或失效的文件会话阻止目录释放。目录开始释放后，原凭据只可重试释放。
+- [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。文件 Worker 的目录归属、会话和队列仍待接入。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 
 ## 验证与后续接入
 
-当前主分支通过 26 个测试文件、628 项测试及 17 项 Schema 生成。类型检查、依赖边界检查和构建通过。目录持有包含 6 项真实 Windows/NTFS 测试，大小写敏感目录与 junction 回归均实际运行。
+当前主分支通过 29 个测试文件、689 项测试及 18 项 Schema 生成。类型检查、依赖边界检查和构建通过。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-执行单元、任务 DTO、预览和文件 Worker 按依赖接入。后续接入任务执行器、HTTP 路由与 CLI/MCP 入口。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+任务 DTO、预览和文件 Worker 按依赖接入。后续接入任务执行器、HTTP 路由与 CLI/MCP 入口。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
