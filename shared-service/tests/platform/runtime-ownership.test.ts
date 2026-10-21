@@ -1,0 +1,145 @@
+import { win32 } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
+import { Win32CallError } from "../../src/infrastructure/platform/win32-runtime.js";
+import type { DirectoryInspection, RuntimeWin32Api, Win32Handle } from "../../src/infrastructure/platform/win32-runtime.js";
+
+function backend() {
+  const directory: Win32Handle = { value: Symbol("directory") };
+  const locks: Win32Handle = { value: Symbol("locks") };
+  const lock: Win32Handle = { value: Symbol("lock") };
+  const inspection: DirectoryInspection = {
+    identity: { canonical_path: "\\\\?\\C:\\runtime", volume_id: "volume", directory_file_id: "directory" },
+    filesystem: "NTFS", drive_type: 3,
+  };
+  const api = {
+    openDirectory: vi.fn((_path: string) => directory),
+    openLocksDirectory: vi.fn((_path: string) => locks),
+    inspectDirectory: vi.fn((handle: Win32Handle): DirectoryInspection => handle === directory ? inspection : {
+      ...inspection,
+      identity: { ...inspection.identity, canonical_path: win32.join(inspection.identity.canonical_path, "locks"), directory_file_id: "locks" },
+    }),
+    ensureDirectory: vi.fn((_path: string): void => {}),
+    openLock: vi.fn((_path: string) => lock),
+    close: vi.fn((_handle: Win32Handle): void => {}),
+  } satisfies RuntimeWin32Api;
+  return { api, inspection, directory, locks, lock };
+}
+
+describe("运行目录持有凭据", () => {
+  it("保留全部句柄，并仅接受同一适配器发出的原 lease", async () => {
+    const { api, directory, locks, lock } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    expect(api.close).not.toHaveBeenCalled();
+    expect(api.openLock).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks\\service.lock");
+    expect(Object.isFrozen(acquired.lease)).toBe(true);
+    expect(Object.isFrozen(acquired.lease.identity)).toBe(true);
+    expect(await owner.release({ ...acquired.lease })).toMatchObject({ status: "identity_mismatch" });
+    expect(await new WindowsRuntimeOwnership(api).release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
+    expect(api.close).not.toHaveBeenCalled();
+    expect(await owner.release(acquired.lease)).toEqual({ status: "released", message: null });
+    expect(api.close.mock.calls).toEqual([[lock], [locks], [directory]]);
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
+  });
+
+  it.each([
+    [32, "occupied"], [33, "occupied"], [5, "access_denied"],
+    [2, "not_found"], [3, "not_found"], [50, "unsupported_filesystem"], [87, "platform_error"],
+  ] as const)("获取锁遇到错误码 %i 时返回 %s 并清理目录句柄", async (code, status) => {
+    const { api, directory, locks } = backend();
+    api.openLock.mockImplementation(() => { throw new Win32CallError("CreateFileW", code); });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status, platform_code: code });
+    expect(api.close.mock.calls).toEqual([[locks], [directory]]);
+  });
+
+  it("目录打开失败时不关闭未取得的句柄", async () => {
+    const { api } = backend();
+    api.openDirectory.mockImplementation(() => { throw new Win32CallError("CreateFileW", 3); });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\missing")).toMatchObject({ status: "not_found" });
+    expect(api.close).not.toHaveBeenCalled();
+  });
+
+  it("目录身份查询失败时释放目录句柄", async () => {
+    const { api, directory } = backend();
+    api.inspectDirectory.mockImplementation(() => { throw new Win32CallError("GetFileInformationByHandleEx", 87); });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error" });
+    expect(api.close.mock.calls).toEqual([[directory]]);
+    expect(api.ensureDirectory).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { filesystem: "ReFS", drive_type: 3 },
+    { filesystem: "NTFS", drive_type: 4 },
+  ])("拒绝未经验证的文件系统或远程磁盘：%j", async (storage) => {
+    const { api, inspection, directory } = backend();
+    api.inspectDirectory.mockReturnValue({ ...inspection, ...storage });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "unsupported_filesystem" });
+    expect(api.openLock).not.toHaveBeenCalled();
+    expect(api.close.mock.calls).toEqual([[directory]]);
+  });
+
+  it("locks 条目为重解析点时拒绝获取，并释放运行目录句柄", async () => {
+    const { api, directory } = backend();
+    api.openLocksDirectory.mockImplementation(() => { throw new Win32CallError("LocksDirectoryReparsePoint", 4390); });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error", platform_code: 4390 });
+    expect(api.openLocksDirectory).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
+    expect(api.openLock).not.toHaveBeenCalled();
+    expect(api.close.mock.calls).toEqual([[directory]]);
+  });
+
+  it("按已持 locks 句柄的实际大小写路径打开锁文件", async () => {
+    const { api, inspection } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    api.inspectDirectory.mockReturnValueOnce(inspection).mockReturnValueOnce({
+      ...inspection, identity: { ...inspection.identity, canonical_path: "\\\\?\\C:\\runtime\\LOCKS", directory_file_id: "uppercase-locks" },
+    });
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    expect(api.openDirectory).toHaveBeenCalledTimes(1);
+    expect(api.openLocksDirectory).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
+    expect(api.openLock).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\LOCKS\\service.lock");
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+  });
+
+  it("locks 卷身份不匹配时释放已取得的目录句柄", async () => {
+    const { api, inspection, directory, locks } = backend();
+    api.inspectDirectory.mockReturnValueOnce(inspection).mockReturnValueOnce({
+      ...inspection, identity: { ...inspection.identity, volume_id: "different-volume" },
+    });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error" });
+    expect(api.openLock).not.toHaveBeenCalled();
+    expect(api.close.mock.calls).toEqual([[locks], [directory]]);
+  });
+
+  it("目录身份改变时保留句柄，供原 lease 继续核对", async () => {
+    const { api, inspection } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    api.inspectDirectory.mockReturnValueOnce({ ...inspection, identity: { ...inspection.identity, directory_file_id: "replaced" } });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
+    expect(api.close).not.toHaveBeenCalled();
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+  });
+
+  it("获取失败后逐个尝试清理，并报告句柄释放错误", async () => {
+    const { api, directory, locks } = backend();
+    api.openLock.mockImplementation(() => { throw new Win32CallError("CreateFileW", 32); });
+    api.close.mockImplementationOnce(() => { throw new Win32CallError("CloseHandle", 6); });
+    expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error" });
+    expect(api.close.mock.calls).toEqual([[locks], [directory]]);
+  });
+
+  it("释放失败后可用原 lease 重试，且不重复关闭已释放句柄", async () => {
+    const { api, directory, locks, lock } = backend();
+    const owner = new WindowsRuntimeOwnership(api);
+    const acquired = await owner.acquire("C:\\runtime");
+    if (acquired.status !== "owned") throw new Error(acquired.message);
+    api.close.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Win32CallError("CloseHandle", 6); });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
+    expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+    expect(api.close.mock.calls).toEqual([[lock], [locks], [locks], [directory]]);
+  });
+});
