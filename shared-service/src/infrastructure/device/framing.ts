@@ -2,7 +2,7 @@ import type { FrameParseResult, WireFrame } from "../../ports/device.js";
 import { crc16CcittFalse } from "./crc16.js";
 
 const MAX_REQUEST_ID = 2_147_483_647;
-const identifier = /^[A-Za-z0-9._-]+$/;
+const invalidIdentifier = /[^A-Za-z0-9._-]/;
 
 function checkLimit(maxFrameBytes: number): void {
   if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes < 1) {
@@ -13,14 +13,14 @@ function checkLimit(maxFrameBytes: number): void {
 function validEnvelope(frame: WireFrame): boolean {
   if (!["Q", "A", "R", "E"].includes(frame.kind)
     || !Number.isInteger(frame.id) || frame.id < 0 || frame.id > MAX_REQUEST_ID
-    || !identifier.test(frame.code)) return false;
+    || !frame.code || invalidIdentifier.test(frame.code)) return false;
   if (frame.kind === "Q") return (frame.code === "SYNC") === (frame.id === 0);
   return frame.kind !== "A" || frame.id > 0;
 }
 
 export function encodeFrame(frame: WireFrame, maxFrameBytes: number): Uint8Array {
   checkLimit(maxFrameBytes);
-  if (!validEnvelope(frame) || !/^[\x21-\x7e]+$/.test(frame.data) || /[|*]/.test(frame.data)) {
+  if (!validEnvelope(frame) || !frame.data || /[^\x21-\x7e]|[|*]/.test(frame.data)) {
     throw new TypeError("Invalid AT1 frame envelope or data");
   }
   const body = `AT1|${frame.kind}|${frame.id}|${frame.code}|${frame.data}`;

@@ -44,6 +44,11 @@ describe("AT1 编码与信封", () => {
     expect(() => encodeFrame(frame, 4096)).toThrow(TypeError);
   });
 
+  it.each(["\n", "\r", "\r\n", "\u2028", "\u2029"])("编码入口拒绝尾行分隔符：%j", (ending) => {
+    expect(() => encodeFrame({ ...ping, code: `PING${ending}` }, 4096)).toThrow(TypeError);
+    expect(() => encodeFrame({ ...ping, data: `-${ending}` }, 4096)).toThrow(TypeError);
+  });
+
   it("接收编号前导零并规范化，操作参数仍保持原文", () => {
     expect(decode(raw("AT1|Q|0001|PMOVE|SYRINGE,-0,0,1,1,1000"))).toEqual([
       frameResult({ kind: "Q", id: 1, code: "PMOVE", data: "SYRINGE,-0,0,1,1,1000" }),
