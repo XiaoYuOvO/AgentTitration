@@ -81,7 +81,18 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 `clean_progress` 为 null 或清洗子对象。子对象保存 strategy、stage、cycle_index、cycle_count、waste_id、deadline_at、node_id、pending_unit_id。strategy 为 pre、post、standalone；stage 使用清洗动作阶段。清洗动作复用该形状并补充共同字段。三类清洗各有独立策略。组合遵守[动作行为](<action-behavior.md>)的用量和余液条件。
 
-滴定额外保存 `active_segment`、`final_review` 和 `endpoint`，缺省均为 null。active_segment 保存 request_id、logical_operation_id、operation_id、unit_id、dose_epoch、reserved_steps 和处理阶段。final_review 保存 final_review_id、progress_seq、deadline_at 和当前结论。endpoint 保存 conclusion、event_id、vision_session_id、plan_revision、binding_id。结论为 needs_more 或 completed，最终判断窗口关闭前保持 null。来源不足触发补取的请求保存处理身份，不能伪装为已受理视觉段。
+滴定额外保存 active_segment、refill_request、final_review 和 endpoint，缺省均为 null。vision_session_id 在建立本步进度时分配 UUID。dose_epoch 为开放窗口 UUID；窗口关闭时为 null。已受理段保留原窗口 UUID，停止请求继续匹配该值。
+
+| 对象 | 闭合字段 |
+|---|---|
+| active_segment | request_id、logical_operation_id、operation_id、unit_id、dose_epoch、reserved_steps、phase |
+| refill_request | request_id、logical_operation_id、dose_epoch、phase |
+| final_review | final_review_id、progress_seq、deadline_at、conclusion |
+| endpoint | conclusion、event_id、vision_session_id、plan_revision、binding_id |
+
+上述身份字段使用 UUID。active_segment.phase 为 reserved、inflight、stopping、settled、unresolved。refill_request.phase 为 refilling、ready、cancelled。补取请求尚未受理为段，不携带 operation_id 或 unit_id。refill_stage 可为 null，或 inspect、lift、source、lower_source、intake_valve、aspirate、lift_after、target、lower_target、dispense_valve、done。
+
+final_review 的 deadline_at 为带时区的 RFC 3339 文本。conclusion 为 needs_more 或 completed，final_review 中尚无本轮结论时为 null。尚未提交有效最终结论时，endpoint 为 null。来源不足触发补取时，保存 refill_request 的处理身份；补取就绪后，由客户端在新窗口提交新请求。
 
 `ActionCommand.next` 返回 device、parallel、wait、vision、done、pause 的判别联合。设备单元携带 unit_id、operation_id、node_id、plan_revision、command、dependency_versions 和 member_effects。parallel 使用同一设备字段，command 为 PAR；成员影响按固定下标保存。
 
