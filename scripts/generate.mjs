@@ -19,6 +19,8 @@ import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcce
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
+import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
+import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
 
 const schemas = {
   Action: ActionSchema,
@@ -62,6 +64,14 @@ const schemas = {
   TaskEntityChange: TaskEntityChangeSchema,
   LocalTaskPayload: LocalTaskPayloadSchema,
   TaskAcceptedPayload: TaskAcceptedPayloadSchema,
+  VisionRecorder: VisionRecorderSchema,
+  VisionRecording: VisionRecordingSchema,
+  VisionProjectInput: VisionProjectInputSchema,
+  VisionProjectContent: VisionProjectContentSchema,
+  VisionProjectSnapshot: VisionProjectSnapshotSchema,
+  VisionModelSnapshot: VisionModelSnapshotSchema,
+  BatchConcentrationSnapshot: BatchConcentrationSnapshotSchema,
+  TaskAcceptanceResources: TaskAcceptanceResourcesSchema,
 };
 for (const schema of Object.values(schemas)) createValidator(schema);
 await mkdir(new URL("../dist/contracts/", import.meta.url), { recursive: true });
