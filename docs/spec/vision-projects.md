@@ -22,9 +22,11 @@ C# 加载并确认项目后才允许视觉控制。实验结束或服务退出�
 
 GET /v1/vision/capabilities 返回支持的项目 schema 版本、调速与录制类型。GET /v1/vision/models 支持分页，返回模型 ID、名称、类型、输入尺寸与标签摘要。GET /v1/vision/models/{model_id} 取得完整标签及可查询信息。
 
-模型 ID 对应目录中的稳定登记。Agent 使用返回的 ID 和标签 ID，不提交模型权重、训练元数据或任意模型路径。
+模型 ID 使用服务稳定登记的 UUID。模型快照保存 model_id、name、model_type、input_size 和 labels。model_type 保留目录元数据的非空字符串。input_size 包含正 Int32 的 width 与 height，分别对应原 infer_size 的宽与高。尺寸结构通过不代表模型可加载或内存足够，真实就绪阶段另检查执行资源。
 
-本部署以模型文件保持不变为前提。首版记录选择依据，不增加运行期间模型替换、复制或迁移流程。
+labels 是非空数组，按 class_index 升序排列。每项保存 label_id、class_index、name 和 color。label_id 保留原 LabelInfo.Id 的非空字符串，class_index 为非负 Int32。登记时检查索引连续覆盖 0 至 N-1，以及本模型内标签 ID 唯一。不同模型可以使用相同标签 ID。color 保留原 HTML 颜色文本，桥接使用受管目录中的实际标签对象。
+
+Agent 使用服务返回的模型 ID 和标签 ID，不提交模型权重、训练元数据或任意模型路径。精简模型快照只保存选择依据；C# 适配从受管目录补齐原模型信息。本部署以模型文件保持不变为前提。只读发现不能调用会创建目录的旧 LoadModels 方法。
 
 首版只支持 critical 调速策略，映射到现有[Critical 实现](<H:/CSharpProjects/AITitration/AITitration.Core/Auto/CriticalTitrationSpeedProvider.cs>)。指数与分阶段策略不在首版可选集合中。
 
@@ -35,7 +37,8 @@ GET /v1/vision/capabilities 返回支持的项目 schema 版本、调速与录�
 | 字段 | 规则 |
 |---|---|
 | name | 非空项目名称 |
-| notes | 可选项目说明与浓度计算依据 |
+| notes | 可选项目说明与浓度计算依据，固定内容中省略值展开为 null |
+| concentration_basis | 可省略的批次适用声明，固定内容中省略值展开为 null |
 | recording | 结构化留存选项，可省略为默认配置 |
 | end_points | 非空有序终点对象数组 |
 
@@ -49,7 +52,7 @@ GET /v1/vision/capabilities 返回支持的项目 schema 版本、调速与录�
 | end_point_threshold | 大于 0 且不超过 1，映射 EndPointThreshold |
 | end_point_hold_seconds | 非负秒数，最多 3 位小数，映射 EndPointHoldTime |
 | sample_name | 非空，映射 SampleName |
-| sample_volume_ml | 正体积或 null；null 时不计算样品浓度 |
+| sample_volume_ml | 满足 1 nl 步长的正体积或 null；null 时不计算样品浓度 |
 | titrator_name | 非空，映射 TitratorName |
 | titrator_concentration_mol_l | 正有限数字，显式使用 mol/L |
 | reaction_ratio | 正有限数字，映射 ReactionRatio |
@@ -61,19 +64,25 @@ speed_provider 包含 type=critical 和 params。params 的字段为 fast_speed_
 
 快慢速度均为正，slow_speed_ml_min 不超过 fast_speed_ml_min，使用 C# 目标流速单位 mL/min。critical_label_id 属于同一模型，critical_threshold 大于 0 且不超过 1。
 
-step_time_seconds 为至少 2 的整数，确保现有 Critical 后阶段的整数时长仍为正。C# 适配器可在逻辑时长内生成更小有限段，服务不另设视觉专属单段上限。
+step_time_seconds 为 2 至 2147483647 的整数，确保现有 Critical 后阶段的整数时长仍为正。end_point_hold_seconds 必须能精确转换为非负安全整数毫秒。C# 适配器可在逻辑时长内生成更小有限段，服务不另设视觉专属单段上限。
 
-创建时检查纯配置与模型引用。任务受理时再检查各终点与动作来源、目标及预算的一致性。已知来源浓度与项目浓度使用同单位时必须一致。来源使用其他单位时，项目 notes 必须提供 mol/L 的换算或独立标定依据。服务保留该声明，不把裸值相等判为浓度一致。
+concentration_basis 为 null 或闭合的 {batch_id,batch_version}。非 null 声明只适用于该批次的固定版本，受理时必须与动作来源批次匹配。项目创建时保存声明，受理阶段不能自动改绑到当前批次。
 
-首版不自动换算药品浓度。Agent 提供的 mol/L 计算依据进入项目说明与任务记录。批次或实际滴定液变化后，不能直接沿用旧项目的浓度依据。
+创建时检查纯配置与模型引用。任务受理时再检查各终点与动作来源、目标及预算的一致性。来源已知且单位为 mol/L 时，各终点浓度必须与来源数值相同，不使用浮点容差。已知 0 不按未知处理。
+
+来源使用其他单位或浓度未知时，项目 notes 必须包含非空依据。依据说明换算或独立标定方法，concentration_basis 必须匹配当前批次。服务接受项目的显式 mol/L 声明，保留原单位与未知状态，不自动换算或证明化学计算正确。批次或版本变化后，调用方重新确认依据并创建项目版本。
+
+每个终点使用同一动作的来源、目标与唯一预算。sample_volume_ml 是计算用的样品量，不要求等于初始或当前管液量。titrator_name 只作说明，不按名称判断来源身份。
 
 ## 留存默认值
 
-recording 包含 save_video、save_images、image_interval_frames 和可选 recorder。默认 save_video=true，save_images=false，image_interval_frames=10。
+输入 recording 可省略，也可省略 save_video、save_images、image_interval_frames 或 recorder。项目创建时展开服务有效默认，固定内容必须保存全部字段。首版缺省为 save_video=true、save_images=false、image_interval_frames=10。
 
-图像间隔单位为摄像头帧数，映射[现有保存器](<H:/CSharpProjects/AITitration/AITitration.Core/Media/PeriodicImageSaver.cs>)，必须为正整数。启用图像时使用 JPEG 序列。
+图像间隔单位为摄像头帧数，映射[现有保存器](<H:/CSharpProjects/AITitration/AITitration.Core/Media/PeriodicImageSaver.cs>)，范围为 1 至 2147483647。启用图像时使用 JPEG 序列。
 
-recorder 省略时使用服务有效默认配置，项目创建时展开并固定。首版映射已有 FFmpeg 录制器，参数包括 codec、preset、gop、bitrate_kb。候选默认沿用[C# 配置器](<H:/CSharpProjects/AITitration/AITitration.UI/Util/Record/FfmpegRecorderBuilder.cs>)的 libx265、slow、30 和 5000。
+recorder 一旦提供，必须包含 codec、preset、gop、bitrate_kb。gop 为 0 至 2147483647 的整数；bitrate_kb 为 1 至 2097151 的整数，保证旧桥接乘 1024 后仍在 Int32 范围。首版默认采用[C# 配置器](<H:/CSharpProjects/AITitration/AITitration.UI/Util/Record/FfmpegRecorderBuilder.cs>)的 libx265、slow、30 和 5000。
+
+codec 可选值为 libx264、h264_nvenc、h264_qsv、h264_amf、libx265、hevc_nvenc、hevc_qsv、hevc_amf、hevc_mf、librav1e、libaom-av1、libsvtav1、av1_nvenc、av1_qsv、av1_amf、libvpx-vp9、vp9_qsv、libvpx。preset 可选值为 veryfast、faster、fast、medium、slow、slower、veryslow、placebo。候选值不代表本机编码器已就绪。
 
 视频分辨率与帧率取相机有效配置。编码器不可用或录制中途失败时，记录告警并继续实验，结果标记 missing 或 incomplete。视频故障不作为视觉失联或推理不可用。
 

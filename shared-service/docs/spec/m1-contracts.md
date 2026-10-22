@@ -357,6 +357,48 @@ TaskBudget 记录逐动作输送额度。函数按 liquid_actions 顺序返回�
 
 测试覆盖 5 类液体动作与空集合、原顺序及身份关联、完整标定与超安全整数数量、未约分名义量、身份错误及输入冻结。首批代码仅提供纯预算构造，完整项目受理与执行结算按依赖接入。
 
+## 完整项目与受理资源
+
+公共 VisionProjectInput 接受未展开的项目输入。VisionProjectContent 保存固定完整内容，包含 schema_version、name、notes、concentration_basis、recording 和 end_points。输入中省略的说明与依据展开为 null，留存配置按创建时有效默认展开。固定内容不得在受理时重新填默认。字段和数值规则复用[视觉项目](<../../../docs/spec/vision-projects.md>)。
+
+VisionProjectSnapshot 保存 vision_project_id、vision_project_version、content_hash 和 content。哈希为完整固定 content 的 RFC 8785 编码 SHA-256。VisionModelSnapshot 保存 model_id、name、model_type、input_size 和 labels。标签保存原 label_id、class_index、name、color；模型内 ID 唯一，索引按升序连续覆盖 0 至 N-1。名称、标签 ID 与颜色至少包含一个非空白字符，保留原文本。
+
+BatchConcentrationSnapshot 保存 schema_version、batch_id、version、drug_id 和 concentration。浓度复用[批次单位](<../../../docs/spec/lab-data.md#json-文档与字段>)，允许 null 与已知 0。该快照不保存实时库存余额或预留。
+
+TaskAcceptanceResources 是闭合对象，包含 schema_version=1、projects、models、batches 三个数组。`createEmptyTaskAcceptanceResources()` 每次返回独立空包。资源由服务目录与仓库解析后内部注入。客户端上传的模型路径或元数据不能替代已登记资源。
+
+项目按 ID 与版本组合唯一，模型按 model_id 唯一，批次按 batch_id 唯一。同一任务可以引用同一项目的不同版本。不同模型可以重复使用标签 ID。显式提供的全部资源均校验结构、哈希与纯配置；输出只保存本计划引用的项目、全部终点所用模型和滴定来源批次。各集合按引用首次出现顺序输出。未用或停用来源不要求补齐旧批次资料。
+
+`validateTaskAcceptanceResourcesInput(input)` 在模拟基础设施检查资源包结构和整体规范编码，再校验每个项目的内容哈希。结构失败保留原 SchemaIssue；整体编码失败返回包根路径的 INVALID_CONFIGURATION。项目哈希不符返回 INVALID_HASH，指向 /projects/{i}/content_hash。计划引用与浓度仍由纯门禁检查。
+
+`analyzeTaskAcceptanceResources(plan, snapshot, resources, limits)` 是纯函数。参数已通过所属结构校验，快照已通过三层校验，项目哈希已核对。函数内部复用 analyzeSimulationPlan，不接受另一份 FixedPlan。返回 ValidationResult，成功值包含 analysis 与深复制后的 resources；失败仅有 issues。
+
+纯门禁检查以下规则。
+
+- 项目内终点名称唯一；每个模型的标签 ID 与类别索引唯一且顺序连续。
+- 保持时长使用精确非负安全整数毫秒，样品体积满足 1 nl 步长，慢速不超过快速。
+- 全部阈值、正数、Critical 整数与录制参数满足公共结构与项目规则。
+- 每条滴定按精确项目 ID 与版本解析，不回退最新版本。终点与 Critical 标签都属于对应模型。
+- 滴定来源 batch_id 必须唯一解析到批次快照。浓度与依据按视觉项目规则核对，依据声明匹配该批次 ID 与版本。
+- 一个动作的全部终点共享来源、目标和一个动作预算，不为每个终点复制额度。
+
+资源错误固定为 INVALID_REFERENCE、DUPLICATE_ID、INVALID_CONFIGURATION、INVALID_PRECISION、OUT_OF_RANGE、CONCENTRATION_MISMATCH、MISSING_CONCENTRATION_BASIS 和 INVALID_HASH。资源路径使用 /resources/projects、/resources/models 或 /resources/batches 前缀。动作项目引用错误指向原 /move_list/{i}/vision_project_id 或 vision_project_version。无法解析的依赖不用于浓度比较，独立错误继续汇总。
+
+`prepareTaskAcceptanceResources(input)` 接受 submitted_plan、snapshot、resources 和可选 limits。模拟基础设施依次验证 PlanSchema、完整快照与资源包，再调用纯门禁。快照错误加 /snapshot 前缀，资源输入错误加 /resources 前缀，计划错误保留原路径。单独资源包校验入口仍返回包内路径。
+
+SimulationTask 增加可省略的 acceptance_resources，使用上述闭合资源包。旧记录省略时保持省略，不自动补字段。新的全等待受理候选显式保存独立空包；后续开放滴定受理时必须保存门禁生成的完整包。字段位于任务实体，不改变 SimulationSnapshot 的几何与配置哈希含义。
+
+本片发布模型与纯门禁，保持现有全等待能力范围。资源通过不表示设备已准备或模型已加载。预览不启动视觉进程、不预留库存、不创建任务。任务写入器继续负责结构与提交引用，完整项目规则由受理应用层复核。
+
+验证覆盖以下边界。
+
+- 严格字段、固定默认与精确项目版本。
+- 哈希和语义顺序，以及模型内标签引用。
+- 浓度未知、换批依据与全部资源的引用子集。
+- 深复制、原字段路径和失败结果。
+
+项目内容重算哈希后，悬空标签或失效浓度依据仍被拒绝。
+
 ## 日志运行时校验
 
 A0 提供日志壳、Correlation 和基础事实的严格 Schema。写入器按 event_type 注入闭合的 payload 校验器，写入和恢复均使用同一注册集合。未注册事件、缺少 payload 校验器或任一未知字段均返回校验失败；必要历史事件无法验证时进入只读诊断。
