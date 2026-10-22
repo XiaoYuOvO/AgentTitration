@@ -28,6 +28,7 @@
 - [数值规则](<../../src/domain/numeric.ts>)处理精确纳升、毫秒、比例量化和分份。[轴量化](<../../src/domain/axis-quantization.ts>)处理正负半脉冲与精确误差。[加液额度](<../../src/domain/dose-allowance.ts>)区分名义量与可提交请求。
 - [固定计划构造](<../../src/domain/fixed-plan.ts>)填入规定缺省值，并复制全部嵌套对象。修改外部输入不会改变已构造的计划。
 - [计划静态分析](<../../src/domain/plan-analysis.ts>)覆盖 9 类动作的数值、引用与累计容量。目标累计液量按请求纳升计算，液体分析保存标定身份和名义量比例。错误按原字段汇总。
+- [初始输送预算](<../../src/domain/initial-task-budgets.ts>)为 5 类液体动作构造独立额度。预算保留请求纳升与标定身份，已用和预留脉冲初始为 0。UV 额度与目标管容量分开。
 - [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，分别保存原计划与固定计划。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。当前候选仅支持全等待计划，服务实验名额由后续准入协调。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
@@ -45,22 +46,27 @@
 - [状态结果解析](<../../src/infrastructure/device/state-results.ts>)按原请求资源解析 SYSTEM、PLATFORM 和单资源结果。完整命令入口传入资源上下文，操作名入口保持已有行为。
 - [运行目录持有](<../../src/infrastructure/platform/runtime-ownership.ts>)使用本机 NTFS 身份与独占句柄。内部 locks 和锁文件拒绝重解析点，运行目录本身支持别名。活跃或失效的文件会话阻止目录释放。目录开始释放后，原凭据只可重试释放。
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
-- [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。文件 Worker 的目录归属、会话和队列仍待接入。
+- [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
+- [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。文件 Worker 的根归属、会话与队列仍待接入。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 
 ## 验证与后续接入
 
-当前主分支通过 58 个测试文件、1239 项测试及 41 项 Schema 生成。类型检查、依赖边界检查和构建通过。
+当前主分支通过 61 个测试文件、1304 项测试及 41 项 Schema 生成。类型检查、依赖边界检查和构建通过。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
-计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 34 项测试。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
+计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 34 项测试。初始预算另有 9 项测试，检查请求量、身份、标定和副本隔离。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
 
 业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
+父句柄相对打开包含 45 项注入测试和 11 项真实 Windows 测试。父目录改名并创建旧名替身后，旧句柄仍读取原对象。祖先改名在本机返回 EPERM，只计入保护分支。真实 STATUS_PENDING、ACL 拒绝及分配或释放故障尚未覆盖；隔离与错误行为使用注入验证。
+
+原生验证使用 Windows 10 专业版 10.0.19045 x64。Node.js 为 24.19.0，Koffi 为 2.16.3，文件系统为 NTFS。宿主为 DSH 后台 PowerShell，测试由 Vitest 执行。
+
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步补齐完整项目受理门禁与预算构造，再接入其余 8 类动作。文件 Worker、设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步补齐完整项目快照与受理门禁，再接入其余 8 类动作。文件 Worker 继续装配根身份、会话与队列，并补写入及发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
