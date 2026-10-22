@@ -18,3 +18,4 @@ export * from "./task-state.js";
 export * from "./action-decision.js";
 export * from "./simulation-task.js";
 export * from "./inventory.js";
+export * from "./physical-state.js";
