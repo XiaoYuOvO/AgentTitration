@@ -6,7 +6,7 @@
 
 XLSX 用于明确发起的导入、导出及 CLI 编辑往返，不作为任务运行时的数据源。运行 JSON 由共享服务维护。外部 JSON 修改通过导入或编辑接口校验后生效。
 
-数据分为药品、来源容器、机械布局与来源库存。来源使用独立 x、y 字段，name 表达名称。同名药品可位于不同来源，重复占用格位返回错误。首版采用新字段结构，旧中文列工作簿需要显式转换。
+数据分为药品、来源容器、机械布局与来源库存。来源使用独立 x、y 字段，name 表达名称。同名药品可位于不同来源，活跃来源重复占用格位返回错误。首版采用新字段结构，旧中文列工作簿需要显式转换。
 
 机械布局使用独立 JSON 文档，维护来源几何映射、目标管深度与容量、相机和废液位。来源药品数据与机械布局统一校验，任务固定所需快照。
 
@@ -101,7 +101,11 @@ CLI 导出严格格式的 XLSX，并按配置打开本地表格编辑器。用�
 | inventory | source_id、version、knowledge、remaining、reserved、basis、evidence_ids |
 | layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions、fixed_source_bindings |
 
-kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。capacity_ml 可为 null；已声明容量必须大于 0，库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
+kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。
+
+source_id 在全部来源中唯一。活跃 grid 来源的格位必须唯一；停用来源保留历史格位。入口绑定必须唯一解析到活跃来源。
+
+capacity_ml 可为 null；非 null 值以 ml 表达，必须大于 0 且能精确转换为整数纳升。库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
 
 浓度为 {value,unit} 或 null。value 为非负有限 JSON 数字。首版单位为 mol/L、mmol/L、mol/mL、g/L、mg/mL、percent_mass、percent_volume、percent_mass_volume。百分比值范围为 0 至 100。日期 prepared_on 使用 YYYY-MM-DD 或 null，CAS、日期和说明可省略为 null。
 

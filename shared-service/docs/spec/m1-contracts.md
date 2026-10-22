@@ -349,7 +349,7 @@ resource_profiles 按运动资源保存。channels 为板内通道数组；direc
 
 shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
 
-布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
+模拟夹具布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。夹具数量用于覆盖验收场景，通用快照校验按实际实体和引用检查。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
 
 默认目标容量 3 ml、针筒容量 5 ml。容量分批测试另提供目标容量大于针筒容量的布局变体。共用清洗液源时，每循环预留合计注射泵 5 ml 与 WATER 名义 1.75 ml。参考分别提供已声明与未知变体；板端仍以运动许可关闭启动。
 
@@ -376,6 +376,53 @@ shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已�
 夹具对去掉 content_hash 的完整对象计算 RFC 8785 SHA-256，随后递归冻结对象。校验分别检查结构、内容哈希及引用、通道和行程等语义条件。工厂不填样例哈希。实时库存余额不进入快照；独立模拟库存为来源 41/42 各 10 ml、43/44 各 100 ml，预留为 0，初始化依据为带模拟证据的 operator_declared。
 
 模拟库存夹具工厂接收调用方已验证的初始化 evidence_id，返回以上 4 个 SimulationInventoryEntity。实体 ID 与来源 ID 相同，version=1，batch_id 分别为 51、52、null、null；UUID 使用同表前缀。remaining 分别为 10000000/1、10000000/1、100000000/1、100000000/1 nl，reserved=0/1。knowledge=known，basis=operator_declared，证据为传入 UUID，设备版本、候选和未知原因为 null，未处置影响为空。工厂每次新建全部对象与数组。工厂返回初始化候选，由装配层提交首次库存。
+
+### 快照语义校验
+
+模拟基础设施的 `validateSimulationSnapshotInput(input, limits)` 组合结构、内容哈希和领域检查。结构错误使用 SchemaIssue；哈希错误使用 code=INVALID_HASH、path=/content_hash。返回 ValidationResult<SimulationSnapshot>，通过时保留原输入值。
+
+领域函数 `validateSimulationSnapshot(snapshot, limits)` 接收已通过结构校验的快照。函数只读输入，返回 SnapshotValidationIssue 数组；空数组表示通过语义校验。领域函数使用已固定的快照与上限，不读取时钟、文件或实时设备。
+
+PlanLimits 是闭合对象，包含 max_actions、max_count、max_wait_ms，均为安全正整数。默认分别为 1000、10000、86400000，采用[配置上限](<configuration.md#资源默认值>)。调用方可传入已校验的当前配置上限；省略时使用默认值。本片用 max_count 检查前置清洗次数与滴加份数。计划动作数和等待上限留给计划分析。
+
+SnapshotValidationIssue 包含以下闭合字段。每次调用按固定遍历顺序返回新数组。错误之间能独立判断时继续校验；依赖缺失、重复或精度无效时，跳过依赖该值的计算。
+
+| 字段 | 含义 |
+|---|---|
+| path | 以 / 开头的非空 JSON Pointer，指向原快照字段 |
+| code | DUPLICATE_ID、DUPLICATE_GRID、INVALID_REFERENCE、INVALID_PRECISION、OUT_OF_RANGE、INVALID_CONFIGURATION、ZERO_STEPS |
+| message | 非空原因文本 |
+
+布局和来源校验遵守[数据字段](<../../../docs/spec/lab-data.md#json-文档与字段>)与[坐标量化](<../../../docs/spec/numeric-contract.md#来源与轴位置>)。
+
+- source_id、tube_id、camera_position_id、waste_id 分别在所属集合内唯一。批次与不同类别身份可共用 UUID。
+- 来源格位仅检查活跃 grid 来源的唯一性。来源容量为 null 时保持未知；全部已声明容量和目标容量按整数纳升校验。
+- 目标相机、清洗废液与入口来源必须唯一解析。入口可共用活跃来源，清洗策略可共用废液位。
+- 网格的原点与方向向量按整数微逻辑单位解析。活跃来源的位置按 `origin + x*x_vector + y*y_vector` 合成，再检查 X、Y 的量化目标。
+- 目标和废液分别检查 X、Y、Z 目标，相机检查 CAMERA 目标。目标范围包含端点；绝对目标与相对 max_delta 分开检查。
+- 正下针深度量化为 0 时返回 ZERO_STEPS，零深度允许。来源下针深度来自计划，留给计划分析。
+
+`quantizeAxisMicroPosition(requested, ratio, direction)` 接收有符号 BigInt 微逻辑坐标，返回现有 AxisQuantization。数值入口 `quantizeAxisPosition` 解析 JSON 数字后复用同一整数计算。两入口均按半脉冲远离 0 取整。
+
+M1 资源拓扑保持 XYZ 位于 B1，其余 5 个运动资源位于 B2。X 使用 2 个通道，其余各用 1 个；同板通道不得冲突。同板内可重新绑定通道。每资源检查最小位置不大于最大位置、最小速度不大于最大速度，默认速度处于区间内。
+
+模拟 Z 的安全目标为 0，行程必须包含 0。针筒空位为协议位置 0，正脉冲取液、负脉冲排液。针筒行程必须包含 0，容量按固定标定向下量化后至少为 1 脉冲，且不超过正向行程。标定参考脉冲是比例样本，独立于单段限制。
+
+三类清洗保持“空针筒取液、等量排空”的固定液路。aspirate 必须为正，syringe_dispense 必须为其相反数，water_dispense 必须为正。取液名义量不得超过针筒容量。各段检查对应资源的 max_delta 与速度范围。清洗脉冲已使用协议符号，直接执行 delta_steps。
+
+阀输出范围采用[M1 模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)的 500 至 2500 µs。取排输出必须不同。运动期限不得超过同一模拟协议的 60000 ms。M1 的 HOME 组为空，home 必须为 false，home_group 必须为 null。其余能力位保留各自含义，动作准入按所需能力检查。
+
+振荡检查 RACK 的单段限制与速度范围。振荡实际起点和往返路径由运行时可信位置检查。MANUAL 和 NONE 均为有效快照参考种类；执行仍检查当前设备参考和互锁。
+
+校验测试覆盖以下情况：
+
+- 3 个正式夹具，以及未绑定停用来源。
+- 重复身份、活跃格位冲突和歧义引用。
+- 容量精度、坐标精度和量化行程边界。
+- 资源拓扑、清洗配置和振荡单段限制。
+- 冻结输入保持不变，多项独立错误可汇总。
+
+应用测试另确认：重新计算内容哈希后，语义错误仍被拒绝。
 
 ## M1 能力与验收
 
