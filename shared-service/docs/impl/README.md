@@ -13,6 +13,7 @@
 - [任务状态与暂停](<../../../contracts/src/task-state.ts>)定义 9 个状态与处置操作子集。锁定暂停和预算耗尽分别限制恢复操作。
 - [非视觉决策](<../../../contracts/src/action-decision.ts>)覆盖设备、并行、等待、完成与暂停。完成决策在结构校验后核对结果进度与下一进度同值。
 - [模拟任务](<../../../contracts/src/simulation-task.ts>)保存已填缺省值的固定计划、动作身份、精确预算、在途单元与闭合存储信封。
+- [本地任务提交](<../../../contracts/src/task-commit.ts>)定义受理、管理和纯进度的闭合草稿与记录。受理独占创建入口，分别保存原计划和固定任务。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
@@ -31,7 +32,7 @@
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
-- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)串行追加规范记录，校验哈希链并在同步失败时冻结写入。
+- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实与本地任务提交共用写入队列、序号、哈希链和存储代次。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)先检查提交内容身份与实体版本，再准备完整替换值。同步成功后发布实体和提交索引；失败冻结两类写入。本地业务模式只用于显式新初始化环境。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
 - [管理结果解析](<../../src/infrastructure/device/management-results.ts>)接入许可、参考、使能与板查询结果。PROBE 分开保存 5 个计数，B1 缺失通道保持未知。
@@ -45,10 +46,12 @@
 
 ## 验证与后续接入
 
-当前主分支通过 47 个测试文件、1019 项测试及 29 项 Schema 生成。类型检查、依赖边界检查和构建通过。本地任务转换与串行提交分别包含 30 项、18 项测试。串行提交测试使用注入的 BusinessCommitPort 回执；真实业务提交器仍待接入。
+当前主分支通过 50 个测试文件、1058 项测试及 34 项 Schema 生成。类型检查、依赖边界检查和构建通过。
+
+业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用包含 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步发布闭合的本地业务提交与受理记录 Schema，接通真实日志写入器。计划预览、文件 Worker、其余 8 类动作、设备执行器及 HTTP/CLI/MCP 入口按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步接入快照语义校验、计划分析与受理构造。运行上限和预览结果 DTO 先于服务入口发布。文件 Worker、其余 8 类动作、设备执行器及 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
