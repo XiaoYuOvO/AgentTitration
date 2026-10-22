@@ -14,7 +14,9 @@
 - [执行单元](<../../../contracts/src/execution-unit.ts>)区分设备与 PAR 描述，固定成员数量与下标。[成员影响](<../../../contracts/src/journal-schema.ts>)用显式空目的地表示无设备影响。
 - [任务状态与暂停](<../../../contracts/src/task-state.ts>)定义 9 个状态与处置操作子集。锁定暂停和预算耗尽分别限制恢复操作。
 - [非视觉决策](<../../../contracts/src/action-decision.ts>)覆盖设备、并行、等待、完成与暂停。完成决策在结构校验后核对结果进度与下一进度同值。
-- [模拟任务](<../../../contracts/src/simulation-task.ts>)保存已填缺省值的固定计划、动作身份、精确预算、在途单元与闭合存储信封。
+- [视觉项目](<../../../contracts/src/vision-project.ts>)区分输入与已展开的固定内容。模型快照分别保存原标签 ID 和类别索引。
+- [受理资源](<../../../contracts/src/task-acceptance-resources.ts>)固定项目版本、模型标签与批次浓度。未知浓度和原单位保留。
+- [模拟任务](<../../../contracts/src/simulation-task.ts>)保存固定计划、动作身份、预算与在途单元。资源包字段可省略，旧记录保持原样。
 - [本地任务提交](<../../../contracts/src/task-commit.ts>)定义受理、管理和纯进度的闭合草稿与记录。受理独占创建入口，分别保存原计划和固定任务。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
@@ -29,7 +31,9 @@
 - [固定计划构造](<../../src/domain/fixed-plan.ts>)填入规定缺省值，并复制全部嵌套对象。修改外部输入不会改变已构造的计划。
 - [计划静态分析](<../../src/domain/plan-analysis.ts>)覆盖 9 类动作的数值、引用与累计容量。目标累计液量按请求纳升计算，液体分析保存标定身份和名义量比例。错误按原字段汇总。
 - [初始输送预算](<../../src/domain/initial-task-budgets.ts>)为 5 类液体动作构造独立额度。预算保留请求纳升与标定身份，已用和预留脉冲初始为 0。UV 额度与目标管容量分开。
-- [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，分别保存原计划与固定计划。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。当前候选仅支持全等待计划，服务实验名额由后续准入协调。
+- [完整项目预检](<../../src/domain/task-acceptance-resources.ts>)复用静态分析，检查固定项目、所属模型标签和来源浓度。[项目规则](<../../src/domain/vision-project-validation.ts>)检查精确时长、样品量与批次适用声明。结果按首次引用顺序深复制所需资源。
+- [资源输入校验](<../../src/infrastructure/simulation/task-resource-input.ts>)检查结构、整包规范编码与各项目哈希。[受理资源组合](<../../src/infrastructure/simulation/task-acceptance-resources.ts>)先验证计划和完整快照，再调用纯门禁。重算哈希后，失效引用仍被拒绝。
+- [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。当前候选仅支持全等待计划，服务实验名额由后续准入协调。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
@@ -53,11 +57,13 @@
 
 ## 验证与后续接入
 
-当前主分支通过 61 个测试文件、1304 项测试及 41 项 Schema 生成。类型检查、依赖边界检查和构建通过。
+当前主分支通过 65 个测试文件、1375 项测试及 49 项 Schema 生成。类型检查、依赖边界检查和构建通过。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
-计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 34 项测试。初始预算另有 9 项测试，检查请求量、身份、标定和副本隔离。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
+计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 35 项测试。初始预算另有 9 项测试，检查请求量、身份、标定和副本隔离。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
+
+项目与资源公共模型包含 27 项测试，已完成独立复核。纯资源门禁包含 26 项测试，输入与组合入口分别包含 8 项和 9 项测试。验证覆盖精确版本、所属标签、浓度依据与副本隔离。项目重算哈希后，悬空标签和失效批次声明仍被拒绝。门禁与组合入口已完成 A0 自审，独立复核尚待补齐。
 
 业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
 
@@ -69,4 +75,4 @@ CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步补齐完整项目快照与受理门禁，再接入其余 8 类动作。文件 Worker 继续装配根身份、会话与队列，并补写入及发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步将项目预检和初始预算接入完整任务受理，再逐项接入其余 8 类动作。模型目录发现和项目仓库仍待装配。文件 Worker 先接入只读会话，再补写入与发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
