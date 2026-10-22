@@ -14,6 +14,8 @@
 - [非视觉决策](<../../../contracts/src/action-decision.ts>)覆盖设备、并行、等待、完成与暂停。完成决策在结构校验后核对结果进度与下一进度同值。
 - [模拟任务](<../../../contracts/src/simulation-task.ts>)保存已填缺省值的固定计划、动作身份、精确预算、在途单元与闭合存储信封。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
+- [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
+- [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
 - [公共端口](<../../src/ports/index.ts>)定义设备、文件、存储、请求登记、时钟及独立进程接口。
 
 [输入校验器](<../../../contracts/src/validation.ts>)保留原输入，关闭类型转换、字段删除与自动缺省值。外部计划仍需领域层校验容量、精确步长和配置上限。快照结构与内容哈希通过后，仍需校验引用、资源绑定和行程语义。
@@ -30,6 +32,7 @@
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
 - [管理结果解析](<../../src/infrastructure/device/management-results.ts>)接入许可、参考、使能与板查询结果。PROBE 分开保存 5 个计数，B1 缺失通道保持未知。
 - [能力结果解析](<../../src/infrastructure/device/capability-results.ts>)读取 CAPS 全部 16 个字段，保留独立能力位与验证标记。请求页匹配、分页和能力准入仍由后续模块校验。
+- [状态结果解析](<../../src/infrastructure/device/state-results.ts>)按原请求资源解析 SYSTEM、PLATFORM 和单资源结果。完整命令入口传入资源上下文，操作名入口保持已有行为。
 - [运行目录持有](<../../src/infrastructure/platform/runtime-ownership.ts>)使用本机 NTFS 身份与独占句柄。内部 locks 和锁文件拒绝重解析点，运行目录本身支持别名。活跃或失效的文件会话阻止目录释放。目录开始释放后，原凭据只可重试释放。
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。文件 Worker 的目录归属、会话和队列仍待接入。
@@ -38,8 +41,8 @@
 
 ## 验证与后续接入
 
-当前主分支通过 39 个测试文件、896 项测试及 26 项 Schema 生成。类型检查、依赖边界检查和构建通过。等待决策包含 29 项测试，固定计划构造包含 10 项测试，CAPS 解析包含 44 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
+当前主分支通过 43 个测试文件、954 项测试及 29 项 Schema 生成。类型检查、依赖边界检查和构建通过。等待决策包含 29 项测试，固定计划构造包含 10 项测试，CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-设备实体、只读动作上下文、预览和文件 Worker 按依赖接入。后续接入任务执行器、HTTP 路由与 CLI/MCP 入口。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+只读动作上下文、预览和文件 Worker 按依赖接入。后续接入动作类、任务执行器、HTTP 路由与 CLI/MCP 入口。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
