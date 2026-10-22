@@ -15,6 +15,7 @@ import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/con
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
+import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcceptanceContextSchema } from "../dist/contracts/src/plan-analysis.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
@@ -48,6 +49,10 @@ const schemas = {
   SimulationProfile: SimulationProfileSchema,
   SimulationSnapshot: SimulationSnapshotSchema,
   PlanLimits: PlanLimitsSchema,
+  PlanIssue: PlanIssueSchema,
+  PlanAnalysis: PlanAnalysisSchema,
+  PlanAnalysisResult: PlanAnalysisResultSchema,
+  TaskAcceptanceContext: TaskAcceptanceContextSchema,
   SnapshotValidationIssue: SnapshotValidationIssueSchema,
   SnapshotValidationIssues: SnapshotValidationIssuesSchema,
   RegisteredRecord: RegisteredRecordSchema,
