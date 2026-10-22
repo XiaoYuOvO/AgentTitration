@@ -77,7 +77,7 @@ MCP 与管理用途可跨会话管理任务，权限见[本机客户端身份与
 4. 重新检查门禁及回执 storage_epoch。
 5. 发布完整任务替换值，返回刷盘回执。
 
-提交使用调用方 commit_id 与 correlation。管理变化采用 task_control_committed，普通等待进度采用 effect_committed。payload 保存 operation 和可空 action_result。跨动作推进仍保存原动作的完整完成结果。input_event_ids 和 settlement_keys 为空。存储 CAS 使用已发布任务的存储 version。空候选不写日志。
+提交使用调用方 commit_id 与 correlation。管理变化采用 task_control_committed，普通等待进度采用 effect_committed。payload 保存 operation、phase 和可空 action_result。普通进度的 phase 为 progress，管理事件的 phase 为 null。跨动作推进仍保存原动作的完整完成结果。input_event_ids 和 settlement_keys 为空。存储 CAS 使用已发布任务的存储 version。空候选不写日志。
 
 仅 durable 或匹配 commit_id 的 already_committed 回执可以发布候选。rejected 保持原状态。storage_fault、提交端口抛错、回执身份错误或存储代次变化均冻结协调器。已写入但未能发布的候选等待权威恢复。重新开放文件写权限不解除冻结；恢复后从已验证状态重新装配协调器。查询始终返回独立任务副本。
 

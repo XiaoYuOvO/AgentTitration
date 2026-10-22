@@ -50,7 +50,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |
 | protocol_registered | 当前代次下已验证的 Pico 登记事实 |
 | device_observation | 成员事件、终态、状态、计数及证据来源 |
-| effect_committed | 预留、结算、释放或标记未知的完整业务状态更新；phase 区分 reserve、settle、release、mark_unknown |
+| effect_committed | 设备影响或纯任务进度的完整业务状态更新；phase 区分 reserve、settle、release、mark_unknown、progress |
 | vision_context_committed | 绑定、窗口和最终判断上下文 |
 | vision_conclusion_committed | 视觉结论与有效范围 |
 | budget_revision_committed | 授权、现场量、新预算与可选恢复 |
@@ -73,7 +73,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 
 ## 统一业务提交
 
-effect_committed 使用 commit_id、phase、输入事实的 event_id、结算身份和实体完整替换。reserve 可在设备事实产生前提交，input_event_ids 为空。settle 引用已验证设备事实。字段和去重身份见[M1 工程映射](<m1-contracts.md#提交结果与身份>)。
+effect_committed 使用 commit_id、phase、输入事实的 event_id、结算身份和实体完整替换。reserve 可在设备事实产生前提交，input_event_ids 为空。settle 引用已验证设备事实。progress 保存纯任务进度及可空动作完成结果，input_event_ids 与 settlement_keys 为空。设备结算继续使用 reserve、settle、release、mark_unknown。字段和去重身份见[M1 工程映射](<m1-contracts.md#提交结果与身份>)。
 
 业务提交包含以下内容：
 
