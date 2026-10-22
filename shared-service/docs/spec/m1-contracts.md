@@ -227,6 +227,24 @@ M1 先发布 SimulationTask 与对应 task 存储信封，mock 固定为 true，
 
 预算使用规范整数文本；budget_nl 为正，脉冲为非负。动作身份、预算和进度位置必须对应固定计划，实体 ID 必须等于 task_id。状态转换和时间条件由串行执行器校验。动作完成结果保存在业务记录中，任务值不累积完整历史结果。
 
+固定计划构造接收已通过结构校验的 Plan。构造时复制全部输入对象与数组，为添加、滴加、滴定补入 post_clean_count=0，为缺省 initial_volumes_ml 补入空对象。显式值保持不变。返回 FixedPlan 与输入没有共享可变引用。容量、来源、库存和权限继续由领域校验处理。
+
+M1 的 SimulationInventory 使用 schema_version=1、mock=true 与独立模拟状态。库存实体 ID 等于 source_id；batch_id 可为 null。remaining 与 reserved 使用纳升为单位的非负精确比例，分子为规范非负整数文本，分母为规范正整数文本。Schema 检查词法与结构；约分、容量和预留不超过余额由领域规则检查。
+
+| 库存字段 | 结构与含义 |
+|---|---|
+| knowledge | known 或 unknown |
+| remaining | known 时为精确比例；unknown 时为 null |
+| reserved | 当前权威预留比例；未知结果仍保留占用 |
+| basis | known 时为 command_derived、board_reported、operator_declared、measured；unknown 时为 null |
+| evidence_ids | 当前依据的唯一事件 UUID 数组；known 至少 1 项 |
+| device_state_version | 关联主机设备版本或 null；人工库存可独立于设备观测 |
+| candidate | known 时为 null；unknown 时为旧余额候选对象或 null |
+| unknown_reason | known 时为 null；unknown 时为 uninitialized、operation_unknown、source_changed、recovery_required、evidence_invalidated |
+| unresolved_effects | 未处置 operation_id 的唯一 UUID 数组；known 时为空 |
+
+候选对象保存 remaining、batch_id、basis、非空 evidence_ids 和可空 device_state_version。候选不作为当前可用余额；换批时保留原批次身份。详细未知影响从 operation_id 关联发送意图与核对记录。设备与库存实体使用同一 operation_id 保留和解除占用。
+
 资源状态分别保存 resource_version、参考、位置、停止事实与各项已知性。device.liquid_path 保存[液路字段](<liquid-path-state.md#状态字段与依赖>)。syringe_contents 的 value 为精确余量与 source_id/batch_id，逐项保存 knowledge、basis、evidence_ids 和 candidate。last_source、skip_basis 与 invalidated_by 为可空严格对象；顶层 knowledge 只汇总，不覆盖逐项未知。阀版本保存在 valve.valve_version，液路版本保存在 liquid_path.version。
 
 业务提交携带 `commit_id、input_event_ids、settlement_keys、changes`。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
