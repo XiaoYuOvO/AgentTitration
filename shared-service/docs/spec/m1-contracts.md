@@ -330,6 +330,8 @@ shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已�
 
 夹具对去掉 content_hash 的完整对象计算 RFC 8785 SHA-256，随后递归冻结对象。校验分别检查结构、内容哈希及引用、通道和行程等语义条件。工厂不填样例哈希。实时库存余额不进入快照；独立模拟库存为来源 41/42 各 10 ml、43/44 各 100 ml，预留为 0，初始化依据为带模拟证据的 operator_declared。
 
+模拟库存夹具工厂接收调用方已验证的初始化 evidence_id，返回以上 4 个 SimulationInventoryEntity。实体 ID 与来源 ID 相同，version=1，batch_id 分别为 51、52、null、null；UUID 使用同表前缀。remaining 分别为 10000000/1、10000000/1、100000000/1、100000000/1 nl，reserved=0/1。knowledge=known，basis=operator_declared，证据为传入 UUID，设备版本、候选和未知原因为 null，未处置影响为空。工厂每次新建全部对象与数组。工厂返回初始化候选，由装配层提交首次库存。
+
 ## M1 能力与验收
 
 M1 的真实设备运动保持关闭。模拟库存、布局、标定、参考和项目为独立夹具。预览只读；模拟任务使用与真实任务相同的名额、版本及恢复规则。
