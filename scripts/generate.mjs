@@ -6,6 +6,8 @@ import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-st
 import { ActionResultSchema, NonVisualDecisionSchema } from "../dist/contracts/src/action-decision.js";
 import { SimulationTaskEntitySchema, SimulationTaskSchema } from "../dist/contracts/src/simulation-task.js";
 import { SimulationInventoryEntitySchema, SimulationInventorySchema } from "../dist/contracts/src/inventory.js";
+import { LiquidPathSchema } from "../dist/contracts/src/liquid-path.js";
+import { SimulationDeviceSchema, SimulationDeviceEntitySchema } from "../dist/contracts/src/simulation-device.js";
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
@@ -27,6 +29,9 @@ const schemas = {
   SimulationTaskEntity: SimulationTaskEntitySchema,
   SimulationInventory: SimulationInventorySchema,
   SimulationInventoryEntity: SimulationInventoryEntitySchema,
+  LiquidPath: LiquidPathSchema,
+  SimulationDevice: SimulationDeviceSchema,
+  SimulationDeviceEntity: SimulationDeviceEntitySchema,
   Plan: PlanSchema,
   Source: SourceSchema,
   LayoutGeometry: LayoutGeometrySchema,

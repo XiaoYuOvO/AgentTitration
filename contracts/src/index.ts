@@ -19,3 +19,5 @@ export * from "./action-decision.js";
 export * from "./simulation-task.js";
 export * from "./inventory.js";
 export * from "./physical-state.js";
+export * from "./liquid-path.js";
+export * from "./simulation-device.js";
