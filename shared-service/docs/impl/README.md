@@ -26,7 +26,9 @@
 - [固定计划构造](<../../src/domain/fixed-plan.ts>)填入规定缺省值，并复制全部嵌套对象。修改外部输入不会改变已构造的计划。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
-- [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策；统一执行器仍待接入。
+- [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
+- [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
+- [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)串行追加规范记录，校验哈希链并在同步失败时冻结写入。
@@ -43,8 +45,10 @@
 
 ## 验证与后续接入
 
-当前主分支通过 45 个测试文件、971 项测试及 29 项 Schema 生成。类型检查、依赖边界检查和构建通过。等待决策、WaitAction 与动作注册表分别包含 29 项、6 项和 11 项测试。CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
+当前主分支通过 47 个测试文件、1019 项测试及 29 项 Schema 生成。类型检查、依赖边界检查和构建通过。本地任务转换与串行提交分别包含 30 项、18 项测试。串行提交测试使用注入的 BusinessCommitPort 回执；真实业务提交器仍待接入。
+
+CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-计划预览和文件 Worker 按依赖接入。后续接入其余 8 类动作、任务执行器、HTTP 路由与 CLI/MCP 入口。暂停、取消及业务提交门禁由待接入的执行器负责；动作计算候选不会改变任务状态。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步发布闭合的本地业务提交与受理记录 Schema，接通真实日志写入器。计划预览、文件 Worker、其余 8 类动作、设备执行器及 HTTP/CLI/MCP 入口按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
