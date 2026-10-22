@@ -245,7 +245,28 @@ M1 的 SimulationInventory 使用 schema_version=1、mock=true 与独立模拟�
 
 候选对象保存 remaining、batch_id、basis、非空 evidence_ids 和可空 device_state_version。候选不作为当前可用余额；换批时保留原批次身份。详细未知影响从 operation_id 关联发送意图与核对记录。设备与库存实体使用同一 operation_id 保留和解除占用。
 
-资源状态分别保存 resource_version、参考、位置、停止事实与各项已知性。device.liquid_path 保存[液路字段](<liquid-path-state.md#状态字段与依赖>)。syringe_contents 的 value 为精确余量与 source_id/batch_id，逐项保存 knowledge、basis、evidence_ids 和 candidate。last_source、skip_basis 与 invalidated_by 为可空严格对象；顶层 knowledge 只汇总，不覆盖逐项未知。阀版本保存在 valve.valve_version，液路版本保存在 liquid_path.version。
+物理状态使用同一闭合已知性结构，basis 复用库存的 4 类依据。每项保存当前主机 device_state_version。known 分支的 value 为具体量，basis 必填，evidence_ids 为非空唯一 UUID 数组，candidate 和 unknown_reason 为 null。unknown 分支的 value 与 basis 为 null，evidence_ids 可为空；unknown_reason 为 uninitialized、operation_unknown、communication_lost、recovery_required、evidence_invalidated、source_changed。candidate 为 null 或旧 value、basis、非空 evidence_ids、原 device_state_version 的闭合对象。
+
+资源状态保存可空的协议 resource_version，以及独立的 reference、position、board_position、stopped 物理状态。reference 的值为 NONE、HOME、MANUAL；UNKNOWN 使用外层 unknown 表达。位置值为 signed32 脉冲。counter_source 为 COMMAND、ENCODER、UNKNOWN，与板计数依据分开保留。stopped 的值为布尔，不以空闲模式代替停止事实。
+
+SimulationDevice 保存 schema_version=1、mock=true、device_id、device_mode=simulated、hardware_verified=false、正主机 device_state_version、可空协议 protocol_state_version 与 platform_version、comm_state、可空 communication_generation、armed 物理状态和可空 mode。mode 使用 7 个 AT1 运动模式。resources 必须包含 8 类 ReferenceResource，capabilities 必须包含 12 类 CapabilityResource；每项能力为布尔物理状态。liquid_path 与唯一 operation_id 数组 unresolved_effects 分开保存。device 存储信封 ID 必须等于 device_id。
+
+device.liquid_path 保存[液路字段](<liquid-path-state.md#状态字段与依赖>)，对象均关闭未知字段。
+
+| 液路字段 | 工程结构 |
+|---|---|
+| version、knowledge | 正主机版本；known 或 unknown，汇总针筒内容与阀输出的已知性 |
+| syringe_contents | 物理状态；value 保存 volume_nl 非负精确比例、可空 source_id 与 batch_id |
+| valve | 可空协议 valve_version 与 output_us 物理状态；输出为非负安全整数 |
+| last_source | null 或 source_id、可空 batch_id、layout_id、layout_version |
+| last_completed_action | null 或 action、action_id、event_id |
+| skip_basis | null 或下述来源/加水依据 |
+| invalidated_by | null 或可空 operation_id、reason、event_id |
+| evidence_ids | 唯一事件 UUID 数组 |
+
+knowledge=known 要求针筒内容与阀输出均为 known；任一为 unknown 时汇总为 unknown。汇总为 unknown 仍保留另一项已知事实。skip_basis 保存 liquid_path_version 和非空唯一 evidence_ids；kind=same_source 时还保存 source_id、可空 batch_id 与 action，kind=water_completed 时 source_id/batch_id 为 null、action 固定为加水。invalidated_by.reason 为 operation_unknown、external_operation、source_changed、recovery_required、evidence_invalidated。
+
+来源/批次与容量、参考范围、证据资格、跳过依据版本、通信代次及信封身份由应用层统一校验。正余量但来源未知时，结构可以保存该事实，动作不得据此复用余液。阀输出事实不标为机械阀位反馈。主机版本与协议版本分别维护。
 
 业务提交携带 `commit_id、input_event_ids、settlement_keys、changes`。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
 
