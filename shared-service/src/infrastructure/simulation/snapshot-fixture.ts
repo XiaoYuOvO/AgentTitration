@@ -1,0 +1,106 @@
+import { createHash } from "node:crypto";
+import type { Board, ReferenceResource } from "../../../../contracts/src/device.js";
+import type { Calibration } from "../../../../contracts/src/simulation.js";
+import { createSimulationProfile } from "../../../../contracts/src/simulation.js";
+import type { CleanStrategyConfiguration, ResourceConfiguration, SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { canonicalJson } from "../persistence/canonical-json.js";
+
+export type SimulationSnapshotVariant = "manual" | "no_reference" | "large_target";
+const variants = {
+  manual: { profile: 11, config: 12, layout: 21, reference: "MANUAL", capacity: 3 },
+  no_reference: { profile: 15, config: 14, layout: 21, reference: "NONE", capacity: 3 },
+  large_target: { profile: 11, config: 13, layout: 22, reference: "MANUAL", capacity: 10 },
+} as const;
+const fixtureId = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
+
+function contentHash(content: Omit<SimulationSnapshot, "content_hash">): string {
+  return createHash("sha256").update(canonicalJson(content), "utf8").digest("hex");
+}
+
+function freezeNested(value: object): void {
+  for (const child of Object.values(value)) {
+    if (child !== null && typeof child === "object") freezeNested(child);
+  }
+  Object.freeze(value);
+}
+
+export function hasValidSimulationSnapshotHash(snapshot: SimulationSnapshot): boolean {
+  const { content_hash, ...content } = snapshot;
+  return content_hash === contentHash(content);
+}
+
+export function createSimulationSnapshot(variant: SimulationSnapshotVariant = "manual"): SimulationSnapshot {
+  if (typeof variant !== "string" || !Object.hasOwn(variants, variant)) throw new TypeError("模拟快照变体无效。");
+  const selected = variants[variant];
+  const profile = createSimulationProfile();
+  function resource(
+    name: ReferenceResource, board: Board, channels: number[], direction: 1 | -1 = 1,
+    numerator = "1", denominator = "1",
+  ): ResourceConfiguration {
+    const limits = profile.resources[name];
+    return {
+      board, channels, direction, logic_to_steps: { numerator, denominator },
+      min_position: limits.min_position, max_position: limits.max_position, max_delta: limits.max_delta,
+      min_speed: limits.min_speed, max_speed: limits.max_speed,
+      speed_raw: 500, operation_timeout_ms: profile.protocol.max_operation_ms,
+      ref_kind: selected.reference, home_group: null,
+      capabilities: {
+        motion: true, manual_reference: true, home: false,
+        abort: name === "SYRINGE" || name === "WATER" || name === "UV",
+        stop_feedback: true, counter: true,
+      },
+    };
+  }
+  function calibration(id: number, referenceNl: string): Calibration {
+    return {
+      calibration_id: fixtureId(id), version: 1,
+      reference_nl: referenceNl, reference_steps: "200000", basis: "simulation_fixture",
+    };
+  }
+  function clean(): CleanStrategyConfiguration {
+    return {
+      waste_id: fixtureId(32), intake_us: profile.valve.intake_us, dispense_us: profile.valve.dispense_us,
+      valve_settle_ms: 500, before_dispense_wait_ms: 500,
+      aspirate: { delta_steps: 200_000, speed_raw: 1500 },
+      syringe_dispense: { delta_steps: -200_000, speed_raw: 1080 },
+      water_dispense: { delta_steps: 100_000, speed_raw: 1080 },
+    };
+  }
+  const content: Omit<SimulationSnapshot, "content_hash"> = {
+    schema_version: 1, device_mode: "simulated", hardware_verified: false,
+    profile_id: fixtureId(selected.profile), profile_version: profile.profile_version,
+    config_id: fixtureId(selected.config), config_version: 1,
+    layout: {
+      schema_version: 1, layout_id: fixtureId(selected.layout), version: 1, coordinate_unit: "legacy_logic",
+      source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
+      targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: selected.capacity, camera_position_id: fixtureId(31) }],
+      camera_positions: [{ camera_position_id: fixtureId(31), position: 0 }],
+      waste_positions: [{ waste_id: fixtureId(32), x: 7.3, y: 0.2, depth_z: 2 }],
+    },
+    sources: [
+      { schema_version: 1, source_id: fixtureId(41), version: 1, kind: "grid", batch_id: fixtureId(51), grid: { x: 0, y: 0 }, capacity_ml: 10, active: true },
+      { schema_version: 1, source_id: fixtureId(42), version: 1, kind: "grid", batch_id: fixtureId(52), grid: { x: 1, y: 0 }, capacity_ml: 10, active: true },
+      { schema_version: 1, source_id: fixtureId(43), version: 1, kind: "fixed", batch_id: null, grid: null, capacity_ml: 100, active: true },
+      { schema_version: 1, source_id: fixtureId(44), version: 1, kind: "fixed", batch_id: null, grid: null, capacity_ml: 100, active: true },
+    ],
+    calibrations: {
+      SYRINGE: calibration(71, "5000000"), WATER: calibration(72, "3500000"), UV: calibration(73, "3500000"),
+    },
+    actions: {
+      syringe_capacity_nl: "5000000", dropwise_portions: 10, dropwise_interval_ms: 1000,
+      pre_clean: { ...clean(), cycles: 1 }, post_clean: clean(), standalone_clean: clean(),
+      shake: { half_stroke_steps: 100, speed_raw: 4000, dwell_ms: 0 }, vision_final_review_timeout_ms: 10_000,
+    },
+    bindings: { valve_water: fixtureId(43), syringe_clean: fixtureId(43), water_pump: fixtureId(43), uv_pump: fixtureId(44) },
+    resource_profiles: {
+      X: resource("X", "B1", [0, 1], -1, "39729", "8"),
+      Y: resource("Y", "B1", [2], -1, "25092", "5"),
+      Z: resource("Z", "B1", [3], 1, "104550", "1"),
+      SYRINGE: resource("SYRINGE", "B2", [0]), WATER: resource("WATER", "B2", [1]),
+      CAMERA: resource("CAMERA", "B2", [2]), RACK: resource("RACK", "B2", [3]), UV: resource("UV", "B2", [4]),
+    },
+  };
+  const snapshot: SimulationSnapshot = { ...content, content_hash: contentHash(content) };
+  freezeNested(snapshot);
+  return snapshot;
+}
