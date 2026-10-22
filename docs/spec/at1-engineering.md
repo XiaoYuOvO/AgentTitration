@@ -69,6 +69,10 @@ AT1|R|53|OK|NONE,N,SW;52,HALT,TERMINAL,OK;NONE,F,BOARD,51,14,HOLD,CONFIRMED,CONF
 
 CAPS 依表中 CapabilityResource 顺序分页，每页 1 条，末页 next_page=-1。不适用数值使用 `?`。结构上限和组合能力分别表达。
 
+CAPS 结果解析保留 page 与 next_page，不以当前模拟页数收窄通用接收器。page 为非负安全整数，next_page 为 -1 或非负安全整数。min_position、max_position 为可未知 signed32；max_delta、min_speed、max_speed 为可未知非负安全整数。布尔字段仅接受 0 或 1，JSON 使用 boolean。结果头沿用普通结果约束，REJECTED 仍只有拒绝头。
+
+解析器保留资源、单位、独立能力位及 verified，不从资源名推断其余字段。请求页匹配、分页循环、最小最大关系和能力准入由发送器及应用校验。模拟 verified 不建立实机能力依据。
+
 ## 模拟配置
 
 模拟 profile 使用独立身份与明确的模拟标记。服务公开 device_mode=simulated、hardware_verified=false。模拟 CAPS 的 verified 只属于该模拟连接，不能写入真实资源验证依据。
