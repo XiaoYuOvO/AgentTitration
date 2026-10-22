@@ -4,6 +4,7 @@ import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
 import { ActionResultSchema, NonVisualDecisionSchema } from "../dist/contracts/src/action-decision.js";
+import { SimulationTaskEntitySchema, SimulationTaskSchema } from "../dist/contracts/src/simulation-task.js";
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
@@ -21,6 +22,8 @@ const schemas = {
   TaskPause: TaskPauseSchema,
   ActionResult: ActionResultSchema,
   NonVisualDecision: NonVisualDecisionSchema,
+  SimulationTask: SimulationTaskSchema,
+  SimulationTaskEntity: SimulationTaskEntitySchema,
   Plan: PlanSchema,
   Source: SourceSchema,
   LayoutGeometry: LayoutGeometrySchema,

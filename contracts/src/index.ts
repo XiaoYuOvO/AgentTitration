@@ -16,3 +16,4 @@ export * from "./action-progress.js";
 export * from "./execution-unit.js";
 export * from "./task-state.js";
 export * from "./action-decision.js";
+export * from "./simulation-task.js";
