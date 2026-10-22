@@ -276,7 +276,23 @@ knowledge=known 要求针筒内容与阀输出均为 known；任一为 unknown �
 
 来源/批次与容量、参考范围、证据资格、跳过依据版本、通信代次及信封身份由应用层统一校验。正余量但来源未知时，结构可以保存该事实，动作不得据此复用余液。阀输出事实不标为机械阀位反馈。主机版本与协议版本分别维护。
 
-业务提交携带 `commit_id、input_event_ids、settlement_keys、changes`。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
+业务提交端口输入携带 event_type、correlation、payload，以及 commit_id、input_event_ids、settlement_keys、changes。每项 change 包含实体种类、稳定 ID、预期存储版本和完整替换值。创建使用预期版本 0、新版本 1；更新的新版本为旧版本加 1。同一提交每个实体只出现一次。
+
+落盘草稿保持 event_type、correlation、payload 三字段。记录 payload 合并业务 payload 与 commit_id、input_event_ids、settlement_keys、changes。记录壳与事实记录相同，全部业务字段参与记录哈希。业务 payload 必须为闭合对象；Schema 工厂拒绝业务字段与上述 4 个保留字段重名。恢复按同一映射还原提交。
+
+本地任务首片发布以下闭合 Schema。3 类提交均只替换 1 个 task，input_event_ids 和 settlement_keys 为空。correlation 必须包含 task_id 和独立节点 operation_id，task_id 与 change 的实体身份一致。
+
+| event_type | 业务 payload |
+|---|---|
+| task_accepted | operation=accept、phase=null、action_result=null、submitted_plan=原 Plan |
+| task_control_committed | operation 为 advance、pause、resume 或 cancel；phase=null，action_result 可空 |
+| effect_committed | operation=advance、phase=progress，action_result 可空 |
+
+payload 中的 action_result 复用完整 ActionResult。跨动作推进保存原动作的完成结果。task_accepted 同时保存原 Plan 和替换值中的固定计划。固定计划、容量、来源与快照语义在受理前由领域层校验。
+
+task_accepted 是本片唯一创建入口，使用 expected_version=0 且不能覆盖已有实体。task_control_committed 和 effect_committed 只更新已有任务，expected_version 至少为 1。受理记录的替换实体中，存储 version、task_version 和 plan_revision 均为 1。任务状态为 accepted，action_index 和 progress_seq 为 0。progress、pause、inflight_unit、started_at 和 finished_at 均为空，cancel_intent 为 false。初始预算的 used_steps 和 reserved_steps 均为 0。其他字段复用完整 SimulationTaskEntity。
+
+上述 Schema 校验结构与受理初值。实体身份、动作及预算引用、存储版本增量和提交去重由写入器校验。其他设备结算、视觉及恢复事件在发布各自闭合 Schema 后接入。
 
 任务普通进度只增加 `progress_seq`。管理状态和待处置条件变化增加 `task_version`。预算修订同时增加 `plan_revision`。规则见[客户端版本契约](<../../../docs/spec/client-api.md#标识与版本>)。
 

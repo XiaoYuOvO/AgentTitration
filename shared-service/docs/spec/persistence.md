@@ -16,6 +16,28 @@ record_seq 在日切和重启后连续递增，使用 JSON 安全正整数。达
 
 每条记录包含完整性校验和前驱哈希。格式、算法及关联字段见[执行记录](<execution-records.md#权威记录格式>)。文件名、修改时间和客户端事件序号不替代权威顺序。
 
+## 本地任务业务写入器
+
+JournalWriter 的 commit 与 recordFact 共用有界队列、record_seq、哈希链、文件偏移和 storage_epoch。业务提交在入队时验证并复制完整输入，在出队后检查实体版本与提交身份。recordFact 仅接受 send_intent、protocol_registered 和 device_observation。即使业务记录校验器已注册，事实入口仍拒绝业务事件。转换与检查期间不另建独立追加队列。
+
+首片通过 enable_local_task_commits 显式启用本地业务提交。该模式只接收 task_accepted、task_control_committed 和 phase=progress 的 effect_committed。启用时要求 initial_offset=0 且 last_durable_boundary=null。装配层仅在显式新初始化环境启用。已有日志的常规启动等待权威恢复接入；空内存索引不能代表已恢复。
+
+提交按以下顺序处理：
+
+1. 检查存储故障门禁及已注册闭合 Schema。
+2. 计算完整端口输入的 RFC 8785 SHA-256 内容摘要。
+3. 检查 commit_id 是否已有同内容提交。
+4. 校验全部实体身份和预期存储版本。
+5. 准备新的实体表、提交索引与记录 payload。
+6. 追加完整 LF 行并等待同步。
+7. 同步切换实体表与提交索引，返回刷盘回执。
+
+同 commit_id、同规范内容返回原回执，先于旧版本 CAS 检查。同 ID、不同内容返回 identity_conflict。摘要覆盖事件类型、关联信息、业务 payload、事实与结算引用及全部 changes。新生成的日志壳字段不进入提交内容摘要。
+
+实体键使用种类与 ID 的二元身份。change 与 replacement 的种类和 ID 必须一致。创建要求实体不存在、预期版本为 0、新版本为 1。更新要求实体存在且版本匹配，新版本只增加 1。实体 ID、task_id、correlation.task_id 及动作和预算下标保持关联。任一检查失败时，整条提交不追加，也不发布状态。
+
+实体与索引在同步成功前保持旧值。readTask 返回独立副本，协调器从已提交受理实体装配。写入或同步失败时，事实与业务队列共用故障冻结及旧回执失效规则。该片使用真实 JournalWriter 与注入 AtomicFilePort 验证；真实文件 Worker 和权威恢复随后接入。
+
 ## 按日分段
 
 本地日期变化时关闭当前段，在新唯一段中继续写入。时区或时钟回退时同样创建新段，不重开封闭段。
