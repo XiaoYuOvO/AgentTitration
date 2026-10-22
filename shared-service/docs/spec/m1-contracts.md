@@ -108,6 +108,8 @@ ActionIdentity 保存 action_id、action_index、node_id，由调用方预先分
 
 WaitAction 继承 ActionCommand<等待>。initialProgress 使用传入身份，node_index=0、stage=waiting、completed=false、deadline_at=null、pending_unit_id=null；依赖版本为空初值。next 复用已发布的 decideWait，当前时间取 context.now_ms。等待决策仍由执行器提交后生效。
 
+ActionRegistry 在装配时显式 register 动作实例，按 action 名称保持唯一。重复注册返回 ActionRegistryError，code=DUPLICATE_ACTION；未注册动作 resolve 返回同类型错误，code=UNREGISTERED_ACTION。resolve<A> 返回 ActionCommand<A>，保留动作与进度关联。注册表不自动构造动作或补用其他动作实现，查询不推进任务。M1 首片只注册已实现的 WaitAction；其余动作逐项接入。
+
 非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
 
 等待截止时间使用纯领域规则计算。输入为已校验的等待动作、WaitProgress 与当前 Unix 毫秒。首次 deadline_at=null 时，以 secondsToMs 精确换算并加到当前时间，输出 wait。等待时保持节点身份与 node_index。后续计算使用已保存的截止时间；暂停后不重新起算。
