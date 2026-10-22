@@ -104,6 +104,12 @@ wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上�
 
 非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
 
+等待截止时间使用纯领域规则计算。输入为已校验的等待动作、WaitProgress 与当前 Unix 毫秒。首次 deadline_at=null 时，以 secondsToMs 精确换算并加到当前时间，输出 wait。等待时保持节点身份与 node_index。后续计算使用已保存的截止时间；暂停后不重新起算。
+
+到达截止时间时，等待规则输出 done，node_index 加 1。result.progress 与 next_progress 同值，completed_at 为当前时间，evidence_ids 为空。执行器提交进度后再推进任务；等待规则不自行 sleep。
+
+已完成或 pending_unit_id 非空的等待进度返回 INVALID_PROGRESS。无法解析的截止时间或非法当前时间返回 INVALID_TIME。节点位置或截止时间耗尽返回 RESOURCE_EXHAUSTED；时间须能表达为 RFC 3339 的 0000–9999 年。错误由本模块 WaitDecisionError 携带 code；动作秒数继续使用数值规则校验。
+
 暂停对象保存 pause_id、reason、action_id、locked、required_items、allowed_operations、reconciliation_id。reason 使用 manual_pause、budget_exhausted、vision_unavailable、vision_timeout、device_not_ready、device_failure、device_unknown、storage_unavailable、source_unavailable、capacity_exceeded、precondition_failed、configuration_changed。
 
 required_items 使用以下闭合变体，表示所需处置，不替代已提交观测。
@@ -130,7 +136,7 @@ kind=none 表示无设备影响。来源、批次、标定身份及版本均为 
 
 | 端口 | 职责和边界 |
 |---|---|
-| `Clock` | 提供墙钟、单调时间和可取消等待；测试可注入时钟 |
+| `Clock` | 墙钟使用 Unix 毫秒；单调时间使用毫秒计算间隔；提供可取消等待 |
 | `DevicePort` | 入队未编号描述，输出 registered、observe、terminal 和传输故障；只允许撤回未提交描述 |
 | `AuthoritativeFactPort` | 保存 send_intent、protocol_registered、device_observation；返回刷盘结果 |
 | `BusinessCommitPort` | 在同一串行边界验证实体版本、结算身份并写入业务事件 |
