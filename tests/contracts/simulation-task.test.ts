@@ -40,7 +40,14 @@ describe("固定计划与模拟任务存储结构", () => {
       progress: null, pause: null, inflight_unit: null, budgets: [],
       created_at: at, updated_at: at, started_at: null, finished_at: null, cancel_intent: false };
     const check = createValidator(SimulationTaskSchema);
-    expect(check(task).valid).toBe(true);
+    const legacy = check(task);
+    expect(legacy.valid).toBe(true);
+    if (!legacy.valid) throw new Error("旧任务结构被拒绝。");
+    expect(legacy.value).not.toHaveProperty("acceptance_resources");
+    const acceptance_resources = { schema_version: 1, projects: [], models: [], batches: [] };
+    expect(check({ ...task, acceptance_resources }).valid).toBe(true);
+    expect(check({ ...task, acceptance_resources: null }).valid).toBe(false);
+    expect(check({ ...task, acceptance_resources: { ...acceptance_resources, extra: true } }).valid).toBe(false);
     for (const change of [{ mock: false }, { action_ids: [id, id] }, { progress_seq: -1 },
       { snapshot: null }, { started_at: "2026-01-01" }, { inflight_unit: {} }, { extra: true }]) {
       expect(check({ ...task, ...change }).valid).toBe(false);

@@ -7,6 +7,7 @@ import { ExecutionUnitSchema } from "./execution-unit.js";
 import { ActionSchema, PlanSchema } from "./plan.js";
 import { SimulationSnapshotSchema } from "./simulation-snapshot.js";
 import { TaskPauseSchema, TaskStatusSchema } from "./task-state.js";
+import { TaskAcceptanceResourcesSchema } from "./task-acceptance-resources.js";
 
 export const FixedPlanSchema = Type.Object({
   ...Type.Required(PlanSchema).properties,
@@ -22,6 +23,7 @@ export const SimulationTaskSchema = Type.Object({
   schema_version: SchemaVersion, task_id: Uuid, mock: Type.Literal(true), status: TaskStatusSchema,
   task_version: PositiveInteger, plan_revision: PositiveInteger, progress_seq: NonNegativeInteger,
   plan: FixedPlanSchema, snapshot: SimulationSnapshotSchema,
+  acceptance_resources: Type.Optional(TaskAcceptanceResourcesSchema),
   action_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }), action_index: NonNegativeInteger,
   progress: Type.Union([ActionProgressSchema, Type.Null()]),
   pause: Type.Union([TaskPauseSchema, Type.Null()]),

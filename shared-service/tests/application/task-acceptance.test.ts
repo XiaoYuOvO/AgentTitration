@@ -43,6 +43,16 @@ describe("全等待任务受理候选", () => {
     expect(draft).toMatchObject({ event_type: "task_accepted", input_event_ids: [], settlement_keys: [],
       payload: { operation: "accept", phase: null, action_result: null } });
   });
+  it("新等待任务保存独立空资源包", () => {
+    const first = buildTaskAcceptance({ submitted_plan: wait, snapshot, context: context() }).changes[0].replacement.value;
+    const second = buildTaskAcceptance({ submitted_plan: wait, snapshot, context: context() }).changes[0].replacement.value;
+    expect(first.acceptance_resources).toEqual({ schema_version: 1, projects: [], models: [], batches: [] });
+    expect(first.acceptance_resources).not.toBe(second.acceptance_resources);
+    for (const key of ["projects", "models", "batches"] as const) {
+      expect(first.acceptance_resources?.[key]).not.toBe(second.acceptance_resources?.[key]);
+    }
+    expect(hasValidSimulationSnapshotHash(first.snapshot)).toBe(true);
+  });
   it("多等待保留动作顺序，受理时没有截止点", () => {
     const submitted_plan = { move_list: [{ action: "等待", seconds: 0.001 }, { action: "等待", seconds: 2 }] };
     const draft = buildTaskAcceptance({ submitted_plan, snapshot, context: context(2) });

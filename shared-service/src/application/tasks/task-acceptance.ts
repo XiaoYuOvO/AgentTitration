@@ -4,6 +4,7 @@ import type { SimulationSnapshot } from "../../../../contracts/src/simulation-sn
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import type { PlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import { TaskAcceptedDraftSchema } from "../../../../contracts/src/task-commit.js";
+import { createEmptyTaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
 import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SchemaIssue } from "../../../../contracts/src/validation.js";
@@ -51,6 +52,7 @@ export function buildTaskAcceptance(input: TaskAcceptanceInput): Extract<TaskBus
         schema_version: 1, task_id: context.task_id, mock: true, status: "accepted",
         task_version: 1, plan_revision: 1, progress_seq: 0, action_index: 0,
         plan: analysis.value.fixed_plan, snapshot: structuredClone(input.snapshot), action_ids: [...context.action_ids],
+        acceptance_resources: createEmptyTaskAcceptanceResources(),
         progress: null, pause: null, inflight_unit: null, budgets: [], created_at: timestamp, updated_at: timestamp,
         started_at: null, finished_at: null, cancel_intent: false,
       } },
