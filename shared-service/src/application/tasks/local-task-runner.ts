@@ -1,4 +1,4 @@
-import type { ActionResult } from "../../../../contracts/src/action-decision.js";
+import type { LocalTaskPayload } from "../../../../contracts/src/task-commit.js";
 import type { BusinessCommitDraft, Correlation, DurableReceipt, StorageFault } from "../../../../contracts/src/journal.js";
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -9,9 +9,6 @@ import type { ActionRegistry } from "../actions/action-registry.js";
 import { LocalTaskTransitionError, transitionLocalTask } from "./local-task-transition.js";
 import type { LocalTaskOperation } from "./local-task-transition.js";
 
-export type LocalTaskPayload = Readonly<{
-  operation: LocalTaskOperation["kind"]; phase: "progress" | null; action_result: ActionResult | null;
-}>;
 export type LocalTaskRequest = Readonly<{ operation: LocalTaskOperation; commit_id: string; correlation: Correlation }>;
 type StorageGate = Readonly<{ writable: boolean; storage_epoch: number }>;
 export type LocalTaskRunnerOptions = Readonly<{
@@ -79,8 +76,9 @@ export class LocalTaskRunner {
       event_type: candidate.event_type, correlation: request.correlation, commit_id: request.commit_id,
       input_event_ids: [], settlement_keys: [],
       changes: [{ entity_kind: "task", entity_id: this.task.entity_id, expected_version: this.task.version, replacement: candidate.task }],
-      payload: { operation: request.operation.kind, phase: candidate.event_type === "effect_committed" ? "progress" : null,
-        action_result: candidate.action_result },
+      payload: candidate.event_type === "effect_committed"
+        ? { operation: "advance", phase: "progress", action_result: candidate.action_result }
+        : { operation: request.operation.kind, phase: null, action_result: candidate.action_result },
     };
     let result;
     try { result = await this.options.commits.commit(draft); }

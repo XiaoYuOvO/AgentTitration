@@ -4,7 +4,8 @@ import type { SimulationTaskEntity } from "../../../contracts/src/simulation-tas
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { LocalTaskRunner } from "../../src/application/tasks/local-task-runner.js";
-import type { LocalTaskPayload, LocalTaskRequest, LocalTaskRunnerOptions } from "../../src/application/tasks/local-task-runner.js";
+import type { LocalTaskRequest, LocalTaskRunnerOptions } from "../../src/application/tasks/local-task-runner.js";
+import type { LocalTaskPayload } from "../../../contracts/src/task-commit.js";
 import type { LocalTaskOperation } from "../../src/application/tasks/local-task-transition.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
@@ -17,7 +18,7 @@ function deferred<T>() {
 const receipt = (n = 1): DurableReceipt => ({ event_id: fixtureId(300 + n), record_seq: n,
   record_hash: n.toString(16).padStart(64, "0"), segment_id: fixtureId(300), storage_epoch: 1 });
 const request = (operation: LocalTaskOperation, n = 1): LocalTaskRequest => ({
-  operation, commit_id: fixtureId(400 + n), correlation: { purpose: "mcp", task_id: fixtureId(203) },
+  operation, commit_id: fixtureId(400 + n), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(700 + n) },
 });
 const advance = (n = 1) => request({ kind: "advance", node_id: fixtureId(202) }, n);
 function setup(limit = 128) {
@@ -64,7 +65,7 @@ describe("本地等待任务串行提交", () => {
     const first = h.runner.execute(advance());
     await entered.promise;
     const pause = { kind: "pause" as const, expected_task_version: 1, pause_id: fixtureId(501) };
-    const input = { operation: pause, commit_id: fixtureId(502), correlation: { task_id: fixtureId(203) } };
+    const input = { operation: pause, commit_id: fixtureId(502), correlation: { task_id: fixtureId(203), operation_id: fixtureId(503) } };
     const second = h.runner.execute(input);
     pause.expected_task_version = 999;
     input.commit_id = fixtureId(999);

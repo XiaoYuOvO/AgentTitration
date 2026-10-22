@@ -15,6 +15,7 @@ import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/con
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
+import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 
 const schemas = {
@@ -47,6 +48,11 @@ const schemas = {
   SimulationSnapshot: SimulationSnapshotSchema,
   RegisteredRecord: RegisteredRecordSchema,
   SendIntentRecord: SendIntentRecordSchema,
+  TaskBusinessCommit: TaskBusinessCommitSchema,
+  TaskBusinessRecord: TaskBusinessRecordSchema,
+  TaskEntityChange: TaskEntityChangeSchema,
+  LocalTaskPayload: LocalTaskPayloadSchema,
+  TaskAcceptedPayload: TaskAcceptedPayloadSchema,
 };
 for (const schema of Object.values(schemas)) createValidator(schema);
 await mkdir(new URL("../dist/contracts/", import.meta.url), { recursive: true });

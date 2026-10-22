@@ -21,3 +21,4 @@ export * from "./inventory.js";
 export * from "./physical-state.js";
 export * from "./liquid-path.js";
 export * from "./simulation-device.js";
+export * from "./task-commit.js";
