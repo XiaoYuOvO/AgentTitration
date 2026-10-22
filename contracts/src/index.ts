@@ -22,3 +22,4 @@ export * from "./physical-state.js";
 export * from "./liquid-path.js";
 export * from "./simulation-device.js";
 export * from "./task-commit.js";
+export * from "./snapshot-validation.js";
