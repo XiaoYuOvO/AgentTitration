@@ -48,6 +48,41 @@
 
 MCP 与管理用途可跨会话管理任务，权限见[本机客户端身份与权限](<../../../docs/spec/client-access.md>)。暂停、取消、恢复和预算修订都需匹配预期任务版本。重复请求先返回原受理记录，不再次执行修改。版本冲突与重连处理见[请求一致性与连接恢复](<../../../docs/spec/request-consistency.md>)。
 
+## 本地等待任务的提交边界
+
+本地任务转换先覆盖当前动作是等待的任务。转换器使用完整 `ActionContext` 和显式动作注册表。输入为 `advance`、`pause`、`resume` 或 `cancel`。转换器只返回完整任务替换候选、业务事件类型和可空动作完成结果。其余动作和在途设备单元由设备执行器接入。
+
+转换前校验任务结构、信封身份、动作身份数组与计划长度，以及当前下标和进度身份。当前等待进度的 pending_unit_id 和任务 inflight_unit 均为空。取消意图、锁定或非手动暂停需要故障处置流程。管理操作携带预期 task_version。身份、状态或版本不符时返回明确错误。
+
+| 操作 | 当前条件 | 转换候选 |
+|---|---|---|
+| advance | accepted | running，首次保存 started_at |
+| advance | running 且没有当前进度 | 使用调用方 node_id 初始化等待进度，并计算首次截止点 |
+| advance | running 且已保存等待进度 | 复用原截止点；未变化时返回空候选 |
+| advance | running 且当前等待到期 | 保存完成进度；尚有动作时递增 action_index 并清空当前进度；最后动作完成时进入 succeeded |
+| advance | paused、pausing、cancelling 或终态 | 返回空候选 |
+| pause | accepted 或 running，且无在途单元 | 保存调用方 pause_id，进入未锁定 manual_pause，仅允许 resume、cancel |
+| resume | 未锁定 manual_pause，允许 resume 且没有待处置项 | 清除暂停，进入 running；截止点保持原值 |
+| cancel | accepted、running 或未锁定 manual_pause | 进入 cancelled，记录取消意图及 finished_at |
+
+每次非空候选增加存储 version。管理状态变化增加 task_version。等待进度变化增加 progress_seq。跨动作推进增加 progress_seq；普通进度不增加 task_version。候选时间使用执行时的 now_ms，并校验四位年份范围及时间顺序。版本耗尽时拒绝修改。调用方分配稳定 node_id 与 pause_id，动作类不生成身份。
+
+串行任务提交协调器持有最后已发布的任务。协调器在入队时复制请求，在出队时取得当前任务与上下文。排队中的管理操作按出队时的 task_version 检查。队列有正整数上限；达到上限时拒绝新请求。
+
+非空候选按以下步骤提交：
+
+1. 检查当前存储门禁及 storage_epoch。
+2. 构造仅替换该任务的业务提交。
+3. 等待 BusinessCommitPort 返回刷盘结果。
+4. 重新检查门禁及回执 storage_epoch。
+5. 发布完整任务替换值，返回刷盘回执。
+
+提交使用调用方 commit_id 与 correlation。管理变化采用 task_control_committed，普通等待进度采用 effect_committed。payload 保存 operation 和可空 action_result。跨动作推进仍保存原动作的完整完成结果。input_event_ids 和 settlement_keys 为空。存储 CAS 使用已发布任务的存储 version。空候选不写日志。
+
+仅 durable 或匹配 commit_id 的 already_committed 回执可以发布候选。rejected 保持原状态。storage_fault、提交端口抛错、回执身份错误或存储代次变化均冻结协调器。已写入但未能发布的候选等待权威恢复。重新开放文件写权限不解除冻结；恢复后从已验证状态重新装配协调器。查询始终返回独立任务副本。
+
+该协调器在一次提交等待期间不发布后续请求。暂停先提交时，到期 advance 保持暂停。最后等待完成先提交时，迟到暂停不能改写终态。恢复操作只改变管理状态；后续 advance 才计算已经到期的等待。真实业务提交器和文件 Worker 按[持久化方案](<persistence.md>)接入。
+
 ## 执行单元与成员结果
 
 设备执行单元为单条原语或一个显式并行组。一个组对应一个 Pico 请求 id，成员按固定下标记录，不同成员可以先后完成。成员结果与组终态分别持久化，只有全组成功才能推进动作。
