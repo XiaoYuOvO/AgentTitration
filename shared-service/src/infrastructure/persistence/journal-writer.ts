@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
+import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import type { TaskBusinessPayload } from "../../../../contracts/src/task-commit.js";
 import type { AtomicFilePort, FileHandle } from "../../ports/platform.js";
-import type { AuthoritativeFactPort } from "../../ports/storage.js";
+import type { AuthoritativeFactPort, BusinessCommitPort } from "../../ports/storage.js";
+import { BusinessCommitState, snapshotBusinessCommit } from "./business-commit-state.js";
+import type { CommitSnapshot } from "./business-commit-state.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 
 export type JournalWriterOptions = Readonly<{
@@ -13,12 +17,14 @@ export type JournalWriterOptions = Readonly<{
   initial_offset: number;
   last_durable_boundary: DurableReceipt | null;
   storage_epoch: number;
+  enable_local_task_commits?: boolean;
   max_pending?: number;
   event_id?: () => string;
   recorded_at?: () => string;
 }>;
 
-export class JournalWriter implements AuthoritativeFactPort {
+export class JournalWriter implements AuthoritativeFactPort, BusinessCommitPort<SimulationTaskEntity, TaskBusinessPayload> {
+  private readonly business = new BusinessCommitState();
   private readonly options: JournalWriterOptions;
   private readonly maxPending: number;
   private tail: Promise<void> = Promise.resolve();
@@ -40,23 +46,76 @@ export class JournalWriter implements AuthoritativeFactPort {
       throw new Error("Invalid journal writer limits or position.");
     }
     validateBoundary(this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
+    if ((options.enable_local_task_commits !== undefined && typeof options.enable_local_task_commits !== "boolean")
+      || (options.enable_local_task_commits === true && (this.offset !== 0 || this.boundary !== null))) {
+      throw new Error("Local task commits require an explicitly fresh journal.");
+    }
   }
 
   status(): Readonly<{ storage_epoch: number; fault: StorageFault | null; last_durable_boundary: DurableReceipt | null }> {
     return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary };
   }
 
+  readTask(task_id: string): SimulationTaskEntity | null {
+    return this.business.readTask(task_id);
+  }
+
   recordFact(draft: FactDraft): Promise<WriteResult> {
-    if (this.fault) return Promise.resolve(this.fault);
-    if (this.pending >= this.maxPending) return Promise.resolve(this.rejected("Journal pending limit exceeded."));
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
     let snapshot: unknown;
     try {
       snapshot = this.options.codec.snapshotDraft(draft);
+      if (snapshot === null || typeof snapshot !== "object" || !("event_type" in snapshot)
+        || typeof snapshot.event_type !== "string"
+        || !["send_intent", "protocol_registered", "device_observation"].includes(snapshot.event_type)) {
+        return Promise.resolve(this.rejected("Business events cannot enter through the fact port."));
+      }
+      this.validateDraft(snapshot);
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
     }
+    return this.enqueue(() => this.append(snapshot));
+  }
+
+  commit(draft: BusinessCommitDraft<SimulationTaskEntity, TaskBusinessPayload>): Promise<CommitResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    if (this.options.enable_local_task_commits !== true) return Promise.resolve(this.rejected("Local task commits are disabled."));
+    let snapshot: CommitSnapshot;
+    try {
+      snapshot = snapshotBusinessCommit(draft);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } });
+    } catch (error) {
+      return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
+    }
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      const prepared = this.business.prepare(snapshot);
+      if (prepared.status !== "ready") return prepared;
+      const result = await this.append(prepared.record_draft);
+      if (result.status === "durable") prepared.publish(result.receipt);
+      return result;
+    });
+  }
+
+  private admissionError(): WriteResult | null {
+    if (this.fault) return this.fault;
+    return this.pending >= this.maxPending ? this.rejected("Journal pending limit exceeded.") : null;
+  }
+
+  private validateDraft(draft: unknown): void {
+    this.options.codec.encode(draft, {
+      record_seq: 1, prev_record_hash: GENESIS_HASH, event_id: this.options.service_instance_id,
+      recorded_at: "1970-01-01T00:00:00Z", service_instance_id: this.options.service_instance_id,
+      segment_id: this.options.segment_id,
+    });
+  }
+
+  private enqueue<R>(operation: () => Promise<R>): Promise<R> {
     this.pending += 1;
-    const result = this.tail.then(() => this.append(snapshot));
+    const result = this.tail.then(operation);
     this.tail = result.then(() => { this.pending -= 1; }, () => { this.pending -= 1; });
     return result;
   }
