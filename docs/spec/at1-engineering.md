@@ -73,6 +73,12 @@ CAPS 结果解析保留 page 与 next_page，不以当前模拟页数收窄通�
 
 解析器保留资源、单位、独立能力位及 verified，不从资源名推断其余字段。请求页匹配、分页循环、最小最大关系和能力准入由发送器及应用校验。模拟 verified 不建立实机能力依据。
 
+STATE 解析必须使用原请求的 resource，不能按返回字段数量猜测分支。新增接收完整 NativeCommand 的结果入口；原仅接收 operation 的入口继续支持已有解析，STATE 非拒绝结果缺少资源上下文时报告 UNSUPPORTED_OPERATION。统一 REJECTED 保持拒绝头，无需追加资源字段。
+
+STATE 三类 payload 字段顺序沿用[线协议](<pico-protocol.md#结果字段>)。版本为正 signed32 上界整数，请求编号为 0–2147483647。SYSTEM 的 active_count 为非负安全整数，heartbeat_remaining_ms 为非负安全整数。active_id=0 时，active_operation 必须为 NONE 且 active_count=0；活动编号非 0 时，操作不能为 NONE，计数必须为正。active_control_id 与 active_control_operation=NONE 同时表示无控制请求。其他活动计数与操作关系由发送器核对。
+
+PLATFORM 的估计步数、单资源的 estimated_steps 和 board_steps 为可未知 signed32。output_us 为可未知非负安全整数；age_ms 为非负安全整数。布尔只接受 0/1。枚举按现有类型，fault_code 为可扩展协议标识。UNKNOWN/U 仍保留已知字段。解析不把查询成功、busy=false、z_safe 或 armed 单独当作资源可执行与实机已验证的证明。
+
 ## 模拟配置
 
 模拟 profile 使用独立身份与明确的模拟标记。服务公开 device_mode=simulated、hardware_verified=false。模拟 CAPS 的 verified 只属于该模拟连接，不能写入真实资源验证依据。
