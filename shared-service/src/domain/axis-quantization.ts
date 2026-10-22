@@ -11,12 +11,18 @@ export function quantizeAxisPosition(
   coordinate: unknown, stepsPerLogic: ExactRational, direction: number,
 ): AxisQuantization {
   const magnitude = decimalToScaledInteger(typeof coordinate === "number" ? Math.abs(coordinate) : coordinate, 6);
+  return quantizeAxisMicroPosition(typeof coordinate === "number" && coordinate < 0 ? -magnitude : magnitude, stepsPerLogic, direction);
+}
+
+export function quantizeAxisMicroPosition(
+  requested: bigint, stepsPerLogic: ExactRational, direction: number,
+): AxisQuantization {
   const ratio = parsePositiveRatio(stepsPerLogic.numerator, stepsPerLogic.denominator);
   if (ratio === null) throw new NumericError("INVALID_RATIO", "轴换算比例必须为完整正比例。");
   if (direction !== 1 && direction !== -1) throw new NumericError("INVALID_DIRECTION", "轴方向只能为 1 或 -1。");
   const [numerator, denominator] = ratio;
-  const sign = typeof coordinate === "number" && coordinate < 0 ? -1n : 1n;
-  const requested = sign * magnitude;
+  const sign = requested < 0n ? -1n : 1n;
+  const magnitude = sign * requested;
   const exactNumerator = magnitude * numerator;
   const exactDenominator = 1_000_000n * denominator;
   const rounded = exactNumerator / exactDenominator +

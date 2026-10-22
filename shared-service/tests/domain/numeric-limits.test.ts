@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Calibration } from "../../../contracts/src/simulation.js";
-import { quantizeAxisPosition } from "../../src/domain/axis-quantization.js";
+import { quantizeAxisMicroPosition, quantizeAxisPosition } from "../../src/domain/axis-quantization.js";
 import { executableAllowance, remainingBudgetSteps } from "../../src/domain/dose-allowance.js";
 import { quantizeVolumeNl } from "../../src/domain/numeric.js";
 
@@ -71,6 +71,26 @@ describe("逻辑轴坐标量化", () => {
   it.each([0, 2, -2, 0.5, NaN, Infinity])("拒绝无效方向 %s", (direction) => {
     expect(() => quantizeAxisPosition(1, identity, direction))
       .toThrowError(expect.objectContaining({ code: "INVALID_DIRECTION" }));
+  });
+
+  it("直接量化微逻辑整数，不丢失大格位合成的最低位", () => {
+    const large = 9_007_199_254_740_993n;
+    const ratio = { numerator: "1000000", denominator: "1" };
+    for (const sign of [1n, -1n]) {
+      const result = quantizeAxisMicroPosition(sign * large, ratio, -1);
+      expect(result.requested_micro_logic).toBe(sign * large);
+      expect(result.target_steps).toBe(-sign * large);
+      expect(result.error_logic.numerator).toBe("0");
+    }
+  });
+
+  it("微逻辑入口保留零和正负半脉冲的舍入规则", () => {
+    for (const direction of [1, -1]) {
+      expect(quantizeAxisMicroPosition(0n, identity, direction).target_steps).toBe(0n);
+      expect(quantizeAxisMicroPosition(499_999n, identity, direction).target_steps).toBe(0n);
+      expect(quantizeAxisMicroPosition(500_000n, identity, direction).target_steps).toBe(BigInt(direction));
+      expect(quantizeAxisMicroPosition(-500_000n, identity, direction).target_steps).toBe(-BigInt(direction));
+    }
   });
 
   it("正负两侧的误差均不超过半脉冲对应的逻辑量", () => {
