@@ -57,7 +57,7 @@ Node 使用 detached 与 unref 请求创建独立进程。DSH Desktop 的作业�
 
 ## 文件同步与原子发布
 
-文件操作由单个专用 Node.js Worker 串行执行。Worker 使用 Koffi 同步调用 Win32，失败后立即读取 GetLastError。读写、刷盘和替换不占用服务事件循环；停止控制留在主线程。Worker 入口使用构建后的 ESM 文件，原生集成测试先构建再传入入口 URL。
+文件操作由单个专用 Node.js Worker 串行执行。Worker 使用 Koffi 同步调用 Windows 原生 API。Win32 调用失败后立即读取 GetLastError；NT 调用保留原始有符号 NTSTATUS。读写、刷盘和替换不占用服务事件循环；停止控制留在主线程。Worker 入口使用构建后的 ESM 文件，原生集成测试先构建再传入入口 URL。
 
 文件客户端绑定原目录持有凭据，规则见[文件会话](<#文件会话与持有凭据>)。待处理请求含在途最多 32 个，输入与读取预算总额最多 16 MiB。单次读取最多 1 MiB。每次调用及会话启动、排空的截止时间为 30 秒，排队耗时计入截止时间。超限或未派发即过期时，返回未开始错误。
 
@@ -65,7 +65,7 @@ Worker 意外退出或在途调用超时后，会话代次失效。主线程冻�
 
 RuntimePath 接受两种目录分隔符，先按段检查，再统一为正斜线。拒绝绝对路径、空段、点段、冒号、NUL、控制字符及 Windows 文件名禁用字符。路径段不得以空格或点结尾。CON、PRN、AUX、NUL、COM1–COM9、LPT1–LPT9 及其带扩展名形式不得使用；上标数字 ¹、²、³ 同样按保留设备名检查。
 
-平台逐级以不跟随重解析点的方式打开内部目录并保留句柄。路径使用句柄的规范路径，根身份与父目录身份通过卷标识和文件 ID 核对。
+文件 Worker 从已核对的根句柄逐段相对打开内部目录，并保留父句柄。每次打开拒绝重解析项，根与父目录通过卷标识和文件 ID 核对。句柄的规范路径只作诊断，不能拼接后重新解析祖先路径。Worker 首次取得根句柄时，必须与原目录持有凭据核对对象身份。
 
 权威追加等待文件同步成功。新文件在目标同目录创建唯一临时文件，写入、同步并重新读取校验后才发布。完整追加先核对文件长度与 expected_offset，再循环处理短写；零进展报错。部分写入或同步失败均报告 uncertain。
 
@@ -79,11 +79,47 @@ ACL、杀毒软件或其他程序占用导致替换失败时，返回具体错�
 
 ### 原生文件原语
 
-同步原语只供文件 Worker 调用，接收已解析的绝对路径与进程内句柄。内部目录和叶文件均以 OPEN_REPARSE_POINT 打开。调用层先登记句柄，再检查属性并拒绝重解析项，最后读取文件字节。正常关闭时释放全部已登记句柄。
+同步原语只供文件 Worker 和原生验证调用。既有绝对路径打开入口用于首次取得根及原生验证；内部路径使用父句柄相对打开。Worker 核对根身份、父句柄登记与会话代次，原语只处理一个路径段。
 
-只读原语使用 OPEN_EXISTING，不创建或截断文件。文件句柄允许共享读写，省略 FILE_SHARE_DELETE。原语提供属性、文件长度和按偏移的有界读取。文件长度先按 64 位读取，转换前检查安全整数范围。读取使用 SetFilePointerEx 与 ReadFile，返回实际字节与 eof。偏移、读取上限及两者之和必须是非负安全整数，读取上限不得超过 1 MiB。
+`createNtRelativeFileApi(native?)` 返回同步只读适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
 
-平台原语不单独证明目录归属。文件 Worker 通过父目录句柄、根身份和会话代次建立归属，再调用原语。普通平台错误与后端失效分别处理；关闭失败不能确认已释放句柄。
+适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory 或 read_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
+
+openChild 返回以下联合结果。fault 的 operation 区分原生打开、属性检查和条目拒绝。ntstatus 保留 NtCreateFile 返回值；非 NT 失败可为 null。dos_code 为补充的 Windows 错误码，可为 null。
+
+| status | 字段与含义 |
+|---|---|
+| opened | handle、ntstatus；子句柄已登记且通过属性检查 |
+| fault | operation、ntstatus、dos_code；本次失败，适配器仍可使用 |
+| backend_invalidated | reason、ntstatus；后端失效，停止新打开并保留现场。尚无返回状态时 ntstatus 为 null |
+
+`close(handle)` 只接受当前适配器登记的原对象。关闭成功才移除登记；失败保留句柄并抛出原平台错误。适配器失效后不关闭或释放现场。`status()` 返回 invalidated、held_handles 与 retained_attempts，供排空核对。retained_attempts 统计仍保留原生参数的隔离调用。正常结束只适用于未失效实例，调用方先关闭全部子句柄，再关闭父句柄。实例失效时，即使 held_handles 为 0，也不得释放父句柄或目录持有凭据。
+
+相对打开使用 NtCreateFile，OBJECT_ATTRIBUTES.RootDirectory 为原父句柄。ObjectName 仅保存单段 UTF-16 名称，Attributes 不设 OBJ_CASE_INSENSITIVE。CreateDisposition 固定 FILE_OPEN，禁止创建或截断。CreateOptions 包含 FILE_OPEN_REPARSE_POINT 与 FILE_SYNCHRONOUS_IO_NONALERT，并按 kind 选择目录或非目录标志。DesiredAccess 包含 SYNCHRONIZE 与读取属性；目录另需 FILE_TRAVERSE，文件另需 FILE_READ_DATA。ShareAccess 允许读写，省略 FILE_SHARE_DELETE。
+
+打开成功后，适配器先登记返回句柄，再复用属性查询。重解析项或 kind 不符时拒绝并尝试关闭；关闭失败保留登记并使后端失效。属性查询失败也先尝试关闭，关闭成功返回 fault。NT 失败保留原始 NTSTATUS，RtlNtStatusToDosError 仅补充诊断。非 pending 返回以函数返回状态为准，不用 IOSB.Status 覆盖。
+
+原生结构遵守 x64 ABI，不使用 pack。布局必须通过 Koffi sizeof、alignof 与 offsetof 断言。
+
+| 结构 | sizeof、alignof | 字段偏移 |
+|---|---|---|
+| UNICODE_STRING | 16、8 | Length=0、MaximumLength=2、Buffer=8 |
+| OBJECT_ATTRIBUTES | 48、8 | Length=0、RootDirectory=8、ObjectName=16、Attributes=24、SecurityDescriptor=32、SecurityQualityOfService=40 |
+| IO_STATUS_BLOCK | 16、8 | Status 与 Pointer 联合偏移 0，Information=8 |
+
+NTSTATUS 使用 int32，ULONG 使用 uint32，USHORT 使用 uint16，ULONG_PTR 使用 uintptr。OBJECT_ATTRIBUTES.Length 使用结构实际大小。名称长度以 UTF-16 字节计，Length 不含终止符；MaximumLength 包含分配空间，二者不得超出 USHORT。
+
+调用前用 koffi.alloc 为 HANDLE 输出槽、IOSB、OBJECT_ATTRIBUTES、UNICODE_STRING 和名称区分配稳定原生内存。HANDLE 槽预置 null。原生调用结束前，这些对象保持登记。同步终态处理完成后才能释放；分配阶段失败时释放尚未交给原生调用的内存。
+
+STATUS_PENDING 为 0x103，必须先于 NT_SUCCESS 判断。首片不等待 pending，也不假定输出句柄此时有效。适配器将整个调用隔离，保留上述全部内存和已登记句柄，并返回 backend_invalidated。进程级强引用登记保留调用对象与父句柄，丢弃适配器对象不能释放现场。原生调用或句柄解码抛错时，同样使后端失效并保留调用现场。成功状态返回 null、0 或 INVALID_HANDLE_VALUE 时也隔离调用。属性拒绝后的关闭失败在 reason 中同时保留原故障与清理失败依据。
+
+失效状态不可清除，迟到完成不恢复后端。超时或取消请求不能证明 I/O 已完成；同进程不得重建后端或终止 Worker 来释放目录持有凭据。隔离内存保留至进程退出。
+
+只读句柄继续复用既有属性、文件长度和有界读取原语。文件长度先按 64 位读取，转换前检查安全整数范围。读取使用 SetFilePointerEx 与 ReadFile，返回实际字节与 eof。偏移、读取上限及两者之和必须是非负安全整数，读取上限不得超过 1 MiB。
+
+原生验收覆盖布局、普通目录与文件、Unicode 名称及非法单段。重解析项、大小写双名和父句柄失效分别测试。祖先改名并在旧名放置替身后，只能读取原对象或明确失败。未决调用用注入验证延迟回写时不释放、不关闭、不复活。无法稳定制造真实 STATUS_PENDING 时，验收记录必须明确原生 pending 尚未覆盖。
+
+调用依据见 [NtCreateFile](<https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile>)与 [IO_STATUS_BLOCK](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block>)。稳定内存依据 Koffi 随包文档的 Stable pointers 条目。
 
 ## 平台验收
 
