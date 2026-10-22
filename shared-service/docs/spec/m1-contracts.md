@@ -379,7 +379,7 @@ shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已�
 
 ### 快照语义校验
 
-模拟基础设施的 `validateSimulationSnapshotInput(input, limits)` 组合结构、内容哈希和领域检查。结构错误使用 SchemaIssue；哈希错误使用 code=INVALID_HASH、path=/content_hash。返回 ValidationResult<SimulationSnapshot>，通过时保留原输入值。
+模拟基础设施的 `validateSimulationSnapshotInput(input, limits)` 组合结构、内容哈希和领域检查。结构错误使用 SchemaIssue。规范编码失败或哈希不一致时，返回 code=INVALID_HASH、path=/content_hash。规范编码采用权威日志的文本与容量规则。返回 ValidationResult<SimulationSnapshot>，通过时保留原输入值。
 
 领域函数 `validateSimulationSnapshot(snapshot, limits)` 接收已通过结构校验的快照。函数只读输入，返回 SnapshotValidationIssue 数组；空数组表示通过语义校验。领域函数使用已固定的快照与上限，不读取时钟、文件或实时设备。
 
