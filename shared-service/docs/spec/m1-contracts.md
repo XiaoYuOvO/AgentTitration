@@ -296,6 +296,55 @@ task_accepted 是本片唯一创建入口，使用 expected_version=0 且不能�
 
 任务普通进度只增加 `progress_seq`。管理状态和待处置条件变化增加 `task_version`。预算修订同时增加 `plan_revision`。规则见[客户端版本契约](<../../../docs/spec/client-api.md#标识与版本>)。
 
+## 计划静态分析与等待受理构造
+
+`analyzeSimulationPlan(plan, snapshot, limits)` 接收已通过 PlanSchema 的计划。快照已通过结构、哈希和语义校验，上限已通过 PlanLimitsSchema。函数只读输入，返回 PlanAnalysisResult。分析采用[计划规则](<../../../docs/spec/plan-contract.md>)与[数值规则](<../../../docs/spec/numeric-contract.md>)。
+
+静态分析覆盖 9 类动作的数值、顺序、来源、目标和容量。滴定项目的模型、标签和浓度另由完整项目受理门禁检查。设备参考、库存及互锁使用执行时状态。静态分析成功不开放这些执行条件。
+
+PlanAnalysisResult 是闭合联合。成功为 valid=true、value=PlanAnalysis；失败为 valid=false、非空 issues 数组。PlanAnalysis 包含以下字段。
+
+| 字段 | 闭合内容 |
+|---|---|
+| fixed_plan | 由原 Plan 填缺省值并深复制得到的 FixedPlan |
+| liquid_actions | 按动作顺序保存加液分析项 |
+| wait_actions | 各项保存 action_index 和规范正整数文本 duration_ms |
+| target_totals | 按布局顺序保存全部有效液量声明的目标汇总 |
+
+加液分析项保存 action、action_index、pump、source_id、batch_id、target_tube、requested_nl、total_steps、nominal_volume_nl、calibration_id 和 calibration_version。action 为添加、滴加、滴定、加水或 UV。UV 使用 UV 泵和 uv_pump 入口；其余使用 SYRINGE，且加水采用 valve_water 入口。batch_id 可空；UV 的 target_tube 为空。请求纳升与总脉冲为规范正整数文本，名义量使用正整数比例。
+
+目标汇总包含 tube_id、capacity_nl、initial_nl、planned_nl 和 maximum_nl，全部量使用规范非负整数文本。capacity_nl 为正。planned_nl 按指定交付量或滴定完整预算累计；maximum_nl 为初始量与计划量之和。合法额外声明保留为 planned_nl=0 的汇总项。
+
+PlanIssue 包含 path、code、message，以及可省略的 action_index、target_tube、minimum_request_nl 和 maximum_portions。path 是原字段的非空 JSON Pointer。最小请求和最大份数使用规范整数文本。code 固定为以下集合。
+
+- INVALID_ACTION_ORDER、INVALID_REFERENCE、INVALID_PRECISION、OUT_OF_RANGE。
+- MISSING_INITIAL_VOLUME、CAPACITY_EXCEEDED、ZERO_STEPS、INSUFFICIENT_STEPS。
+
+分析按以下规则汇总能独立计算的错误。
+
+- 启动只可位于首条；动作数、次数、后置清洗次数和等待时间受当前上限约束。
+- 全部液量声明检查管号、精度和容量。涉及的目标必须显式声明初始量；缺失时返回 MISSING_INITIAL_VOLUME。
+- 来源按活跃格位解析。来源下针深度按 Z 比例量化，正深度不足 1 脉冲时拒绝。
+- 各体积按固定完整标定比例量化。零脉冲返回最小可执行请求；滴加脉冲不足配置份数时返回最大可用份数。
+- 目标累计使用请求纳升，与来源引用或泵量化分别计算。某管存在无法转换的请求或初始量时，跳过该管的累计容量比较。
+- 累计超容量的错误指向 /move_list，并保存 target_tube。单条初始声明超容量时，错误指向该声明。
+
+分析仅返回整份成功结果或错误数组。动作量可超过针筒容量，分批由执行器保持总脉冲；UV 与清洗不计入目标累计。
+
+TaskAcceptanceContext 是闭合对象，保存 task_id、action_ids、commit_id、correlation 和 now_ms。身份复用公共 UUID；动作身份在任务内唯一。correlation 从 TaskCommitCorrelation 选取 purpose、session_id、request_id、task_id、operation_id 和 logical_operation_id；其中 task_id、operation_id 必填。now_ms 为四位年份范围内的安全整数，范围为 -62167219200000 至 253402300799999。
+
+首片纯构造器 `buildTaskAcceptance` 只生成全等待计划的候选。输入包含原始 submitted_plan、已验证 snapshot、context 和可选 limits。构造器检查 PlanSchema、上下文结构、身份关联和动作数量，再调用静态分析。计划含其他动作时返回明确的 UNSUPPORTED_ACTION 错误。
+
+构造器返回现有 task_accepted 提交分支。task_id 必须与 correlation.task_id 相同，action_ids 长度必须等于计划长度。时间由 now_ms 转换，created_at 与 updated_at 相等。受理初值沿用[任务实体规则](<#原子业务状态>)，全等待预算为空。等待截止点在开始执行时建立。
+
+payload.submitted_plan 保存原计划的独立深副本。任务 plan 使用分析生成的 FixedPlan；snapshot、action_ids 和 correlation 同样复制。构造器不接受另一份 FixedPlan。候选通过 TaskAcceptedDraftSchema 后返回，构造本身不写入存储。
+
+TaskAcceptanceError 保存 code 和只读 SchemaIssue 数组。code 为 INVALID_PLAN、INVALID_CONTEXT、INVALID_SNAPSHOT、INVALID_IDENTITY 或 UNSUPPORTED_ACTION。模拟基础设施的 `prepareTaskAcceptance` 先复用快照组合校验，再调用构造器。快照失败使用 INVALID_SNAPSHOT，保留原错误路径。
+
+候选交 JournalWriter 提交。刷盘成功后，从 readTask 取得已提交实体再装配执行器。实验名额、用途与请求去重仍由上层串行准入协调。相同受理重试保留原时间与身份。
+
+测试覆盖 9 类静态动作、累计容量、精度边界和原路径错误。等待受理另覆盖深复制、全部身份与时间边界、零写入拒绝、刷盘后可见和多等待执行。
+
 ## 日志运行时校验
 
 A0 提供日志壳、Correlation 和基础事实的严格 Schema。写入器按 event_type 注入闭合的 payload 校验器，写入和恢复均使用同一注册集合。未注册事件、缺少 payload 校验器或任一未知字段均返回校验失败；必要历史事件无法验证时进入只读诊断。
