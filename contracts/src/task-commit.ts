@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import type { Static, TObject } from "@sinclair/typebox";
+import type { Static, TObject, TProperties } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
@@ -45,7 +45,7 @@ export const LocalTaskPayloadSchema = Type.Union([LocalTaskControlPayloadSchema,
 
 type TaskCommitEvent = "task_accepted" | "task_control_committed" | "effect_committed";
 const reserved = ["commit_id", "input_event_ids", "settlement_keys", "changes"];
-export function createTaskCommitSchemas<const E extends TaskCommitEvent, P extends TObject, C extends TObject>(event_type: E, payload: P, change: C) {
+export function createTaskCommitSchemas<const E extends TaskCommitEvent, P extends TProperties, C extends TObject>(event_type: E, payload: TObject<P>, change: C) {
   if (payload.additionalProperties !== false || change.additionalProperties !== false
     || reserved.some((key) => Object.hasOwn(payload.properties, key))) {
     throw new Error("Task commit schemas require closed objects without reserved payload fields.");

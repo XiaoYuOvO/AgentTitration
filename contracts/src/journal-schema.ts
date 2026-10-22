@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import type { Static, TObject } from "@sinclair/typebox";
+import type { Static, TObject, TProperties } from "@sinclair/typebox";
 import { DecimalInteger, NonNegativeInteger, PositiveInteger, Purpose, SchemaVersion, Sha256, Timestamp, Uuid } from "./common.js";
 import { NativeCommandSchema, RequestId, StateResourceSchema } from "./device.js";
 
@@ -65,7 +65,7 @@ export const JournalEventTypes = [
 ] as const;
 export type JournalEventType = typeof JournalEventTypes[number];
 
-export function createJournalRecordSchema<const E extends JournalEventType, P extends TObject>(event_type: E, payload: P) {
+export function createJournalRecordSchema<const E extends JournalEventType, P extends TProperties>(event_type: E, payload: TObject<P>) {
   if (payload.additionalProperties !== false) throw new Error("事件 payload 必须关闭额外字段。");
   return Type.Object({
     schema_version: SchemaVersion, record_seq: PositiveInteger, event_id: Uuid,
