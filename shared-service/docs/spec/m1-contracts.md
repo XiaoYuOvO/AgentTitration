@@ -100,7 +100,13 @@ device 的 command 使用非 PAR 原生描述，member_effects 固定 1 项，�
 
 wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 保存完整动作结果；pause 保存原因、pause_id、锁定标记、处置事项和允许操作。准备仍通过显式 device 节点执行。所有分支携带可提交的下一进度，设备成功前不能提前采用该进度。
 
-只读 ActionContext 包含固定计划快照、当前 task/device/inventory 实体、当前时间和本节点已保存事实。上下文不提供设备、文件或网络句柄。执行器通过端口取得事实，再统一提交进度。
+只读 ActionContext 是进程内应用类型，全部字段深只读。task、device 分别使用 SimulationTaskEntity、SimulationDeviceEntity；inventories 使用 SimulationInventoryEntity 数组。固定计划与快照从 task.value 取得。now_ms 为调用方提供的 Unix 毫秒；facts 为本节点已刷盘事实数组，每项保存 event_id、FactIdentity 的全部字段和 DeviceObservation。上下文不提供设备、文件或网络句柄。执行器校验实体身份、版本与事实关联后建立上下文，再统一提交进度。
+
+ActionCommand<A> 使用 action 泛型关联动作与进度。action 为稳定只读名称；initialProgress 接收已校验动作、ActionIdentity<A> 和 ActionContext，返回 ActionProgressOf<A>；next 接收动作、已提交进度与上下文，先返回 NonVisualDecision。视觉决策在对应 DTO 发布后扩展。
+
+ActionIdentity 保存 action_id、action_index、node_id，由调用方预先分配。滴定身份还需 vision_session_id，其他动作不要求该字段。动作类不分配随机身份，也不在实例中保存执行进度。
+
+WaitAction 继承 ActionCommand<等待>。initialProgress 使用传入身份，node_index=0、stage=waiting、completed=false、deadline_at=null、pending_unit_id=null；依赖版本为空初值。next 复用已发布的 decideWait，当前时间取 context.now_ms。等待决策仍由执行器提交后生效。
 
 非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
 
