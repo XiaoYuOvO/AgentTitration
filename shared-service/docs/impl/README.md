@@ -8,6 +8,7 @@
 - [模拟配置](<../../../contracts/src/simulation.ts>)保留未知输出和无参考变体。
 - [完整模拟快照](<../../../contracts/src/simulation-snapshot.ts>)固定布局、来源、标定、动作、绑定与全部资源配置。
 - [快照校验模型](<../../../contracts/src/snapshot-validation.ts>)定义计划上限与 7 类语义错误。错误保留原字段的 JSON Pointer。
+- [计划分析模型](<../../../contracts/src/plan-analysis.ts>)定义完整成功结果与 8 类错误。精确量使用整数文本或比例。受理上下文保存调用方注入的身份与时间。
 - [动作进度](<../../../contracts/src/action-progress.ts>)定义 9 类动作的阶段与身份。[清洗与取排液进度](<../../../contracts/src/action-subprogress.ts>)分别保存选定脉冲与确认脉冲。
 - [滴定进度](<../../../contracts/src/titration-progress.ts>)分别保存已受理加液段与补取请求。最终判断保存期限与结论。
 - [执行单元](<../../../contracts/src/execution-unit.ts>)区分设备与 PAR 描述，固定成员数量与下标。[成员影响](<../../../contracts/src/journal-schema.ts>)用显式空目的地表示无设备影响。
@@ -20,12 +21,14 @@
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
 - [公共端口](<../../src/ports/index.ts>)定义设备、文件、存储、请求登记、时钟及独立进程接口。
 
-[输入校验器](<../../../contracts/src/validation.ts>)保留原输入，关闭类型转换、字段删除与自动缺省值。外部计划仍需领域层校验容量、精确步长和配置上限。[快照组合校验](<../../src/infrastructure/simulation/snapshot-validation.ts>)依次检查结构、内容哈希与领域规则。
+[输入校验器](<../../../contracts/src/validation.ts>)保留原输入，关闭类型转换、字段删除与自动缺省值。计划静态分析校验容量、精确步长和配置上限。[快照组合校验](<../../src/infrastructure/simulation/snapshot-validation.ts>)依次检查结构、内容哈希与领域规则。
 
 ## 已接入模块
 
 - [数值规则](<../../src/domain/numeric.ts>)处理精确纳升、毫秒、比例量化和分份。[轴量化](<../../src/domain/axis-quantization.ts>)处理正负半脉冲与精确误差。[加液额度](<../../src/domain/dose-allowance.ts>)区分名义量与可提交请求。
 - [固定计划构造](<../../src/domain/fixed-plan.ts>)填入规定缺省值，并复制全部嵌套对象。修改外部输入不会改变已构造的计划。
+- [计划静态分析](<../../src/domain/plan-analysis.ts>)覆盖 9 类动作的数值、引用与累计容量。目标累计液量按请求纳升计算，液体分析保存标定身份和名义量比例。错误按原字段汇总。
+- [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，分别保存原计划与固定计划。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。当前候选仅支持全等待计划，服务实验名额由后续准入协调。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
@@ -48,14 +51,16 @@
 
 ## 验证与后续接入
 
-当前主分支通过 54 个测试文件、1140 项测试及 37 项 Schema 生成。类型检查、依赖边界检查和构建通过。
+当前主分支通过 58 个测试文件、1239 项测试及 41 项 Schema 生成。类型检查、依赖边界检查和构建通过。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
-业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用包含 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
+计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 34 项测试。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
+
+业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步接入 9 类动作的计划分析与受理构造。预览结果 DTO 先于服务入口发布。文件 Worker、其余 8 类动作、设备执行器及 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步补齐完整项目受理门禁与预算构造，再接入其余 8 类动作。文件 Worker、设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
