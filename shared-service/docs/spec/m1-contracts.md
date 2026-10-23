@@ -201,6 +201,28 @@ restricted_stop 使用当前 storage_epoch 的受限许可，只接受[存储故
 
 参数集合、模拟上限和结果包装见[AT1 工程映射](<../../../docs/spec/at1-engineering.md>)。模拟 Pico 在字节传输对端独立运行，不通过直接返回成功绕过协议。
 
+### AT1 单发送器装配
+
+`createDevicePort({transport,registry,policy,now?,ack_timeout_ms?,sync_timeout_ms?,terminal_timeout_ms?})` 实现 DevicePort。registry 为显式装配的 NativeCommandRegistry。缺省帧上限为 4096 字节，活跃请求含队列最多 32 个。确认与同步期限分别为 250 ms、1000 ms，终态缺省期限为 61000 ms。
+
+队列描述入队时深复制，选中发送时才计算编号。一个待确认槽等待 A，匹配 A 后推进确认编号并允许后续请求发送，已登记运动继续独立等待 R。HALT、ABORT 优先于未选中的普通描述。进入发送提交点后不可撤回；队列内撤回返回 not_submitted。A 或 R 可以先于 ByteTransport.write 的 Promise 结算，登记槽在提交字节前建立。
+
+正常请求先取得有效 durable 回执，再复核当前 mode、storage_epoch、通信代次与原 ticket。拒绝或失效回执不提交字节、不消耗编号。restricted_stop 复用停止白名单。首片关闭尚无能力依据的 PROBE；DISARM 另要求已知系统快照及在途请求均无活动单元。受限意图先交 recordUnpersisted。ABORT 保持关闭。
+
+SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/OK、头与完整字段。成功才建立新本地代次并采用 last_received_id。同步先冻结旧请求，已提交请求返回 possibly_submitted，未提交返回 not_submitted。迟到事实只作原代次核对，不能重启旧 ticket。坏帧、确认超时、传输不确定与异常关闭均关闭发送，等待显式同步。端口不自动重发运动，也不自动产生保活动作。
+
+观察回调保留原 operation_id、原通信代次、观察代次和编号。R 按原命令解码；STATE SYSTEM 成功后更新 snapshot.system，SYNC 不补造缺少字段的 SystemState。调用方仍须将观测刷盘后再推进业务。
+
+`createNativeCommandRegistry()` 显式登记已实现的全部原生命令。首轮功能验证覆盖同步与有限 UV 运动、A/R 分离时的查询，以及刷盘未完成或代次改变时不发送。
+
+### 独立模拟 Pico 字节对端
+
+`createSimulatedByteTransport({worker_entry?,operation_delay_ms?})` 返回 ByteTransport。Node.js Worker 独立处理 AT1 字节流，使用既有帧编码、CRC 和命令解码。写入返回值在 Worker 收到字节后结算，字节回调可先于该结算到达。默认模拟运动为 100 ms。退出只关闭软件模拟线程，不连接物理串口。
+
+首片实现 SYNC、PING、STATE SYSTEM 与三个泵资源、REF、ARM、DISARM、ENABLE、PMOVE。其他有效命令先登记，再返回 UNSUPPORTED。普通编号连续，A 入队先于业务结果。SYNC 保留编号并撤销许可；泵运动检查参考、版本、方向和模拟行程，完成后才报告确认脉冲。运行中查询继续处理，第二个普通运动返回 BUSY。保活和操作期限采用 AT1 模拟配置。
+
+对端以 simulated、hardware_verified=false 使用，不开放真实操作能力。软件模拟主路径验证真实 Worker 的同步、显式参考与许可、有限运动和结果解析。停止与其他原语按后续切片接入。
+
 ## 原子业务状态
 
 存储实体使用 `entity_kind、entity_id、version、value` 信封。`version` 是存储实体版本，与任务的 `task_version、plan_revision、progress_seq` 分别维护。
