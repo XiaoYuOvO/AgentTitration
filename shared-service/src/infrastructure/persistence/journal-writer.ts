@@ -9,7 +9,7 @@ import type { CommitSnapshot } from "./business-commit-state.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 
 export type JournalWriterOptions = Readonly<{
-  files: AtomicFilePort;
+  files: Pick<AtomicFilePort, "appendFull" | "sync">;
   handle: FileHandle;
   codec: JournalCodec;
   service_instance_id: string;
