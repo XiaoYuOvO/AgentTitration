@@ -3,7 +3,7 @@ import { createFileReadWin32Api } from "./win32-file-read.js";
 import type { FileReadWin32Api } from "./win32-file-read.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
-export type NtChildKind = "directory" | "read_file";
+export type NtChildKind = "directory" | "read_file" | "append_file" | "create_file";
 export interface NtRelativeAttempt {
   invoke(): number;
   handle(): Win32Handle;
@@ -75,10 +75,11 @@ export function createNtRelativeNative(): NtRelativeNative {
           Length: koffi.sizeof(objectAttributes), RootDirectory: parent.value, ObjectName: unicode,
           Attributes: 0, SecurityDescriptor: null, SecurityQualityOfService: null,
         });
-        const access = 0x00100080 | (kind === "directory" ? 0x20 : 0x1);
+        const writable = kind === "append_file" || kind === "create_file";
+        const access = 0x00100080 | (kind === "directory" ? 0x20 : writable ? 0x3 : 0x1);
         const options = 0x00200020 | (kind === "directory" ? 0x1 : 0x40);
         return {
-          invoke: () => Number(createFile(handleSlot, access, attributes, iosb, null, 0, 0x3, 1, options, null, 0)),
+          invoke: () => Number(createFile(handleSlot, access, attributes, iosb, null, 0, writable ? 0x1 : 0x3, kind === "create_file" ? 2 : 1, options, null, 0)),
           handle: () => ({ value: koffi.decode(handleSlot, "void *") as unknown }),
           release,
         };
