@@ -198,7 +198,7 @@ Fastify 工厂接收已完成初始化的应用、凭据权限对象、实例与
 
 请求与响应使用公共闭合 Schema。POST /tasks 的业务字段直接位于请求对象，不嵌套 plan。普通消息上限为 1 MiB，关闭类型转换、自动缺省和字段删除。认证从 Bearer 和可选 X-AT-Session-Id 取得 Principal。认证失败返回固定错误，不回显令牌或框架异常。路由复用同一 ServiceApplicationPort，不另建请求表或实验名额。
 
-响应顶层是 TObject，包含 service_instance_id，以及 data 或 error 中恰好一项。写响应另含可空 request_id 和 request_registered。有效请求的响应沿用小写 request_id；无法取得有效标识时返回 null。ApiError 保存 code、message 和 JSON details。通用 RequestRecord.result 保留原 JSON 结果，其他字段保持闭合。成功受理为 202，读取与预览为 200；错误分类沿用[客户端 API](<../../../docs/spec/client-api.md#错误结构与分类>)。
+响应顶层是 TObject，包含 service_instance_id，以及 data 或 error 中恰好一项。写响应另含可空 request_id 和 request_registered。有效请求的响应沿用小写 request_id；无法取得有效标识时返回 null。ApiError 保存 code、message 和 JSON details。通用 RequestRecord.result 保留原 JSON 结果，其他字段保持闭合。JSON 值共用固定标识 urn:agent-titration:json-value:v1，通过引用复用。共享校验器和 HTTP 装配各注册该定义一次；生成的 Schema 集合包含该定义。成功受理为 202，读取与预览为 200；错误分类沿用[客户端 API](<../../../docs/spec/client-api.md#错误结构与分类>)。
 
 ServiceSnapshot 分开保存 runtime_identity、startup_status、storage_status、storage_epoch、device_ready 和用途能力。device_mode 固定 simulated，hardware_verified 固定 false。用途能力只声明当前路由和全等待、单 UV 两种计划；服务查询成功不表示设备就绪。
 
