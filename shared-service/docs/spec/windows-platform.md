@@ -77,6 +77,24 @@ Windows 适配使用同卷替换语义。覆盖既有目标使用 ReplaceFileW�
 
 ACL、杀毒软件或其他程序占用导致替换失败时，返回具体错误并保留证据。重试遵守操作截止时间；不得先删除旧权威入口来绕过占用。
 
+### 只读文件会话
+
+`startRuntimeReadSession({ownership,lease,worker_entry?})` 返回 FileResult 包装的 RuntimeReadSession。内部会话提供 open(path)、read(handle,{offset,max_bytes})、close(handle) 和 shutdown()，均返回 Promise<FileResult>。文件凭据复用 FileHandle，只接受当前会话发出的原对象。
+
+主线程先向 WindowsRuntimeOwnership 登记原 lease，再启动 Worker。生产入口取构建后的 read-session-worker.js，测试可传入入口 URL。Worker 先打开 canonical_path 并登记根句柄，再核对卷、目录文件 ID 和本机 NTFS。内部路径沿原父句柄逐段打开。
+
+只读会话复用上述请求、读取预算与截止时间。另限同时打开 32 个文件、持有 1024 个原生句柄及每条路径 64 段，根句柄计入总数。资源不足时先拒绝打开。
+
+内部协议使用 version=1、随机 generation 和递增 request_id，启动使用 request_id=0。请求操作为 open、read、close、shutdown。响应 kind 为 ready、opened、read、closed、drained、fault 或 invalidated。数据字段仅包含路径、文件编号、字节、EOF、故障与排空计数。原生指针和进程内凭据不跨线程。
+
+Worker 使用同步 ReadSessionBackend，提供 start、open、read、close、shutdown 和 status。open 返回内部文件编号。status 保存 invalidated、held_handles 与 retained_attempts。文件编号关联原句柄和全部父句柄。读取返回独立的精确长度 Uint8Array；关闭按叶到根执行。
+
+普通打开或读取失败返回 fault。部分打开后先清理已有子句柄。关闭失败、原语失效或无法确定结果时，整个会话失效并保留现场。只读故障的 write_outcome 为 not_started。NT 故障的 platform_code 保留原 NTSTATUS，DOS 码补入 message。
+
+shutdown 停止受理并排空已有请求，再关闭全部文件、父目录和根句柄。只有 drained 的两个计数均为 0，且 Worker 以 0 退出后，主线程才解除文件会话登记。启动失败也按该证明清理。已派发超时、协议失败或异常退出使原会话失效；Worker 与隔离现场由强引用保留。
+
+关键功能测试覆盖真实 Worker 的多段 Unicode 文件读取、偏移与 EOF，以及关闭后解除目录持有。另验证错误目录身份不会读取文件。测试按[功能交付约定](<../../../AGENTS.md#功能交付与验证>)计数，最多 3 轮未收敛就暂停协商。
+
 ### 原生文件原语
 
 同步原语只供文件 Worker 和原生验证调用。既有绝对路径打开入口用于首次取得根及原生验证；内部路径使用父句柄相对打开。Worker 核对根身份、父句柄登记与会话代次，原语只处理一个路径段。
