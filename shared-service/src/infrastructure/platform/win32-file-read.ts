@@ -1,4 +1,4 @@
-import * as koffi from "koffi";
+import koffi from "koffi";
 import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
 import type { RuntimeWin32Api, Win32Handle } from "./win32-runtime.js";
 

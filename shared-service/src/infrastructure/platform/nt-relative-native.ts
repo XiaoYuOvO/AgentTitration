@@ -1,4 +1,4 @@
-import * as koffi from "koffi";
+import koffi from "koffi";
 import { createFileReadWin32Api } from "./win32-file-read.js";
 import type { FileReadWin32Api } from "./win32-file-read.js";
 import type { Win32Handle } from "./win32-runtime.js";

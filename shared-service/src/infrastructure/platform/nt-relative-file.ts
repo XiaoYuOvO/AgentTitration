@@ -1,4 +1,4 @@
-import * as koffi from "koffi";
+import koffi from "koffi";
 import { normalizeRuntimePath, RuntimePathError } from "./runtime-path.js";
 import { createNtRelativeNative } from "./nt-relative-native.js";
 import type { NtChildKind, NtRelativeAttempt, NtRelativeNative } from "./nt-relative-native.js";

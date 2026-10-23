@@ -1,4 +1,4 @@
-import * as koffi from "koffi";
+import koffi from "koffi";
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 
 export type Win32Handle = Readonly<{ value: unknown }>;
