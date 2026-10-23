@@ -119,7 +119,7 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 `createNtRelativeFileApi(native?)` 返回同步适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
 
-适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file、create_file 或 publication_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
+适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file、create_file、publication_file 或 publication_target。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
 
 openChild 返回以下联合结果。fault 的 operation 区分原生打开、属性检查和条目拒绝。ntstatus 保留 NtCreateFile 返回值；非 NT 失败可为 null。dos_code 为补充的 Windows 错误码，可为 null。
 
@@ -131,7 +131,7 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 
 `close(handle)` 只接受当前适配器登记的原对象。关闭成功才移除登记；失败保留句柄并抛出原平台错误。适配器失效后不关闭或释放现场。`status()` 返回 invalidated、held_handles 与 retained_attempts，供排空核对。retained_attempts 统计仍保留原生参数的隔离调用。正常结束只适用于未失效实例，调用方先关闭全部子句柄，再关闭父句柄。实例失效时，即使 held_handles 为 0，也不得释放父句柄或目录持有凭据。
 
-相对打开使用 NtCreateFile，OBJECT_ATTRIBUTES.RootDirectory 为原父句柄。ObjectName 仅保存单段 UTF-16 名称，Attributes 不设 OBJ_CASE_INSENSITIVE。CreateOptions 包含 FILE_OPEN_REPARSE_POINT 与 FILE_SYNCHRONOUS_IO_NONALERT，并按 kind 选择目录或非目录标志。DesiredAccess 均包含 SYNCHRONIZE 与读取属性。全部模式省略 FILE_SHARE_DELETE。
+相对打开使用 NtCreateFile，OBJECT_ATTRIBUTES.RootDirectory 为原父句柄。ObjectName 仅保存单段 UTF-16 名称，Attributes 不设 OBJ_CASE_INSENSITIVE。CreateOptions 包含 FILE_OPEN_REPARSE_POINT 与 FILE_SYNCHRONOUS_IO_NONALERT，并按 kind 选择目录或非目录标志。DesiredAccess 均包含 SYNCHRONIZE 与读取属性。额外访问权与共享方式由下表规定。
 
 | kind | CreateDisposition | 额外访问权 | ShareAccess |
 |---|---|---|---|
@@ -140,6 +140,7 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 | append_file | FILE_OPEN | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
 | create_file | FILE_CREATE | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
 | publication_file | FILE_OPEN | FILE_READ_DATA、DELETE | 只读 |
+| publication_target | FILE_OPEN | FILE_READ_DATA | 读与删除 |
 
 打开成功后，适配器先登记返回句柄，再复用属性查询。重解析项或 kind 不符时拒绝并尝试关闭；关闭失败保留登记并使后端失效。属性查询失败也先尝试关闭，关闭成功返回 fault。NT 失败保留原始 NTSTATUS，RtlNtStatusToDosError 仅补充诊断。非 pending 返回以函数返回状态为准，不用 IOSB.Status 覆盖。
 
@@ -177,13 +178,15 @@ nt-publication-native 绑定同步调用并分配稳定 IOSB 与信息区。allo
 
 ### 保留旧目标句柄的替换能力验证
 
-renameReplacePosix(source,parent,name,existing) 借入源、父目录及旧目标句柄。旧目标先通过 publication_file 相对 FILE_OPEN；缺失时立即拒绝，不调用硬链接或替换。取得旧目标后先建立唯一硬链接备份，再调用扩展改名。整个调用期间旧目标保持拒绝 DELETE 共享。
+renameReplacePosix(source,parent,name,existing) 只验证父句柄相对替换的本机能力。完整 replace_existing 保持未接入。验证期间由测试独占目录，不允许其他程序修改目录项。
 
-新增 rename_replace_posix 使用 FileRenameInformationEx=65，ULONG Flags=3。两个标志为 REPLACE_IF_EXISTS 与 POSIX_SEMANTICS。旧的 BOOLEAN 结构和不覆盖行为保持原值。扩展结构通过独立 ABI 查询验证 sizeof、alignof 和偏移。未决或异常现场另保留 existing，直到进程退出。
+源候选使用原 publication_file。旧目标通过 publication_target 相对 FILE_OPEN，访问权为 0x00100081，共享为 READ|DELETE=0x5。该目标句柄拒绝 WRITE，省略 DELETE 访问权。旧目标预先打开失败时不调用硬链接或替换。取得旧目标后先建立唯一硬链接备份，再调用扩展改名。旧目标句柄一直保留到调用终态。
 
-本机能力由 2 项真实功能验证。成功路径在旧目标持续打开时替换，旧句柄读旧字节，新入口读新字节，备份保留旧字节。缺失路径验证预先打开拒绝，候选保留且不创建入口。替换失败时停止，不放宽共享或切备用算法。
+rename_replace_posix 使用 FileRenameInformationEx=65、ULONG Flags=3。两个标志为 REPLACE_IF_EXISTS 与 POSIX_SEMANTICS。旧的 BOOLEAN 结构和不覆盖行为保持原值。扩展结构通过独立 ABI 查询验证 sizeof、alignof 和偏移。未决或异常现场另保留 existing，直到进程退出。
 
-Flags=3 本身允许目标不存在时插入。原语不提供旧 FileID 的原子比较。目标预先打开与持续持有是调用前置条件，不能据此声称抵抗另一个有权限的 POSIX 替换者。该验证仍不代表完整 AtomicFilePort 或断电安全通过。
+本机能力由 2 项真实功能验证。成功路径验证旧句柄读旧字节、新入口读新字节、备份保留旧字节。缺失路径只验证预先打开拒绝，候选保留且不创建入口。同一功能累计验证次数保持连续。失败时返回原始 NT/DOS 结果，不改为成功或切换算法。
+
+publication_target 允许 DELETE 共享，有权限的外部程序可以改名或删除目录项。父目录句柄与服务独占 lease 不锁定子名称。Flags=3 允许目标缺失时插入，也不比较旧 FileID。预先打开检查只证明当时存在。能力验证不能证明目标名称始终绑定旧对象，也不能证明完整 AtomicFilePort 或断电安全。
 
 调用依据见 [NtCreateFile](<https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile>)与 [IO_STATUS_BLOCK](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block>)。发布结构见 [FILE_RENAME_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information>)和 [FILE_LINK_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_link_information>)。信息类编号按 [FILE_INFORMATION_CLASS](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class>)使用。稳定内存依据 Koffi 随包文档的 Stable pointers 条目。
 
