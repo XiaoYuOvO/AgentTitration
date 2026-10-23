@@ -170,7 +170,43 @@ kind=none 表示无设备影响。来源、批次、标定身份及版本均为 
 
 `ServiceApplicationPort.query` 与 `submit` 按 OperationMap 关联输入输出。公开数据使用严格 Schema。Page 保存 items、next_cursor；ServiceSnapshot 分开表达实例、目录身份、存储验证、设备就绪和本用途能力。
 
-请求登记实现由 A4 提供，注入 A1 的应用协调器。应用协调器与任务结果处理共用一个串行边界。服务层先验证当前凭据、用途、实例及静态输入，再调用 submit。submit 在串行边界调用 RequestAdmissionPort：同内容重复返回原记录；新请求才检查动态条件、建立占位并启动处理。HTTP 层不得先查表再单独执行。登记状态、处理状态和任务状态分别保存，跨进程不恢复请求表。
+请求登记由 RequestAdmission 提供，注入应用协调器。应用协调器与任务结果处理共用一个串行边界。服务层先验证当前凭据、用途、实例及静态输入，再调用 submit。submit 在串行边界调用 RequestAdmissionPort：同内容重复返回原记录；新请求才检查动态条件、建立占位并启动处理。HTTP 层不得先查表再单独执行。登记状态、处理状态和任务状态分别保存，跨进程不恢复请求表。
+
+### 等待与单 UV 的服务应用
+
+当前 ServiceApplicationPort 只开放 task.submit、plan.preview、task.get 和 request.get。OperationMap 分别关联各操作的输入和输出。submit 接收 RequestContext，query 接收 Principal。端口返回 AdmissionResult 或 QueryResult。
+
+TaskSubmitInput 沿用 move_list、initial_volumes_ml、mock、confirm。confirm 必须为 true，mock 缺省为 true。当前只执行全等待计划或恰好 1 个 UV，mock=false 和其他计划返回明确拒绝。静态规范化补 initial_volumes_ml={}，并展开动作的既定缺省值。规范内容不包含会话、随机身份或当前快照。相同请求直接返回原记录，不重新取得配置、分配身份或检查设备。
+
+新请求在同一串行边界检查存储、实验名额和动作能力，再捕获已验证的固定快照与资源。协调器一次分配任务、动作和受理提交身份。单 UV 另固定 node、unit、设备 operation、pause、reserve commit 和 settle commit。受理 operation 与设备 operation 独立。受理关联保存 purpose、session_id、request_id、task_id 和 accept operation_id。UV 可调用 reserveUvTask 预检，但不提交或发布预检候选。
+
+RequestAdmission 登记后，execute 才占用实验名额并提交 task_accepted。只有匹配的刷盘回执和存储代次有效，且已读回任务，才返回受理成功。task.submit 请求的 succeeded 只表示任务创建已刷盘，result 保存固定 TaskAcceptedView。该视图保存 task_id、mock、accepted、初始版本和创建时间。HTTP 返回 202。任务执行继续异步，后续结论通过 task.get 查询；执行器不能改写已经终态的受理请求。
+
+应用构造参数必须显式提供 initial_active_task_id。新初始化装配可传 null；已有日志由恢复结果提供，不能把空内存表当成已恢复。新任务在受理记录刷盘前后均保持名额。第二个实验返回 EXPERIMENT_BUSY 及占用 task_id，不排队等待名额。只有后台驱动返回后，串行边界读到已提交终态才释放名额。拒绝或未知结果对应的任务仍未结束时，名额继续保留。
+
+后台驱动在受理串行调用结束后启动，不能持有串行边界等待运动或计时。UV 执行器使用提交适配器：读取透传真实写入器，reserve、settle 的 commit 通过同一个 SerialCoordinator。受理提交已在串行边界内，直接调用原写入器，避免嵌套等待。驱动完成的名额处理也回到该边界。所有后台 Promise 均保存并处理拒绝，owner 可通过 drain 等待已启动处理结束。
+
+等待驱动复用 LocalTaskRunner、WaitAction 和注入 Clock。每个动作的 node_id 稳定，每次新提交使用独立 commit_id 与 operation_id。驱动在边界外等待已保存期限，再推进任务。等待不要求 UV 已参考或 ARM。当前不开放暂停、取消、恢复和预算修订路由。
+
+TaskView 投影已提交任务的身份、状态、版本、时间、动作位置、progress、pause、预算、inflight_unit 与 allowed_operations。当前 allowed_operations 为空。execution_blocked 保存本进程的驱动阻塞代码或 null，不伪造持久化 paused、failed 或 succeeded。状态查询不推进动作，也不返回完整快照、资源包或令牌。
+
+plan.preview 复用固定计划与资源分析，只读取已验证快照，不分配任务身份、写日志或派发设备。TaskView 与预览由 mcp、management 用途读取。request.get 返回原 RequestRecord，不能把其他操作结果强制转换成任务受理结果。mcp、management 可查询脱敏请求；vision 只可查询 vision 范围。每次查询和重复受理均复核当前凭据。
+
+### HTTP 与 CLI 调用切片
+
+Fastify 工厂接收已完成初始化的应用、凭据权限对象、实例与目录身份。工厂只监听 127.0.0.1，端口可为 0。当前提供 GET /v1/service、POST /v1/plans/preview、POST /v1/tasks、GET /v1/tasks/{task_id}、GET /v1/requests/{purpose}/{request_id}。本片是可组合服务入口；运行目录初始化、发现发布、service run 与恢复启动由后续装配提供。
+
+请求与响应使用公共闭合 Schema。POST /tasks 的业务字段直接位于请求对象，不嵌套 plan。普通消息上限为 1 MiB，关闭类型转换、自动缺省和字段删除。认证从 Bearer 和可选 X-AT-Session-Id 取得 Principal。认证失败返回固定错误，不回显令牌或框架异常。路由复用同一 ServiceApplicationPort，不另建请求表或实验名额。
+
+响应顶层是 TObject，包含 service_instance_id，以及 data 或 error 中恰好一项。写响应另含可空 request_id 和 request_registered。有效请求的响应沿用小写 request_id；无法取得有效标识时返回 null。ApiError 保存 code、message 和 JSON details。通用 RequestRecord.result 保留原 JSON 结果，其他字段保持闭合。成功受理为 202，读取与预览为 200；错误分类沿用[客户端 API](<../../../docs/spec/client-api.md#错误结构与分类>)。
+
+ServiceSnapshot 分开保存 runtime_identity、startup_status、storage_status、storage_epoch、device_ready 和用途能力。device_mode 固定 simulated，hardware_verified 固定 false。用途能力只声明当前路由和全等待、单 UV 两种计划；服务查询成功不表示设备就绪。
+
+CLI 使用显式 --runtime 和 management 凭据，复用 readDiscovery 与 AuthenticatedHttpClient。目录预期身份由只读 Win32 查询取得，不尝试获取服务独占锁。每次调用仍核对发现文件、认证服务、目录和当前实例。令牌只在凭据适配内部读取，不接受命令行令牌值。写命令要求调用方提供原 service_instance_id，不能用新发现实例替换旧值。request_id 可省略，在首次发送前生成并保持；超时不重投。
+
+首片 CLI 提供 service status、task preview、task submit、task status、request status。task submit 读取 UTF-8 JSON 计划文件，要求 --confirm，输出异步受理 JSON。提交缺少 --mock 时按模拟处理，明确真实模式则拒绝。task status 与 request status 只查询，不等待或推进；有界等待与 MCP 同步体验后续接入。每次命令只输出 1 个 JSON 结果，错误采用固定代码，不打印令牌或原始异常。入口为 node dist/shared-service/src/cli.js，发布 bin 后指向同一文件。
+
+关键验证分别覆盖应用准入和真实外部调用。应用只新增 2 项功能：同请求一次受理与后台执行，跨用途的唯一名额及等待完成释放。HTTP 与 CLI 另用 2 项真实调用。第一项验证预览零副作用、模拟运动结算与执行期间查询。第二项验证认证、实例与重复请求门禁。每项功能最多 3 轮，首次验证计入。
 
 ## 文件、锁与进程接口
 

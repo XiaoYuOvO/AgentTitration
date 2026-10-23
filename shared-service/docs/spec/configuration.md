@@ -121,6 +121,10 @@ CLI 入口为 agent-titration，使用显式 --runtime 指定运行目录。发�
 | init | 检查新目录，创建候选配置、数据文件、凭据和起始日志基线 |
 | service run | 持锁启动服务 |
 | service status | 发现并查询实例、恢复与设备状态 |
+| task preview | 读取 JSON 计划并查询预览，不创建任务 |
+| task submit | 使用原实例与请求标识异步受理模拟任务 |
+| task status | 按明确 task_id 查询已提交状态 |
+| request status | 查询原用途与 request_id 的受理记录 |
 | service stop | 管理用途请求退出，无未结束任务或未决设备影响时才受理 |
 | config validate | 只检查配置与资源引用 |
 | config reload | 使用管理凭据提交重载 |
@@ -141,7 +145,9 @@ credentials/access.json 采用严格 schema_version=1，entries 固定包含 vis
 
 M1 的 ServiceConfig 使用本规格的分组名称，包含 schema_version、data、serial、devices、calibration、actions、vision、media、timeouts、limits、persistence、access、editors。真实未验证范围和外部可执行路径可为 null。模拟执行另固定[M1 快照](<m1-contracts.md#m1-配置与夹具>)，不会以模拟能力补齐真实配置。
 
-数据写入连接持锁服务。服务未运行时使用正常发现与启动流程，CLI 不绕过服务直接改实时库存。文件导出、离线校验与初次初始化可在无设备连接时执行。
+数据写入连接持锁服务。CLI 不绕过服务直接改实时库存。文件导出、离线校验与初次初始化可在无设备连接时执行。
+
+当前 CLI 调用切片只连接已有的已初始化服务，不自动启动或重启。service status、task preview、task submit、task status、request status 按[M1 调用映射](<m1-contracts.md#http-与-cli-调用切片>)接入。输出沿用认证客户端的 ClientResult JSON，包含响应或固定失败代码及已知请求关联。提交需 --confirm 和原 --service-instance-id，可传 --request-id。计划路径用 --plan，查询分别用 --task-id、--purpose 与 --request-id。凭据从受限适配器读取，命令行不接收令牌值。init、service run 与发现发布在相应装配验证后开放。
 
 ## C# 启动与编辑器
 
