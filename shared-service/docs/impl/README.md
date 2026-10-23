@@ -51,28 +51,32 @@
 - [运行目录持有](<../../src/infrastructure/platform/runtime-ownership.ts>)使用本机 NTFS 身份与独占句柄。内部 locks 和锁文件拒绝重解析点，运行目录本身支持别名。活跃或失效的文件会话阻止目录释放。目录开始释放后，原凭据只可重试释放。
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
-- [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。文件 Worker 的根归属、会话与队列仍待接入。
+- [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。
+- [只读会话后端](<../../src/infrastructure/platform/read-session-backend.ts>)核对根身份，再逐段打开文件并保留父链。普通缺失文件允许继续调用。关闭顺序为文件、父链、根目录。
+- [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)先登记原目录凭据，再启动真实 Worker。主线程限制队列与读取额度，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 
 ## 验证与后续接入
 
-当前主分支通过 65 个测试文件、1375 项测试及 49 项 Schema 生成。类型检查、依赖边界检查和构建通过。
+类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 49 项。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
 计划分析公共模型包含 20 项测试。静态分析与等待受理构造分别包含 41 项和 35 项测试。初始预算另有 9 项测试，检查请求量、身份、标定和副本隔离。原始等待计划到日志的 4 项调用测试检查候选零写入、刷盘后可见和多等待执行。同一候选重试、内容冲突与同步失败分别核对结果。
 
-项目与资源公共模型包含 27 项测试，已完成独立复核。纯资源门禁包含 26 项测试，输入与组合入口分别包含 8 项和 9 项测试。验证覆盖精确版本、所属标签、浓度依据与副本隔离。项目重算哈希后，悬空标签和失效批次声明仍被拒绝。门禁与组合入口已完成 A0 自审，独立复核尚待补齐。
+项目与资源公共模型包含 27 项测试，已完成独立复核。纯资源门禁包含 26 项测试，输入与组合入口分别包含 8 项和 9 项测试。验证覆盖精确版本、所属标签、浓度依据与副本隔离。项目重算哈希后，悬空标签和失效批次声明仍被拒绝。门禁与组合入口已完成独立主路径复核。
 
-业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实文件 Worker 与权威恢复尚待接入。
+业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实写入端口与权威恢复尚待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 父句柄相对打开包含 45 项注入测试和 11 项真实 Windows 测试。父目录改名并创建旧名替身后，旧句柄仍读取原对象。祖先改名在本机返回 EPERM，只计入保护分支。真实 STATUS_PENDING、ACL 拒绝及分配或释放故障尚未覆盖；隔离与错误行为使用注入验证。
 
+只读会话后端的 3 项真实功能测试通过。真实 Worker 的 2 项功能测试通过，覆盖打开、偏移读取与排空。主线程心跳与目录释放也有断言。Worker 客户端已完成独立主路径复核。Koffi 使用默认导出，真实 Worker 测试覆盖构建后的 Node ESM 入口。
+
 原生验证使用 Windows 10 专业版 10.0.19045 x64。Node.js 为 24.19.0，Koffi 为 2.16.3，文件系统为 NTFS。宿主为 DSH 后台 PowerShell，测试由 Vitest 执行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步将项目预检和初始预算接入完整任务受理，再逐项接入其余 8 类动作。模型目录发现和项目仓库仍待装配。文件 Worker 先接入只读会话，再补写入与发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步将项目预检和初始预算接入完整任务受理，再逐项接入其余 8 类动作。模型目录发现和项目仓库仍待装配。文件 Worker 下一步补写入与发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
