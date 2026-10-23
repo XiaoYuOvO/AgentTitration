@@ -17,7 +17,8 @@
 - [视觉项目](<../../../contracts/src/vision-project.ts>)区分输入与已展开的固定内容。模型快照分别保存原标签 ID 和类别索引。
 - [受理资源](<../../../contracts/src/task-acceptance-resources.ts>)固定项目版本、模型标签与批次浓度。未知浓度和原单位保留。
 - [模拟任务](<../../../contracts/src/simulation-task.ts>)保存固定计划、动作身份、预算与在途单元。资源包字段可省略，旧记录保持原样。
-- [本地任务提交](<../../../contracts/src/task-commit.ts>)定义受理、管理和纯进度的闭合草稿与记录。受理独占创建入口，分别保存原计划和固定任务。
+- [本地任务提交](<../../../contracts/src/task-commit.ts>)定义任务受理、管理和纯进度的闭合草稿与记录。任务创建仅由受理完成，分别保存原计划和固定任务。
+- [模拟业务提交](<../../../contracts/src/simulation-commit.ts>)统一任务、设备和库存。初始化保存声明及完整快照；reserve、settle 分别保存三实体替换、事实输入与单成员结算键。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
@@ -39,13 +40,16 @@
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
-- [UvAction](<../../src/application/actions/uv-action.ts>)量化固定用量，检查入口库存、预算和设备就绪。动作使用注入身份生成单段 PMOVE 候选。pump 阶段核对已刷盘终态再生成完成决策。设备预留、发送与统一结算仍由后续执行器接入。
+- [UvAction](<../../src/application/actions/uv-action.ts>)量化固定用量，检查入口库存、预算和设备就绪。动作使用注入身份生成单段 PMOVE 候选，pump 阶段核对已刷盘终态后生成完成决策。
+- [UV 预留](<../../src/application/tasks/uv-task-reserve.ts>)把任务启动、预算与库存预留装入三实体候选。UV 位置与停止状态保留旧候选，不提前确认运动。[UV 结算](<../../src/application/tasks/uv-task-settle.ts>)匹配原实例、代次、编号与完整成功量，精确结算后在内部计算 pump 与 done。
+- [UV 执行器](<../../src/application/tasks/uv-task-executor.ts>)先提交预留，再派发原单元。登记与终态分别处理，保存事实后提交三实体结算。存储故障、未知提交结果或失配事实使实例阻塞。状态查询读取写入器的已发布值，运动期间保持可用。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [快照语义校验](<../../src/domain/simulation-snapshot-validation.ts>)汇总布局与资源错误。[布局与来源校验](<../../src/domain/simulation-snapshot-layout.ts>)使用整数微逻辑单位合成网格位置。[资源校验](<../../src/domain/simulation-snapshot-resources.ts>)检查拓扑、针筒容量和固定动作参数。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
-- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实与本地任务提交共用写入队列、序号、哈希链和存储代次。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)先检查提交内容身份与实体版本，再准备完整替换值。同步成功后发布实体和提交索引；失败冻结两类写入。本地业务模式只用于显式新初始化环境。
+- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实与三实体提交共用队列、序号、哈希链和存储代次。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式只用于显式新初始化环境，已有日志的权威恢复尚未接入。
+- [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
@@ -59,7 +63,7 @@
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
 - [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。
-- [相对发布原语](<../../src/infrastructure/platform/nt-publication-file.ts>)沿源句柄与父句柄改名或创建硬链接，均保持不覆盖。[发布 NT 绑定](<../../src/infrastructure/platform/nt-publication-native.ts>)持有稳定 IOSB 与名称区。未决或异常调用保留借入句柄与参数。完整替换和 Worker 发布尚待接入。
+- [相对发布原语](<../../src/infrastructure/platform/nt-publication-file.ts>)提供不覆盖改名、硬链接与 POSIX 替换。[发布 NT 绑定](<../../src/infrastructure/platform/nt-publication-native.ts>)使用独立 ULONG Flags=3 结构。旧目标以只读句柄允许 DELETE 共享，替换期间继续持有。未决或异常调用保留全部借入句柄与参数。原语不比较旧 FileID，完整替换和 Worker 发布尚待接入。
 - [文件会话后端](<../../src/infrastructure/platform/read-session-backend.ts>)核对根身份，再逐段打开文件并保留父链。文件凭据保存写权限。普通缺失文件允许继续调用。关闭顺序为文件、父链、根目录。
 - [Win32 写入原语](<../../src/infrastructure/platform/win32-file-write.ts>)先核对追加偏移，再循环写入并显式同步。偏移拒绝允许继续调用；写入结果不确定或同步失败使会话失效。
 - [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)共用只读与追加会话队列。写入字节入队时复制并计算哈希，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
@@ -68,7 +72,7 @@
 
 ## 验证与后续接入
 
-类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 51 项。
+类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 56 项。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
@@ -78,7 +82,9 @@
 
 完整资源候选的 3 项功能测试通过，覆盖混合 9 类动作与资源预算。非液体空预算和失效项目版本分别验证。既有等待候选的 3 项主路径回归通过。候选与预算类型已完成独立主路径复核。
 
-业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。上述本地业务测试使用内存文件注入。完整发布端口与权威恢复尚待接入。
+原业务写入器的 25 项测试回归通过。等待任务到真实 JournalWriter 的调用另有 3 项测试，逐行验证受理、开始、等待、暂停、恢复和完成。延迟同步期间查询保持旧值，完整 LF 行同步失败仍保留不确定结果。
+
+统一业务写入器的 3 项功能测试通过。初始化、受理、预留、保存事实和结算共用同一日志链。验证覆盖三实体版本、提交与结算幂等、原事实关联及同步发布门禁。上述写入器测试使用内存文件注入。完整发布端口与权威恢复尚待接入。
 
 SYNC 校验的 1 项功能测试通过。真实模拟 Worker 的 3 项通信测试通过：
 
@@ -88,7 +94,11 @@ SYNC 校验的 1 项功能测试通过。真实模拟 Worker 的 3 项通信测�
 
 上述通信测试使用注入策略回执。真实日志与设备发送另有 2 项集成测试通过。测试使用文件 Worker 刷盘，并逐行校验完整日志链。发送时的最后刷盘事件与原发送意图一致。保存观测的 event_id 可在真实日志中查到。完整 LF 追加后注入同步失败时，普通请求保持未提交。存储代次升至 2，受限 PING 使用编号 1 继续。A0 与 A5 独立主路径复核无必须修改项。
 
-UvAction 的 2 项纯动作测试通过。500 步用量生成正确设备候选，已结算 pump 与匹配事实生成完成结果。未 ARM 时暂停，缺少保存事实时拒绝完成。预留与结算在测试中显式构造，任务执行器尚未接入该动作。
+UvAction 的 2 项纯动作测试通过。另有 2 项预留与结算功能测试通过，验证 500 步、8750 nL 预留、库存精确扣减及输入隔离。未 ARM、错绑定或非终态事实均不能生成成功候选。
+
+[UV 任务集成测试](<../../tests/device/uv-task-executor.windows.test.ts>)的 2 项功能通过。真实文件 Worker 保存初始化、受理和三实体预留，独立模拟 Pico 完成 500 步。运动期间 PING 和实体查询保持可用。保存终态后，同一次结算发布任务成功、预算转已用、库存扣减与软件位置更新。日志逐行验链。
+
+结算完整 LF 行追加后注入同步失败时，三实体仍保持预留状态。存储代次升至 2，成功终态保持最后已刷盘记录，执行器阻塞后续执行。A0 与 A5 已复核主路径，必须修改项已修正。当前只开放内部单 UV 执行器，外部 UV 入口与其余 7 类动作仍待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
@@ -96,10 +106,12 @@ CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 
 
 原生写入的 2 项真实功能测试通过，覆盖创建、追加、同步和偏移拒绝。追加 Worker 的 2 项功能测试通过，验证排队输入副本与既有文件追加。只读 Worker 的 2 项主路径回归通过。Worker 客户端已完成独立主路径复核。测试使用构建后的 Node ESM 入口。
 
-相对发布原语的 2 项真实功能测试通过。Unicode 改名后重开字节一致，已有入口与冲突候选均保持原字节。旧入口和硬链接备份保留原字节，缺失目标打开失败且不创建条目。x64 ABI 实测符合规格。完整替换与断电安全尚未验证。
+不覆盖改名与硬链接的 2 项真实功能测试通过。Unicode 改名后重开字节一致，入口冲突时保留原字节。
+
+POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享时，原句柄与备份继续读取旧字节，新入口读取新字节，候选名称消失。缺失目标只验证预先打开拒绝。x64 ABI 实测符合规格。旧目标拒绝 DELETE 共享时，本机返回共享冲突。验证使用独占测试目录，不证明目标名称始终绑定旧对象。完整替换与断电安全尚未验证。
 
 原生验证使用 Windows 10 专业版 10.0.19045 x64。Node.js 为 24.19.0，Koffi 为 2.16.3，文件系统为 NTFS。宿主为 DSH 后台 PowerShell，测试由 Vitest 执行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步将设备通信接入执行单元编排与服务准入。等待之外的 8 类动作执行仍待接入。模型目录发现和项目仓库仍待装配。文件 Worker 继续接入原子发布。权威恢复将复用完整文件端口。HTTP/CLI/MCP 按依赖接入。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步将单 UV 执行器接入服务准入与 HTTP/CLI/MCP。等待与单 UV 之外的 7 类动作执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
