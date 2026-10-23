@@ -1,6 +1,6 @@
 import type { NativeCommandDescription, StateResource } from "../../../contracts/src/device.js";
 import type { NativeResult, SyncPayload, SystemState } from "../../../contracts/src/device-results.js";
-import type { Correlation, DeviceObservation, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
+import type { Correlation, DeviceObservation, SavedDeviceObservationResult, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
 
 export type Unsubscribe = () => void;
 export type ByteWriteResult = Readonly<{
@@ -68,6 +68,10 @@ export type SendAuthorization = Readonly<{
   mode: "normal" | "restricted_stop";
   storage_epoch: number;
 }>;
+export interface DeviceFactRecorder {
+  recordRegistered(registered: Registered, correlation: Correlation): Promise<WriteResult>;
+  recordObservation(evidence: DeviceEvidence, correlation: Correlation): Promise<SavedDeviceObservationResult>;
+}
 export interface DeviceSendPolicy {
   authorization(): SendAuthorization;
   beforeSend(intent: SendIntentPayload, correlation: Correlation): Promise<WriteResult>;

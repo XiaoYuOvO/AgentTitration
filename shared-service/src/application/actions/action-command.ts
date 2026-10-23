@@ -2,12 +2,12 @@ import type { NonVisualDecision } from "../../../../contracts/src/action-decisio
 import type { ActionProgressOf } from "../../../../contracts/src/action-progress.js";
 import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import type { DeviceObservation, FactIdentity } from "../../../../contracts/src/journal.js";
+import type { SavedDeviceFact } from "../../../../contracts/src/journal.js";
 import type { ActionName, ActionOf } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 
-export type SavedActionFact = DeepReadonly<FactIdentity & { event_id: string; observation: DeviceObservation }>;
+export type SavedActionFact = SavedDeviceFact;
 export type ActionContext = DeepReadonly<{
   task: SimulationTaskEntity;
   device: SimulationDeviceEntity;

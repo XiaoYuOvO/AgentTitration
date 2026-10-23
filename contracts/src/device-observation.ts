@@ -3,7 +3,7 @@ import type { TProperties, TSchema } from "@sinclair/typebox";
 import { NonNegativeInteger } from "./common.js";
 import { BoardSchema, Identifier, NativeCommandSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
 import type { NativeOperation } from "./device.js";
-import { FactIdentitySchema, createJournalRecordSchema } from "./journal-schema.js";
+import { CorrelationSchema, FactIdentitySchema, SendIntentPayloadSchema, createJournalRecordSchema } from "./journal-schema.js";
 
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const enumeration = <const V extends readonly string[]>(values: V) => Type.Union(values.map((value) => Type.Literal(value)));
@@ -48,3 +48,8 @@ export const M1DeviceObservationSchema = Type.Union([
 ]);
 export const M1DeviceObservationRecordSchema = createJournalRecordSchema("device_observation",
   closed({ ...FactIdentitySchema.properties, observation: M1DeviceObservationSchema }));
+export const M1FactDraftSchema = Type.Union([
+  closed({ event_type: Type.Literal("send_intent"), correlation: CorrelationSchema, payload: SendIntentPayloadSchema }),
+  closed({ event_type: Type.Literal("protocol_registered"), correlation: CorrelationSchema, payload: FactIdentitySchema }),
+  closed({ event_type: Type.Literal("device_observation"), correlation: CorrelationSchema, payload: M1DeviceObservationRecordSchema.properties.payload }),
+]);

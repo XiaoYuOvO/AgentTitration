@@ -57,7 +57,7 @@ export const SendIntentPayloadSchema = Type.Object({
 }, { additionalProperties: false });
 
 export const JournalEventTypes = [
-  "task_accepted", "task_control_committed", "send_intent", "protocol_registered", "device_observation",
+  "simulation_initialized", "task_accepted", "task_control_committed", "send_intent", "protocol_registered", "device_observation",
   "effect_committed", "vision_context_committed", "vision_conclusion_committed", "budget_revision_committed",
   "lab_data_committed", "lab_export_committed", "vision_project_committed", "vision_result_committed",
   "reconciliation_committed", "recovery_committed", "tail_isolated", "baseline_published",

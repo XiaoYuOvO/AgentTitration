@@ -1,5 +1,9 @@
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, WriteResult } from "../../../contracts/src/journal.js";
 import type { JsonObject, JsonValue } from "../../../contracts/src/runtime.js";
+import type { SimulationInventoryEntity } from "../../../contracts/src/inventory.js";
+import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
+import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
+import type { SimulationBusinessEntity, SimulationBusinessPayload } from "../../../contracts/src/simulation-commit.js";
 
 export interface AuthoritativeFactPort {
   recordFact(draft: FactDraft): Promise<WriteResult>;
@@ -9,6 +13,11 @@ export interface BusinessCommitPort<
   P extends JsonObject,
 > {
   commit(draft: BusinessCommitDraft<E, P>): Promise<CommitResult>;
+}
+export interface SimulationBusinessPort extends BusinessCommitPort<SimulationBusinessEntity, SimulationBusinessPayload> {
+  readTask(task_id: string): SimulationTaskEntity | null;
+  readDevice(device_id: string): SimulationDeviceEntity | null;
+  readInventory(source_id: string): SimulationInventoryEntity | null;
 }
 export type RecoveryReport<E> = Readonly<{
   storage_status: "verified" | "read_only";

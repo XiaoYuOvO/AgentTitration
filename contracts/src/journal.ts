@@ -32,6 +32,9 @@ export type DeviceObservation =
   | Readonly<{ kind: "system_state"; state: SystemState }>
   | Readonly<{ kind: "resource_state"; resource: StateResource; state: ResourceState }>
   | Readonly<{ kind: "transport"; phase: "write_started" | "write_completed" | "write_fault"; code: string | null }>;
+export type SavedDeviceFact = DeepReadonly<FactIdentity & { event_id: string; observation: DeviceObservation }>;
+export type SavedDeviceObservationResult = Readonly<{ status: "saved"; fact: SavedDeviceFact; receipt: DurableReceipt }>
+  | Exclude<WriteResult, { status: "durable" }>;
 export type FactDraft =
   | Readonly<{ event_type: "send_intent"; correlation: Correlation; payload: SendIntentPayload }>
   | Readonly<{ event_type: "protocol_registered"; correlation: Correlation; payload: FactIdentity }>
@@ -48,7 +51,7 @@ export type EntityChange<E extends { entity_kind: string; entity_id: string; ver
     ? Readonly<{ entity_kind: E["entity_kind"]; entity_id: string; expected_version: number; replacement: E }>
     : never;
 export type BusinessEventType =
-  | "task_accepted" | "task_control_committed" | "effect_committed"
+  | "simulation_initialized" | "task_accepted" | "task_control_committed" | "effect_committed"
   | "vision_context_committed" | "vision_conclusion_committed" | "budget_revision_committed"
   | "vision_project_committed" | "vision_result_committed" | "reconciliation_committed"
   | "recovery_committed";
