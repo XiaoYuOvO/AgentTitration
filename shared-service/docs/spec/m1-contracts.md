@@ -357,6 +357,22 @@ TaskBudget 记录逐动作输送额度。函数按 liquid_actions 顺序返回�
 
 测试覆盖 5 类液体动作与空集合、原顺序及身份关联、完整标定与超安全整数数量、未约分名义量、身份错误及输入冻结。首批代码仅提供纯预算构造，完整项目受理与执行结算按依赖接入。
 
+### 完整资源任务候选
+
+`buildResourceTaskAcceptance(input)` 复用 TaskAcceptanceInput，另接收已通过结构与哈希校验的 TaskAcceptanceResources。应用层重新从原 submitted_plan、snapshot 与 resources 调用 analyzeTaskAcceptanceResources，不接收外部分析值或另一份 FixedPlan。上下文与身份规则复用等待候选。
+
+成功候选保存原计划、分析生成的固定计划、引用资源子集与 buildInitialTaskBudgets 生成的预算。快照、资源和计划均为独立副本。初始状态与等待候选相同，构造本身不写存储、不分配实验名额。
+
+`prepareResourceTaskAcceptance(input)` 接受 unknown 的 submitted_plan、snapshot、resources、context 和可选 limits。模拟基础设施先验证快照和资源输入。资源输入验证包含规范编码与项目哈希。应用层随后校验计划、上下文与完整资源依赖。快照失败使用 INVALID_SNAPSHOT；资源输入失败使用新增 INVALID_RESOURCES。完整计划与资源纯门禁失败使用新增 INVALID_PREFLIGHT，保留原 SchemaIssue 路径。TaskAcceptanceError 的其余错误码保持原含义。
+
+完整资源候选覆盖 9 类计划动作。现有 buildTaskAcceptance 与 prepareTaskAcceptance 保持全等待范围。服务提交候选前仍须检查已装配动作、设备准备与实验名额；构造成功不开放尚未实现的动作执行。
+
+关键功能验证复用已有夹具，覆盖以下流程。
+
+- 混合液体计划保存资源与预算。
+- 非液体计划保存空预算。
+- 失效项目依赖拒绝候选。
+
 ## 完整项目与受理资源
 
 公共 VisionProjectInput 接受未展开的项目输入。VisionProjectContent 保存固定完整内容，包含 schema_version、name、notes、concentration_basis、recording 和 end_points。输入中省略的说明与依据展开为 null，留存配置按创建时有效默认展开。固定内容不得在受理时重新填默认。字段和数值规则复用[视觉项目](<../../../docs/spec/vision-projects.md>)。
@@ -388,7 +404,7 @@ TaskAcceptanceResources 是闭合对象，包含 schema_version=1、projects、m
 
 SimulationTask 增加可省略的 acceptance_resources，使用上述闭合资源包。旧记录省略时保持省略，不自动补字段。新的全等待受理候选显式保存独立空包；后续开放滴定受理时必须保存门禁生成的完整包。字段位于任务实体，不改变 SimulationSnapshot 的几何与配置哈希含义。
 
-本片发布模型与纯门禁，保持现有全等待能力范围。资源通过不表示设备已准备或模型已加载。预览不启动视觉进程、不预留库存、不创建任务。任务写入器继续负责结构与提交引用，完整项目规则由受理应用层复核。
+资源预览与完整资源候选共用纯门禁。资源通过不表示设备已准备或模型已加载。预览不启动视觉进程、不预留库存、不创建任务。任务写入器继续负责结构与提交引用，完整项目规则由候选构造应用层复核。服务受理仍按已装配能力开放。
 
 验证覆盖以下边界。
 

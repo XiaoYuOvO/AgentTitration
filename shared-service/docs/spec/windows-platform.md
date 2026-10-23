@@ -95,13 +95,27 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 关键功能测试覆盖真实 Worker 的多段 Unicode 文件读取、偏移与 EOF，以及关闭后解除目录持有。另验证错误目录身份不会读取文件。测试按[功能交付约定](<../../../AGENTS.md#功能交付与验证>)计数，最多 3 轮未收敛就暂停协商。
 
+### 文件追加会话
+
+`startRuntimeAppendSession({ownership,lease,worker_entry?})` 返回 FileResult 包装的 RuntimeAppendSession。会话保留只读 open、read、close、shutdown，另提供 createExclusive、openExisting(path,mode)、appendFull 和 sync。签名复用 AtomicFilePort 的对应方法。publishPrepared 待发布原语接入后提供，当前会话不作为完整 AtomicFilePort。
+
+只读与追加会话共用一个 Worker 客户端和队列。Worker 启动参数新增可选 writable，缺省为 false；追加入口显式设置 true。只读入口仅返回只读方法。后端 createReadSessionBackend(identity,writable=false) 增加 createExclusive、openExisting、appendFull、sync，写方法同时检查会话权限和文件模式。文件编号关联父链与写权限。
+
+内部协议 version=1 增加 create、append、sync 操作；open 增加可选 mode，缺省为 read。append 携带文件编号、expected_offset 和字节，响应 appended 保存 start_offset/end_offset；create 沿用 opened，sync 返回 synced。输入字节在受理入队时复制，计入 16 MiB 总预算。客户端保留在途变更的输入哈希和文件路径，失效时与请求、最后阶段及故障共同保留。
+
+创建和追加沿原父句柄逐段打开。createExclusive 使用 FILE_CREATE，已存在即失败。append 使用 FILE_OPEN，不创建或截断。可写句柄允许其他读取，拒绝其他写入与删除共享。同步原语 createFileWriteWin32Api 提供 appendFull 与 sync，复用既有长度查询。完整追加先核对文件长度与 expected_offset，再设置偏移并循环 WriteFile；短写继续，零进展失败。sync 调用 FlushFileBuffers。
+
+写入前发现偏移不符时返回 not_started，允许继续使用会话。调用 WriteFile 后无法确认完整结果，或同步失败时返回 uncertain，并使后端和客户端失效。输入与原句柄继续保留。主线程已派发 create、append 或 sync 的超时、发送失败及异常退出按 uncertain 返回；未派发请求仍为 not_started。正常关闭仍要求排空零计数与 Worker 正常退出。
+
+关键功能验证只覆盖真实创建、追加、同步和重读，以及偏移拒绝后按正确偏移继续。Worker 验证输入副本和既有文件追加，保留只读会话主路径回归。验证轮数沿用功能交付约定。
+
 ### 原生文件原语
 
 同步原语只供文件 Worker 和原生验证调用。既有绝对路径打开入口用于首次取得根及原生验证；内部路径使用父句柄相对打开。Worker 核对根身份、父句柄登记与会话代次，原语只处理一个路径段。
 
-`createNtRelativeFileApi(native?)` 返回同步只读适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
+`createNtRelativeFileApi(native?)` 返回同步适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
 
-适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory 或 read_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
+适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file 或 create_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
 
 openChild 返回以下联合结果。fault 的 operation 区分原生打开、属性检查和条目拒绝。ntstatus 保留 NtCreateFile 返回值；非 NT 失败可为 null。dos_code 为补充的 Windows 错误码，可为 null。
 
@@ -113,7 +127,14 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 
 `close(handle)` 只接受当前适配器登记的原对象。关闭成功才移除登记；失败保留句柄并抛出原平台错误。适配器失效后不关闭或释放现场。`status()` 返回 invalidated、held_handles 与 retained_attempts，供排空核对。retained_attempts 统计仍保留原生参数的隔离调用。正常结束只适用于未失效实例，调用方先关闭全部子句柄，再关闭父句柄。实例失效时，即使 held_handles 为 0，也不得释放父句柄或目录持有凭据。
 
-相对打开使用 NtCreateFile，OBJECT_ATTRIBUTES.RootDirectory 为原父句柄。ObjectName 仅保存单段 UTF-16 名称，Attributes 不设 OBJ_CASE_INSENSITIVE。CreateDisposition 固定 FILE_OPEN，禁止创建或截断。CreateOptions 包含 FILE_OPEN_REPARSE_POINT 与 FILE_SYNCHRONOUS_IO_NONALERT，并按 kind 选择目录或非目录标志。DesiredAccess 包含 SYNCHRONIZE 与读取属性；目录另需 FILE_TRAVERSE，文件另需 FILE_READ_DATA。ShareAccess 允许读写，省略 FILE_SHARE_DELETE。
+相对打开使用 NtCreateFile，OBJECT_ATTRIBUTES.RootDirectory 为原父句柄。ObjectName 仅保存单段 UTF-16 名称，Attributes 不设 OBJ_CASE_INSENSITIVE。CreateOptions 包含 FILE_OPEN_REPARSE_POINT 与 FILE_SYNCHRONOUS_IO_NONALERT，并按 kind 选择目录或非目录标志。DesiredAccess 均包含 SYNCHRONIZE 与读取属性。全部模式省略 FILE_SHARE_DELETE。
+
+| kind | CreateDisposition | 额外访问权 | ShareAccess |
+|---|---|---|---|
+| directory | FILE_OPEN | FILE_TRAVERSE | 读写 |
+| read_file | FILE_OPEN | FILE_READ_DATA | 读写 |
+| append_file | FILE_OPEN | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
+| create_file | FILE_CREATE | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
 
 打开成功后，适配器先登记返回句柄，再复用属性查询。重解析项或 kind 不符时拒绝并尝试关闭；关闭失败保留登记并使后端失效。属性查询失败也先尝试关闭，关闭成功返回 fault。NT 失败保留原始 NTSTATUS，RtlNtStatusToDosError 仅补充诊断。非 pending 返回以函数返回状态为准，不用 IOSB.Status 覆盖。
 
