@@ -49,6 +49,9 @@
 - [管理结果解析](<../../src/infrastructure/device/management-results.ts>)接入许可、参考、使能与板查询结果。PROBE 分开保存 5 个计数，B1 缺失通道保持未知。
 - [能力结果解析](<../../src/infrastructure/device/capability-results.ts>)读取 CAPS 全部 16 个字段，保留独立能力位与验证标记。请求页匹配、分页和能力准入仍由后续模块校验。
 - [状态结果解析](<../../src/infrastructure/device/state-results.ts>)按原请求资源解析 SYSTEM、PLATFORM 和单资源结果。完整命令入口传入资源上下文，操作名入口保持已有行为。
+- [SYNC 结果校验](<../../src/infrastructure/device/sync-result.ts>)核对本次 challenge 与完整同步字段。SYSTEM 快照仍由状态查询建立。
+- [唯一发送器](<../../src/infrastructure/device/at1-device-port.ts>)在发送意图刷盘后重查许可与存储代次。登记确认推进连续编号，终态独立分派。[ticket 状态](<../../src/infrastructure/device/device-ticket-state.ts>)分别结算登记与终态。受限 PING 可越过未完成的旧刷盘等待。HALT 等控制成功结果解析仍待接入。
+- [模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)处理 AT1 帧与有限泵运动。[独立 Worker](<../../src/infrastructure/simulation/simulated-pico-worker.ts>)以有界字节队列和定时器运行。[字节传输](<../../src/infrastructure/simulation/simulated-byte-transport.ts>)复制输入并核对写入回执。运动要求显式参考与 ARM。结果采用 SW/COMMAND 软件依据。
 - [运行目录持有](<../../src/infrastructure/platform/runtime-ownership.ts>)使用本机 NTFS 身份与独占句柄。内部 locks 和锁文件拒绝重解析点，运行目录本身支持别名。活跃或失效的文件会话阻止目录释放。目录开始释放后，原凭据只可重试释放。
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
@@ -73,6 +76,14 @@
 
 业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，完整发布端口与权威恢复尚待接入。
 
+SYNC 校验的 1 项功能测试通过。真实模拟 Worker 的 3 项通信测试通过：
+
+- UV 有限运动期间可查询，终态与资源查询均返回 500 步。
+- 发送意图刷盘前零字节写入。
+- 受限 PING 越过旧刷盘等待，使用未消耗的编号继续。
+
+A0 与 A5 主路径复核无必须修改项。测试使用注入策略回执，真实 JournalWriter 与发送器仍待串联。
+
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 父句柄相对打开包含 45 项注入测试和 11 项真实 Windows 测试。父目录改名并创建旧名替身后，旧句柄仍读取原对象。祖先改名在本机返回 EPERM，只计入保护分支。真实 STATUS_PENDING、ACL 拒绝及分配或释放故障尚未覆盖；隔离与错误行为使用注入验证。
@@ -83,4 +94,4 @@ CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步接入服务准入与其余 8 类动作执行。模型目录发现和项目仓库仍待装配。文件 Worker 继续接入原子发布。权威恢复将复用完整文件端口。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步将设备通信接入执行单元编排与服务准入。等待之外的 8 类动作执行仍待接入。模型目录发现和项目仓库仍待装配。文件 Worker 继续接入原子发布。权威恢复将复用完整文件端口。HTTP/CLI/MCP 按依赖接入。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
