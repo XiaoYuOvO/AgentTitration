@@ -33,7 +33,8 @@
 - [初始输送预算](<../../src/domain/initial-task-budgets.ts>)为 5 类液体动作构造独立额度。预算保留请求纳升与标定身份，已用和预留脉冲初始为 0。UV 额度与目标管容量分开。
 - [完整项目预检](<../../src/domain/task-acceptance-resources.ts>)复用静态分析，检查固定项目、所属模型标签和来源浓度。[项目规则](<../../src/domain/vision-project-validation.ts>)检查精确时长、样品量与批次适用声明。结果按首次引用顺序深复制所需资源。
 - [资源输入校验](<../../src/infrastructure/simulation/task-resource-input.ts>)检查结构、整包规范编码与各项目哈希。[受理资源组合](<../../src/infrastructure/simulation/task-acceptance-resources.ts>)先验证计划和完整快照，再调用纯门禁。重算哈希后，失效引用仍被拒绝。
-- [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。当前候选仅支持全等待计划，服务实验名额由后续准入协调。
+- [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。该入口保持全等待范围。
+- [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，执行能力与实验名额仍由后续准入协调。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
@@ -52,8 +53,9 @@
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
 - [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。
-- [只读会话后端](<../../src/infrastructure/platform/read-session-backend.ts>)核对根身份，再逐段打开文件并保留父链。普通缺失文件允许继续调用。关闭顺序为文件、父链、根目录。
-- [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)先登记原目录凭据，再启动真实 Worker。主线程限制队列与读取额度，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
+- [文件会话后端](<../../src/infrastructure/platform/read-session-backend.ts>)核对根身份，再逐段打开文件并保留父链。文件凭据保存写权限。普通缺失文件允许继续调用。关闭顺序为文件、父链、根目录。
+- [Win32 写入原语](<../../src/infrastructure/platform/win32-file-write.ts>)先核对追加偏移，再循环写入并显式同步。偏移拒绝允许继续调用；写入结果不确定或同步失败使会话失效。
+- [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)共用只读与追加会话队列。写入字节入队时复制并计算哈希，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 
@@ -67,16 +69,18 @@
 
 项目与资源公共模型包含 27 项测试，已完成独立复核。纯资源门禁包含 26 项测试，输入与组合入口分别包含 8 项和 9 项测试。验证覆盖精确版本、所属标签、浓度依据与副本隔离。项目重算哈希后，悬空标签和失效批次声明仍被拒绝。门禁与组合入口已完成独立主路径复核。
 
-业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，真实写入端口与权威恢复尚待接入。
+完整资源候选的 3 项功能测试通过，覆盖混合 9 类动作与资源预算。非液体空预算和失效项目版本分别验证。既有等待候选的 3 项主路径回归通过。候选与预算类型已完成独立主路径复核。
+
+业务写入器包含 25 项测试，等待任务到真实 JournalWriter 的调用另有 3 项测试。调用测试逐行验证日志链，覆盖受理、开始、等待、暂停、恢复和完成。延迟同步期间两类查询保持旧值；完整 LF 行同步失败仍保留不确定结果。AtomicFilePort 使用内存注入，完整发布端口与权威恢复尚待接入。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
 父句柄相对打开包含 45 项注入测试和 11 项真实 Windows 测试。父目录改名并创建旧名替身后，旧句柄仍读取原对象。祖先改名在本机返回 EPERM，只计入保护分支。真实 STATUS_PENDING、ACL 拒绝及分配或释放故障尚未覆盖；隔离与错误行为使用注入验证。
 
-只读会话后端的 3 项真实功能测试通过。真实 Worker 的 2 项功能测试通过，覆盖打开、偏移读取与排空。主线程心跳与目录释放也有断言。Worker 客户端已完成独立主路径复核。Koffi 使用默认导出，真实 Worker 测试覆盖构建后的 Node ESM 入口。
+原生写入的 2 项真实功能测试通过，覆盖创建、追加、同步和偏移拒绝。追加 Worker 的 2 项功能测试通过，验证排队输入副本与既有文件追加。只读 Worker 的 2 项主路径回归通过。Worker 客户端已完成独立主路径复核。测试使用构建后的 Node ESM 入口。
 
 原生验证使用 Windows 10 专业版 10.0.19045 x64。Node.js 为 24.19.0，Koffi 为 2.16.3，文件系统为 NTFS。宿主为 DSH 后台 PowerShell，测试由 Vitest 执行。
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步将项目预检和初始预算接入完整任务受理，再逐项接入其余 8 类动作。模型目录发现和项目仓库仍待装配。文件 Worker 下一步补写入与发布原语。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度与持久化恢复尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+下一步接入服务准入与其余 8 类动作执行。模型目录发现和项目仓库仍待装配。文件 Worker 继续接入原子发布。权威恢复将复用完整文件端口。设备执行器和 HTTP/CLI/MCP 按依赖接入。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
