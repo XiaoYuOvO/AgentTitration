@@ -100,13 +100,21 @@ device 的 command 使用非 PAR 原生描述，member_effects 固定 1 项，�
 
 wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 保存完整动作结果；pause 保存原因、pause_id、锁定标记、处置事项和允许操作。准备仍通过显式 device 节点执行。所有分支携带可提交的下一进度，设备成功前不能提前采用该进度。
 
-只读 ActionContext 是进程内应用类型，全部字段深只读。task、device 分别使用 SimulationTaskEntity、SimulationDeviceEntity；inventories 使用 SimulationInventoryEntity 数组。固定计划与快照从 task.value 取得。now_ms 为调用方提供的 Unix 毫秒；facts 为本节点已刷盘事实数组，每项保存 event_id、FactIdentity 的全部字段和 DeviceObservation。上下文不提供设备、文件或网络句柄。执行器校验实体身份、版本与事实关联后建立上下文，再统一提交进度。
+只读 ActionContext 是进程内应用类型，全部字段深只读。task、device 分别使用 SimulationTaskEntity、SimulationDeviceEntity；inventories 使用 SimulationInventoryEntity 数组。固定计划与快照从 task.value 取得。now_ms 为调用方提供的 Unix 毫秒；facts 为本节点已刷盘事实数组，每项保存 event_id、FactIdentity 的全部字段和 DeviceObservation。可选 execution_identity 保存调用方预分配的 unit_id、operation_id、pause_id。UV 在本次 inspect、pump 与完成提交期间沿用该身份。等待动作不要求该字段。上下文不提供设备、文件或网络句柄。执行器校验实体身份、版本与事实关联后建立上下文，再统一提交进度。
 
 ActionCommand<A> 使用 action 泛型关联动作与进度。action 为稳定只读名称；initialProgress 接收已校验动作、ActionIdentity<A> 和 ActionContext，返回 ActionProgressOf<A>；next 接收动作、已提交进度与上下文，先返回 NonVisualDecision。视觉决策在对应 DTO 发布后扩展。
 
 ActionIdentity 保存 action_id、action_index、node_id，由调用方预先分配。滴定身份还需 vision_session_id，其他动作不要求该字段。动作类不分配随机身份，也不在实例中保存执行进度。
 
 WaitAction 继承 ActionCommand<等待>。initialProgress 使用传入身份，node_index=0、stage=waiting、completed=false、deadline_at=null、pending_unit_id=null；依赖版本为空初值。next 复用已发布的 decideWait，当前时间取 context.now_ms。等待决策仍由执行器提交后生效。
+
+UvAction 继承 ActionCommand<UV>。initialProgress 使用固定 UV 标定量化 volume_ml，保存绝对 total_steps。初值为 inspect、confirmed_steps=0、node_index=0，依赖为空。next 要求 execution_identity 与原动作身份对应。
+
+inspect 检查运行任务及固定 UV 绑定。预算须匹配动作、请求量和标定，已用与预留均为 0。实时入口库存须匹配来源和批次，精确可用量须覆盖名义输送量。设备要求 SYNCED、已知运动许可与 IDLE，无未决影响。UV 要求可信参考、位置、停止状态、资源版本与能力。方向、速度、行程和期限取固定资源配置。首片使用单个 PMOVE；超过单段上限或行程时返回前置暂停。
+
+设备决策使用注入的 unit_id、operation_id 和原 node_id。依赖保存设备、UV 资源和入口库存版本。UV 不依赖平台、阀或主液路。成员为 task/transfer，关联 UV 来源、批次和固定标定。destination.kind=fixed，source_id 指定固定 UV 液路绑定；该字段不表示实验目标管。liquid_path_effect=preserve。成功候选为 pump，confirmed_steps=total_steps，node_index 加 1，保留原 node_id。
+
+统一执行器先提交预算与库存预留，再派发描述。匹配原操作的已刷盘成功终态及完整确认量，才允许统一结算采用成功候选。动作类只生成决策，当前等待执行器仍保持原范围。pump 阶段重新核对同一操作的已刷盘 PMOVE 事实，完成后返回 done。result.evidence_ids 使用事实 event_id。缺失事实或非法进度返回 UvActionError，code 为 INVALID_FACT 或 INVALID_PROGRESS。明确失败和未知分别返回锁定的 device_failure、device_unknown 暂停。缺少就绪条件返回 device_not_ready；其他业务前置失败使用已有暂停原因。
 
 ActionRegistry 在装配时显式 register 动作实例，按 action 名称保持唯一。重复注册返回 ActionRegistryError，code=DUPLICATE_ACTION；未注册动作 resolve 返回同类型错误，code=UNREGISTERED_ACTION。resolve<A> 返回 ActionCommand<A>，保留动作与进度关联。注册表不自动构造动作或补用其他动作实现，查询不推进任务。M1 首片只注册已实现的 WaitAction；其余动作逐项接入。
 
@@ -222,6 +230,20 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 首片实现 SYNC、PING、STATE SYSTEM 与三个泵资源、REF、ARM、DISARM、ENABLE、PMOVE。其他有效命令先登记，再返回 UNSUPPORTED。普通编号连续，A 入队先于业务结果。SYNC 保留编号并撤销许可；泵运动检查参考、版本、方向和模拟行程，完成后才报告确认脉冲。运行中查询继续处理，第二个普通运动返回 BUSY。保活和操作期限采用 AT1 模拟配置。
 
 对端以 simulated、hardware_verified=false 使用，不开放真实操作能力。软件模拟主路径验证真实 Worker 的同步、显式参考与许可、有限运动和结果解析。停止与其他原语按后续切片接入。
+
+### 设备事实写入策略
+
+JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。完整文件发布仍由 AtomicFilePort 承担。
+
+JournalDevicePolicy 实现 DeviceSendPolicy。构造参数为 writer、service_instance_id 与可选 now。writer 使用 JournalWriter 的 recordFact 和 status。authorization 从当前写入器故障与 storage_epoch 生成许可。beforeSend 保存 send_intent，并补齐操作、通信代次和编号的 correlation。返回真实写入器结果。
+
+recordRegistered(registered,correlation) 保存 protocol_registered，返回 WriteResult。recordObservation(evidence,correlation) 保存设备观测；成功返回 saved、receipt 和 SavedActionFact，失败返回对应拒绝或存储故障。事实身份包含原服务实例、原通信代次、观察代次和编号。fact_key 由原操作身份及观测内容摘要构成。重复相同内容沿用 fact_key，观察时间与独立 evidence_id 保留。SavedActionFact.event_id 使用刷盘回执的 event_id。
+
+调用方先保存登记，再保存该操作的观测。该策略不包装物理 ticket，也不自动提交业务进度。缺少关联代次的观测保留为未持久化证据。写入拒绝或存储故障关闭策略的正常发送许可。只有保存成功的观测才能构造动作事实。
+
+未持久化缓冲最多 128 项、总量最多 1 MiB。超限增加丢失条数，保留已有证据。status 与 unpersistedEvidence 提供故障、数量和独立证据副本。失效状态保持到实例结束。该缓冲不能作为已刷盘事实或解除业务锁定的依据。
+
+关键验证使用真实文件 Worker 与独立模拟 Pico。首项覆盖有限 UV 及查询的意图、登记、观测和完整日志链。另一项在追加后注入同步失败，验证无普通字节发送、门禁代次失效和受限 PING。验证不代替业务预留、结算与权威恢复。
 
 ## 原子业务状态
 

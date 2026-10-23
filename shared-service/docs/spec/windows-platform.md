@@ -69,7 +69,11 @@ RuntimePath 接受两种目录分隔符，先按段检查，再统一为正斜�
 
 权威追加等待文件同步成功。新文件在目标同目录创建唯一临时文件，写入、同步并重新读取校验后才发布。完整追加先核对文件长度与 expected_offset，再循环处理短写；零进展报错。部分写入或同步失败均报告 uncertain。
 
-Windows 适配使用同卷替换语义。覆盖既有目标使用 ReplaceFileW，备份参数指定同父目录的唯一 .publication-backup-UUID 文件。旧字节按备份证据保留，首版不自动清理。首次发布使用不覆盖现有文件的移动操作。规范相对父路径精确匹配后，平台仍核对实际父目录身份。目标状态与调用结果冲突时重新读取核对，不能改用先删除目标再复制。
+Windows 发布沿源文件句柄与已核对的父目录句柄执行。NtSetInformationFile 使用 RootDirectory 和单段 UTF-16 名称。create_only 使用不覆盖改名。规范相对父路径须精确匹配，平台仍核对实际父目录身份。
+
+替换前将旧目标对象硬链接到同父目录的唯一 .publication-backup-UUID。备份保留旧对象及其元数据，不自动清理。新入口采用候选对象的元数据，不合并旧 ACL 或备用数据流。备份创建保持旧入口存在。
+
+完整 replace_existing 仍须验证旧句柄共享与目标缺失语义。目标缺失时返回 unchanged，不转为首次发布。当前先接入不覆盖改名和硬链接原语；完整替换待原生验证后接入。目标状态与调用结果冲突时相对重开核对。
 
 发布流程遵守[持久化规格](<persistence.md#发布与清理提交>)。替换失败时保留可验证的旧入口及候选文件；结果不确定时停止写入推进并进入恢复核对。发布成功后重新打开入口，验证内容、哈希和引用。
 
@@ -115,7 +119,7 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 `createNtRelativeFileApi(native?)` 返回同步适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
 
-适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file 或 create_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
+适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file、create_file 或 publication_file。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
 
 openChild 返回以下联合结果。fault 的 operation 区分原生打开、属性检查和条目拒绝。ntstatus 保留 NtCreateFile 返回值；非 NT 失败可为 null。dos_code 为补充的 Windows 错误码，可为 null。
 
@@ -135,6 +139,7 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 | read_file | FILE_OPEN | FILE_READ_DATA | 读写 |
 | append_file | FILE_OPEN | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
 | create_file | FILE_CREATE | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
+| publication_file | FILE_OPEN | FILE_READ_DATA、DELETE | 只读 |
 
 打开成功后，适配器先登记返回句柄，再复用属性查询。重解析项或 kind 不符时拒绝并尝试关闭；关闭失败保留登记并使后端失效。属性查询失败也先尝试关闭，关闭成功返回 fault。NT 失败保留原始 NTSTATUS，RtlNtStatusToDosError 仅补充诊断。非 pending 返回以函数返回状态为准，不用 IOSB.Status 覆盖。
 
@@ -158,7 +163,19 @@ STATUS_PENDING 为 0x103，必须先于 NT_SUCCESS 判断。首片不等待 pend
 
 原生验收覆盖布局、普通目录与文件、Unicode 名称及非法单段。重解析项、大小写双名和父句柄失效分别测试。祖先改名并在旧名放置替身后，只能读取原对象或明确失败。未决调用用注入验证延迟回写时不释放、不关闭、不复活。无法稳定制造真实 STATUS_PENDING 时，验收记录必须明确原生 pending 尚未覆盖。
 
-调用依据见 [NtCreateFile](<https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile>)与 [IO_STATUS_BLOCK](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block>)。稳定内存依据 Koffi 随包文档的 Stable pointers 条目。
+### 父句柄相对发布原语
+
+createNtPublicationApi(native?) 提供 renameNoReplace(source,parent,name)、linkNoReplace(existing,parent,backup_name) 和 status。source、existing 与 parent 均由调用方持有。publication_file 沿既有相对打开入口取得，增加 DELETE 访问权。发布前先同步并校验候选，关闭原追加句柄后再打开发布句柄。
+
+NtSetInformationFile 的 FileRenameInformation=10 用于不覆盖改名。FileLinkInformation=11 用于不覆盖硬链接，ReplaceIfExists 均为 false。RootDirectory 为原父句柄，FileName 只有一个已校验名称段。x64 布局检查 flag=0、RootDirectory=8、FileNameLength=16、FileName=20，结构 sizeof 与 alignof 须实际断言。名称长度按 UTF-16 字节计算。
+
+nt-publication-native 绑定同步调用并分配稳定 IOSB 与信息区。allocate(source,parent,name,kind) 返回 invoke 与 release。kind 为 rename_no_replace 或 link_no_replace。调用前登记全部借入句柄与参数。同步完成后才释放原生内存。
+
+返回结果为 completed(ntstatus)、fault(operation,ntstatus,dos_code) 或 backend_invalidated(reason,ntstatus)。非 pending 以返回 NTSTATUS 为准。pending、调用异常或释放结果不明时不可逆隔离。进程级强引用保留参数、源文件与父句柄，调用方也保留父链。status 保存 invalidated 与 retained_attempts。
+
+原语不把 fault 自动转换为 unchanged。完整发布编排仍须相对重开核对目录项。发布句柄关闭前不重新打开拒绝 DELETE 共享的读句柄。关键原生验证限 2 项：Unicode 不覆盖改名及冲突保持；旧对象硬链接备份与原字节一致。该验证不代表完整替换或断电安全通过。
+
+调用依据见 [NtCreateFile](<https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile>)与 [IO_STATUS_BLOCK](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block>)。发布结构见 [FILE_RENAME_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information>)和 [FILE_LINK_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_link_information>)。信息类编号按 [FILE_INFORMATION_CLASS](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class>)使用。稳定内存依据 Koffi 随包文档的 Stable pointers 条目。
 
 ## 平台验收
 
