@@ -1,0 +1,76 @@
+import { Worker } from "node:worker_threads";
+import type { ByteTransport, ByteWriteResult } from "../../ports/device.js";
+import { SIMULATED_PICO_LIMITS } from "./simulated-pico.js";
+import type { PicoReply, PicoWrite } from "./simulated-pico.js";
+
+type PendingWrite = { size: number; dispatched: boolean; resolve: (result: ByteWriteResult) => void };
+
+export function createSimulatedByteTransport(options: Readonly<{
+  worker_entry?: URL; operation_delay_ms?: number;
+}> = {}): ByteTransport {
+  const delay = options.operation_delay_ms ?? 100;
+  if (!Number.isSafeInteger(delay) || delay < 0 || delay > 60000) throw new RangeError("模拟运动时长必须为 0 至 60000 ms 的整数。");
+  const worker = new Worker(options.worker_entry ?? new URL("./simulated-pico-worker.js", import.meta.url), {
+    workerData: { operation_delay_ms: delay },
+  });
+  const pending = new Map<number, PendingWrite>();
+  const bytesListeners = new Set<(bytes: Uint8Array) => void>(), closeListeners = new Set<(code: string) => void>();
+  let pendingBytes = 0, nextId = 1, closed: string | null = null;
+  let termination: Promise<void> | null = null;
+  function invalidate(code: string): void {
+    if (closed !== null) return;
+    closed = code;
+    for (const item of pending.values()) item.resolve({
+      outcome: item.dispatched ? "possibly_written" : "not_written", bytes_written: item.dispatched ? null : 0, code,
+    });
+    pending.clear(); pendingBytes = 0;
+    for (const listener of closeListeners) listener(code);
+  }
+  function terminate(): Promise<void> {
+    termination ??= worker.terminate().then(() => {});
+    return termination;
+  }
+  worker.on("message", (message: PicoReply) => {
+    if (closed !== null) return;
+    if (message.kind === "bytes" && message.bytes instanceof Uint8Array && message.bytes.byteLength <= SIMULATED_PICO_LIMITS.budget) {
+      for (const listener of bytesListeners) listener(message.bytes.slice());
+    } else if (message.kind === "written") {
+      const item = pending.get(message.id);
+      if (!item || message.bytes_written !== item.size) { invalidate("INVALID_WRITE_RECEIPT"); void terminate(); return; }
+      pending.delete(message.id); pendingBytes -= item.size;
+      item.resolve({ outcome: "written", bytes_written: item.size, code: null });
+    } else { invalidate("INVALID_WORKER_MESSAGE"); void terminate(); }
+  });
+  worker.on("error", () => { invalidate("WORKER_ERROR"); void terminate(); });
+  worker.on("messageerror", () => { invalidate("WORKER_MESSAGE_ERROR"); void terminate(); });
+  worker.on("exit", () => invalidate("WORKER_EXIT"));
+  return {
+    write(bytes): Promise<ByteWriteResult> {
+      if (closed !== null) return Promise.resolve({ outcome: "not_written", bytes_written: 0, code: closed });
+      if (pending.size >= SIMULATED_PICO_LIMITS.pending || bytes.byteLength > SIMULATED_PICO_LIMITS.rx
+        || pendingBytes + bytes.byteLength > SIMULATED_PICO_LIMITS.rx || !Number.isSafeInteger(nextId)) {
+        return Promise.resolve({ outcome: "not_written", bytes_written: 0, code: "WRITE_LIMIT" });
+      }
+      const id = nextId++, copy = Uint8Array.from(bytes);
+      return new Promise<ByteWriteResult>((resolve) => {
+        const item: PendingWrite = { size: copy.byteLength, dispatched: false, resolve };
+        pending.set(id, item); pendingBytes += item.size;
+        try {
+          const message: PicoWrite = { kind: "write", id, bytes: copy };
+          worker.postMessage(message); item.dispatched = true;
+        } catch {
+          pending.delete(id); pendingBytes -= item.size;
+          resolve({ outcome: "not_written", bytes_written: 0, code: "POST_FAILED" });
+          invalidate("POST_FAILED"); void terminate();
+        }
+      });
+    },
+    onBytes(listener) { bytesListeners.add(listener); return () => { bytesListeners.delete(listener); }; },
+    onClose(listener) { closeListeners.add(listener); return () => { closeListeners.delete(listener); }; },
+    async close() {
+      invalidate("CLOSED");
+      await terminate();
+      bytesListeners.clear(); closeListeners.clear();
+    },
+  };
+}
