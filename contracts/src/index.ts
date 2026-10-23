@@ -8,6 +8,7 @@ export * from "./device-results.js";
 export * from "./runtime.js";
 export * from "./journal.js";
 export * from "./journal-schema.js";
+export * from "./device-observation.js";
 export * from "./simulation.js";
 export * from "./simulation-snapshot.js";
 export * from "./action-subprogress.js";
