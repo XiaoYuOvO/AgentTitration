@@ -14,6 +14,7 @@ export type ActionContext = DeepReadonly<{
   inventories: readonly SimulationInventoryEntity[];
   now_ms: number;
   facts: readonly SavedActionFact[];
+  execution_identity?: { unit_id: string; operation_id: string; pause_id: string };
 }>;
 type ActionIdentityFields = { action_id: string; action_index: number; node_id: string };
 export type ActionIdentity<A extends ActionName> = A extends "滴定"
