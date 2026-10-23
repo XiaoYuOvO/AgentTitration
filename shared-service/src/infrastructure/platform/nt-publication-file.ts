@@ -9,7 +9,7 @@ export type NtPublicationResult =
   | Readonly<{ status: "backend_invalidated"; reason: string; ntstatus: number | null }>;
 type Invalidated = Extract<NtPublicationResult, { status: "backend_invalidated" }>;
 type PublicationCall = {
-  source: Win32Handle; parent: Win32Handle; name: string; kind: NtPublicationKind; attempt: NtPublicationAttempt | null;
+  source: Win32Handle; parent: Win32Handle; existing: Win32Handle | null; name: string; kind: NtPublicationKind; attempt: NtPublicationAttempt | null;
 };
 type BackendState = { native: NtPublicationNative; invalidated: Invalidated | null; calls: Set<PublicationCall> };
 const retainedBackends = new Set<BackendState>();
@@ -22,10 +22,12 @@ export function createNtPublicationApi(native: NtPublicationNative = createNtPub
     retainedBackends.add(state);
     return state.invalidated;
   };
-  const run = (source: Win32Handle, parent: Win32Handle, name: string, kind: NtPublicationKind): NtPublicationResult => {
+  const run = (
+    source: Win32Handle, parent: Win32Handle, name: string, kind: NtPublicationKind, existing: Win32Handle | null = null,
+  ): NtPublicationResult => {
     if (state.invalidated !== null) return state.invalidated;
     if (normalizeRuntimePath(name).includes("/") || name.length * 2 + 2 > 65_535) throw new RuntimePathError();
-    const call: PublicationCall = { source, parent, name, kind, attempt: null };
+    const call: PublicationCall = { source, parent, existing, name, kind, attempt: null };
     state.calls.add(call);
     try {
       call.attempt = native.allocate(source, parent, name, kind);
@@ -64,6 +66,9 @@ export function createNtPublicationApi(native: NtPublicationNative = createNtPub
     },
     linkNoReplace(existing: Win32Handle, parent: Win32Handle, backup_name: string): NtPublicationResult {
       return run(existing, parent, backup_name, "link_no_replace");
+    },
+    renameReplacePosix(source: Win32Handle, parent: Win32Handle, name: string, existing: Win32Handle): NtPublicationResult {
+      return run(source, parent, name, "rename_replace_posix", existing);
     },
     status(): Readonly<{ invalidated: boolean; retained_attempts: number }> {
       return { invalidated: state.invalidated !== null, retained_attempts: state.calls.size };

@@ -1,7 +1,7 @@
 import koffi from "koffi";
 import type { Win32Handle } from "./win32-runtime.js";
 
-export type NtPublicationKind = "rename_no_replace" | "link_no_replace";
+export type NtPublicationKind = "rename_no_replace" | "link_no_replace" | "rename_replace_posix";
 export interface NtPublicationAttempt {
   invoke(): number;
   release(): void;
@@ -13,6 +13,9 @@ export interface NtPublicationNative {
 
 const nameInformation = koffi.struct({
   ReplaceIfExists: "uint8_t", RootDirectory: "void *", FileNameLength: "uint32_t", FileName: koffi.array("uint16_t", 1),
+});
+const renameExInformation = koffi.struct({
+  Flags: "uint32_t", RootDirectory: "void *", FileNameLength: "uint32_t", FileName: koffi.array("uint16_t", 1),
 });
 const statusUnion = koffi.union({ Status: "int32_t", Pointer: "void *" });
 const ioStatusBlock = koffi.struct({ Result: statusUnion, Information: "uintptr_t" });
@@ -28,6 +31,13 @@ export function ntPublicationAbiLayout() {
       Status: koffi.offsetof(ioStatusBlock, "Result"), Pointer: koffi.offsetof(ioStatusBlock, "Result"), Information: koffi.offsetof(ioStatusBlock, "Information"),
     } },
   };
+}
+
+export function ntPublicationExAbiLayout() {
+  return { size: koffi.sizeof(renameExInformation), alignment: koffi.alignof(renameExInformation), offsets: {
+    Flags: koffi.offsetof(renameExInformation, "Flags"), RootDirectory: koffi.offsetof(renameExInformation, "RootDirectory"),
+    FileNameLength: koffi.offsetof(renameExInformation, "FileNameLength"), FileName: koffi.offsetof(renameExInformation, "FileName"),
+  } };
 }
 
 export function createNtPublicationNative(): NtPublicationNative {
@@ -51,14 +61,17 @@ export function createNtPublicationNative(): NtPublicationNative {
       };
       try {
         const iosb = allocate(ioStatusBlock);
-        const length = koffi.sizeof(nameInformation) + (name.length + 1) * 2;
+        const structure = kind === "rename_replace_posix" ? renameExInformation : nameInformation;
+        const informationClass = kind === "rename_replace_posix" ? 65 : kind === "rename_no_replace" ? 10 : 11;
+        const length = koffi.sizeof(structure) + (name.length + 1) * 2;
         const information = allocate("uint8_t", length);
         koffi.encode(iosb, ioStatusBlock, { Result: { Status: 0 }, Information: 0 });
-        koffi.encode(information, nameInformation, { ReplaceIfExists: 0, RootDirectory: parent.value, FileNameLength: name.length * 2, FileName: [0] });
-        koffi.encode(information, koffi.offsetof(nameInformation, "FileName"), "uint16_t",
+        const header = { RootDirectory: parent.value, FileNameLength: name.length * 2, FileName: [0] };
+        koffi.encode(information, structure, kind === "rename_replace_posix" ? { Flags: 3, ...header } : { ReplaceIfExists: 0, ...header });
+        koffi.encode(information, koffi.offsetof(structure, "FileName"), "uint16_t",
           Array.from({ length: name.length + 1 }, (_, index) => index < name.length ? name.charCodeAt(index) : 0), name.length + 1);
         return {
-          invoke: () => Number(setInformation(source.value, iosb, information, length, kind === "rename_no_replace" ? 10 : 11)),
+          invoke: () => Number(setInformation(source.value, iosb, information, length, informationClass)),
           release,
         };
       } catch (cause) {
