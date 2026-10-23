@@ -235,6 +235,8 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。完整文件发布仍由 AtomicFilePort 承担。
 
+createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态首片覆盖 PMOVE、PING、STATE、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
+
 JournalDevicePolicy 实现 DeviceSendPolicy。构造参数为 writer、service_instance_id 与可选 now。writer 使用 JournalWriter 的 recordFact 和 status。authorization 从当前写入器故障与 storage_epoch 生成许可。beforeSend 保存 send_intent，并补齐操作、通信代次和编号的 correlation。返回真实写入器结果。
 
 recordRegistered(registered,correlation) 保存 protocol_registered，返回 WriteResult。recordObservation(evidence,correlation) 保存设备观测；成功返回 saved、receipt 和 SavedActionFact，失败返回对应拒绝或存储故障。事实身份包含原服务实例、原通信代次、观察代次和编号。fact_key 由原操作身份及观测内容摘要构成。重复相同内容沿用 fact_key，观察时间与独立 evidence_id 保留。SavedActionFact.event_id 使用刷盘回执的 event_id。
