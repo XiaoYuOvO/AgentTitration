@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { TaskBusinessPayload } from "../../../../contracts/src/task-commit.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
+import type { SimulationBusinessEntity, SimulationBusinessPayload } from "../../../../contracts/src/simulation-commit.js";
 import type { AtomicFilePort, FileHandle } from "../../ports/platform.js";
-import type { AuthoritativeFactPort, BusinessCommitPort } from "../../ports/storage.js";
-import { BusinessCommitState, snapshotBusinessCommit } from "./business-commit-state.js";
-import type { CommitSnapshot } from "./business-commit-state.js";
+import type { AuthoritativeFactPort, SimulationBusinessPort } from "../../ports/storage.js";
+import { BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
+import type { CommitSnapshot, DurableFactDraft } from "./business-commit-state.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 
 export type JournalWriterOptions = Readonly<{
@@ -18,12 +20,13 @@ export type JournalWriterOptions = Readonly<{
   last_durable_boundary: DurableReceipt | null;
   storage_epoch: number;
   enable_local_task_commits?: boolean;
+  enable_simulation_commits?: boolean;
   max_pending?: number;
   event_id?: () => string;
   recorded_at?: () => string;
 }>;
 
-export class JournalWriter implements AuthoritativeFactPort, BusinessCommitPort<SimulationTaskEntity, TaskBusinessPayload> {
+export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
   private readonly business = new BusinessCommitState();
   private readonly options: JournalWriterOptions;
   private readonly maxPending: number;
@@ -46,9 +49,10 @@ export class JournalWriter implements AuthoritativeFactPort, BusinessCommitPort<
       throw new Error("Invalid journal writer limits or position.");
     }
     validateBoundary(this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
-    if ((options.enable_local_task_commits !== undefined && typeof options.enable_local_task_commits !== "boolean")
-      || (options.enable_local_task_commits === true && (this.offset !== 0 || this.boundary !== null))) {
-      throw new Error("Local task commits require an explicitly fresh journal.");
+    for (const enabled of [options.enable_local_task_commits, options.enable_simulation_commits]) {
+      if ((enabled !== undefined && typeof enabled !== "boolean") || (enabled === true && (this.offset !== 0 || this.boundary !== null))) {
+        throw new Error("Business commits require an explicitly fresh journal.");
+      }
     }
   }
 
@@ -60,10 +64,19 @@ export class JournalWriter implements AuthoritativeFactPort, BusinessCommitPort<
     return this.business.readTask(task_id);
   }
 
+  readDevice(device_id: string): SimulationDeviceEntity | null {
+    return this.business.readDevice(device_id);
+  }
+
+  readInventory(source_id: string): SimulationInventoryEntity | null {
+    return this.business.readInventory(source_id);
+  }
+
   recordFact(draft: FactDraft): Promise<WriteResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
     let snapshot: unknown;
+    let fact: DurableFactDraft | null = null;
     try {
       snapshot = this.options.codec.snapshotDraft(draft);
       if (snapshot === null || typeof snapshot !== "object" || !("event_type" in snapshot)
@@ -71,20 +84,30 @@ export class JournalWriter implements AuthoritativeFactPort, BusinessCommitPort<
         || !["send_intent", "protocol_registered", "device_observation"].includes(snapshot.event_type)) {
         return Promise.resolve(this.rejected("Business events cannot enter through the fact port."));
       }
+      if (this.options.enable_simulation_commits === true) {
+        const checked = validateSimulationFact(snapshot);
+        if (!checked.valid) return Promise.resolve(this.rejected("Invalid closed simulation fact."));
+        fact = checked.value;
+      }
       this.validateDraft(snapshot);
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
     }
-    return this.enqueue(() => this.append(snapshot));
+    return this.enqueue(async () => {
+      const result = await this.append(snapshot);
+      if (result.status === "durable" && fact) this.business.rememberDurableFact(fact, result.receipt, this.options.service_instance_id);
+      return result;
+    });
   }
 
-  commit(draft: BusinessCommitDraft<SimulationTaskEntity, TaskBusinessPayload>): Promise<CommitResult> {
+  commit(draft: BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>): Promise<CommitResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
-    if (this.options.enable_local_task_commits !== true) return Promise.resolve(this.rejected("Local task commits are disabled."));
+    const simulation = this.options.enable_simulation_commits === true;
+    if (!simulation && this.options.enable_local_task_commits !== true) return Promise.resolve(this.rejected("Business commits are disabled."));
     let snapshot: CommitSnapshot;
     try {
-      snapshot = snapshotBusinessCommit(draft);
+      snapshot = snapshotBusinessCommit(draft, simulation);
       const { event_type, correlation, payload, ...fields } = snapshot.draft;
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } });
     } catch (error) {
