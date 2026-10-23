@@ -11,7 +11,9 @@ import { SimulationDeviceSchema, SimulationDeviceEntitySchema } from "../dist/co
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
-import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
+import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
+import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
+import { TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
@@ -49,6 +51,21 @@ const schemas = {
   Credentials: CredentialsSchema,
   Discovery: DiscoverySchema,
   Principal: PrincipalSchema,
+  JsonValue: JsonValueSchema,
+  ApiError: ApiErrorSchema,
+  TaskSubmitInput: TaskSubmitInputSchema,
+  TaskGetInput: TaskGetInputSchema,
+  RequestGetInput: RequestGetInputSchema,
+  TaskAcceptedView: TaskAcceptedViewSchema,
+  TaskView: TaskViewSchema,
+  RequestRecord: RequestRecordSchema,
+  ServiceSnapshot: ServiceSnapshotSchema,
+  TaskSubmitHttp: TaskSubmitHttpSchema,
+  ServiceResponse: ServiceResponseSchema,
+  PlanPreviewResponse: PlanPreviewResponseSchema,
+  TaskResponse: TaskResponseSchema,
+  RequestResponse: RequestResponseSchema,
+  TaskSubmitResponse: TaskSubmitResponseSchema,
   Calibration: CalibrationSchema,
   SimulationProfile: SimulationProfileSchema,
   SimulationSnapshot: SimulationSnapshotSchema,

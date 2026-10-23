@@ -2,6 +2,7 @@ import { Ajv } from "ajv";
 import addFormats from "ajv-formats";
 import type { Static, TSchema } from "@sinclair/typebox";
 import type { ErrorObject, ValidateFunction } from "ajv";
+import { JsonValueSchema } from "./runtime.js";
 
 const ajv = new Ajv({
   strict: true,
@@ -11,6 +12,7 @@ const ajv = new Ajv({
   useDefaults: false,
 });
 addFormats.default(ajv);
+ajv.addSchema(JsonValueSchema);
 
 export type SchemaIssue = Readonly<{
   path: string;

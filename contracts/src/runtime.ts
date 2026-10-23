@@ -4,6 +4,12 @@ import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./comm
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 export type JsonObject = Readonly<Record<string, JsonValue>>;
+export const JsonValueSchema = Type.Recursive((value) => Type.Union([
+  Type.Null(), Type.Boolean(), Type.Number(), Type.String(), Type.Array(value),
+  Type.Record(Type.String({ pattern: "^[\\s\\S]*$" }), value, { additionalProperties: false }),
+]), { $id: "urn:agent-titration:json-value:v1" });
+export const ApiErrorSchema = Type.Object({ code: Type.String({ minLength: 1 }), message: Type.String(), details: Type.Ref(JsonValueSchema) },
+  { additionalProperties: false });
 
 export const RuntimeIdentitySchema = Type.Object({
   canonical_path: Type.String({ minLength: 1 }),

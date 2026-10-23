@@ -1,0 +1,30 @@
+import { Type } from "@sinclair/typebox";
+import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, TUnion } from "@sinclair/typebox";
+import { Uuid } from "./common.js";
+import { ApiErrorSchema } from "./runtime.js";
+import { PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
+
+const exactlyOne = [
+  { properties: { data: {} }, required: ["data"] },
+  { properties: { error: {} }, required: ["error"] },
+];
+type ResponseProperties<S extends TSchema> = {
+  service_instance_id: typeof Uuid; data: TOptionalWithFlag<S, true>; error: TOptional<typeof ApiErrorSchema>;
+};
+export type ApiResponseSchema<S extends TSchema> = TObject<ResponseProperties<S>>;
+export type ApiWriteResponseSchema<S extends TSchema> = TObject<ResponseProperties<S> & {
+  request_id: TUnion<[typeof Uuid, TNull]>; request_registered: TBoolean;
+}>;
+function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
+  return Type.Object({ service_instance_id: Uuid, data: Type.Optional(data), error: Type.Optional(ApiErrorSchema) },
+    { additionalProperties: false, oneOf: exactlyOne });
+}
+export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.properties, service_instance_id: Uuid, request_id: Uuid },
+  { additionalProperties: false });
+export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
+export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
+export const TaskResponseSchema: ApiResponseSchema<typeof TaskViewSchema> = response(TaskViewSchema);
+export const RequestResponseSchema: ApiResponseSchema<typeof RequestRecordSchema> = response(RequestRecordSchema);
+export const TaskSubmitResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({
+  ...response(RequestRecordSchema).properties, request_id: Type.Union([Uuid, Type.Null()]), request_registered: Type.Boolean(),
+}, { additionalProperties: false, oneOf: exactlyOne });
