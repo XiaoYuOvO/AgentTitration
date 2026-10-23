@@ -114,7 +114,7 @@ inspect 检查运行任务及固定 UV 绑定。预算须匹配动作、请求�
 
 设备决策使用注入的 unit_id、operation_id 和原 node_id。依赖保存设备、UV 资源和入口库存版本。UV 不依赖平台、阀或主液路。成员为 task/transfer，关联 UV 来源、批次和固定标定。destination.kind=fixed，source_id 指定固定 UV 液路绑定；该字段不表示实验目标管。liquid_path_effect=preserve。成功候选为 pump，confirmed_steps=total_steps，node_index 加 1，保留原 node_id。
 
-统一执行器先提交预算与库存预留，再派发描述。匹配原操作的已刷盘成功终态及完整确认量，才允许统一结算采用成功候选。动作类只生成决策，当前等待执行器仍保持原范围。pump 阶段重新核对同一操作的已刷盘 PMOVE 事实，完成后返回 done。result.evidence_ids 使用事实 event_id。缺失事实或非法进度返回 UvActionError，code 为 INVALID_FACT 或 INVALID_PROGRESS。明确失败和未知分别返回锁定的 device_failure、device_unknown 暂停。缺少就绪条件返回 device_not_ready；其他业务前置失败使用已有暂停原因。
+统一执行器先提交预算与库存预留，再派发描述。匹配原操作的已刷盘成功终态及完整确认量，才允许统一结算采用成功候选。纯结算可在内部依次计算 pump 与 done，并在同一提交发布最终状态。内部候选不提前对查询可见。当前等待执行器保持原范围。pump 阶段重新核对同一操作的已刷盘 PMOVE 事实，完成后返回 done。result.evidence_ids 使用事实 event_id。缺失事实或非法进度返回 UvActionError，code 为 INVALID_FACT 或 INVALID_PROGRESS。明确失败和未知分别返回锁定的 device_failure、device_unknown 暂停。缺少就绪条件返回 device_not_ready；其他业务前置失败使用已有暂停原因。
 
 ActionRegistry 在装配时显式 register 动作实例，按 action 名称保持唯一。重复注册返回 ActionRegistryError，code=DUPLICATE_ACTION；未注册动作 resolve 返回同类型错误，code=UNREGISTERED_ACTION。resolve<A> 返回 ActionCommand<A>，保留动作与进度关联。注册表不自动构造动作或补用其他动作实现，查询不推进任务。M1 首片只注册已实现的 WaitAction；其余动作逐项接入。
 
@@ -338,7 +338,41 @@ payload 中的 action_result 复用完整 ActionResult。跨动作推进保存�
 
 task_accepted 是本片唯一创建入口，使用 expected_version=0 且不能覆盖已有实体。task_control_committed 和 effect_committed 只更新已有任务，expected_version 至少为 1。受理记录的替换实体中，存储 version、task_version 和 plan_revision 均为 1。任务状态为 accepted，action_index 和 progress_seq 为 0。progress、pause、inflight_unit、started_at 和 finished_at 均为空，cancel_intent 为 false。初始预算的 used_steps 和 reserved_steps 均为 0。其他字段复用完整 SimulationTaskEntity。
 
-上述 Schema 校验结构与受理初值。实体身份、动作及预算引用、存储版本增量和提交去重由写入器校验。其他设备结算、视觉及恢复事件在发布各自闭合 Schema 后接入。
+上述 Schema 校验结构与受理初值。实体身份、动作及预算引用、存储版本增量和提交去重由写入器校验。模拟初始化与单 UV 设备结算按下述闭合分支接入。视觉及恢复事件继续等待各自 Schema。
+
+### 模拟实体初始化与设备提交
+
+SimulationBusinessEntity 是 task、device、inventory 联合。SimulationBusinessCommit 与记录联合保留原任务分支，新增 simulation_initialized 和 reserve、settle。JournalWriter 增加 enable_simulation_commits，缺省关闭。新旧业务开关均只在 initial_offset=0、last_durable_boundary=null 时启用。旧本地任务模式保持原范围。
+
+simulation_initialized 仅创建 1 个 device 和非空 inventory 集合。changes 的 expected_version 为 0，replacement.version 为 1。payload 保存 operation=initialize、mock=true、initialization_evidence_id 与完整 snapshot。correlation 要求独立 operation_id。input_event_ids、settlement_keys 为空。声明 UUID 由该记录拥有，初始 operator_declared 库存引用该值。声明不作为板反馈或实测依据。设备已知值须引用该声明或本写入器已刷盘事实；其他值保持 unknown。该初始化只创建一次，不能覆盖已有设备或库存。
+
+设备 effect_committed 使用 operation=advance、phase=reserve 或 settle、可空 action_result。correlation 要求 task_id、action_id、unit_id、operation_id。单 UV 的 changes 依次保存 task、device、inventory，均更新已有实体。reserve 的事实输入为空，settle 至少引用 1 项已刷盘终态。首片结算键统一为 operation_id/0/phase，0 为单成员下标。singleMemberSettlementKey 构造该文本。
+
+统一状态表按 entity_kind 与 entity_id 索引。prepare 先检查同 commit_id 的内容，再检查结算键、事实关联和全部版本。不同提交复用已生效结算键时整条拒绝。创建仅由任务受理或模拟初始化完成。写入同步成功后，一次切换实体、提交与结算索引。readTask、readDevice、readInventory 均返回独立副本。
+
+recordFact 仍只接受 3 类设备事实。新增 M1FactDraftSchema 提供闭合草稿校验。写入器仅在追加与同步成功后登记事实索引。索引保存实际事件、回执与原业务关联。settle 必须匹配当前在途单元、已提交 reserve 和原 send_intent。输入事实须匹配原服务实例、通信代次、Pico 编号与 operation_id。事实可以多次引用，结算键控制业务只生效一次。失败同步的完整行不能进入事实索引。
+
+createSimulationJournalCodec 装配全部当前事实与业务记录。createDeviceJournalCodec 保持只装配事实。初始化与设备结算均通过原写入队列，不设置内存种子或旁路实体发布。
+
+### 单 UV 预留与结算
+
+reserveUvTask(context,identity) 接收已受理的单 UV 任务与稳定执行身份。函数以内部 running 候选调用 UvAction。通过前置检查后，返回 reserve 三实体候选。任务开始与预留同次提交：task_version 与 progress_seq 各加 1。任务保存 inspect、pending_unit_id 和完整 inflight_unit。预算预留绝对脉冲 T，库存预留固定标定下的精确名义量 M。余额和确认量保持原值。
+
+设备主机版本与存储版本均加 1。UV 位置、板位置和停止状态改为 unknown，候选保留原值与证据。unknown_reason 使用 operation_unknown。该预留不向 unresolved_effects 增加故障项。参考、协议版本、许可、模式和主液路保持原值。候选不能预写 RUNNING 或确认量。
+
+settleUvTask(context,dispatch,saved) 只接受本次已保存的成功 PMOVE。dispatch 保存 unit_id、operation_id、service_instance_id、communication_generation、pico_request_id，来自发送前身份与登记 ticket。saved 保存 SavedActionFact 和 DurableReceipt，事件身份必须一致。当前通信代次须仍匹配。原单元、成员来源、固定标定、请求及完整发送与确认量均须对应。返回资源版本须高于原命令版本。
+
+成功结算把预算预留转为已用，从库存余额与预留各扣 M。比例用 BigInt 精确运算并约分。UV 位置从旧候选加有符号确认量；板位置仅在旧基线已知时更新。停止状态为已知 true，证据使用保存事实 event_id。SW/COMMAND 保持 command_derived，不能改为 measured。未在 PMOVE 中返回的全局版本、许可和模式保持原值。
+
+结算内部以成功 pump 候选调用 UvAction.next，最终 task 为 succeeded。task_version、progress_seq 与存储版本各加 1，清除在途单元并保存 done。action_result 与 input_event_ids 引用同一保存事实。失败或未知结果不生成成功替换，也不补发。
+
+进程内 uv-task-types 保存 UvEffectTransition、UvDispatchBinding 与 UvTransitionError。转换错误为 INVALID_STATE、INVALID_IDENTITY、INVALID_FACT、PRECONDITION_FAILED。两个纯转换不执行 I/O，也不分配随机身份。
+
+UvTaskExecutor.execute 只处理单 UV 已受理任务。调用方注入提交端口、读取端口、设备端口、事实记录器、存储门禁及 Unix 时钟。节点、执行和两个提交 UUID 预先分配。执行器先提交 reserve 并复核代次，再派发原单元。reservation_commit_ids 保存 reserve 的 commit_id。登记与观测刷盘后才调用纯结算。settle 刷盘成功后，查询同时看到三实体的新值。等待原始 ticket 不阻塞状态查询。
+
+执行器只允许 1 个活跃调用。存储故障、未知提交结果、通信失效或不匹配事实均关闭继续。settle 失败保留最后已提交的预留与物理候选。执行器不自动重试运动，也不借失败回执发布候选。当前 Wait 执行器保持独立。
+
+关键验证覆盖初始化到结算、原子与幂等、同步发布门禁。真实文件 Worker 与模拟 Pico 另验证单 UV 任务从预留到结算完成。settle 同步失败时，查询保持旧状态。
 
 任务普通进度只增加 `progress_seq`。管理状态和待处置条件变化增加 `task_version`。预算修订同时增加 `plan_revision`。规则见[客户端版本契约](<../../../docs/spec/client-api.md#标识与版本>)。
 

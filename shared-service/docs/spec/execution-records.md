@@ -45,6 +45,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 
 | event_type | 记录内容 |
 |---|---|
+| simulation_initialized | 模拟设备、库存初始替换值、声明证据 UUID 与固定快照 |
 | task_accepted | 原计划、初始液量及固定配置、布局、标定快照 |
 | task_control_committed | 暂停、取消、恢复或终态的状态提交 |
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |

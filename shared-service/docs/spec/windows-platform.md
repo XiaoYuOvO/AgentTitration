@@ -175,6 +175,16 @@ nt-publication-native 绑定同步调用并分配稳定 IOSB 与信息区。allo
 
 原语不把 fault 自动转换为 unchanged。完整发布编排仍须相对重开核对目录项。发布句柄关闭前不重新打开拒绝 DELETE 共享的读句柄。关键原生验证限 2 项：Unicode 不覆盖改名及冲突保持；旧对象硬链接备份与原字节一致。该验证不代表完整替换或断电安全通过。
 
+### 保留旧目标句柄的替换能力验证
+
+renameReplacePosix(source,parent,name,existing) 借入源、父目录及旧目标句柄。旧目标先通过 publication_file 相对 FILE_OPEN；缺失时立即拒绝，不调用硬链接或替换。取得旧目标后先建立唯一硬链接备份，再调用扩展改名。整个调用期间旧目标保持拒绝 DELETE 共享。
+
+新增 rename_replace_posix 使用 FileRenameInformationEx=65，ULONG Flags=3。两个标志为 REPLACE_IF_EXISTS 与 POSIX_SEMANTICS。旧的 BOOLEAN 结构和不覆盖行为保持原值。扩展结构通过独立 ABI 查询验证 sizeof、alignof 和偏移。未决或异常现场另保留 existing，直到进程退出。
+
+本机能力由 2 项真实功能验证。成功路径在旧目标持续打开时替换，旧句柄读旧字节，新入口读新字节，备份保留旧字节。缺失路径验证预先打开拒绝，候选保留且不创建入口。替换失败时停止，不放宽共享或切备用算法。
+
+Flags=3 本身允许目标不存在时插入。原语不提供旧 FileID 的原子比较。目标预先打开与持续持有是调用前置条件，不能据此声称抵抗另一个有权限的 POSIX 替换者。该验证仍不代表完整 AtomicFilePort 或断电安全通过。
+
 调用依据见 [NtCreateFile](<https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile>)与 [IO_STATUS_BLOCK](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block>)。发布结构见 [FILE_RENAME_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information>)和 [FILE_LINK_INFORMATION](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_link_information>)。信息类编号按 [FILE_INFORMATION_CLASS](<https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class>)使用。稳定内存依据 Koffi 随包文档的 Stable pointers 条目。
 
 ## 平台验收
