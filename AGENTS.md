@@ -1,8 +1,13 @@
 # AgentTitration 项目工作约定
 
+## Global instructions
+Limit the amount of comments you put in the code to a strict minimum. You should almost never add comments, except sometimes on non-trivial code, function definitions if the arguments aren't self-explanatory, and class definitions and their members.
+
+Do not remove existing comments unless they are directly related to what you are changing.
+
 ## 工作范围
 
-- 当前工作目录为 `H:\llw_mcp-main`，开发分支为 `dsh`。
+- 当前工作目录为 `H:\AgentTitration`，开发分支为 `dsh`。
 - 项目已清空旧版实现，必须按当前需求重新设计和编写代码。
 - 旧版参考目录为 [Python 项目](<H:/PythonProject/llw_mcp/>)。该目录仅供只读参考。
 - 不得修改旧版参考目录，也不得在该目录运行会写入文件的命令。
@@ -82,6 +87,7 @@
 ## 中文表达
 
 - 中文回复、文档、代码注释和提交说明必须遵守 STC（简明技术性中文）。
+- 不用或者少用防御性描述, 不要堆叠"不...."句式, 如果前述定义已清晰, 就无需再在后方补充否定性描述。
 - 同一概念必须使用同一名称。
 - 项目名称、缩写及 AT1、Pico 状态与停止控制术语必须采用[AT1 词汇表](<docs/spec/at1-glossary.md>)中的名称与定义。
 - 写作必须保留事实、数字、权限边界和不确定性。
