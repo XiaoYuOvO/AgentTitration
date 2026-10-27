@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Principal, RequestContext } from "../../../contracts/src/runtime.js";
+import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
+import { ServiceApplication } from "../../src/application/service-application.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
+import { CredentialAuthority } from "../../src/service/credentials.js";
+import { RequestAdmission } from "../../src/service/request-admission.js";
+import { createActionContext, fixtureId } from "../fixtures/action-context.js";
+import { MemoryJournalFiles } from "../fixtures/journal-files.js";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+const instance = fixtureId(801);
+const principal = (purpose: Principal["purpose"]): Principal => ({ purpose, session_id: fixtureId(802), credential_version: 1 });
+const request = (id: number, purpose: Principal["purpose"] = "management"): RequestContext => ({
+  service_instance_id: instance, request_id: fixtureId(id), principal: principal(purpose),
+});
+function scenario() {
+  const base = createActionContext(), files = new MemoryJournalFiles();
+  const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+    service_instance_id: instance, segment_id: fixtureId(803), initial_offset: 0, last_durable_boundary: null,
+    storage_epoch: 1, enable_simulation_commits: true });
+  const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: "active", updated_at: "1970-01-01T00:00:00.000Z" });
+  const authority = new CredentialAuthority({ schema_version: 1, entries: { management: entry("a"), mcp: entry("b"), vision: entry("c") } });
+  const known = <T>(value: T) => ({ knowledge: "known" as const, value, basis: "operator_declared" as const,
+    evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null });
+  const device = { ...base.device, value: { ...base.device.value, comm_state: "SYNCED" as const,
+    communication_generation: fixtureId(304), protocol_state_version: 4, armed: known(true), mode: "IDLE" as const,
+    resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known("MANUAL" as const),
+      position: known(0), board_position: known(0), counter_source: "COMMAND" as const, stopped: known(true) } },
+    capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
+  let id = 900, now = 1000, holdWait = true;
+  const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<{ status: "blocked"; code: string }>();
+  const uuid = vi.fn(() => fixtureId(++id));
+  const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
+  const execute = vi.fn(() => terminal.promise), uv_factory = vi.fn(() => ({ execute }));
+  const app = new ServiceApplication({ service_instance_id: instance, initial_active_task_id: null,
+    admission: new RequestAdmission(instance), store: writer, uuid, resources, uv_factory,
+    authorize: (actor, capability) => authority.authorize(actor, capability),
+    validateCurrentIdentity: (actor) => authority.validateCurrentIdentity(actor),
+    storage: () => ({ writable: writer.status().fault === null, storage_epoch: writer.status().storage_epoch }),
+    context: () => ({ device, inventories: base.inventories, facts: [] }),
+    clock: { now: () => now, monotonicNow: () => now, async sleep(ms) {
+      if (holdWait) { asleep.resolve(); await wake.promise; } now += ms;
+    } } });
+  return { app, writer, uuid, resources, execute, uv_factory, terminal, asleep,
+    wake() { holdWait = false; wake.resolve(); } };
+}
+
+describe("服务应用准入与后台驱动", () => {
+  it("同请求只创建一次且受理先于UV驱动结束，未知终态保留名额及原请求结果", async () => {
+    const env = scenario(), input = { move_list: [{ action: "UV", volume_ml: 0.00875 }], confirm: true } as const;
+    const first = await env.app.submit("task.submit", request(810), input);
+    expect(first).toMatchObject({ status: "accepted", record: { status: "succeeded", result: { status: "accepted" } } });
+    if (first.status === "rejected" || first.record.task_id === null) throw new Error("未受理任务。");
+    const ids = env.uuid.mock.calls.length;
+    expect(await env.app.submit("task.submit", { ...request(810), principal: { ...principal("management"), session_id: fixtureId(899) } },
+      { ...input, mock: true, initial_volumes_ml: {} })).toMatchObject({ status: "duplicate", record: first.record });
+    expect(env.uuid).toHaveBeenCalledTimes(ids);
+    expect(env.resources).toHaveBeenCalledTimes(1);
+    expect(env.uv_factory).toHaveBeenCalledTimes(1);
+    expect(env.execute).toHaveBeenCalledTimes(1);
+    env.terminal.resolve({ status: "blocked", code: "DEVICE_TERMINAL_UNAVAILABLE" });
+    await env.app.drain();
+    expect(await env.app.query("task.get", principal("management"), { task_id: first.record.task_id })).toMatchObject({
+      status: "ok", data: { status: "accepted", execution_blocked: "DEVICE_TERMINAL_UNAVAILABLE" } });
+    expect(await env.app.query("request.get", principal("management"), { purpose: "management", request_id: fixtureId(810) }))
+      .toEqual({ status: "ok", data: first.record });
+    expect(await env.app.submit("task.submit", request(811, "mcp"), input)).toMatchObject({ status: "rejected",
+      request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
+  });
+
+  it("等待计时在串行边界外，跨用途共享名额，持久终态后可创建下一个任务", async () => {
+    const env = scenario(), input = { move_list: [{ action: "等待", seconds: 0.029 }], confirm: true } as const;
+    const first = await env.app.submit("task.submit", request(820), input);
+    if (first.status === "rejected" || first.record.task_id === null) throw new Error("未受理等待任务。");
+    await env.asleep.promise;
+    expect(await env.app.query("task.get", principal("mcp"), { task_id: first.record.task_id })).toMatchObject({
+      status: "ok", data: { status: "running", progress: { action: "等待", deadline_at: "1970-01-01T00:00:01.029Z" } } });
+    expect(await env.app.submit("task.submit", request(821, "mcp"), input)).toMatchObject({ status: "rejected",
+      error: { code: "EXPERIMENT_BUSY", details: { task_id: first.record.task_id } } });
+    env.wake(); await env.app.drain();
+    expect(env.writer.readTask(first.record.task_id)?.value.status).toBe("succeeded");
+    expect(await env.app.submit("task.submit", request(821, "mcp"), input)).toMatchObject({ status: "accepted", record: { status: "succeeded" } });
+    await env.app.drain();
+    expect(env.uv_factory).not.toHaveBeenCalled();
+  });
+});
