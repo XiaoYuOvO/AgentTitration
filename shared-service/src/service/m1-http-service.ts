@@ -1,0 +1,113 @@
+import Fastify from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { TObject } from "@sinclair/typebox";
+import { Uuid } from "../../../contracts/src/common.js";
+import { JsonValueSchema } from "../../../contracts/src/runtime.js";
+import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
+import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
+import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
+import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+  TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { createValidator } from "../../../contracts/src/validation.js";
+import type { ServiceApplicationPort } from "../ports/requests.js";
+import type { Capability, CredentialAuthority } from "./credentials.js";
+
+export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
+  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number }>;
+const validateUuid = createValidator(Uuid);
+const failure = (code: string, message: string): ApiError => ({ code, message, details: null });
+const statuses: Readonly<Record<string, number>> = {
+  AUTH_REQUIRED: 401, AUTH_INVALID: 401, PERMISSION_DENIED: 403, NOT_FOUND: 404, TASK_NOT_FOUND: 404, REQUEST_NOT_FOUND: 404,
+  INSTANCE_MISMATCH: 409, REQUEST_CONFLICT: 409, EXPERIMENT_BUSY: 409, PRECONDITION_FAILED: 409, TASK_STATE_CONFLICT: 409,
+  INVALID_REQUEST: 400, INVALID_JSON: 400, INVALID_PLAN: 422, VALIDATION_FAILED: 422, UNSUPPORTED_MODE: 422,
+  UNSUPPORTED_ACTION: 422, RESOURCE_LIMIT: 429, STORAGE_UNAVAILABLE: 503, PERSISTENCE_UNAVAILABLE: 503,
+  DEVICE_NOT_READY: 503, INVALID_CONFIGURATION: 503, REQUEST_TOO_LARGE: 413, INTERNAL_ERROR: 500,
+};
+const statusFor = (error: ApiError) => statuses[error.code] ?? 500;
+function object(input: unknown): input is Record<string, unknown> { return input !== null && typeof input === "object" && !Array.isArray(input); }
+
+export async function createM1HttpService(options: M1HttpServiceOptions): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, ajv: { customOptions: {
+    strict: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
+  } } });
+  app.addSchema(JsonValueSchema);
+  const principals = new WeakMap<FastifyRequest, Principal>();
+  const writeRequest = (request: FastifyRequest) => request.method === "POST" && request.routeOptions.url === "/v1/tasks";
+  function requestId(request: FastifyRequest): string | null {
+    const checked = validateUuid(object(request.body) ? request.body["request_id"] : null);
+    return checked.valid ? checked.value.toLowerCase() : null;
+  }
+  function send(reply: FastifyReply, schema: TObject, status: number, body: unknown): FastifyReply {
+    const checked = createValidator(schema)(body);
+    return checked.valid ? reply.code(status).send(checked.value) : reply.code(500).send({ service_instance_id: options.service_instance_id,
+      error: failure("INTERNAL_ERROR", "服务响应未通过校验。"), ...(schema === TaskSubmitResponseSchema
+        ? { request_id: null, request_registered: false } : {}) });
+  }
+  function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
+    const write = writeRequest(request);
+    return send(reply, write ? TaskSubmitResponseSchema : ServiceResponseSchema, statusFor(error), {
+      service_instance_id: options.service_instance_id, error,
+      ...(write ? { request_id: requestId(request), request_registered: false } : {}),
+    });
+  }
+  function principal(request: FastifyRequest): Principal {
+    const found = principals.get(request);
+    if (!found) throw new Error("认证主体缺失。");
+    return found;
+  }
+  const guard = (capability: Capability) => async (request: FastifyRequest, reply: FastifyReply) => {
+    const invalid = options.authority.authorize(principal(request), capability);
+    if (invalid) return sendError(request, reply, invalid);
+  };
+  function query<T>(request: FastifyRequest, reply: FastifyReply, schema: TObject, result: QueryResult<T>): FastifyReply {
+    return result.status === "ok" ? send(reply, schema, 200, { service_instance_id: options.service_instance_id, data: result.data })
+      : sendError(request, reply, result.error);
+  }
+  app.addHook("onRequest", async (request, reply) => {
+    const session = request.headers["x-at-session-id"];
+    if (Array.isArray(session)) return sendError(request, reply, failure("INVALID_REQUEST", "会话标识无效。"));
+    const authenticated = options.authority.authenticate(request.headers.authorization, session);
+    if (authenticated.status === "rejected") return sendError(request, reply, authenticated.error);
+    principals.set(request, authenticated.principal);
+  });
+  app.setErrorHandler((error, request, reply) => {
+    let known = failure("INTERNAL_ERROR", "服务处理失败。");
+    if (object(error)) {
+      if (error["validation"]) known = failure("INVALID_REQUEST", "请求结构无效。");
+      else if (error["code"] === "FST_ERR_CTP_INVALID_JSON_BODY") known = failure("INVALID_JSON", "请求JSON无效。");
+      else if (error["statusCode"] === 413) known = failure("REQUEST_TOO_LARGE", "请求超过消息上限。");
+    }
+    return sendError(request, reply, known);
+  });
+  app.setNotFoundHandler((request, reply) => sendError(request, reply, failure("NOT_FOUND", "接口不存在。")));
+  app.get("/v1/service", { onRequest: guard("service_read") }, async (request, reply) => {
+    const current = options.snapshot(), actor = principal(request);
+    const read = options.authority.authorize(actor, "task_read") === null;
+    return send(reply, ServiceResponseSchema, 200, { service_instance_id: options.service_instance_id, data: {
+      ...current, runtime_identity: options.runtime_identity, capabilities: { ...current.capabilities,
+        plan_preview: current.capabilities.plan_preview && read, task_read: current.capabilities.task_read && read,
+        task_submit: current.capabilities.task_submit && options.authority.authorize(actor, "task_manage") === null,
+        request_read: current.capabilities.request_read,
+      } } });
+  });
+  app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard("task_read"), schema: { body: PlanPreviewInputSchema } },
+    async (request, reply) => query(request, reply, PlanPreviewResponseSchema,
+      await options.application.query("plan.preview", principal(request), request.body)));
+  app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard("task_read"), schema: { params: TaskGetInputSchema } },
+    async (request, reply) => query(request, reply, TaskResponseSchema,
+      await options.application.query("task.get", principal(request), request.params)));
+  app.get<{ Params: RequestGetInput }>("/v1/requests/:purpose/:request_id", { schema: { params: RequestGetInputSchema } },
+    async (request, reply) => query(request, reply, RequestResponseSchema,
+      await options.application.query("request.get", principal(request), request.params)));
+  app.post<{ Body: TaskSubmitInput & { service_instance_id: string; request_id: string } }>("/v1/tasks",
+    { onRequest: guard("task_manage"), schema: { body: TaskSubmitHttpSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.submit("task.submit", { service_instance_id, request_id, principal: principal(request) }, input);
+      if (result.status === "rejected") return sendError(request, reply, result.error);
+      return send(reply, TaskSubmitResponseSchema, 202, {
+        service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
+      });
+    });
+  await app.listen({ host: "127.0.0.1", port: options.port ?? 0 });
+  return app;
+}
