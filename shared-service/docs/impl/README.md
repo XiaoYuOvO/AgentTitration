@@ -1,6 +1,6 @@
 # 共享上位机服务实现状态
 
-当前已完成 M1-G0 和首批基础模块集成。M1-G1 继续接入应用编排与调用入口。
+M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。
 
 ## 公共契约
 
@@ -22,7 +22,9 @@
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
-- [公共端口](<../../src/ports/index.ts>)定义设备、文件、存储、请求登记、时钟及独立进程接口。
+- [服务操作模型](<../../../contracts/src/service-requests.ts>)关联提交、预览、任务查询和请求查询的输入输出。任务视图投影已提交状态；创建结果与执行结果分别保存。
+- [HTTP 模型](<../../../contracts/src/service-http.ts>)定义闭合请求与响应。响应包含 data 或 error 中恰好一项，写响应另保存请求标识及登记状态。
+- [公共端口](<../../src/ports/index.ts>)定义设备、文件、存储、请求登记、服务应用、时钟及独立进程接口。
 - [M1 设备观测](<../../../contracts/src/device-observation.ts>)为当前原生子集提供闭合观测与日志 Schema。终态覆盖有限泵运动、查询与许可准备操作。其他原生命令保留明确拒绝分支。
 
 [输入校验器](<../../../contracts/src/validation.ts>)保留原输入，关闭类型转换、字段删除与自动缺省值。计划静态分析校验容量、精确步长和配置上限。[快照组合校验](<../../src/infrastructure/simulation/snapshot-validation.ts>)依次检查结构、内容哈希与领域规则。
@@ -36,7 +38,7 @@
 - [完整项目预检](<../../src/domain/task-acceptance-resources.ts>)复用静态分析，检查固定项目、所属模型标签和来源浓度。[项目规则](<../../src/domain/vision-project-validation.ts>)检查精确时长、样品量与批次适用声明。结果按首次引用顺序深复制所需资源。
 - [资源输入校验](<../../src/infrastructure/simulation/task-resource-input.ts>)检查结构、整包规范编码与各项目哈希。[受理资源组合](<../../src/infrastructure/simulation/task-acceptance-resources.ts>)先验证计划和完整快照，再调用纯门禁。重算哈希后，失效引用仍被拒绝。
 - [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。该入口保持全等待范围。
-- [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，执行能力与实验名额仍由后续准入协调。
+- [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，服务准入当前限定全等待与单 UV。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
@@ -45,6 +47,8 @@
 - [UV 执行器](<../../src/application/tasks/uv-task-executor.ts>)先提交预留，再派发原单元。登记与终态分别处理，保存事实后提交三实体结算。存储故障、未知提交结果或失配事实使实例阻塞。状态查询读取写入器的已发布值，运动期间保持可用。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
+- [服务应用](<../../src/application/service-application.ts>)统一规范内容去重与跨用途实验名额。受理刷盘并读回任务后，请求保存固定创建结果，后台继续执行。未知结果保留名额，查询显示进程内阻塞代码。
+- [后台驱动](<../../src/application/service-task-drivers.ts>)复用 UV 执行器和等待 runner。UV 提交回到同一串行边界，计时和运动在边界外等待。驱动返回后，只有已提交终态允许释放名额。
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [快照语义校验](<../../src/domain/simulation-snapshot-validation.ts>)汇总布局与资源错误。[布局与来源校验](<../../src/domain/simulation-snapshot-layout.ts>)使用整数微逻辑单位合成网格位置。[资源校验](<../../src/domain/simulation-snapshot-resources.ts>)检查拓扑、针筒容量和固定动作参数。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
@@ -69,10 +73,28 @@
 - [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)共用只读与追加会话队列。写入字节入队时复制并计算哈希，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
+- [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 5 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
+- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供服务状态、计划预览、提交、任务状态和请求状态命令。
+
+## HTTP 与 CLI 装配
+
+HTTP 工厂接收已初始化的应用和当前凭据权限对象。装配方负责设备连接与保活，并在就绪后发布发现信息。当前入口可供装配调用，独立的 `init`、`service run` 和恢复启动尚未开放。
+
+CLI 连接已启动且发布发现信息的服务。所有命令显式提供运行目录，写命令提供原服务实例。提交默认为模拟模式，结果采用 ClientResult JSON。
+
+```powershell
+node dist/shared-service/src/cli.js --runtime "<运行目录>" service status
+node dist/shared-service/src/cli.js --runtime "<运行目录>" task preview --plan "<计划文件>"
+node dist/shared-service/src/cli.js --runtime "<运行目录>" task submit --plan "<计划文件>" --confirm --service-instance-id "<原实例UUID>" --request-id "<请求UUID>"
+node dist/shared-service/src/cli.js --runtime "<运行目录>" task status --task-id "<任务UUID>"
+node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --purpose management --request-id "<请求UUID>"
+```
+
+省略 request-id 时，CLI 在首次发送前生成一次。创建请求的 succeeded 只表示受理已刷盘；执行结论通过 task status 查询。
 
 ## 验证与后续接入
 
-类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 56 项。
+类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 71 项。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 
@@ -98,7 +120,13 @@ UvAction 的 2 项纯动作测试通过。另有 2 项预留与结算功能测�
 
 [UV 任务集成测试](<../../tests/device/uv-task-executor.windows.test.ts>)的 2 项功能通过。真实文件 Worker 保存初始化、受理和三实体预留，独立模拟 Pico 完成 500 步。运动期间 PING 和实体查询保持可用。保存终态后，同一次结算发布任务成功、预算转已用、库存扣减与软件位置更新。日志逐行验链。
 
-结算完整 LF 行追加后注入同步失败时，三实体仍保持预留状态。存储代次升至 2，成功终态保持最后已刷盘记录，执行器阻塞后续执行。A0 与 A5 已复核主路径，必须修改项已修正。当前只开放内部单 UV 执行器，外部 UV 入口与其余 7 类动作仍待接入。
+结算完整 LF 行追加后注入同步失败时，三实体仍保持预留状态。存储代次升至 2，成功终态保持最后已刷盘记录，执行器阻塞后续执行。A0 与 A5 已复核主路径，必须修改项已修正。
+
+[应用准入测试](<../../tests/application/service-application.test.ts>)的 2 项功能通过。相同规范请求只创建一次，后台未确认结果时仍保留实验名额。等待计时期间可查询，跨用途共用名额，已提交终态后允许创建下一任务。创建请求的原结果保持不变。
+
+[HTTP 与 CLI 测试](<../../tests/service/http-cli.windows.test.ts>)的 2 项真实功能通过。独立 CLI 进程读取实际凭据与发现信息，通过认证 HTTP 调用服务。预览保持业务日志不变，单次 PMOVE 完成 500 步。运动期间可查询，最终预算与库存精确结算。认证、原实例、同请求去重和跨用途名额均通过门禁验证。
+
+[调用夹具](<../../tests/fixtures/http-cli-runtime.ts>)使用真实文件 Worker 和独立模拟 Pico。库存使用本次初始化声明，每 500 ms 保存真实 PING 登记与观测。测试逐行验证日志链，关闭时排空心跳、设备与文件会话后释放目录。证据属于软件模拟设备，hardware_verified 保持 false。
 
 CAPS 与 STATE 解析分别包含 44 项和 50 项测试。目录持有包含 6 项真实 Windows/NTFS 测试。只读文件另有 9 项原生测试。大小写敏感目录、junction 与文件符号链接回归均实际运行。
 
@@ -114,4 +142,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-下一步将单 UV 执行器接入服务准入与 HTTP/CLI/MCP。等待与单 UV 之外的 7 类动作执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。完整设备调度尚待集成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用，暂停等待人工代码审阅。其余 7 类动作、MCP 与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。独立服务启动和包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
