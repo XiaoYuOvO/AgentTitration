@@ -71,7 +71,7 @@ contracts 只保存跨入口的数据结构、编解码规则和样例。预算�
 
 ## Schema 与类型生成
 
-TypeBox 定义公共 API、计划、项目及数据编辑的 JSON Schema。类型从定义推导，避免在 HTTP、MCP 与面板分别维护字段。
+TypeBox 定义公共 API、计划、项目及数据编辑的 JSON Schema。闭合类别由原生枚举定义，Schema 引用精确成员或显式子集，类型从定义推导。枚举、静态处理器、错误开放边界和 lint 遵守[TypeScript 领域模型](<typescript-domain-model.md>)，避免在 HTTP、MCP 与面板分别维护字段。
 
 - 各入口按相同契约拒绝未知字段、错误类型与越界数值。
 - 明确允许的缺省值由应用层处理，校验器不隐式改写输入。

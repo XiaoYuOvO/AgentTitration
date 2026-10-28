@@ -8,21 +8,21 @@
 
 MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象数组。首版只接受新对象格式，旧的 7 项动作数组必须先转换再提交。完整工具和 HTTP schema 在客户端接口规格中定义。
 
-每个对象使用 action 字段识别动作，名称保持启动、添加、滴加、滴定、清洗、加水、UV、振荡、等待。字段与嵌套对象严格校验，未定义字段返回错误，不静默忽略。
+每个对象使用 action 字段识别动作。字段值采用 ActionType 的英文序列化值，中文名称只用于显示。TypeScript 成员和 Schema 遵守[领域模型](<typescript-domain-model.md>)。字段与嵌套对象严格校验，未定义字段返回错误，不静默忽略。
 
 取液来源 source 为对象，包含 x、y 和 depth_z。x、y 是布局中的整数格位，depth_z 是来源下针深度，使用旧逻辑 Z 单位。目标管深度取布局配置。
 
-| action | 必填业务字段 | 可选业务字段 |
-|---|---|---|
-| 启动 | 无 | 无 |
-| 添加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
-| 滴加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
-| 滴定 | source、volume_ml、target_tube、vision_project_id、vision_project_version | post_clean_count，默认 0 |
-| 清洗 | cycles | 无 |
-| 加水 | volume_ml、target_tube | 无 |
-| UV | volume_ml | 无 |
-| 振荡 | cycles | 无 |
-| 等待 | seconds | 无 |
+| action | 中文名称 | 必填业务字段 | 可选业务字段 |
+|---|---|---|---|
+| start | 启动 | 无 | 无 |
+| add | 添加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
+| dropwise | 滴加 | source、volume_ml、target_tube | post_clean_count，默认 0 |
+| titrate | 滴定 | source、volume_ml、target_tube、vision_project_id、vision_project_version | post_clean_count，默认 0 |
+| clean | 清洗 | cycles | 无 |
+| water | 加水 | volume_ml、target_tube | 无 |
+| uv | UV | volume_ml | 无 |
+| shake | 振荡 | cycles | 无 |
+| wait | 等待 | seconds | 无 |
 
 动作主体量必须大于 0。post_clean_count 为非负整数，省略时采用 0，预览展示实际值。加水需要清洗时，计划显式包含独立清洗动作。
 
@@ -32,16 +32,16 @@ MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象
 
 ```json
 [
-  {"action":"启动"},
+  {"action":"start"},
   {
-    "action":"添加",
+    "action":"add",
     "source":{"x":1,"y":2,"depth_z":1},
     "volume_ml":0.5,
     "target_tube":0,
     "post_clean_count":1
   },
-  {"action":"加水","volume_ml":0.2,"target_tube":0},
-  {"action":"等待","seconds":0.5}
+  {"action":"water","volume_ml":0.2,"target_tube":0},
+  {"action":"wait","seconds":0.5}
 ]
 ```
 

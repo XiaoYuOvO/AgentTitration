@@ -9,6 +9,15 @@
 | 共享上位机服务 | [服务目标](<../shared-service/docs/intent/001-shared-device-service.md>) | [服务架构](<../shared-service/docs/spec/architecture.md>) | [服务实现状态](<../shared-service/docs/impl/README.md>) |
 | PicoPython 固件 | [固件目标](<../firmware/docs/intent/002-pico-firmware-rewrite.md>) | [固件架构](<../firmware/docs/spec/pico-firmware.md>) | [固件实现状态](<../firmware/docs/impl/README.md>) |
 
+## 当前审阅要求
+
+- [TypeScript 枚举与处理器重构](<intent/typescript-enums-and-dispatch.md>)：枚举身份、静态处理器和格式边界。
+- [Axis 领域对象与坐标规则](<../shared-service/docs/intent/002-axis-domain-model.md>)：轴子类、固定参数和结构化结果。
+- [执行前置校验与专用上下文](<../shared-service/docs/intent/003-validated-execution-contexts.md>)：校验边界与唯一查询。
+- [原生调用内存分配登记去重](<../shared-service/docs/intent/004-native-allocation-scope.md>)：公共内存管理类与生命周期。
+
+以上四项已获准实施，完成后等待人工复审。设计分别见[TypeScript 领域模型](<spec/typescript-domain-model.md>)、[领域对象与上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md>)及[Windows 原生文件原语](<../shared-service/docs/spec/windows-platform.md#原生文件原语>)。
+
 ## 根目录：跨组件契约
 
 - [开工与多 Agent 实施计划](<spec/implementation-plan.md>)：里程碑、Agent 分工、工期、依赖与并行边界。

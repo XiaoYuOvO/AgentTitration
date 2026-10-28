@@ -102,13 +102,13 @@ wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上�
 
 只读 ActionContext 是进程内应用类型，全部字段深只读。task、device 分别使用 SimulationTaskEntity、SimulationDeviceEntity；inventories 使用 SimulationInventoryEntity 数组。固定计划与快照从 task.value 取得。now_ms 为调用方提供的 Unix 毫秒；facts 为本节点已刷盘事实数组，每项保存 event_id、FactIdentity 的全部字段和 DeviceObservation。可选 execution_identity 保存调用方预分配的 unit_id、operation_id、pause_id。UV 在本次 inspect、pump 与完成提交期间沿用该身份。等待动作不要求该字段。上下文不提供设备、文件或网络句柄。执行器校验实体身份、版本与事实关联后建立上下文，再统一提交进度。
 
-ActionCommand<A> 使用 action 泛型关联动作与进度。action 为稳定只读名称；initialProgress 接收已校验动作、ActionIdentity<A> 和 ActionContext，返回 ActionProgressOf<A>；next 接收动作、已提交进度与上下文，先返回 NonVisualDecision。视觉决策在对应 DTO 发布后扩展。
+ActionCommand<A> 使用 ActionType 成员泛型关联动作与进度。initialProgress 接收已验证的固定数据与动作身份，返回 ActionProgressOf<A>。next 的执行前提经私有构造的阶段上下文建立；内部方法直接使用已解析身份、资源和事实，返回 NonVisualDecision。公开适配入口负责将原始 ActionContext 转为阶段上下文。具体边界见[领域对象与执行上下文](<domain-objects-and-contexts.md>)。视觉决策在对应 DTO 发布后扩展。
 
 ActionIdentity 保存 action_id、action_index、node_id，由调用方预先分配。滴定身份还需 vision_session_id，其他动作不要求该字段。动作类不分配随机身份，也不在实例中保存执行进度。
 
-WaitAction 继承 ActionCommand<等待>。initialProgress 使用传入身份，node_index=0、stage=waiting、completed=false、deadline_at=null、pending_unit_id=null；依赖版本为空初值。next 复用已发布的 decideWait，当前时间取 context.now_ms。等待决策仍由执行器提交后生效。
+WaitAction 继承 ActionCommand<ActionType.Wait>。initialProgress 使用传入身份，node_index=0、stage=waiting、completed=false、deadline_at=null、pending_unit_id=null；依赖版本为空初值。next 复用已发布的 decideWait，当前时间取 context.now_ms。等待决策仍由执行器提交后生效。
 
-UvAction 继承 ActionCommand<UV>。initialProgress 使用固定 UV 标定量化 volume_ml，保存绝对 total_steps。初值为 inspect、confirmed_steps=0、node_index=0，依赖为空。next 要求 execution_identity 与原动作身份对应。
+UvAction 继承 ActionCommand<ActionType.Uv>。initialProgress 使用固定 UV 标定量化 volume_ml，保存绝对 total_steps。初值为 inspect、confirmed_steps=0、node_index=0，依赖为空。next 要求 execution_identity 与原动作身份对应。
 
 inspect 检查运行任务及固定 UV 绑定。预算须匹配动作、请求量和标定，已用与预留均为 0。实时入口库存须匹配来源和批次，精确可用量须覆盖名义输送量。设备要求 SYNCED、已知运动许可与 IDLE，无未决影响。UV 要求可信参考、位置、停止状态、资源版本与能力。方向、速度、行程和期限取固定资源配置。首片使用单个 PMOVE；超过单段上限或行程时返回前置暂停。
 
@@ -116,7 +116,7 @@ inspect 检查运行任务及固定 UV 绑定。预算须匹配动作、请求�
 
 统一执行器先提交预算与库存预留，再派发描述。匹配原操作的已刷盘成功终态及完整确认量，才允许统一结算采用成功候选。纯结算可在内部依次计算 pump 与 done，并在同一提交发布最终状态。内部候选不提前对查询可见。当前等待执行器保持原范围。pump 阶段重新核对同一操作的已刷盘 PMOVE 事实，完成后返回 done。result.evidence_ids 使用事实 event_id。缺失事实或非法进度返回 UvActionError，code 为 INVALID_FACT 或 INVALID_PROGRESS。明确失败和未知分别返回锁定的 device_failure、device_unknown 暂停。缺少就绪条件返回 device_not_ready；其他业务前置失败使用已有暂停原因。
 
-ActionRegistry 在装配时显式 register 动作实例，按 action 名称保持唯一。重复注册返回 ActionRegistryError，code=DUPLICATE_ACTION；未注册动作 resolve 返回同类型错误，code=UNREGISTERED_ACTION。resolve<A> 返回 ActionCommand<A>，保留动作与进度关联。注册表不自动构造动作或补用其他动作实现，查询不推进任务。M1 首片只注册已实现的 WaitAction；其余动作逐项接入。
+ActionRegistry 构造时接收静态只读动作表，表按声明支持集合检查完整性，运行期间不提供 register。未支持动作 resolve 返回 ActionRegistryError，code=UNREGISTERED_ACTION。resolve<A> 保留动作、参数与进度关联。当前动作实现为 WaitAction 和 UvAction；本地等待转换只装配 WaitAction，服务仍只支持全等待或单 UV 计划。实例查询不推进任务，不自动构造或补用其他动作。
 
 非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
 
