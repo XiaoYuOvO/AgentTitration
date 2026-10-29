@@ -67,6 +67,14 @@ describe.skipIf(!windowsX64)("同步只读文件会话后端", () => {
     value(backend.shutdown());
   });
 
+  it.each(["../outside", "a".repeat(32_767)])("路径故障映射为会话码并保留根句柄 %#", (path) => {
+    value(backend.start());
+    expect(backend.open(path)).toMatchObject({
+      status: "fault", error: { operation: "open", phase: "open", code: "INVALID_RUNTIME_PATH", write_outcome: "not_started" },
+    });
+    expect(backend.status()).toEqual({ invalidated: false, held_handles: 1, retained_attempts: 0 });
+  });
+
   it("不存在文件清理父链后仍能读取已有文件", async () => {
     await mkdir(join(root, "nested"));
     await writeFile(join(root, "nested", "exists"), "original");

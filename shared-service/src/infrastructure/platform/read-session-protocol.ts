@@ -51,7 +51,23 @@ import { Type, type Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "../../../../contracts/src/common.js";
 import { RuntimeIdentitySchema } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { FileOpenMode, type PlatformFault } from "../../ports/platform.js";
+import { FileOpenMode } from "../../ports/platform.js";
+import { FileBackendOperation, NtRelativeFaultOperation } from "./native-file-errors.js";
+
+export enum ReadSessionTechnicalOperation {
+  Startup = "startup",
+  Protocol = "protocol",
+  Worker = "worker",
+}
+export type ReadSessionFaultOperation = ReadSessionOp | ReadSessionTechnicalOperation | FileBackendOperation | NtRelativeFaultOperation;
+export type ReadSessionFault<O extends ReadSessionFaultOperation = ReadSessionFaultOperation> = Readonly<{
+  operation: O;
+  phase: O;
+  code: ReadSessionErrorCode;
+  platform_code: string | number | null;
+  message: string;
+  write_outcome: WriteOutcome.NotStarted;
+}>;
 
 export const READ_SESSION_LIMITS = {
   requests: 32, bytes: 16_777_216, read_bytes: 1_048_576, deadline_ms: 30_000,
@@ -98,8 +114,8 @@ export function isMutatingFileOperation(op: ReadSessionRequest["op"]): boolean {
   return op === ReadSessionOp.Create || op === ReadSessionOp.Append || op === ReadSessionOp.Sync;
 }
 
-export function readSessionFault(
-  operation: string, code: string, message: string, platform_code: string | number | null = null,
-): PlatformFault {
+export function readSessionFault<O extends ReadSessionFaultOperation>(
+  operation: O, code: ReadSessionErrorCode, message: string, platform_code: string | number | null = null,
+): ReadSessionFault<O> {
   return { operation, phase: operation, code, platform_code, message, write_outcome: WriteOutcome.NotStarted };
 }

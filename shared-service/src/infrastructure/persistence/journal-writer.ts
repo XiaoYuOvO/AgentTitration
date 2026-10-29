@@ -1,3 +1,14 @@
+export enum JournalWriterErrorCode {
+  RecordSeqExhausted = "record_seq_exhausted",
+  FileOffsetExhausted = "file_offset_exhausted",
+  OffsetMismatch = "offset_mismatch",
+  FilePortThrew = "file_port_threw",
+}
+export enum JournalWriterPhase {
+  Sequence = "sequence",
+  Append = "append",
+  Sync = "sync",
+}
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
@@ -30,6 +41,8 @@ export type JournalWriterOptions = Readonly<{
   recorded_at?: () => string;
 }>;
 
+export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterPhase }>;
+
 export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
   private readonly business = new BusinessCommitState();
   private readonly options: JournalWriterOptions;
@@ -39,7 +52,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   private offset: number;
   private epoch: number;
   private boundary: DurableReceipt | null;
-  private fault: StorageFault | null = null;
+  private fault: JournalWriterFault | null = null;
 
   constructor(options: JournalWriterOptions) {
     this.options = { ...options };
@@ -60,7 +73,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
   }
 
-  status(): Readonly<{ storage_epoch: number; fault: StorageFault | null; last_durable_boundary: DurableReceipt | null }> {
+  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null }> {
     return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary };
   }
 
@@ -151,7 +164,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     if (this.fault) return this.fault;
     const previous = this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
     if (previous.record_seq === Number.MAX_SAFE_INTEGER) {
-      return this.fail("sequence", "record_seq_exhausted", WriteOutcome.NotStarted, null);
+      return this.fail(JournalWriterPhase.Sequence, JournalWriterErrorCode.RecordSeqExhausted, WriteOutcome.NotStarted, null);
     }
     let encoded;
     try {
@@ -168,24 +181,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     const expectedEnd = this.offset + encoded.bytes.length;
     if (!Number.isSafeInteger(expectedEnd)) {
-      return this.fail("append", "file_offset_exhausted", WriteOutcome.NotStarted, encoded.record.event_id);
+      return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.FileOffsetExhausted, WriteOutcome.NotStarted, encoded.record.event_id);
     }
-    let phase = "append";
+    let phase: JournalWriterPhase.Append | JournalWriterPhase.Sync = JournalWriterPhase.Append;
     try {
       const appended = await this.options.files.appendFull(this.options.handle, {
         expected_offset: this.offset, bytes: encoded.bytes,
       });
       if (appended.status === FileStatus.Fault) {
-        return this.fail("append", appended.error.code, appended.error.write_outcome, encoded.record.event_id);
+        return this.fail(JournalWriterPhase.Append, appended.error.code, appended.error.write_outcome, encoded.record.event_id);
       }
       if (appended.value.start_offset !== this.offset || appended.value.end_offset !== expectedEnd) {
-        return this.fail("append", "offset_mismatch", WriteOutcome.Uncertain, encoded.record.event_id);
+        return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.OffsetMismatch, WriteOutcome.Uncertain, encoded.record.event_id);
       }
-      phase = "sync";
+      phase = JournalWriterPhase.Sync;
       const synced = await this.options.files.sync(this.options.handle);
-      if (synced.status === FileStatus.Fault) return this.fail("sync", synced.error.code, WriteOutcome.Uncertain, encoded.record.event_id);
+      if (synced.status === FileStatus.Fault) return this.fail(JournalWriterPhase.Sync, synced.error.code, WriteOutcome.Uncertain, encoded.record.event_id);
     } catch {
-      return this.fail(phase, "file_port_threw", WriteOutcome.Uncertain, encoded.record.event_id);
+      return this.fail(phase, JournalWriterErrorCode.FilePortThrew, WriteOutcome.Uncertain, encoded.record.event_id);
     }
     this.offset = expectedEnd;
     this.boundary = Object.freeze({
@@ -202,7 +215,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation, message };
   }
 
-  private fail(phase: string, code: string, write_outcome: WriteOutcome.NotStarted | WriteOutcome.Uncertain, attempted_event_id: string | null): StorageFault {
+  private fail(phase: JournalWriterPhase, code: string, write_outcome: WriteOutcome.NotStarted | WriteOutcome.Uncertain, attempted_event_id: string | null): JournalWriterFault {
     this.epoch += 1;
     this.fault = Object.freeze({
       status: WriteStatus.StorageFault as const, phase, code, write_outcome, attempted_event_id,

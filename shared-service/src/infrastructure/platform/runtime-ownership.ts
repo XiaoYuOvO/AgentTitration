@@ -1,3 +1,4 @@
+import { Win32Operation } from "./native-file-errors.js";
 export enum RuntimeLeaseState {
   Active = "active",
   Releasing = "releasing",
@@ -56,13 +57,13 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
   async acquire(runtime: string): Promise<AcquireRuntimeResult> {
     const handles: Win32Handle[] = [];
     try {
-      if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError("RuntimePath", 123);
+      if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError(Win32Operation.RuntimePath, 123);
       const api = this.#api ??= createRuntimeWin32Api();
       const directory = api.openDirectory(win32.toNamespacedPath(win32.resolve(runtime)));
       handles.push(directory);
       const inspected = api.inspectDirectory(directory);
       if (inspected.filesystem !== "NTFS" || (inspected.drive_type !== 2 && inspected.drive_type !== 3)) {
-        throw new Win32CallError("LocalNtfsRequired", 50);
+        throw new Win32CallError(Win32Operation.LocalNtfsRequired, 50);
       }
       const identity = Object.freeze({ ...inspected.identity });
       const locksPath = win32.join(identity.canonical_path, "locks");
@@ -71,7 +72,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
       handles.push(locksDirectory);
       const locks = api.inspectDirectory(locksDirectory);
       if (locks.identity.volume_id !== identity.volume_id) {
-        throw new Win32CallError("LocksDirectoryIdentity", 4390);
+        throw new Win32CallError(Win32Operation.LocksDirectoryIdentity, 4390);
       }
       handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock")));
       const lease: RuntimeLease = Object.freeze({ id: Symbol("runtime-lease"), identity });

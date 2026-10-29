@@ -1,3 +1,4 @@
+import { NtPublicationFaultOperation } from "./native-file-errors.js";
 export enum NtPublicationStatus {
   Completed = "completed",
   Fault = "fault",
@@ -10,7 +11,7 @@ import type { Win32Handle } from "./win32-runtime.js";
 
 export type NtPublicationResult =
   | Readonly<{ status: NtPublicationStatus.Completed; ntstatus: number }>
-  | Readonly<{ status: NtPublicationStatus.Fault; operation: string; ntstatus: number | null; dos_code: number | null }>
+  | Readonly<{ status: NtPublicationStatus.Fault; operation: NtPublicationFaultOperation; ntstatus: number | null; dos_code: number | null }>
   | Readonly<{ status: NtPublicationStatus.BackendInvalidated; reason: string; ntstatus: number | null }>;
 type Invalidated = Extract<NtPublicationResult, { status: NtPublicationStatus.BackendInvalidated }>;
 type PublicationCall = {
@@ -53,7 +54,7 @@ export function createNtPublicationApi(native: NtPublicationNative = createNtPub
     if (ntstatus < 0) {
       let dos_code: number | null = null;
       try { dos_code = native.dosError(ntstatus); } catch { /* 原始 NTSTATUS 已保留。 */ }
-      result = { status: NtPublicationStatus.Fault, operation: "NtSetInformationFile", ntstatus, dos_code };
+      result = { status: NtPublicationStatus.Fault, operation: NtPublicationFaultOperation.NtSetInformationFile, ntstatus, dos_code };
     } else {
       result = { status: NtPublicationStatus.Completed, ntstatus };
     }

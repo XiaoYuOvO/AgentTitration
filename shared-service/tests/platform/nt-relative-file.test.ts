@@ -1,3 +1,4 @@
+import { Win32Operation } from "../../src/infrastructure/platform/native-file-errors.js";
 import { NtChildKind } from "../../src/infrastructure/platform/nt-relative-native.js";
 import { NtRelativeOpenStatus } from "../../src/infrastructure/platform/nt-relative-file.js";
 import { describe, expect, it, vi } from "vitest";
@@ -113,7 +114,7 @@ describe("父句柄相对打开的登记与隔离", () => {
 
   it("属性失败且关闭成功时保留平台错误码", () => {
     const { api, native, parent, child, attempt } = backend();
-    native.attributes.mockImplementation(() => { throw new Win32CallError("GetFileInformationByHandleEx", 5); });
+    native.attributes.mockImplementation(() => { throw new Win32CallError(Win32Operation.GetFileInformationByHandleEx, 5); });
     expect(api.openChild(parent, "file", NtChildKind.ReadFile)).toEqual({ status: "fault", operation: "Attributes", ntstatus: 0, dos_code: 5 });
     expect(native.close).toHaveBeenCalledWith(child);
     expect(attempt.release).toHaveBeenCalledTimes(1);
@@ -138,7 +139,7 @@ describe("父句柄相对打开的登记与隔离", () => {
   it("手动关闭失败保留登记并抛原错误，随后可重试", () => {
     const { api, native, parent, child } = backend();
     api.openChild(parent, "file", NtChildKind.ReadFile);
-    const error = new Win32CallError("CloseHandle", 6);
+    const error = new Win32CallError(Win32Operation.CloseHandle, 6);
     native.close.mockImplementationOnce(() => { throw error; });
     expect(() => api.close(child)).toThrow(error);
     expect(api.status()).toEqual({ invalidated: false, held_handles: 1, retained_attempts: 0 });

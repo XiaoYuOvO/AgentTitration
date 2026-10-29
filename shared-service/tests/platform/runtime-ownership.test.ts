@@ -1,3 +1,4 @@
+import { Win32Operation } from "../../src/infrastructure/platform/native-file-errors.js";
 import { RuntimeAcquireStatus } from "../../src/ports/platform.js";
 import { FileSessionStatus } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { win32 } from "node:path";
@@ -155,7 +156,7 @@ describe("运行目录持有凭据", () => {
     api.close.mockImplementation((handle) => {
       if (handle === order[index] && !failed) {
         failed = true;
-        throw new Win32CallError("CloseHandle", 6);
+        throw new Win32CallError(Win32Operation.CloseHandle, 6);
       }
     });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
@@ -171,21 +172,21 @@ describe("运行目录持有凭据", () => {
     [2, "not_found"], [3, "not_found"], [50, "unsupported_filesystem"], [87, "platform_error"],
   ] as const)("获取锁遇到错误码 %i 时返回 %s 并清理目录句柄", async (code, status) => {
     const { api, directory, locks } = backend();
-    api.openLock.mockImplementation(() => { throw new Win32CallError("CreateFileW", code); });
+    api.openLock.mockImplementation(() => { throw new Win32CallError(Win32Operation.CreateFileW, code); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status, platform_code: code });
     expect(api.close.mock.calls).toEqual([[locks], [directory]]);
   });
 
   it("目录打开失败时不关闭未取得的句柄", async () => {
     const { api } = backend();
-    api.openDirectory.mockImplementation(() => { throw new Win32CallError("CreateFileW", 3); });
+    api.openDirectory.mockImplementation(() => { throw new Win32CallError(Win32Operation.CreateFileW, 3); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\missing")).toMatchObject({ status: "not_found" });
     expect(api.close).not.toHaveBeenCalled();
   });
 
   it("目录身份查询失败时释放目录句柄", async () => {
     const { api, directory } = backend();
-    api.inspectDirectory.mockImplementation(() => { throw new Win32CallError("GetFileInformationByHandleEx", 87); });
+    api.inspectDirectory.mockImplementation(() => { throw new Win32CallError(Win32Operation.GetFileInformationByHandleEx, 87); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error" });
     expect(api.close.mock.calls).toEqual([[directory]]);
     expect(api.ensureDirectory).not.toHaveBeenCalled();
@@ -204,7 +205,7 @@ describe("运行目录持有凭据", () => {
 
   it("locks 条目为重解析点时拒绝获取，并释放运行目录句柄", async () => {
     const { api, directory } = backend();
-    api.openDirectoryNoFollow.mockImplementation(() => { throw new Win32CallError("DirectoryReparsePoint", 4390); });
+    api.openDirectoryNoFollow.mockImplementation(() => { throw new Win32CallError(Win32Operation.DirectoryReparsePoint, 4390); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error", platform_code: 4390 });
     expect(api.openDirectoryNoFollow).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
     expect(api.openLock).not.toHaveBeenCalled();
@@ -248,8 +249,8 @@ describe("运行目录持有凭据", () => {
 
   it("获取失败后逐个尝试清理，并报告句柄释放错误", async () => {
     const { api, directory, locks } = backend();
-    api.openLock.mockImplementation(() => { throw new Win32CallError("CreateFileW", 32); });
-    api.close.mockImplementationOnce(() => { throw new Win32CallError("CloseHandle", 6); });
+    api.openLock.mockImplementation(() => { throw new Win32CallError(Win32Operation.CreateFileW, 32); });
+    api.close.mockImplementationOnce(() => { throw new Win32CallError(Win32Operation.CloseHandle, 6); });
     expect(await new WindowsRuntimeOwnership(api).acquire("C:\\runtime")).toMatchObject({ status: "platform_error" });
     expect(api.close.mock.calls).toEqual([[locks], [directory]]);
   });
@@ -259,7 +260,7 @@ describe("运行目录持有凭据", () => {
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    api.close.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Win32CallError("CloseHandle", 6); });
+    api.close.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Win32CallError(Win32Operation.CloseHandle, 6); });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
     expect(api.close.mock.calls).toEqual([[lock], [locks], [locks], [directory]]);

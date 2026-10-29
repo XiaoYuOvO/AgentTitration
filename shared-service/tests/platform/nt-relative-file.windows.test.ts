@@ -1,3 +1,4 @@
+import { Win32Operation } from "../../src/infrastructure/platform/native-file-errors.js";
 import { NtChildKind } from "../../src/infrastructure/platform/nt-relative-native.js";
 import { NtRelativeOpenStatus } from "../../src/infrastructure/platform/nt-relative-file.js";
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -26,13 +27,13 @@ function enableCaseSensitivity(path: string): void {
   const getLastError = library.func("uint32_t __stdcall GetLastError()");
   const value: unknown = createFile(path, 0x100, 3, null, 3, 0x02000000, null);
   const code = Number(getLastError());
-  if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError("CreateFileW", code);
+  if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError(Win32Operation.CreateFileW, code);
   try {
     const flags = Buffer.alloc(4);
     flags.writeUInt32LE(1);
-    if (!setInformation(value, 23, flags, 4)) throw new Win32CallError("SetFileInformationByHandle", Number(getLastError()));
+    if (!setInformation(value, 23, flags, 4)) throw new Win32CallError(Win32Operation.SetFileInformationByHandle, Number(getLastError()));
   } finally {
-    if (!closeHandle(value)) throw new Win32CallError("CloseHandle", Number(getLastError()));
+    if (!closeHandle(value)) throw new Win32CallError(Win32Operation.CloseHandle, Number(getLastError()));
   }
 }
 
@@ -196,7 +197,7 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     const getLastError = library.func("uint32_t __stdcall GetLastError()");
     const value: unknown = createFile(runtime, 0xa0, 0x7, null, 3, 0x02200000, null);
     const code = Number(getLastError());
-    if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError("CreateFileW", code);
+    if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError(Win32Operation.CreateFileW, code);
     const directory: Win32Handle = { value };
     parents.push(directory);
     await rename(runtime, join(ancestor, "moved-runtime"));

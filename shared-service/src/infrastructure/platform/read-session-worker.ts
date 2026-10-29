@@ -1,3 +1,4 @@
+import { ReadSessionErrorCode, ReadSessionTechnicalOperation } from "./read-session-protocol.js";
 import { FileOpenMode, FileStatus } from "../../ports/platform.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { ReadSessionReplyKind, ReadSessionOp } from "./read-session-protocol.js";
@@ -39,7 +40,7 @@ class AppendHandler extends ReadSessionHandler<ReadSessionOp.Append> {
   override handle(request: WorkerRequest<ReadSessionOp.Append>, context: WorkerContext): void {
     if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength > READ_SESSION_LIMITS.bytes
       || !Number.isSafeInteger(request.expected_offset + request.bytes.byteLength)) {
-      context.freeze(request.request_id, readSessionFault("append", "PROTOCOL_ERROR", "追加输入或范围无效。")); return;
+      context.freeze(request.request_id, readSessionFault(ReadSessionOp.Append, ReadSessionErrorCode.ProtocolError, "追加输入或范围无效。")); return;
     }
     const result = context.api.appendFull(request.file_id, { expected_offset: request.expected_offset, bytes: request.bytes });
     if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
@@ -93,7 +94,7 @@ function run(port: MessagePort, boot: ReadSessionBoot): void {
   let backend: ReturnType<typeof createReadSessionBackend>;
   try { backend = createReadSessionBackend(boot.identity, boot.writable === true); }
   catch (cause) {
-    reply(0, { kind: ReadSessionReplyKind.Fault, error: readSessionFault("startup", "BACKEND_START_FAILED", cause instanceof Error ? cause.message : String(cause)) });
+    reply(0, { kind: ReadSessionReplyKind.Fault, error: readSessionFault(ReadSessionTechnicalOperation.Startup, ReadSessionErrorCode.BackendStartFailed, cause instanceof Error ? cause.message : String(cause)) });
     reply(0, { kind: ReadSessionReplyKind.Drained, held_handles: 0, retained_attempts: 0 });
     port.close(); return;
   }
@@ -111,7 +112,7 @@ function run(port: MessagePort, boot: ReadSessionBoot): void {
     if (result.status === FileStatus.Fault) { freeze(id, result.error); return; }
     const status = api.status();
     if (status.invalidated || status.held_handles !== 0 || status.retained_attempts !== 0) {
-      freeze(id, readSessionFault("shutdown", "INCOMPLETE_DRAIN", "文件后端尚未排空。")); return;
+      freeze(id, readSessionFault(ReadSessionOp.Shutdown, ReadSessionErrorCode.IncompleteDrain, "文件后端尚未排空。")); return;
     }
     reply(id, { kind: ReadSessionReplyKind.Drained, held_handles: 0, retained_attempts: 0 });
     port.close();
@@ -120,24 +121,24 @@ function run(port: MessagePort, boot: ReadSessionBoot): void {
   port.on("message", (raw: unknown) => {
     const checked = validateReadSessionRequest(raw);
     if (!checked.valid || checked.value.generation !== boot.generation) {
-      freeze(0, readSessionFault("protocol", "PROTOCOL_ERROR", "文件调用结构或代次无效。")); return;
+      freeze(0, readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件调用结构或代次无效。")); return;
     }
     const request = checked.value, id = request.request_id;
-    if (invalidated) { freeze(id, readSessionFault(request.op, "FILE_SESSION_INVALIDATED", "文件会话已失效。")); return; }
+    if (invalidated) { freeze(id, readSessionFault(request.op, ReadSessionErrorCode.FileSessionInvalidated, "文件会话已失效。")); return; }
     try {
       dispatch(request, context);
     } catch (cause) {
-      freeze(id, { ...readSessionFault(request.op, "UNEXPECTED_BACKEND_FAILURE", cause instanceof Error ? cause.message : String(cause)),
+      freeze(id, { ...readSessionFault(request.op, ReadSessionErrorCode.UnexpectedBackendFailure, cause instanceof Error ? cause.message : String(cause)),
         write_outcome: isMutatingFileOperation(request.op) ? WriteOutcome.Uncertain : WriteOutcome.NotStarted });
     }
   });
-  port.on("messageerror", () => freeze(0, readSessionFault("protocol", "PROTOCOL_ERROR", "文件调用无法解码。")));
+  port.on("messageerror", () => freeze(0, readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件调用无法解码。")));
   try {
     const result = api.start();
     if (result.status === FileStatus.Ok) reply(0, { kind: ReadSessionReplyKind.Ready });
     else { fail(0, result.error); if (!invalidated) drain(0); }
   } catch (cause) {
-    freeze(0, readSessionFault("startup", "UNEXPECTED_BACKEND_FAILURE", cause instanceof Error ? cause.message : String(cause)));
+    freeze(0, readSessionFault(ReadSessionTechnicalOperation.Startup, ReadSessionErrorCode.UnexpectedBackendFailure, cause instanceof Error ? cause.message : String(cause)));
   }
 }
 

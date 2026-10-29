@@ -1,3 +1,4 @@
+import { Win32Operation } from "./native-file-errors.js";
 import koffi from "koffi";
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 
@@ -16,7 +17,7 @@ export interface RuntimeWin32Api {
   close(handle: Win32Handle): void;
 }
 export class Win32CallError extends Error {
-  constructor(readonly operation: string, readonly code: number) {
+  constructor(readonly operation: Win32Operation, readonly code: number) {
     super(`${operation} 失败，Windows 错误码 ${code}。`);
     this.name = "Win32CallError";
   }
@@ -34,24 +35,24 @@ export function createRuntimeWin32Api(): RuntimeWin32Api {
   const volumeInformation = library.func("int __stdcall GetVolumeInformationByHandleW(void *handle, _Out_ uint16_t *name, uint32_t nameSize, _Out_ uint32_t *serial, _Out_ uint32_t *componentLength, _Out_ uint32_t *flags, _Out_ uint16_t *filesystem, uint32_t filesystemSize)");
   const volumePath = library.func("int __stdcall GetVolumePathNameW(str16 path, _Out_ uint16_t *buffer, uint32_t size)");
   const driveType = library.func("uint32_t __stdcall GetDriveTypeW(str16 root)");
-  const failure = (operation: string) => new Win32CallError(operation, Number(getLastError()));
+  const failure = (operation: Win32Operation) => new Win32CallError(operation, Number(getLastError()));
   const open = (path: string, access: number, share: number, disposition: number, flags: number): Win32Handle => {
     const value: unknown = createFile(path, access, share, null, disposition, flags, null);
     const code = Number(getLastError());
-    if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError("CreateFileW", code);
+    if (value === null || koffi.address(value) === 0xffffffffffffffffn) throw new Win32CallError(Win32Operation.CreateFileW, code);
     return { value };
   };
   const info = (handle: Win32Handle, infoClass: number, size: number): Buffer => {
     const buffer = Buffer.alloc(size);
-    if (!fileInformation(handle.value, infoClass, buffer, size)) throw failure("GetFileInformationByHandleEx");
+    if (!fileInformation(handle.value, infoClass, buffer, size)) throw failure(Win32Operation.GetFileInformationByHandleEx);
     return buffer;
   };
-  const rejectReparse = (handle: Win32Handle, operation: string): Win32Handle => {
+  const rejectReparse = (handle: Win32Handle, operation: Win32Operation.DirectoryReparsePoint | Win32Operation.LockReparsePoint): Win32Handle => {
     try {
       if ((info(handle, 9, 8).readUInt32LE(0) & 0x400) !== 0) throw new Win32CallError(operation, 4390);
       return handle;
     } catch (cause) {
-      if (!closeHandle(handle.value)) throw failure("CloseHandle");
+      if (!closeHandle(handle.value)) throw failure(Win32Operation.CloseHandle);
       throw cause;
     }
   };
@@ -67,21 +68,21 @@ export function createRuntimeWin32Api(): RuntimeWin32Api {
     },
     openDirectoryNoFollow(path) {
       // 必须持有目录条目本身，避免 junction 被替换后绕过身份检查。
-      return rejectReparse(open(path, 0x80, 0x3, 3, 0x02200000), "DirectoryReparsePoint");
+      return rejectReparse(open(path, 0x80, 0x3, 3, 0x02200000), Win32Operation.DirectoryReparsePoint);
     },
     inspectDirectory(handle) {
       const standard = info(handle, 1, 24);
-      if (standard[21] !== 1) throw new Win32CallError("DirectoryRequired", 267);
+      if (standard[21] !== 1) throw new Win32CallError(Win32Operation.DirectoryRequired, 267);
       const id = info(handle, 18, 24);
       const pathBuffer = Buffer.alloc(65_536);
       const length = Number(finalPath(handle.value, pathBuffer, 32_768, 0));
-      if (length === 0) throw failure("GetFinalPathNameByHandleW");
-      if (length >= 32_768) throw new Win32CallError("GetFinalPathNameByHandleW", 206);
+      if (length === 0) throw failure(Win32Operation.GetFinalPathNameByHandleW);
+      if (length >= 32_768) throw new Win32CallError(Win32Operation.GetFinalPathNameByHandleW, 206);
       const canonicalPath = pathBuffer.toString("utf16le", 0, length * 2);
       const filesystem = Buffer.alloc(128);
-      if (!volumeInformation(handle.value, null, 0, null, null, null, filesystem, 64)) throw failure("GetVolumeInformationByHandleW");
+      if (!volumeInformation(handle.value, null, 0, null, null, null, filesystem, 64)) throw failure(Win32Operation.GetVolumeInformationByHandleW);
       const root = Buffer.alloc(65_536);
-      if (!volumePath(canonicalPath, root, 32_768)) throw failure("GetVolumePathNameW");
+      if (!volumePath(canonicalPath, root, 32_768)) throw failure(Win32Operation.GetVolumePathNameW);
       return {
         identity: {
           canonical_path: canonicalPath,
@@ -95,14 +96,14 @@ export function createRuntimeWin32Api(): RuntimeWin32Api {
     ensureDirectory(path) {
       if (!createDirectory(path, null)) {
         const code = Number(getLastError());
-        if (code !== 183) throw new Win32CallError("CreateDirectoryW", code);
+        if (code !== 183) throw new Win32CallError(Win32Operation.CreateDirectoryW, code);
       }
     },
     openLock(path) {
-      return rejectReparse(open(path, 0xc0000000, 0, 4, 0x00200080), "LockReparsePoint");
+      return rejectReparse(open(path, 0xc0000000, 0, 4, 0x00200080), Win32Operation.LockReparsePoint);
     },
     close(handle) {
-      if (!closeHandle(handle.value)) throw failure("CloseHandle");
+      if (!closeHandle(handle.value)) throw failure(Win32Operation.CloseHandle);
     },
   };
 }

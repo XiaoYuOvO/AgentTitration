@@ -1,3 +1,6 @@
+import { FileBackendOperation } from "./native-file-errors.js";
+import type { ReadSessionFaultOperation } from "./read-session-protocol.js";
+import { ReadSessionErrorCode, ReadSessionOp } from "./read-session-protocol.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { FileStatus, FileOpenMode } from "../../ports/platform.js";
 import { NtRelativeOpenStatus } from "./nt-relative-file.js";
@@ -25,7 +28,7 @@ type BackendState = {
   root: Win32Handle | null;
   chains: Map<number, FileEntry>;
   opening: Win32Handle[] | null;
-  mutation: Readonly<{ operation: string; path?: string; file_id?: number; input?: AppendInput }> | null;
+  mutation: Readonly<{ operation: FileBackendOperation.CreateExclusive | FileBackendOperation.AppendFull | ReadSessionOp.Sync; path?: string; file_id?: number; input?: AppendInput }> | null;
   failure: PlatformFault | null;
 };
 const retainedBackends = new Set<object>();
@@ -41,8 +44,8 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   let files: ReturnType<typeof createFileReadWin32Api> | undefined;
   let writes: ReturnType<typeof createFileWriteWin32Api> | undefined;
   let nextId = 1;
-  const unavailable = (operation: string): FileResult<never> => fault(state.failure
-    ?? readSessionFault(operation, "SESSION_NOT_READY", "文件后端尚未就绪或已经关闭。"));
+  const unavailable = (operation: ReadSessionFaultOperation): FileResult<never> => fault(state.failure
+    ?? readSessionFault(operation, ReadSessionErrorCode.SessionNotReady, "文件后端尚未就绪或已经关闭。"));
   const isolate = (error: PlatformFault): FileResult<never> => {
     state.phase = ReadBackendPhase.Invalidated;
     state.failure = error;
@@ -51,19 +54,19 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     return fault(error);
   };
   const invalidate = (
-    operation: string, message: string, platformCode: number | null = null,
+    operation: ReadSessionFaultOperation, message: string, platformCode: number | null = null,
     write_outcome: PlatformFault["write_outcome"] = WriteOutcome.NotStarted,
-  ): FileResult<never> => isolate({ ...readSessionFault(operation, "BACKEND_INVALIDATED", message, platformCode), write_outcome });
-  const denied = (operation: string): FileResult<never> => fault(readSessionFault(operation, "WRITE_NOT_ALLOWED", "当前会话或文件凭据只允许读取。"));
-  const fileForWrite = (file_id: number, operation: string): FileResult<FileEntry> => {
+  ): FileResult<never> => isolate({ ...readSessionFault(operation, ReadSessionErrorCode.BackendInvalidated, message, platformCode), write_outcome });
+  const denied = (operation: ReadSessionFaultOperation): FileResult<never> => fault(readSessionFault(operation, ReadSessionErrorCode.WriteNotAllowed, "当前会话或文件凭据只允许读取。"));
+  const fileForWrite = (file_id: number, operation: FileBackendOperation.AppendFull | ReadSessionOp.Sync): FileResult<FileEntry> => {
     if (state.phase !== ReadBackendPhase.Ready) return unavailable(operation);
     if (!writable) return denied(operation);
     const file = state.chains.get(file_id);
-    if (file === undefined) return fault(readSessionFault(operation, "INVALID_FILE_HANDLE", "文件编号不属于当前会话。"));
+    if (file === undefined) return fault(readSessionFault(operation, ReadSessionErrorCode.InvalidFileHandle, "文件编号不属于当前会话。"));
     return file.writable ? ok(file) : denied(operation);
   };
-  const nativeFault = (operation: string, cause: unknown): FileResult<never> => cause instanceof Win32CallError
-    ? fault(readSessionFault(operation, "PLATFORM_ERROR", cause.message, cause.code))
+  const nativeFault = (operation: ReadSessionFaultOperation, cause: unknown): FileResult<never> => cause instanceof Win32CallError
+    ? fault(readSessionFault(operation, ReadSessionErrorCode.PlatformError, cause.message, cause.code))
     : invalidate(operation, errorMessage(cause));
   const closeChain = (chain: Win32Handle[], context: string): FileResult<void> => {
     try {
@@ -73,7 +76,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       }
       return ok(undefined);
     } catch (cause) {
-      return invalidate("close", `${context}；句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null);
+      return invalidate(ReadSessionOp.Close, `${context}；句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null);
     }
   };
   const status = () => {
@@ -85,23 +88,23 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     };
   };
   const openFile = (path: string, kind: Exclude<NtChildKind, NtChildKind.Directory>): FileResult<number> => {
-    const operation = kind === NtChildKind.CreateFile ? "createExclusive" : kind === NtChildKind.AppendFile ? "openExisting" : "open";
+    const operation = kind === NtChildKind.CreateFile ? FileBackendOperation.CreateExclusive : kind === NtChildKind.AppendFile ? FileBackendOperation.OpenExisting : ReadSessionOp.Open;
     if (state.phase !== ReadBackendPhase.Ready) return unavailable(operation);
     if (kind !== NtChildKind.ReadFile && !writable) return denied(operation);
     let segments: string[];
     try {
       segments = normalizeRuntimePath(path).split("/");
     } catch (cause) {
-      if (cause instanceof RuntimePathError) return fault(readSessionFault(operation, cause.code, cause.message));
+      if (cause instanceof RuntimePathError) return fault(readSessionFault(operation, ReadSessionErrorCode.InvalidRuntimePath, cause.message));
       return invalidate(operation, errorMessage(cause));
     }
     if (segments.length > READ_SESSION_LIMITS.path_segments || state.chains.size >= READ_SESSION_LIMITS.files
       || status().held_handles + segments.length > READ_SESSION_LIMITS.handles || !Number.isSafeInteger(nextId)) {
-      return fault(readSessionFault(operation, "RESOURCE_EXHAUSTED", "文件会话资源已达上限。"));
+      return fault(readSessionFault(operation, ReadSessionErrorCode.ResourceExhausted, "文件会话资源已达上限。"));
     }
     const chain: Win32Handle[] = [];
     state.opening = chain;
-    if (kind === NtChildKind.CreateFile) state.mutation = { operation, path };
+    if (kind === NtChildKind.CreateFile) state.mutation = { operation: FileBackendOperation.CreateExclusive, path };
     let parent = state.root!;
     for (let index = 0; index < segments.length; index++) {
       const creating = kind === NtChildKind.CreateFile && index === segments.length - 1;
@@ -111,7 +114,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
           return invalidate(operation, result.reason, result.ntstatus, creating ? WriteOutcome.Uncertain : WriteOutcome.NotStarted);
         }
         if (result.status === NtRelativeOpenStatus.Fault) {
-          const error = readSessionFault(result.operation, "PLATFORM_ERROR", `打开文件失败；DOS 错误码：${result.dos_code ?? "未知"}。`, result.ntstatus);
+          const error = readSessionFault(result.operation, ReadSessionErrorCode.PlatformError, `打开文件失败；DOS 错误码：${result.dos_code ?? "未知"}。`, result.ntstatus);
           if (creating && result.ntstatus !== null && result.ntstatus >= 0) return isolate({ ...error, write_outcome: WriteOutcome.Uncertain });
           const cleanup = closeChain(chain, error.message);
           if (cleanup.status === FileStatus.Fault) return cleanup;
@@ -127,7 +130,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
         if (cleanup.status === FileStatus.Fault) return cleanup;
         state.opening = null;
         state.mutation = null;
-        return fault(readSessionFault(operation, cause.code, cause.message));
+        return fault(readSessionFault(operation, ReadSessionErrorCode.InvalidRuntimePath, cause.message));
       }
     }
     const id = nextId++;
@@ -138,7 +141,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   };
   return {
     start(): FileResult<void> {
-      if (state.phase !== ReadBackendPhase.New) return unavailable("start");
+      if (state.phase !== ReadBackendPhase.New) return unavailable(FileBackendOperation.Start);
       try {
         runtime = createRuntimeWin32Api();
         relative = createNtRelativeFileApi();
@@ -148,16 +151,16 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
         const actual = runtime.inspectDirectory(state.root);
         let error: PlatformFault | null = null;
         if (actual.identity.volume_id !== expected.volume_id || actual.identity.directory_file_id !== expected.directory_file_id) {
-          error = readSessionFault("start", "ROOT_IDENTITY_MISMATCH", "根目录对象身份与持有凭据不匹配。");
+          error = readSessionFault(FileBackendOperation.Start, ReadSessionErrorCode.RootIdentityMismatch, "根目录对象身份与持有凭据不匹配。");
         } else if (actual.filesystem !== "NTFS" || (actual.drive_type !== 2 && actual.drive_type !== 3)) {
-          error = readSessionFault("start", "UNSUPPORTED_FILESYSTEM", "文件后端需要本机 NTFS。");
+          error = readSessionFault(FileBackendOperation.Start, ReadSessionErrorCode.UnsupportedFilesystem, "文件后端需要本机 NTFS。");
         }
         if (error !== null) {
           try {
             runtime.close(state.root);
             state.root = null;
           } catch (cleanup) {
-            return invalidate("start", `${error.message}；根句柄关闭失败：${errorMessage(cleanup)}`);
+            return invalidate(FileBackendOperation.Start, `${error.message}；根句柄关闭失败：${errorMessage(cleanup)}`);
           }
           state.phase = ReadBackendPhase.Closed;
           return fault(error);
@@ -165,17 +168,17 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
         state.phase = ReadBackendPhase.Ready;
         return ok(undefined);
       } catch (cause) {
-        if (!(cause instanceof Win32CallError)) return invalidate("start", errorMessage(cause));
+        if (!(cause instanceof Win32CallError)) return invalidate(FileBackendOperation.Start, errorMessage(cause));
         if (state.root !== null) {
           try {
             runtime!.close(state.root);
             state.root = null;
           } catch (cleanup) {
-            return invalidate("start", `${cause.message}；根句柄关闭失败：${errorMessage(cleanup)}`);
+            return invalidate(FileBackendOperation.Start, `${cause.message}；根句柄关闭失败：${errorMessage(cleanup)}`);
           }
         }
         state.phase = ReadBackendPhase.Closed;
-        return nativeFault("start", cause);
+        return nativeFault(FileBackendOperation.Start, cause);
       }
     },
     open(path: string): FileResult<number> {
@@ -188,54 +191,54 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       return openFile(path, mode === FileOpenMode.Append ? NtChildKind.AppendFile : NtChildKind.ReadFile);
     },
     appendFull(file_id: number, input: AppendInput): FileResult<Readonly<{ start_offset: number; end_offset: number }>> {
-      const file = fileForWrite(file_id, "appendFull");
+      const file = fileForWrite(file_id, FileBackendOperation.AppendFull);
       if (file.status === FileStatus.Fault) return file;
-      state.mutation = { operation: "appendFull", file_id, input };
+      state.mutation = { operation: FileBackendOperation.AppendFull, file_id, input };
       try {
         const result = writes!.appendFull(file.value.chain[file.value.chain.length - 1]!, input);
         if (result.status === FileStatus.Fault && result.error.write_outcome === WriteOutcome.Uncertain) return isolate(result.error);
         state.mutation = null;
         return result;
       } catch (cause) {
-        return invalidate("appendFull", errorMessage(cause), null, WriteOutcome.Uncertain);
+        return invalidate(FileBackendOperation.AppendFull, errorMessage(cause), null, WriteOutcome.Uncertain);
       }
     },
     sync(file_id: number): FileResult<void> {
-      const file = fileForWrite(file_id, "sync");
+      const file = fileForWrite(file_id, ReadSessionOp.Sync);
       if (file.status === FileStatus.Fault) return file;
-      state.mutation = { operation: "sync", file_id };
+      state.mutation = { operation: ReadSessionOp.Sync, file_id };
       try {
         const result = writes!.sync(file.value.chain[file.value.chain.length - 1]!);
         if (result.status === FileStatus.Fault) return isolate({ ...result.error, write_outcome: WriteOutcome.Uncertain });
         state.mutation = null;
         return result;
       } catch (cause) {
-        return invalidate("sync", errorMessage(cause), null, WriteOutcome.Uncertain);
+        return invalidate(ReadSessionOp.Sync, errorMessage(cause), null, WriteOutcome.Uncertain);
       }
     },
     read(file_id: number, input: Readonly<{ offset: number; max_bytes: number }>): FileResult<Readonly<{ bytes: Uint8Array; eof: boolean }>> {
-      if (state.phase !== ReadBackendPhase.Ready) return unavailable("read");
+      if (state.phase !== ReadBackendPhase.Ready) return unavailable(ReadSessionOp.Read);
       const file = state.chains.get(file_id);
-      if (file === undefined) return fault(readSessionFault("read", "INVALID_FILE_HANDLE", "文件编号不属于当前会话。"));
+      if (file === undefined) return fault(readSessionFault(ReadSessionOp.Read, ReadSessionErrorCode.InvalidFileHandle, "文件编号不属于当前会话。"));
       const { chain } = file;
-      if (input.max_bytes > READ_SESSION_LIMITS.read_bytes) return fault(readSessionFault("read", "RESOURCE_EXHAUSTED", "单次读取不得超过 1 MiB。"));
+      if (input.max_bytes > READ_SESSION_LIMITS.read_bytes) return fault(readSessionFault(ReadSessionOp.Read, ReadSessionErrorCode.ResourceExhausted, "单次读取不得超过 1 MiB。"));
       try {
         const result = files!.read(chain[chain.length - 1]!, input);
         return ok({ bytes: new Uint8Array(result.bytes), eof: result.eof });
       } catch (cause) {
-        return nativeFault("read", cause);
+        return nativeFault(ReadSessionOp.Read, cause);
       }
     },
     close(file_id: number): FileResult<void> {
-      if (state.phase !== ReadBackendPhase.Ready) return unavailable("close");
+      if (state.phase !== ReadBackendPhase.Ready) return unavailable(ReadSessionOp.Close);
       const file = state.chains.get(file_id);
-      if (file === undefined) return fault(readSessionFault("close", "INVALID_FILE_HANDLE", "文件编号不属于当前会话。"));
+      if (file === undefined) return fault(readSessionFault(ReadSessionOp.Close, ReadSessionErrorCode.InvalidFileHandle, "文件编号不属于当前会话。"));
       const result = closeChain(file.chain, "关闭文件");
       if (result.status === FileStatus.Ok) state.chains.delete(file_id);
       return result;
     },
     shutdown(): FileResult<void> {
-      if (state.phase === ReadBackendPhase.Invalidated) return unavailable("shutdown");
+      if (state.phase === ReadBackendPhase.Invalidated) return unavailable(ReadSessionOp.Shutdown);
       if (state.phase === ReadBackendPhase.Closed) return ok(undefined);
       for (const [id, file] of state.chains) {
         const result = closeChain(file.chain, "结束文件会话");
@@ -247,7 +250,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
           runtime!.close(state.root);
           state.root = null;
         } catch (cause) {
-          return invalidate("shutdown", `根句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null);
+          return invalidate(ReadSessionOp.Shutdown, `根句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null);
         }
       }
       state.phase = ReadBackendPhase.Closed;

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, PublicationResult } from "../../src/ports/platform.js";
 import { CandidateFiles } from "../../src/infrastructure/persistence/candidate-file.js";
 import type { CandidatePreparation } from "../../src/infrastructure/persistence/candidate-file.js";
+import { CandidateErrorCode, CandidatePhase } from "../../src/infrastructure/persistence/file-verification.js";
 import type { FileReference } from "../../src/infrastructure/persistence/file-verification.js";
 
 const source = "journal/.candidate-1";
@@ -274,6 +275,30 @@ describe("candidate publication", () => {
     expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "unchanged", error: { phase: "pre_publish_verify", code: "hash_mismatch" } });
     expect(files.calls.some((call) => call.startsWith("publish:"))).toBe(false);
     expect(files.files.get(target)?.toString()).toBe("old entry");
+  });
+
+  it.each([
+    [false, CandidatePhase.Open, CandidatePhase.PrePublishOpen],
+    [false, CandidatePhase.Read, CandidatePhase.PrePublishRead],
+    [false, CandidatePhase.Verify, CandidatePhase.PrePublishVerify],
+    [false, CandidatePhase.Close, CandidatePhase.PrePublishClose],
+    [true, CandidatePhase.Open, CandidatePhase.PostPublishOpen],
+    [true, CandidatePhase.Read, CandidatePhase.PostPublishRead],
+    [true, CandidatePhase.Verify, CandidatePhase.PostPublishVerify],
+    [true, CandidatePhase.Close, CandidatePhase.PostPublishClose],
+  ] as const)("maps verification failure to %s/%s/%s and keeps platform codes", async (afterPublish, phase, expectedPhase) => {
+    const { files, candidates, candidate } = await prepared();
+    const failVerification = () => {
+      if (phase === CandidatePhase.Verify) files.files.set(afterPublish ? target : source, Buffer.alloc(data.length));
+      else files.faults.set(phase, error("external_native_failure"));
+    };
+    if (afterPublish) files.onPublish = failVerification;
+    else failVerification();
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({
+      status: afterPublish ? PublicationStatus.Uncertain : PublicationStatus.Unchanged,
+      error: { phase: expectedPhase, code: phase === CandidatePhase.Verify ? CandidateErrorCode.HashMismatch : "external_native_failure" },
+    });
+    expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(afterPublish ? 1 : 0);
   });
 
   it("retains uncertain publication even when target bytes happen to match and never retries it", async () => {
