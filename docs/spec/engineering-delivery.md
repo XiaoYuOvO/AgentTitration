@@ -112,6 +112,22 @@ M1 测试使用 Vitest，测试文件位于各角色负责目录。工程配置�
 
 Node 构建与 Client 构建分别校验，Client 共享 DSH 提供的 React。串口和 Koffi 原生模块保留为磁盘文件。依赖随包发布的范围及 DSH peer 依赖见[插件交付](<../../dsh/docs/spec/build-delivery.md>)。
 
+## 圈复杂度
+
+ESLint 使用 classic 圈复杂度。函数初值为 1，分支、循环及短路逻辑等按官方 complexity 规则计数。
+
+| 函数圈复杂度 | 处理 |
+|---|---|
+| 不超过 10 | 通过 |
+| 大于 10 且不超过 20 | 警告，宜按职责拆分 |
+| 大于 20 | 错误，阻止 lint 通过 |
+
+检查覆盖 contracts、shared-service 和 DSH 的 TypeScript 生产源码，以及新增 ESLint 工具。测试夹具与生成物采用原有检查。根目录 ESLint flat config 明确配置两个阈值；上限规则复用官方 complexity 实现。
+
+本轮只重构 UV 结算。其他现有超限函数保留逐函数许可，按文件和稳定函数身份匹配。每项许可记录当前复杂度上限及暂缓原因。新函数不能继承同文件的许可；许可函数的复杂度增长仍报错。降至 20 以内或删除函数后，必须清理失效许可。
+
+项目编译继续使用 TypeScript 7。ESLint 与 TypeScript parser 使用独立开发工具包及兼容编译器，隔离 parser 的编译器 API 依赖。工具包锁定依赖版本。统一 lint 命令先运行现有类型、枚举和依赖检查，再运行 ESLint。
+
 ## 测试层次
 
 | 层次 | 验证内容 |

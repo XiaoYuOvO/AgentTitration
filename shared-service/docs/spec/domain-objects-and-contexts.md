@@ -81,6 +81,7 @@ ValidatedTaskDefinition 保存固定计划、快照和动作身份。类使用�
 | UvActionContext.create(action, progress, input, definition?) | 返回 UvActionContext，确认身份、阶段、固定计划量与已筛选终态事实 |
 | UvInspectContext.create(base) | 返回 UvInspectContext 或 PauseDecision，解析来源、预算、库存、设备与运动条件 |
 | UvCompletionContext.create(base) | 返回 UvCompletionContext 或 PauseDecision，核对完成事实与确认量 |
+| UvSettlementContext.create(input, dispatch, saved, definition?) | 返回 UvSettlementContext，一次确认预留、来源预算、设备基线与已保存事实，保存匹配对象及计算量 |
 
 definition? 表示可选的 ValidatedTaskDefinition。UV 基础工厂的 action 与 progress 分别使用 ActionOf<ActionType.Uv> 和 UvProgress。原始 input 使用 ActionContext；local 与 base 分别为已经构造的 LocalTaskContext 和 UvActionContext。
 
@@ -91,6 +92,18 @@ UvAction.next(action, progress, context, definition?) 先构造 UvActionContext�
 finish 直接取得已确认的执行身份。终态筛选返回收窄类型，后续只核对事实数量、具体操作与确认量。
 
 completion 不要求设备重新满足发送运动的就绪条件。内部阶段直接使用工厂解析的对象，不重复查询来源、预算或库存。
+
+settleUvTask 先建立 UvSettlementContext，再构造任务、设备和库存的三个替换候选。工厂先确认固定任务仍有效，再按以下范围校验本次结算：
+
+- 当前单 UV 任务、预留单元及进度关联。
+- 执行身份、派发绑定及通信代次。
+- 计划脉冲、预留成员、来源、预算及库存关联。
+- 事实与刷盘回执关联、成功终态及完整确认量。
+- 设备预留基线、资源版本和目标位置范围。
+
+工厂返回已匹配对象、总脉冲、有符号增量、目标位置及库存扣减量。候选构造直接使用上下文，不重新调用 UvAction.next。动作完成结果由普通完成路径与结算路径共用纯构造函数。结算边界仅校验该输出一次，并保留现有领域错误码。
+
+Schema 已保证的固定判别、元组长度及成员索引不再次判断。剩余跨对象等值关系按校验范围拆分。每个函数遵守[圈复杂度要求](<../../../docs/spec/engineering-delivery.md#圈复杂度>)。
 
 上下文只保证本次决策前提，不直接发布、派发或写入。内部候选与已提交状态分别处理。
 
@@ -138,7 +151,7 @@ findUnique<T>(values: readonly T[], predicate: (value: T) => boolean): T 或 und
 
 ## 输出与提交
 
-动作输出在应用层边界校验结构、身份与合法阶段变化。等待推进由 WaitAdvanceContext.decide 校验；UV 预留和结算分别调用 validateUvActionDecision。Executor 复用校验结果，不对同一输出重复完整校验。
+动作输出在应用层边界校验结构、身份与合法阶段变化。等待推进由 WaitAdvanceContext.decide 校验；UV 预留和结算分别调用 validateUvActionDecision。结算直接校验共用构造函数生成的完成结果。Executor 复用校验结果，不对同一输出重复完整校验。
 
 动作子类可覆写行为，输入保证不能替代输出校验。已有进度通过入口结构与身份检查后，内部不再重复相同校验；新建进度仍检查动作输出。Schema 已固定的动作字面量不再次判断。
 
