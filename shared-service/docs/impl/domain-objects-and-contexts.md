@@ -50,7 +50,7 @@ completion 核对对应事实和确认量，不要求再次运动的就绪条件
 
 [等待推进](<../../src/application/tasks/local-task-context.ts>)的 decide 校验动作输出与截止点关系。已有进度复用入口保证，仅新建进度时校验初始输出。[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。函数复杂度检查见[代码质量工具](<../../../docs/impl/code-quality.md>)。
 
-Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重读决策所需状态。提交继续核对版本与代次。
+Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重读决策所需状态。提交继续核对版本与代次。UV 预留、输出和执行器的阶段划分见[复杂度治理实现](<complexity-reduction.md#uv>)。
 
 ## 原生内存登记
 

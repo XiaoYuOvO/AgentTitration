@@ -27,9 +27,31 @@ npm ci --prefix tooling/lint --ignore-scripts
 
 [上限规则](<../../tooling/lint/complexity.mjs>)按文件路径和函数身份查询[存量许可](<../../tooling/lint/complexity-allowances.json>)。函数身份由外层类、外层函数及本函数名称组成。消息回调包含调用目标、消息名和参数位置。
 
-许可登记了 13 个存量函数。每项保存当前复杂度上限和暂缓原因。同文件新增超限函数仍报错；许可函数超过登记上限也报错。函数降至 20 以内、重名匹配或许可指向已移除文件时，lint 要求清理许可。警告规则始终显示存量复杂度。
+当前许可表为空。原 13 个硬超限函数已完成冗余清理与职责拆分。许可机制继续拒绝同文件新增超限、复杂度增长、失效许可及重名匹配。警告规则仍显示其余存量复杂度。
 
 [检查入口](<../../scripts/lint-complexity.mjs>)覆盖契约、共享服务及 DSH 生产源码，也检查新增 ESLint 工具。测试夹具和生成物保持原有检查。
+
+## 存量治理结果
+
+本轮对应[13 项治理方案](<../../shared-service/docs/spec/complexity-reduction.md>)。官方 classic 规则的实际测量如下。
+
+| 目标 | 原复杂度 | 当前复杂度 |
+|---|---:|---:|
+| [resolveDeviceMotion](<../../shared-service/src/application/actions/uv-context.ts>) | 27 | 4 |
+| [validateUvActionDecision](<../../shared-service/src/application/actions/validated-uv-decision.ts>) | 27 | 3 |
+| [reserveUvTask](<../../shared-service/src/application/tasks/uv-task-reserve.ts>) | 26 | 1 |
+| [UvTaskExecutor.run](<../../shared-service/src/application/tasks/uv-task-executor.ts>) | 48 | 3 |
+| [taskReferencesMatch](<../../shared-service/src/infrastructure/persistence/business-task-references.ts>) | 21 | 5 |
+| [BusinessCommitState.prepare](<../../shared-service/src/infrastructure/persistence/business-commit-state.ts>) | 32 | 7 |
+| [effectMatches](<../../shared-service/src/infrastructure/persistence/business-effect-matching.ts>) | 45 | 10 |
+| [canonicalJson.visit](<../../shared-service/src/infrastructure/persistence/canonical-json.ts>) | 26 | 6 |
+| [后端 openFile](<../../shared-service/src/infrastructure/platform/read-session-backend.ts>) | 28 | 8 |
+| [Worker receiveMessage](<../../shared-service/src/infrastructure/platform/runtime-read-session.ts>) | 39 | 10 |
+| [CLI parse](<../../shared-service/src/cli.ts>) | 21 | 2 |
+| [readDiscovery](<../../shared-service/src/infrastructure/client/discovery.ts>) | 22 | 7 |
+| [validateSnapshotResources](<../../shared-service/src/domain/simulation-snapshot-resources.ts>) | 38 | 3 |
+
+新改函数均不超过 10。其余存量警告由 lint 列出。实现入口见[复杂度治理实现](<../../shared-service/docs/impl/complexity-reduction.md>)。
 
 ## UV 结算
 
