@@ -7,11 +7,5 @@
   },
   "shared-service/src/infrastructure/client/discovery.ts": {
     "readDiscovery": { "max": 22, "reason": "发现信息读取与校验，本轮保留现有实现。" }
-  },
-  "shared-service/src/infrastructure/platform/read-session-backend.ts": {
-    "createReadSessionBackend/openFile": { "max": 28, "reason": "原生文件打开与身份检查，本轮保留现有实现。" }
-  },
-  "shared-service/src/infrastructure/platform/runtime-read-session.ts": {
-    "startSession/worker.on(\"message\")/arg1": { "max": 39, "reason": "Worker 会话消息关联，本轮保留现有实现。" }
   }
 }

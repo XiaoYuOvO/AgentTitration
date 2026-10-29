@@ -21,7 +21,9 @@ import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, RuntimeLeas
 import type { RuntimeFileSession, WindowsRuntimeOwnership } from "./runtime-ownership.js";
 import { normalizeRuntimePath } from "./runtime-path.js";
 import { READ_SESSION_LIMITS, isMutatingFileOperation, readSessionFault, validateReadSessionReply } from "./read-session-protocol.js";
-import type { ReadSessionOperation, ReadSessionReply, ReadSessionRequest } from "./read-session-protocol.js";
+import type { ReadSessionReply, ReadSessionRequest } from "./read-session-protocol.js";
+import { readReceiptHandlers } from "./read-session-receipts.js";
+import type { OwnedReadOperation, OwnedReadRequest, ReadReceiptByOp, ReadReceiptHandler } from "./read-session-receipts.js";
 
 export interface RuntimeReadSession {
   open(path: string): Promise<FileResult<FileHandle>>;
@@ -32,16 +34,14 @@ export interface RuntimeReadSession {
 export interface RuntimeAppendSession extends RuntimeReadSession, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
 type SessionInput = Readonly<{ ownership: WindowsRuntimeOwnership; lease: RuntimeLease; worker_entry?: URL }>;
 type Pending = {
-  request: ReadSessionRequest; budget: number; timer: ReturnType<typeof setTimeout> | undefined;
-  path: string | null; input_hash: string | null; resolve: (result: FileResult<ReadSessionReply>) => void;
+  request: OwnedReadRequest; budget: number; timer: ReturnType<typeof setTimeout> | undefined;
+  path: string | null; input_hash: string | null; resolve: (result: FileResult<never>) => void;
+  accept: (reply: ReadSessionReply) => (() => void) | null;
 };
 type FileEntry = { file_id: number; path: string; writable: boolean };
 type Evidence = { request: ReadSessionRequest; path: string | null; input_hash: string | null; phase: ReadEvidencePhase; fault: PlatformFault };
 const liveSessions = new Set<object>();
 const failed = (error: PlatformFault): FileResult<never> => ({ status: FileStatus.Fault, error });
-const replyKinds: Record<ReadSessionRequest["op"], ReadSessionReply["kind"]> = {
-  open: ReadSessionReplyKind.Opened, create: ReadSessionReplyKind.Opened, read: ReadSessionReplyKind.Read, append: ReadSessionReplyKind.Appended, sync: ReadSessionReplyKind.Synced, close: ReadSessionReplyKind.Closed, shutdown: ReadSessionReplyKind.Drained,
-};
 
 export async function startRuntimeReadSession(input: SessionInput): Promise<FileResult<RuntimeReadSession>> {
   const started = await startSession(input, false);
@@ -121,25 +121,30 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       send({ version: 1, generation, request_id: shutdownId, op: ReadSessionOp.Shutdown });
     }
   }
-  function call(operation: ReadSessionOperation, path: string | null): Promise<FileResult<ReadSessionReply>> {
+  function expire(item: Pending): void {
+    const error = readSessionFault(item.request.op, ReadSessionErrorCode.DeadlineExceeded, "文件调用超时。");
+    if (active === item) { invalidate(error); return; }
+    const index = queue.indexOf(item);
+    if (index >= 0) { queue.splice(index, 1); budget -= item.budget; item.resolve(failed(error)); pump(); }
+  }
+  function call<O extends ReadSessionOp>(operation: OwnedReadOperation & { op: O }, path: string | null): Promise<FileResult<ReadReceiptByOp[O]>> {
     if (phase !== ReadSessionPhase.Ready) return Promise.resolve(failed({ ...(lastError ?? readSessionFault(operation.op, ReadSessionErrorCode.FileSessionUnavailable, "文件会话未开放调用。")), operation: operation.op, write_outcome: WriteOutcome.NotStarted }));
-    if (operation.op === ReadSessionOp.Append && !(operation.bytes instanceof Uint8Array)) {
-      return Promise.resolve(failed(readSessionFault(ReadSessionOp.Append, ReadSessionErrorCode.InvalidAppend, "追加输入必须为字节数组。")));
-    }
-    const bytes = operation.op === ReadSessionOp.Read ? operation.max_bytes : operation.op === ReadSessionOp.Append && operation.bytes instanceof Uint8Array ? operation.bytes.byteLength : 0;
+    const candidate: OwnedReadOperation = operation;
+    const bytes = candidate.op === ReadSessionOp.Read ? candidate.max_bytes : candidate.op === ReadSessionOp.Append ? candidate.bytes.byteLength : 0;
     if (queue.length + (active ? 1 : 0) >= READ_SESSION_LIMITS.requests || budget + bytes > READ_SESSION_LIMITS.bytes) {
       return Promise.resolve(failed(readSessionFault(operation.op, ReadSessionErrorCode.ResourceLimit, "文件请求超过会话额度。")));
     }
     return new Promise((resolve) => {
-      const owned = operation.op === ReadSessionOp.Append && operation.bytes instanceof Uint8Array ? { ...operation, bytes: new Uint8Array(operation.bytes) } : operation;
-      const input_hash = owned.op === ReadSessionOp.Append && owned.bytes instanceof Uint8Array ? createHash("sha256").update(owned.bytes).digest("hex") : null;
-      const item: Pending = { request: { ...owned, version: 1, generation, request_id: ++serial }, budget: bytes, path, input_hash, timer: undefined, resolve };
-      item.timer = setTimeout(() => {
-        const error = readSessionFault(operation.op, ReadSessionErrorCode.DeadlineExceeded, "文件调用超时。");
-        if (active === item) { invalidate(error); return; }
-        const index = queue.indexOf(item);
-        if (index >= 0) { queue.splice(index, 1); budget -= item.budget; resolve(failed(error)); pump(); }
-      }, READ_SESSION_LIMITS.deadline_ms);
+      const owned = candidate.op === ReadSessionOp.Append ? { ...candidate, bytes: new Uint8Array(candidate.bytes) } : candidate;
+      const input_hash = owned.op === ReadSessionOp.Append ? createHash("sha256").update(owned.bytes).digest("hex") : null;
+      const request: OwnedReadRequest = { ...owned, version: 1, generation, request_id: ++serial };
+      const handler: ReadReceiptHandler<ReadReceiptByOp[O]> = readReceiptHandlers[operation.op];
+      const accept = (reply: ReadSessionReply): (() => void) | null => {
+        const receipt = handler.accept(reply, request);
+        return receipt === null ? null : () => resolve({ status: FileStatus.Ok, value: receipt });
+      };
+      const item: Pending = { request, budget: bytes, path, input_hash, timer: undefined, resolve, accept };
+      item.timer = setTimeout(() => expire(item), READ_SESSION_LIMITS.deadline_ms);
       budget += bytes; queue.push(item); pump();
     });
   }
@@ -152,7 +157,6 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
     const reply = await call(create ? { op: ReadSessionOp.Create, path: normalized } : { op: ReadSessionOp.Open, path: normalized, mode }, normalized);
     if (reply.status === FileStatus.Fault) return reply;
     const id = reply.value.file_id;
-    if (id === undefined) return failed(readSessionFault(ReadSessionOp.Open, ReadSessionErrorCode.ProtocolError, "文件回执缺少编号。"));
     const handle = Object.freeze({ id: Symbol("runtime-read-file") });
     files.set(handle, { file_id: id, path: normalized, writable: mode !== FileOpenMode.Read });
     return { status: FileStatus.Ok, value: handle };
@@ -171,7 +175,6 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       const reply = await call({ op: ReadSessionOp.Read, file_id: file.file_id, offset, max_bytes }, file.path);
       if (reply.status === FileStatus.Fault) return reply;
       const { bytes, eof } = reply.value;
-      if (!(bytes instanceof Uint8Array) || typeof eof !== "boolean") return failed(readSessionFault(ReadSessionOp.Read, ReadSessionErrorCode.ProtocolError, "读取回执无效。"));
       return { status: FileStatus.Ok, value: { bytes, eof } };
     },
     async appendFull(handle, input) {
@@ -184,7 +187,6 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       const reply = await call({ op: ReadSessionOp.Append, file_id: file.file_id, expected_offset: input.expected_offset, bytes: input.bytes }, file.path);
       if (reply.status === FileStatus.Fault) return reply;
       const { start_offset, end_offset } = reply.value;
-      if (start_offset === undefined || end_offset === undefined) return failed(readSessionFault(ReadSessionOp.Append, ReadSessionErrorCode.ProtocolError, "追加回执缺少偏移。"));
       return { status: FileStatus.Ok, value: { start_offset, end_offset } };
     },
     async sync(handle) {
@@ -212,35 +214,60 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       return shuttingDown;
     },
   };
-  worker.on("message", (raw: unknown) => {
-    if (phase === ReadSessionPhase.Invalidated || phase === ReadSessionPhase.Closed) return;
-    const checked = validateReadSessionReply(raw);
-    if (!checked.valid || checked.value.generation !== generation) { invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执代次或结构无效。")); return; }
-    const reply = checked.value;
-    if (reply.kind === ReadSessionReplyKind.Invalidated) { invalidate(reply.error ?? readSessionFault(ReadSessionTechnicalOperation.Worker, ReadSessionErrorCode.FileSessionInvalidated, "文件后端已失效。")); return; }
-    if (reply.request_id === 0 && phase === ReadSessionPhase.Starting) {
-      if (reply.kind === ReadSessionReplyKind.Ready) { clearTimeout(startupTimer); phase = ReadSessionPhase.Ready; resolveStart({ status: FileStatus.Ok, value: api }); return; }
-      if (reply.kind === ReadSessionReplyKind.Fault && reply.error) { lastError = reply.error; return; }
-      if (reply.kind === ReadSessionReplyKind.Drained && lastError && reply.held_handles === 0 && reply.retained_attempts === 0) { drained = true; finish(); return; }
+  function acceptDrain(reply: ReadSessionReply): boolean {
+    if (reply.kind !== ReadSessionReplyKind.Drained || reply.held_handles !== 0 || reply.retained_attempts !== 0) return false;
+    drained = true;
+    finish();
+    return true;
+  }
+  function acceptStartup(reply: ReadSessionReply): boolean {
+    if (reply.request_id !== 0 || phase !== ReadSessionPhase.Starting) return false;
+    if (reply.kind === ReadSessionReplyKind.Ready) {
+      clearTimeout(startupTimer); phase = ReadSessionPhase.Ready;
+      resolveStart({ status: FileStatus.Ok, value: api });
+      return true;
     }
-    if (reply.kind === ReadSessionReplyKind.Drained && phase === ReadSessionPhase.Closing && reply.request_id === shutdownId
-      && reply.held_handles === 0 && reply.retained_attempts === 0) { drained = true; finish(); return; }
+    if (reply.kind === ReadSessionReplyKind.Fault && reply.error) { lastError = reply.error; return true; }
+    return lastError !== undefined && acceptDrain(reply);
+  }
+  function completeActive(item: Pending, resolve: () => void): void {
+    active = undefined;
+    clearTimeout(item.timer);
+    budget -= item.budget;
+    resolve();
+    pump();
+  }
+  function acceptActive(reply: ReadSessionReply): void {
     const item = active;
     if (!item || reply.request_id !== item.request.request_id) { invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执不匹配当前调用。")); return; }
     if (reply.kind === ReadSessionReplyKind.Fault && reply.error) {
-      if (reply.error.write_outcome === WriteOutcome.Uncertain) { invalidate(reply.error); return; }
-      active = undefined; clearTimeout(item.timer); budget -= item.budget; item.resolve(failed(reply.error)); pump(); return;
+      const error = reply.error;
+      if (error.write_outcome === WriteOutcome.Uncertain) { invalidate(error); return; }
+      completeActive(item, () => item.resolve(failed(error)));
+      return;
     }
-    if (reply.kind !== replyKinds[item.request.op] || (reply.kind === ReadSessionReplyKind.Opened && reply.file_id === undefined)
-      || (reply.kind === ReadSessionReplyKind.Read && (!(reply.bytes instanceof Uint8Array) || typeof reply.eof !== "boolean"
-        || item.request.op !== ReadSessionOp.Read || reply.bytes.byteLength > item.request.max_bytes))
-      || (reply.kind === ReadSessionReplyKind.Appended && (item.request.op !== ReadSessionOp.Append || !(item.request.bytes instanceof Uint8Array)
-        || reply.start_offset !== item.request.expected_offset || reply.end_offset !== item.request.expected_offset + item.request.bytes.byteLength))) {
-      invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执内容无效。")); return;
+    const resolve = item.accept(reply);
+    if (resolve === null) { invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执内容无效。")); return; }
+    completeActive(item, resolve);
+  }
+  function checkMessage(raw: unknown): ReadSessionReply | null {
+    const checked = validateReadSessionReply(raw);
+    if (!checked.valid || checked.value.generation !== generation) {
+      invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执代次或结构无效。"));
+      return null;
     }
-    active = undefined; clearTimeout(item.timer); budget -= item.budget;
-    item.resolve({ status: FileStatus.Ok, value: reply }); pump();
-  });
+    return checked.value;
+  }
+  function receiveMessage(raw: unknown): void {
+    if (phase === ReadSessionPhase.Invalidated || phase === ReadSessionPhase.Closed) return;
+    const reply = checkMessage(raw);
+    if (reply === null) return;
+    if (reply.kind === ReadSessionReplyKind.Invalidated) { invalidate(reply.error ?? readSessionFault(ReadSessionTechnicalOperation.Worker, ReadSessionErrorCode.FileSessionInvalidated, "文件后端已失效。")); return; }
+    if (acceptStartup(reply)) return;
+    if (phase === ReadSessionPhase.Closing && reply.request_id === shutdownId && acceptDrain(reply)) return;
+    acceptActive(reply);
+  }
+  worker.on("message", receiveMessage);
   worker.on("error", (error) => invalidate(readSessionFault(ReadSessionTechnicalOperation.Worker, ReadSessionErrorCode.WorkerError, error.message)));
   worker.on("messageerror", () => invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执无法解码。")));
   worker.on("exit", (code) => {

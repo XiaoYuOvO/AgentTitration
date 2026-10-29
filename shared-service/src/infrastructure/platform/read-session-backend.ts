@@ -4,6 +4,7 @@ import { ReadSessionErrorCode, ReadSessionOp } from "./read-session-protocol.js"
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { FileStatus, FileOpenMode } from "../../ports/platform.js";
 import { NtRelativeOpenStatus } from "./nt-relative-file.js";
+import type { NtRelativeOpenResult } from "./nt-relative-file.js";
 export enum ReadBackendPhase {
   New = "new",
   Ready = "ready",
@@ -87,57 +88,91 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       retained_attempts: native?.retained_attempts ?? 0,
     };
   };
-  const openFile = (path: string, kind: Exclude<NtChildKind, NtChildKind.Directory>): FileResult<number> => {
-    const operation = kind === NtChildKind.CreateFile ? FileBackendOperation.CreateExclusive : kind === NtChildKind.AppendFile ? FileBackendOperation.OpenExisting : ReadSessionOp.Open;
-    if (state.phase !== ReadBackendPhase.Ready) return unavailable(operation);
-    if (kind !== NtChildKind.ReadFile && !writable) return denied(operation);
-    let segments: string[];
+  type FileKind = NtChildKind.ReadFile | NtChildKind.CreateFile | NtChildKind.AppendFile;
+  const openOperations = {
+    [NtChildKind.ReadFile]: ReadSessionOp.Open,
+    [NtChildKind.CreateFile]: FileBackendOperation.CreateExclusive,
+    [NtChildKind.AppendFile]: FileBackendOperation.OpenExisting,
+  } satisfies Record<FileKind, ReadSessionFaultOperation>;
+  const clearOpening = (): void => {
+    state.opening = null;
+    state.mutation = null;
+  };
+  const failOpening = (chain: Win32Handle[], error: PlatformFault): FileResult<never> => {
+    const cleanup = closeChain(chain, error.message);
+    if (cleanup.status === FileStatus.Fault) return cleanup;
+    clearOpening();
+    return fault(error);
+  };
+  const preparePath = (path: string, operation: ReadSessionFaultOperation): FileResult<string[]> => {
     try {
-      segments = normalizeRuntimePath(path).split("/");
+      return ok(normalizeRuntimePath(path).split("/"));
     } catch (cause) {
       if (cause instanceof RuntimePathError) return fault(readSessionFault(operation, ReadSessionErrorCode.InvalidRuntimePath, cause.message));
       return invalidate(operation, errorMessage(cause));
     }
+  };
+  const checkOpenQuota = (segments: string[], operation: ReadSessionFaultOperation): FileResult<void> => {
     if (segments.length > READ_SESSION_LIMITS.path_segments || state.chains.size >= READ_SESSION_LIMITS.files
       || status().held_handles + segments.length > READ_SESSION_LIMITS.handles || !Number.isSafeInteger(nextId)) {
       return fault(readSessionFault(operation, ReadSessionErrorCode.ResourceExhausted, "文件会话资源已达上限。"));
     }
+    return ok(undefined);
+  };
+  const handleOpenFault = (
+    result: Extract<NtRelativeOpenResult, { status: NtRelativeOpenStatus.Fault }>,
+    creating: boolean, chain: Win32Handle[],
+  ): FileResult<never> => {
+    const error = readSessionFault(result.operation, ReadSessionErrorCode.PlatformError, `打开文件失败；DOS 错误码：${result.dos_code ?? "未知"}。`, result.ntstatus);
+    if (creating && result.ntstatus !== null && result.ntstatus >= 0) return isolate({ ...error, write_outcome: WriteOutcome.Uncertain });
+    return failOpening(chain, error);
+  };
+  const openSegment = (
+    parent: Win32Handle, name: string, kind: NtChildKind, chain: Win32Handle[], operation: ReadSessionFaultOperation,
+  ): FileResult<Win32Handle> => {
+    const creating = kind === NtChildKind.CreateFile;
+    try {
+      const result = relative!.openChild(parent, name, kind);
+      if (result.status === NtRelativeOpenStatus.BackendInvalidated) {
+        return invalidate(operation, result.reason, result.ntstatus, creating ? WriteOutcome.Uncertain : WriteOutcome.NotStarted);
+      }
+      if (result.status === NtRelativeOpenStatus.Fault) return handleOpenFault(result, creating, chain);
+      chain.push(result.handle);
+      return ok(result.handle);
+    } catch (cause) {
+      if (!(cause instanceof RuntimePathError)) return invalidate(operation, errorMessage(cause), null, creating ? WriteOutcome.Uncertain : WriteOutcome.NotStarted);
+      return failOpening(chain, readSessionFault(operation, ReadSessionErrorCode.InvalidRuntimePath, cause.message));
+    }
+  };
+  const walkPath = (segments: string[], kind: FileKind, operation: ReadSessionFaultOperation, chain: Win32Handle[]): FileResult<void> => {
+    let parent = state.root!;
+    for (let index = 0; index < segments.length; index++) {
+      const opened = openSegment(parent, segments[index]!, index === segments.length - 1 ? kind : NtChildKind.Directory, chain, operation);
+      if (opened.status === FileStatus.Fault) return opened;
+      parent = opened.value;
+    }
+    return ok(undefined);
+  };
+  const registerOpened = (chain: Win32Handle[], kind: FileKind): FileResult<number> => {
+    const id = nextId++;
+    state.chains.set(id, { chain, writable: kind !== NtChildKind.ReadFile });
+    clearOpening();
+    return ok(id);
+  };
+  const openFile = (path: string, kind: FileKind): FileResult<number> => {
+    const operation = openOperations[kind];
+    if (state.phase !== ReadBackendPhase.Ready) return unavailable(operation);
+    if (kind !== NtChildKind.ReadFile && !writable) return denied(operation);
+    const prepared = preparePath(path, operation);
+    if (prepared.status === FileStatus.Fault) return prepared;
+    const quota = checkOpenQuota(prepared.value, operation);
+    if (quota.status === FileStatus.Fault) return quota;
     const chain: Win32Handle[] = [];
     state.opening = chain;
     if (kind === NtChildKind.CreateFile) state.mutation = { operation: FileBackendOperation.CreateExclusive, path };
-    let parent = state.root!;
-    for (let index = 0; index < segments.length; index++) {
-      const creating = kind === NtChildKind.CreateFile && index === segments.length - 1;
-      try {
-        const result = relative!.openChild(parent, segments[index]!, index === segments.length - 1 ? kind : NtChildKind.Directory);
-        if (result.status === NtRelativeOpenStatus.BackendInvalidated) {
-          return invalidate(operation, result.reason, result.ntstatus, creating ? WriteOutcome.Uncertain : WriteOutcome.NotStarted);
-        }
-        if (result.status === NtRelativeOpenStatus.Fault) {
-          const error = readSessionFault(result.operation, ReadSessionErrorCode.PlatformError, `打开文件失败；DOS 错误码：${result.dos_code ?? "未知"}。`, result.ntstatus);
-          if (creating && result.ntstatus !== null && result.ntstatus >= 0) return isolate({ ...error, write_outcome: WriteOutcome.Uncertain });
-          const cleanup = closeChain(chain, error.message);
-          if (cleanup.status === FileStatus.Fault) return cleanup;
-          state.opening = null;
-          state.mutation = null;
-          return fault(error);
-        }
-        chain.push(result.handle);
-        parent = result.handle;
-      } catch (cause) {
-        if (!(cause instanceof RuntimePathError)) return invalidate(operation, errorMessage(cause), null, creating ? WriteOutcome.Uncertain : WriteOutcome.NotStarted);
-        const cleanup = closeChain(chain, cause.message);
-        if (cleanup.status === FileStatus.Fault) return cleanup;
-        state.opening = null;
-        state.mutation = null;
-        return fault(readSessionFault(operation, ReadSessionErrorCode.InvalidRuntimePath, cause.message));
-      }
-    }
-    const id = nextId++;
-    state.chains.set(id, { chain, writable: kind !== NtChildKind.ReadFile });
-    state.opening = null;
-    state.mutation = null;
-    return ok(id);
+    const walked = walkPath(prepared.value, kind, operation, chain);
+    if (walked.status === FileStatus.Fault) return walked;
+    return registerOpened(chain, kind);
   };
   return {
     start(): FileResult<void> {
