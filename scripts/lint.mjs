@@ -3,6 +3,7 @@ import { dirname, relative, resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import * as ts from "typescript/unstable/ast";
 import { inspectEnums } from "./enum-lint.mjs";
+import { inspectErrorBoundaries } from "./error-boundary-lint.mjs";
 
 const normalize = (value) => value.replaceAll("\\", "/");
 function permittedPrefixes(path) {
@@ -61,6 +62,7 @@ try {
       }
       inspect(source);
       violations.push(...inspectEnums(source, project.checker, path));
+      violations.push(...inspectErrorBoundaries(source, project.checker, path));
     }
   } finally {
     snapshot.dispose();

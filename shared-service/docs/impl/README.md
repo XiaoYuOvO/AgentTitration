@@ -1,6 +1,6 @@
 # 共享上位机服务实现状态
 
-M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。
+M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。内部错误产生点、有限联合与自动检查见[错误边界实现](<error-code-boundaries.md>)。
 
 ## 公共契约
 
