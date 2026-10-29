@@ -28,18 +28,16 @@ export function canonicalJson(input: unknown, limits: JsonLimits = DEFAULT_JSON_
     }
     emit(JSON.stringify(value));
   }
-  function visit(value: unknown, depth: number): void {
-    if (depth > limits.max_depth) throw new Error("JSON depth limit exceeded.");
-    if (value === null) { emit("null"); return; }
-    if (typeof value === "string") { string(value); return; }
-    if (typeof value === "boolean") { emit(value ? "true" : "false"); return; }
-    if (typeof value === "number") {
-      if (!Number.isFinite(value)) throw new Error("Non-finite JSON number.");
-      emit(JSON.stringify(value));
-      return;
-    }
-    if (typeof value !== "object") throw new Error("Unsupported JSON value.");
-    if (ancestors.has(value)) throw new Error("Cyclic JSON value.");
+  function emitScalar(value: unknown): boolean {
+    if (value === null) { emit("null"); return true; }
+    if (typeof value === "string") { string(value); return true; }
+    if (typeof value === "boolean") { emit(value ? "true" : "false"); return true; }
+    if (typeof value !== "number") return false;
+    if (!Number.isFinite(value)) throw new Error("Non-finite JSON number.");
+    emit(JSON.stringify(value));
+    return true;
+  }
+  function inspectContainer(value: object) {
     if (Object.getOwnPropertySymbols(value).length) throw new Error("Symbol JSON key.");
     const array = Array.isArray(value);
     const prototype: unknown = Object.getPrototypeOf(value);
@@ -47,20 +45,31 @@ export function canonicalJson(input: unknown, limits: JsonLimits = DEFAULT_JSON_
     const descriptors = Object.getOwnPropertyDescriptors(value);
     const keys = Object.keys(descriptors);
     if (array && keys.length !== value.length + 1) throw new Error("Sparse or extended JSON array.");
+    return array ? { array: true as const, descriptors, keys, value } : { array: false as const, descriptors, keys, value };
+  }
+  function emitContainer(value: object, depth: number): void {
+    const { array, descriptors, keys, value: container } = inspectContainer(value);
     ancestors.add(value);
     emit(array ? "[" : "{");
-    const entries = array ? Array.from({ length: value.length }, (_, index) => String(index)) : keys.sort();
-    for (let index = 0; index < entries.length; index += 1) {
-      const key = entries[index];
-      if (key === undefined) throw new Error("Missing JSON key.");
+    const entries = array ? Array.from({ length: container.length }, (_, index) => String(index)) : keys.sort();
+    let index = 0;
+    for (const key of entries) {
       const descriptor = descriptors[key];
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new Error("Non-data JSON property.");
       if (index) emit(",");
       if (!array) { string(key); emit(":"); }
       visit(descriptor.value, depth + 1);
+      index += 1;
     }
     emit(array ? "]" : "}");
     ancestors.delete(value);
+  }
+  function visit(value: unknown, depth: number): void {
+    if (depth > limits.max_depth) throw new Error("JSON depth limit exceeded.");
+    if (emitScalar(value)) return;
+    if (value === null || typeof value !== "object") throw new Error("Unsupported JSON value.");
+    if (ancestors.has(value)) throw new Error("Cyclic JSON value.");
+    emitContainer(value, depth);
   }
   visit(input, 0);
   return parts.join("");

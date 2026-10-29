@@ -8,14 +8,6 @@
   "shared-service/src/infrastructure/client/discovery.ts": {
     "readDiscovery": { "max": 22, "reason": "发现信息读取与校验，本轮保留现有实现。" }
   },
-  "shared-service/src/infrastructure/persistence/business-commit-state.ts": {
-    "taskReferencesMatch": { "max": 21, "reason": "任务提交引用检查，本轮保留现有实现。" },
-    "BusinessCommitState/prepare": { "max": 32, "reason": "提交前并发与持久化前提，本轮保留现有实现。" },
-    "BusinessCommitState/effectMatches": { "max": 45, "reason": "设备事实与影响提交关联，本轮保留现有实现。" }
-  },
-  "shared-service/src/infrastructure/persistence/canonical-json.ts": {
-    "canonicalJson/visit": { "max": 26, "reason": "规范 JSON 编码，本轮保留现有实现。" }
-  },
   "shared-service/src/infrastructure/platform/read-session-backend.ts": {
     "createReadSessionBackend/openFile": { "max": 28, "reason": "原生文件打开与身份检查，本轮保留现有实现。" }
   },

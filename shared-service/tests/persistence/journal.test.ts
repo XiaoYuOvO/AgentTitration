@@ -109,6 +109,15 @@ describe("RFC 8785 canonical JSON", () => {
     expect(() => canonicalJson({ [Symbol("x")]: 1 })).toThrow("Symbol");
   });
 
+  it("preserves container, descriptor and scalar failure priority", () => {
+    const limits = { max_bytes: 1, max_depth: 1 };
+    expect(() => canonicalJson(Array(2), limits)).toThrow("Sparse or extended JSON array.");
+    const hidden = Object.defineProperty({}, "\ud800", { value: NaN });
+    expect(() => canonicalJson(hidden, limits)).toThrow("Non-data JSON property.");
+    expect(() => canonicalJson({ x: NaN }, limits)).toThrow("JSON byte limit exceeded.");
+    expect(() => canonicalJson([[undefined]], { max_bytes: 100, max_depth: 1 })).toThrow("JSON depth limit exceeded.");
+  });
+
   it("bounds UTF-8 bytes and depth, while allowing shared non-cyclic values", () => {
     expect(() => canonicalJson("€", { max_bytes: 4, max_depth: 2 })).toThrow("byte limit");
     expect(() => canonicalJson({ a: { b: 1 } }, { max_bytes: 100, max_depth: 1 })).toThrow("depth limit");

@@ -221,6 +221,19 @@ describe("shared authoritative task business journal", () => {
     expect(files.calls).toEqual([]);
   });
 
+  it("rejects distinct budgets sharing one action identity", async () => {
+    const { writer, files } = setup();
+    const original = accepted(), change = original.changes[0], entity = change.replacement;
+    const calibration = entity.value.snapshot.calibrations.SYRINGE;
+    const budget = { action_id: entity.value.action_ids[0]!, action_index: 0, budget_nl: "100", used_steps: "0", reserved_steps: "0",
+      calibration_id: calibration.calibration_id, calibration_version: calibration.version };
+    const invalid = { ...original, changes: [{ ...change, replacement: { ...entity, value: { ...entity.value,
+      budgets: [budget, { ...budget, budget_nl: "200" }] } } }] };
+    expect(await writer.commit(invalid)).toMatchObject({ status: "rejected", code: "identity_conflict",
+      message: "Task entity or action references do not match." });
+    expect(files.calls).toEqual([]);
+  });
+
   it("writes progress phase and retains completed action identity when advancing to the next action", async () => {
     const { writer, files, codec } = setup();
     const initial = accepted(), change = initial.changes[0];
