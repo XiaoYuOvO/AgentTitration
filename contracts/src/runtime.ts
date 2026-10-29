@@ -1,3 +1,37 @@
+export enum ApiErrorCode {
+  AuthRequired = "AUTH_REQUIRED",
+  AuthInvalid = "AUTH_INVALID",
+  PermissionDenied = "PERMISSION_DENIED",
+  NotFound = "NOT_FOUND",
+  TaskNotFound = "TASK_NOT_FOUND",
+  RequestNotFound = "REQUEST_NOT_FOUND",
+  InstanceMismatch = "INSTANCE_MISMATCH",
+  RequestConflict = "REQUEST_CONFLICT",
+  ExperimentBusy = "EXPERIMENT_BUSY",
+  PreconditionFailed = "PRECONDITION_FAILED",
+  TaskStateConflict = "TASK_STATE_CONFLICT",
+  InvalidRequest = "INVALID_REQUEST",
+  InvalidJson = "INVALID_JSON",
+  InvalidPlan = "INVALID_PLAN",
+  ValidationFailed = "VALIDATION_FAILED",
+  UnsupportedMode = "UNSUPPORTED_MODE",
+  UnsupportedAction = "UNSUPPORTED_ACTION",
+  ResourceLimit = "RESOURCE_LIMIT",
+  StorageUnavailable = "STORAGE_UNAVAILABLE",
+  PersistenceUnavailable = "PERSISTENCE_UNAVAILABLE",
+  DeviceNotReady = "DEVICE_NOT_READY",
+  InvalidConfiguration = "INVALID_CONFIGURATION",
+  RequestTooLarge = "REQUEST_TOO_LARGE",
+  InternalError = "INTERNAL_ERROR",
+}
+export enum StartupStatus {
+  Ready = "ready",
+  ReadOnly = "read_only",
+}
+export enum CredentialStatus {
+  Active = "active",
+  Revoked = "revoked",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./common.js";
@@ -27,7 +61,7 @@ export const DiscoverySchema = Type.Object({
   runtime_identity: RuntimeIdentitySchema,
   api_version: Type.Literal("v1"),
   protocol_version: Type.Literal("AT1"),
-  startup_status: Type.Union([Type.Literal("ready"), Type.Literal("read_only")]),
+  startup_status: Type.Union([Type.Literal(StartupStatus.Ready), Type.Literal(StartupStatus.ReadOnly)]),
 }, { additionalProperties: false });
 
 const token = Type.String({ pattern: "^[A-Za-z0-9_-]+(?![\\s\\S])", minLength: 43, maxLength: 256 });
@@ -35,13 +69,13 @@ export const CredentialEntrySchema = Type.Union([
   Type.Object({
     token,
     credential_version: PositiveInteger,
-    status: Type.Literal("active"),
+    status: Type.Literal(CredentialStatus.Active),
     updated_at: Timestamp,
   }, { additionalProperties: false }),
   Type.Object({
     token: Type.Union([token, Type.Null()]),
     credential_version: PositiveInteger,
-    status: Type.Literal("revoked"),
+    status: Type.Literal(CredentialStatus.Revoked),
     updated_at: Timestamp,
   }, { additionalProperties: false }),
 ]);
@@ -64,8 +98,16 @@ export type Discovery = Static<typeof DiscoverySchema>;
 export type CredentialEntry = Static<typeof CredentialEntrySchema>;
 export type Credentials = Static<typeof CredentialsSchema>;
 export type Principal = Static<typeof PrincipalSchema>;
-export type ClientPurpose = Principal["purpose"];
-export type RequestStatus = "accepted" | "running" | "succeeded" | "failed" | "unknown";
+export type { ClientPurpose } from "./common.js";
+import type { ClientPurpose } from "./common.js";
+export enum RequestStatus {
+  Accepted = "accepted",
+  Running = "running",
+  Succeeded = "succeeded",
+  Failed = "failed",
+  Unknown = "unknown",
+}
+
 export type ApiError = Readonly<{ code: string; message: string; details: JsonValue }>;
 export type RequestRecord<T extends JsonValue = JsonValue> = Readonly<{
   purpose: ClientPurpose;

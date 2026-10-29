@@ -1,3 +1,29 @@
+export enum ServiceOperation {
+  TaskSubmit = "task.submit",
+  PlanPreview = "plan.preview",
+  TaskGet = "task.get",
+  RequestGet = "request.get",
+}
+export enum ServiceCapability {
+  ServiceRead = "service_read", VisionContextRead = "vision_context_read", TaskRead = "task_read", TaskManage = "task_manage",
+  DataEdit = "data_edit", ConfigRead = "config_read", ConfigManage = "config_manage", CredentialsManage = "credentials_manage",
+  ServiceShutdown = "service_shutdown", ReconciliationSubmit = "reconciliation_submit", VisionBusiness = "vision_business", NativeCommand = "native_command",
+}
+import { TaskStatus } from "./task-state.js";
+import { RequestStatus, StartupStatus } from "./runtime.js";
+import { DeviceMode } from "./simulation.js";
+export enum StorageStatus {
+  Verified = "verified",
+  ReadOnly = "read_only",
+}
+export enum SupportedPlan {
+  AllWait = "all_wait",
+  SingleUv = "single_uv",
+}
+export enum QueryStatus {
+  Ok = "ok",
+  Rejected = "rejected",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./common.js";
@@ -13,7 +39,7 @@ export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
 export const PlanPreviewInputSchema = PlanSchema;
 export const TaskGetInputSchema = Type.Object({ task_id: Uuid }, { additionalProperties: false });
 export const RequestGetInputSchema = Type.Object({ purpose: Purpose, request_id: Uuid }, { additionalProperties: false });
-export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Literal(true), status: Type.Literal("accepted"),
+export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Literal(true), status: Type.Literal(TaskStatus.Accepted),
   task_version: Type.Literal(1), plan_revision: Type.Literal(1), progress_seq: Type.Literal(0), created_at: Timestamp },
 { additionalProperties: false });
 export const TaskViewSchema = Type.Object({
@@ -23,15 +49,15 @@ export const TaskViewSchema = Type.Object({
 }, { additionalProperties: false });
 export const RequestRecordSchema = Type.Object({ purpose: Purpose, request_id: Uuid, service_instance_id: Uuid,
   operation: Type.String({ minLength: 1, maxLength: 256 }), request_registered: Type.Literal(true),
-  status: Type.Union((["accepted", "running", "succeeded", "failed", "unknown"] as const).map((value) => Type.Literal(value))),
+  status: Type.Union(([RequestStatus.Accepted, RequestStatus.Running, RequestStatus.Succeeded, RequestStatus.Failed, RequestStatus.Unknown] as const).map((value) => Type.Literal(value))),
   task_id: Type.Union([Uuid, Type.Null()]), result: Type.Ref(JsonValueSchema), error: Type.Union([ApiErrorSchema, Type.Null()]),
 }, { additionalProperties: false });
 export const ServiceSnapshotSchema = Type.Object({ schema_version: SchemaVersion, runtime_identity: RuntimeIdentitySchema,
-  startup_status: Type.Union([Type.Literal("ready"), Type.Literal("read_only")]),
-  storage_status: Type.Union([Type.Literal("verified"), Type.Literal("read_only")]), storage_epoch: PositiveInteger,
-  device_ready: Type.Boolean(), device_mode: Type.Literal("simulated"), hardware_verified: Type.Literal(false),
+  startup_status: Type.Enum(StartupStatus),
+  storage_status: Type.Union([Type.Literal(StorageStatus.Verified), Type.Literal(StorageStatus.ReadOnly)]), storage_epoch: PositiveInteger,
+  device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   capabilities: Type.Object({ plan_preview: Type.Boolean(), task_submit: Type.Boolean(), task_read: Type.Boolean(), request_read: Type.Boolean(),
-    supported_plans: Type.Tuple([Type.Literal("all_wait"), Type.Literal("single_uv")]) }, { additionalProperties: false }),
+    supported_plans: Type.Tuple([Type.Literal(SupportedPlan.AllWait), Type.Literal(SupportedPlan.SingleUv)]) }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export const PlanPreviewViewSchema = PlanAnalysisSchema;
 export type TaskSubmitInput = DeepReadonly<Static<typeof TaskSubmitInputSchema>>;
@@ -42,14 +68,14 @@ export type TaskAcceptedView = DeepReadonly<Static<typeof TaskAcceptedViewSchema
 export type TaskView = DeepReadonly<Static<typeof TaskViewSchema>>;
 export type ServiceSnapshot = DeepReadonly<Static<typeof ServiceSnapshotSchema>>;
 export type PlanPreviewView = DeepReadonly<Static<typeof PlanPreviewViewSchema>>;
-export type QueryResult<T> = Readonly<{ status: "ok"; data: T }> | Readonly<{ status: "rejected"; error: ApiError }>;
+export type QueryResult<T> = Readonly<{ status: QueryStatus.Ok; data: T }> | Readonly<{ status: QueryStatus.Rejected; error: ApiError }>;
 export type OperationMap = {
-  "task.submit": { input: TaskSubmitInput; output: TaskAcceptedView };
-  "plan.preview": { input: PlanPreviewInput; output: PlanPreviewView };
-  "task.get": { input: TaskGetInput; output: TaskView };
-  "request.get": { input: RequestGetInput; output: RequestRecord };
+  [ServiceOperation.TaskSubmit]: { input: TaskSubmitInput; output: TaskAcceptedView };
+  [ServiceOperation.PlanPreview]: { input: PlanPreviewInput; output: PlanPreviewView };
+  [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView };
+  [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
 };
-export type SubmitOperation = "task.submit";
-export type QueryOperation = Exclude<keyof OperationMap, SubmitOperation>;
+export type SubmitOperation = ServiceOperation.TaskSubmit;
+export type QueryOperation = ServiceOperation.PlanPreview | ServiceOperation.TaskGet | ServiceOperation.RequestGet;
 export type OperationInput<K extends keyof OperationMap> = OperationMap[K]["input"];
 export type OperationOutput<K extends keyof OperationMap> = OperationMap[K]["output"];

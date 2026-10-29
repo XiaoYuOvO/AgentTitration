@@ -1,3 +1,10 @@
+import { StorageStatus } from "../../../contracts/src/service-requests.js";
+export enum DiagnosticLevel {
+  Error = "error",
+  Warn = "warn",
+  Info = "info",
+  Debug = "debug",
+}
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, WriteResult } from "../../../contracts/src/journal.js";
 import type { JsonObject, JsonValue } from "../../../contracts/src/runtime.js";
 import type { SimulationInventoryEntity } from "../../../contracts/src/inventory.js";
@@ -20,7 +27,7 @@ export interface SimulationBusinessPort extends BusinessCommitPort<SimulationBus
   readInventory(source_id: string): SimulationInventoryEntity | null;
 }
 export type RecoveryReport<E> = Readonly<{
-  storage_status: "verified" | "read_only";
+  storage_status: StorageStatus.Verified | StorageStatus.ReadOnly;
   last_durable_boundary: DurableReceipt | null;
   entities: readonly E[];
   unresolved_operation_ids: readonly string[];
@@ -42,7 +49,7 @@ export interface SnapshotPort<E> {
 }
 export type DiagnosticRecord = Readonly<{
   recorded_at: string;
-  level: "error" | "warn" | "info" | "debug";
+  level: DiagnosticLevel;
   event: string;
   service_instance_id: string;
   fields: Readonly<Record<string, JsonValue>>;

@@ -1,3 +1,5 @@
+import { FileOpenMode } from "../../src/ports/platform.js";
+import { FileStatus } from "../../src/ports/platform.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -7,7 +9,7 @@ import { createReadSessionBackend } from "../../src/infrastructure/platform/read
 import { createRuntimeWin32Api } from "../../src/infrastructure/platform/win32-runtime.js";
 
 function value<T>(result: FileResult<T>): T {
-  if (result.status === "fault") throw new Error(result.error.message);
+  if (result.status === FileStatus.Fault) throw new Error(result.error.message);
   return result.value;
 }
 
@@ -48,7 +50,7 @@ describe.skipIf(!windowsX64)("文件创建、追加与同步", () => {
       .toEqual({ start_offset: 4, end_offset: 6 });
     value(backend.sync(file));
     value(backend.close(file));
-    const reopened = value(backend.openExisting(path, "read"));
+    const reopened = value(backend.openExisting(path, FileOpenMode.Read));
     expect(value(backend.read(reopened, { offset: 0, max_bytes: 64 })))
       .toEqual({ bytes: new Uint8Array([0, 128, 255, 10, 20, 30]), eof: true });
     value(backend.close(reopened));
@@ -58,7 +60,7 @@ describe.skipIf(!windowsX64)("文件创建、追加与同步", () => {
 
   it("偏移错误保留既有字节，正确偏移继续追加已有文件", async () => {
     await writeFile(join(root, "existing.bin"), new Uint8Array([1, 2, 3]));
-    const file = value(backend.openExisting("existing.bin", "append"));
+    const file = value(backend.openExisting("existing.bin", FileOpenMode.Append));
     expect(backend.appendFull(file, { expected_offset: 0, bytes: new Uint8Array([99]) }))
       .toMatchObject({ status: "fault", error: { code: "OffsetMismatch", write_outcome: "not_started" } });
     expect(backend.status().invalidated).toBe(false);

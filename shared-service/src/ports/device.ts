@@ -1,10 +1,49 @@
+export enum SendAuthorizationMode {
+  Normal = "normal",
+  RestrictedStop = "restricted_stop",
+}
+export enum WithdrawStatus {
+  Withdrawn = "withdrawn",
+  AlreadySubmitted = "already_submitted",
+  NotFound = "not_found",
+}
+export enum SynchronizationStatus {
+  Synchronized = "synchronized",
+  Failed = "failed",
+}
+export enum DeviceTicketStatus {
+  Registered = "registered",
+  Terminal = "terminal",
+  NotSubmitted = "not_submitted",
+  PossiblySubmitted = "possibly_submitted",
+}
+export enum FrameParseKind {
+  Frame = "frame",
+  Error = "error",
+}
+export enum FrameParseError {
+  BadFrame = "BAD_FRAME",
+  BadCrc = "BAD_CRC",
+  FrameTooLong = "FRAME_TOO_LONG",
+}
+export enum FrameKind {
+  Q = "Q",
+  A = "A",
+  R = "R",
+  E = "E",
+}
+export enum ByteWriteOutcome {
+  Written = "written",
+  NotWritten = "not_written",
+  PossiblyWritten = "possibly_written",
+}
 import type { NativeCommandDescription, StateResource } from "../../../contracts/src/device.js";
 import type { NativeResult, SyncPayload, SystemState } from "../../../contracts/src/device-results.js";
 import type { Correlation, DeviceObservation, SavedDeviceObservationResult, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
 
 export type Unsubscribe = () => void;
 export type ByteWriteResult = Readonly<{
-  outcome: "written" | "not_written" | "possibly_written";
+  outcome: ByteWriteOutcome;
   bytes_written: number | null;
   code: string | null;
 }>;
@@ -14,10 +53,10 @@ export interface ByteTransport {
   onClose(listener: (code: string) => void): Unsubscribe;
   close(): Promise<void>;
 }
-export type WireFrame = Readonly<{ kind: "Q" | "A" | "R" | "E"; id: number; code: string; data: string }>;
+export type WireFrame = Readonly<{ kind: FrameKind; id: number; code: string; data: string }>;
 export type FrameParseResult =
-  | Readonly<{ kind: "frame"; frame: WireFrame }>
-  | Readonly<{ kind: "error"; code: "BAD_FRAME" | "BAD_CRC" | "FRAME_TOO_LONG"; received_id: number | null }>;
+  | Readonly<{ kind: FrameParseKind.Frame; frame: WireFrame }>
+  | Readonly<{ kind: FrameParseKind.Error; code: FrameParseError; received_id: number | null }>;
 export type DeviceDescriptor = Readonly<{
   operation_id: string;
   unit_id: string | null;
@@ -30,14 +69,14 @@ export type DeviceDescriptor = Readonly<{
   target_operation_id: string | null;
 }>;
 export type Registered = Readonly<{
-  status: "registered"; operation_id: string; pico_request_id: number; communication_generation: string;
+  status: DeviceTicketStatus.Registered; operation_id: string; pico_request_id: number; communication_generation: string;
 }>;
 export type TransportUncertainty = Readonly<{
-  status: "not_submitted" | "possibly_submitted";
+  status: DeviceTicketStatus.NotSubmitted | DeviceTicketStatus.PossiblySubmitted;
   operation_id: string; pico_request_id: number | null; communication_generation: string | null; code: string;
 }>;
 export type DeviceTerminal =
-  | Readonly<{ status: "terminal"; operation_id: string; pico_request_id: number; communication_generation: string; result: NativeResult }>
+  | Readonly<{ status: DeviceTicketStatus.Terminal; operation_id: string; pico_request_id: number; communication_generation: string; result: NativeResult }>
   | TransportUncertainty;
 export type DeviceTicket = Readonly<{
   ticket_id: string;
@@ -54,18 +93,18 @@ export type DeviceEvidence = Readonly<{
   observation: DeviceObservation;
 }>;
 export type SynchronizeResult =
-  | Readonly<{ status: "synchronized"; communication_generation: string; snapshot: SyncPayload }>
-  | Readonly<{ status: "failed"; code: string }>;
+  | Readonly<{ status: SynchronizationStatus.Synchronized; communication_generation: string; snapshot: SyncPayload }>
+  | Readonly<{ status: SynchronizationStatus.Failed; code: string }>;
 export interface DevicePort {
   submit(descriptor: DeviceDescriptor): DeviceTicket;
-  withdraw(ticket_id: string): "withdrawn" | "already_submitted" | "not_found";
+  withdraw(ticket_id: string): WithdrawStatus;
   synchronize(): Promise<SynchronizeResult>;
   snapshot(): Readonly<{ communication_generation: string | null; system: SystemState | null }>;
   observe(listener: (evidence: DeviceEvidence) => void): Unsubscribe;
   close(): Promise<void>;
 }
 export type SendAuthorization = Readonly<{
-  mode: "normal" | "restricted_stop";
+  mode: SendAuthorizationMode;
   storage_epoch: number;
 }>;
 export interface DeviceFactRecorder {

@@ -1,3 +1,23 @@
+import { SavedObservationStatus } from "../../../contracts/src/journal.js";
+import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { MotionMode } from "../../../contracts/src/device-results.js";
+import { ReferenceKind } from "../../../contracts/src/device-results.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis } from "../../../contracts/src/inventory.js";
+import { CredentialStatus } from "../../../contracts/src/runtime.js";
+import { CommunicationState, CounterSource } from "../../../contracts/src/device-results.js";
+import { FileStatus, RuntimeAcquireStatus } from "../../src/ports/platform.js";
+import { SynchronizationStatus, DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
+import { WriteStatus, ObservationKind, TransportPhase } from "../../../contracts/src/journal.js";
+import { NativeOperation, DeviceResource } from "../../../contracts/src/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { EntityKind, ClientPurpose } from "../../../contracts/src/common.js";
+import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
+import { StartupStatus } from "../../../contracts/src/runtime.js";
+import { StorageStatus, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
@@ -51,7 +71,7 @@ const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js
 const hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
 for (const schema of [ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema]) createValidator(schema);
 function value<T>(result: FileResult<T>): T {
-  if (result.status === "fault") throw new Error(`文件夹具失败：${result.error.code}`);
+  if (result.status === FileStatus.Fault) throw new Error(`文件夹具失败：${result.error.code}`);
   return result.value;
 }
 function record(input: unknown): input is Record<string, unknown> {
@@ -66,7 +86,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
   async function close(): Promise<void> {
     await server?.close(); await application?.drain(); await stopHeartbeat(); await port?.close();
     const shutdown = await files?.shutdown(), released = lease ? await ownership.release(lease) : undefined;
-    if (shutdown?.status === "fault" || (lease && released?.status !== "released")) throw new Error("真实文件夹具尚未排空，保留运行目录。");
+    if (shutdown?.status === FileStatus.Fault || (lease && released?.status !== RuntimeReleaseStatus.Released)) throw new Error("真实文件夹具尚未排空，保留运行目录。");
     if (heartbeatFailed) throw new Error("PING续期失败，保留测试目录。");
     const target = resolve(runtime);
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-http-cli-")) throw new Error("测试目录超出预期范围。");
@@ -75,7 +95,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
   try {
     await Promise.all(["数据", "credentials", "discovery"].map((name) => mkdir(join(runtime, name))));
     const acquired = await ownership.acquire(runtime);
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
     const session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
     files = session;
@@ -89,61 +109,61 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     port = actual;
     actual.observe((item) => { observations.push(item); });
     const synchronized = await actual.synchronize();
-    if (synchronized.status !== "synchronized") throw new Error(synchronized.code);
+    if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error(synchronized.code);
     async function management(command: NativeCommandDescription): Promise<NativeResult> {
-      const operation_id = randomUUID(), correlation = { purpose: "management" as const, operation_id };
+      const operation_id = randomUUID(), correlation = { purpose: ClientPurpose.Management as const, operation_id };
       const input: DeviceDescriptor = { operation_id, unit_id: null, command, correlation, resources: [], member_effects: [],
         reservation_commit_ids: [], target_operation_id: null,
         snapshot_refs: { config_hash: "0".repeat(64), layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } };
       const ticket = actual.submit(input), registered = await ticket.registered;
-      if (registered.status !== "registered") throw new Error("模拟设备未登记管理请求。");
-      if ((await policy.recordRegistered(registered, correlation)).status !== "durable") throw new Error("管理登记未刷盘。");
+      if (registered.status !== DeviceTicketStatus.Registered) throw new Error("模拟设备未登记管理请求。");
+      if ((await policy.recordRegistered(registered, correlation)).status !== WriteStatus.Durable) throw new Error("管理登记未刷盘。");
       const terminal = await ticket.terminal;
-      if (terminal.status !== "terminal") throw new Error("模拟设备未返回管理终态。");
+      if (terminal.status !== DeviceTicketStatus.Terminal) throw new Error("模拟设备未返回管理终态。");
       for (const evidence of observations.filter((item) => item.operation_id === operation_id)) {
-        if ((await policy.recordObservation(evidence, correlation)).status !== "saved") throw new Error("管理观测未刷盘。");
+        if ((await policy.recordObservation(evidence, correlation)).status !== SavedObservationStatus.Saved) throw new Error("管理观测未刷盘。");
       }
       return terminal.result;
     }
     let pendingHeartbeat: Promise<void> | null = null;
     const heartbeat = setInterval(() => {
       if (pendingHeartbeat !== null) return;
-      pendingHeartbeat = management({ operation: "PING", params: {} }).then((result) => {
-        if (result.operation !== "PING" || result.result_code !== "OK") throw new Error("PING续期未成功。");
+      pendingHeartbeat = management({ operation: NativeOperation.Ping, params: {} }).then((result) => {
+        if (result.operation !== NativeOperation.Ping || result.result_code !== TerminalCode.Ok) throw new Error("PING续期未成功。");
       }).catch(() => { heartbeatFailed = true; }).finally(() => { pendingHeartbeat = null; });
     }, 500);
     stopHeartbeat = async () => { clearInterval(heartbeat); await pendingHeartbeat; };
-    await management({ operation: "REF", params: { resource: "UV", position_steps: 0, resource_version: 1 } });
-    const system = await management({ operation: "STATE", params: { resource: "SYSTEM" } });
-    if (system.operation !== "STATE" || system.result_code !== "OK" || !("armed" in system.payload)) throw new Error("系统状态缺失。");
-    const armed = await management({ operation: "ARM", params: { state_version: system.payload.state_version, profile_version: 1 } });
-    if (armed.operation !== "ARM" || armed.result_code !== "OK") throw new Error("模拟设备许可未确认。");
+    await management({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: 1 } });
+    const system = await management({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    if (system.operation !== NativeOperation.State || system.result_code !== TerminalCode.Ok || !("armed" in system.payload)) throw new Error("系统状态缺失。");
+    const armed = await management({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
+    if (armed.operation !== NativeOperation.Arm || armed.result_code !== TerminalCode.Ok) throw new Error("模拟设备许可未确认。");
     const ready = createActionContext(), snapshot = ready.task.value.snapshot, declaration = randomUUID();
     const inventories = createSimulationInventories(declaration);
-    const known = <T>(input: T) => ({ knowledge: "known" as const, value: input, basis: "operator_declared" as const,
+    const known = <T>(input: T) => ({ knowledge: PhysicalKnowledge.Known as const, value: input, basis: PhysicalBasis.OperatorDeclared as const,
       evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
-    const device = { ...ready.device, version: 1 as const, value: { ...ready.device.value, comm_state: "SYNCED" as const,
+    const device = { ...ready.device, version: 1 as const, value: { ...ready.device.value, comm_state: CommunicationState.Synced as const,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version,
-      armed: known(true), mode: "IDLE" as const, resources: { ...ready.device.value.resources,
-        UV: { resource_version: 2, reference: known("MANUAL" as const), position: known(0), board_position: known(0),
-          stopped: known(true), counter_source: "COMMAND" as const } },
+      armed: known(true), mode: MotionMode.Idle as const, resources: { ...ready.device.value.resources,
+        UV: { resource_version: 2, reference: known(ReferenceKind.Manual as const), position: known(0), board_position: known(0),
+          stopped: known(true), counter_source: CounterSource.Command as const } },
       capabilities: { ...ready.device.value.capabilities, UV: known(true) } } };
-    const initialized: SimulationInitializationDraft = { event_type: "simulation_initialized", commit_id: randomUUID(),
+    const initialized: SimulationInitializationDraft = { event_type: JournalEventType.SimulationInitialized, commit_id: randomUUID(),
       correlation: { operation_id: randomUUID() }, input_event_ids: [], settlement_keys: [],
-      changes: [{ entity_kind: "device", entity_id: device.entity_id, expected_version: 0, replacement: device },
-        ...inventories.map((inventory) => ({ entity_kind: "inventory" as const, entity_id: inventory.entity_id,
+      changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: 0, replacement: device },
+        ...inventories.map((inventory) => ({ entity_kind: EntityKind.Inventory as const, entity_id: inventory.entity_id,
           expected_version: 0 as const, replacement: { ...inventory, version: 1 as const } }))],
-      payload: { operation: "initialize", mock: true, initialization_evidence_id: declaration, snapshot } };
-    if ((await writer.commit(initialized)).status !== "durable") throw new Error("模拟初始化未刷盘。");
+      payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: declaration, snapshot } };
+    if ((await writer.commit(initialized)).status !== WriteStatus.Durable) throw new Error("模拟初始化未刷盘。");
     let notifyMotion: () => void = () => {}, motion_operation_id: string | null = null;
     const motion_started = new Promise<void>((done) => { notifyMotion = done; });
     actual.observe((item) => {
-      if (item.operation_id === motion_operation_id && item.observation.kind === "transport" && item.observation.phase === "write_started") notifyMotion();
+      if (item.operation_id === motion_operation_id && item.observation.kind === ObservationKind.Transport && item.observation.phase === TransportPhase.WriteStarted) notifyMotion();
     });
     const native_operations: string[] = [], observed: DevicePort = {
       submit(input) {
         native_operations.push(input.command.operation);
-        if (input.command.operation === "PMOVE") motion_operation_id = input.operation_id;
+        if (input.command.operation === NativeOperation.PumpMove) motion_operation_id = input.operation_id;
         return actual.submit(input);
       },
       withdraw: (id) => actual.withdraw(id), synchronize: () => actual.synchronize(), snapshot: () => actual.snapshot(),
@@ -151,15 +171,15 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     };
     const now = new Date().toISOString(), tokens = { vision: randomBytes(32).toString("base64url"),
       mcp: randomBytes(32).toString("base64url"), management: randomBytes(32).toString("base64url") };
-    const entry = (purpose: Principal["purpose"]) => ({ token: tokens[purpose], credential_version: 1, status: "active" as const, updated_at: now });
-    const credentials: Credentials = { schema_version: 1, entries: { vision: entry("vision"), mcp: entry("mcp"), management: entry("management") } };
+    const entry = (purpose: Principal["purpose"]) => ({ token: tokens[purpose], credential_version: 1, status: CredentialStatus.Active as const, updated_at: now });
+    const credentials: Credentials = { schema_version: 1, entries: { vision: entry(ClientPurpose.Vision), mcp: entry(ClientPurpose.Mcp), management: entry(ClientPurpose.Management) } };
     const authority = new CredentialAuthority(credentials);
     await writeFile(join(runtime, "credentials", "access.json"), JSON.stringify(credentials), "utf8");
     const app = new ServiceApplication({ service_instance_id, initial_active_task_id: null, admission: new RequestAdmission(service_instance_id),
       store: writer, authorize: (principal, capability) => authority.authorize(principal, capability),
       validateCurrentIdentity: (principal) => authority.validateCurrentIdentity(principal), uuid: randomUUID,
       clock: { now: Date.now, monotonicNow: () => performance.now(), sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }) },
-      storage: () => ({ writable: policy.authorization().mode === "normal", storage_epoch: policy.authorization().storage_epoch }),
+      storage: () => ({ writable: policy.authorization().mode === SendAuthorizationMode.Normal, storage_epoch: policy.authorization().storage_epoch }),
       resources: () => ({ snapshot, resources: createEmptyTaskAcceptanceResources() }),
       context: () => ({ device: writer.readDevice(device_id)!, inventories: inventories.map((item) => writer.readInventory(item.entity_id)!), facts: [] }),
       uv_factory: (input) => new UvTaskExecutor({ store: input.store, device: observed, recorder: policy, authorization: () => policy.authorization(),
@@ -168,16 +188,16 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     application = app;
     const identity = lease.identity;
     server = await createM1HttpService({ application: app, authority, service_instance_id, runtime_identity: identity,
-      snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: "ready", storage_status: "verified",
-        storage_epoch: writer.status().storage_epoch, device_ready: true, device_mode: "simulated", hardware_verified: false,
-        capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv"] } }) });
+      snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
+        storage_epoch: writer.status().storage_epoch, device_ready: true, device_mode: DeviceMode.Simulated, hardware_verified: false,
+        capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } }) });
     const address = server.server.address();
     if (address === null || typeof address === "string") throw new Error("服务未返回TCP端口。");
     const base_url = `http://127.0.0.1:${address.port}/v1/`;
     await writeFile(join(runtime, "discovery", "service.json"), JSON.stringify({ schema_version: 1, service_instance_id,
       host: "127.0.0.1", port: address.port, pid: process.pid, started_at: now, runtime_identity: identity,
       api_version: "v1", protocol_version: "AT1", startup_status: "ready" }), "utf8");
-    const plan: Plan = { move_list: [{ action: "UV", volume_ml: 0.00875 }] }, plan_file = join(runtime, "plan.json");
+    const plan: Plan = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }, plan_file = join(runtime, "plan.json");
     await writeFile(plan_file, JSON.stringify(plan), "utf8");
     let cli_sequence = 0;
     return { service_instance_id, plan_file, plan, writer, source_id, application: app, native_operations, motion_started, close,

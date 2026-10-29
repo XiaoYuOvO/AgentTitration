@@ -1,3 +1,7 @@
+import { ReferenceKind } from "./device-results.js";
+export enum DeviceMode {
+  Simulated = "simulated",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
@@ -14,13 +18,13 @@ const ResourceProfileSchema = Type.Object({
   min_position: Steps, max_position: Steps, max_delta: PositiveInteger,
   min_speed: NonNegativeInteger, max_speed: NonNegativeInteger,
   initial_steps: Type.Union([Steps, Type.Null()]),
-  ref_kind: Type.Union([Type.Literal("MANUAL"), Type.Literal("NONE")]),
+  ref_kind: Type.Union([Type.Literal(ReferenceKind.Manual), Type.Literal(ReferenceKind.None)]),
 }, { additionalProperties: false });
 export const SimulationProfileSchema = Type.Object({
   schema_version: SchemaVersion,
   profile_version: ProtocolVersion,
   firmware_version: Type.String({ minLength: 1, maxLength: 256 }),
-  device_mode: Type.Literal("simulated"),
+  device_mode: Type.Literal(DeviceMode.Simulated),
   hardware_verified: Type.Literal(false),
   protocol: Type.Object({
     max_frame_bytes: PositiveInteger,
@@ -65,11 +69,11 @@ export type SimulationProfile = Static<typeof SimulationProfileSchema>;
 
 const axis = {
   min_position: -1_000_000, max_position: 1_000_000, max_delta: 1_000_000,
-  min_speed: 1, max_speed: 10_000, initial_steps: 0, ref_kind: "MANUAL" as const,
+  min_speed: 1, max_speed: 10_000, initial_steps: 0, ref_kind: ReferenceKind.Manual as const,
 };
 const defaultProfile: SimulationProfile = {
   schema_version: 1, profile_version: 1, firmware_version: "at-sim.1",
-  device_mode: "simulated", hardware_verified: false,
+  device_mode: DeviceMode.Simulated, hardware_verified: false,
   protocol: {
     max_frame_bytes: 4_096, rx_buffer_bytes: 8_192, tx_queue_bytes: 32_768,
     tx_queue_frames: 64, rx_step_bytes: 512, tx_step_bytes: 512,

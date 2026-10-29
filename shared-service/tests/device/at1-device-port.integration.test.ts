@@ -1,3 +1,8 @@
+import { NativeOperation, DeviceResource } from "../../../contracts/src/device.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
+import { WriteStatus } from "../../../contracts/src/journal.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
@@ -19,21 +24,21 @@ function receipt(storage_epoch = 1): DurableReceipt {
 }
 function descriptor(command: NativeCommandDescription): DeviceDescriptor {
   const operation_id = randomUUID();
-  return { operation_id, unit_id: command.operation === "PMOVE" ? randomUUID() : null, command,
-    correlation: { purpose: "mcp", operation_id }, resources: command.operation === "PMOVE" ? [command.params.pump] : [],
+  return { operation_id, unit_id: command.operation === NativeOperation.PumpMove ? randomUUID() : null, command,
+    correlation: { purpose: ClientPurpose.Mcp, operation_id }, resources: command.operation === NativeOperation.PumpMove ? [command.params.pump] : [],
     member_effects: [], reservation_commit_ids: [], target_operation_id: null,
     snapshot_refs: { config_hash: "0".repeat(64), layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } };
 }
 async function execute(port: DevicePort, command: NativeCommandDescription): Promise<NativeResult> {
   const ticket = port.submit(descriptor(command));
   const registered = await ticket.registered;
-  if (registered.status !== "registered") throw new Error(JSON.stringify(registered));
+  if (registered.status !== DeviceTicketStatus.Registered) throw new Error(JSON.stringify(registered));
   const terminal = await ticket.terminal;
-  if (terminal.status !== "terminal") throw new Error(JSON.stringify(terminal));
+  if (terminal.status !== DeviceTicketStatus.Terminal) throw new Error(JSON.stringify(terminal));
   return terminal.result;
 }
 function system(result: NativeResult): SystemState {
-  if (result.operation !== "STATE" || result.result_code === "REJECTED" || !("armed" in result.payload)) throw new Error("未取得系统状态。");
+  if (result.operation !== NativeOperation.State || result.result_code === TerminalCode.Rejected || !("armed" in result.payload)) throw new Error("未取得系统状态。");
   return result.payload;
 }
 async function withPort(
@@ -46,8 +51,8 @@ async function withPort(
     onBytes: (listener) => inner.onBytes(listener), onClose: (listener) => inner.onClose(listener), close: () => inner.close(),
   };
   const policy: DeviceSendPolicy = {
-    authorization: () => ({ mode: "normal", storage_epoch: 1 }),
-    beforeSend: async (intent) => { intents.push(structuredClone(intent)); return { status: "durable", receipt: receipt() }; },
+    authorization: () => ({ mode: SendAuthorizationMode.Normal, storage_epoch: 1 }),
+    beforeSend: async (intent) => { intents.push(structuredClone(intent)); return { status: WriteStatus.Durable, receipt: receipt() }; },
     recordUnpersisted: () => {}, ...overrides,
   };
   const port = createDevicePort({ transport, registry: createNativeCommandRegistry(), policy });
@@ -62,21 +67,21 @@ describe("唯一发送器与独立模拟 Pico", () => {
       port.observe((event) => { evidence.push(event); });
       expect((await port.synchronize()).status).toBe("synchronized");
       expect(port.snapshot().system).toBeNull();
-      expect(await execute(port, { operation: "REF", params: { resource: "UV", position_steps: 0, resource_version: 1 } }))
+      expect(await execute(port, { operation: NativeOperation.Reference, params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: 1 } }))
         .toMatchObject({ operation: "REF", result_code: "OK", payload: { resource_version: 2, ref_kind: "MANUAL" } });
-      const state = system(await execute(port, { operation: "STATE", params: { resource: "SYSTEM" } }));
-      expect(await execute(port, { operation: "ARM", params: { state_version: state.state_version, profile_version: 1 } }))
+      const state = system(await execute(port, { operation: NativeOperation.State, params: { resource: DeviceResource.System } }));
+      expect(await execute(port, { operation: NativeOperation.Arm, params: { state_version: state.state_version, profile_version: 1 } }))
         .toMatchObject({ operation: "ARM", result_code: "OK", payload: { mode: "IDLE" } });
-      const motion = port.submit(descriptor({ operation: "PMOVE", params: {
-        pump: "UV", delta_steps: 500, speed_raw: 1000, pump_version: 2, valve_version: 0, timeout_ms: 2000,
+      const motion = port.submit(descriptor({ operation: NativeOperation.PumpMove, params: {
+        pump: DeviceResource.Uv, delta_steps: 500, speed_raw: 1000, pump_version: 2, valve_version: 0, timeout_ms: 2000,
       } }));
       const registered = await motion.registered;
       expect(registered.status).toBe("registered");
-      expect(await execute(port, { operation: "PING", params: {} })).toMatchObject({ result_code: "OK" });
-      expect(system(await execute(port, { operation: "STATE", params: { resource: "SYSTEM" } }))).toMatchObject({ mode: "RUNNING", active_operation: "PMOVE" });
+      expect(await execute(port, { operation: NativeOperation.Ping, params: {} })).toMatchObject({ result_code: "OK" });
+      expect(system(await execute(port, { operation: NativeOperation.State, params: { resource: DeviceResource.System } }))).toMatchObject({ mode: "RUNNING", active_operation: "PMOVE" });
       expect(await motion.terminal).toMatchObject({ status: "terminal", operation_id: motion.operation_id,
         result: { operation: "PMOVE", result_code: "OK", effect: "F", payload: { requested_steps: 500, sent_steps: 500, board_delta: 500 } } });
-      expect(await execute(port, { operation: "STATE", params: { resource: "UV" } }))
+      expect(await execute(port, { operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }))
         .toMatchObject({ result_code: "OK", payload: { estimated_steps: 500, board_steps: 500, busy: false } });
       expect(intents.map((intent) => intent.pico_request_id)).toEqual(intents.map((_, index) => index + 1));
       expect(writes).toHaveLength(intents.length + 1);
@@ -92,10 +97,10 @@ describe("唯一发送器与独立模拟 Pico", () => {
     const reached = deferred<void>(), durable = deferred<WriteResult>();
     await withPort(async (port, writes) => {
       expect((await port.synchronize()).status).toBe("synchronized");
-      const ticket = port.submit(descriptor({ operation: "PING", params: {} }));
+      const ticket = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
       await reached.promise;
       expect(writes).toHaveLength(1);
-      durable.resolve({ status: "durable", receipt: receipt() });
+      durable.resolve({ status: WriteStatus.Durable, receipt: receipt() });
       expect((await ticket.registered).status).toBe("registered");
       expect(await ticket.terminal).toMatchObject({ status: "terminal", result: { operation: "PING", result_code: "OK" } });
       expect(writes).toHaveLength(2);
@@ -108,21 +113,21 @@ describe("唯一发送器与独立模拟 Pico", () => {
     const unpersisted: Parameters<DeviceSendPolicy["recordUnpersisted"]>[0][] = [];
     await withPort(async (port, writes) => {
       expect((await port.synchronize()).status).toBe("synchronized");
-      const old = port.submit(descriptor({ operation: "PING", params: {} }));
+      const old = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
       await reached.promise;
       epoch = 2; restricted = true;
       expect(writes).toHaveLength(1);
-      const current = port.submit(descriptor({ operation: "PING", params: {} }));
+      const current = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
       expect((await old.registered).status).toBe("not_submitted");
       expect((await old.terminal).status).toBe("not_submitted");
       expect(await current.registered).toMatchObject({ status: "registered", pico_request_id: 1 });
       expect(await current.terminal).toMatchObject({ status: "terminal", result: { result_code: "OK" } });
-      durable.resolve({ status: "durable", receipt: receipt(1) });
+      durable.resolve({ status: WriteStatus.Durable, receipt: receipt(1) });
       await Promise.resolve();
       expect(unpersisted.filter((entry) => "command" in entry)).toHaveLength(1);
       expect(writes).toHaveLength(2);
     }, {
-      authorization: () => ({ mode: restricted ? "restricted_stop" : "normal", storage_epoch: epoch }),
+      authorization: () => ({ mode: restricted ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal, storage_epoch: epoch }),
       beforeSend: () => { reached.resolve(); return durable.promise; }, recordUnpersisted: (evidence) => { unpersisted.push(evidence); },
     });
   });

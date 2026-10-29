@@ -1,3 +1,6 @@
+export enum SnapshotInputCode {
+  InvalidHash = "INVALID_HASH",
+}
 import { SimulationSnapshotSchema } from "../../../../contracts/src/simulation-snapshot.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
@@ -18,10 +21,10 @@ export function validateSimulationSnapshotInput(
   try {
     validHash = hasValidSimulationSnapshotHash(structure.value);
   } catch {
-    return { valid: false, issues: [{ path: "/content_hash", code: "INVALID_HASH", message: "模拟快照内容无法按规范编码。" }] };
+    return { valid: false, issues: [{ path: "/content_hash", code: SnapshotInputCode.InvalidHash, message: "模拟快照内容无法按规范编码。" }] };
   }
   if (!validHash) {
-    return { valid: false, issues: [{ path: "/content_hash", code: "INVALID_HASH", message: "模拟快照内容与哈希不一致。" }] };
+    return { valid: false, issues: [{ path: "/content_hash", code: SnapshotInputCode.InvalidHash, message: "模拟快照内容与哈希不一致。" }] };
   }
   const issues = validateSimulationSnapshot(structure.value, limits);
   return issues.length === 0 ? structure : { valid: false, issues: [...issues] };

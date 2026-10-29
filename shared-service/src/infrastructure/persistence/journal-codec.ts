@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 import type { Correlation, JournalRecord } from "../../../../contracts/src/journal.js";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { ValidationResult } from "../../../../contracts/src/validation.js";
 import { canonicalJson, DEFAULT_JSON_LIMITS } from "./canonical-json.js";
 import type { JsonLimits } from "./canonical-json.js";
 
 export const GENESIS_HASH = "0".repeat(64);
 export type RecordData = JournalRecord<{ event_type: string; correlation: Correlation; payload: object }>;
-export type RecordValidator = (input: unknown) => ValidationResult<RecordData>;
+export abstract class JournalEventValidator<E extends JournalEventType = JournalEventType> {
+  abstract readonly event_type: E;
+  abstract validate(input: unknown): ValidationResult<RecordData & Readonly<{ event_type: E }>>;
+}
+export type JournalEventValidators<E extends JournalEventType> = { readonly [K in E]: JournalEventValidator<K> };
 export type JournalBoundary = Readonly<{ record_seq: number; record_hash: string }>;
 export type RecordMetadata = Readonly<{
   record_seq: number; event_id: string; recorded_at: string;
@@ -55,10 +60,10 @@ export function validateBoundary(boundary: JournalBoundary): void {
 }
 
 export class JournalCodec {
-  private readonly validators: ReadonlyMap<string, RecordValidator>;
+  private readonly validators: ReadonlyMap<string, JournalEventValidator>;
   private readonly limits: JsonLimits;
 
-  constructor(validators: ReadonlyMap<string, RecordValidator>, limits: JsonLimits = DEFAULT_JSON_LIMITS) {
+  constructor(validators: ReadonlyMap<string, JournalEventValidator>, limits: JsonLimits = DEFAULT_JSON_LIMITS) {
     canonicalJson(null, limits);
     this.validators = new Map(validators);
     this.limits = { ...limits };
@@ -107,7 +112,7 @@ export class JournalCodec {
     if (!object(input) || typeof input["event_type"] !== "string") throw new Error("Missing journal event type.");
     const validator = this.validators.get(input["event_type"]);
     if (!validator) throw new Error("No closed validator for journal event type.");
-    const result = validator(input);
+    const result = validator.validate(input);
     if (!result.valid) throw new Error(`Invalid journal record: ${result.issues.map((issue) => issue.path).join(", ")}`);
     return result.value;
   }

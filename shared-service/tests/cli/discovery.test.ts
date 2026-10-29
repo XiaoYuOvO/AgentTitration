@@ -1,3 +1,4 @@
+import { StartupStatus } from "../../../contracts/src/runtime.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +9,7 @@ const identity = { canonical_path: "H:\\runtime", volume_id: "volume-1", directo
 const discovery: Discovery = {
   schema_version: 1, service_instance_id: "11111111-1111-4111-8111-111111111111",
   host: "127.0.0.1", port: 12345, pid: 123, started_at: "2026-01-01T00:00:00Z",
-  runtime_identity: identity, api_version: "v1", protocol_version: "AT1", startup_status: "ready",
+  runtime_identity: identity, api_version: "v1", protocol_version: "AT1", startup_status: StartupStatus.Ready,
 };
 let runtime: string;
 

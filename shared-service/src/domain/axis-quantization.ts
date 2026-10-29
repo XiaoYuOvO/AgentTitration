@@ -1,3 +1,5 @@
+import { NumericErrorCode } from "./numeric-primitives.js";
+import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import type { ExactRational } from "./numeric.js";
 import { NumericError, decimalToScaledInteger, parsePositiveRatio } from "./numeric-primitives.js";
 
@@ -18,8 +20,8 @@ export function quantizeAxisMicroPosition(
   requested: bigint, stepsPerLogic: ExactRational, direction: number,
 ): AxisQuantization {
   const ratio = parsePositiveRatio(stepsPerLogic.numerator, stepsPerLogic.denominator);
-  if (ratio === null) throw new NumericError("INVALID_RATIO", "轴换算比例必须为完整正比例。");
-  if (direction !== 1 && direction !== -1) throw new NumericError("INVALID_DIRECTION", "轴方向只能为 1 或 -1。");
+  if (ratio === null) throw new NumericError(NumericErrorCode.InvalidRatio, "轴换算比例必须为完整正比例。");
+  if (direction !== AxisDirection.Positive && direction !== AxisDirection.Negative) throw new NumericError(NumericErrorCode.InvalidDirection, "轴方向只能为 1 或 -1。");
   const [numerator, denominator] = ratio;
   const sign = requested < 0n ? -1n : 1n;
   const magnitude = sign * requested;

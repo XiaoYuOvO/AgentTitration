@@ -1,3 +1,4 @@
+import { ActionType } from "../../../contracts/src/plan.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
@@ -17,7 +18,7 @@ function fixture() {
   if (!project || !batch || !endpoint || !source?.batch_id) throw new Error("受理资源夹具不完整。");
   batch.batch_id = source.batch_id;
   const submitted_plan: Plan = { initial_volumes_ml: { "0": 0 }, move_list: [{
-    action: "滴定", source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
+    action: ActionType.Titrate, source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
     vision_project_id: project.vision_project_id, vision_project_version: project.vision_project_version,
   }] };
   return { resources, snapshot, submitted_plan, project, batch, endpoint };
@@ -33,7 +34,7 @@ describe("完整受理资源组合入口", () => {
     if (!result.valid) throw new Error(JSON.stringify(result.issues));
     expect(result.value.resources).toEqual(value.resources);
     expect(result.value.resources.projects[0]).not.toBe(value.project);
-    expect(result.value.analysis.liquid_actions[0]).toMatchObject({ action: "滴定", requested_nl: "100000" });
+    expect(result.value.analysis.liquid_actions[0]).toMatchObject({ action: "titrate", requested_nl: "100000" });
     const task_id = fixtureId(203);
     expect(() => prepareTaskAcceptance({ ...value, context: {
       task_id, action_ids: [fixtureId(201)], commit_id: fixtureId(3000), now_ms: 1000,
@@ -43,7 +44,7 @@ describe("完整受理资源组合入口", () => {
 
   it("计划结构错误保留原路径，先于快照或资源错误", () => {
     const value = fixture();
-    const result = prepareTaskAcceptanceResources({ ...value, submitted_plan: { move_list: [{ action: "等待", seconds: "1" }] }, snapshot: null, resources: null });
+    const result = prepareTaskAcceptanceResources({ ...value, submitted_plan: { move_list: [{ action: ActionType.Wait, seconds: "1" }] }, snapshot: null, resources: null });
     if (result.valid) throw new Error("错误计划被接受。");
     expect(result.issues).toContainEqual(expect.objectContaining({ path: "/move_list/0/seconds" }));
     expect(result.issues.every((issue) => !issue.path.startsWith("/snapshot") && !issue.path.startsWith("/resources"))).toBe(true);
@@ -95,7 +96,7 @@ describe("完整受理资源组合入口", () => {
 
   it("无滴定使用显式空包，并将同一limits交给领域分析", () => {
     const value = fixture();
-    const input = { ...value, submitted_plan: { move_list: [{ action: "等待", seconds: 1.001 }] }, resources: createEmptyTaskAcceptanceResources() };
+    const input = { ...value, submitted_plan: { move_list: [{ action: ActionType.Wait, seconds: 1.001 }] }, resources: createEmptyTaskAcceptanceResources() };
     expect(prepareTaskAcceptanceResources(input).valid).toBe(true);
     const result = prepareTaskAcceptanceResources({ ...input, limits: { ...createDefaultPlanLimits(), max_wait_ms: 1000 } });
     if (result.valid) throw new Error("自定义等待上限未生效。");

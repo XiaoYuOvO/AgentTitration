@@ -1,3 +1,11 @@
+import { SavedObservationStatus } from "../../../contracts/src/journal.js";
+import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { FileStatus, RuntimeAcquireStatus } from "../../src/ports/platform.js";
+import { NativeOperation, DeviceResource } from "../../../contracts/src/device.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { DeviceTicketStatus } from "../../src/ports/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,13 +29,13 @@ import { createSimulatedByteTransport } from "../../src/infrastructure/simulatio
 const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
 const pico_worker = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
-  if (result.status === "fault") throw new Error(JSON.stringify(result.error));
+  if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
 }
 function descriptor(command: NativeCommandDescription): DeviceDescriptor {
   const operation_id = randomUUID();
-  return { operation_id, unit_id: command.operation === "PMOVE" ? randomUUID() : null, command,
-    correlation: { purpose: "management", operation_id }, resources: command.operation === "PMOVE" ? ["UV"] : [],
+  return { operation_id, unit_id: command.operation === NativeOperation.PumpMove ? randomUUID() : null, command,
+    correlation: { purpose: ClientPurpose.Management, operation_id }, resources: command.operation === NativeOperation.PumpMove ? [DeviceResource.Uv] : [],
     member_effects: [], reservation_commit_ids: [], target_operation_id: null,
     snapshot_refs: { config_hash: "0".repeat(64), layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } };
 }
@@ -45,15 +53,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await mkdir(join(runtime, "数据"));
     ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
     files = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
     handle = value(await files.createExclusive("数据/events.ndjson"));
     const session = files, service_instance_id = randomUUID();
     writer = new JournalWriter({
       files: { appendFull: (file, input) => session.appendFull(file, input), sync: (file) => failSync
-        ? Promise.resolve({ status: "fault", error: { operation: "sync", phase: "injected_sync", code: "SYNC_FAILED",
-          platform_code: 112, message: "同步失败注入。", write_outcome: "uncertain" } }) : session.sync(file) },
+        ? Promise.resolve({ status: FileStatus.Fault, error: { operation: "sync", phase: "injected_sync", code: "SYNC_FAILED",
+          platform_code: 112, message: "同步失败注入。", write_outcome: WriteOutcome.Uncertain } }) : session.sync(file) },
       handle, codec, service_instance_id, segment_id: randomUUID(), initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     });
     policy = new JournalDevicePolicy({ writer, service_instance_id });
@@ -69,8 +77,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await port?.close();
     const drained = await files?.shutdown();
     const released = lease ? await ownership.release(lease) : undefined;
-    if (drained?.status === "ok") expect(released?.status).toBe("released");
-    if (released?.status === "released") {
+    if (drained?.status === FileStatus.Ok) expect(released?.status).toBe("released");
+    if (released?.status === RuntimeReleaseStatus.Released) {
       if (dirname(resolve(runtime)) !== resolve(tmpdir()) || !basename(runtime).startsWith("at-device-journal-")) throw new Error("测试目录超出预期范围。");
       await rm(runtime, { recursive: true, force: true });
     }
@@ -80,17 +88,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     if (!port) throw new Error("设备端口尚未创建。");
     const input = descriptor(command), ticket = port.submit(input);
     const registered = await ticket.registered;
-    if (registered.status !== "registered") throw new Error(JSON.stringify(registered));
+    if (registered.status !== DeviceTicketStatus.Registered) throw new Error(JSON.stringify(registered));
     expect((await policy.recordRegistered(registered, input.correlation)).status).toBe("durable");
     return { input, ticket };
   }
   async function finish(pending: { input: DeviceDescriptor; ticket: DeviceTicket }) {
     const result = await pending.ticket.terminal;
-    if (result.status !== "terminal") throw new Error(JSON.stringify(result));
+    if (result.status !== DeviceTicketStatus.Terminal) throw new Error(JSON.stringify(result));
     const saved = [];
     for (const observation of observations.filter((entry) => entry.operation_id === pending.input.operation_id)) {
       const recorded = await policy.recordObservation(observation, pending.input.correlation);
-      if (recorded.status !== "saved") throw new Error(JSON.stringify(recorded));
+      if (recorded.status !== SavedObservationStatus.Saved) throw new Error(JSON.stringify(recorded));
       saved.push(recorded.fact);
     }
     return { result: result.result, saved };
@@ -98,14 +106,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
   async function execute(command: NativeCommandDescription) { return finish(await start(command)); }
 
   it("真实刷盘后发送UV，保存登记与观测并重读验证完整日志链", async () => {
-    expect((await execute({ operation: "REF", params: { resource: "UV", position_steps: 0, resource_version: 1 } })).result.result_code).toBe("OK");
-    const state = (await execute({ operation: "STATE", params: { resource: "SYSTEM" } })).result;
-    if (state.operation !== "STATE" || state.result_code === "REJECTED" || !("armed" in state.payload)) throw new Error("系统状态缺失。");
-    await execute({ operation: "ARM", params: { state_version: state.payload.state_version, profile_version: 1 } });
-    const motion = await start({ operation: "PMOVE", params: { pump: "UV", delta_steps: 500, speed_raw: 1000,
+    expect((await execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: 1 } })).result.result_code).toBe("OK");
+    const state = (await execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } })).result;
+    if (state.operation !== NativeOperation.State || state.result_code === TerminalCode.Rejected || !("armed" in state.payload)) throw new Error("系统状态缺失。");
+    await execute({ operation: NativeOperation.Arm, params: { state_version: state.payload.state_version, profile_version: 1 } });
+    const motion = await start({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Uv, delta_steps: 500, speed_raw: 1000,
       pump_version: 2, valve_version: 0, timeout_ms: 2000 } });
-    expect((await execute({ operation: "PING", params: {} })).result.result_code).toBe("OK");
-    expect((await execute({ operation: "STATE", params: { resource: "SYSTEM" } })).result).toMatchObject({ payload: { mode: "RUNNING" } });
+    expect((await execute({ operation: NativeOperation.Ping, params: {} })).result.result_code).toBe("OK");
+    expect((await execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } })).result).toMatchObject({ payload: { mode: "RUNNING" } });
     const completed = await finish(motion);
     expect(completed.result).toMatchObject({ operation: "PMOVE", result_code: "OK", payload: { requested_steps: 500, sent_steps: 500, board_delta: 500 } });
     expect(completed.saved).toEqual(expect.arrayContaining([expect.objectContaining({ operation_id: motion.input.operation_id,
@@ -131,19 +139,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
   it("完整行追加后同步失败保持未提交，受限PING继续且保留未持久化证据", async () => {
     if (!port || !files) throw new Error("端口缺失。");
     failSync = true;
-    const old = port.submit(descriptor({ operation: "PING", params: {} }));
+    const old = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
     expect((await old.registered).status).toBe("not_submitted");
     expect((await old.terminal).status).toBe("not_submitted");
     expect(writes).toHaveLength(1);
-    expect(writer.status()).toMatchObject({ storage_epoch: 2, last_durable_boundary: null, fault: { phase: "sync", write_outcome: "uncertain" } });
+    expect(writer.status()).toMatchObject({ storage_epoch: 2, last_durable_boundary: null, fault: { phase: "sync", write_outcome: WriteOutcome.Uncertain } });
     expect(policy.authorization()).toEqual({ mode: "restricted_stop", storage_epoch: 2 });
     expect(value(await files.read(handle, { offset: 0, max_bytes: 1024 * 1024 })).bytes.at(-1)).toBe(10);
-    const restricted = port.submit(descriptor({ operation: "PING", params: {} }));
+    const restricted = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
     expect(await restricted.registered).toMatchObject({ status: "registered", pico_request_id: 1 });
     expect(await restricted.terminal).toMatchObject({ status: "terminal", result: { result_code: "OK" } });
     expect(writes).toHaveLength(2);
     expect(writer.status().last_durable_boundary).toBeNull();
     expect(policy.status().unpersisted_records).toBeGreaterThanOrEqual(2);
-    expect(policy.unpersistedEvidence().some((entry) => "command" in entry && entry.command.operation === "PING")).toBe(true);
+    expect(policy.unpersistedEvidence().some((entry) => "command" in entry && entry.command.operation === NativeOperation.Ping)).toBe(true);
   });
 });

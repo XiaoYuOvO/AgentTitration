@@ -2,6 +2,7 @@ import { glob } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import * as ts from "typescript/unstable/ast";
+import { inspectEnums } from "./enum-lint.mjs";
 
 const normalize = (value) => value.replaceAll("\\", "/");
 function permittedPrefixes(path) {
@@ -22,7 +23,7 @@ function moduleSpecifier(node, source) {
 }
 
 const violations = [];
-const roots = ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "dsh/src/**/*.ts", "dsh/src/**/*.tsx"];
+const roots = ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "shared-service/tests/**/*.ts", "tests/**/*.ts", "dsh/src/**/*.ts", "dsh/src/**/*.tsx"];
 const files = [];
 for await (const file of glob(roots, { exclude: ["**/node_modules/**"] })) files.push(file);
 const api = new API({ cwd: process.cwd() });
@@ -32,7 +33,8 @@ try {
     for (const file of files) {
       const path = normalize(file);
       const absolute = resolve(file);
-      const source = snapshot.getDefaultProjectForFile(absolute)?.program.getSourceFile(absolute);
+      const project = snapshot.getDefaultProjectForFile(absolute);
+      const source = project?.program.getSourceFile(absolute);
       if (!source) throw new Error(`Source AST unavailable: ${path}`);
       const permitted = permittedPrefixes(path);
       function inspect(node) {
@@ -58,6 +60,7 @@ try {
         node.forEachChild(inspect);
       }
       inspect(source);
+      violations.push(...inspectEnums(source, project.checker, path));
     }
   } finally {
     snapshot.dispose();
@@ -69,5 +72,5 @@ if (violations.length) {
   for (const violation of violations) console.error(violation);
   process.exitCode = 1;
 } else {
-  console.log("Source types and dependency boundaries passed.");
+  console.log("Source types, enum members and dependency boundaries passed.");
 }

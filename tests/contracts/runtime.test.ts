@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ReferenceKind } from "../../contracts/src/device-results.js";
 import { CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../../contracts/src/runtime.js";
 import { SimulationProfileSchema, createSimulationProfile } from "../../contracts/src/simulation.js";
 import { createValidator } from "../../contracts/src/validation.js";
@@ -36,7 +37,7 @@ describe("运行与模拟边界", () => {
     expect(validate(profile).valid).toBe(true);
     expect(validate({ ...profile, hardware_verified: true }).valid).toBe(false);
     expect(validate({ ...profile, device_mode: "real" }).valid).toBe(false);
-    profile.resources.Z.ref_kind = "NONE";
+    profile.resources.Z.ref_kind = ReferenceKind.None;
     profile.resources.Z.initial_steps = null;
     expect(validate(profile).valid).toBe(true);
     expect(createSimulationProfile().resources.Z.ref_kind).toBe("MANUAL");

@@ -1,13 +1,18 @@
+export enum NtPublicationStatus {
+  Completed = "completed",
+  Fault = "fault",
+  BackendInvalidated = "backend_invalidated",
+}
 import { normalizeRuntimePath, RuntimePathError } from "./runtime-path.js";
 import { createNtPublicationNative } from "./nt-publication-native.js";
-import type { NtPublicationAttempt, NtPublicationKind, NtPublicationNative } from "./nt-publication-native.js";
+import { type NtPublicationAttempt, NtPublicationKind, type NtPublicationNative } from "./nt-publication-native.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
 export type NtPublicationResult =
-  | Readonly<{ status: "completed"; ntstatus: number }>
-  | Readonly<{ status: "fault"; operation: string; ntstatus: number | null; dos_code: number | null }>
-  | Readonly<{ status: "backend_invalidated"; reason: string; ntstatus: number | null }>;
-type Invalidated = Extract<NtPublicationResult, { status: "backend_invalidated" }>;
+  | Readonly<{ status: NtPublicationStatus.Completed; ntstatus: number }>
+  | Readonly<{ status: NtPublicationStatus.Fault; operation: string; ntstatus: number | null; dos_code: number | null }>
+  | Readonly<{ status: NtPublicationStatus.BackendInvalidated; reason: string; ntstatus: number | null }>;
+type Invalidated = Extract<NtPublicationResult, { status: NtPublicationStatus.BackendInvalidated }>;
 type PublicationCall = {
   source: Win32Handle; parent: Win32Handle; existing: Win32Handle | null; name: string; kind: NtPublicationKind; attempt: NtPublicationAttempt | null;
 };
@@ -18,7 +23,7 @@ const message = (cause: unknown): string => cause instanceof Error ? cause.messa
 export function createNtPublicationApi(native: NtPublicationNative = createNtPublicationNative()) {
   const state: BackendState = { native, invalidated: null, calls: new Set() };
   const invalidate = (reason: string, ntstatus: number | null): Invalidated => {
-    state.invalidated = Object.freeze({ status: "backend_invalidated", reason, ntstatus });
+    state.invalidated = Object.freeze({ status: NtPublicationStatus.BackendInvalidated, reason, ntstatus });
     retainedBackends.add(state);
     return state.invalidated;
   };
@@ -48,9 +53,9 @@ export function createNtPublicationApi(native: NtPublicationNative = createNtPub
     if (ntstatus < 0) {
       let dos_code: number | null = null;
       try { dos_code = native.dosError(ntstatus); } catch { /* 原始 NTSTATUS 已保留。 */ }
-      result = { status: "fault", operation: "NtSetInformationFile", ntstatus, dos_code };
+      result = { status: NtPublicationStatus.Fault, operation: "NtSetInformationFile", ntstatus, dos_code };
     } else {
-      result = { status: "completed", ntstatus };
+      result = { status: NtPublicationStatus.Completed, ntstatus };
     }
     try {
       call.attempt.release();
@@ -62,13 +67,13 @@ export function createNtPublicationApi(native: NtPublicationNative = createNtPub
   };
   return {
     renameNoReplace(source: Win32Handle, parent: Win32Handle, name: string): NtPublicationResult {
-      return run(source, parent, name, "rename_no_replace");
+      return run(source, parent, name, NtPublicationKind.RenameNoReplace);
     },
     linkNoReplace(existing: Win32Handle, parent: Win32Handle, backup_name: string): NtPublicationResult {
-      return run(existing, parent, backup_name, "link_no_replace");
+      return run(existing, parent, backup_name, NtPublicationKind.LinkNoReplace);
     },
     renameReplacePosix(source: Win32Handle, parent: Win32Handle, name: string, existing: Win32Handle): NtPublicationResult {
-      return run(source, parent, name, "rename_replace_posix", existing);
+      return run(source, parent, name, NtPublicationKind.RenameReplacePosix, existing);
     },
     status(): Readonly<{ invalidated: boolean; retained_attempts: number }> {
       return { invalidated: state.invalidated !== null, retained_attempts: state.calls.size };

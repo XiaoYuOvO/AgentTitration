@@ -1,3 +1,36 @@
+export enum VisionCodec {
+  Libx264 = "libx264",
+  H264Nvenc = "h264_nvenc",
+  H264Qsv = "h264_qsv",
+  H264Amf = "h264_amf",
+  Libx265 = "libx265",
+  HevcNvenc = "hevc_nvenc",
+  HevcQsv = "hevc_qsv",
+  HevcAmf = "hevc_amf",
+  HevcMf = "hevc_mf",
+  Librav1e = "librav1e",
+  LibaomAv1 = "libaom-av1",
+  Libsvtav1 = "libsvtav1",
+  Av1Nvenc = "av1_nvenc",
+  Av1Qsv = "av1_qsv",
+  Av1Amf = "av1_amf",
+  LibvpxVp9 = "libvpx-vp9",
+  Vp9Qsv = "vp9_qsv",
+  Libvpx = "libvpx",
+}
+export enum VisionPreset {
+  Veryfast = "veryfast",
+  Faster = "faster",
+  Fast = "fast",
+  Medium = "medium",
+  Slow = "slow",
+  Slower = "slower",
+  Veryslow = "veryslow",
+  Placebo = "placebo",
+}
+export enum SpeedProviderType {
+  Critical = "critical",
+}
 import { Type, type Static } from "@sinclair/typebox";
 import { PositiveInteger, SchemaVersion, Sha256, Uuid, type DeepReadonly } from "./common.js";
 
@@ -8,12 +41,12 @@ const PositiveInt32 = Type.Integer({ minimum: 1, maximum: 2147483647 });
 
 export const VisionRecorderSchema = Type.Object({
   codec: Type.Union(([
-    "libx264", "h264_nvenc", "h264_qsv", "h264_amf", "libx265", "hevc_nvenc",
-    "hevc_qsv", "hevc_amf", "hevc_mf", "librav1e", "libaom-av1", "libsvtav1",
-    "av1_nvenc", "av1_qsv", "av1_amf", "libvpx-vp9", "vp9_qsv", "libvpx",
+    VisionCodec.Libx264, VisionCodec.H264Nvenc, VisionCodec.H264Qsv, VisionCodec.H264Amf, VisionCodec.Libx265, VisionCodec.HevcNvenc,
+    VisionCodec.HevcQsv, VisionCodec.HevcAmf, VisionCodec.HevcMf, VisionCodec.Librav1e, VisionCodec.LibaomAv1, VisionCodec.Libsvtav1,
+    VisionCodec.Av1Nvenc, VisionCodec.Av1Qsv, VisionCodec.Av1Amf, VisionCodec.LibvpxVp9, VisionCodec.Vp9Qsv, VisionCodec.Libvpx,
   ] as const).map((value) => Type.Literal(value))),
   preset: Type.Union(([
-    "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "placebo",
+    VisionPreset.Veryfast, VisionPreset.Faster, VisionPreset.Fast, VisionPreset.Medium, VisionPreset.Slow, VisionPreset.Slower, VisionPreset.Veryslow, VisionPreset.Placebo,
   ] as const).map((value) => Type.Literal(value))),
   gop: Type.Integer({ minimum: 0, maximum: 2147483647 }),
   bitrate_kb: Type.Integer({ minimum: 1, maximum: 2097151 }),
@@ -42,7 +75,7 @@ const EndPoint = Type.Object({
   titrator_concentration_mol_l: PositiveNumber,
   reaction_ratio: PositiveNumber,
   speed_provider: Type.Object({
-    type: Type.Literal("critical"),
+    type: Type.Literal(SpeedProviderType.Critical),
     params: Type.Object({
       fast_speed_ml_min: PositiveNumber,
       slow_speed_ml_min: PositiveNumber,
@@ -101,6 +134,6 @@ export type VisionModelSnapshot = DeepReadonly<Static<typeof VisionModelSnapshot
 export function createDefaultVisionRecording(): VisionRecording {
   return {
     save_video: true, save_images: false, image_interval_frames: 10,
-    recorder: { codec: "libx265", preset: "slow", gop: 30, bitrate_kb: 5000 },
+    recorder: { codec: VisionCodec.Libx265, preset: VisionPreset.Slow, gop: 30, bitrate_kb: 5000 },
   };
 }

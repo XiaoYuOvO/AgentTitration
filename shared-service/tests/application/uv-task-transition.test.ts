@@ -1,5 +1,13 @@
+import { MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis } from "../../../contracts/src/inventory.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { CommunicationState, CounterSource, TerminalCode, Effect, EvidenceBasis } from "../../../contracts/src/device-results.js";
+import { ObservationKind, TransportPhase } from "../../../contracts/src/journal.js";
+import { NativeOperation } from "../../../contracts/src/device.js";
 import { describe, expect, it } from "vitest";
-import { SimulationEffectDraftSchema, singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
+import { SimulationEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
 import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
@@ -7,26 +15,26 @@ import { settleUvTask } from "../../src/application/tasks/uv-task-settle.js";
 import type { SavedUvObservation, UvDispatchBinding, UvEffectTransition } from "../../src/application/tasks/uv-task-types.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
-const identity: ActionIdentity<"UV"> = { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(202) };
+const identity: ActionIdentity<ActionType.Uv> = { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(202) };
 const execution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };
 const generation = fixtureId(304), eventId = fixtureId(305);
 const dispatch: UvDispatchBinding = { ...execution, service_instance_id: fixtureId(307), communication_generation: generation, pico_request_id: 5 };
 function known<T>(value: T) {
-  return { knowledge: "known" as const, value, basis: "command_derived" as const,
+  return { knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.CommandDerived as const,
     evidence_ids: [fixtureId(205)], device_state_version: 4, candidate: null, unknown_reason: null };
 }
 function acceptedContext(): ActionContext {
   const base = createActionContext(1000, identity.action_id), calibration = base.task.value.snapshot.calibrations.UV;
   return { ...base, execution_identity: execution,
-    task: { ...base.task, value: { ...base.task.value, status: "accepted", started_at: null,
-      plan: { move_list: [{ action: "UV", volume_ml: 0.00875 }], initial_volumes_ml: {} },
+    task: { ...base.task, value: { ...base.task.value, status: TaskStatus.Accepted, started_at: null,
+      plan: { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], initial_volumes_ml: {} },
       budgets: [{ action_id: identity.action_id, action_index: 0, budget_nl: "8750", used_steps: "0", reserved_steps: "0",
         calibration_id: calibration.calibration_id, calibration_version: calibration.version }],
     } },
     device: { ...base.device, value: { ...base.device.value, device_state_version: 4, protocol_state_version: 4,
-      comm_state: "SYNCED", communication_generation: generation, armed: known(true), mode: "IDLE",
-      resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known("MANUAL" as const),
-        position: known(0), board_position: known(0), counter_source: "COMMAND", stopped: known(true) } },
+      comm_state: CommunicationState.Synced, communication_generation: generation, armed: known(true), mode: MotionMode.Idle,
+      resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known(ReferenceKind.Manual as const),
+        position: known(0), board_position: known(0), counter_source: CounterSource.Command, stopped: known(true) } },
       capabilities: { ...base.device.value.capabilities, UV: known(true) },
     } },
   };
@@ -37,7 +45,7 @@ function savedObservation(): SavedUvObservation {
       operation_id: execution.operation_id, originating_service_instance_id: dispatch.service_instance_id,
       originating_communication_generation: generation, observed_communication_generation: generation,
       pico_request_id: dispatch.pico_request_id, observed_at: "1970-01-01T00:00:01.500Z",
-      observation: { kind: "terminal", result: { operation: "PMOVE", result_code: "OK", reason: "NONE", effect: "F", basis: "SW",
+      observation: { kind: ObservationKind.Terminal, result: { operation: NativeOperation.PumpMove, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.Full, basis: EvidenceBasis.Software,
         payload: { resource_version: 4, requested_steps: 500, sent_steps: 500, board_delta: 500 } } },
     } };
 }
@@ -60,7 +68,7 @@ describe("单 UV 任务纯预留与成功结算", () => {
     const reserve = reserveUvTask(context, identity), [task, device, inventory] = reserve.changes;
     expect(validTransition(context, reserve)).toBe(true);
     expect(reserve).toMatchObject({ phase: "reserve", input_event_ids: [], action_result: null,
-      settlement_keys: [singleMemberSettlementKey(execution.operation_id, "reserve")] });
+      settlement_keys: [`${execution.operation_id}/0/reserve`] });
     expect(task.replacement).toMatchObject({ version: 2, value: { status: "running", task_version: 2, progress_seq: 1,
       progress: { stage: "inspect", confirmed_steps: "0", pending_unit_id: execution.unit_id },
       inflight_unit: { unit_id: execution.unit_id, operation_id: execution.operation_id,
@@ -75,7 +83,7 @@ describe("单 UV 任务纯预留与成功结算", () => {
     const settle = settleUvTask(reserved, dispatch, savedObservation()), [completed, moved, depleted] = settle.changes;
     expect(validTransition(reserved, settle)).toBe(true);
     expect(settle).toMatchObject({ phase: "settle", input_event_ids: [eventId],
-      settlement_keys: [singleMemberSettlementKey(execution.operation_id, "settle")], action_result: { evidence_ids: [eventId] } });
+      settlement_keys: [`${execution.operation_id}/0/settle`], action_result: { evidence_ids: [eventId] } });
     expect(completed.replacement).toMatchObject({ version: 3, value: { status: "succeeded", task_version: 3, progress_seq: 2,
       progress: { stage: "done", node_index: 2, completed: true, confirmed_steps: "500", pending_unit_id: null }, inflight_unit: null,
       finished_at: "1970-01-01T00:00:01.500Z", budgets: [{ used_steps: "500", reserved_steps: "0" }] } });
@@ -88,13 +96,13 @@ describe("单 UV 任务纯预留与成功结算", () => {
 
   it("未 ARM 不预留，错绑定或非终态事实不结算也不释放占用", () => {
     const context = acceptedContext(), unarmed: ActionContext = { ...context, device: { ...context.device,
-      value: { ...context.device.value, armed: known(false), mode: "UNARMED" } } };
+      value: { ...context.device.value, armed: known(false), mode: MotionMode.Unarmed } } };
     expect(() => reserveUvTask(unarmed, identity)).toThrowError(expect.objectContaining({ code: "PRECONDITION_FAILED", pause: expect.objectContaining({ reason: "device_not_ready" }) }));
     const reserved = reservedContext(context, reserveUvTask(context, identity)), original = structuredClone(reserved), saved = savedObservation();
     expect(() => settleUvTask(reserved, { ...dispatch, operation_id: fixtureId(399) }, saved))
       .toThrowError(expect.objectContaining({ code: "INVALID_IDENTITY" }));
     expect(() => settleUvTask(reserved, dispatch, { ...saved, fact: { ...saved.fact,
-      observation: { kind: "transport", phase: "write_completed", code: null } } }))
+      observation: { kind: ObservationKind.Transport, phase: TransportPhase.WriteCompleted, code: null } } }))
       .toThrowError(expect.objectContaining({ code: "INVALID_FACT" }));
     expect(reserved).toEqual(original);
   });

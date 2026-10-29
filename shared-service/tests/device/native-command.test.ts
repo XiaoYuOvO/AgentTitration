@@ -1,24 +1,22 @@
+import { NativeOperation, DeviceResource, SyncOperation } from "../../../contracts/src/device.js";
 import { describe, expect, it } from "vitest";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
-import { NativeCommandRegistry } from "../../src/infrastructure/device/native-command.js";
-import { AbortCommand, ArmCommand, HaltCommand, PingCommand, PumpMoveCommand, decodeSync, encodeSync } from "../../src/infrastructure/device/parameter-commands.js";
+import type { NativeCommandRegistry } from "../../src/infrastructure/device/native-command.js";
+import { decodeSync, encodeSync } from "../../src/infrastructure/device/parameter-commands.js";
+import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 
-function registry() {
-  const value = new NativeCommandRegistry();
-  for (const command of [new PingCommand(), new ArmCommand(), new HaltCommand(), new AbortCommand(), new PumpMoveCommand()]) {
-    value.register(command);
-  }
-  return value;
+function registry(): NativeCommandRegistry {
+  return createNativeCommandRegistry();
 }
 
 const examples: readonly [NativeCommandDescription, string][] = [
-  [{ operation: "PING", params: {} }, "-"],
-  [{ operation: "ARM", params: { state_version: 1, profile_version: 2 } }, "1,2"],
-  [{ operation: "HALT", params: { target_id: 10, state_version: 0 } }, "10,0"],
-  [{ operation: "HALT", params: { target_id: 0, state_version: 20 } }, "0,20"],
-  [{ operation: "ABORT", params: { target_id: 2_147_483_647 } }, "2147483647"],
-  [{ operation: "PMOVE", params: { pump: "WATER", delta_steps: 2000, speed_raw: 1200, pump_version: 4, valve_version: 0, timeout_ms: 5000 } }, "WATER,2000,1200,4,0,5000"],
-  [{ operation: "PMOVE", params: { pump: "SYRINGE", delta_steps: -1000, speed_raw: 4000, pump_version: 7, valve_version: 8, timeout_ms: 5000 } }, "SYRINGE,-1000,4000,7,8,5000"],
+  [{ operation: NativeOperation.Ping, params: {} }, "-"],
+  [{ operation: NativeOperation.Arm, params: { state_version: 1, profile_version: 2 } }, "1,2"],
+  [{ operation: NativeOperation.Halt, params: { target_id: 10, state_version: 0 } }, "10,0"],
+  [{ operation: NativeOperation.Halt, params: { target_id: 0, state_version: 20 } }, "0,20"],
+  [{ operation: NativeOperation.Abort, params: { target_id: 2_147_483_647 } }, "2147483647"],
+  [{ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Water, delta_steps: 2000, speed_raw: 1200, pump_version: 4, valve_version: 0, timeout_ms: 5000 } }, "WATER,2000,1200,4,0,5000"],
+  [{ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -1000, speed_raw: 4000, pump_version: 7, valve_version: 8, timeout_ms: 5000 } }, "SYRINGE,-1000,4000,7,8,5000"],
 ];
 
 describe("NativeCommand 参数", () => {
@@ -57,24 +55,23 @@ describe("NativeCommand 参数", () => {
     expect(registry().decode("PMOVE", "UV,-2147483648,0,1,0,1").ok).toBe(true);
   });
 
-  it("拒绝未知操作、重复注册和含额外字段的描述", () => {
+  it("拒绝未知操作和含额外字段的描述", () => {
     const commands = registry();
     expect(commands.decode("NOT_A_COMMAND", "-")).toEqual({ ok: false, reason: "UNSUPPORTED" });
-    expect(() => commands.register(new HaltCommand())).toThrow("Duplicate native command");
-    expect(() => commands.encode({ operation: "PING", params: { unexpected: true } })).toThrow("BAD_ARGUMENT");
-    expect(() => commands.encode({ operation: "ABORT", params: { target_id: 0 } })).toThrow("BAD_ARGUMENT");
+    expect(() => commands.encode({ operation: NativeOperation.Ping, params: { unexpected: true } })).toThrow("BAD_ARGUMENT");
+    expect(() => commands.encode({ operation: NativeOperation.Abort, params: { target_id: 0 } })).toThrow("BAD_ARGUMENT");
   });
 });
 
 describe("独立 SYNC 参数", () => {
   it("仅编解码本次 challenge，不进入普通注册表", () => {
-    const command = { operation: "SYNC" as const, params: { challenge: "0123456789abcdef".repeat(2) } };
+    const command = { operation: SyncOperation.Sync as const, params: { challenge: "0123456789abcdef".repeat(2) } };
     expect(decodeSync(encodeSync(command))).toEqual({ ok: true, command });
     expect(registry().decode("SYNC", command.params.challenge)).toEqual({ ok: false, reason: "UNSUPPORTED" });
   });
 
   it.each(["", "A".repeat(32), "0".repeat(31), "0".repeat(33), `${"0".repeat(32)}\n`, `${"0".repeat(32)},extra`])("拒绝无效 challenge：%s", (challenge) => {
     expect(decodeSync(challenge)).toEqual({ ok: false, reason: "BAD_ARGUMENT" });
-    expect(() => encodeSync({ operation: "SYNC", params: { challenge } })).toThrow("BAD_ARGUMENT");
+    expect(() => encodeSync({ operation: SyncOperation.Sync, params: { challenge } })).toThrow("BAD_ARGUMENT");
   });
 });

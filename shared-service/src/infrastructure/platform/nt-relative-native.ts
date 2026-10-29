@@ -4,7 +4,21 @@ import { createFileReadWin32Api } from "./win32-file-read.js";
 import type { FileReadWin32Api } from "./win32-file-read.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
-export type NtChildKind = "directory" | "read_file" | "append_file" | "create_file" | "publication_file" | "publication_target";
+export enum NtChildKind {
+  Directory = "directory", ReadFile = "read_file", AppendFile = "append_file", CreateFile = "create_file",
+  PublicationFile = "publication_file", PublicationTarget = "publication_target",
+}
+
+enum NtFileDisposition { Open = 1, Create = 2 }
+type OpenParameters = Readonly<{ access: number; options: number; share: number; disposition: NtFileDisposition }>;
+const openParameters: Readonly<Record<NtChildKind, OpenParameters>> = Object.freeze({
+  [NtChildKind.Directory]: { access: 0x001000a0, options: 0x00200021, share: 0x3, disposition: NtFileDisposition.Open },
+  [NtChildKind.ReadFile]: { access: 0x00100081, options: 0x00200060, share: 0x3, disposition: NtFileDisposition.Open },
+  [NtChildKind.AppendFile]: { access: 0x00100083, options: 0x00200060, share: 0x1, disposition: NtFileDisposition.Open },
+  [NtChildKind.CreateFile]: { access: 0x00100083, options: 0x00200060, share: 0x1, disposition: NtFileDisposition.Create },
+  [NtChildKind.PublicationFile]: { access: 0x00110081, options: 0x00200060, share: 0x1, disposition: NtFileDisposition.Open },
+  [NtChildKind.PublicationTarget]: { access: 0x00100081, options: 0x00200060, share: 0x5, disposition: NtFileDisposition.Open },
+});
 export interface NtRelativeAttempt {
   invoke(): number;
   handle(): Win32Handle;
@@ -65,12 +79,9 @@ export function createNtRelativeNative(): NtRelativeNative {
           Length: koffi.sizeof(objectAttributes), RootDirectory: parent.value, ObjectName: unicode,
           Attributes: 0, SecurityDescriptor: null, SecurityQualityOfService: null,
         });
-        const writable = kind === "append_file" || kind === "create_file";
-        const access = 0x00100080 | (kind === "directory" ? 0x20 : writable ? 0x3 : 0x1) | (kind === "publication_file" ? 0x10000 : 0);
-        const options = 0x00200020 | (kind === "directory" ? 0x1 : 0x40);
-        const share = kind === "publication_target" ? 0x5 : writable || kind === "publication_file" ? 0x1 : 0x3;
+        const { access, options, share, disposition } = openParameters[kind];
         return {
-          invoke: () => Number(createFile(handleSlot, access, attributes, iosb, null, 0, share, kind === "create_file" ? 2 : 1, options, null, 0)),
+          invoke: () => Number(createFile(handleSlot, access, attributes, iosb, null, 0, share, disposition, options, null, 0)),
           handle: () => ({ value: koffi.decode(handleSlot, "void *") as unknown }),
           release: () => memory.release(),
         };

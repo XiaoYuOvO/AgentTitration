@@ -1,3 +1,21 @@
+export enum TransferStage {
+  Lift = "lift",
+  Move = "move",
+  Lower = "lower",
+  Valve = "valve",
+  Pump = "pump",
+  LiftAfter = "lift_after",
+  Done = "done",
+}
+export enum TransferDirection {
+  Aspirate = "aspirate",
+  Dispense = "dispense",
+}
+export enum TransferLocationKind {
+  Source = "source",
+  Target = "target",
+  Waste = "waste",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, Timestamp, Uuid } from "./common.js";
@@ -16,23 +34,38 @@ export const DependencyVersionsSchema = Type.Object({
     inventory_id: Uuid, inventory_version: PositiveInteger,
   }, { additionalProperties: false })),
 }, { additionalProperties: false });
-export const CleanStageSchema = Type.Union(([
-  "inspect", "lift", "waste", "lower", "intake_valve", "aspirate", "settle",
-  "dispense_valve", "parallel_dispense", "lift_after", "done",
-] as const).map((stage) => Type.Literal(stage)));
-export const CleanStrategySchema = Type.Union([Type.Literal("pre"), Type.Literal("post"), Type.Literal("standalone")]);
+export enum CleanStage {
+  Inspect = "inspect",
+  Lift = "lift",
+  Waste = "waste",
+  Lower = "lower",
+  IntakeValve = "intake_valve",
+  Aspirate = "aspirate",
+  Settle = "settle",
+  DispenseValve = "dispense_valve",
+  ParallelDispense = "parallel_dispense",
+  LiftAfter = "lift_after",
+  Done = "done",
+}
+export const CleanStageSchema = Type.Enum(CleanStage);
+export enum CleanStrategy {
+  Pre = "pre",
+  Post = "post",
+  Standalone = "standalone",
+}
+export const CleanStrategySchema = Type.Enum(CleanStrategy);
 export const CleanProgressSchema = Type.Object({
   strategy: CleanStrategySchema, stage: CleanStageSchema,
   cycle_index: NonNegativeInteger, cycle_count: PositiveInteger, waste_id: Uuid,
   deadline_at: Type.Union([Timestamp, Type.Null()]), node_id: Uuid, pending_unit_id: nullableId,
 }, { additionalProperties: false });
 export const TransferProgressSchema = Type.Object({
-  stage: Type.Union((["lift", "move", "lower", "valve", "pump", "lift_after", "done"] as const).map((stage) => Type.Literal(stage))),
-  direction: Type.Union([Type.Literal("aspirate"), Type.Literal("dispense")]),
+  stage: Type.Enum(TransferStage),
+  direction: Type.Enum(TransferDirection),
   location: Type.Union([
-    Type.Object({ kind: Type.Literal("source"), source_id: Uuid }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal("target"), tube_id: NonNegativeInteger }, { additionalProperties: false }),
-    Type.Object({ kind: Type.Literal("waste"), waste_id: Uuid }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal(TransferLocationKind.Source), source_id: Uuid }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal(TransferLocationKind.Target), tube_id: NonNegativeInteger }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal(TransferLocationKind.Waste), waste_id: Uuid }, { additionalProperties: false }),
   ]),
   selected_steps: NonNegativeDecimalInteger, confirmed_steps: NonNegativeDecimalInteger,
   source_id: Uuid, batch_id: nullableId, calibration_id: Uuid, calibration_version: PositiveInteger,

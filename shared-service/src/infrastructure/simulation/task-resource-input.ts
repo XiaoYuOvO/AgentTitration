@@ -1,3 +1,7 @@
+export enum ResourceInputCode {
+  InvalidConfiguration = "INVALID_CONFIGURATION",
+  InvalidHash = "INVALID_HASH",
+}
 import { createHash } from "node:crypto";
 import { TaskAcceptanceResourcesSchema } from "../../../../contracts/src/task-acceptance-resources.js";
 import type { TaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
@@ -13,13 +17,13 @@ export function validateTaskAcceptanceResourcesInput(input: unknown): Validation
   try {
     canonicalJson(structure.value);
   } catch {
-    return { valid: false, issues: [{ path: "", code: "INVALID_CONFIGURATION", message: "受理资源包无法按规范编码。" }] };
+    return { valid: false, issues: [{ path: "", code: ResourceInputCode.InvalidConfiguration, message: "受理资源包无法按规范编码。" }] };
   }
   const issues: SchemaIssue[] = [];
   structure.value.projects.forEach((project, index) => {
     const hash = createHash("sha256").update(canonicalJson(project.content), "utf8").digest("hex");
     if (hash !== project.content_hash) issues.push({
-      path: `/projects/${index}/content_hash`, code: "INVALID_HASH", message: "项目内容与固定哈希不一致。",
+      path: `/projects/${index}/content_hash`, code: ResourceInputCode.InvalidHash, message: "项目内容与固定哈希不一致。",
     });
   });
   return issues.length === 0 ? structure : { valid: false, issues };

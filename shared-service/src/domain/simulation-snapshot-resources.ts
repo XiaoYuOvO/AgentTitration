@@ -1,3 +1,5 @@
+import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
+import { DeviceResource } from "../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../contracts/src/device.js";
 import type { PlanLimits, SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
@@ -10,10 +12,10 @@ export function validateSnapshotResources(
   const add = (path: string, code: SnapshotValidationIssue["code"], message: string) => {
     issues.push({ path, code, message });
   };
-  const out = (path: string, message: string) => add(path, "OUT_OF_RANGE", message);
-  const invalid = (path: string, message: string) => add(path, "INVALID_CONFIGURATION", message);
+  const out = (path: string, message: string) => add(path, SnapshotValidationCode.OutOfRange, message);
+  const invalid = (path: string, message: string) => add(path, SnapshotValidationCode.InvalidConfiguration, message);
   const resources = snapshot.resource_profiles;
-  const order: readonly ReferenceResource[] = ["X", "Y", "Z", "SYRINGE", "WATER", "CAMERA", "RACK", "UV"];
+  const order: readonly ReferenceResource[] = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Uv];
   const occupied = new Set<string>();
   const speed = (name: ReferenceResource, value: number, path: string) => {
     const resource = resources[name];
@@ -24,9 +26,9 @@ export function validateSnapshotResources(
   for (const name of order) {
     const resource = resources[name];
     const path = `/resource_profiles/${name}`;
-    const expectedBoard = name === "X" || name === "Y" || name === "Z" ? "B1" : "B2";
+    const expectedBoard = name === DeviceResource.X || name === DeviceResource.Y || name === DeviceResource.Z ? "B1" : "B2";
     if (resource.board !== expectedBoard) invalid(`${path}/board`, "资源绑定到错误的控制板。");
-    if (resource.channels.length !== (name === "X" ? 2 : 1)) invalid(`${path}/channels`, "资源通道数量不符合拓扑。");
+    if (resource.channels.length !== (name === DeviceResource.X ? 2 : 1)) invalid(`${path}/channels`, "资源通道数量不符合拓扑。");
     for (const [index, channel] of resource.channels.entries()) {
       const key = `${resource.board}:${channel}`;
       if (occupied.has(key)) invalid(`${path}/channels/${index}`, "同板通道已被其他资源占用。");
@@ -48,7 +50,7 @@ export function validateSnapshotResources(
   const capacity = BigInt(snapshot.actions.syringe_capacity_nl);
   const [referenceNl, referenceSteps] = calibrationRatio(snapshot.calibrations.SYRINGE);
   const capacitySteps = capacity * referenceSteps / referenceNl;
-  if (capacitySteps === 0n) add("/actions/syringe_capacity_nl", "ZERO_STEPS", "针筒容量量化后不足 1 脉冲。");
+  if (capacitySteps === 0n) add("/actions/syringe_capacity_nl", SnapshotValidationCode.ZeroSteps, "针筒容量量化后不足 1 脉冲。");
   const syringe = resources.SYRINGE;
   if (syringe.min_position <= syringe.max_position && capacitySteps > BigInt(syringe.max_position)) {
     out("/actions/syringe_capacity_nl", "针筒容量超过正向行程。");
@@ -64,7 +66,7 @@ export function validateSnapshotResources(
     if (clean.aspirate.delta_steps > 0 && BigInt(clean.aspirate.delta_steps) * referenceNl > capacity * referenceSteps) {
       out(`${path}/aspirate/delta_steps`, "清洗取液名义量超过针筒容量。");
     }
-    for (const [step, name] of [["aspirate", "SYRINGE"], ["syringe_dispense", "SYRINGE"], ["water_dispense", "WATER"]] as const) {
+    for (const [step, name] of [["aspirate", DeviceResource.Syringe], ["syringe_dispense", DeviceResource.Syringe], ["water_dispense", DeviceResource.Water]] as const) {
       if (Math.abs(clean[step].delta_steps) > resources[name].max_delta) out(`${path}/${step}/delta_steps`, "清洗脉冲超过单段限制。");
       speed(name, clean[step].speed_raw, `${path}/${step}/speed_raw`);
     }
@@ -76,7 +78,7 @@ export function validateSnapshotResources(
   if (snapshot.actions.shake.half_stroke_steps > resources.RACK.max_delta) {
     out("/actions/shake/half_stroke_steps", "振荡半程超过单段限制。");
   }
-  speed("RACK", snapshot.actions.shake.speed_raw, "/actions/shake/speed_raw");
+  speed(DeviceResource.Rack, snapshot.actions.shake.speed_raw, "/actions/shake/speed_raw");
   if (snapshot.actions.pre_clean.cycles > limits.max_count) out("/actions/pre_clean/cycles", "前置清洗次数超过上限。");
   if (snapshot.actions.dropwise_portions > limits.max_count) out("/actions/dropwise_portions", "滴加份数超过上限。");
   return issues;

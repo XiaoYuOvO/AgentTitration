@@ -1,3 +1,8 @@
+export enum AcceptanceResourceCode {
+  DuplicateId = "DUPLICATE_ID",
+  InvalidReference = "INVALID_REFERENCE",
+}
+import { ActionType } from "../../../contracts/src/plan.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { PlanAnalysis } from "../../../contracts/src/plan-analysis.js";
@@ -21,7 +26,7 @@ function uniqueIndex<T>(
     const key = keyOf(value);
     if (index.has(key)) {
       index.set(key, null);
-      issues.push({ path: `${path}/${position}/${field}`, code: "DUPLICATE_ID", message: "资源身份必须唯一。" });
+      issues.push({ path: `${path}/${position}/${field}`, code: AcceptanceResourceCode.DuplicateId, message: "资源身份必须唯一。" });
     } else index.set(key, { value, index: position });
   });
   return index;
@@ -47,37 +52,37 @@ export function analyzeTaskAcceptanceResources(
   }
   const liquids = new Map(analyzed.valid ? analyzed.value.liquid_actions.map((item) => [item.action_index, item] as const) : []);
   plan.move_list.forEach((action, actionIndex) => {
-    if (action.action !== "滴定") return;
+    if (action.action !== ActionType.Titrate) return;
     const key = projectKey(action.vision_project_id, action.vision_project_version);
     const project = projects.get(key);
     if (!project) {
       const field = knownProjectIds.has(action.vision_project_id) ? "vision_project_version" : "vision_project_id";
-      issues.push({ path: `/move_list/${actionIndex}/${field}`, code: "INVALID_REFERENCE", message: "固定项目版本不存在或不唯一。" });
+      issues.push({ path: `/move_list/${actionIndex}/${field}`, code: AcceptanceResourceCode.InvalidReference, message: "固定项目版本不存在或不唯一。" });
     } else if (!selectedProjects.has(key)) {
       selectedProjects.set(key, project.value);
       project.value.content.end_points.forEach((endpoint, endpointIndex) => {
         const path = `/resources/projects/${project.index}/content/end_points/${endpointIndex}`;
         const model = models.get(endpoint.model_id);
         if (!model) {
-          issues.push({ path: `${path}/model_id`, code: "INVALID_REFERENCE", message: "终点模型不存在或不唯一。" });
+          issues.push({ path: `${path}/model_id`, code: AcceptanceResourceCode.InvalidReference, message: "终点模型不存在或不唯一。" });
           return;
         }
         selectedModels.set(model.value.model_id, model.value);
         const members = labels.get(model.value.model_id);
         if (!members?.has(endpoint.end_point_label_id)) issues.push({
-          path: `${path}/end_point_label_id`, code: "INVALID_REFERENCE", message: "终点标签不属于指定模型。",
+          path: `${path}/end_point_label_id`, code: AcceptanceResourceCode.InvalidReference, message: "终点标签不属于指定模型。",
         });
         if (!members?.has(endpoint.speed_provider.params.critical_label_id)) issues.push({
-          path: `${path}/speed_provider/params/critical_label_id`, code: "INVALID_REFERENCE", message: "临界标签不属于指定模型。",
+          path: `${path}/speed_provider/params/critical_label_id`, code: AcceptanceResourceCode.InvalidReference, message: "临界标签不属于指定模型。",
         });
       });
     }
     if (!analyzed.valid) return;
     const liquid = liquids.get(actionIndex);
-    if (!liquid || liquid.action !== "滴定") throw new Error("静态分析缺少滴定来源。");
+    if (!liquid || liquid.action !== ActionType.Titrate) throw new Error("静态分析缺少滴定来源。");
     const batch = batches.get(liquid.batch_id);
     if (!batch) {
-      issues.push({ path: `/move_list/${actionIndex}/source`, code: "INVALID_REFERENCE", message: "滴定来源批次不存在或不唯一。" });
+      issues.push({ path: `/move_list/${actionIndex}/source`, code: AcceptanceResourceCode.InvalidReference, message: "滴定来源批次不存在或不唯一。" });
     } else {
       selectedBatches.set(batch.value.batch_id, batch.value);
       if (project) issues.push(...validateProjectConcentration(project.value, batch.value,

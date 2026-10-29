@@ -1,3 +1,4 @@
+import { NumericErrorCode } from "./numeric-primitives.js";
 import type { Calibration } from "../../../contracts/src/simulation.js";
 import type { ExactRational } from "./numeric.js";
 import { nominalVolumeNl } from "./numeric.js";
@@ -12,14 +13,14 @@ export type DoseAllowance = Readonly<{
 export function remainingBudgetSteps(
   budgetNl: bigint, usedSteps: bigint, reservedSteps: bigint, calibration: Readonly<Calibration>,
 ): bigint {
-  if (budgetNl < 0n) throw new NumericError("NEGATIVE_VALUE", "预算必须非负。");
-  if (usedSteps < 0n || reservedSteps < 0n) throw new NumericError("INVALID_STEPS", "已用和预留脉冲必须非负。");
+  if (budgetNl < 0n) throw new NumericError(NumericErrorCode.NegativeValue, "预算必须非负。");
+  if (usedSteps < 0n || reservedSteps < 0n) throw new NumericError(NumericErrorCode.InvalidSteps, "已用和预留脉冲必须非负。");
   const [referenceNl, referenceSteps] = calibrationRatio(calibration);
   return budgetNl * referenceSteps / referenceNl - usedSteps - reservedSteps;
 }
 
 export function executableAllowance(stepLimit: bigint, calibration: Readonly<Calibration>): DoseAllowance {
-  if (stepLimit < 0n) throw new NumericError("INVALID_STEPS", "可执行脉冲上限必须非负。");
+  if (stepLimit < 0n) throw new NumericError(NumericErrorCode.InvalidSteps, "可执行脉冲上限必须非负。");
   const [referenceNl, referenceSteps] = calibrationRatio(calibration);
   const upperNl = ceilDivideNonNegative((stepLimit + 1n) * referenceNl, referenceSteps) - 1n;
   const availableSteps = upperNl * referenceSteps / referenceNl;

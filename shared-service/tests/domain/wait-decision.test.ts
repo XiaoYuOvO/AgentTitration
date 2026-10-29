@@ -1,23 +1,26 @@
+import { WaitStage } from "../../../contracts/src/action-progress.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { describe, expect, it } from "vitest";
 import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import type { WaitProgress } from "../../../contracts/src/action-progress.js";
 import { NumericError } from "../../src/domain/numeric.js";
 import { decideWait, WaitDecisionError } from "../../src/domain/wait-decision.js";
 
-const action = { action: "等待", seconds: 0.001 } as const;
+const action = { action: ActionType.Wait, seconds: 0.001 } as const;
 const deadline = "1970-01-01T01:00:01.001+01:00";
 const validate = createNonVisualDecisionValidator();
 function progress(deadline_at: string | null = null): WaitProgress {
   return {
-    schema_version: 1, action: "等待", action_id: "00000000-0000-4000-8000-000000000001", action_index: 0,
-    node_id: "00000000-0000-4000-8000-000000000002", node_index: 7, stage: "waiting", completed: false,
+    schema_version: 1, action: ActionType.Wait, action_id: "00000000-0000-4000-8000-000000000001", action_index: 0,
+    node_id: "00000000-0000-4000-8000-000000000002", node_index: 7, stage: WaitStage.Waiting, completed: false,
     deadline_at, pending_unit_id: null,
     dependency_versions: { device_state_version: 1, resource_versions: { X: 2 }, platform_version: 3,
       valve_version: 4, liquid_path_version: 5, sources: [] },
   };
 }
 function nextWait(decision: ReturnType<typeof decideWait>): WaitProgress {
-  if (decision.next_progress.action !== "等待") throw new Error("等待决策返回了其他动作。");
+  if (decision.next_progress.action !== ActionType.Wait) throw new Error("等待决策返回了其他动作。");
   return decision.next_progress;
 }
 
@@ -44,7 +47,7 @@ describe("纯等待决策", () => {
     expect(decision.next_progress.node_id).toBe(input.node_id);
     expect(decision.next_progress.dependency_versions).toEqual(input.dependency_versions);
     expect(decision.next_progress.node_index).toBe(now < 1001 ? 7 : 8);
-    if (decision.kind === "done") {
+    if (decision.kind === ActionDecisionKind.Done) {
       expect(decision.result).toEqual({ schema_version: 1, completed_at: new Date(now).toISOString(),
         progress: decision.next_progress, evidence_ids: [] });
       expect(decision.next_progress).toMatchObject({ stage: "done", completed: true, pending_unit_id: null });
@@ -54,7 +57,7 @@ describe("纯等待决策", () => {
   });
 
   it("拒绝已完成或在途进度", () => {
-    expect(() => decideWait(action, { ...progress(), stage: "done", completed: true }, 0))
+    expect(() => decideWait(action, { ...progress(), stage: WaitStage.Done, completed: true }, 0))
       .toThrowError(expect.objectContaining({ code: "INVALID_PROGRESS" }));
     expect(() => decideWait(action, { ...progress(), pending_unit_id: "00000000-0000-4000-8000-000000000003" }, 0))
       .toThrowError(WaitDecisionError);

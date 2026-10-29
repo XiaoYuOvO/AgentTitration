@@ -1,7 +1,10 @@
+import { NativeOperation } from "../../../contracts/src/device.js";
+import { FrameKind } from "../../src/ports/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { describe, expect, it } from "vitest";
 import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 
-const decode = (code: string, data: string) => decodeNativeResult("PAR", { kind: "R", id: 51, code, data });
+const decode = (code: string, data: string) => decodeNativeResult(NativeOperation.Parallel, { kind: FrameKind.R, id: 51, code, data });
 const bad = { ok: false, code: "BAD_RESULT" };
 const xy = "0,MXY,TERMINAL,OK,NONE,F,BOARD,7,1000,0,1000,0,1000,999,0";
 const pump = "1,PMOVE,TERMINAL,OK,NONE,F,BOARD,9,2000,2000,?";
@@ -26,7 +29,7 @@ describe("PAR 组终态", () => {
   it("同板中断保留成功成员及原目标的已知部分量", () => {
     const parsed = decode("HALTED", group(halted, pump, "NONE,P,BOARD"));
     expect(parsed.ok).toBe(true);
-    if (!parsed.ok || parsed.result.operation !== "PAR" || parsed.result.result_code === "REJECTED") throw new Error("Expected PAR");
+    if (!parsed.ok || parsed.result.operation !== NativeOperation.Parallel || parsed.result.result_code === TerminalCode.Rejected) throw new Error("Expected PAR");
     expect(parsed.result.payload.members[0]).toMatchObject({ result_code: "HALTED", payload: { board_delta: -400 } });
     expect(parsed.result.payload.members[1]).toMatchObject({ result_code: "OK", payload: { board_delta: null } });
   });
@@ -34,7 +37,7 @@ describe("PAR 组终态", () => {
   it("成员 UNKNOWN 要求组 UNKNOWN，已确认计数仍保留", () => {
     const parsed = decode("UNKNOWN", group(unknown, pump, "STOP_UNCONFIRMED,U,UNKNOWN"));
     expect(parsed.ok).toBe(true);
-    if (!parsed.ok || parsed.result.operation !== "PAR" || parsed.result.result_code === "REJECTED") throw new Error("Expected PAR");
+    if (!parsed.ok || parsed.result.operation !== NativeOperation.Parallel || parsed.result.result_code === TerminalCode.Rejected) throw new Error("Expected PAR");
     expect(parsed.result.payload.members[0]).toMatchObject({ result_code: "UNKNOWN", payload: { board_delta: 400 } });
     expect(decode("FAILED", group(unknown, pump, "STOP_UNCONFIRMED,P,BOARD"))).toEqual(bad);
   });
@@ -44,7 +47,7 @@ describe("PAR 组终态", () => {
     const first = `0,MXY,TERMINAL,${code},NONE,${effect},SW`;
     const parsed = decode(code, group(first, "1,PMOVE,TERMINAL,OK,NONE,N,SW", `NONE,${effect},SW`));
     expect(parsed.ok).toBe(true);
-    if (!parsed.ok || parsed.result.operation !== "PAR" || parsed.result.result_code === "REJECTED") throw new Error("Expected PAR");
+    if (!parsed.ok || parsed.result.operation !== NativeOperation.Parallel || parsed.result.result_code === TerminalCode.Rejected) throw new Error("Expected PAR");
     expect(parsed.result.payload.members.map((member) => member.payload)).toEqual([null, null]);
   });
 

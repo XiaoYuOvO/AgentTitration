@@ -1,3 +1,7 @@
+import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { FileStatus, PublicationStatus } from "../../src/ports/platform.js";
+import { WriteStatus, WriteOutcome } from "../../../contracts/src/journal.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
@@ -15,11 +19,11 @@ const genesis = { record_seq: 0, record_hash: GENESIS_HASH };
 const metadata = { record_seq: 1, prev_record_hash: GENESIS_HASH, event_id: id, recorded_at: time, service_instance_id: id, segment_id: id };
 const validateRegistered = createValidator(RegisteredRecordSchema);
 function codec(): JournalCodec {
-  return new JournalCodec(new Map([["protocol_registered", validateRegistered]]));
+  return createFixtureJournalCodec(new Map([[JournalEventType.ProtocolRegistered, validateRegistered]]));
 }
-function draft(): Extract<FactDraft, { event_type: "protocol_registered" }> {
+function draft(): Extract<FactDraft, { event_type: JournalEventType.ProtocolRegistered }> {
   return {
-    event_type: "protocol_registered", correlation: { operation_id: id },
+    event_type: JournalEventType.ProtocolRegistered, correlation: { operation_id: id },
     payload: {
       fact_key: `${id}/registered`, operation_id: id,
       originating_service_instance_id: id, originating_communication_generation: id,
@@ -27,7 +31,7 @@ function draft(): Extract<FactDraft, { event_type: "protocol_registered" }> {
     },
   };
 }
-function fault(write_outcome: "not_started" | "uncertain" = "uncertain"): PlatformFault {
+function fault(write_outcome: WriteOutcome = WriteOutcome.Uncertain): PlatformFault {
   return { operation: "file", phase: "write", code: "disk_full", platform_code: 112, message: "disk full", write_outcome };
 }
 class TestFiles implements AtomicFilePort {
@@ -41,25 +45,25 @@ class TestFiles implements AtomicFilePort {
   offsetDelta = 0;
   waitForSync: Promise<void> | null = null;
 
-  async createExclusive(): Promise<FileResult<FileHandle>> { return { status: "ok", value: this.handle }; }
-  async openExisting(): Promise<FileResult<FileHandle>> { return { status: "ok", value: this.handle }; }
-  async read(): Promise<FileResult<{ bytes: Uint8Array; eof: boolean }>> { return { status: "ok", value: { bytes: this.bytes, eof: true } }; }
+  async createExclusive(): Promise<FileResult<FileHandle>> { return { status: FileStatus.Ok, value: this.handle }; }
+  async openExisting(): Promise<FileResult<FileHandle>> { return { status: FileStatus.Ok, value: this.handle }; }
+  async read(): Promise<FileResult<{ bytes: Uint8Array; eof: boolean }>> { return { status: FileStatus.Ok, value: { bytes: this.bytes, eof: true } }; }
   async appendFull(_handle: FileHandle, input: { expected_offset: number; bytes: Uint8Array }): Promise<FileResult<{ start_offset: number; end_offset: number }>> {
     this.calls.push("append");
     if (this.throwAppend) throw new Error("port failure");
-    if (this.appendFault) return { status: "fault", error: this.appendFault };
+    if (this.appendFault) return { status: FileStatus.Fault, error: this.appendFault };
     const start_offset = this.bytes.length;
     this.bytes = Buffer.concat([this.bytes, input.bytes]);
-    return { status: "ok", value: { start_offset, end_offset: this.bytes.length + this.offsetDelta } };
+    return { status: FileStatus.Ok, value: { start_offset, end_offset: this.bytes.length + this.offsetDelta } };
   }
   async sync(): Promise<FileResult<void>> {
     this.calls.push("sync");
     if (this.waitForSync) await this.waitForSync;
     if (this.throwSync) throw new Error("sync failure");
-    return this.syncFault ? { status: "fault", error: this.syncFault } : { status: "ok", value: undefined };
+    return this.syncFault ? { status: FileStatus.Fault, error: this.syncFault } : { status: FileStatus.Ok, value: undefined };
   }
-  async close(): Promise<FileResult<void>> { return { status: "ok", value: undefined }; }
-  async publishPrepared(): Promise<PublicationResult> { return { status: "published", error: null }; }
+  async close(): Promise<FileResult<void>> { return { status: FileStatus.Ok, value: undefined }; }
+  async publishPrepared(): Promise<PublicationResult> { return { status: PublicationStatus.Published, error: null }; }
 }
 function writer(files: TestFiles, options: { max_pending?: number; last_durable_boundary?: DurableReceipt; initial_offset?: number } = {}): JournalWriter {
   return new JournalWriter({
@@ -149,13 +153,13 @@ describe("journal encoding and chain verification", () => {
   });
 
   it("rejects missing validators, unknown fields, malformed metadata and oversized records", () => {
-    expect(() => new JournalCodec(new Map()).encode(draft(), metadata)).toThrow("No closed validator");
+    expect(() => createFixtureJournalCodec(new Map()).encode(draft(), metadata)).toThrow("No closed validator");
     expect(() => codec().encode({ ...draft(), unexpected: true }, metadata)).toThrow("only event_type");
     expect(() => codec().encode({ ...draft(), payload: { ...draft().payload, unknown: true } }, metadata)).toThrow("Invalid journal");
     expect(() => codec().encode({ ...draft(), correlation: { token: "secret" } }, metadata)).toThrow("Invalid journal");
     expect(() => codec().encode(draft(), { ...metadata, record_seq: 0 })).toThrow("Invalid journal");
     expect(() => codec().encode(draft(), { ...metadata, event_id: "bad" })).toThrow("Invalid journal");
-    const limited = new JournalCodec(new Map([["protocol_registered", validateRegistered]]), { max_bytes: 700, max_depth: 64 });
+    const limited = createFixtureJournalCodec(new Map([[JournalEventType.ProtocolRegistered, validateRegistered]]), { max_bytes: 700, max_depth: 64 });
     expect(() => limited.encode(draft(), metadata)).toThrow("byte limit");
   });
 
@@ -189,7 +193,7 @@ describe("serialized durable journal writer", () => {
     const journal = writer(files);
     const results = await Promise.all([journal.recordFact(draft()), journal.recordFact(draft()), journal.recordFact(draft())]);
     expect(files.calls).toEqual(["append", "sync", "append", "sync", "append", "sync"]);
-    expect(results.map((result) => result.status === "durable" ? result.receipt.record_seq : null)).toEqual([1, 2, 3]);
+    expect(results.map((result) => result.status === WriteStatus.Durable ? result.receipt.record_seq : null)).toEqual([1, 2, 3]);
     let boundary = genesis;
     for (const text of files.bytes.toString("utf8").trimEnd().split("\n")) {
       const record = codec().verifyLine(Buffer.from(`${text}\n`), boundary);
@@ -224,11 +228,11 @@ describe("serialized durable journal writer", () => {
     expect((await journal.recordFact(invalid)).status).toBe("rejected");
     expect(files.calls).toEqual([]);
     const valid = await journal.recordFact(draft());
-    expect(valid.status === "durable" && valid.receipt.record_seq).toBe(1);
+    expect(valid.status === WriteStatus.Durable && valid.receipt.record_seq).toBe(1);
     expect(journal.status().storage_epoch).toBe(3);
   });
 
-  it.each(["not_started", "uncertain"] as const)("freezes queued writes after append %s", async (outcome) => {
+  it.each([WriteOutcome.NotStarted, WriteOutcome.Uncertain] as const)("freezes queued writes after append %s", async (outcome) => {
     const files = new TestFiles();
     files.appendFault = fault(outcome);
     const journal = writer(files);
@@ -244,10 +248,10 @@ describe("serialized durable journal writer", () => {
     const files = new TestFiles();
     const journal = writer(files);
     const first = await journal.recordFact(draft());
-    files.syncFault = fault("not_started");
+    files.syncFault = fault(WriteOutcome.NotStarted);
     const failed = await journal.recordFact(draft());
     expect(failed).toMatchObject({ status: "storage_fault", phase: "sync", write_outcome: "uncertain", storage_epoch: 4 });
-    expect(journal.status().last_durable_boundary).toEqual(first.status === "durable" ? first.receipt : null);
+    expect(journal.status().last_durable_boundary).toEqual(first.status === WriteStatus.Durable ? first.receipt : null);
     expect(files.bytes.toString("utf8").trimEnd().split("\n")).toHaveLength(2);
     expect((await journal.recordFact(draft())).status).toBe("storage_fault");
     expect(files.calls).toEqual(["append", "sync", "append", "sync"]);
@@ -284,7 +288,7 @@ describe("serialized durable journal writer", () => {
     const files = new TestFiles();
     const boundary: DurableReceipt = { event_id: id, record_seq: 41, record_hash: "a".repeat(64), segment_id: id, storage_epoch: 1 };
     const result = await writer(files, { last_durable_boundary: boundary }).recordFact(draft());
-    expect(result.status === "durable" && result.receipt.record_seq).toBe(42);
+    expect(result.status === WriteStatus.Durable && result.receipt.record_seq).toBe(42);
     expect(codec().verifyLine(files.bytes, boundary).segment_id).toBe(secondId);
     const exhausted = new TestFiles();
     expect(await writer(exhausted, { last_durable_boundary: { ...boundary, record_seq: Number.MAX_SAFE_INTEGER } }).recordFact(draft()))

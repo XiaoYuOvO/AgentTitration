@@ -1,3 +1,5 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { TaskAcceptanceContext } from "../../../contracts/src/plan-analysis.js";
@@ -15,7 +17,7 @@ function context(plan: Plan): TaskAcceptanceContext {
   const task_id = fixtureId(203);
   return { task_id, action_ids: plan.move_list.map((_, index) => fixtureId(2010 + index)),
     commit_id: fixtureId(3000), now_ms: 1000,
-    correlation: { purpose: "mcp", task_id, operation_id: fixtureId(2000) } };
+    correlation: { purpose: ClientPurpose.Mcp, task_id, operation_id: fixtureId(2000) } };
 }
 function fixture() {
   const snapshot = createSimulationSnapshot(), resources = createAcceptanceResourcesFixture();
@@ -24,12 +26,12 @@ function fixture() {
   batch.batch_id = source.batch_id;
   const sourcePosition = { x: 0, y: 0, depth_z: 1 };
   const submitted_plan: Plan = { initial_volumes_ml: { "0": 0 }, move_list: [
-    { action: "启动" }, { action: "添加", source: sourcePosition, volume_ml: 0.1, target_tube: 0 },
-    { action: "滴加", source: sourcePosition, volume_ml: 0.1, target_tube: 0 },
-    { action: "滴定", source: sourcePosition, volume_ml: 0.1, target_tube: 0,
+    { action: ActionType.Start }, { action: ActionType.Add, source: sourcePosition, volume_ml: 0.1, target_tube: 0 },
+    { action: ActionType.Dropwise, source: sourcePosition, volume_ml: 0.1, target_tube: 0 },
+    { action: ActionType.Titrate, source: sourcePosition, volume_ml: 0.1, target_tube: 0,
       vision_project_id: resourceIds.project, vision_project_version: 1 },
-    { action: "清洗", cycles: 1 }, { action: "加水", volume_ml: 0.1, target_tube: 0 },
-    { action: "UV", volume_ml: 0.1 }, { action: "振荡", cycles: 1 }, { action: "等待", seconds: 1 },
+    { action: ActionType.Clean, cycles: 1 }, { action: ActionType.Water, volume_ml: 0.1, target_tube: 0 },
+    { action: ActionType.Uv, volume_ml: 0.1 }, { action: ActionType.Shake, cycles: 1 }, { action: ActionType.Wait, seconds: 1 },
   ] };
   return { snapshot, resources, submitted_plan, context: context(submitted_plan) };
 }
@@ -42,7 +44,7 @@ describe("完整资源任务候选", () => {
     expect(draft.payload.submitted_plan).toEqual(input.submitted_plan);
     expect(draft.payload.submitted_plan).not.toBe(input.submitted_plan);
     expect(task.plan.move_list).toHaveLength(9);
-    expect(task.plan.move_list[1]).toMatchObject({ action: "添加", post_clean_count: 0 });
+    expect(task.plan.move_list[1]).toMatchObject({ action: "add", post_clean_count: 0 });
     expect(task.plan.move_list[1]).not.toBe(input.submitted_plan.move_list[1]);
     expect(task.snapshot).toEqual(input.snapshot);
     expect(task.snapshot).not.toBe(input.snapshot);
@@ -62,8 +64,8 @@ describe("完整资源任务候选", () => {
   });
 
   it("非液体计划保存独立空资源包与空预算", () => {
-    const submitted_plan: Plan = { move_list: [{ action: "启动" }, { action: "清洗", cycles: 1 },
-      { action: "振荡", cycles: 1 }, { action: "等待", seconds: 1 }] };
+    const submitted_plan: Plan = { move_list: [{ action: ActionType.Start }, { action: ActionType.Clean, cycles: 1 },
+      { action: ActionType.Shake, cycles: 1 }, { action: ActionType.Wait, seconds: 1 }] };
     const resources = createEmptyTaskAcceptanceResources();
     const draft = prepareResourceTaskAcceptance({ submitted_plan, resources, snapshot: createSimulationSnapshot(), context: context(submitted_plan) });
     const task = draft.changes[0].replacement.value;
@@ -77,7 +79,7 @@ describe("完整资源任务候选", () => {
 
   it("固定项目版本失效时拒绝候选并保留动作路径", () => {
     const input = fixture();
-    input.submitted_plan.move_list = input.submitted_plan.move_list.map((action) => action.action === "滴定"
+    input.submitted_plan.move_list = input.submitted_plan.move_list.map((action) => action.action === ActionType.Titrate
       ? { ...action, vision_project_version: 2 } : action);
     try { prepareResourceTaskAcceptance(input); }
     catch (error) {

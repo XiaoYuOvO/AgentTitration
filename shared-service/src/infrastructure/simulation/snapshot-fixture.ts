@@ -1,15 +1,24 @@
+import { ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import { DeviceMode } from "../../../../contracts/src/simulation.js";
+import { CoordinateUnit } from "../../../../contracts/src/layout.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createHash } from "node:crypto";
-import type { Board, ReferenceResource } from "../../../../contracts/src/device.js";
+import { Board, type ReferenceResource } from "../../../../contracts/src/device.js";
 import type { Calibration } from "../../../../contracts/src/simulation.js";
 import { createSimulationProfile } from "../../../../contracts/src/simulation.js";
-import type { CleanStrategyConfiguration, ResourceConfiguration, SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { AxisDirection, type CleanStrategyConfiguration, type ResourceConfiguration, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 
-export type SimulationSnapshotVariant = "manual" | "no_reference" | "large_target";
+export enum SimulationSnapshotVariant {
+  Manual = "manual",
+  NoReference = "no_reference",
+  LargeTarget = "large_target",
+}
 const variants = {
-  manual: { profile: 11, config: 12, layout: 21, reference: "MANUAL", capacity: 3 },
-  no_reference: { profile: 15, config: 14, layout: 21, reference: "NONE", capacity: 3 },
-  large_target: { profile: 11, config: 13, layout: 22, reference: "MANUAL", capacity: 10 },
+  manual: { profile: 11, config: 12, layout: 21, reference: ReferenceKind.Manual, capacity: 3 },
+  no_reference: { profile: 15, config: 14, layout: 21, reference: ReferenceKind.None, capacity: 3 },
+  large_target: { profile: 11, config: 13, layout: 22, reference: ReferenceKind.Manual, capacity: 10 },
 } as const;
 const fixtureId = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
@@ -29,12 +38,12 @@ export function hasValidSimulationSnapshotHash(snapshot: SimulationSnapshot): bo
   return content_hash === contentHash(content);
 }
 
-export function createSimulationSnapshot(variant: SimulationSnapshotVariant = "manual"): SimulationSnapshot {
+export function createSimulationSnapshot(variant: SimulationSnapshotVariant = SimulationSnapshotVariant.Manual): SimulationSnapshot {
   if (typeof variant !== "string" || !Object.hasOwn(variants, variant)) throw new TypeError("模拟快照变体无效。");
   const selected = variants[variant];
   const profile = createSimulationProfile();
   function resource(
-    name: ReferenceResource, board: Board, channels: number[], direction: 1 | -1 = 1,
+    name: ReferenceResource, board: Board, channels: number[], direction: AxisDirection = AxisDirection.Positive,
     numerator = "1", denominator = "1",
   ): ResourceConfiguration {
     const limits = profile.resources[name];
@@ -46,7 +55,7 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = "m
       ref_kind: selected.reference, home_group: null,
       capabilities: {
         motion: true, manual_reference: true, home: false,
-        abort: name === "SYRINGE" || name === "WATER" || name === "UV",
+        abort: name === DeviceResource.Syringe || name === DeviceResource.Water || name === DeviceResource.Uv,
         stop_feedback: true, counter: true,
       },
     };
@@ -67,21 +76,21 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = "m
     };
   }
   const content: Omit<SimulationSnapshot, "content_hash"> = {
-    schema_version: 1, device_mode: "simulated", hardware_verified: false,
+    schema_version: 1, device_mode: DeviceMode.Simulated, hardware_verified: false,
     profile_id: fixtureId(selected.profile), profile_version: profile.profile_version,
     config_id: fixtureId(selected.config), config_version: 1,
     layout: {
-      schema_version: 1, layout_id: fixtureId(selected.layout), version: 1, coordinate_unit: "legacy_logic",
+      schema_version: 1, layout_id: fixtureId(selected.layout), version: 1, coordinate_unit: CoordinateUnit.LegacyLogic,
       source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
       targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: selected.capacity, camera_position_id: fixtureId(31) }],
       camera_positions: [{ camera_position_id: fixtureId(31), position: 0 }],
       waste_positions: [{ waste_id: fixtureId(32), x: 7.3, y: 0.2, depth_z: 2 }],
     },
     sources: [
-      { schema_version: 1, source_id: fixtureId(41), version: 1, kind: "grid", batch_id: fixtureId(51), grid: { x: 0, y: 0 }, capacity_ml: 10, active: true },
-      { schema_version: 1, source_id: fixtureId(42), version: 1, kind: "grid", batch_id: fixtureId(52), grid: { x: 1, y: 0 }, capacity_ml: 10, active: true },
-      { schema_version: 1, source_id: fixtureId(43), version: 1, kind: "fixed", batch_id: null, grid: null, capacity_ml: 100, active: true },
-      { schema_version: 1, source_id: fixtureId(44), version: 1, kind: "fixed", batch_id: null, grid: null, capacity_ml: 100, active: true },
+      { schema_version: 1, source_id: fixtureId(41), version: 1, kind: SourceContainerKind.Grid, batch_id: fixtureId(51), grid: { x: 0, y: 0 }, capacity_ml: 10, active: true },
+      { schema_version: 1, source_id: fixtureId(42), version: 1, kind: SourceContainerKind.Grid, batch_id: fixtureId(52), grid: { x: 1, y: 0 }, capacity_ml: 10, active: true },
+      { schema_version: 1, source_id: fixtureId(43), version: 1, kind: SourceContainerKind.Fixed, batch_id: null, grid: null, capacity_ml: 100, active: true },
+      { schema_version: 1, source_id: fixtureId(44), version: 1, kind: SourceContainerKind.Fixed, batch_id: null, grid: null, capacity_ml: 100, active: true },
     ],
     calibrations: {
       SYRINGE: calibration(71, "5000000"), WATER: calibration(72, "3500000"), UV: calibration(73, "3500000"),
@@ -93,11 +102,11 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = "m
     },
     bindings: { valve_water: fixtureId(43), syringe_clean: fixtureId(43), water_pump: fixtureId(43), uv_pump: fixtureId(44) },
     resource_profiles: {
-      X: resource("X", "B1", [0, 1], -1, "39729", "8"),
-      Y: resource("Y", "B1", [2], -1, "25092", "5"),
-      Z: resource("Z", "B1", [3], 1, "104550", "1"),
-      SYRINGE: resource("SYRINGE", "B2", [0]), WATER: resource("WATER", "B2", [1]),
-      CAMERA: resource("CAMERA", "B2", [2]), RACK: resource("RACK", "B2", [3]), UV: resource("UV", "B2", [4]),
+      X: resource(DeviceResource.X, Board.B1, [0, 1], AxisDirection.Negative, "39729", "8"),
+      Y: resource(DeviceResource.Y, Board.B1, [2], AxisDirection.Negative, "25092", "5"),
+      Z: resource(DeviceResource.Z, Board.B1, [3], AxisDirection.Positive, "104550", "1"),
+      SYRINGE: resource(DeviceResource.Syringe, Board.B2, [0]), WATER: resource(DeviceResource.Water, Board.B2, [1]),
+      CAMERA: resource(DeviceResource.Camera, Board.B2, [2]), RACK: resource(DeviceResource.Rack, Board.B2, [3]), UV: resource(DeviceResource.Uv, Board.B2, [4]),
     },
   };
   const snapshot: SimulationSnapshot = { ...content, content_hash: contentHash(content) };

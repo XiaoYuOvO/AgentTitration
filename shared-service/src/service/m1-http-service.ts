@@ -1,3 +1,7 @@
+import { ApiErrorCode } from "../../../contracts/src/runtime.js";
+import { AuthenticationStatus } from "./credentials.js";
+import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
+import { AdmissionStatus } from "../ports/admission.js";
 import Fastify from "fastify";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { TObject } from "@sinclair/typebox";
@@ -10,7 +14,7 @@ import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema
   TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
-import type { Capability, CredentialAuthority } from "./credentials.js";
+import { Capability, type CredentialAuthority } from "./credentials.js";
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number }>;
@@ -40,7 +44,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   function send(reply: FastifyReply, schema: TObject, status: number, body: unknown): FastifyReply {
     const checked = createValidator(schema)(body);
     return checked.valid ? reply.code(status).send(checked.value) : reply.code(500).send({ service_instance_id: options.service_instance_id,
-      error: failure("INTERNAL_ERROR", "服务响应未通过校验。"), ...(schema === TaskSubmitResponseSchema
+      error: failure(ApiErrorCode.InternalError, "服务响应未通过校验。"), ...(schema === TaskSubmitResponseSchema
         ? { request_id: null, request_registered: false } : {}) });
   }
   function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
@@ -60,50 +64,50 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     if (invalid) return sendError(request, reply, invalid);
   };
   function query<T>(request: FastifyRequest, reply: FastifyReply, schema: TObject, result: QueryResult<T>): FastifyReply {
-    return result.status === "ok" ? send(reply, schema, 200, { service_instance_id: options.service_instance_id, data: result.data })
+    return result.status === QueryStatus.Ok ? send(reply, schema, 200, { service_instance_id: options.service_instance_id, data: result.data })
       : sendError(request, reply, result.error);
   }
   app.addHook("onRequest", async (request, reply) => {
     const session = request.headers["x-at-session-id"];
-    if (Array.isArray(session)) return sendError(request, reply, failure("INVALID_REQUEST", "会话标识无效。"));
+    if (Array.isArray(session)) return sendError(request, reply, failure(ApiErrorCode.InvalidRequest, "会话标识无效。"));
     const authenticated = options.authority.authenticate(request.headers.authorization, session);
-    if (authenticated.status === "rejected") return sendError(request, reply, authenticated.error);
+    if (authenticated.status === AuthenticationStatus.Rejected) return sendError(request, reply, authenticated.error);
     principals.set(request, authenticated.principal);
   });
   app.setErrorHandler((error, request, reply) => {
-    let known = failure("INTERNAL_ERROR", "服务处理失败。");
+    let known = failure(ApiErrorCode.InternalError, "服务处理失败。");
     if (object(error)) {
-      if (error["validation"]) known = failure("INVALID_REQUEST", "请求结构无效。");
-      else if (error["code"] === "FST_ERR_CTP_INVALID_JSON_BODY") known = failure("INVALID_JSON", "请求JSON无效。");
-      else if (error["statusCode"] === 413) known = failure("REQUEST_TOO_LARGE", "请求超过消息上限。");
+      if (error["validation"]) known = failure(ApiErrorCode.InvalidRequest, "请求结构无效。");
+      else if (error["code"] === "FST_ERR_CTP_INVALID_JSON_BODY") known = failure(ApiErrorCode.InvalidJson, "请求JSON无效。");
+      else if (error["statusCode"] === 413) known = failure(ApiErrorCode.RequestTooLarge, "请求超过消息上限。");
     }
     return sendError(request, reply, known);
   });
-  app.setNotFoundHandler((request, reply) => sendError(request, reply, failure("NOT_FOUND", "接口不存在。")));
-  app.get("/v1/service", { onRequest: guard("service_read") }, async (request, reply) => {
+  app.setNotFoundHandler((request, reply) => sendError(request, reply, failure(ApiErrorCode.NotFound, "接口不存在。")));
+  app.get("/v1/service", { onRequest: guard(Capability.ServiceRead) }, async (request, reply) => {
     const current = options.snapshot(), actor = principal(request);
-    const read = options.authority.authorize(actor, "task_read") === null;
+    const read = options.authority.authorize(actor, Capability.TaskRead) === null;
     return send(reply, ServiceResponseSchema, 200, { service_instance_id: options.service_instance_id, data: {
       ...current, runtime_identity: options.runtime_identity, capabilities: { ...current.capabilities,
         plan_preview: current.capabilities.plan_preview && read, task_read: current.capabilities.task_read && read,
-        task_submit: current.capabilities.task_submit && options.authority.authorize(actor, "task_manage") === null,
+        task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
   });
-  app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard("task_read"), schema: { body: PlanPreviewInputSchema } },
+  app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
     async (request, reply) => query(request, reply, PlanPreviewResponseSchema,
-      await options.application.query("plan.preview", principal(request), request.body)));
-  app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard("task_read"), schema: { params: TaskGetInputSchema } },
+      await options.application.query(ServiceOperation.PlanPreview, principal(request), request.body)));
+  app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema } },
     async (request, reply) => query(request, reply, TaskResponseSchema,
-      await options.application.query("task.get", principal(request), request.params)));
+      await options.application.query(ServiceOperation.TaskGet, principal(request), request.params)));
   app.get<{ Params: RequestGetInput }>("/v1/requests/:purpose/:request_id", { schema: { params: RequestGetInputSchema } },
     async (request, reply) => query(request, reply, RequestResponseSchema,
-      await options.application.query("request.get", principal(request), request.params)));
+      await options.application.query(ServiceOperation.RequestGet, principal(request), request.params)));
   app.post<{ Body: TaskSubmitInput & { service_instance_id: string; request_id: string } }>("/v1/tasks",
-    { onRequest: guard("task_manage"), schema: { body: TaskSubmitHttpSchema } }, async (request, reply) => {
+    { onRequest: guard(Capability.TaskManage), schema: { body: TaskSubmitHttpSchema } }, async (request, reply) => {
       const { service_instance_id, request_id, ...input } = request.body;
-      const result = await options.application.submit("task.submit", { service_instance_id, request_id, principal: principal(request) }, input);
-      if (result.status === "rejected") return sendError(request, reply, result.error);
+      const result = await options.application.submit(ServiceOperation.TaskSubmit, { service_instance_id, request_id, principal: principal(request) }, input);
+      if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
       return send(reply, TaskSubmitResponseSchema, 202, {
         service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
       });

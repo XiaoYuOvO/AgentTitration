@@ -1,3 +1,4 @@
+import { EntityKind } from "./common.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { ActionProgressSchema } from "./action-progress.js";
@@ -33,7 +34,7 @@ export const SimulationTaskSchema = Type.Object({
   cancel_intent: Type.Boolean(),
 }, { additionalProperties: false });
 export const SimulationTaskEntitySchema = Type.Object({
-  entity_kind: Type.Literal("task"), entity_id: Uuid, version: PositiveInteger, value: SimulationTaskSchema,
+  entity_kind: Type.Literal(EntityKind.Task), entity_id: Uuid, version: PositiveInteger, value: SimulationTaskSchema,
 }, { additionalProperties: false });
 export type FixedPlan = DeepReadonly<Static<typeof FixedPlanSchema>>;
 export type TaskBudget = DeepReadonly<Static<typeof TaskBudgetSchema>>;

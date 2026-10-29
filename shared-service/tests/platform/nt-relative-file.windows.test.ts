@@ -1,3 +1,5 @@
+import { NtChildKind } from "../../src/infrastructure/platform/nt-relative-native.js";
+import { NtRelativeOpenStatus } from "../../src/infrastructure/platform/nt-relative-file.js";
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -13,7 +15,7 @@ import type { Win32Handle } from "../../src/infrastructure/platform/win32-runtim
 import { RuntimePathError } from "../../src/infrastructure/platform/runtime-path.js";
 
 function opened(result: NtRelativeOpenResult): Win32Handle {
-  if (result.status !== "opened") throw new Error(JSON.stringify(result));
+  if (result.status !== NtRelativeOpenStatus.Opened) throw new Error(JSON.stringify(result));
   return result.handle;
 }
 function enableCaseSensitivity(path: string): void {
@@ -70,7 +72,7 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     parents.push(handle);
     return handle;
   }
-  function child(directory: Win32Handle, name: string, kind: "directory" | "read_file"): Win32Handle {
+  function child(directory: Win32Handle, name: string, kind: NtChildKind): Win32Handle {
     const handle = opened(api.openChild(directory, name, kind));
     children.push(handle);
     return handle;
@@ -90,9 +92,9 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
   it("逐段打开目录和 Unicode 文件，继续复用读取原语", async () => {
     await mkdir(join(root, "目录"));
     await writeFile(join(root, "目录", "结果😀.json"), "original bytes");
-    const directory = child(parent(), "目录", "directory");
+    const directory = child(parent(), "目录", NtChildKind.Directory);
     expect(files.attributes(directory)).toEqual({ directory: true, reparse_point: false });
-    const file = child(directory, "结果😀.json", "read_file");
+    const file = child(directory, "结果😀.json", NtChildKind.ReadFile);
     expect(text(file)).toBe("original bytes");
     expect(api.status()).toEqual({ invalidated: false, held_handles: 2, retained_attempts: 0 });
   });
@@ -100,7 +102,7 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
   it("非法及超长单段不进入原生打开", () => {
     const directory = parent();
     for (const name of ["", ".", "..", "a/b", "a\\b", "C:a", "NUL.txt", "a".repeat(32_767)]) {
-      expect(() => api.openChild(directory, name, "read_file")).toThrowError(RuntimePathError);
+      expect(() => api.openChild(directory, name, NtChildKind.ReadFile)).toThrowError(RuntimePathError);
     }
     expect(api.status()).toEqual({ invalidated: false, held_handles: 0, retained_attempts: 0 });
   });
@@ -109,11 +111,11 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     const directory = parent();
     await writeFile(join(root, "file"), "file");
     await mkdir(join(root, "folder"));
-    expect(api.openChild(directory, "missing", "read_file")).toMatchObject({ status: "fault", operation: "NtCreateFile", dos_code: 2 });
-    expect(api.openChild(directory, "file", "directory").status).toBe("fault");
-    expect(api.openChild(directory, "folder", "read_file").status).toBe("fault");
-    const file = child(directory, "file", "read_file");
-    expect(api.openChild(file, "missing", "read_file").status).toBe("fault");
+    expect(api.openChild(directory, "missing", NtChildKind.ReadFile)).toMatchObject({ status: "fault", operation: "NtCreateFile", dos_code: 2 });
+    expect(api.openChild(directory, "file", NtChildKind.Directory).status).toBe("fault");
+    expect(api.openChild(directory, "folder", NtChildKind.ReadFile).status).toBe("fault");
+    const file = child(directory, "file", NtChildKind.ReadFile);
+    expect(api.openChild(file, "missing", NtChildKind.ReadFile).status).toBe("fault");
     expect(api.status().invalidated).toBe(false);
   });
 
@@ -123,14 +125,14 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     const closed = parent();
     files.close(parents[parents.length - 1]!);
     parents.pop();
-    expect(api.openChild(closed, "file", "read_file")).toMatchObject({ status: "fault", ntstatus: -1_073_741_816, dos_code: 6 });
-    expect(text(child(valid, "file", "read_file"))).toBe("retained");
+    expect(api.openChild(closed, "file", NtChildKind.ReadFile)).toMatchObject({ status: "fault", ntstatus: -1_073_741_816, dos_code: 6 });
+    expect(text(child(valid, "file", NtChildKind.ReadFile))).toBe("retained");
   });
 
   it("junction 为重解析条目时拒绝，关闭后不残留登记", async () => {
     await mkdir(join(root, "target"));
     await symlink(join(root, "target"), join(root, "junction"), "junction");
-    const result = api.openChild(parent(), "junction", "directory");
+    const result = api.openChild(parent(), "junction", NtChildKind.Directory);
     expect(result.status).toBe("fault");
     expect(api.status()).toEqual({ invalidated: false, held_handles: 0, retained_attempts: 0 });
     await rename(join(root, "junction"), join(root, "moved"));
@@ -147,7 +149,7 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
       }
       throw cause;
     }
-    expect(api.openChild(parent(), "link", "read_file")).toMatchObject({ status: "fault", operation: "RejectReparsePoint" });
+    expect(api.openChild(parent(), "link", NtChildKind.ReadFile)).toMatchObject({ status: "fault", operation: "RejectReparsePoint" });
     expect(api.status().held_handles).toBe(0);
   });
 
@@ -162,8 +164,8 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     await writeFile(join(root, "Entry"), "upper");
     await writeFile(join(root, "entry"), "lower");
     const directory = parent();
-    expect(text(child(directory, "Entry", "read_file"))).toBe("upper");
-    expect(text(child(directory, "entry", "read_file"))).toBe("lower");
+    expect(text(child(directory, "Entry", NtChildKind.ReadFile))).toBe("upper");
+    expect(text(child(directory, "entry", NtChildKind.ReadFile))).toBe("lower");
   });
 
   it("祖先改名和旧名替身不能让相对打开读到替身", async () => {
@@ -176,12 +178,12 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
       await rename(ancestor, join(root, "moved"));
     } catch (cause) {
       if (!(cause instanceof Error && "code" in cause && ["EPERM", "EACCES", "EBUSY"].includes(String(cause.code)))) throw cause;
-      expect(text(child(directory, "file", "read_file"))).toBe("original");
+      expect(text(child(directory, "file", NtChildKind.ReadFile))).toBe("original");
       return;
     }
     await mkdir(runtime, { recursive: true });
     await writeFile(join(runtime, "file"), "replacement");
-    expect(text(child(directory, "file", "read_file"))).toBe("original");
+    expect(text(child(directory, "file", NtChildKind.ReadFile))).toBe("original");
   });
 
   it("测试父句柄在父目录改名并创建旧名替身后仍打开原对象", async () => {
@@ -200,20 +202,20 @@ describe.skipIf(!windowsX64)("NT 父句柄相对只读打开", () => {
     await rename(runtime, join(ancestor, "moved-runtime"));
     await mkdir(runtime, { recursive: true });
     await writeFile(join(runtime, "file"), "replacement");
-    expect(text(child(directory, "file", "read_file"))).toBe("original");
-    expect(text(child(parent(runtime), "file", "read_file"))).toBe("replacement");
+    expect(text(child(directory, "file", NtChildKind.ReadFile))).toBe("original");
+    expect(text(child(parent(runtime), "file", NtChildKind.ReadFile))).toBe("replacement");
   });
 
   it("持有目录或文件时禁止直接改名，独占打开冲突不使后端失效", async () => {
     await mkdir(join(root, "folder"));
     await writeFile(join(root, "folder", "file"), "original");
-    const directory = child(parent(), "folder", "directory");
-    child(directory, "file", "read_file");
+    const directory = child(parent(), "folder", NtChildKind.Directory);
+    child(directory, "file", NtChildKind.ReadFile);
     await expect(rename(join(root, "folder"), join(root, "renamed"))).rejects.toBeInstanceOf(Error);
     await expect(rename(join(root, "folder", "file"), join(root, "folder", "renamed"))).rejects.toBeInstanceOf(Error);
     const exclusive = createRuntimeWin32Api().openLock(join(root, "exclusive"));
     parents.push(exclusive);
-    const result = api.openChild(parents[0]!, "exclusive", "read_file");
+    const result = api.openChild(parents[0]!, "exclusive", NtChildKind.ReadFile);
     expect(result).toMatchObject({ status: "fault", operation: "NtCreateFile", dos_code: 32 });
     expect(api.status().invalidated).toBe(false);
   });

@@ -56,7 +56,7 @@ const baseProgress = {
 describe("启动、等待和振荡进度", () => {
   it("保存启动所需资源，拒绝将任意管理对象当作参考资源", () => {
     const check = createValidator(StartupProgressSchema);
-    const value = { ...baseProgress, action: "启动", stage: "reference", required_resources: ["X", "Z"], resource_index: 0, board_index: 0 };
+    const value = { ...baseProgress, action: "start", stage: "reference", required_resources: ["X", "Z"], resource_index: 0, board_index: 0 };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, required_resources: ["VALVE"] }).valid).toBe(false);
     expect(check({ ...value, required_resources: ["X", "X"] }).valid).toBe(false);
@@ -64,7 +64,7 @@ describe("启动、等待和振荡进度", () => {
 
   it("等待保持已保存截止点，完成标记与阶段一致", () => {
     const check = createValidator(WaitProgressSchema);
-    const value = { ...baseProgress, action: "等待", stage: "waiting", deadline_at: "2026-10-11T12:00:00Z" };
+    const value = { ...baseProgress, action: "wait", stage: "waiting", deadline_at: "2026-10-11T12:00:00Z" };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, completed: true }).valid).toBe(false);
     expect(check({ ...value, stage: "done" }).valid).toBe(false);
@@ -74,7 +74,7 @@ describe("启动、等待和振荡进度", () => {
 
   it("振荡逐阶段保存往返次数，拒绝其他动作的阶段", () => {
     const check = createValidator(ShakeProgressSchema);
-    const value = { ...baseProgress, action: "振荡", stage: "return", cycle_index: 0, cycle_count: 2, deadline_at: null };
+    const value = { ...baseProgress, action: "shake", stage: "return", cycle_index: 0, cycle_count: 2, deadline_at: null };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, stage: "aspirate" }).valid).toBe(false);
     expect(check({ ...value, cycle_count: 0 }).valid).toBe(false);
@@ -84,7 +84,7 @@ describe("启动、等待和振荡进度", () => {
 describe("清洗、UV 和加水进度", () => {
   it("独立清洗复用清洗子进度，并保存废液位与共同字段", () => {
     const check = createValidator(CleanActionProgressSchema);
-    const value = { ...baseProgress, ...clean, action: "清洗", strategy: "standalone" };
+    const value = { ...baseProgress, ...clean, action: "clean", strategy: "standalone" };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, waste_id: null }).valid).toBe(false);
     expect(check({ ...value, stage: "done" }).valid).toBe(false);
@@ -93,7 +93,7 @@ describe("清洗、UV 和加水进度", () => {
 
   it("UV 独立保存请求与确认量，不接受数字代替精确字符串", () => {
     const check = createValidator(UvProgressSchema);
-    const value = { ...baseProgress, action: "UV", stage: "pump", total_steps: "1000", confirmed_steps: "0" };
+    const value = { ...baseProgress, action: "uv", stage: "pump", total_steps: "1000", confirmed_steps: "0" };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, confirmed_steps: 0 }).valid).toBe(false);
     expect(check({ ...value, stage: "parallel_dispense" }).valid).toBe(false);
@@ -101,7 +101,7 @@ describe("清洗、UV 和加水进度", () => {
 
   it("加水保存批次和当前取排液节点，整体完成前仍保留子进度", () => {
     const check = createValidator(WaterProgressSchema);
-    const value = { ...baseProgress, action: "加水", stage: "dispense", total_steps: "1000", delivered_steps: "200",
+    const value = { ...baseProgress, action: "water", stage: "dispense", total_steps: "1000", delivered_steps: "200",
       batch_index: 1, batch_steps: "800", transfer_progress: transfer };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, batch_steps: "-1" }).valid).toBe(false);
@@ -113,7 +113,7 @@ describe("清洗、UV 和加水进度", () => {
 describe("添加与滴加的组合进度", () => {
   it("添加独立保存当前批次及清洗子节点", () => {
     const check = createValidator(AddProgressSchema);
-    const value = { ...baseProgress, action: "添加", stage: "pre_clean", total_steps: "8000", delivered_steps: "0",
+    const value = { ...baseProgress, action: "add", stage: "pre_clean", total_steps: "8000", delivered_steps: "0",
       batch_index: 0, batch_steps: "4000", transfer_progress: null, clean_progress: clean };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, clean_progress: { ...clean, stage: "done" } }).valid).toBe(true);
@@ -123,7 +123,7 @@ describe("添加与滴加的组合进度", () => {
 
   it("滴加分别保存整动作、当前份和容量批次的进度", () => {
     const check = createValidator(DropwiseProgressSchema);
-    const value = { ...baseProgress, action: "滴加", stage: "interval", total_steps: "8000", delivered_steps: "1600",
+    const value = { ...baseProgress, action: "dropwise", stage: "interval", total_steps: "8000", delivered_steps: "1600",
       portion_index: 1, portion_steps: "800", portion_delivered_steps: "800", batch_index: 0,
       deadline_at: "2026-10-11T12:00:00Z", clean_progress: null, transfer_progress: null };
     expect(check(value).valid).toBe(true);
@@ -134,7 +134,7 @@ describe("添加与滴加的组合进度", () => {
 });
 
 const titration = {
-  ...baseProgress, action: "滴定", stage: "vision", vision_session_id: id, dose_epoch: id, plan_revision: 1,
+  ...baseProgress, action: "titrate", stage: "vision", vision_session_id: id, dose_epoch: id, plan_revision: 1,
   budget_nl: "1000000", used_steps: "0", reserved_steps: "0", active_segment: null,
   refill_request: null, final_review: null, endpoint: null, refill_stage: null, clean_progress: null, transfer_progress: null,
 };
@@ -172,16 +172,16 @@ describe("滴定窗口与补取进度", () => {
 const validateProgress = createValidator(ActionProgressSchema);
 const batch = { total_steps: "1000", delivered_steps: "0", batch_index: 0, batch_steps: "1000", transfer_progress: null };
 const initialProgress = [
-  { ...baseProgress, action: "启动", stage: "inspect", required_resources: [], resource_index: 0, board_index: 0 },
-  { ...baseProgress, ...batch, action: "添加", stage: "inspect", clean_progress: null },
-  { ...baseProgress, action: "滴加", stage: "inspect", total_steps: "1000", delivered_steps: "0", portion_index: 0,
+  { ...baseProgress, action: "start", stage: "inspect", required_resources: [], resource_index: 0, board_index: 0 },
+  { ...baseProgress, ...batch, action: "add", stage: "inspect", clean_progress: null },
+  { ...baseProgress, action: "dropwise", stage: "inspect", total_steps: "1000", delivered_steps: "0", portion_index: 0,
     portion_steps: "100", portion_delivered_steps: "0", batch_index: 0, deadline_at: null, clean_progress: null, transfer_progress: null },
   titration,
-  { ...baseProgress, ...clean, action: "清洗" },
-  { ...baseProgress, ...batch, action: "加水", stage: "inspect" },
-  { ...baseProgress, action: "UV", stage: "inspect", total_steps: "1000", confirmed_steps: "0" },
-  { ...baseProgress, action: "振荡", stage: "inspect", cycle_index: 0, cycle_count: 1, deadline_at: null },
-  { ...baseProgress, action: "等待", stage: "waiting", deadline_at: null },
+  { ...baseProgress, ...clean, action: "clean" },
+  { ...baseProgress, ...batch, action: "water", stage: "inspect" },
+  { ...baseProgress, action: "uv", stage: "inspect", total_steps: "1000", confirmed_steps: "0" },
+  { ...baseProgress, action: "shake", stage: "inspect", cycle_index: 0, cycle_count: 1, deadline_at: null },
+  { ...baseProgress, action: "wait", stage: "waiting", deadline_at: null },
 ];
 
 describe("9 类动作进度联合", () => {
@@ -192,7 +192,7 @@ describe("9 类动作进度联合", () => {
   });
 
   it("不能通过更改动作名借用另一动作的进度形状", () => {
-    expect(validateProgress({ ...baseProgress, action: "添加", stage: "inspect", deadline_at: null }).valid).toBe(false);
-    expect(validateProgress({ ...titration, action: "等待", stage: "waiting" }).valid).toBe(false);
+    expect(validateProgress({ ...baseProgress, action: "add", stage: "inspect", deadline_at: null }).valid).toBe(false);
+    expect(validateProgress({ ...titration, action: "wait", stage: "waiting" }).valid).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { RuntimeAcquireStatus } from "../../src/ports/platform.js";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -26,7 +27,7 @@ function enableCaseSensitivity(path: string): void {
 }
 
 function owned(result: AcquireRuntimeResult): RuntimeLease {
-  if (result.status !== "owned") throw new Error(`${result.status}: ${result.message} (${result.platform_code})`);
+  if (result.status !== RuntimeAcquireStatus.Owned) throw new Error(`${result.status}: ${result.message} (${result.platform_code})`);
   return result.lease;
 }
 
@@ -109,7 +110,7 @@ describe.skipIf(!windowsX64)("Win32 本机 NTFS 目录锁", () => {
     }
     const owner = new WindowsRuntimeOwnership();
     const result = await owner.acquire(runtime);
-    if (result.status === "owned") leases.push({ owner, lease: result.lease });
+    if (result.status === RuntimeAcquireStatus.Owned) leases.push({ owner, lease: result.lease });
     expect(result).toMatchObject({ status: "platform_error", platform_code: 4390 });
     await rm(entry);
     await mkdir(entry);
@@ -140,7 +141,7 @@ describe.skipIf(!windowsX64)("Win32 本机 NTFS 目录锁", () => {
     }
     const owner = new WindowsRuntimeOwnership();
     const result = await owner.acquire(runtime);
-    if (result.status === "owned") leases.push({ owner, lease: result.lease });
+    if (result.status === RuntimeAcquireStatus.Owned) leases.push({ owner, lease: result.lease });
     expect(result).toMatchObject({ status: "platform_error", platform_code: 4390 });
     await rm(entry);
     await mkdir(entry);

@@ -1,10 +1,11 @@
+import { FrameKind, FrameParseKind } from "../../src/ports/device.js";
 import { describe, expect, it } from "vitest";
 import type { FrameParseResult, WireFrame } from "../../src/ports/device.js";
 import { crc16CcittFalse } from "../../src/infrastructure/device/crc16.js";
 import { encodeFrame, FrameDecoder } from "../../src/infrastructure/device/framing.js";
 
-const ping: WireFrame = { kind: "Q", id: 1, code: "PING", data: "-" };
-const frameResult = (frame: WireFrame): FrameParseResult => ({ kind: "frame", frame });
+const ping: WireFrame = { kind: FrameKind.Q, id: 1, code: "PING", data: "-" };
+const frameResult = (frame: WireFrame): FrameParseResult => ({ kind: FrameParseKind.Frame, frame });
 const raw = (body: string, ending = "\n") => Buffer.from(
   `${body}*${crc16CcittFalse(Buffer.from(body)).toString(16).toUpperCase().padStart(4, "0")}${ending}`,
 );
@@ -25,12 +26,12 @@ describe("AT1 编码与信封", () => {
   });
 
   it.each<WireFrame>([
-    { kind: "Q", id: 0, code: "SYNC", data: "a".repeat(32) },
-    { kind: "A", id: 2_147_483_647, code: "REGISTERED", data: "-" },
-    { kind: "R", id: 0, code: "OK", data: "NONE,N,SW,a.at-sim_1" },
-    { kind: "E", id: 0, code: "ERROR", data: "BAD_FRAME,?,2,1" },
-    { kind: "E", id: 3, code: "MEMBER", data: "0,PMOVE,TERMINAL,NOT_STARTED,NONE,N,SW" },
-    { kind: "Q", id: 1, code: "UNKNOWN_OPERATION", data: "+3,bad;field.count" },
+    { kind: FrameKind.Q, id: 0, code: "SYNC", data: "a".repeat(32) },
+    { kind: FrameKind.A, id: 2_147_483_647, code: "REGISTERED", data: "-" },
+    { kind: FrameKind.R, id: 0, code: "OK", data: "NONE,N,SW,a.at-sim_1" },
+    { kind: FrameKind.E, id: 0, code: "ERROR", data: "BAD_FRAME,?,2,1" },
+    { kind: FrameKind.E, id: 3, code: "MEMBER", data: "0,PMOVE,TERMINAL,NOT_STARTED,NONE,N,SW" },
+    { kind: FrameKind.Q, id: 1, code: "UNKNOWN_OPERATION", data: "+3,bad;field.count" },
   ])("保留合法信封及原始 data：$kind/$code", (frame) => {
     expect(decode(encodeFrame(frame, 4096))).toEqual([frameResult(frame)]);
   });
@@ -51,7 +52,7 @@ describe("AT1 编码与信封", () => {
 
   it("接收编号前导零并规范化，操作参数仍保持原文", () => {
     expect(decode(raw("AT1|Q|0001|PMOVE|SYRINGE,-0,0,1,1,1000"))).toEqual([
-      frameResult({ kind: "Q", id: 1, code: "PMOVE", data: "SYRINGE,-0,0,1,1,1000" }),
+      frameResult({ kind: FrameKind.Q, id: 1, code: "PMOVE", data: "SYRINGE,-0,0,1,1,1000" }),
     ]);
   });
 
@@ -78,7 +79,7 @@ describe("有界增量解码", () => {
   });
 
   it("粘连帧按输入顺序输出，CRLF 可跨分片", () => {
-    const reply: WireFrame = { kind: "A", id: 1, code: "REGISTERED", data: "-" };
+    const reply: WireFrame = { kind: FrameKind.A, id: 1, code: "REGISTERED", data: "-" };
     const bytes = raw("AT1|Q|1|PING|-", "\r\n");
     const decoder = new FrameDecoder(4096);
     expect([...decoder.push(bytes.subarray(0, -1))]).toEqual([]);

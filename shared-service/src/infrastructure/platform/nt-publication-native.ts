@@ -2,7 +2,10 @@ import koffi from "koffi";
 import { NativeAllocationScope } from "./native-allocation-scope.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
-export type NtPublicationKind = "rename_no_replace" | "link_no_replace" | "rename_replace_posix";
+export enum NtPublicationKind {
+  RenameNoReplace = "rename_no_replace", LinkNoReplace = "link_no_replace", RenameReplacePosix = "rename_replace_posix",
+}
+enum NtInformationClass { Rename = 10, Link = 11, RenameEx = 65 }
 export interface NtPublicationAttempt {
   invoke(): number;
   release(): void;
@@ -21,6 +24,17 @@ const renameExInformation = koffi.struct({
 const statusUnion = koffi.union({ Status: "int32_t", Pointer: "void *" });
 const ioStatusBlock = koffi.struct({ Result: statusUnion, Information: "uintptr_t" });
 const retainedAllocations = new Set<object>();
+const publicationFormats = Object.freeze({
+  [NtPublicationKind.RenameNoReplace]: Object.freeze({ structure: nameInformation, informationClass: NtInformationClass.Rename,
+    header: Object.freeze({ ReplaceIfExists: 0 }) }),
+  [NtPublicationKind.LinkNoReplace]: Object.freeze({ structure: nameInformation, informationClass: NtInformationClass.Link,
+    header: Object.freeze({ ReplaceIfExists: 0 }) }),
+  [NtPublicationKind.RenameReplacePosix]: Object.freeze({ structure: renameExInformation, informationClass: NtInformationClass.RenameEx,
+    header: Object.freeze({ Flags: 3 }) }),
+} satisfies Readonly<Record<NtPublicationKind, Readonly<{
+  structure: typeof nameInformation; informationClass: NtInformationClass;
+  header: Readonly<{ ReplaceIfExists: number }> | Readonly<{ Flags: number }>;
+}>>>);
 
 export function ntPublicationAbiLayout() {
   return {
@@ -51,13 +65,12 @@ export function createNtPublicationNative(): NtPublicationNative {
       const memory = new NativeAllocationScope();
       try {
         const iosb = memory.allocate(ioStatusBlock);
-        const structure = kind === "rename_replace_posix" ? renameExInformation : nameInformation;
-        const informationClass = kind === "rename_replace_posix" ? 65 : kind === "rename_no_replace" ? 10 : 11;
+        const { structure, informationClass, header: flags } = publicationFormats[kind];
         const length = koffi.sizeof(structure) + (name.length + 1) * 2;
         const information = memory.allocate("uint8_t", length);
         koffi.encode(iosb, ioStatusBlock, { Result: { Status: 0 }, Information: 0 });
         const header = { RootDirectory: parent.value, FileNameLength: name.length * 2, FileName: [0] };
-        koffi.encode(information, structure, kind === "rename_replace_posix" ? { Flags: 3, ...header } : { ReplaceIfExists: 0, ...header });
+        koffi.encode(information, structure, { ...flags, ...header });
         koffi.encode(information, koffi.offsetof(structure, "FileName"), "uint16_t",
           Array.from({ length: name.length + 1 }, (_, index) => index < name.length ? name.charCodeAt(index) : 0), name.length + 1);
         return {

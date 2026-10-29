@@ -1,3 +1,5 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
@@ -19,7 +21,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
       data: { device_mode: "simulated", hardware_verified: false, device_ready: true } } });
     const before = await businessHashes(env);
     const preview = await env.cli(["task", "preview", "--plan", env.plan_file], PlanPreviewResponseSchema);
-    expect(preview).toMatchObject({ status: 200, value: { data: { liquid_actions: [{ action: "UV", total_steps: "500" }] } } });
+    expect(preview).toMatchObject({ status: 200, value: { data: { liquid_actions: [{ action: "uv", total_steps: "500" }] } } });
     expect(await businessHashes(env)).toEqual(before);
     expect(env.native_operations).toEqual([]);
 
@@ -30,7 +32,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
     const task_id = submitted.value.data?.task_id;
     if (typeof task_id !== "string") throw new Error("CLI未返回任务身份。");
     await env.motion_started;
-    const during = await env.http("GET", `tasks/${task_id}`, undefined, "management", TaskResponseSchema);
+    const during = await env.http("GET", `tasks/${task_id}`, undefined, ClientPurpose.Management, TaskResponseSchema);
     expect(during).toMatchObject({ status: 200, value: { data: { status: "running", execution_blocked: null,
       budgets: [{ used_steps: "0", reserved_steps: "500" }] } } });
     await env.application.drain();
@@ -48,23 +50,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
     const before = await businessHashes(env);
     expect(await env.http("POST", "tasks", body, null, TaskSubmitResponseSchema)).toMatchObject({
       status: 401, value: { request_registered: false, error: { code: "AUTH_REQUIRED" } } });
-    expect(await env.http("POST", "tasks", { ...body, service_instance_id: randomUUID() }, "management", TaskSubmitResponseSchema))
+    expect(await env.http("POST", "tasks", { ...body, service_instance_id: randomUUID() }, ClientPurpose.Management, TaskSubmitResponseSchema))
       .toMatchObject({ status: 409, value: { request_id, request_registered: false, error: { code: "INSTANCE_MISMATCH" } } });
     expect(await businessHashes(env)).toEqual(before);
-    const first = await env.http("POST", "tasks", body, "management", TaskSubmitResponseSchema);
+    const first = await env.http("POST", "tasks", body, ClientPurpose.Management, TaskSubmitResponseSchema);
     expect(first.status).toBe(202);
     const task_id = first.value.data?.task_id;
     if (typeof task_id !== "string") throw new Error("HTTP未返回任务身份。");
     await env.motion_started;
     const duplicate = await env.http("POST", "tasks", { move_list: env.plan.move_list, confirm: true,
-      service_instance_id: env.service_instance_id, request_id }, "management", TaskSubmitResponseSchema);
+      service_instance_id: env.service_instance_id, request_id }, ClientPurpose.Management, TaskSubmitResponseSchema);
     expect(duplicate.status).toBe(202);
     expect(duplicate.value.data).toEqual(first.value.data);
-    expect(await env.http("POST", "tasks", { ...body, move_list: [{ action: "UV", volume_ml: 0.01 }] }, "management", TaskSubmitResponseSchema))
+    expect(await env.http("POST", "tasks", { ...body, move_list: [{ action: ActionType.Uv, volume_ml: 0.01 }] }, ClientPurpose.Management, TaskSubmitResponseSchema))
       .toMatchObject({ status: 409, value: { request_registered: false, error: { code: "REQUEST_CONFLICT" } } });
-    expect(await env.http("POST", "tasks", { ...body, request_id: randomUUID() }, "mcp", TaskSubmitResponseSchema))
+    expect(await env.http("POST", "tasks", { ...body, request_id: randomUUID() }, ClientPurpose.Mcp, TaskSubmitResponseSchema))
       .toMatchObject({ status: 409, value: { request_registered: false, error: { code: "EXPERIMENT_BUSY" } } });
-    expect(await env.http("POST", "tasks", { ...body, request_id: randomUUID() }, "vision", TaskSubmitResponseSchema))
+    expect(await env.http("POST", "tasks", { ...body, request_id: randomUUID() }, ClientPurpose.Vision, TaskSubmitResponseSchema))
       .toMatchObject({ status: 403, value: { request_registered: false, error: { code: "PERMISSION_DENIED" } } });
     await env.application.drain();
     const record = await env.cli(["request", "status", "--purpose", "management", "--request-id", request_id], RequestResponseSchema);

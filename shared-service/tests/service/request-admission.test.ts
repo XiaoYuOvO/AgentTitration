@@ -1,3 +1,6 @@
+import { RequestStatus } from "../../../contracts/src/runtime.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { AdmissionStatus } from "../../src/ports/admission.js";
 import { describe, expect, it, vi } from "vitest";
 import type { AdmissionCallbacks, AdmissionExecution, AdmissionInput } from "../../src/ports/admission.js";
 import type { ApiError, JsonValue } from "../../../contracts/src/runtime.js";
@@ -7,10 +10,10 @@ const instance = "00000000-0000-4000-8000-000000000001";
 const requestId = "aaaaaaaa-0000-4000-8000-000000000001";
 const session = "00000000-0000-4000-8000-000000000002";
 const failure = (code: string): ApiError => ({ code, message: "测试拒绝。", details: null });
-const succeeded: AdmissionExecution<JsonValue> = { status: "succeeded", task_id: "task-1", result: { value: 1 }, error: null };
+const succeeded: AdmissionExecution<JsonValue> = { status: RequestStatus.Succeeded, task_id: "task-1", result: { value: 1 }, error: null };
 function input(content: JsonValue = { mock: true }): AdmissionInput {
   return {
-    context: { request_id: requestId, service_instance_id: instance, principal: { purpose: "mcp", session_id: session, credential_version: 1 } },
+    context: { request_id: requestId, service_instance_id: instance, principal: { purpose: ClientPurpose.Mcp, session_id: session, credential_version: 1 } },
     operation: "task.submit", canonical_content: content, control_priority: false,
   };
 }
@@ -32,10 +35,10 @@ describe("请求登记", () => {
     const execute = vi.fn(() => { started.resolve(); return finish.promise; });
     const pending = ledger.admit(input(), { ...first, execute });
     await started.promise;
-    expect(ledger.get("mcp", requestId)?.status).toBe("accepted");
+    expect(ledger.get(ClientPurpose.Mcp, requestId)?.status).toBe("accepted");
     const duplicateCallbacks = callbacks();
     const duplicates = await Promise.all(Array.from({ length: 20 }, () => ledger.admit(input(), duplicateCallbacks)));
-    expect(duplicates.every((result) => result.status === "duplicate")).toBe(true);
+    expect(duplicates.every((result) => result.status === AdmissionStatus.Duplicate)).toBe(true);
     expect(first.check).toHaveBeenCalledTimes(1);
     expect(execute).toHaveBeenCalledTimes(1);
     expect(duplicateCallbacks.check).not.toHaveBeenCalled();
@@ -95,7 +98,7 @@ describe("请求登记", () => {
     });
     expect(result).toMatchObject({ status: "rejected", request_registered: false, error: { code: "AUTH_INVALID" } });
     expect(execute).not.toHaveBeenCalled();
-    expect(ledger.get("mcp", requestId)).toBeNull();
+    expect(ledger.get(ClientPurpose.Mcp, requestId)).toBeNull();
   });
 
   it("重复受理返回原记录，不重新检查已经变化的动态版本", async () => {
@@ -114,7 +117,7 @@ describe("请求登记", () => {
     const execute = vi.fn(async () => succeeded);
     expect(await ledger.admit(input(), { ...callbacks(), check: () => failure("TASK_VERSION_CONFLICT"), execute })).toMatchObject({ status: "rejected", request_registered: false });
     expect(execute).not.toHaveBeenCalled();
-    const failed = { ...succeeded, status: "failed" as const, result: null, error: failure("DEVICE_NOT_READY") };
+    const failed = { ...succeeded, status: RequestStatus.Failed as const, result: null, error: failure("DEVICE_NOT_READY") };
     expect(await ledger.admit(input(), { ...callbacks(), execute: async () => failed })).toMatchObject({ record: { status: "failed", request_registered: true } });
     expect(await ledger.admit(input(), callbacks())).toMatchObject({ status: "duplicate", record: { status: "failed" } });
   });
@@ -130,7 +133,7 @@ describe("请求登记", () => {
   it("已记录任务关联后执行抛错仍保留任务身份", async () => {
     const ledger = new RequestAdmission(instance);
     const result = await ledger.admit(input(), { ...callbacks(), execute: async () => {
-      ledger.update("mcp", requestId, { ...succeeded, status: "running", result: null });
+      ledger.update(ClientPurpose.Mcp, requestId, { ...succeeded, status: RequestStatus.Running, result: null });
       throw new Error("private");
     } });
     expect(result).toMatchObject({ record: { status: "unknown", task_id: "task-1" } });
@@ -162,8 +165,8 @@ describe("请求登记", () => {
     await bothChecking.promise;
     ready.resolve(null);
     const results = await Promise.all([first, second]);
-    expect(results.filter((result) => result.status === "accepted")).toHaveLength(1);
-    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(results.filter((result) => result.status === AdmissionStatus.Accepted)).toHaveLength(1);
+    expect(results.filter((result) => result.status === AdmissionStatus.Rejected)).toHaveLength(1);
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
@@ -171,21 +174,21 @@ describe("请求登记", () => {
     const ledger = new RequestAdmission(instance);
     await ledger.admit(input(), callbacks());
     const request = input();
-    const vision = { ...request, context: { ...request.context, principal: { ...request.context.principal, purpose: "vision" as const } } };
+    const vision = { ...request, context: { ...request.context, principal: { ...request.context.principal, purpose: ClientPurpose.Vision as const } } };
     expect(await ledger.admit(vision, callbacks())).toMatchObject({ status: "accepted" });
     const restarted = new RequestAdmission(session);
-    expect(restarted.get("mcp", requestId)).toBeNull();
+    expect(restarted.get(ClientPurpose.Mcp, requestId)).toBeNull();
     expect(await restarted.admit(input(), callbacks())).toMatchObject({ status: "rejected", error: { code: "INSTANCE_MISMATCH" } });
   });
 
   it("返回快照不泄露可变记录，已发布终态不能退回运行中", async () => {
     const ledger = new RequestAdmission(instance);
     await ledger.admit(input(), callbacks());
-    const snapshot = ledger.get("mcp", requestId)!;
+    const snapshot = ledger.get(ClientPurpose.Mcp, requestId)!;
     if (snapshot.result !== null && typeof snapshot.result === "object") Object.assign(snapshot.result, { value: 999 });
-    expect(ledger.get("mcp", requestId)?.result).toEqual({ value: 1 });
-    expect(() => ledger.update("mcp", requestId, { ...succeeded, status: "running" })).toThrow("请求终态不能替换");
-    expect(() => ledger.update("mcp", requestId, succeeded)).not.toThrow();
+    expect(ledger.get(ClientPurpose.Mcp, requestId)?.result).toEqual({ value: 1 });
+    expect(() => ledger.update(ClientPurpose.Mcp, requestId, { ...succeeded, status: RequestStatus.Running })).toThrow("请求终态不能替换");
+    expect(() => ledger.update(ClientPurpose.Mcp, requestId, succeeded)).not.toThrow();
   });
 
   it("前置检查抛错时不登记，并释放同键检查边界", async () => {
@@ -194,14 +197,14 @@ describe("请求登记", () => {
     expect(await ledger.admit(input(), { ...callbacks(), execute, check: () => { throw new Error("private"); } }))
       .toMatchObject({ status: "rejected", request_registered: false, error: { code: "INTERNAL_ERROR" } });
     expect(execute).not.toHaveBeenCalled();
-    expect(ledger.get("mcp", requestId)).toBeNull();
+    expect(ledger.get(ClientPurpose.Mcp, requestId)).toBeNull();
     expect(await ledger.admit(input(), callbacks())).toMatchObject({ status: "accepted" });
   });
 
   it("处理中更新不会使随后完成结果丢失", async () => {
     const ledger = new RequestAdmission(instance);
     const result = await ledger.admit(input(), { ...callbacks(), execute: async () => {
-      ledger.update("mcp", requestId, { ...succeeded, status: "running", result: null });
+      ledger.update(ClientPurpose.Mcp, requestId, { ...succeeded, status: RequestStatus.Running, result: null });
       return succeeded;
     } });
     expect(result).toMatchObject({ record: { status: "succeeded" } });
@@ -210,8 +213,8 @@ describe("请求登记", () => {
   it("外部完成更新不会被迟到的受理回执覆盖", async () => {
     const ledger = new RequestAdmission(instance);
     const result = await ledger.admit(input(), { ...callbacks(), execute: async () => {
-      ledger.update("mcp", requestId, succeeded);
-      return { ...succeeded, status: "accepted" };
+      ledger.update(ClientPurpose.Mcp, requestId, succeeded);
+      return { ...succeeded, status: RequestStatus.Accepted };
     } });
     expect(result).toMatchObject({ record: { status: "succeeded" } });
   });

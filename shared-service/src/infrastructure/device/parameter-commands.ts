@@ -1,91 +1,93 @@
+import { NativeOperation, SyncOperation } from "../../../../contracts/src/device.js";
+import { ParameterKind, ParameterError } from "./native-command.js";
 import { SyncCommandSchema } from "../../../../contracts/src/device.js";
 import type { SyncCommand } from "../../../../contracts/src/device.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { NativeCommand } from "./native-command.js";
 import type { ParameterField, ParameterResult } from "./native-command.js";
 
-export class PingCommand extends NativeCommand<"PING"> {
-  readonly operation = "PING";
-  protected readonly fields: readonly ParameterField[] = [];
+export class PingCommand extends NativeCommand<NativeOperation.Ping> {
+  override readonly operation = NativeOperation.Ping;
+  protected override readonly fields: readonly ParameterField[] = [];
 }
-export class ArmCommand extends NativeCommand<"ARM"> {
-  readonly operation = "ARM";
-  protected readonly fields: readonly ParameterField[] = [["state_version", "unsigned"], ["profile_version", "unsigned"]];
+export class ArmCommand extends NativeCommand<NativeOperation.Arm> {
+  override readonly operation = NativeOperation.Arm;
+  protected override readonly fields: readonly ParameterField[] = [["state_version", ParameterKind.Unsigned], ["profile_version", ParameterKind.Unsigned]];
 }
-export class HaltCommand extends NativeCommand<"HALT"> {
-  readonly operation = "HALT";
-  protected readonly fields: readonly ParameterField[] = [["target_id", "unsigned"], ["state_version", "unsigned"]];
+export class HaltCommand extends NativeCommand<NativeOperation.Halt> {
+  override readonly operation = NativeOperation.Halt;
+  protected override readonly fields: readonly ParameterField[] = [["target_id", ParameterKind.Unsigned], ["state_version", ParameterKind.Unsigned]];
 }
-export class AbortCommand extends NativeCommand<"ABORT"> {
-  readonly operation = "ABORT";
-  protected readonly fields: readonly ParameterField[] = [["target_id", "unsigned"]];
+export class AbortCommand extends NativeCommand<NativeOperation.Abort> {
+  override readonly operation = NativeOperation.Abort;
+  protected override readonly fields: readonly ParameterField[] = [["target_id", ParameterKind.Unsigned]];
 }
-export class PumpMoveCommand extends NativeCommand<"PMOVE"> {
-  readonly operation = "PMOVE";
-  protected readonly fields: readonly ParameterField[] = [
-    ["pump", "token"], ["delta_steps", "signed"], ["speed_raw", "unsigned"],
-    ["pump_version", "unsigned"], ["valve_version", "unsigned"], ["timeout_ms", "unsigned"],
+export class PumpMoveCommand extends NativeCommand<NativeOperation.PumpMove> {
+  override readonly operation = NativeOperation.PumpMove;
+  protected override readonly fields: readonly ParameterField[] = [
+    ["pump", ParameterKind.Token], ["delta_steps", ParameterKind.Signed], ["speed_raw", ParameterKind.Unsigned],
+    ["pump_version", ParameterKind.Unsigned], ["valve_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned],
   ];
 }
 
-export class CapsCommand extends NativeCommand<"CAPS"> {
-  readonly operation = "CAPS";
-  protected readonly fields: readonly ParameterField[] = [["page", "unsigned"]];
+export class CapsCommand extends NativeCommand<NativeOperation.Capabilities> {
+  override readonly operation = NativeOperation.Capabilities;
+  protected override readonly fields: readonly ParameterField[] = [["page", ParameterKind.Unsigned]];
 }
-export class StateCommand extends NativeCommand<"STATE"> {
-  readonly operation = "STATE";
-  protected readonly fields: readonly ParameterField[] = [["resource", "token"]];
+export class StateCommand extends NativeCommand<NativeOperation.State> {
+  override readonly operation = NativeOperation.State;
+  protected override readonly fields: readonly ParameterField[] = [["resource", ParameterKind.Token]];
 }
-export class ResultCommand extends NativeCommand<"RESULT"> {
-  readonly operation = "RESULT";
-  protected readonly fields: readonly ParameterField[] = [["target_id", "unsigned"]];
+export class ResultCommand extends NativeCommand<NativeOperation.Result> {
+  override readonly operation = NativeOperation.Result;
+  protected override readonly fields: readonly ParameterField[] = [["target_id", ParameterKind.Unsigned]];
 }
-export class DisarmCommand extends NativeCommand<"DISARM"> {
-  readonly operation = "DISARM";
-  protected readonly fields: readonly ParameterField[] = [["state_version", "unsigned"]];
+export class DisarmCommand extends NativeCommand<NativeOperation.Disarm> {
+  override readonly operation = NativeOperation.Disarm;
+  protected override readonly fields: readonly ParameterField[] = [["state_version", ParameterKind.Unsigned]];
 }
-export class ReferenceCommand extends NativeCommand<"REF"> {
-  readonly operation = "REF";
-  protected readonly fields: readonly ParameterField[] = [["resource", "token"], ["position_steps", "signed"], ["resource_version", "unsigned"]];
+export class ReferenceCommand extends NativeCommand<NativeOperation.Reference> {
+  override readonly operation = NativeOperation.Reference;
+  protected override readonly fields: readonly ParameterField[] = [["resource", ParameterKind.Token], ["position_steps", ParameterKind.Signed], ["resource_version", ParameterKind.Unsigned]];
 }
-export class RecoverCommand extends NativeCommand<"RECOVER"> {
-  readonly operation = "RECOVER";
-  protected readonly fields: readonly ParameterField[] = [["state_version", "unsigned"], ["profile_version", "unsigned"]];
+export class RecoverCommand extends NativeCommand<NativeOperation.Recover> {
+  override readonly operation = NativeOperation.Recover;
+  protected override readonly fields: readonly ParameterField[] = [["state_version", ParameterKind.Unsigned], ["profile_version", ParameterKind.Unsigned]];
 }
-export class ProbeCommand extends NativeCommand<"PROBE"> {
-  readonly operation = "PROBE";
-  protected readonly fields: readonly ParameterField[] = [["board", "token"], ["timeout_ms", "unsigned"]];
+export class ProbeCommand extends NativeCommand<NativeOperation.Probe> {
+  override readonly operation = NativeOperation.Probe;
+  protected override readonly fields: readonly ParameterField[] = [["board", ParameterKind.Token], ["timeout_ms", ParameterKind.Unsigned]];
 }
-export class EnableCommand extends NativeCommand<"ENABLE"> {
-  readonly operation = "ENABLE";
-  protected readonly fields: readonly ParameterField[] = [["board", "token"]];
+export class EnableCommand extends NativeCommand<NativeOperation.Enable> {
+  override readonly operation = NativeOperation.Enable;
+  protected override readonly fields: readonly ParameterField[] = [["board", ParameterKind.Token]];
 }
-export class HomeCommand extends NativeCommand<"HOME"> {
-  readonly operation = "HOME";
-  protected readonly fields: readonly ParameterField[] = [["group", "token"], ["speed_raw", "unsigned"], ["timeout_ms", "unsigned"]];
+export class HomeCommand extends NativeCommand<NativeOperation.Home> {
+  override readonly operation = NativeOperation.Home;
+  protected override readonly fields: readonly ParameterField[] = [["group", ParameterKind.Token], ["speed_raw", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned]];
 }
-export class MoveXyCommand extends NativeCommand<"MXY"> {
-  readonly operation = "MXY";
-  protected readonly fields: readonly ParameterField[] = [
-    ["dx", "signed"], ["dy", "signed"], ["sx", "unsigned"], ["sy", "unsigned"],
-    ["platform_version", "unsigned"], ["timeout_ms", "unsigned"],
+export class MoveXyCommand extends NativeCommand<NativeOperation.MoveXy> {
+  override readonly operation = NativeOperation.MoveXy;
+  protected override readonly fields: readonly ParameterField[] = [
+    ["dx", ParameterKind.Signed], ["dy", ParameterKind.Signed], ["sx", ParameterKind.Unsigned], ["sy", ParameterKind.Unsigned],
+    ["platform_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned],
   ];
 }
-export class MoveZCommand extends NativeCommand<"MZ"> {
-  readonly operation = "MZ";
-  protected readonly fields: readonly ParameterField[] = [["dz", "signed"], ["speed_raw", "unsigned"], ["z_version", "unsigned"], ["timeout_ms", "unsigned"]];
+export class MoveZCommand extends NativeCommand<NativeOperation.MoveZ> {
+  override readonly operation = NativeOperation.MoveZ;
+  protected override readonly fields: readonly ParameterField[] = [["dz", ParameterKind.Signed], ["speed_raw", ParameterKind.Unsigned], ["z_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned]];
 }
-export class CameraMoveCommand extends NativeCommand<"CMOVE"> {
-  readonly operation = "CMOVE";
-  protected readonly fields: readonly ParameterField[] = [["delta_steps", "signed"], ["speed_raw", "unsigned"], ["camera_version", "unsigned"], ["timeout_ms", "unsigned"]];
+export class CameraMoveCommand extends NativeCommand<NativeOperation.CameraMove> {
+  override readonly operation = NativeOperation.CameraMove;
+  protected override readonly fields: readonly ParameterField[] = [["delta_steps", ParameterKind.Signed], ["speed_raw", ParameterKind.Unsigned], ["camera_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned]];
 }
-export class RackMoveCommand extends NativeCommand<"RMOVE"> {
-  readonly operation = "RMOVE";
-  protected readonly fields: readonly ParameterField[] = [["delta_steps", "signed"], ["speed_raw", "unsigned"], ["rack_version", "unsigned"], ["timeout_ms", "unsigned"]];
+export class RackMoveCommand extends NativeCommand<NativeOperation.RackMove> {
+  override readonly operation = NativeOperation.RackMove;
+  protected override readonly fields: readonly ParameterField[] = [["delta_steps", ParameterKind.Signed], ["speed_raw", ParameterKind.Unsigned], ["rack_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned]];
 }
-export class ValveCommand extends NativeCommand<"VALVE"> {
-  readonly operation = "VALVE";
-  protected readonly fields: readonly ParameterField[] = [["pulse_width_us", "unsigned"], ["settle_ms", "unsigned"], ["valve_version", "unsigned"]];
+export class ValveCommand extends NativeCommand<NativeOperation.Valve> {
+  override readonly operation = NativeOperation.Valve;
+  protected override readonly fields: readonly ParameterField[] = [["pulse_width_us", ParameterKind.Unsigned], ["settle_ms", ParameterKind.Unsigned], ["valve_version", ParameterKind.Unsigned]];
 }
 
 const validateSync = createValidator(SyncCommandSchema);
@@ -94,7 +96,7 @@ export function encodeSync(command: SyncCommand): string {
   return command.params.challenge;
 }
 export function decodeSync(data: string): ParameterResult<SyncCommand> {
-  if (data.length !== 32) return { ok: false, reason: "BAD_ARGUMENT" };
-  const result = validateSync({ operation: "SYNC", params: { challenge: data } });
-  return result.valid ? { ok: true, command: result.value } : { ok: false, reason: "BAD_ARGUMENT" };
+  if (data.length !== 32) return { ok: false, reason: ParameterError.BadArgument };
+  const result = validateSync({ operation: SyncOperation.Sync, params: { challenge: data } });
+  return result.valid ? { ok: true, command: result.value } : { ok: false, reason: ParameterError.BadArgument };
 }

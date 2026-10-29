@@ -1,3 +1,6 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { HttpMethod } from "../../src/infrastructure/client/http-client.js";
+import { StartupStatus } from "../../../contracts/src/runtime.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, Server, ServerResponse } from "node:http";
@@ -50,12 +53,12 @@ async function publish(value: Discovery = discovery): Promise<void> {
 function client() {
   return new AuthenticatedHttpClient({
     runtime_directory: runtime, discovery, expected_identity: identity,
-    credential: { purpose: "mcp", token }, session_id: sessionId,
+    credential: { purpose: ClientPurpose.Mcp, token }, session_id: sessionId,
     service_schema: serviceSchema, read_service_identity: (value) => value.data.runtime_identity,
   });
 }
 function submit(timeout_ms = 1000) {
-  return client().request({ method: "POST", path: "/tasks", body: { mock: true }, request_id: requestId, response_schema: responseSchema, timeout_ms });
+  return client().request({ method: HttpMethod.Post, path: "/tasks", body: { mock: true }, request_id: requestId, response_schema: responseSchema, timeout_ms });
 }
 
 beforeEach(async () => {
@@ -82,7 +85,7 @@ beforeEach(async () => {
   discovery = {
     schema_version: 1, service_instance_id: instance, host: "127.0.0.1", port: address.port,
     pid: 123, started_at: "2026-01-01T00:00:00Z", runtime_identity: identity,
-    api_version: "v1", protocol_version: "AT1", startup_status: "ready",
+    api_version: "v1", protocol_version: "AT1", startup_status: StartupStatus.Ready,
   };
   await publish();
 });
@@ -107,14 +110,14 @@ describe("认证 HTTP 客户端", () => {
 
   it("在等待身份核验前固定请求内容", async () => {
     const body = { mock: true };
-    const pending = client().request({ method: "POST", path: "/tasks", body, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 });
+    const pending = client().request({ method: HttpMethod.Post, path: "/tasks", body, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 });
     body.mock = false;
     expect(await pending).toMatchObject({ kind: "response", status: 202 });
     expect(JSON.parse(seen[1]?.body ?? "null")).toMatchObject({ mock: true });
   });
 
   it("超限请求在认证和提交前被拒绝", async () => {
-    const result = await client().request({ method: "POST", path: "/tasks", body: { text: "x".repeat(1024 * 1024) }, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 });
+    const result = await client().request({ method: HttpMethod.Post, path: "/tasks", body: { text: "x".repeat(1024 * 1024) }, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 });
     expect(result).toMatchObject({ kind: "failure", code: "REQUEST_TOO_LARGE", write_outcome: "not_sent" });
     expect(seen).toHaveLength(0);
   });
@@ -126,7 +129,7 @@ describe("认证 HTTP 客户端", () => {
     if (change === "port") changed.port = discovery.port === 65535 ? 65534 : discovery.port + 1;
     if (change === "directory") changed.runtime_identity.directory_file_id = "other";
     await publish(changed);
-    expect(await boundClient.request({ method: "POST", path: "/tasks", body: {}, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 }))
+    expect(await boundClient.request({ method: HttpMethod.Post, path: "/tasks", body: {}, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 }))
       .toMatchObject({ kind: "failure", code: change === "directory" ? "DIRECTORY_MISMATCH" : "DISCOVERY_CHANGED", write_outcome: "not_sent", correlation: { request_id: requestId } });
     expect(seen).toHaveLength(0);
   });
@@ -199,7 +202,7 @@ describe("认证 HTTP 客户端", () => {
       if (url === "/v1/service") service(response);
       else json(response, { service_instance_id: instance, data: { found: false } }, 404);
     };
-    const result = await client().request({ method: "GET", path: `/requests/mcp/${requestId}`, response_schema: querySchema, timeout_ms: 1000 });
+    const result = await client().request({ method: HttpMethod.Get, path: `/requests/mcp/${requestId}`, response_schema: querySchema, timeout_ms: 1000 });
     expect(result).toMatchObject({ kind: "response", status: 404, value: { data: { found: false } } });
     expect(seen).toHaveLength(2);
   });
@@ -209,7 +212,7 @@ describe("认证 HTTP 客户端", () => {
       if (url === "/v1/service") service(response);
       else json(response, { service_instance_id: instance, data: { found: true } });
     };
-    expect(await client().request({ method: "POST", path: "/plans/preview", body: {}, response_schema: querySchema, timeout_ms: 1000 }))
+    expect(await client().request({ method: HttpMethod.Post, path: "/plans/preview", body: {}, response_schema: querySchema, timeout_ms: 1000 }))
       .toMatchObject({ kind: "response", status: 200, correlation: { request_id: null } });
     expect(JSON.parse(seen[1]?.body ?? "null")).toEqual({});
   });
@@ -225,10 +228,10 @@ describe("认证 HTTP 客户端", () => {
 
   it("拒绝开放响应 Schema、越界路径和缺失写请求标识", async () => {
     const connected = client();
-    await expect(connected.request({ method: "GET", path: "/tasks", response_schema: Type.Object({}), timeout_ms: 1000 })).rejects.toThrow("关闭额外字段");
-    await expect(connected.request({ method: "GET", path: "/../../outside", response_schema: querySchema, timeout_ms: 1000 })).rejects.toThrow("/v1");
-    await expect(connected.request({ method: "POST", path: "/tasks", body: {}, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("原请求标识");
-    await expect(connected.request({ method: "POST", path: "/tasks", body: { service_instance_id: sessionId }, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("绑定实例");
+    await expect(connected.request({ method: HttpMethod.Get, path: "/tasks", response_schema: Type.Object({}), timeout_ms: 1000 })).rejects.toThrow("关闭额外字段");
+    await expect(connected.request({ method: HttpMethod.Get, path: "/../../outside", response_schema: querySchema, timeout_ms: 1000 })).rejects.toThrow("/v1");
+    await expect(connected.request({ method: HttpMethod.Post, path: "/tasks", body: {}, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("原请求标识");
+    await expect(connected.request({ method: HttpMethod.Post, path: "/tasks", body: { service_instance_id: sessionId }, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("绑定实例");
     expect(seen).toHaveLength(0);
   });
 });

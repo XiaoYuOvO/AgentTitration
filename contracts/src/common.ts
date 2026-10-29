@@ -1,3 +1,8 @@
+export enum EntityKind {
+  Task = "task",
+  Device = "device",
+  Inventory = "inventory",
+}
 import { Type } from "@sinclair/typebox";
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -29,8 +34,9 @@ export const Rational = Type.Object(
   { numerator: DecimalInteger, denominator: PositiveDecimalInteger },
   { additionalProperties: false },
 );
-export const Purpose = Type.Union([
-  Type.Literal("vision"),
-  Type.Literal("mcp"),
-  Type.Literal("management"),
-]);
+export enum ClientPurpose {
+  Vision = "vision",
+  Mcp = "mcp",
+  Management = "management",
+}
+export const Purpose = Type.Enum(ClientPurpose);

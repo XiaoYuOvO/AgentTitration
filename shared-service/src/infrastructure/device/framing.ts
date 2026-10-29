@@ -1,3 +1,5 @@
+import { FrameKind, FrameParseKind, FrameParseError } from "../../ports/device.js";
+import { SyncOperation } from "../../../../contracts/src/device.js";
 import type { FrameParseResult, WireFrame } from "../../ports/device.js";
 import { crc16CcittFalse } from "./crc16.js";
 
@@ -11,11 +13,11 @@ function checkLimit(maxFrameBytes: number): void {
 }
 
 function validEnvelope(frame: WireFrame): boolean {
-  if (!["Q", "A", "R", "E"].includes(frame.kind)
+  if (!Object.values(FrameKind).includes(frame.kind)
     || !Number.isInteger(frame.id) || frame.id < 0 || frame.id > MAX_REQUEST_ID
     || !frame.code || invalidIdentifier.test(frame.code)) return false;
-  if (frame.kind === "Q") return (frame.code === "SYNC") === (frame.id === 0);
-  return frame.kind !== "A" || frame.id > 0;
+  if (frame.kind === FrameKind.Q) return (frame.code === SyncOperation.Sync) === (frame.id === 0);
+  return frame.kind !== FrameKind.A || frame.id > 0;
 }
 
 export function encodeFrame(frame: WireFrame, maxFrameBytes: number): Uint8Array {
@@ -30,29 +32,29 @@ export function encodeFrame(frame: WireFrame, maxFrameBytes: number): Uint8Array
 }
 
 function parseLine(bytes: Uint8Array): FrameParseResult {
-  const error = (code: "BAD_FRAME" | "BAD_CRC", received_id: number | null = null): FrameParseResult =>
-    ({ kind: "error", code, received_id });
+  const error = (code: FrameParseError.BadFrame | FrameParseError.BadCrc, received_id: number | null = null): FrameParseResult =>
+    ({ kind: FrameParseKind.Error, code, received_id });
   const bodyBytes = bytes.at(-1) === 13 ? bytes.subarray(0, -1) : bytes;
   for (const byte of bodyBytes) {
-    if (byte < 0x21 || byte > 0x7e) return error("BAD_FRAME");
+    if (byte < 0x21 || byte > 0x7e) return error(FrameParseError.BadFrame);
   }
   const line = Buffer.from(bodyBytes).toString("ascii");
   const match = /^([^*]+)\*([0-9A-F]{4})$/.exec(line);
-  if (!match) return error("BAD_FRAME");
+  if (!match) return error(FrameParseError.BadFrame);
   const body = match[1]!;
   if (crc16CcittFalse(Buffer.from(body, "ascii")) !== Number.parseInt(match[2]!, 16)) {
-    return error("BAD_CRC");
+    return error(FrameParseError.BadCrc);
   }
   const fields = body.split("|");
   const idText = fields[2];
   const id = idText !== undefined && /^[0-9]+$/.test(idText) ? Number(idText) : NaN;
   const receivedId = Number.isInteger(id) && id >= 0 && id <= MAX_REQUEST_ID ? id : null;
-  if (fields.length !== 5 || fields[0] !== "AT1" || receivedId === null) return error("BAD_FRAME", receivedId);
-  const kind = fields[1];
-  if (kind !== "Q" && kind !== "A" && kind !== "R" && kind !== "E") return error("BAD_FRAME", receivedId);
+  if (fields.length !== 5 || fields[0] !== "AT1" || receivedId === null) return error(FrameParseError.BadFrame, receivedId);
+  const kind = Object.values(FrameKind).find((value) => value === fields[1]);
+  if (kind === undefined) return error(FrameParseError.BadFrame, receivedId);
   const frame: WireFrame = { kind, id, code: fields[3]!, data: fields[4]! };
-  if (!frame.data || !validEnvelope(frame)) return error("BAD_FRAME", receivedId);
-  return { kind: "frame", frame };
+  if (!frame.data || !validEnvelope(frame)) return error(FrameParseError.BadFrame, receivedId);
+  return { kind: FrameParseKind.Frame, frame };
 }
 
 export class FrameDecoder {
@@ -78,7 +80,7 @@ export class FrameDecoder {
       } else if (this.length === this.buffer.length) {
         this.length = 0;
         this.discarding = true;
-        yield { kind: "error", code: "FRAME_TOO_LONG", received_id: null };
+        yield { kind: FrameParseKind.Error, code: FrameParseError.FrameTooLong, received_id: null };
       } else {
         this.buffer[this.length] = byte;
         this.length += 1;

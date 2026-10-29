@@ -1,9 +1,49 @@
+import { PicoMessageKind } from "./simulated-pico.js";
+import { ByteWriteOutcome } from "../../ports/device.js";
 import { Worker } from "node:worker_threads";
 import type { ByteTransport, ByteWriteResult } from "../../ports/device.js";
 import { SIMULATED_PICO_LIMITS } from "./simulated-pico.js";
 import type { PicoReply, PicoWrite } from "./simulated-pico.js";
 
 type PendingWrite = { size: number; dispatched: boolean; resolve: (result: ByteWriteResult) => void };
+type ReplyKind = PicoReply["kind"];
+type ReplyOf<K extends ReplyKind> = { [P in K]: Extract<PicoReply, { kind: P }> }[K];
+type ReplyContext = Readonly<{
+  pending: Map<number, PendingWrite>;
+  bytesListeners: Set<(bytes: Uint8Array) => void>;
+  releaseBytes: (size: number) => void;
+  invalidate: (code: string) => void;
+  terminate: () => Promise<void>;
+}>;
+function invalidReply(context: ReplyContext, code: string): void {
+  context.invalidate(code); void context.terminate();
+}
+abstract class PicoReplyHandler<K extends ReplyKind> {
+  abstract handle(message: ReplyOf<K>, context: ReplyContext): void;
+}
+class BytesReplyHandler extends PicoReplyHandler<PicoMessageKind.Bytes> {
+  override handle(message: ReplyOf<PicoMessageKind.Bytes>, context: ReplyContext): void {
+    if (!(message.bytes instanceof Uint8Array) || message.bytes.byteLength > SIMULATED_PICO_LIMITS.budget) {
+      invalidReply(context, "INVALID_WORKER_MESSAGE"); return;
+    }
+    for (const listener of context.bytesListeners) listener(message.bytes.slice());
+  }
+}
+class WrittenReplyHandler extends PicoReplyHandler<PicoMessageKind.Written> {
+  override handle(message: ReplyOf<PicoMessageKind.Written>, context: ReplyContext): void {
+    const item = context.pending.get(message.id);
+    if (!item || message.bytes_written !== item.size) { invalidReply(context, "INVALID_WRITE_RECEIPT"); return; }
+    context.pending.delete(message.id); context.releaseBytes(item.size);
+    item.resolve({ outcome: ByteWriteOutcome.Written, bytes_written: item.size, code: null });
+  }
+}
+const replyHandlers: { readonly [K in ReplyKind]: PicoReplyHandler<K> } = Object.freeze({
+  [PicoMessageKind.Bytes]: new BytesReplyHandler(),
+  [PicoMessageKind.Written]: new WrittenReplyHandler(),
+});
+function dispatchReply<K extends ReplyKind>(message: ReplyOf<K>, context: ReplyContext): void {
+  replyHandlers[message.kind].handle(message, context);
+}
 
 export function createSimulatedByteTransport(options: Readonly<{
   worker_entry?: URL; operation_delay_ms?: number;
@@ -21,7 +61,7 @@ export function createSimulatedByteTransport(options: Readonly<{
     if (closed !== null) return;
     closed = code;
     for (const item of pending.values()) item.resolve({
-      outcome: item.dispatched ? "possibly_written" : "not_written", bytes_written: item.dispatched ? null : 0, code,
+      outcome: item.dispatched ? ByteWriteOutcome.PossiblyWritten : ByteWriteOutcome.NotWritten, bytes_written: item.dispatched ? null : 0, code,
     });
     pending.clear(); pendingBytes = 0;
     for (const listener of closeListeners) listener(code);
@@ -30,37 +70,34 @@ export function createSimulatedByteTransport(options: Readonly<{
     termination ??= worker.terminate().then(() => {});
     return termination;
   }
+  const replyContext: ReplyContext = {
+    pending, bytesListeners, releaseBytes: (size) => { pendingBytes -= size; }, invalidate, terminate,
+  };
   worker.on("message", (message: PicoReply) => {
     if (closed !== null) return;
-    if (message.kind === "bytes" && message.bytes instanceof Uint8Array && message.bytes.byteLength <= SIMULATED_PICO_LIMITS.budget) {
-      for (const listener of bytesListeners) listener(message.bytes.slice());
-    } else if (message.kind === "written") {
-      const item = pending.get(message.id);
-      if (!item || message.bytes_written !== item.size) { invalidate("INVALID_WRITE_RECEIPT"); void terminate(); return; }
-      pending.delete(message.id); pendingBytes -= item.size;
-      item.resolve({ outcome: "written", bytes_written: item.size, code: null });
-    } else { invalidate("INVALID_WORKER_MESSAGE"); void terminate(); }
+    if (!Object.hasOwn(replyHandlers, message.kind)) { invalidReply(replyContext, "INVALID_WORKER_MESSAGE"); return; }
+    dispatchReply(message, replyContext);
   });
   worker.on("error", () => { invalidate("WORKER_ERROR"); void terminate(); });
   worker.on("messageerror", () => { invalidate("WORKER_MESSAGE_ERROR"); void terminate(); });
   worker.on("exit", () => invalidate("WORKER_EXIT"));
   return {
     write(bytes): Promise<ByteWriteResult> {
-      if (closed !== null) return Promise.resolve({ outcome: "not_written", bytes_written: 0, code: closed });
+      if (closed !== null) return Promise.resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: closed });
       if (pending.size >= SIMULATED_PICO_LIMITS.pending || bytes.byteLength > SIMULATED_PICO_LIMITS.rx
         || pendingBytes + bytes.byteLength > SIMULATED_PICO_LIMITS.rx || !Number.isSafeInteger(nextId)) {
-        return Promise.resolve({ outcome: "not_written", bytes_written: 0, code: "WRITE_LIMIT" });
+        return Promise.resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: "WRITE_LIMIT" });
       }
       const id = nextId++, copy = Uint8Array.from(bytes);
       return new Promise<ByteWriteResult>((resolve) => {
         const item: PendingWrite = { size: copy.byteLength, dispatched: false, resolve };
         pending.set(id, item); pendingBytes += item.size;
         try {
-          const message: PicoWrite = { kind: "write", id, bytes: copy };
+          const message: PicoWrite = { kind: PicoMessageKind.Write, id, bytes: copy };
           worker.postMessage(message); item.dispatched = true;
         } catch {
           pending.delete(id); pendingBytes -= item.size;
-          resolve({ outcome: "not_written", bytes_written: 0, code: "POST_FAILED" });
+          resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: "POST_FAILED" });
           invalidate("POST_FAILED"); void terminate();
         }
       });

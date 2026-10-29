@@ -1,3 +1,4 @@
+import { FileStatus } from "../../src/ports/platform.js";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -8,7 +9,7 @@ import { createReadSessionBackend } from "../../src/infrastructure/platform/read
 import { createRuntimeWin32Api } from "../../src/infrastructure/platform/win32-runtime.js";
 
 function value<T>(result: FileResult<T>): T {
-  if (result.status === "fault") throw new Error(result.error.message);
+  if (result.status === FileStatus.Fault) throw new Error(result.error.message);
   return result.value;
 }
 

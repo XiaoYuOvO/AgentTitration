@@ -1,3 +1,21 @@
+import { WriteOutcome } from "../../../../contracts/src/journal.js";
+export enum CandidateCreationState {
+  NotCreated = "not_created",
+  Created = "created",
+  Unknown = "unknown",
+}
+export enum CandidatePreparationStatus {
+  Prepared = "prepared",
+  Failed = "failed",
+}
+export enum CandidateState {
+  Ready = "ready",
+  Publishing = "publishing",
+  Published = "published",
+  Invalid = "invalid",
+  Uncertain = "uncertain",
+}
+import { FileStatus, PublicationStatus, PublicationMode } from "../../ports/platform.js";
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import type { AtomicFilePort, FileHandle, PublicationResult, RuntimePath } from "../../ports/platform.js";
@@ -5,10 +23,10 @@ import { candidateError, closeCandidateHandle, DEFAULT_CANDIDATE_LIMITS, validat
 import type { CandidateError, CandidateLimits, FileReference } from "./file-verification.js";
 
 export type CandidatePreparation =
-  | Readonly<{ status: "prepared"; reference: FileReference }>
-  | Readonly<{ status: "failed"; path: RuntimePath; candidate_state: "not_created" | "created" | "unknown"; error: CandidateError }>;
+  | Readonly<{ status: CandidatePreparationStatus.Prepared; reference: FileReference }>
+  | Readonly<{ status: CandidatePreparationStatus.Failed; path: RuntimePath; candidate_state: CandidateCreationState; error: CandidateError }>;
 export type CandidatePublication = Readonly<{
-  status: "published" | "unchanged" | "uncertain";
+  status: PublicationStatus;
   reference: FileReference;
   target_path: RuntimePath;
   error: CandidateError | null;
@@ -20,7 +38,7 @@ function validPath(path: RuntimePath): boolean {
 
 export class CandidateFiles {
   private readonly limits: CandidateLimits;
-  private readonly candidates = new WeakMap<FileReference, "ready" | "publishing" | "published" | "invalid" | "uncertain">();
+  private readonly candidates = new WeakMap<FileReference, CandidateState>();
 
   constructor(private readonly files: AtomicFilePort, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
     validateCandidateLimits(limits);
@@ -28,86 +46,86 @@ export class CandidateFiles {
   }
 
   async prepare(path: RuntimePath, input: Uint8Array): Promise<CandidatePreparation> {
-    const failed = (error: CandidateError, candidate_state: "not_created" | "created" | "unknown"): CandidatePreparation => ({
-      status: "failed", path, candidate_state, error,
+    const failed = (error: CandidateError, candidate_state: CandidateCreationState): CandidatePreparation => ({
+      status: CandidatePreparationStatus.Failed, path, candidate_state, error,
     });
     if (!validPath(path) || !(input instanceof Uint8Array) || input.length > this.limits.max_file_bytes) {
-      return failed(candidateError("prepare", "invalid_candidate_input", "not_started"), "not_created");
+      return failed(candidateError("prepare", "invalid_candidate_input", WriteOutcome.NotStarted), CandidateCreationState.NotCreated);
     }
     const bytes = Buffer.from(input);
     const reference = Object.freeze({ path, byte_length: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
     let handle: FileHandle;
     try {
       const created = await this.files.createExclusive(path);
-      if (created.status === "fault") {
+      if (created.status === FileStatus.Fault) {
         return failed(candidateError("create", created.error.code, created.error.write_outcome, created.error),
-          created.error.write_outcome === "not_started" ? "not_created" : "unknown");
+          created.error.write_outcome === WriteOutcome.NotStarted ? CandidateCreationState.NotCreated : CandidateCreationState.Unknown);
       }
       handle = created.value;
     } catch {
-      return failed(candidateError("create", "file_port_threw", "uncertain"), "unknown");
+      return failed(candidateError("create", "file_port_threw", WriteOutcome.Uncertain), CandidateCreationState.Unknown);
     }
     let error: CandidateError | null = null;
     let phase = "append";
     try {
       const written = await this.files.appendFull(handle, { expected_offset: 0, bytes });
-      if (written.status === "fault") error = candidateError("append", written.error.code, written.error.write_outcome, written.error);
+      if (written.status === FileStatus.Fault) error = candidateError("append", written.error.code, written.error.write_outcome, written.error);
       else if (written.value.start_offset !== 0 || written.value.end_offset !== reference.byte_length) {
-        error = candidateError("append", "offset_mismatch", "uncertain");
+        error = candidateError("append", "offset_mismatch", WriteOutcome.Uncertain);
       } else {
         phase = "sync";
         const synced = await this.files.sync(handle);
-        if (synced.status === "fault") error = candidateError("sync", synced.error.code, "uncertain", synced.error);
+        if (synced.status === FileStatus.Fault) error = candidateError("sync", synced.error.code, WriteOutcome.Uncertain, synced.error);
       }
     } catch {
-      error = candidateError(phase, "file_port_threw", "uncertain");
+      error = candidateError(phase, "file_port_threw", WriteOutcome.Uncertain);
     }
     const close_fault = await closeCandidateHandle(this.files, handle);
     if (close_fault) error = error
       ? { ...error, close_fault }
-      : { ...candidateError("close", close_fault.code, "uncertain", close_fault), close_fault };
-    if (error) return failed(error, "created");
+      : { ...candidateError("close", close_fault.code, WriteOutcome.Uncertain, close_fault), close_fault };
+    if (error) return failed(error, CandidateCreationState.Created);
     const verified = await verifyCandidateFile(this.files, reference, this.limits);
-    if (!verified.ok) return failed(verified.error, "created");
-    this.candidates.set(reference, "ready");
-    return { status: "prepared", reference };
+    if (!verified.ok) return failed(verified.error, CandidateCreationState.Created);
+    this.candidates.set(reference, CandidateState.Ready);
+    return { status: CandidatePreparationStatus.Prepared, reference };
   }
 
-  async publish(reference: FileReference, target_path: RuntimePath, mode: "create_only" | "replace_existing"): Promise<CandidatePublication> {
+  async publish(reference: FileReference, target_path: RuntimePath, mode: PublicationMode): Promise<CandidatePublication> {
     const result = (status: CandidatePublication["status"], error: CandidateError | null): CandidatePublication => ({ status, reference, target_path, error });
     const state = this.candidates.get(reference);
-    if (state === "uncertain") return result("uncertain", candidateError("publish", "publication_requires_reconciliation", "uncertain"));
-    if (state !== "ready") return result("unchanged", candidateError("publish", "candidate_not_ready", "not_started"));
+    if (state === CandidateState.Uncertain) return result(PublicationStatus.Uncertain, candidateError("publish", "publication_requires_reconciliation", WriteOutcome.Uncertain));
+    if (state !== CandidateState.Ready) return result(PublicationStatus.Unchanged, candidateError("publish", "candidate_not_ready", WriteOutcome.NotStarted));
     const source = win32.normalize(reference.path);
     if (!validPath(target_path) || source.toLowerCase() === win32.normalize(target_path).toLowerCase()
       || win32.dirname(source) !== win32.dirname(win32.normalize(target_path))
-      || (mode !== "create_only" && mode !== "replace_existing")) {
-      return result("unchanged", candidateError("publish", "invalid_publication_target", "not_started"));
+      || (mode !== PublicationMode.CreateOnly && mode !== PublicationMode.ReplaceExisting)) {
+      return result(PublicationStatus.Unchanged, candidateError("publish", "invalid_publication_target", WriteOutcome.NotStarted));
     }
-    this.candidates.set(reference, "publishing");
+    this.candidates.set(reference, CandidateState.Publishing);
     const before = await verifyCandidateFile(this.files, reference, this.limits);
     if (!before.ok) {
-      this.candidates.set(reference, "invalid");
-      return result("unchanged", { ...before.error, phase: `pre_publish_${before.error.phase}` });
+      this.candidates.set(reference, CandidateState.Invalid);
+      return result(PublicationStatus.Unchanged, { ...before.error, phase: `pre_publish_${before.error.phase}` });
     }
     let publication: PublicationResult;
     try {
       publication = await this.files.publishPrepared({ source_path: reference.path, target_path, mode });
     } catch {
-      this.candidates.set(reference, "uncertain");
-      return result("uncertain", candidateError("publish", "file_port_threw", "uncertain"));
+      this.candidates.set(reference, CandidateState.Uncertain);
+      return result(PublicationStatus.Uncertain, candidateError("publish", "file_port_threw", WriteOutcome.Uncertain));
     }
-    if (publication.status === "unchanged" && publication.error?.write_outcome !== "uncertain") {
-      this.candidates.set(reference, "ready");
-      return result("unchanged", candidateError("publish", publication.error?.code ?? "publication_unchanged", "not_started", publication.error));
+    if (publication.status === PublicationStatus.Unchanged && publication.error?.write_outcome !== WriteOutcome.Uncertain) {
+      this.candidates.set(reference, CandidateState.Ready);
+      return result(PublicationStatus.Unchanged, candidateError("publish", publication.error?.code ?? "publication_unchanged", WriteOutcome.NotStarted, publication.error));
     }
-    this.candidates.set(reference, "uncertain");
-    if (publication.status !== "published" || publication.error !== null) {
-      return result("uncertain", candidateError("publish", publication.error?.code ?? "publication_uncertain", "uncertain", publication.error));
+    this.candidates.set(reference, CandidateState.Uncertain);
+    if (publication.status !== PublicationStatus.Published || publication.error !== null) {
+      return result(PublicationStatus.Uncertain, candidateError("publish", publication.error?.code ?? "publication_uncertain", WriteOutcome.Uncertain, publication.error));
     }
     const after = await verifyCandidateFile(this.files, { ...reference, path: target_path }, this.limits);
-    if (!after.ok) return result("uncertain", { ...after.error, phase: `post_publish_${after.error.phase}` });
-    this.candidates.set(reference, "published");
-    return result("published", null);
+    if (!after.ok) return result(PublicationStatus.Uncertain, { ...after.error, phase: `post_publish_${after.error.phase}` });
+    this.candidates.set(reference, CandidateState.Published);
+    return result(PublicationStatus.Published, null);
   }
 }

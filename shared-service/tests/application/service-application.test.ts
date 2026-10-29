@@ -1,3 +1,11 @@
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis } from "../../../contracts/src/inventory.js";
+import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "../../../contracts/src/device-results.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { ServiceOperation } from "../../../contracts/src/service-requests.js";
+import { UvExecutionStatus } from "../../src/application/tasks/uv-task-executor.js";
+import { AdmissionStatus } from "../../src/ports/admission.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Principal, RequestContext } from "../../../contracts/src/runtime.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
@@ -16,7 +24,7 @@ function deferred<T>() {
 }
 const instance = fixtureId(801);
 const principal = (purpose: Principal["purpose"]): Principal => ({ purpose, session_id: fixtureId(802), credential_version: 1 });
-const request = (id: number, purpose: Principal["purpose"] = "management"): RequestContext => ({
+const request = (id: number, purpose: Principal["purpose"] = ClientPurpose.Management): RequestContext => ({
   service_instance_id: instance, request_id: fixtureId(id), principal: principal(purpose),
 });
 function scenario() {
@@ -26,15 +34,15 @@ function scenario() {
     storage_epoch: 1, enable_simulation_commits: true });
   const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: "active", updated_at: "1970-01-01T00:00:00.000Z" });
   const authority = new CredentialAuthority({ schema_version: 1, entries: { management: entry("a"), mcp: entry("b"), vision: entry("c") } });
-  const known = <T>(value: T) => ({ knowledge: "known" as const, value, basis: "operator_declared" as const,
+  const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null });
-  const device = { ...base.device, value: { ...base.device.value, comm_state: "SYNCED" as const,
-    communication_generation: fixtureId(304), protocol_state_version: 4, armed: known(true), mode: "IDLE" as const,
-    resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known("MANUAL" as const),
-      position: known(0), board_position: known(0), counter_source: "COMMAND" as const, stopped: known(true) } },
+  const device = { ...base.device, value: { ...base.device.value, comm_state: CommunicationState.Synced as const,
+    communication_generation: fixtureId(304), protocol_state_version: 4, armed: known(true), mode: MotionMode.Idle as const,
+    resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known(ReferenceKind.Manual as const),
+      position: known(0), board_position: known(0), counter_source: CounterSource.Command as const, stopped: known(true) } },
     capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
   let id = 900, now = 1000, holdWait = true;
-  const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<{ status: "blocked"; code: string }>();
+  const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<{ status: UvExecutionStatus.Blocked; code: string }>();
   const uuid = vi.fn(() => fixtureId(++id));
   const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
   const execute = vi.fn(() => terminal.promise), uv_factory = vi.fn(() => ({ execute }));
@@ -53,39 +61,39 @@ function scenario() {
 
 describe("服务应用准入与后台驱动", () => {
   it("同请求只创建一次且受理先于UV驱动结束，未知终态保留名额及原请求结果", async () => {
-    const env = scenario(), input = { move_list: [{ action: "UV", volume_ml: 0.00875 }], confirm: true } as const;
-    const first = await env.app.submit("task.submit", request(810), input);
+    const env = scenario(), input = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true } as const;
+    const first = await env.app.submit(ServiceOperation.TaskSubmit, request(810), input);
     expect(first).toMatchObject({ status: "accepted", record: { status: "succeeded", result: { status: "accepted" } } });
-    if (first.status === "rejected" || first.record.task_id === null) throw new Error("未受理任务。");
+    if (first.status === AdmissionStatus.Rejected || first.record.task_id === null) throw new Error("未受理任务。");
     const ids = env.uuid.mock.calls.length;
-    expect(await env.app.submit("task.submit", { ...request(810), principal: { ...principal("management"), session_id: fixtureId(899) } },
+    expect(await env.app.submit(ServiceOperation.TaskSubmit, { ...request(810), principal: { ...principal(ClientPurpose.Management), session_id: fixtureId(899) } },
       { ...input, mock: true, initial_volumes_ml: {} })).toMatchObject({ status: "duplicate", record: first.record });
     expect(env.uuid).toHaveBeenCalledTimes(ids);
     expect(env.resources).toHaveBeenCalledTimes(1);
     expect(env.uv_factory).toHaveBeenCalledTimes(1);
     expect(env.execute).toHaveBeenCalledTimes(1);
-    env.terminal.resolve({ status: "blocked", code: "DEVICE_TERMINAL_UNAVAILABLE" });
+    env.terminal.resolve({ status: UvExecutionStatus.Blocked, code: "DEVICE_TERMINAL_UNAVAILABLE" });
     await env.app.drain();
-    expect(await env.app.query("task.get", principal("management"), { task_id: first.record.task_id })).toMatchObject({
+    expect(await env.app.query(ServiceOperation.TaskGet, principal(ClientPurpose.Management), { task_id: first.record.task_id })).toMatchObject({
       status: "ok", data: { status: "accepted", execution_blocked: "DEVICE_TERMINAL_UNAVAILABLE" } });
-    expect(await env.app.query("request.get", principal("management"), { purpose: "management", request_id: fixtureId(810) }))
+    expect(await env.app.query(ServiceOperation.RequestGet, principal(ClientPurpose.Management), { purpose: ClientPurpose.Management, request_id: fixtureId(810) }))
       .toEqual({ status: "ok", data: first.record });
-    expect(await env.app.submit("task.submit", request(811, "mcp"), input)).toMatchObject({ status: "rejected",
+    expect(await env.app.submit(ServiceOperation.TaskSubmit, request(811, ClientPurpose.Mcp), input)).toMatchObject({ status: "rejected",
       request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
   });
 
   it("等待计时在串行边界外，跨用途共享名额，持久终态后可创建下一个任务", async () => {
-    const env = scenario(), input = { move_list: [{ action: "等待", seconds: 0.029 }], confirm: true } as const;
-    const first = await env.app.submit("task.submit", request(820), input);
-    if (first.status === "rejected" || first.record.task_id === null) throw new Error("未受理等待任务。");
+    const env = scenario(), input = { move_list: [{ action: ActionType.Wait, seconds: 0.029 }], confirm: true } as const;
+    const first = await env.app.submit(ServiceOperation.TaskSubmit, request(820), input);
+    if (first.status === AdmissionStatus.Rejected || first.record.task_id === null) throw new Error("未受理等待任务。");
     await env.asleep.promise;
-    expect(await env.app.query("task.get", principal("mcp"), { task_id: first.record.task_id })).toMatchObject({
-      status: "ok", data: { status: "running", progress: { action: "等待", deadline_at: "1970-01-01T00:00:01.029Z" } } });
-    expect(await env.app.submit("task.submit", request(821, "mcp"), input)).toMatchObject({ status: "rejected",
+    expect(await env.app.query(ServiceOperation.TaskGet, principal(ClientPurpose.Mcp), { task_id: first.record.task_id })).toMatchObject({
+      status: "ok", data: { status: "running", progress: { action: "wait", deadline_at: "1970-01-01T00:00:01.029Z" } } });
+    expect(await env.app.submit(ServiceOperation.TaskSubmit, request(821, ClientPurpose.Mcp), input)).toMatchObject({ status: "rejected",
       error: { code: "EXPERIMENT_BUSY", details: { task_id: first.record.task_id } } });
     env.wake(); await env.app.drain();
     expect(env.writer.readTask(first.record.task_id)?.value.status).toBe("succeeded");
-    expect(await env.app.submit("task.submit", request(821, "mcp"), input)).toMatchObject({ status: "accepted", record: { status: "succeeded" } });
+    expect(await env.app.submit(ServiceOperation.TaskSubmit, request(821, ClientPurpose.Mcp), input)).toMatchObject({ status: "accepted", record: { status: "succeeded" } });
     await env.app.drain();
     expect(env.uv_factory).not.toHaveBeenCalled();
   });

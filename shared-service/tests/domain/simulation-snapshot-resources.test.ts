@@ -1,3 +1,6 @@
+import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { Board } from "../../../contracts/src/device.js";
+import { ReferenceKind } from "../../../contracts/src/device-results.js";
 import { describe, expect, it } from "vitest";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
@@ -12,7 +15,7 @@ const paths = (snapshot: SimulationSnapshot) => issues(snapshot).map((issue) => 
 const strategies = ["pre_clean", "post_clean", "standalone_clean"] as const;
 
 describe("快照资源拓扑与范围", () => {
-  it.each(["manual", "no_reference", "large_target"] as const)("正式夹具 %s 有效且不修改冻结输入", (variant) => {
+  it.each([SimulationSnapshotVariant.Manual, SimulationSnapshotVariant.NoReference, SimulationSnapshotVariant.LargeTarget] as const)("正式夹具 %s 有效且不修改冻结输入", (variant) => {
     const snapshot = createSimulationSnapshot(variant);
     const before = JSON.stringify(snapshot);
     const first = issues(snapshot);
@@ -30,7 +33,7 @@ describe("快照资源拓扑与范围", () => {
     const snapshot = copy();
     snapshot.resource_profiles.X.channels = [0];
     snapshot.resource_profiles.Y.channels = [0];
-    snapshot.resource_profiles.UV.board = "B1";
+    snapshot.resource_profiles.UV.board = Board.B1;
     snapshot.resource_profiles.UV.channels = [2, 3];
     expect(paths(snapshot)).toEqual(expect.arrayContaining([
       "/resource_profiles/X/channels", "/resource_profiles/Y/channels/0",
@@ -63,7 +66,7 @@ describe("快照资源拓扑与范围", () => {
   it("期限上界和空 HOME 组固定，其他能力与参考不建立额外关系", () => {
     const snapshot = copy();
     for (const resource of Object.values(snapshot.resource_profiles)) {
-      resource.ref_kind = "NONE";
+      resource.ref_kind = ReferenceKind.None;
       resource.capabilities = { motion: false, manual_reference: false, home: false, abort: true, counter: false, stop_feedback: false };
     }
     expect(issues(snapshot)).toEqual([]);

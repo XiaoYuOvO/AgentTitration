@@ -1,3 +1,16 @@
+import { ActionType } from "./plan.js";
+import { PhysicalKnowledge } from "./physical-state.js";
+export enum CleanSkipBasisKind {
+  SameSource = "same_source",
+  WaterCompleted = "water_completed",
+}
+export enum LiquidPathInvalidationReason {
+  OperationUnknown = "operation_unknown",
+  ExternalOperation = "external_operation",
+  SourceChanged = "source_changed",
+  RecoveryRequired = "recovery_required",
+  EvidenceInvalidated = "evidence_invalidated",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static, TSchema } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
@@ -26,19 +39,19 @@ const fields = {
   }, { additionalProperties: false }), Type.Null()]),
   skip_basis: Type.Union([
     Type.Object({
-      kind: Type.Literal("same_source"), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
+      kind: Type.Literal(CleanSkipBasisKind.SameSource), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
       source_id: Uuid, batch_id: nullableId, action: actionName,
     }, { additionalProperties: false }),
     Type.Object({
-      kind: Type.Literal("water_completed"), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
-      source_id: Type.Null(), batch_id: Type.Null(), action: Type.Literal("加水"),
+      kind: Type.Literal(CleanSkipBasisKind.WaterCompleted), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
+      source_id: Type.Null(), batch_id: Type.Null(), action: Type.Literal(ActionType.Water),
     }, { additionalProperties: false }),
     Type.Null(),
   ]),
   invalidated_by: Type.Union([Type.Object({
     operation_id: nullableId, event_id: Uuid,
     reason: Type.Union(([
-      "operation_unknown", "external_operation", "source_changed", "recovery_required", "evidence_invalidated",
+      LiquidPathInvalidationReason.OperationUnknown, LiquidPathInvalidationReason.ExternalOperation, LiquidPathInvalidationReason.SourceChanged, LiquidPathInvalidationReason.RecoveryRequired, LiquidPathInvalidationReason.EvidenceInvalidated,
     ] as const).map((reason) => Type.Literal(reason))),
   }, { additionalProperties: false }), Type.Null()]),
   evidence_ids: evidence,
@@ -48,15 +61,15 @@ function valve<T extends TSchema>(output: T) {
 }
 export const LiquidPathSchema = Type.Union([
   Type.Object({
-    ...fields, knowledge: Type.Literal("known"), syringe_contents: SyringeContentsSchema.anyOf[0],
+    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Known), syringe_contents: SyringeContentsSchema.anyOf[0],
     valve: valve(ValveOutputSchema.anyOf[0]),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, knowledge: Type.Literal("unknown"), syringe_contents: SyringeContentsSchema.anyOf[1],
+    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Unknown), syringe_contents: SyringeContentsSchema.anyOf[1],
     valve: valve(ValveOutputSchema),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, knowledge: Type.Literal("unknown"), syringe_contents: SyringeContentsSchema.anyOf[0],
+    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Unknown), syringe_contents: SyringeContentsSchema.anyOf[0],
     valve: valve(ValveOutputSchema.anyOf[1]),
   }, { additionalProperties: false }),
 ]);

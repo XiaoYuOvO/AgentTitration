@@ -1,4 +1,10 @@
 import { Type } from "@sinclair/typebox";
+import { EntityKind } from "../../contracts/src/common.js";
+import { JournalEventType } from "../../contracts/src/journal-schema.js";
+import { ActionType } from "../../contracts/src/plan.js";
+import { ActionDecisionKind } from "../../contracts/src/action-decision.js";
+import { TaskCommitOperation, TaskCommitPhase } from "../../contracts/src/task-commit.js";
+import { TaskStatus } from "../../contracts/src/task-state.js";
 import { describe, expect, it } from "vitest";
 import { createValidator } from "../../contracts/src/validation.js";
 import { LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema, TaskAcceptedDraftSchema,
@@ -13,24 +19,24 @@ const validate = createValidator(TaskBusinessCommitSchema);
 const validateRecord = createValidator(TaskBusinessRecordSchema);
 function accepted(): TaskBusinessCommit {
   const base = createActionContext().task;
-  return { event_type: "task_accepted", correlation: { task_id: base.entity_id, operation_id: fixtureId(600) },
+  return { event_type: JournalEventType.TaskAccepted, correlation: { task_id: base.entity_id, operation_id: fixtureId(600) },
     commit_id: fixtureId(601), input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: "task", entity_id: base.entity_id, expected_version: 0,
-      replacement: { ...base, version: 1, value: { ...base.value, status: "accepted", task_version: 1, plan_revision: 1,
+    changes: [{ entity_kind: EntityKind.Task, entity_id: base.entity_id, expected_version: 0,
+      replacement: { ...base, version: 1, value: { ...base.value, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1,
         progress_seq: 0, action_index: 0, progress: null, pause: null, inflight_unit: null,
         started_at: null, finished_at: null, cancel_intent: false, budgets: [] } } }],
-    payload: { operation: "accept", phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
+    payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
   };
 }
-function updated(event_type: "task_control_committed" | "effect_committed"): TaskBusinessCommit {
+function updated(event_type: JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted): TaskBusinessCommit {
   const base = createActionContext().task;
   const fields = { correlation: { task_id: base.entity_id, operation_id: fixtureId(602) },
     commit_id: fixtureId(603), input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: "task" as const, entity_id: base.entity_id, expected_version: 1, replacement: { ...base, version: 2 } }] as const,
+    changes: [{ entity_kind: EntityKind.Task as const, entity_id: base.entity_id, expected_version: 1, replacement: { ...base, version: 2 } }] as const,
   };
-  return event_type === "effect_committed"
-    ? { ...fields, event_type, payload: { operation: "advance", phase: "progress", action_result: null } }
-    : { ...fields, event_type, payload: { operation: "pause", phase: null, action_result: null } };
+  return event_type === JournalEventType.EffectCommitted
+    ? { ...fields, event_type, payload: { operation: TaskCommitOperation.Advance, phase: TaskCommitPhase.Progress, action_result: null } }
+    : { ...fields, event_type, payload: { operation: TaskCommitOperation.Pause, phase: null, action_result: null } };
 }
 function record(draft: TaskBusinessCommit) {
   const { event_type, correlation, payload, ...fields } = draft;
@@ -40,7 +46,7 @@ function record(draft: TaskBusinessCommit) {
 }
 
 describe("本地任务提交与日志记录结构", () => {
-  it.each([accepted, () => updated("task_control_committed"), () => updated("effect_committed")])("端口提交与单条记录映射均闭合", (build) => {
+  it.each([accepted, () => updated(JournalEventType.TaskControlCommitted), () => updated(JournalEventType.EffectCommitted)])("端口提交与单条记录映射均闭合", (build) => {
     const draft = build(), before = structuredClone(draft), stored = record(draft);
     expect(validate(draft).valid).toBe(true);
     expect(validateRecord(stored).valid).toBe(true);
@@ -61,27 +67,27 @@ describe("本地任务提交与日志记录结构", () => {
     expect(validate({ ...draft, changes: [{ ...change, replacement: { ...change.replacement, version: 2 } }] }).valid).toBe(false);
     const progress = new WaitAction().initialProgress(waitAction, waitIdentity, createActionContext());
     expect(validate({ ...draft, changes: [{ ...change, replacement: { ...change.replacement, value: { ...change.replacement.value, progress } } }] }).valid).toBe(false);
-    for (const event of ["task_control_committed", "effect_committed"] as const) {
+    for (const event of [JournalEventType.TaskControlCommitted, JournalEventType.EffectCommitted] as const) {
       const update = updated(event);
       expect(validate({ ...update, changes: [{ ...update.changes[0], expected_version: 0 }] }).valid).toBe(false);
     }
   });
 
   it("按事件约束操作和 phase，并保留管理事件中的完成结果", () => {
-    const effect = updated("effect_committed"), control = updated("task_control_committed");
+    const effect = updated(JournalEventType.EffectCommitted), control = updated(JournalEventType.TaskControlCommitted);
     expect(createValidator(LocalTaskProgressDraftSchema)({ ...effect, payload: { ...effect.payload, operation: "cancel" } }).valid).toBe(false);
     expect(validate({ ...effect, payload: { ...effect.payload, phase: null } }).valid).toBe(false);
     expect(validate({ ...control, payload: { ...control.payload, phase: "progress" } }).valid).toBe(false);
     const command = new WaitAction(), context = createActionContext();
     const waiting = command.next(waitAction, command.initialProgress(waitAction, waitIdentity, context), context);
-    if (waiting.kind !== "wait" || waiting.next_progress.action !== "等待") throw new Error("缺少等待决策。");
+    if (waiting.kind !== ActionDecisionKind.Wait || waiting.next_progress.action !== ActionType.Wait) throw new Error("缺少等待决策。");
     const done = command.next(waitAction, waiting.next_progress, { ...context, now_ms: 1029 });
-    if (done.kind !== "done") throw new Error("缺少到期候选。");
+    if (done.kind !== ActionDecisionKind.Done) throw new Error("缺少到期候选。");
     expect(createValidator(LocalTaskControlDraftSchema)({ ...control, payload: { operation: "advance", phase: null, action_result: done.result } }).valid).toBe(true);
   });
 
   it("拒绝缺少关联身份、额外字段、多实体及本地事实或结算引用", () => {
-    const draft = updated("effect_committed");
+    const draft = updated(JournalEventType.EffectCommitted);
     for (const correlation of [{}, { task_id: fixtureId(203) }, { operation_id: fixtureId(600) }, { ...draft.correlation, extra: 1 }]) {
       expect(validate({ ...draft, correlation }).valid).toBe(false);
     }
@@ -97,10 +103,10 @@ describe("本地任务提交与日志记录结构", () => {
   });
 
   it.each(["commit_id", "input_event_ids", "settlement_keys", "changes"])("Schema 工厂拒绝业务字段与 %s 碰撞", (field) => {
-    expect(() => createTaskCommitSchemas("effect_committed", Type.Object({ [field]: Type.String() }, { additionalProperties: false }), TaskEntityChangeSchema)).toThrow();
+    expect(() => createTaskCommitSchemas(JournalEventType.EffectCommitted, Type.Object({ [field]: Type.String() }, { additionalProperties: false }), TaskEntityChangeSchema)).toThrow();
   });
   it("Schema 工厂要求业务与实体变更对象关闭额外字段", () => {
-    expect(() => createTaskCommitSchemas("effect_committed", Type.Object({}), TaskEntityChangeSchema)).toThrow();
-    expect(() => createTaskCommitSchemas("effect_committed", Type.Object({}, { additionalProperties: false }), Type.Object({}))).toThrow();
+    expect(() => createTaskCommitSchemas(JournalEventType.EffectCommitted, Type.Object({}), TaskEntityChangeSchema)).toThrow();
+    expect(() => createTaskCommitSchemas(JournalEventType.EffectCommitted, Type.Object({}, { additionalProperties: false }), Type.Object({}))).toThrow();
   });
 });

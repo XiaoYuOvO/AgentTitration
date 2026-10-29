@@ -1,3 +1,4 @@
+import { TaskAcceptanceErrorCode } from "../../application/tasks/task-acceptance.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import type { PlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import { buildResourceTaskAcceptance, TaskAcceptanceError } from "../../application/tasks/task-acceptance.js";
@@ -9,9 +10,9 @@ export function prepareResourceTaskAcceptance(input: Readonly<{
 }>) {
   const limits = input.limits ?? createDefaultPlanLimits();
   const snapshot = validateSimulationSnapshotInput(input.snapshot, limits);
-  if (!snapshot.valid) throw new TaskAcceptanceError("INVALID_SNAPSHOT", snapshot.issues);
+  if (!snapshot.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidSnapshot, snapshot.issues);
   const resources = validateTaskAcceptanceResourcesInput(input.resources);
-  if (!resources.valid) throw new TaskAcceptanceError("INVALID_RESOURCES", resources.issues.map((issue) => ({
+  if (!resources.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidResources, resources.issues.map((issue) => ({
     ...issue, path: `/resources${issue.path}`,
   })));
   return buildResourceTaskAcceptance({

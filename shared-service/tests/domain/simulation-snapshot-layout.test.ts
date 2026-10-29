@@ -1,5 +1,9 @@
+import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
+import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
 import { describe, expect, it } from "vitest";
-import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
+import { AxisDirection, SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
+import { DeviceResource } from "../../../contracts/src/device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { SnapshotValidationIssuesSchema } from "../../../contracts/src/snapshot-validation.js";
 import type { SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
@@ -7,17 +11,17 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { validateSnapshotLayout } from "../../src/domain/simulation-snapshot-layout.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 
-type Axis = "X" | "Y" | "Z" | "CAMERA";
+type Axis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Camera;
 type AxisPatch = Partial<Pick<SimulationSnapshot["resource_profiles"]["X"],
   "direction" | "logic_to_steps" | "min_position" | "max_position" | "max_delta">>;
-type GridSource = Extract<SimulationSnapshot["sources"][number], { kind: "grid" }>;
+type GridSource = Extract<SimulationSnapshot["sources"][number], { kind: SourceContainerKind.Grid }>;
 const id = (value: number): string => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 const checkSnapshot = createValidator(SimulationSnapshotSchema), checkIssues = createValidator(SnapshotValidationIssuesSchema);
 function first<T>(values: readonly T[]): T {
   const value = values[0]; if (value === undefined) throw new Error("夹具缺少实体。"); return value;
 }
 function simple(): SimulationSnapshot {
-  const snapshot = createSimulationSnapshot(), source = first(snapshot.sources.filter((item) => item.kind === "fixed"));
+  const snapshot = createSimulationSnapshot(), source = first(snapshot.sources.filter((item) => item.kind === SourceContainerKind.Fixed));
   return { ...snapshot, sources: [source], bindings: { valve_water: source.source_id, syringe_clean: source.source_id,
     water_pump: source.source_id, uv_pump: source.source_id }, layout: { ...snapshot.layout,
     source_grid: { origin: { x: 0, y: 0 }, x_vector: { x: 0, y: 0 }, y_vector: { x: 0, y: 0 } },
@@ -26,7 +30,7 @@ function simple(): SimulationSnapshot {
   } };
 }
 function gridSource(value: number, x = 0, y = 0): GridSource {
-  return { schema_version: 1, source_id: id(value), version: 1, kind: "grid", batch_id: id(51),
+  return { schema_version: 1, source_id: id(value), version: 1, kind: SourceContainerKind.Grid, batch_id: id(51),
     grid: { x, y }, capacity_ml: 10, active: true };
 }
 function profile(snapshot: SimulationSnapshot, axis: Axis, patch: AxisPatch): SimulationSnapshot {
@@ -45,10 +49,10 @@ function freeze(value: object): void {
   for (const child of Object.values(value)) if (child !== null && typeof child === "object") freeze(child);
   Object.freeze(value);
 }
-const at = (path: string, code: SnapshotValidationIssue["code"]) => expect.objectContaining({ path, code });
+const at = (path: string, code: string) => expect.objectContaining({ path, code });
 
 describe("模拟快照布局与来源语义", () => {
-  it.each(["manual", "no_reference", "large_target"] as const)("正式夹具 %s 通过", (variant) => {
+  it.each([SimulationSnapshotVariant.Manual, SimulationSnapshotVariant.NoReference, SimulationSnapshotVariant.LargeTarget] as const)("正式夹具 %s 通过", (variant) => {
     expect(validate(createSimulationSnapshot(variant))).toEqual([]);
   });
   it("停用来源保留历史格位，活跃位置独立解析", () => {
@@ -65,7 +69,7 @@ describe("模拟快照布局与来源语义", () => {
     const duplicate = { ...base, sources: [...base.sources, { ...first(base.sources), active: false }] };
     const issues = validate(duplicate);
     expect(issues).toContainEqual(at("/sources/1/source_id", "DUPLICATE_ID"));
-    expect(issues.filter((item) => item.code === "INVALID_REFERENCE")).toHaveLength(4);
+    expect(issues.filter((item) => item.code === SnapshotValidationCode.InvalidReference)).toHaveLength(4);
   });
   it("目标、相机和废液身份唯一，歧义引用不选择数组中的一项", () => {
     const base = simple();
@@ -135,54 +139,55 @@ describe("模拟快照布局与来源语义", () => {
     expect(validate(snapshot)).toEqual([at("/layout/camera_positions/0/position", "INVALID_PRECISION"),
       at("/layout/waste_positions/0/depth_z", "ZERO_STEPS")]);
     const moved = { ...base, layout: { ...base.layout, camera_positions: [{ ...first(base.layout.camera_positions), position: 2 }] } };
-    expect(validate(profile(moved, "CAMERA", { logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 })))
+    expect(validate(profile(moved, DeviceResource.Camera, { logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 })))
       .toEqual([at("/layout/camera_positions/0/position", "OUT_OF_RANGE")]);
   });
-  it.each([[0.5, 1, 1], [0.5, -1, -1], [-0.5, 1, -1], [-0.5, -1, 1]] as const)(
+  it.each([[0.5, AxisDirection.Positive, 1], [0.5, AxisDirection.Negative, -1],
+    [-0.5, AxisDirection.Positive, -1], [-0.5, AxisDirection.Negative, 1]] as const)(
     "%s逻辑单位、方向%s按半步远离0且范围包含端点", (x, direction, expected) => {
-      const snapshot = profile(target(simple(), { x }), "X", { direction, logic_to_steps: { numerator: "1", denominator: "1" },
+      const snapshot = profile(target(simple(), { x }), DeviceResource.X, { direction, logic_to_steps: { numerator: "1", denominator: "1" },
         min_position: Math.min(0, expected), max_position: Math.max(0, expected) });
       expect(validate(snapshot)).toEqual([]);
-      expect(validate(profile(snapshot, "X", { min_position: 0, max_position: 0 })))
+      expect(validate(profile(snapshot, DeviceResource.X, { min_position: 0, max_position: 0 })))
         .toEqual([at("/layout/targets/0/x", "OUT_OF_RANGE")]);
     },
   );
   it("实际目标越界1步报错，绝对位置不套用max_delta", () => {
-    const snapshot = profile(target(simple(), { x: 100 }), "X", { direction: 1,
+    const snapshot = profile(target(simple(), { x: 100 }), DeviceResource.X, { direction: AxisDirection.Positive,
       logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 100, max_delta: 1 });
     expect(validate(snapshot)).toEqual([]);
     expect(validate(target(snapshot, { x: 101 }))).toEqual([at("/layout/targets/0/x", "OUT_OF_RANGE")]);
-    expect(validate(profile(snapshot, "X", { min_position: 1, max_position: 0 }))).toEqual([]);
+    expect(validate(profile(snapshot, DeviceResource.X, { min_position: 1, max_position: 0 }))).toEqual([]);
   });
   it("原点和向量在整数micro内合成0.1+0.2", () => {
     const base = simple();
     const snapshot = profile({ ...base, sources: [...base.sources, gridSource(101, 1)], layout: { ...base.layout,
       source_grid: { origin: { x: 0.1, y: 0 }, x_vector: { x: 0.2, y: 0 }, y_vector: { x: 0, y: 0 } },
-    } }, "X", { direction: 1, logic_to_steps: { numerator: "10", denominator: "1" }, min_position: 0, max_position: 3 });
+    } }, DeviceResource.X, { direction: AxisDirection.Positive, logic_to_steps: { numerator: "10", denominator: "1" }, min_position: 0, max_position: 3 });
     expect(validate(snapshot)).toEqual([]);
-    expect(validate(profile(snapshot, "X", { max_position: 2 }))).toEqual([at("/sources/1/grid", "OUT_OF_RANGE")]);
+    expect(validate(profile(snapshot, DeviceResource.X, { max_position: 2 }))).toEqual([at("/sources/1/grid", "OUT_OF_RANGE")]);
   });
   it("超过安全整数的乘加相消后保留1micro，不转Number", () => {
     const base = simple();
     const snapshot = profile({ ...base, sources: [...base.sources, gridSource(101, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)],
       layout: { ...base.layout, source_grid: { origin: { x: -9007199254.74099, y: 0 },
         x_vector: { x: 0.000003, y: 0 }, y_vector: { x: -0.000002, y: 0 } } },
-    }, "X", { direction: 1, logic_to_steps: { numerator: "1000000", denominator: "1" }, min_position: 0, max_position: 1 });
+    }, DeviceResource.X, { direction: AxisDirection.Positive, logic_to_steps: { numerator: "1000000", denominator: "1" }, min_position: 0, max_position: 1 });
     expect(validate(snapshot)).toEqual([]);
-    expect(validate(profile(snapshot, "X", { max_position: 0 }))).toEqual([at("/sources/1/grid", "OUT_OF_RANGE")]);
+    expect(validate(profile(snapshot, DeviceResource.X, { max_position: 0 }))).toEqual([at("/sources/1/grid", "OUT_OF_RANGE")]);
   });
   it("原点与向量不单独作为目的地，只检查实际来源位置", () => {
     const base = simple();
     const snapshot = profile({ ...base, sources: [...base.sources, gridSource(101, 1)], layout: { ...base.layout,
       source_grid: { origin: { x: -100, y: 0 }, x_vector: { x: 100, y: 0 }, y_vector: { x: 0, y: 0 } },
-    } }, "X", { direction: 1, logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 });
+    } }, DeviceResource.X, { direction: AxisDirection.Positive, logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 });
     expect(validate(snapshot)).toEqual([]);
   });
   it("几何精度失效仅跳过相关轴，独立错误继续汇总", () => {
     const base = simple();
     const snapshot = profile({ ...base, sources: [...base.sources, gridSource(101, 1)], layout: { ...base.layout,
       source_grid: { origin: { x: 0, y: 0 }, x_vector: { x: 0.0000001, y: 2 }, y_vector: { x: 0, y: 0 } },
-    } }, "Y", { direction: 1, logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 });
+    } }, DeviceResource.Y, { direction: AxisDirection.Positive, logic_to_steps: { numerator: "1", denominator: "1" }, min_position: 0, max_position: 1 });
     expect(validate(snapshot)).toEqual([at("/layout/source_grid/x_vector/x", "INVALID_PRECISION"), at("/sources/1/grid", "OUT_OF_RANGE")]);
   });
   it("冻结输入保持不变，每次返回独立且顺序稳定的错误数组", () => {

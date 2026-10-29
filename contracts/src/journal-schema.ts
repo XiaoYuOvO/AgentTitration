@@ -1,3 +1,28 @@
+export enum MemberOrigin {
+  Task = "task",
+  External = "external",
+}
+export enum MemberEffectKind {
+  None = "none",
+  Aspirate = "aspirate",
+  Dispense = "dispense",
+  Transfer = "transfer",
+  Valve = "valve",
+  Position = "position",
+  Reference = "reference",
+}
+export enum EffectDestinationKind {
+  None = "none",
+  Syringe = "syringe",
+  Target = "target",
+  Waste = "waste",
+  Fixed = "fixed",
+}
+export enum LiquidPathEffect {
+  Preserve = "preserve",
+  Update = "update",
+  Invalidate = "invalidate",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TProperties } from "@sinclair/typebox";
 import { DecimalInteger, NonNegativeInteger, PositiveInteger, Purpose, SchemaVersion, Sha256, Timestamp, Uuid } from "./common.js";
@@ -22,29 +47,29 @@ export const FactIdentitySchema = Type.Object({
 
 const memberIdentity = {
   member_index: NonNegativeInteger,
-  origin: Type.Union([Type.Literal("task"), Type.Literal("external")]),
+  origin: Type.Union([Type.Literal(MemberOrigin.Task), Type.Literal(MemberOrigin.External)]),
 };
-const noDestination = Type.Object({ kind: Type.Literal("none") }, { additionalProperties: false });
+const noDestination = Type.Object({ kind: Type.Literal(EffectDestinationKind.None) }, { additionalProperties: false });
 export const MemberEffectSchema = Type.Union([
   Type.Object({
-    ...memberIdentity, kind: Type.Literal("none"), source_id: Type.Null(), batch_id: Type.Null(),
+    ...memberIdentity, kind: Type.Literal(MemberEffectKind.None), source_id: Type.Null(), batch_id: Type.Null(),
     calibration_id: Type.Null(), calibration_version: Type.Null(), requested_steps: Type.Literal("0"),
-    destination: noDestination, liquid_path_effect: Type.Literal("preserve"),
+    destination: noDestination, liquid_path_effect: Type.Literal(LiquidPathEffect.Preserve),
   }, { additionalProperties: false }),
   Type.Object({
     ...memberIdentity,
-    kind: Type.Union((["aspirate", "dispense", "transfer", "valve", "position", "reference"] as const).map((value) => Type.Literal(value))),
+    kind: Type.Union(([MemberEffectKind.Aspirate, MemberEffectKind.Dispense, MemberEffectKind.Transfer, MemberEffectKind.Valve, MemberEffectKind.Position, MemberEffectKind.Reference] as const).map((value) => Type.Literal(value))),
     source_id: Type.Union([Uuid, Type.Null()]), batch_id: Type.Union([Uuid, Type.Null()]),
     calibration_id: Type.Union([Uuid, Type.Null()]), calibration_version: Type.Union([PositiveInteger, Type.Null()]),
     requested_steps: DecimalInteger,
     destination: Type.Union([
       noDestination,
-      Type.Object({ kind: Type.Literal("syringe") }, { additionalProperties: false }),
-      Type.Object({ kind: Type.Literal("target"), tube_id: NonNegativeInteger }, { additionalProperties: false }),
-      Type.Object({ kind: Type.Literal("waste"), waste_id: Uuid }, { additionalProperties: false }),
-      Type.Object({ kind: Type.Literal("fixed"), source_id: Uuid }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal(EffectDestinationKind.Syringe) }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal(EffectDestinationKind.Target), tube_id: NonNegativeInteger }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal(EffectDestinationKind.Waste), waste_id: Uuid }, { additionalProperties: false }),
+      Type.Object({ kind: Type.Literal(EffectDestinationKind.Fixed), source_id: Uuid }, { additionalProperties: false }),
     ]),
-    liquid_path_effect: Type.Union([Type.Literal("preserve"), Type.Literal("update"), Type.Literal("invalidate")]),
+    liquid_path_effect: Type.Union([Type.Literal(LiquidPathEffect.Preserve), Type.Literal(LiquidPathEffect.Update), Type.Literal(LiquidPathEffect.Invalidate)]),
   }, { additionalProperties: false }),
 ]);
 export const SendIntentPayloadSchema = Type.Object({
@@ -56,14 +81,30 @@ export const SendIntentPayloadSchema = Type.Object({
   reservation_commit_ids: Type.Array(Uuid), target_operation_id: Type.Union([Uuid, Type.Null()]),
 }, { additionalProperties: false });
 
-export const JournalEventTypes = [
-  "simulation_initialized", "task_accepted", "task_control_committed", "send_intent", "protocol_registered", "device_observation",
-  "effect_committed", "vision_context_committed", "vision_conclusion_committed", "budget_revision_committed",
-  "lab_data_committed", "lab_export_committed", "vision_project_committed", "vision_result_committed",
-  "reconciliation_committed", "recovery_committed", "tail_isolated", "baseline_published",
-  "retention_committed", "migration_committed",
-] as const;
-export type JournalEventType = typeof JournalEventTypes[number];
+export enum JournalEventType {
+  SimulationInitialized = "simulation_initialized",
+  TaskAccepted = "task_accepted",
+  TaskControlCommitted = "task_control_committed",
+  SendIntent = "send_intent",
+  ProtocolRegistered = "protocol_registered",
+  DeviceObservation = "device_observation",
+  EffectCommitted = "effect_committed",
+  VisionContextCommitted = "vision_context_committed",
+  VisionConclusionCommitted = "vision_conclusion_committed",
+  BudgetRevisionCommitted = "budget_revision_committed",
+  LabDataCommitted = "lab_data_committed",
+  LabExportCommitted = "lab_export_committed",
+  VisionProjectCommitted = "vision_project_committed",
+  VisionResultCommitted = "vision_result_committed",
+  ReconciliationCommitted = "reconciliation_committed",
+  RecoveryCommitted = "recovery_committed",
+  TailIsolated = "tail_isolated",
+  BaselinePublished = "baseline_published",
+  RetentionCommitted = "retention_committed",
+  MigrationCommitted = "migration_committed",
+}
+export const JournalEventTypes = Object.values(JournalEventType);
+
 
 export function createJournalRecordSchema<const E extends JournalEventType, P extends TProperties>(event_type: E, payload: TObject<P>) {
   if (payload.additionalProperties !== false) throw new Error("事件 payload 必须关闭额外字段。");
@@ -74,5 +115,5 @@ export function createJournalRecordSchema<const E extends JournalEventType, P ex
     prev_record_hash: Sha256, record_hash: Sha256,
   }, { additionalProperties: false });
 }
-export const RegisteredRecordSchema = createJournalRecordSchema("protocol_registered", FactIdentitySchema);
-export const SendIntentRecordSchema = createJournalRecordSchema("send_intent", SendIntentPayloadSchema);
+export const RegisteredRecordSchema = createJournalRecordSchema(JournalEventType.ProtocolRegistered, FactIdentitySchema);
+export const SendIntentRecordSchema = createJournalRecordSchema(JournalEventType.SendIntent, SendIntentPayloadSchema);

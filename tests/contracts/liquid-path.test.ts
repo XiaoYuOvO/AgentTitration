@@ -40,13 +40,13 @@ describe("液路逐项证据与汇总", () => {
   it("来源、完成动作、跳过和失效依据使用闭合身份", () => {
     const populated = { ...liquid,
       last_source: { source_id: id, batch_id: null, layout_id: id, layout_version: 1 },
-      last_completed_action: { action: "加水", action_id: id, event_id: id },
-      skip_basis: { kind: "water_completed", liquid_path_version: 1, source_id: null, batch_id: null, action: "加水", evidence_ids: [id] },
+      last_completed_action: { action: "water", action_id: id, event_id: id },
+      skip_basis: { kind: "water_completed", liquid_path_version: 1, source_id: null, batch_id: null, action: "water", evidence_ids: [id] },
       invalidated_by: { operation_id: null, reason: "recovery_required", event_id: id },
     };
     expect(check(populated).valid).toBe(true);
-    expect(check({ ...populated, skip_basis: { ...populated.skip_basis, kind: "same_source", source_id: id, action: "添加" } }).valid).toBe(true);
-    expect(check({ ...populated, skip_basis: { ...populated.skip_basis, action: "添加" } }).valid).toBe(false);
+    expect(check({ ...populated, skip_basis: { ...populated.skip_basis, kind: "same_source", source_id: id, action: "add" } }).valid).toBe(true);
+    expect(check({ ...populated, skip_basis: { ...populated.skip_basis, action: "add" } }).valid).toBe(false);
     expect(check({ ...populated, skip_basis: { ...populated.skip_basis, evidence_ids: [] } }).valid).toBe(false);
     expect(check({ ...populated, last_source: { ...populated.last_source, extra: true } }).valid).toBe(false);
     expect(check({ ...populated, invalidated_by: { ...populated.invalidated_by, reason: "anything" } }).valid).toBe(false);

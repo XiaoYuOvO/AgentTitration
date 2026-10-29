@@ -1,3 +1,21 @@
+export enum ActionType {
+  Start = "start",
+  Add = "add",
+  Dropwise = "dropwise",
+  Titrate = "titrate",
+  Clean = "clean",
+  Water = "water",
+  Uv = "uv",
+  Shake = "shake",
+  Wait = "wait",
+}
+const actionTypeLabels: Readonly<Record<ActionType, string>> = Object.freeze({
+  [ActionType.Start]: "启动", [ActionType.Add]: "添加", [ActionType.Dropwise]: "滴加", [ActionType.Titrate]: "滴定",
+  [ActionType.Clean]: "清洗", [ActionType.Water]: "加水", [ActionType.Uv]: "UV", [ActionType.Shake]: "振荡", [ActionType.Wait]: "等待",
+});
+export function getActionTypeLabel(action: ActionType): string { return actionTypeLabels[action]; }
+export function tryParseActionType(value: unknown): ActionType | undefined { return Object.values(ActionType).find((action) => action === value); }
+
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
@@ -16,12 +34,12 @@ const transferFields = {
 };
 
 export const ActionSchema = Type.Union([
-  Type.Object({ action: Type.Literal("启动") }, { additionalProperties: false }),
-  Type.Object({ action: Type.Literal("添加"), ...transferFields }, { additionalProperties: false }),
-  Type.Object({ action: Type.Literal("滴加"), ...transferFields }, { additionalProperties: false }),
+  Type.Object({ action: Type.Literal(ActionType.Start) }, { additionalProperties: false }),
+  Type.Object({ action: Type.Literal(ActionType.Add), ...transferFields }, { additionalProperties: false }),
+  Type.Object({ action: Type.Literal(ActionType.Dropwise), ...transferFields }, { additionalProperties: false }),
   Type.Object(
     {
-      action: Type.Literal("滴定"),
+      action: Type.Literal(ActionType.Titrate),
       ...transferFields,
       vision_project_id: Uuid,
       vision_project_version: PositiveInteger,
@@ -29,20 +47,20 @@ export const ActionSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
-    { action: Type.Literal("清洗"), cycles: PositiveInteger },
+    { action: Type.Literal(ActionType.Clean), cycles: PositiveInteger },
     { additionalProperties: false },
   ),
   Type.Object(
-    { action: Type.Literal("加水"), volume_ml: volume, target_tube: NonNegativeInteger },
+    { action: Type.Literal(ActionType.Water), volume_ml: volume, target_tube: NonNegativeInteger },
     { additionalProperties: false },
   ),
-  Type.Object({ action: Type.Literal("UV"), volume_ml: volume }, { additionalProperties: false }),
+  Type.Object({ action: Type.Literal(ActionType.Uv), volume_ml: volume }, { additionalProperties: false }),
   Type.Object(
-    { action: Type.Literal("振荡"), cycles: PositiveInteger },
+    { action: Type.Literal(ActionType.Shake), cycles: PositiveInteger },
     { additionalProperties: false },
   ),
   Type.Object(
-    { action: Type.Literal("等待"), seconds: Type.Number({ exclusiveMinimum: 0 }) },
+    { action: Type.Literal(ActionType.Wait), seconds: Type.Number({ exclusiveMinimum: 0 }) },
     { additionalProperties: false },
   ),
 ]);

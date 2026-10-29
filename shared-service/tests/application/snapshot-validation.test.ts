@@ -1,3 +1,4 @@
+import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
@@ -17,7 +18,7 @@ function rehash(snapshot: SimulationSnapshot): SimulationSnapshot {
 }
 
 describe("模拟快照的结构、哈希与语义检查", () => {
-  it.each(["manual", "no_reference", "large_target"] as const)("接受 %s 冻结夹具并保留原值", (variant) => {
+  it.each([SimulationSnapshotVariant.Manual, SimulationSnapshotVariant.NoReference, SimulationSnapshotVariant.LargeTarget] as const)("接受 %s 冻结夹具并保留原值", (variant) => {
     const snapshot = createSimulationSnapshot(variant);
     const before = canonicalJson(snapshot);
     expect(validateSimulationSnapshotInput(snapshot)).toEqual({ valid: true, value: snapshot });

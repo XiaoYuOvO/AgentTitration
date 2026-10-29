@@ -1,15 +1,20 @@
+export enum NtRelativeOpenStatus {
+  Opened = "opened",
+  Fault = "fault",
+  BackendInvalidated = "backend_invalidated",
+}
 import koffi from "koffi";
 import { normalizeRuntimePath, RuntimePathError } from "./runtime-path.js";
 import { createNtRelativeNative } from "./nt-relative-native.js";
-import type { NtChildKind, NtRelativeAttempt, NtRelativeNative } from "./nt-relative-native.js";
+import { NtChildKind, type NtRelativeAttempt, type NtRelativeNative } from "./nt-relative-native.js";
 import { Win32CallError } from "./win32-runtime.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
 export type NtRelativeOpenResult =
-  | Readonly<{ status: "opened"; handle: Win32Handle; ntstatus: number }>
-  | Readonly<{ status: "fault"; operation: string; ntstatus: number | null; dos_code: number | null }>
-  | Readonly<{ status: "backend_invalidated"; reason: string; ntstatus: number | null }>;
-type Invalidated = Extract<NtRelativeOpenResult, { status: "backend_invalidated" }>;
+  | Readonly<{ status: NtRelativeOpenStatus.Opened; handle: Win32Handle; ntstatus: number }>
+  | Readonly<{ status: NtRelativeOpenStatus.Fault; operation: string; ntstatus: number | null; dos_code: number | null }>
+  | Readonly<{ status: NtRelativeOpenStatus.BackendInvalidated; reason: string; ntstatus: number | null }>;
+type Invalidated = Extract<NtRelativeOpenResult, { status: NtRelativeOpenStatus.BackendInvalidated }>;
 type BackendState = {
   native: NtRelativeNative;
   invalidated: Invalidated | null;
@@ -33,7 +38,7 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
   const state: BackendState = { native, invalidated: null, handles: new Map(), attempts: new Set(), parents: new Set() };
   const invalidate = (reason: string, ntstatus: number | null, parent: Win32Handle): Invalidated => {
     state.parents.add(parent);
-    state.invalidated = Object.freeze({ status: "backend_invalidated", reason, ntstatus });
+    state.invalidated = Object.freeze({ status: NtRelativeOpenStatus.BackendInvalidated, reason, ntstatus });
     retainedBackends.add(state);
     return state.invalidated;
   };
@@ -45,7 +50,7 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
       try {
         attempt = native.allocate(parent, single_name, kind);
       } catch (cause) {
-        return { status: "fault", operation: "Allocate", ntstatus: null, dos_code: dosCode(cause) };
+        return { status: NtRelativeOpenStatus.Fault, operation: "Allocate", ntstatus: null, dos_code: dosCode(cause) };
       }
       state.attempts.add(attempt);
       let ntstatus: number;
@@ -70,7 +75,7 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
       if (ntstatus < 0) {
         let code: number | null = null;
         try { code = native.dosError(ntstatus); } catch { /* 原始 NTSTATUS 已保留。 */ }
-        return finish({ status: "fault", operation: "NtCreateFile", ntstatus, dos_code: code });
+        return finish({ status: NtRelativeOpenStatus.Fault, operation: "NtCreateFile", ntstatus, dos_code: code });
       }
       let handle: Win32Handle;
       try {
@@ -80,19 +85,19 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
         return invalidate(`NtCreateFile 句柄解码失败：${message(cause)}`, ntstatus, parent);
       }
       state.handles.set(handle, parent);
-      let fault: Extract<NtRelativeOpenResult, { status: "fault" }> | undefined;
+      let fault: Extract<NtRelativeOpenResult, { status: NtRelativeOpenStatus.Fault }> | undefined;
       let evidence = "";
       try {
         const attributes = native.attributes(handle);
         if (attributes.reparse_point) {
-          fault = { status: "fault", operation: "RejectReparsePoint", ntstatus, dos_code: 4390 };
+          fault = { status: NtRelativeOpenStatus.Fault, operation: "RejectReparsePoint", ntstatus, dos_code: 4390 };
           evidence = "条目为重解析点";
-        } else if (attributes.directory !== (kind === "directory")) {
-          fault = { status: "fault", operation: "RejectEntryKind", ntstatus, dos_code: 267 };
+        } else if (attributes.directory !== (kind === NtChildKind.Directory)) {
+          fault = { status: NtRelativeOpenStatus.Fault, operation: "RejectEntryKind", ntstatus, dos_code: 267 };
           evidence = "条目类型不匹配";
         }
       } catch (cause) {
-        fault = { status: "fault", operation: "Attributes", ntstatus, dos_code: dosCode(cause) };
+        fault = { status: NtRelativeOpenStatus.Fault, operation: "Attributes", ntstatus, dos_code: dosCode(cause) };
         evidence = `属性查询失败：${message(cause)}`;
       }
       if (fault !== undefined) {
@@ -104,7 +109,7 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
         }
         return finish(fault);
       }
-      return finish({ status: "opened", handle, ntstatus });
+      return finish({ status: NtRelativeOpenStatus.Opened, handle, ntstatus });
     },
     close(handle: Win32Handle): void {
       if (state.invalidated !== null) throw new Error(state.invalidated.reason);

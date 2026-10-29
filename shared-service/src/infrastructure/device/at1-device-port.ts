@@ -1,3 +1,8 @@
+import { SendAuthorizationMode, FrameKind, ByteWriteOutcome, FrameParseKind, SynchronizationStatus, DeviceTicketStatus, WithdrawStatus } from "../../ports/device.js";
+import { NativeOperation, SyncOperation } from "../../../../contracts/src/device.js";
+import { WriteStatus, ObservationKind, TransportPhase } from "../../../../contracts/src/journal.js";
+import { receiveDeviceFrame } from "./at1-frame-handlers.js";
+import { observeResultBefore, observeResultAfter } from "./at1-result-observers.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { SystemState } from "../../../../contracts/src/device-results.js";
 import type { DeviceObservation, SendIntentPayload, WriteResult } from "../../../../contracts/src/journal.js";
@@ -19,8 +24,9 @@ type SyncAttempt = {
   challenge: string; resolve: (value: SynchronizeResult) => void; timer: ReturnType<typeof setTimeout>;
 };
 const MAX_ID = 2_147_483_647;
-const necessary = new Set(["PING", "STATE", "RESULT", "HALT", "DISARM"]);
-const ordinary = new Set(["HOME", "MXY", "MZ", "PMOVE", "CMOVE", "RMOVE", "VALVE", "PAR"]);
+const necessary: ReadonlySet<NativeOperation> = new Set([NativeOperation.Ping, NativeOperation.State, NativeOperation.Result, NativeOperation.Halt, NativeOperation.Disarm]);
+const ordinary: ReadonlySet<NativeOperation> = new Set([NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove,
+  NativeOperation.CameraMove, NativeOperation.RackMove, NativeOperation.Valve, NativeOperation.Parallel]);
 
 export function createDevicePort(options: DevicePortOptions): DevicePort {
   return new At1DevicePort(options);
@@ -68,12 +74,12 @@ class At1DevicePort implements DevicePort {
       state.freeze(this.closed ? "CLOSED" : !this.synced ? "UNSYNCED" : "QUEUE_FULL");
       return state.ticket;
     }
-    if (this.pending && !this.pending.write_started && this.options.policy.authorization().mode === "restricted_stop") {
+    if (this.pending && !this.pending.write_started && this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop) {
       this.reject(this.pending, "AUTHORIZATION_CHANGED");
     }
     this.active.set(state.ticket.ticket_id, state);
     const operation = state.descriptor.command.operation;
-    if (operation === "HALT" || operation === "ABORT") {
+    if (operation === NativeOperation.Halt || operation === NativeOperation.Abort) {
       const index = this.queue.findIndex((item) => !["HALT", "ABORT"].includes(item.descriptor.command.operation));
       this.queue.splice(index < 0 ? this.queue.length : index, 0, state);
     } else {
@@ -83,17 +89,17 @@ class At1DevicePort implements DevicePort {
     return state.ticket;
   }
 
-  withdraw(ticket_id: string): "withdrawn" | "already_submitted" | "not_found" {
+  withdraw(ticket_id: string): WithdrawStatus {
     const state = this.active.get(ticket_id);
-    if (!state) return "not_found";
-    if (state.selected) return "already_submitted";
+    if (!state) return WithdrawStatus.NotFound;
+    if (state.selected) return WithdrawStatus.AlreadySubmitted;
     this.queue.splice(this.queue.indexOf(state), 1);
     this.reject(state, "WITHDRAWN");
-    return "withdrawn";
+    return WithdrawStatus.Withdrawn;
   }
 
   synchronize(): Promise<SynchronizeResult> {
-    if (this.closed) return Promise.resolve({ status: "failed", code: "CLOSED" });
+    if (this.closed) return Promise.resolve({ status: SynchronizationStatus.Failed, code: "CLOSED" });
     this.loseSync("SYNCHRONIZING", false);
     const challenge = randomBytes(16).toString("hex");
     const revision = this.syncRevision;
@@ -102,15 +108,15 @@ class At1DevicePort implements DevicePort {
         challenge, resolve, timer: setTimeout(() => this.loseSync("SYNC_TIMEOUT"), this.syncTimeout),
       };
       this.syncAttempt = attempt;
-      this.transportObservation(null, "write_started", "SYNC");
+      this.transportObservation(null, TransportPhase.WriteStarted, SyncOperation.Sync);
       if (this.syncAttempt !== attempt || this.syncRevision !== revision || this.closed) return;
       try {
-        const bytes = encodeFrame({ kind: "Q", id: 0, code: "SYNC", data: challenge }, 4096);
+        const bytes = encodeFrame({ kind: FrameKind.Q, id: 0, code: SyncOperation.Sync, data: challenge }, 4096);
         void this.options.transport.write(bytes).then(
           (result) => {
             if (this.syncRevision !== revision || this.closed) return;
-            this.transportObservation(null, result.outcome === "written" ? "write_completed" : "write_fault", result.code);
-            if (result.outcome !== "written") this.loseSync(result.code ?? "SYNC_WRITE_FAULT");
+            this.transportObservation(null, result.outcome === ByteWriteOutcome.Written ? TransportPhase.WriteCompleted : TransportPhase.WriteFault, result.code);
+            if (result.outcome !== ByteWriteOutcome.Written) this.loseSync(result.code ?? "SYNC_WRITE_FAULT");
           },
           () => { if (this.syncRevision === revision && !this.closed) this.loseSync("SYNC_WRITE_FAULT"); },
         );
@@ -153,9 +159,9 @@ class At1DevicePort implements DevicePort {
     const state = this.queue.shift();
     if (!state) return;
     const authorization = this.options.policy.authorization();
-    if ((authorization.mode === "restricted_stop" && !this.restrictedAllowed(state))
+    if ((authorization.mode === SendAuthorizationMode.RestrictedStop && !this.restrictedAllowed(state))
       || (this.lastConfirmed >= MAX_ID - 1024 && !necessary.has(state.descriptor.command.operation)
-        && state.descriptor.command.operation !== "ABORT")) {
+        && state.descriptor.command.operation !== NativeOperation.Abort)) {
       this.reject(state, "SEND_NOT_AUTHORIZED");
       return;
     }
@@ -173,7 +179,7 @@ class At1DevicePort implements DevicePort {
     let intent: SendIntentPayload;
     try {
       const data = this.options.registry.encode(state.descriptor.command);
-      bytes = encodeFrame({ kind: "Q", id: state.id, code: state.descriptor.command.operation, data }, 4096);
+      bytes = encodeFrame({ kind: FrameKind.Q, id: state.id, code: state.descriptor.command.operation, data }, 4096);
       const descriptor = state.descriptor;
       intent = {
         operation_id: descriptor.operation_id, unit_id: descriptor.unit_id, command: descriptor.command,
@@ -182,9 +188,9 @@ class At1DevicePort implements DevicePort {
         member_effects: descriptor.member_effects, snapshot_refs: descriptor.snapshot_refs,
         reservation_commit_ids: descriptor.reservation_commit_ids, target_operation_id: descriptor.target_operation_id,
       };
-      if (authorization.mode === "restricted_stop") {
+      if (authorization.mode === SendAuthorizationMode.RestrictedStop) {
         this.options.policy.recordUnpersisted(structuredClone(intent));
-        if (this.current(state) && this.options.policy.authorization().mode === "restricted_stop"
+        if (this.current(state) && this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop
           && this.options.policy.authorization().storage_epoch === authorization.storage_epoch && this.restrictedAllowed(state)) {
           this.write(state, bytes, authorization);
         } else {
@@ -204,7 +210,7 @@ class At1DevicePort implements DevicePort {
   private authorized(state: DeviceTicketState, epoch: number, bytes: Uint8Array, result: WriteResult): void {
     if (!this.current(state)) return;
     const current = this.options.policy.authorization();
-    if (result.status !== "durable" || current.mode !== "normal"
+    if (result.status !== WriteStatus.Durable || current.mode !== SendAuthorizationMode.Normal
       || current.storage_epoch !== epoch || result.receipt.storage_epoch !== epoch) {
       this.reject(state, "SEND_INTENT_INVALIDATED");
       return;
@@ -215,7 +221,7 @@ class At1DevicePort implements DevicePort {
   private restrictedAllowed(state: DeviceTicketState): boolean {
     const operation = state.descriptor.command.operation;
     if (!necessary.has(operation)) return false;
-    if (operation !== "DISARM") return true;
+    if (operation !== NativeOperation.Disarm) return true;
     if (!this.system || this.system.active_id !== 0 || this.system.active_count !== 0 || this.system.active_control_id !== 0) return false;
     return ![...this.records.values()].some((item) => !item.finished && item.write_started
       && (ordinary.has(item.descriptor.command.operation) || ["ABORT", "HALT"].includes(item.descriptor.command.operation)));
@@ -233,7 +239,7 @@ class At1DevicePort implements DevicePort {
     state.terminalTimer = setTimeout(() => {
       if (!state.finished && state.generation === this.generation) this.loseSync("TERMINAL_TIMEOUT");
     }, this.terminalTimeout);
-    this.transportObservation(state, "write_started", null);
+    this.transportObservation(state, TransportPhase.WriteStarted, null);
     if (!this.current(state)) return;
     const current = this.options.policy.authorization();
     if (current.mode !== authorization.mode || current.storage_epoch !== authorization.storage_epoch) {
@@ -244,45 +250,43 @@ class At1DevicePort implements DevicePort {
     try {
       void this.options.transport.write(bytes).then(
         (result) => this.written(state, result),
-        () => this.written(state, { outcome: "possibly_written", bytes_written: null, code: "WRITE_FAULT" }),
+        () => this.written(state, { outcome: ByteWriteOutcome.PossiblyWritten, bytes_written: null, code: "WRITE_FAULT" }),
       );
     } catch {
-      this.written(state, { outcome: "possibly_written", bytes_written: null, code: "WRITE_FAULT" });
+      this.written(state, { outcome: ByteWriteOutcome.PossiblyWritten, bytes_written: null, code: "WRITE_FAULT" });
     }
   }
 
   private written(state: DeviceTicketState, result: ByteWriteResult): void {
-    this.transportObservation(state, result.outcome === "written" ? "write_completed" : "write_fault", result.code);
+    this.transportObservation(state, result.outcome === ByteWriteOutcome.Written ? TransportPhase.WriteCompleted : TransportPhase.WriteFault, result.code);
     if (state.generation !== this.generation || !this.synced) return;
-    if (result.outcome === "not_written" && !state.registered && !state.finished) state.write_started = false;
-    if (result.outcome !== "written") this.loseSync(result.code ?? "WRITE_FAULT");
+    if (result.outcome === ByteWriteOutcome.NotWritten && !state.registered && !state.finished) state.write_started = false;
+    if (result.outcome !== ByteWriteOutcome.Written) this.loseSync(result.code ?? "WRITE_FAULT");
   }
 
   private receive(bytes: Uint8Array): void {
     if (this.closed) return;
+    const target = { synchronize: (frame: WireFrame) => this.confirmSynchronization(frame),
+      acknowledge: (frame: WireFrame) => this.acknowledge(frame), result: (frame: WireFrame) => this.result(frame),
+      fail: (code: string) => this.loseSync(code) };
     for (const parsed of this.decoder.push(bytes)) {
-      if (parsed.kind === "error") { this.loseSync(parsed.code); continue; }
-      const frame = parsed.frame;
-      if (frame.kind === "R" && frame.id === 0) {
-        const attempt = this.syncAttempt;
-        if (!attempt) continue;
-        const snapshot = decodeSyncResult(frame, attempt.challenge);
-        if (!snapshot) continue;
-        clearTimeout(attempt.timer);
-        this.syncAttempt = null;
-        this.lastConfirmed = snapshot.last_received_id;
-        this.generation = randomUUID();
-        this.synced = true;
-        attempt.resolve({ status: "synchronized", communication_generation: this.generation, snapshot });
-        this.schedule();
-      } else if (frame.kind === "A") {
-        this.acknowledge(frame);
-      } else if (frame.kind === "R") {
-        this.result(frame);
-      } else if (frame.kind === "E" && frame.code === "ERROR") {
-        this.loseSync("PROTOCOL_ERROR");
-      }
+      if (parsed.kind === FrameParseKind.Error) { this.loseSync(parsed.code); continue; }
+      receiveDeviceFrame(parsed.frame, target);
     }
+  }
+
+  private confirmSynchronization(frame: WireFrame): void {
+    const attempt = this.syncAttempt;
+    if (!attempt) return;
+    const snapshot = decodeSyncResult(frame, attempt.challenge);
+    if (!snapshot) return;
+    clearTimeout(attempt.timer);
+    this.syncAttempt = null;
+    this.lastConfirmed = snapshot.last_received_id;
+    this.generation = randomUUID();
+    this.synced = true;
+    attempt.resolve({ status: SynchronizationStatus.Synchronized, communication_generation: this.generation, snapshot });
+    this.schedule();
   }
 
   private acknowledge(frame: WireFrame): void {
@@ -305,23 +309,15 @@ class At1DevicePort implements DevicePort {
     const decoded = decodeNativeCommandResult(state.descriptor.command, frame);
     if (!decoded.ok) { this.loseSync(decoded.code); return; }
     const result = decoded.result;
-    this.emit(state, { kind: "terminal", result });
-    if (result.operation === "PAR" && result.result_code !== "REJECTED") {
-      for (const member of result.payload.members) this.emit(state, { kind: "member", member });
-    }
+    this.emit(state, { kind: ObservationKind.Terminal, result });
+    const target = { command: state.descriptor.command, emit: (observation: DeviceObservation) => this.emit(state, observation),
+      rememberSystem: (snapshot: SystemState) => { this.system = structuredClone(snapshot); } };
+    observeResultBefore(result, target);
     const generation = state.generation;
     if (state.finished || generation === null || generation !== this.generation || !this.synced) return;
     if (!state.registered) { this.loseSync("RESULT_BEFORE_ACK"); return; }
-    if (result.operation === "STATE" && result.result_code === "OK") {
-      const command = state.descriptor.command;
-      if (command.operation === "STATE" && command.params.resource === "SYSTEM" && "armed" in result.payload) {
-        this.system = structuredClone(result.payload);
-        this.emit(state, { kind: "system_state", state: result.payload });
-      } else if (command.operation === "STATE" && "resource_version" in result.payload) {
-        this.emit(state, { kind: "resource_state", resource: command.params.resource, state: result.payload });
-      }
-    }
-    state.finish({ status: "terminal", operation_id: state.descriptor.operation_id,
+    observeResultAfter(result, target);
+    state.finish({ status: DeviceTicketStatus.Terminal, operation_id: state.descriptor.operation_id,
       pico_request_id: frame.id, communication_generation: generation, result });
     this.active.delete(state.ticket.ticket_id);
   }
@@ -340,18 +336,18 @@ class At1DevicePort implements DevicePort {
     this.system = null;
     if (this.syncAttempt) {
       clearTimeout(this.syncAttempt.timer);
-      this.syncAttempt.resolve({ status: "failed", code });
+      this.syncAttempt.resolve({ status: SynchronizationStatus.Failed, code });
       this.syncAttempt = null;
     }
     for (const state of this.active.values()) state.freeze(code);
     this.active.clear();
     this.queue.length = 0;
     this.pending = null;
-    if (notify) this.transportObservation(null, "write_fault", code);
+    if (notify) this.transportObservation(null, TransportPhase.WriteFault, code);
   }
 
-  private transportObservation(state: DeviceTicketState | null, phase: "write_started" | "write_completed" | "write_fault", code: string | null): void {
-    this.emit(state, { kind: "transport", phase, code });
+  private transportObservation(state: DeviceTicketState | null, phase: TransportPhase, code: string | null): void {
+    this.emit(state, { kind: ObservationKind.Transport, phase, code });
   }
 
   private emit(state: DeviceTicketState | null, observation: DeviceObservation): void {
@@ -361,7 +357,7 @@ class At1DevicePort implements DevicePort {
       originating_communication_generation: state?.generation ?? null,
       pico_request_id: state?.id ?? null, observed_at: new Date(this.now()).toISOString(), observation,
     };
-    if (this.options.policy.authorization().mode === "restricted_stop") this.options.policy.recordUnpersisted(structuredClone(evidence));
+    if (this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop) this.options.policy.recordUnpersisted(structuredClone(evidence));
     for (const listener of this.listeners) listener(structuredClone(evidence));
   }
 

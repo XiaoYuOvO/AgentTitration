@@ -8,7 +8,7 @@ const dependencies = {
   valve_version: null, liquid_path_version: null, sources: [],
 };
 const progress = {
-  schema_version: 1, action: "启动", action_id: id, action_index: 0, node_id: id, node_index: 0,
+  schema_version: 1, action: "start", action_id: id, action_index: 0, node_id: id, node_index: 0,
   dependency_versions: dependencies, pending_unit_id: id, stage: "inspect", completed: false,
   required_resources: [], resource_index: 0, board_index: 0,
 };

@@ -1,11 +1,15 @@
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { describe, expect, it } from "vitest";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema, TaskBusinessRecordSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
-import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { LocalTaskRunner } from "../../src/application/tasks/local-task-runner.js";
-import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
-import type { RecordValidator } from "../../src/infrastructure/persistence/journal-codec.js";
+import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
+import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { prepareTaskAcceptance } from "../../src/infrastructure/simulation/task-acceptance.js";
@@ -14,14 +18,14 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 const context = (count = 2) => ({ task_id: fixtureId(203), action_ids: Array.from({ length: count }, (_, i) => fixtureId(201 + i)),
   commit_id: fixtureId(3000), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
-const original = { move_list: [{ action: "等待", seconds: 1 }, { action: "等待", seconds: 2 }] };
+const original = { move_list: [{ action: ActionType.Wait, seconds: 1 }, { action: ActionType.Wait, seconds: 2 }] };
 const selected = createSimulationSnapshot();
 function setup() {
   const files = new MemoryJournalFiles(), clock = { now_ms: 1000 };
-  const codec = new JournalCodec(new Map<string, RecordValidator>([
-    ["task_accepted", createValidator(TaskAcceptedRecordSchema)],
-    ["task_control_committed", createValidator(LocalTaskControlRecordSchema)],
-    ["effect_committed", createValidator(LocalTaskProgressRecordSchema)],
+  const codec = createFixtureJournalCodec(new Map<JournalEventType, RecordValidator>([
+    [JournalEventType.TaskAccepted, createValidator(TaskAcceptedRecordSchema)],
+    [JournalEventType.TaskControlCommitted, createValidator(LocalTaskControlRecordSchema)],
+    [JournalEventType.EffectCommitted, createValidator(LocalTaskProgressRecordSchema)],
   ]));
   let event = 0;
   const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
@@ -54,12 +58,12 @@ describe("原始等待计划到权威任务日志", () => {
     if (initial === null) throw new Error("受理同步后缺少任务。");
     expect(initial).toEqual(draft.changes[0].replacement);
     expect(initial).not.toBe(draft.changes[0].replacement);
-    const registry = new ActionRegistry(); registry.register(new WaitAction());
+    const registry = new ActionRegistry();
     const runner = new LocalTaskRunner({ initial_task: initial, registry, commits: h.writer, context: () => createActionContext(h.clock.now_ms),
       storage: () => { const status = h.writer.status(); return { writable: status.fault === null, storage_epoch: status.storage_epoch }; } });
     for (const [index, now_ms] of [1000, 1000, 2000, 2000, 4000].entries()) {
       h.clock.now_ms = now_ms;
-      const response = await runner.execute({ operation: { kind: "advance", node_id: fixtureId(4100 + index) }, commit_id: fixtureId(3100 + index),
+      const response = await runner.execute({ operation: { kind: TaskCommitOperation.Advance, node_id: fixtureId(4100 + index) }, commit_id: fixtureId(3100 + index),
         correlation: { task_id: fixtureId(203), operation_id: fixtureId(2100 + index) } });
       expect(response.status).toBe("published");
     }
@@ -73,7 +77,7 @@ describe("原始等待计划到权威任务日志", () => {
       if (!checked.valid) throw new Error("业务日志结构无效。");
       return checked.value;
     });
-    expect(log.map((record) => record.event_type)).toEqual(["task_accepted", "task_control_committed", "effect_committed",
+    expect(log.map((record) => record.event_type)).toEqual([JournalEventType.TaskAccepted, "task_control_committed", "effect_committed",
       "effect_committed", "effect_committed", "task_control_committed"]);
     expect(log[0]?.payload).toMatchObject({ submitted_plan: original, changes: [{ replacement: initial }] });
     expect(log[3]?.payload.action_result?.progress.action_id).toBe(fixtureId(201));
@@ -92,9 +96,9 @@ describe("原始等待计划到权威任务日志", () => {
   it("计划、执行能力和快照错误均在提交前拒绝", async () => {
     const h = setup();
     const submit = async (submitted_plan: unknown, snapshot: unknown = selected) => h.writer.commit(prepareTaskAcceptance({ submitted_plan, snapshot, context: context() }));
-    await expect(submit({ move_list: [{ action: "等待", seconds: 0.0001 }, { action: "等待", seconds: 1 }] }))
+    await expect(submit({ move_list: [{ action: ActionType.Wait, seconds: 0.0001 }, { action: ActionType.Wait, seconds: 1 }] }))
       .rejects.toMatchObject({ code: "INVALID_PLAN" });
-    await expect(submit({ move_list: [{ action: "启动" }, { action: "等待", seconds: 1 }] })).rejects.toMatchObject({ code: "UNSUPPORTED_ACTION" });
+    await expect(submit({ move_list: [{ action: ActionType.Start }, { action: ActionType.Wait, seconds: 1 }] })).rejects.toMatchObject({ code: "UNSUPPORTED_ACTION" });
     await expect(submit(original, { ...selected, content_hash: "0".repeat(64) })).rejects.toMatchObject({ code: "INVALID_SNAPSHOT" });
     expect(h.files.calls).toEqual([]);
     expect(h.writer.readTask(fixtureId(203))).toBeNull();
@@ -102,7 +106,7 @@ describe("原始等待计划到权威任务日志", () => {
   it("受理完整行同步失败时保持未公开并冻结重试", async () => {
     const h = setup(), draft = prepareTaskAcceptance({ submitted_plan: original, snapshot: selected, context: context() });
     h.files.syncFault = { operation: "file", phase: "sync", code: "test_sync_failed", platform_code: 112,
-      message: "Injected sync failure.", write_outcome: "uncertain" };
+      message: "Injected sync failure.", write_outcome: WriteOutcome.Uncertain };
     expect(await h.writer.commit(draft)).toMatchObject({ status: "storage_fault", storage_epoch: 2, write_outcome: "uncertain" });
     expect(h.files.bytes.at(-1)).toBe(10);
     expect(h.writer.readTask(fixtureId(203))).toBeNull();

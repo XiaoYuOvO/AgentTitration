@@ -37,7 +37,7 @@ describe("规范字符串的完整边界", () => {
       expect(credential({ token: "A".repeat(43) + ending, credential_version: 1,
         status: "active", updated_at: "2026-01-01T00:00:00Z" }).valid).toBe(false);
       expect(sync({ operation: "SYNC", params: { challenge: "a".repeat(32) + ending } }).valid).toBe(false);
-      expect(plan({ move_list: [{ action: "等待", seconds: 1 }], initial_volumes_ml: { [`0${ending}`]: 0 } }).valid).toBe(false);
+      expect(plan({ move_list: [{ action: "wait", seconds: 1 }], initial_volumes_ml: { [`0${ending}`]: 0 } }).valid).toBe(false);
       expect(effect({ ...member, requested_steps: `0${ending}` }).valid).toBe(false);
     }
   });

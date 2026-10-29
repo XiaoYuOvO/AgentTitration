@@ -1,4 +1,5 @@
-import type { CounterSource, ResultHead } from "../../../../contracts/src/device-results.js";
+import { Effect, EvidenceBasis } from "../../../../contracts/src/device-results.js";
+import { CounterSource, type ResultHead } from "../../../../contracts/src/device-results.js";
 
 export class ResultDataError extends Error {
   constructor() { super("Invalid AT1 result data"); }
@@ -8,7 +9,7 @@ export class ResultFields {
   private readonly fields: readonly string[];
   private index = 0;
 
-  constructor(data: string) { this.fields = data.split(","); }
+  constructor(readonly data: string) { this.fields = data.split(","); }
 
   private next(): string {
     const value = this.fields[this.index++];
@@ -46,12 +47,12 @@ export class ResultFields {
     return value === "?" ? null : this.parseInteger(value, min, max, signed);
   }
 
-  counterSource(): CounterSource { return this.enumeration(["COMMAND", "ENCODER", "UNKNOWN"]); }
+  counterSource(): CounterSource { return this.enumeration(Object.values(CounterSource)); }
 
   head(): ResultHead {
     return {
-      reason: this.fault(), effect: this.enumeration(["N", "F", "P", "U"]),
-      basis: this.enumeration(["SW", "BOARD", "OPERATOR", "OUTPUT", "UNKNOWN"]),
+      reason: this.fault(), effect: this.enumeration([Effect.None, Effect.Full, Effect.Partial, Effect.Unknown]),
+      basis: this.enumeration([EvidenceBasis.Software, EvidenceBasis.Board, EvidenceBasis.Operator, EvidenceBasis.Output, EvidenceBasis.Unknown]),
     };
   }
 

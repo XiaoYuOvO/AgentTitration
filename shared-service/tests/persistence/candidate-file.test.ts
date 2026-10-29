@@ -1,3 +1,7 @@
+import { PublicationMode } from "../../src/ports/platform.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { PublicationStatus, FileStatus } from "../../src/ports/platform.js";
+import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, PublicationResult } from "../../src/ports/platform.js";
@@ -8,7 +12,7 @@ import type { FileReference } from "../../src/infrastructure/persistence/file-ve
 const source = "journal/.candidate-1";
 const target = "journal/entry.json";
 const data = Buffer.from("candidate bytes");
-function error(code: string, write_outcome: "not_started" | "uncertain" = "not_started"): PlatformFault {
+function error(code: string, write_outcome: WriteOutcome = WriteOutcome.NotStarted): PlatformFault {
   return { operation: "file", phase: code, code, message: code, platform_code: 5, write_outcome };
 }
 class TestFiles implements AtomicFilePort {
@@ -24,7 +28,7 @@ class TestFiles implements AtomicFilePort {
   closeCount = 0;
   closeFailureAt = 0;
   readMode: "normal" | "stalled" | "oversized" = "normal";
-  publicationStatus: PublicationResult["status"] = "published";
+  publicationStatus: PublicationResult["status"] = PublicationStatus.Published;
   copyOnUncertain = false;
   deferEof = false;
   onCreate: (() => void) | null = null;
@@ -49,66 +53,66 @@ class TestFiles implements AtomicFilePort {
   async createExclusive(path: string): Promise<FileResult<FileHandle>> {
     const fault = this.start("create");
     this.onCreate?.();
-    if (fault) return { status: "fault", error: fault };
-    if (this.files.has(path)) return { status: "fault", error: error("exists") };
+    if (fault) return { status: FileStatus.Fault, error: fault };
+    if (this.files.has(path)) return { status: FileStatus.Fault, error: error("exists") };
     this.files.set(path, Buffer.alloc(0));
-    return { status: "ok", value: this.opened(path) };
+    return { status: FileStatus.Ok, value: this.opened(path) };
   }
   async openExisting(path: string): Promise<FileResult<FileHandle>> {
     const fault = this.start(`open:${path}`) ?? this.faults.get("open");
-    if (fault) return { status: "fault", error: fault };
-    if (!this.files.has(path)) return { status: "fault", error: error("missing") };
-    return { status: "ok", value: this.opened(path) };
+    if (fault) return { status: FileStatus.Fault, error: fault };
+    if (!this.files.has(path)) return { status: FileStatus.Fault, error: error("missing") };
+    return { status: FileStatus.Ok, value: this.opened(path) };
   }
   async appendFull(handle: FileHandle, input: { expected_offset: number; bytes: Uint8Array }): Promise<FileResult<{ start_offset: number; end_offset: number }>> {
     const fault = this.start("append");
-    if (fault) return { status: "fault", error: fault };
+    if (fault) return { status: FileStatus.Fault, error: fault };
     const path = this.path(handle);
     const current = this.files.get(path) ?? Buffer.alloc(0);
     if (input.expected_offset !== current.length) throw new Error("Unexpected append offset.");
     this.files.set(path, Buffer.concat([current, input.bytes]));
-    return { status: "ok", value: { start_offset: current.length, end_offset: current.length + input.bytes.length + this.offsetDelta } };
+    return { status: FileStatus.Ok, value: { start_offset: current.length, end_offset: current.length + input.bytes.length + this.offsetDelta } };
   }
   async sync(): Promise<FileResult<void>> {
     const fault = this.start("sync");
     this.onSync?.();
-    return fault ? { status: "fault", error: fault } : { status: "ok", value: undefined };
+    return fault ? { status: FileStatus.Fault, error: fault } : { status: FileStatus.Ok, value: undefined };
   }
   async read(handle: FileHandle, input: { offset: number; max_bytes: number }): Promise<FileResult<{ bytes: Uint8Array; eof: boolean }>> {
     const fault = this.start("read");
     this.readSizes.push(input.max_bytes);
     this.readOffsets.push(input.offset);
-    if (fault) return { status: "fault", error: fault };
-    if (this.readMode === "stalled") return { status: "ok", value: { bytes: new Uint8Array(), eof: false } };
-    if (this.readMode === "oversized") return { status: "ok", value: { bytes: new Uint8Array(input.max_bytes + 1), eof: true } };
+    if (fault) return { status: FileStatus.Fault, error: fault };
+    if (this.readMode === "stalled") return { status: FileStatus.Ok, value: { bytes: new Uint8Array(), eof: false } };
+    if (this.readMode === "oversized") return { status: FileStatus.Ok, value: { bytes: new Uint8Array(input.max_bytes + 1), eof: true } };
     const file = this.files.get(this.path(handle));
     if (!file) throw new Error("Missing opened file.");
     const bytes = file.subarray(input.offset, input.offset + Math.min(input.max_bytes, this.chunkSize));
     const eof = this.deferEof ? bytes.length === 0 : input.offset + bytes.length >= file.length;
-    return { status: "ok", value: { bytes, eof } };
+    return { status: FileStatus.Ok, value: { bytes, eof } };
   }
   async close(handle: FileHandle): Promise<FileResult<void>> {
     const fault = this.start("close");
     this.closeCount += 1;
-    if (fault) return { status: "fault", error: fault };
-    if (this.closeCount === this.closeFailureAt) return { status: "fault", error: error("close_failed") };
+    if (fault) return { status: FileStatus.Fault, error: fault };
+    if (this.closeCount === this.closeFailureAt) return { status: FileStatus.Fault, error: error("close_failed") };
     this.handles.delete(handle);
-    return { status: "ok", value: undefined };
+    return { status: FileStatus.Ok, value: undefined };
   }
   async publishPrepared(input: { source_path: string; target_path: string; mode: "create_only" | "replace_existing" }): Promise<PublicationResult> {
     const fault = this.start(`publish:${input.mode}`);
-    if (fault) return { status: "unchanged", error: fault };
-    if (input.mode === "create_only" && this.files.has(input.target_path)) return { status: "unchanged", error: error("target_exists") };
+    if (fault) return { status: PublicationStatus.Unchanged, error: fault };
+    if (input.mode === "create_only" && this.files.has(input.target_path)) return { status: PublicationStatus.Unchanged, error: error("target_exists") };
     const bytes = this.files.get(input.source_path);
     if (!bytes) throw new Error("Missing candidate.");
-    if (this.publicationStatus === "published" || this.copyOnUncertain) this.files.set(input.target_path, Buffer.from(bytes));
-    if (this.publicationStatus === "published") this.files.delete(input.source_path);
+    if (this.publicationStatus === PublicationStatus.Published || this.copyOnUncertain) this.files.set(input.target_path, Buffer.from(bytes));
+    if (this.publicationStatus === PublicationStatus.Published) this.files.delete(input.source_path);
     this.onPublish?.();
     return { status: this.publicationStatus, error: null };
   }
 }
 function reference(result: CandidatePreparation): FileReference {
-  if (result.status !== "prepared") throw new Error(`Preparation failed: ${result.error.code}`);
+  if (result.status !== CandidatePreparationStatus.Prepared) throw new Error(`Preparation failed: ${result.error.code}`);
   return result.reference;
 }
 async function prepared() {
@@ -155,7 +159,7 @@ describe("candidate preparation", () => {
 
   it("retains uncertain creation as unknown without retrying", async () => {
     const files = new TestFiles();
-    files.faults.set("create", error("create_unknown", "uncertain"));
+    files.faults.set("create", error("create_unknown", WriteOutcome.Uncertain));
     expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "unknown", error: { phase: "create", write_outcome: "uncertain" } });
     expect(files.calls).toEqual(["create"]);
   });
@@ -169,7 +173,7 @@ describe("candidate preparation", () => {
     expect(files.calls).toEqual(["create"]);
   });
 
-  it.each(["not_started", "uncertain"] as const)("retains the created candidate after append %s", async (write_outcome) => {
+  it.each([WriteOutcome.NotStarted, WriteOutcome.Uncertain] as const)("retains the created candidate after append %s", async (write_outcome) => {
     const files = new TestFiles();
     files.faults.set("append", error("disk_full", write_outcome));
     expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "created", error: { phase: "append", write_outcome } });
@@ -234,9 +238,9 @@ describe("candidate preparation", () => {
 });
 
 describe("candidate publication", () => {
-  it.each(["create_only", "replace_existing"] as const)("publishes using %s and reopens the target for verification", async (mode) => {
+  it.each([PublicationMode.CreateOnly, PublicationMode.ReplaceExisting] as const)("publishes using %s and reopens the target for verification", async (mode) => {
     const { files, candidates, candidate } = await prepared();
-    if (mode === "replace_existing") files.files.set(target, Buffer.from("old entry"));
+    if (mode === PublicationMode.ReplaceExisting) files.files.set(target, Buffer.from("old entry"));
     const result = await candidates.publish(candidate, target, mode);
     expect(result).toMatchObject({ status: "published", error: null });
     expect(files.files.get(target)).toEqual(data);
@@ -250,7 +254,7 @@ describe("candidate publication", () => {
   it("preserves the old entry and candidate if create-only publication is unchanged", async () => {
     const { files, candidates, candidate } = await prepared();
     files.files.set(target, Buffer.from("old entry"));
-    expect(await candidates.publish(candidate, target, "create_only")).toMatchObject({ status: "unchanged", error: { code: "target_exists" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "target_exists" } });
     expect(files.files.get(target)?.toString()).toBe("old entry");
     expect(files.files.get(source)).toEqual(data);
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(1);
@@ -258,8 +262,8 @@ describe("candidate publication", () => {
 
   it("does not downgrade a contradictory uncertain platform error to unchanged", async () => {
     const { files, candidates, candidate } = await prepared();
-    files.faults.set("publish:replace_existing", error("publication_conflict", "uncertain"));
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { code: "publication_conflict", write_outcome: "uncertain" } });
+    files.faults.set("publish:replace_existing", error("publication_conflict", WriteOutcome.Uncertain));
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { code: "publication_conflict", write_outcome: "uncertain" } });
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(1);
   });
 
@@ -267,20 +271,20 @@ describe("candidate publication", () => {
     const { files, candidates, candidate } = await prepared();
     files.files.set(source, Buffer.alloc(data.length));
     files.files.set(target, Buffer.from("old entry"));
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "unchanged", error: { phase: "pre_publish_verify", code: "hash_mismatch" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "unchanged", error: { phase: "pre_publish_verify", code: "hash_mismatch" } });
     expect(files.calls.some((call) => call.startsWith("publish:"))).toBe(false);
     expect(files.files.get(target)?.toString()).toBe("old entry");
   });
 
   it("retains uncertain publication even when target bytes happen to match and never retries it", async () => {
     const { files, candidates, candidate } = await prepared();
-    files.publicationStatus = "uncertain";
+    files.publicationStatus = PublicationStatus.Uncertain;
     files.copyOnUncertain = true;
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { write_outcome: "uncertain" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { write_outcome: "uncertain" } });
     expect(files.files.get(target)).toEqual(data);
     expect(files.files.get(source)).toEqual(data);
     expect(files.calls).not.toContain(`open:${target}`);
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { code: "publication_requires_reconciliation" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { code: "publication_requires_reconciliation" } });
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(1);
   });
 
@@ -290,29 +294,29 @@ describe("candidate publication", () => {
       if (failure === "tamper") files.files.set(target, Buffer.alloc(data.length));
       else files.faults.set(`open:${target}`, error("open_failed"));
     };
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { code: failure === "tamper" ? "hash_mismatch" : "open_failed", write_outcome: "uncertain" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { code: failure === "tamper" ? "hash_mismatch" : "open_failed", write_outcome: "uncertain" } });
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(1);
   });
 
   it("keeps a target verification close failure uncertain even when its bytes match", async () => {
     const { files, candidates, candidate } = await prepared();
     files.closeFailureAt = files.closeCount + 2;
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { phase: "post_publish_close", code: "close_failed" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { phase: "post_publish_close", code: "close_failed" } });
     expect(files.files.get(target)).toEqual(data);
   });
 
   it("keeps thrown publication uncertain and preserves the candidate", async () => {
     const { files, candidates, candidate } = await prepared();
     files.throws.add("publish:replace_existing");
-    expect(await candidates.publish(candidate, target, "replace_existing")).toMatchObject({ status: "uncertain", error: { phase: "publish", code: "file_port_threw" } });
+    expect(await candidates.publish(candidate, target, PublicationMode.ReplaceExisting)).toMatchObject({ status: "uncertain", error: { phase: "publish", code: "file_port_threw" } });
     expect(files.files.get(source)).toEqual(data);
   });
 
   it("rejects unissued references, identical paths, and other parent directories", async () => {
     const { files, candidates, candidate } = await prepared();
-    expect(await candidates.publish({ ...candidate }, target, "create_only")).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
-    expect(await candidates.publish(candidate, source.toUpperCase(), "replace_existing")).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
-    expect(await candidates.publish(candidate, "other/entry.json", "create_only")).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
+    expect(await candidates.publish({ ...candidate }, target, PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
+    expect(await candidates.publish(candidate, source.toUpperCase(), PublicationMode.ReplaceExisting)).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
+    expect(await candidates.publish(candidate, "other/entry.json", PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
     expect(files.calls.some((call) => call.startsWith("publish:"))).toBe(false);
   });
 
@@ -320,7 +324,7 @@ describe("candidate publication", () => {
     const { files, candidates, candidate } = await prepared();
     files.files.set(targetPath, Buffer.from("old entry"));
     const callsBefore = [...files.calls];
-    expect(await candidates.publish(candidate, targetPath, "replace_existing")).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target", write_outcome: "not_started" } });
+    expect(await candidates.publish(candidate, targetPath, PublicationMode.ReplaceExisting)).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target", write_outcome: "not_started" } });
     expect(files.calls).toEqual(callsBefore);
     expect(files.files.get(source)).toEqual(data);
     expect(files.files.get(targetPath)?.toString()).toBe("old entry");
@@ -328,14 +332,14 @@ describe("candidate publication", () => {
 
   it.each(["journal/entry.json", "journal\\entry.json", "journal/ENTRY.json"])("publishes when normalized parent paths match exactly: %s", async (targetPath) => {
     const { files, candidates, candidate } = await prepared();
-    expect(await candidates.publish(candidate, targetPath, "create_only")).toMatchObject({ status: "published", error: null });
+    expect(await candidates.publish(candidate, targetPath, PublicationMode.CreateOnly)).toMatchObject({ status: "published", error: null });
     expect(files.files.get(targetPath)).toEqual(data);
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toEqual(["publish:create_only"]);
   });
 
   it("allows only one concurrent publication of a prepared reference", async () => {
     const { files, candidates, candidate } = await prepared();
-    const results = await Promise.all([candidates.publish(candidate, target, "create_only"), candidates.publish(candidate, target, "create_only")]);
+    const results = await Promise.all([candidates.publish(candidate, target, PublicationMode.CreateOnly), candidates.publish(candidate, target, PublicationMode.CreateOnly)]);
     expect(results.map((result) => result.status)).toEqual(["published", "unchanged"]);
     expect(files.calls.filter((call) => call.startsWith("publish:"))).toHaveLength(1);
   });

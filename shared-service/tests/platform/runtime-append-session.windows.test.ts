@@ -1,3 +1,5 @@
+import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { FileStatus, RuntimeAcquireStatus, FileOpenMode } from "../../src/ports/platform.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -8,7 +10,7 @@ import { startRuntimeAppendSession } from "../../src/infrastructure/platform/run
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 
 function value<T>(result: FileResult<T>): T {
-  if (result.status === "fault") throw new Error(JSON.stringify(result.error));
+  if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
 }
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
@@ -22,15 +24,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await writeFile(join(runtime, "existing.ndjson"), "old\n");
     ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
     session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
   });
   afterEach(async () => {
     const drained = await session?.shutdown();
     const released = lease ? await ownership.release(lease) : undefined;
-    if (drained?.status === "ok") expect(released?.status).toBe("released");
-    if (released?.status === "released") {
+    if (drained?.status === FileStatus.Ok) expect(released?.status).toBe("released");
+    if (released?.status === RuntimeReleaseStatus.Released) {
       if (dirname(resolve(runtime)) !== resolve(tmpdir()) || !basename(runtime).startsWith("at-append-worker-")) throw new Error("测试临时目录超出预期范围。");
       await rm(runtime, { recursive: true, force: true });
     }
@@ -56,7 +58,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
   it("既有文件不覆盖，偏移拒绝后按实际末尾继续追加", async () => {
     if (!session) throw new Error("追加会话尚未创建。");
     expect((await session.createExclusive("existing.ndjson")).status).toBe("fault");
-    const file = value(await session.openExisting("existing.ndjson", "append"));
+    const file = value(await session.openExisting("existing.ndjson", FileOpenMode.Append));
     const bytes = Buffer.from("new\n");
     expect(await session.appendFull(file, { expected_offset: 0, bytes })).toMatchObject({ status: "fault", error: { write_outcome: "not_started" } });
     expect(Buffer.from(value(await session.read(file, { offset: 0, max_bytes: 1024 })).bytes).toString()).toBe("old\n");

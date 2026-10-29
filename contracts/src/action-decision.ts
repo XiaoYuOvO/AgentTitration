@@ -1,3 +1,11 @@
+export enum ActionDecisionKind {
+  Wait = "wait",
+  Done = "done",
+  Pause = "pause",
+}
+export enum ActionDecisionValidationCode {
+  ProgressMismatch = "progress_mismatch",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { createValidator } from "./validation.js";
@@ -13,15 +21,15 @@ export const ActionResultSchema = Type.Object({
   evidence_ids: Type.Array(Uuid, { uniqueItems: true }),
 }, { additionalProperties: false });
 export const WaitDecisionSchema = Type.Object({
-  schema_version: SchemaVersion, kind: Type.Literal("wait"), deadline_at: Timestamp,
+  schema_version: SchemaVersion, kind: Type.Literal(ActionDecisionKind.Wait), deadline_at: Timestamp,
   next_progress: ActionProgressSchema,
 }, { additionalProperties: false });
 export const DoneDecisionSchema = Type.Object({
-  schema_version: SchemaVersion, kind: Type.Literal("done"), result: ActionResultSchema,
+  schema_version: SchemaVersion, kind: Type.Literal(ActionDecisionKind.Done), result: ActionResultSchema,
   next_progress: CompletedActionProgressSchema,
 }, { additionalProperties: false });
 export const PauseDecisionSchema = Type.Object({
-  schema_version: SchemaVersion, kind: Type.Literal("pause"), pause: TaskPauseSchema,
+  schema_version: SchemaVersion, kind: Type.Literal(ActionDecisionKind.Pause), pause: TaskPauseSchema,
   next_progress: ActionProgressSchema,
 }, { additionalProperties: false });
 export const NonVisualDecisionSchema = Type.Union([
@@ -47,8 +55,8 @@ export function createNonVisualDecisionValidator(): (input: unknown) => Validati
     const checked = validate(input);
     if (!checked.valid) return checked;
     const decision = checked.value;
-    if (decision.kind === "done" && !equalJson(decision.result.progress, decision.next_progress)) {
-      return { valid: false, issues: [{ path: "/result/progress", code: "progress_mismatch", message: "完成结果与下一进度不一致。" }] };
+    if (decision.kind === ActionDecisionKind.Done && !equalJson(decision.result.progress, decision.next_progress)) {
+      return { valid: false, issues: [{ path: "/result/progress", code: ActionDecisionValidationCode.ProgressMismatch, message: "完成结果与下一进度不一致。" }] };
     }
     return { valid: true, value: decision };
   };

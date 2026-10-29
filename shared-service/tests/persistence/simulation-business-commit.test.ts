@@ -1,3 +1,20 @@
+import { MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
+import { UvStage } from "../../../contracts/src/action-progress.js";
+import { PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis } from "../../../contracts/src/inventory.js";
+import { CommunicationState, CounterSource } from "../../../contracts/src/device-results.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { SimulationOperation, EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
+import { EntityKind } from "../../../contracts/src/common.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
+import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
+import { TerminalCode, Effect, EvidenceBasis } from "../../../contracts/src/device-results.js";
 import { describe, expect, it, vi } from "vitest";
 import type { FactDraft } from "../../../contracts/src/journal.js";
 import { singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
@@ -15,79 +32,79 @@ const instance = fixtureId(801), generation = fixtureId(304);
 const execution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };
 function scenario() {
   const base = createActionContext(), declaration = fixtureId(205);
-  const known = <T>(value: T) => ({ knowledge: "known" as const, value, basis: "operator_declared" as const,
+  const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
     evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
   const device = { ...base.device, version: 1 as const, value: { ...base.device.value, protocol_state_version: 4,
-    comm_state: "SYNCED" as const, communication_generation: generation, armed: known(true), mode: "IDLE" as const,
-    resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known("MANUAL" as const),
-      position: known(0), board_position: known(0), counter_source: "COMMAND" as const, stopped: known(true) } },
+    comm_state: CommunicationState.Synced as const, communication_generation: generation, armed: known(true), mode: MotionMode.Idle as const,
+    resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known(ReferenceKind.Manual as const),
+      position: known(0), board_position: known(0), counter_source: CounterSource.Command as const, stopped: known(true) } },
     capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
   const inventory = base.inventories.find((entry) => entry.entity_id === base.task.value.snapshot.bindings.uv_pump);
-  if (!inventory || inventory.value.knowledge !== "known") throw new Error("Missing UV inventory.");
+  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Missing UV inventory.");
   const inventoryValue = inventory.value;
-  const action = { action: "UV", volume_ml: 0.00875 } as const;
+  const action = { action: ActionType.Uv, volume_ml: 0.00875 } as const;
   const calibration = base.task.value.snapshot.calibrations.UV;
-  const task: Extract<TaskBusinessCommit, { event_type: "task_accepted" }>["changes"][0]["replacement"] = {
-    ...base.task, version: 1, value: { ...base.task.value, status: "accepted", task_version: 1, plan_revision: 1,
+  const task: Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskAccepted }>["changes"][0]["replacement"] = {
+    ...base.task, version: 1, value: { ...base.task.value, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1,
       progress_seq: 0, action_index: 0, progress: null, pause: null, inflight_unit: null, started_at: null, finished_at: null, cancel_intent: false,
       plan: { move_list: [action], initial_volumes_ml: {} }, budgets: [{ action_id: fixtureId(201), action_index: 0,
         budget_nl: "8750", used_steps: "0", reserved_steps: "0", calibration_id: calibration.calibration_id,
         calibration_version: calibration.version }] } };
-  const initialization: SimulationInitializationDraft = { event_type: "simulation_initialized", commit_id: fixtureId(601),
+  const initialization: SimulationInitializationDraft = { event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(601),
     correlation: { operation_id: fixtureId(600) }, input_event_ids: [], settlement_keys: [],
-    payload: { operation: "initialize", mock: true, initialization_evidence_id: declaration, snapshot: task.value.snapshot },
-    changes: [{ entity_kind: "device", entity_id: device.entity_id, expected_version: 0, replacement: device },
-      ...base.inventories.map((entry) => ({ entity_kind: "inventory" as const, entity_id: entry.entity_id,
+    payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: declaration, snapshot: task.value.snapshot },
+    changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: 0, replacement: device },
+      ...base.inventories.map((entry) => ({ entity_kind: EntityKind.Inventory as const, entity_id: entry.entity_id,
         expected_version: 0 as const, replacement: { ...entry, version: 1 as const } }))] };
-  const acceptance: TaskBusinessCommit = { event_type: "task_accepted", commit_id: fixtureId(602),
+  const acceptance: TaskBusinessCommit = { event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(602),
     correlation: { task_id: task.entity_id, operation_id: fixtureId(603) }, input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: "task", entity_id: task.entity_id, expected_version: 0, replacement: task }],
-    payload: { operation: "accept", phase: null, action_result: null, submitted_plan: { move_list: [action] } } };
-  const context = { ...base, device, task: { ...task, value: { ...task.value, status: "running" as const, started_at: task.value.created_at } }, execution_identity: execution };
+    changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: 0, replacement: task }],
+    payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [action] } } };
+  const context = { ...base, device, task: { ...task, value: { ...task.value, status: TaskStatus.Running as const, started_at: task.value.created_at } }, execution_identity: execution };
   const command = new UvAction();
   const progress = command.initialProgress(action, { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(202) }, context);
   const unit = command.next(action, progress, context);
-  if (unit.kind !== "device" || unit.next_progress.action !== "UV") throw new Error("Expected UV device unit.");
+  if (unit.kind !== ExecutionUnitKind.Device || unit.next_progress.action !== ActionType.Uv) throw new Error("Expected UV device unit.");
   const pumpProgress = unit.next_progress;
   const correlation = { task_id: task.entity_id, action_id: fixtureId(201), unit_id: execution.unit_id, operation_id: execution.operation_id };
-  const unconfirmed = <T>(physical: ReturnType<typeof known<T>>) => ({ knowledge: "unknown" as const, value: null, basis: null,
-    evidence_ids: [] as string[], device_state_version: 2, unknown_reason: "operation_unknown" as const,
+  const unconfirmed = <T>(physical: ReturnType<typeof known<T>>) => ({ knowledge: PhysicalKnowledge.Unknown as const, value: null, basis: null,
+    evidence_ids: [] as string[], device_state_version: 2, unknown_reason: PhysicalUnknownReason.OperationUnknown as const,
     candidate: { value: physical.value, basis: physical.basis, evidence_ids: physical.evidence_ids, device_state_version: 1 } });
-  const reserve: SimulationEffectDraft = { event_type: "effect_committed", commit_id: fixtureId(604), correlation,
-    input_event_ids: [], settlement_keys: [singleMemberSettlementKey(execution.operation_id, "reserve")],
-    payload: { operation: "advance", phase: "reserve", action_result: null }, changes: [
-      { entity_kind: "task", entity_id: task.entity_id, expected_version: 1, replacement: { ...task, version: 2,
+  const reserve: SimulationEffectDraft = { event_type: JournalEventType.EffectCommitted, commit_id: fixtureId(604), correlation,
+    input_event_ids: [], settlement_keys: [singleMemberSettlementKey(execution.operation_id, EffectCommitPhase.Reserve)],
+    payload: { operation: TaskCommitOperation.Advance, phase: EffectCommitPhase.Reserve, action_result: null }, changes: [
+      { entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: 1, replacement: { ...task, version: 2,
         value: { ...context.task.value, task_version: 2, progress_seq: 1, progress: { ...progress, pending_unit_id: unit.unit_id },
           inflight_unit: unit, budgets: task.value.budgets.map((budget) => ({ ...budget, reserved_steps: "500" })) } } },
-      { entity_kind: "device", entity_id: device.entity_id, expected_version: 1, replacement: { ...device, version: 2,
+      { entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: 1, replacement: { ...device, version: 2,
         value: { ...device.value, device_state_version: 2, resources: { ...device.value.resources, UV: { ...device.value.resources.UV,
           position: unconfirmed(device.value.resources.UV.position), board_position: unconfirmed(device.value.resources.UV.board_position),
           stopped: unconfirmed(device.value.resources.UV.stopped) } } } } },
-      { entity_kind: "inventory", entity_id: inventory.entity_id, expected_version: 1, replacement: { ...inventory, version: 2,
+      { entity_kind: EntityKind.Inventory, entity_id: inventory.entity_id, expected_version: 1, replacement: { ...inventory, version: 2,
         value: { ...inventoryValue, reserved: { numerator: "8750", denominator: "1" } } } },
     ] };
-  const intent: Extract<FactDraft, { event_type: "send_intent" }> = { event_type: "send_intent",
+  const intent: Extract<FactDraft, { event_type: JournalEventType.SendIntent }> = { event_type: JournalEventType.SendIntent,
     correlation: { ...correlation, communication_generation: generation, pico_request_id: 5 }, payload: {
       operation_id: unit.operation_id, unit_id: unit.unit_id, command: unit.command, communication_generation: generation,
-      pico_request_id: 5, frame: "5 PMOVE UV 500 500 2 0 60000", resources: ["UV"], member_effects: unit.member_effects,
+      pico_request_id: 5, frame: "5 PMOVE UV 500 500 2 0 60000", resources: [DeviceResource.Uv], member_effects: unit.member_effects,
       snapshot_refs: { config_hash: task.value.snapshot.content_hash, layout_hash: task.value.snapshot.content_hash,
         calibration_hash: task.value.snapshot.content_hash }, reservation_commit_ids: [reserve.commit_id], target_operation_id: null,
     } };
-  const observation: Extract<FactDraft, { event_type: "device_observation" }> = { event_type: "device_observation", correlation: intent.correlation,
+  const observation: Extract<FactDraft, { event_type: JournalEventType.DeviceObservation }> = { event_type: JournalEventType.DeviceObservation, correlation: intent.correlation,
     payload: { fact_key: `${unit.operation_id}/terminal`, operation_id: unit.operation_id, originating_service_instance_id: instance,
       originating_communication_generation: generation, observed_communication_generation: generation, pico_request_id: 5,
-      evidence_id: fixtureId(306), observed_at: "1970-01-01T00:00:01.500Z", observation: { kind: "terminal", result: {
-        operation: "PMOVE", result_code: "OK", reason: "NONE", effect: "F", basis: "SW",
+      evidence_id: fixtureId(306), observed_at: "1970-01-01T00:00:01.500Z", observation: { kind: ObservationKind.Terminal, result: {
+        operation: NativeOperation.PumpMove, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.Full, basis: EvidenceBasis.Software,
         payload: { resource_version: 4, requested_steps: 500, sent_steps: 500, board_delta: 500 } } } } };
   const settlement = (event_id: string): SimulationEffectDraft => {
-    const done = { ...pumpProgress, stage: "done" as const, completed: true as const, node_index: 2 };
-    const confirmed = <T>(value: T) => ({ ...known(value), basis: "command_derived" as const, evidence_ids: [event_id], device_state_version: 3 });
-    return { event_type: "effect_committed", commit_id: fixtureId(605), correlation, input_event_ids: [event_id],
-      settlement_keys: [singleMemberSettlementKey(unit.operation_id, "settle")], payload: { operation: "advance", phase: "settle",
+    const done = { ...pumpProgress, stage: UvStage.Done as const, completed: true as const, node_index: 2 };
+    const confirmed = <T>(value: T) => ({ ...known(value), basis: PhysicalBasis.CommandDerived as const, evidence_ids: [event_id], device_state_version: 3 });
+    return { event_type: JournalEventType.EffectCommitted, commit_id: fixtureId(605), correlation, input_event_ids: [event_id],
+      settlement_keys: [singleMemberSettlementKey(unit.operation_id, EffectCommitPhase.Settle)], payload: { operation: TaskCommitOperation.Advance, phase: EffectCommitPhase.Settle,
         action_result: { schema_version: 1, completed_at: observation.payload.observed_at, progress: done, evidence_ids: [event_id] } },
       changes: [
         { ...reserve.changes[0], expected_version: 2, replacement: { ...task, version: 3, value: { ...reserve.changes[0].replacement.value,
-          status: "succeeded", task_version: 3, progress_seq: 2, progress: done, inflight_unit: null,
+          status: TaskStatus.Succeeded, task_version: 3, progress_seq: 2, progress: done, inflight_unit: null,
           finished_at: observation.payload.observed_at, updated_at: observation.payload.observed_at,
           budgets: task.value.budgets.map((budget) => ({ ...budget, used_steps: "500", reserved_steps: "0" })) } } },
         { ...reserve.changes[1], expected_version: 2, replacement: { ...device, version: 3, value: { ...device.value, device_state_version: 3,
@@ -127,7 +144,7 @@ describe("unified simulation business journal", () => {
   it("persists initialization, acceptance, reserve and settlement on one verified chain", async () => {
     const state = await reserved();
     const saved = await state.writer.recordFact(state.observation);
-    if (saved.status !== "durable") throw new Error("Observation was not durable.");
+    if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
     const draft = state.settlement(saved.receipt.event_id);
     expect((await state.writer.commit(draft)).status).toBe("durable");
     expect(views(state.writer)).toEqual(draft.changes.map((change) => change.replacement));
@@ -161,11 +178,11 @@ describe("unified simulation business journal", () => {
     ];
     for (const fact of wrongFacts) {
       const saved = await state.writer.recordFact(fact);
-      if (saved.status !== "durable") throw new Error("Observation was not durable.");
+      if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
       expect(await state.writer.commit(state.settlement(saved.receipt.event_id))).toMatchObject({ status: "rejected", code: "identity_conflict" });
     }
     const saved = await state.writer.recordFact(state.observation);
-    if (saved.status !== "durable") throw new Error("Observation was not durable.");
+    if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
     const draft = state.settlement(saved.receipt.event_id);
     for (const index of [0, 1, 2]) {
       const badVersion = { ...draft, changes: draft.changes.map((change, position) => position === index ? { ...change, expected_version: 1 } : change) };
@@ -173,7 +190,7 @@ describe("unified simulation business journal", () => {
       expect(views(state.writer)).toEqual(before);
     }
     const first = await state.writer.commit(draft), repeated = await state.writer.commit(draft);
-    if (first.status !== "durable") throw new Error("Settlement was not durable.");
+    if (first.status !== WriteStatus.Durable) throw new Error("Settlement was not durable.");
     expect(repeated).toEqual({ status: "already_committed", commit_id: draft.commit_id, receipt: first.receipt });
     expect(await state.writer.commit({ ...draft, commit_id: fixtureId(611) })).toMatchObject({ status: "rejected", code: "identity_conflict" });
   });
@@ -181,11 +198,11 @@ describe("unified simulation business journal", () => {
   it("keeps old entities while syncing, freezes on sync failure and never indexes failed facts", async () => {
     const state = await reserved();
     const saved = await state.writer.recordFact(state.observation);
-    if (saved.status !== "durable") throw new Error("Observation was not durable.");
+    if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
     const before = views(state.writer), entered = gate(), release = gate();
     state.files.beforeSync = async () => { entered.release(); await release.promise; };
     state.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
-      message: "Injected sync failure.", write_outcome: "uncertain" };
+      message: "Injected sync failure.", write_outcome: WriteOutcome.Uncertain };
     const pending = state.writer.commit(state.settlement(saved.receipt.event_id));
     await entered.promise;
     expect(views(state.writer)).toEqual(before);

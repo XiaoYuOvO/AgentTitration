@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Type } from "@sinclair/typebox";
-import { MemberEffectSchema, RegisteredRecordSchema, createJournalRecordSchema } from "../../contracts/src/journal-schema.js";
+import { JournalEventType, MemberEffectSchema, RegisteredRecordSchema, createJournalRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -58,8 +58,8 @@ describe("日志外壳与闭合 payload", () => {
   });
 
   it("校验器工厂要求明确的闭合对象", () => {
-    expect(() => createJournalRecordSchema("protocol_registered", Type.Object({}))).toThrow();
-    const schema = createJournalRecordSchema("protocol_registered", Type.Object({ value: Type.Literal(1) }, { additionalProperties: false }));
+    expect(() => createJournalRecordSchema(JournalEventType.ProtocolRegistered, Type.Object({}))).toThrow();
+    const schema = createJournalRecordSchema(JournalEventType.ProtocolRegistered, Type.Object({ value: Type.Literal(1) }, { additionalProperties: false }));
     const custom = createValidator(schema);
     expect(custom({ ...record, payload: { value: 1 } }).valid).toBe(true);
     expect(custom({ ...record, payload: { value: 1, ignored: 2 } }).valid).toBe(false);

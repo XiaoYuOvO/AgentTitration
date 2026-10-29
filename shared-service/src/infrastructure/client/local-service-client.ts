@@ -1,3 +1,12 @@
+export enum LocalServiceClientCode {
+  DirectoryUnavailable = "DIRECTORY_UNAVAILABLE",
+  CredentialsUnavailable = "CREDENTIALS_UNAVAILABLE",
+  InvalidCredentials = "INVALID_CREDENTIALS",
+  AuthInvalid = "AUTH_INVALID",
+  InvalidResponse = "INVALID_RESPONSE",
+}
+import { CredentialStatus } from "../../../../contracts/src/runtime.js";
+import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve, win32 } from "node:path";
@@ -25,26 +34,26 @@ export async function createLocalServiceClient(runtime: string) {
       const directory = api.openDirectory(win32.toNamespacedPath(runtime_directory));
       try { return api.inspectDirectory(directory).identity; }
       finally { api.close(directory); }
-    } catch { throw new LocalServiceClientError("DIRECTORY_UNAVAILABLE"); }
+    } catch { throw new LocalServiceClientError(LocalServiceClientCode.DirectoryUnavailable); }
   })();
   const found = await readDiscovery({ runtime_directory, expected_identity });
   if (!found.ok) throw new LocalServiceClientError(found.code);
   let bytes: Buffer;
   try { bytes = await readFile(join(runtime_directory, "credentials", "access.json")); }
-  catch { throw new LocalServiceClientError("CREDENTIALS_UNAVAILABLE"); }
+  catch { throw new LocalServiceClientError(LocalServiceClientCode.CredentialsUnavailable); }
   let input: unknown;
   try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new LocalServiceClientError("INVALID_CREDENTIALS"); }
+  catch { throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials); }
   const checked = validateCredentials(input);
-  if (!checked.valid) throw new LocalServiceClientError("INVALID_CREDENTIALS");
+  if (!checked.valid) throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials);
   const credential = checked.value.entries.management;
-  if (credential.status !== "active") throw new LocalServiceClientError("AUTH_INVALID");
+  if (credential.status !== CredentialStatus.Active) throw new LocalServiceClientError(LocalServiceClientCode.AuthInvalid);
   const client = new AuthenticatedHttpClient({
     runtime_directory, expected_identity, discovery: found.discovery,
-    credential: { purpose: "management", token: credential.token }, session_id: randomUUID(),
+    credential: { purpose: ClientPurpose.Management, token: credential.token }, session_id: randomUUID(),
     service_schema: ServiceResponseSchema,
     read_service_identity: (response) => {
-      if (!response.data) throw new LocalServiceClientError("INVALID_RESPONSE");
+      if (!response.data) throw new LocalServiceClientError(LocalServiceClientCode.InvalidResponse);
       return response.data.runtime_identity;
     },
   });

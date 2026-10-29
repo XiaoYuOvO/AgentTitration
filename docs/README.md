@@ -16,7 +16,7 @@
 - [执行前置校验与专用上下文](<../shared-service/docs/intent/003-validated-execution-contexts.md>)：校验边界与唯一查询。
 - [原生调用内存分配登记去重](<../shared-service/docs/intent/004-native-allocation-scope.md>)：公共内存管理类与生命周期。
 
-以上四项已获准实施，完成后等待人工复审。设计分别见[TypeScript 领域模型](<spec/typescript-domain-model.md>)、[领域对象与上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md>)及[Windows 原生文件原语](<../shared-service/docs/spec/windows-platform.md#原生文件原语>)。
+以上四项已实现，当前等待人工复审。设计分别见[TypeScript 领域模型](<spec/typescript-domain-model.md>)、[领域对象与上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md>)及[Windows 原生文件原语](<../shared-service/docs/spec/windows-platform.md#原生文件原语>)。代码与验证入口见[领域对象与执行上下文实现](<../shared-service/docs/impl/domain-objects-and-contexts.md>)。
 
 ## 根目录：跨组件契约
 

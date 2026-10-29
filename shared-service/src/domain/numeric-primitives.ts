@@ -1,10 +1,18 @@
 import type { Calibration } from "../../../contracts/src/simulation.js";
 
-export type NumericErrorCode =
-  | "INVALID_NUMBER" | "NEGATIVE_VALUE" | "INVALID_PRECISION"
-  | "INVALID_CALIBRATION" | "NON_POSITIVE_VOLUME" | "ZERO_STEPS"
-  | "INVALID_STEPS" | "INVALID_PORTIONS" | "INSUFFICIENT_STEPS"
-  | "INVALID_RATIO" | "INVALID_DIRECTION";
+export enum NumericErrorCode {
+  InvalidNumber = "INVALID_NUMBER",
+  NegativeValue = "NEGATIVE_VALUE",
+  InvalidPrecision = "INVALID_PRECISION",
+  InvalidCalibration = "INVALID_CALIBRATION",
+  NonPositiveVolume = "NON_POSITIVE_VOLUME",
+  ZeroSteps = "ZERO_STEPS",
+  InvalidSteps = "INVALID_STEPS",
+  InvalidPortions = "INVALID_PORTIONS",
+  InsufficientSteps = "INSUFFICIENT_STEPS",
+  InvalidRatio = "INVALID_RATIO",
+  InvalidDirection = "INVALID_DIRECTION",
+}
 type NumericErrorDetails =
   | Readonly<{ minimum_request_nl: bigint }>
   | Readonly<{ maximum_portions: bigint }>
@@ -19,9 +27,9 @@ export class NumericError extends RangeError {
 
 export function decimalToScaledInteger(input: unknown, decimalPlaces: number): bigint {
   if (typeof input !== "number" || !Number.isFinite(input)) {
-    throw new NumericError("INVALID_NUMBER", "数值必须是有限 JSON 数字。");
+    throw new NumericError(NumericErrorCode.InvalidNumber, "数值必须是有限 JSON 数字。");
   }
-  if (input < 0) throw new NumericError("NEGATIVE_VALUE", "数值必须非负。");
+  if (input < 0) throw new NumericError(NumericErrorCode.NegativeValue, "数值必须非负。");
   const text = input.toString();
   const exponentIndex = text.indexOf("e");
   const coefficient = exponentIndex < 0 ? text : text.slice(0, exponentIndex);
@@ -33,7 +41,7 @@ export function decimalToScaledInteger(input: unknown, decimalPlaces: number): b
   if (power >= 0) return digits * 10n ** BigInt(power);
   const divisor = 10n ** BigInt(-power);
   if (digits % divisor !== 0n) {
-    throw new NumericError("INVALID_PRECISION", `数值最多保留 ${decimalPlaces} 位小数。`);
+    throw new NumericError(NumericErrorCode.InvalidPrecision, `数值最多保留 ${decimalPlaces} 位小数。`);
   }
   return digits / divisor;
 }
@@ -47,7 +55,7 @@ export function parsePositiveRatio(numerator: unknown, denominator: unknown): re
 export function calibrationRatio(calibration: Readonly<Calibration>): readonly [bigint, bigint] {
   const ratio = parsePositiveRatio(calibration.reference_nl, calibration.reference_steps);
   if (ratio === null) {
-    throw new NumericError("INVALID_CALIBRATION", "标定体积和脉冲必须是规范正整数字符串。");
+    throw new NumericError(NumericErrorCode.InvalidCalibration, "标定体积和脉冲必须是规范正整数字符串。");
   }
   return ratio;
 }

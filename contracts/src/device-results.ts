@@ -1,16 +1,84 @@
-import type { Board, CapabilityResource, NativeOperation, Pump } from "./device.js";
+export enum EnableStatus {
+  Confirmed = "CONFIRMED",
+  Unknown = "UNKNOWN",
+}
+export enum ProbeRunState {
+  Idle = "IDLE",
+  Running = "RUNNING",
+  Fault = "FAULT",
+  Unknown = "UNKNOWN",
+}
+export enum CapabilityUnit {
+  Step = "STEP",
+  Us = "US",
+  None = "NONE",
+}
+export enum ResultPresence {
+  None = "NONE",
+  NotStarted = "NOT_STARTED",
+}
+import { NativeOperation, type Board, type CapabilityResource, type Pump } from "./device.js";
 
-export type CommunicationState = "UNSYNCED" | "SYNCED";
-export type MotionMode = "UNARMED" | "IDLE" | "RUNNING" | "ABORTING" | "HALTING" | "HOLD" | "FAULT";
-export type ReferenceKind = "NONE" | "HOME" | "MANUAL" | "UNKNOWN";
-export type CounterSource = "COMMAND" | "ENCODER" | "UNKNOWN";
-export type StopState = "NOT_SENT" | "SENT" | "CONFIRMED" | "UNKNOWN";
-export type Effect = "N" | "F" | "P" | "U";
-export type EvidenceBasis = "SW" | "BOARD" | "OPERATOR" | "OUTPUT" | "UNKNOWN";
-export type TerminalCode = "OK" | "REJECTED" | "FAILED" | "HALTED" | "ABORTED" | "UNKNOWN";
-export type OrdinaryOperation = "HOME" | "MXY" | "MZ" | "PMOVE" | "CMOVE" | "RMOVE" | "VALVE" | "PAR";
-export type TargetOperation = OrdinaryOperation | "ABORT" | "HALT";
-export type OperationPhase = "PENDING" | "RUNNING" | "ABORTING" | "HALTING" | "TERMINAL";
+export enum CommunicationState {
+  Unsynced = "UNSYNCED",
+  Synced = "SYNCED",
+}
+export enum MotionMode {
+  Unarmed = "UNARMED",
+  Idle = "IDLE",
+  Running = "RUNNING",
+  Aborting = "ABORTING",
+  Halting = "HALTING",
+  Hold = "HOLD",
+  Fault = "FAULT",
+}
+export enum ReferenceKind {
+  None = "NONE",
+  Home = "HOME",
+  Manual = "MANUAL",
+  Unknown = "UNKNOWN",
+}
+export enum CounterSource {
+  Command = "COMMAND",
+  Encoder = "ENCODER",
+  Unknown = "UNKNOWN",
+}
+export enum StopState {
+  NotSent = "NOT_SENT",
+  Sent = "SENT",
+  Confirmed = "CONFIRMED",
+  Unknown = "UNKNOWN",
+}
+export enum Effect {
+  None = "N",
+  Full = "F",
+  Partial = "P",
+  Unknown = "U",
+}
+export enum EvidenceBasis {
+  Software = "SW",
+  Board = "BOARD",
+  Operator = "OPERATOR",
+  Output = "OUTPUT",
+  Unknown = "UNKNOWN",
+}
+export enum TerminalCode {
+  Ok = "OK",
+  Rejected = "REJECTED",
+  Failed = "FAILED",
+  Halted = "HALTED",
+  Aborted = "ABORTED",
+  Unknown = "UNKNOWN",
+}
+export type OrdinaryOperation = NativeOperation.Home | NativeOperation.MoveXy | NativeOperation.MoveZ | NativeOperation.PumpMove | NativeOperation.CameraMove | NativeOperation.RackMove | NativeOperation.Valve | NativeOperation.Parallel;
+export type TargetOperation = OrdinaryOperation | NativeOperation.Abort | NativeOperation.Halt;
+export enum OperationPhase {
+  Pending = "PENDING",
+  Running = "RUNNING",
+  Aborting = "ABORTING",
+  Halting = "HALTING",
+  Terminal = "TERMINAL",
+}
 
 export type ResultHead = Readonly<{ reason: string; effect: Effect; basis: EvidenceBasis }>;
 export type MovePayload = Readonly<{
@@ -38,11 +106,11 @@ export type HomePayload = Readonly<{
 }>;
 export type MemberResult = ResultHead & Readonly<{
   index: 0 | 1;
-  phase: "PENDING" | "RUNNING" | "HALTING" | "TERMINAL";
-  result_code: TerminalCode | "NONE" | "NOT_STARTED";
+  phase: OperationPhase.Pending | OperationPhase.Running | OperationPhase.Halting | OperationPhase.Terminal;
+  result_code: TerminalCode | ResultPresence.None | ResultPresence.NotStarted;
 }> & (
-  | Readonly<{ operation: "PMOVE"; payload: MovePayload | null }>
-  | Readonly<{ operation: "MXY"; payload: MoveXyPayload | null }>
+  | Readonly<{ operation: NativeOperation.PumpMove; payload: MovePayload | null }>
+  | Readonly<{ operation: NativeOperation.MoveXy; payload: MoveXyPayload | null }>
 );
 export type ParallelPayload = Readonly<{ count: 2; members: readonly [MemberResult, MemberResult] }>;
 export type OrdinaryPayloadMap = {
@@ -59,17 +127,17 @@ export type OrdinarySnapshot = {
   [O in OrdinaryOperation]: ResultHead & Readonly<{
     operation: O;
     phase: OperationPhase;
-    result_code: TerminalCode | "NONE";
+    result_code: TerminalCode | ResultPresence.None;
     payload: OrdinaryPayloadMap[O] | null;
   }>
 }[OrdinaryOperation];
 export type OriginalData<P> =
-  | Readonly<{ reason: string; effect: "N"; basis: "SW" }>
+  | Readonly<{ reason: string; effect: Effect.None; basis: EvidenceBasis.Software }>
   | (ResultHead & Readonly<{ payload: P }>);
 export type OrdinaryTargetFields = {
   [O in OrdinaryOperation]: Readonly<{
     target_id: number; target_operation: O; target_phase: OperationPhase;
-    target_result_code: TerminalCode | "NONE"; target_data: OriginalData<OrdinaryPayloadMap[O]>;
+    target_result_code: TerminalCode | ResultPresence.None; target_data: OriginalData<OrdinaryPayloadMap[O]>;
   }>
 }[OrdinaryOperation];
 export type HaltPayload = Readonly<{
@@ -78,8 +146,8 @@ export type HaltPayload = Readonly<{
   b1_stop_state: StopState;
   b2_stop_state: StopState;
 }> & (OrdinaryTargetFields | Readonly<{
-  target_id: 0; target_operation: "NONE"; target_phase: "NONE";
-  target_result_code: "NONE"; target_data: null;
+  target_id: 0; target_operation: ResultPresence.None; target_phase: ResultPresence.None;
+  target_result_code: ResultPresence.None; target_data: null;
 }>);
 export type AbortPayload = Readonly<{
   target_id: number;
@@ -92,7 +160,7 @@ export type AbortPayload = Readonly<{
   requested_steps: number;
   executed_steps: number | null;
   target_phase: OperationPhase;
-  target_result_code: TerminalCode | "NONE";
+  target_result_code: TerminalCode | ResultPresence.None;
   target_data: OriginalData<MovePayload>;
 }>;
 export type SystemState = Readonly<{
@@ -102,11 +170,11 @@ export type SystemState = Readonly<{
   comm_state: CommunicationState;
   last_received_id: number;
   active_id: number;
-  active_operation: OrdinaryOperation | "NONE";
+  active_operation: OrdinaryOperation | ResultPresence.None;
   active_count: number;
   last_terminal_id: number;
   active_control_id: number;
-  active_control_operation: "ABORT" | "HALT" | "NONE";
+  active_control_operation: NativeOperation.Abort | NativeOperation.Halt | ResultPresence.None;
   heartbeat_remaining_ms: number;
   fault_code: string;
 }>;
@@ -143,7 +211,7 @@ export type SyncPayload = Pick<SystemState,
   max_operation_ms: number;
 }>;
 export type CapabilityPayload = Readonly<{
-  page: number; next_page: number; resource: CapabilityResource; unit: "STEP" | "US" | "NONE";
+  page: number; next_page: number; resource: CapabilityResource; unit: CapabilityUnit;
   can_move: boolean; can_home: boolean; can_abort: boolean; can_halt: boolean;
   can_report_executed_steps: boolean; ref_required: boolean;
   min_position: number | null; max_position: number | null; max_delta: number | null;
@@ -161,23 +229,23 @@ export type NativeResultPayloadMap = OrdinaryPayloadMap & {
   HALT: HaltPayload;
   ABORT: AbortPayload;
   PROBE: Readonly<{
-    state_version: number; board: Board; run_state: "IDLE" | "RUNNING" | "FAULT" | "UNKNOWN";
+    state_version: number; board: Board; run_state: ProbeRunState;
     counter_source: CounterSource;
     count0: number | null; count1: number | null; count2: number | null; count3: number | null; count4: number | null;
   }>;
-  ENABLE: Readonly<{ state_version: number; board: Board; enable_status: "CONFIRMED" | "UNKNOWN" }>;
+  ENABLE: Readonly<{ state_version: number; board: Board; enable_status: EnableStatus }>;
 };
 export type TargetPayloadMap = OrdinaryPayloadMap & { HALT: HaltPayload; ABORT: AbortPayload };
 export type TargetSnapshot = {
   [O in TargetOperation]: Readonly<{
     target_id: number; operation: O; phase: OperationPhase;
-    result_code: TerminalCode | "NONE"; original_data: OriginalData<TargetPayloadMap[O]>;
+    result_code: TerminalCode | ResultPresence.None; original_data: OriginalData<TargetPayloadMap[O]>;
   }>
 }[TargetOperation];
 export type NativeResult = {
   [O in NativeOperation]:
-    | Readonly<{ operation: O; result_code: "REJECTED"; reason: string; effect: "N"; basis: "SW" }>
+    | Readonly<{ operation: O; result_code: TerminalCode.Rejected; reason: string; effect: Effect.None; basis: EvidenceBasis.Software }>
     | (ResultHead & Readonly<{
-        operation: O; result_code: Exclude<TerminalCode, "REJECTED">; payload: NativeResultPayloadMap[O];
+        operation: O; result_code: Exclude<TerminalCode, TerminalCode.Rejected>; payload: NativeResultPayloadMap[O];
       }>)
 }[NativeOperation];

@@ -1,3 +1,6 @@
+import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
+import { TaskStatus, PauseReason, TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { describe, expect, it } from "vitest";
 import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import { WaitProgressSchema } from "../../../contracts/src/action-progress.js";
@@ -27,11 +30,11 @@ describe("无状态 WaitAction", () => {
     expect(context.facts).toEqual([]);
   });
   it("继承统一基类并使用固定身份与空依赖版本", () => {
-    const base: ActionCommand<"等待"> = command;
+    const base: ActionCommand<ActionType.Wait> = command;
     expect(base).toBeInstanceOf(ActionCommand);
-    expect(base.action).toBe("等待");
+    expect(base.action).toBe("wait");
     const progress = base.initialProgress(waitAction, waitIdentity, createActionContext());
-    expect(progress).toEqual({ schema_version: 1, action: "等待", ...waitIdentity, node_index: 0,
+    expect(progress).toEqual({ schema_version: 1, action: "wait", ...waitIdentity, node_index: 0,
       stage: "waiting", completed: false, deadline_at: null, pending_unit_id: null,
       dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null,
         valve_version: null, liquid_path_version: null, sources: [] } });
@@ -42,20 +45,20 @@ describe("无状态 WaitAction", () => {
     const context = createActionContext();
     const progress = command.initialProgress(waitAction, waitIdentity, context);
     const first = command.next(waitAction, progress, context);
-    if (first.kind !== "wait" || first.next_progress.action !== "等待") throw new Error("首次决策必须等待。");
+    if (first.kind !== ActionDecisionKind.Wait || first.next_progress.action !== ActionType.Wait) throw new Error("首次决策必须等待。");
     expect(first.deadline_at).toBe("1970-01-01T00:00:01.029Z");
     expect(validate(first).valid).toBe(true);
     const waiting = command.next(waitAction, first.next_progress, { ...context, now_ms: 1028 });
     expect(waiting).toEqual(first);
     expect(validate(waiting).valid).toBe(true);
     const paused: ActionContext = { ...context, now_ms, task: { ...context.task, version: 2, value: {
-      ...context.task.value, status: "paused", task_version: 2, progress_seq: 1, progress: first.next_progress,
-      pause: { pause_id: fixtureId(206), action_id: waitIdentity.action_id, reason: "manual_pause", locked: false,
-        required_items: [], reconciliation_id: null, allowed_operations: ["resume", "cancel"] },
+      ...context.task.value, status: TaskStatus.Paused, task_version: 2, progress_seq: 1, progress: first.next_progress,
+      pause: { pause_id: fixtureId(206), action_id: waitIdentity.action_id, reason: PauseReason.ManualPause, locked: false,
+        required_items: [], reconciliation_id: null, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] },
     } } };
     const pausedBefore = structuredClone(paused);
     const done = command.next(waitAction, first.next_progress, paused);
-    if (done.kind !== "done") throw new Error("到期计算必须返回候选 done。");
+    if (done.kind !== ActionDecisionKind.Done) throw new Error("到期计算必须返回候选 done。");
     expect(paused.task.value.status).toBe("paused");
     expect(paused).toEqual(pausedBefore);
     expect(done.next_progress).toEqual({ ...first.next_progress, node_index: 1, stage: "done", completed: true });

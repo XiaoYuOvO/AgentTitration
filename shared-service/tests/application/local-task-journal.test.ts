@@ -1,3 +1,9 @@
+import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { ClientPurpose, EntityKind } from "../../../contracts/src/common.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { describe, expect, it } from "vitest";
 import type { BusinessCommitDraft, FactDraft } from "../../../contracts/src/journal.js";
 import { RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
@@ -6,20 +12,20 @@ import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAccept
 import type { TaskAcceptedPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
-import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { LocalTaskRunner } from "../../src/application/tasks/local-task-runner.js";
 import type { LocalTaskRequest } from "../../src/application/tasks/local-task-runner.js";
 import type { LocalTaskOperation } from "../../src/application/tasks/local-task-transition.js";
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
-import type { RecordData, RecordValidator } from "../../src/infrastructure/persistence/journal-codec.js";
+import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
+import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createActionContext, fixtureId, waitAction } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 const validateBusiness = createValidator(TaskBusinessRecordSchema);
 const request = (operation: LocalTaskOperation, n: number): LocalTaskRequest => ({ operation,
-  commit_id: fixtureId(3000 + n), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(2000 + n) } });
-const advance = (n: number) => request({ kind: "advance", node_id: fixtureId(4000 + n) }, n);
+  commit_id: fixtureId(3000 + n), correlation: { purpose: ClientPurpose.Mcp, task_id: fixtureId(203), operation_id: fixtureId(2000 + n) } });
+const advance = (n: number) => request({ kind: TaskCommitOperation.Advance, node_id: fixtureId(4000 + n) }, n);
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -27,27 +33,27 @@ function deferred<T>() {
 }
 async function setup() {
   const files = new MemoryJournalFiles(), clock = { now_ms: 1000 };
-  const codec = new JournalCodec(new Map<string, RecordValidator>([
-    ["task_accepted", createValidator(TaskAcceptedRecordSchema)],
-    ["task_control_committed", createValidator(LocalTaskControlRecordSchema)],
-    ["effect_committed", createValidator(LocalTaskProgressRecordSchema)],
-    ["protocol_registered", createValidator(RegisteredRecordSchema)],
+  const codec = createFixtureJournalCodec(new Map<JournalEventType, RecordValidator>([
+    [JournalEventType.TaskAccepted, createValidator(TaskAcceptedRecordSchema)],
+    [JournalEventType.TaskControlCommitted, createValidator(LocalTaskControlRecordSchema)],
+    [JournalEventType.EffectCommitted, createValidator(LocalTaskProgressRecordSchema)],
+    [JournalEventType.ProtocolRegistered, createValidator(RegisteredRecordSchema)],
   ]));
   let event = 0;
   const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_local_task_commits: true,
     event_id: () => fixtureId(6000 + ++event), recorded_at: () => new Date(clock.now_ms).toISOString() });
   const base = createActionContext().task;
-  const initial: SimulationTaskEntity = { ...base, value: { ...base.value, status: "accepted", started_at: null } };
+  const initial: SimulationTaskEntity = { ...base, value: { ...base.value, status: TaskStatus.Accepted, started_at: null } };
   const accepted: BusinessCommitDraft<SimulationTaskEntity, TaskAcceptedPayload> = {
-    event_type: "task_accepted", correlation: { task_id: initial.entity_id, operation_id: fixtureId(2000) }, commit_id: fixtureId(3000),
-    input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: "task", entity_id: initial.entity_id, expected_version: 0, replacement: initial }],
-    payload: { operation: "accept", phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
+    event_type: JournalEventType.TaskAccepted, correlation: { task_id: initial.entity_id, operation_id: fixtureId(2000) }, commit_id: fixtureId(3000),
+    input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: initial.entity_id, expected_version: 0, replacement: initial }],
+    payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
   };
   expect((await writer.commit(accepted)).status).toBe("durable");
   const saved = writer.readTask(initial.entity_id);
   if (saved === null) throw new Error("受理刷盘后缺少任务实体。");
-  const registry = new ActionRegistry(); registry.register(new WaitAction());
+  const registry = new ActionRegistry();
   const runner = new LocalTaskRunner({ initial_task: saved, registry, commits: writer, context: () => createActionContext(clock.now_ms),
     storage: () => { const status = writer.status(); return { writable: status.fault === null, storage_epoch: status.storage_epoch }; } });
   return { files, writer, runner, codec, clock, initial };
@@ -68,19 +74,19 @@ describe("真实日志写入器与等待任务调用路径", () => {
     const h = await setup();
     expect((await h.runner.execute(advance(1))).status).toBe("published");
     expect((await h.runner.execute(advance(2))).status).toBe("published");
-    const fact: FactDraft = { event_type: "protocol_registered", correlation: { operation_id: fixtureId(7000) }, payload: {
+    const fact: FactDraft = { event_type: JournalEventType.ProtocolRegistered, correlation: { operation_id: fixtureId(7000) }, payload: {
       fact_key: "test/registered", operation_id: fixtureId(7000), originating_service_instance_id: fixtureId(5000),
       originating_communication_generation: fixtureId(7001), observed_communication_generation: fixtureId(7001),
       pico_request_id: 1, observed_at: "1970-01-01T00:00:01.000Z", evidence_id: fixtureId(7002),
     } };
     expect((await h.writer.recordFact(fact)).status).toBe("durable");
-    await h.runner.execute(request({ kind: "pause", expected_task_version: 2, pause_id: fixtureId(4003) }, 3));
+    await h.runner.execute(request({ kind: TaskCommitOperation.Pause, expected_task_version: 2, pause_id: fixtureId(4003) }, 3));
     const paused = h.writer.readTask(h.initial.entity_id);
     expect(paused?.value.status).toBe("paused");
     h.clock.now_ms = 5000;
     expect((await h.runner.execute(advance(4))).status).toBe("unchanged");
     expect(h.writer.readTask(h.initial.entity_id)).toEqual(paused);
-    await h.runner.execute(request({ kind: "resume", expected_task_version: 3 }, 5));
+    await h.runner.execute(request({ kind: TaskCommitOperation.Resume, expected_task_version: 3 }, 5));
     expect(h.writer.readTask(h.initial.entity_id)?.value.status).toBe("running");
     expect((await h.runner.execute(advance(6))).status).toBe("published");
     const saved = h.writer.readTask(h.initial.entity_id);
@@ -88,7 +94,7 @@ describe("真实日志写入器与等待任务调用路径", () => {
     expect(h.runner.status().task).toEqual(saved);
     const log = records(h.files, h.codec);
     expect(log.map((record) => record.record_seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(log.map((record) => record.event_type)).toEqual(["task_accepted", "task_control_committed", "effect_committed",
+    expect(log.map((record) => record.event_type)).toEqual([JournalEventType.TaskAccepted, "task_control_committed", "effect_committed",
       "protocol_registered", "task_control_committed", "task_control_committed", "task_control_committed"]);
     for (const record of log) if (record.event_type !== "protocol_registered") expect(validateBusiness(record).valid).toBe(true);
     expect(log[2]?.payload).toMatchObject({ phase: "progress", operation: "advance" });
@@ -119,7 +125,7 @@ describe("真实日志写入器与等待任务调用路径", () => {
   it("完整 LF 行的同步失败仍属不确定写入，存储与任务均冻结旧状态", async () => {
     const h = await setup(), before = h.writer.readTask(h.initial.entity_id);
     h.files.syncFault = { operation: "file", phase: "sync", code: "test_sync_failed", platform_code: 112,
-      message: "Test sync failure.", write_outcome: "uncertain" };
+      message: "Test sync failure.", write_outcome: WriteOutcome.Uncertain };
     const first = h.runner.execute(advance(1)), queued = h.runner.execute(advance(2));
     expect(await first).toMatchObject({ status: "blocked", code: "STORAGE_FAULT", fault: { write_outcome: "uncertain", storage_epoch: 2 } });
     expect((await queued).status).toBe("blocked");

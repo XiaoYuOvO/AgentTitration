@@ -1,3 +1,5 @@
+import { NativeOperation } from "../../../contracts/src/device.js";
+import { FrameKind } from "../../src/ports/device.js";
 import { describe, expect, it } from "vitest";
 import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 
@@ -8,7 +10,7 @@ function body(...changes: readonly (readonly [number, string])[]): string {
   return fields.join(",");
 }
 const decode = (code = "OK", payload = body(), head = "NONE,N,SW") =>
-  decodeNativeResult("CAPS", { kind: "R", id: 12, code, data: `${head},${payload}` });
+  decodeNativeResult(NativeOperation.Capabilities, { kind: FrameKind.R, id: 12, code, data: `${head},${payload}` });
 const bad = { ok: false, code: "BAD_RESULT" };
 
 describe("CAPS 字段与证据", () => {
@@ -58,7 +60,7 @@ describe("CAPS 字段与证据", () => {
   it("字段必须完整消费，REJECTED只有拒绝头", () => {
     expect(decode("OK", base.slice(0, -1).join(","))).toEqual(bad);
     expect(decode("OK", `${body()},extra`)).toEqual(bad);
-    expect(decodeNativeResult("CAPS", { kind: "R", id: 12, code: "REJECTED", data: "BUSY,N,SW" }))
+    expect(decodeNativeResult(NativeOperation.Capabilities, { kind: FrameKind.R, id: 12, code: "REJECTED", data: "BUSY,N,SW" }))
       .toEqual({ ok: true, result: { operation: "CAPS", result_code: "REJECTED", reason: "BUSY", effect: "N", basis: "SW" } });
     expect(decode("REJECTED", body(), "BUSY,N,SW")).toEqual(bad);
     expect(decode("ABORTED", body(), "NONE,P,BOARD")).toEqual(bad);

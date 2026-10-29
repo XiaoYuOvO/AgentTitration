@@ -1,3 +1,6 @@
+import { ReferenceKind } from "./device-results.js";
+import { Board } from "./device.js";
+import { DeviceMode } from "./simulation.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Sha256, Uuid } from "./common.js";
@@ -7,13 +10,15 @@ import { LayoutGeometrySchema, SourceBindingsSchema } from "./layout.js";
 import { CalibrationSchema } from "./simulation.js";
 import { SourceContainerSchema } from "./sources.js";
 
+export enum AxisDirection { Positive = 1, Negative = -1 }
+
 const fields = {
-  direction: Type.Union([Type.Literal(1), Type.Literal(-1)]),
+  direction: Type.Enum(AxisDirection),
   logic_to_steps: Type.Object({ numerator: PositiveDecimalInteger, denominator: PositiveDecimalInteger }, { additionalProperties: false }),
   min_position: Steps, max_position: Steps, max_delta: PositiveInteger,
   min_speed: NonNegativeInteger, max_speed: NonNegativeInteger, speed_raw: NonNegativeInteger,
   operation_timeout_ms: PositiveInteger,
-  ref_kind: Type.Union([Type.Literal("NONE"), Type.Literal("MANUAL")]),
+  ref_kind: Type.Union([Type.Literal(ReferenceKind.None), Type.Literal(ReferenceKind.Manual)]),
   home_group: Type.Union([Identifier, Type.Null()]),
   capabilities: Type.Object({
     motion: Type.Boolean(), manual_reference: Type.Boolean(), home: Type.Boolean(),
@@ -22,11 +27,11 @@ const fields = {
 };
 export const ResourceConfigurationSchema = Type.Union([
   Type.Object({
-    ...fields, board: Type.Literal("B1"),
+    ...fields, board: Type.Literal(Board.B1),
     channels: Type.Array(Type.Integer({ minimum: 0, maximum: 3 }), { minItems: 1, maxItems: 2, uniqueItems: true }),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, board: Type.Literal("B2"),
+    ...fields, board: Type.Literal(Board.B2),
     channels: Type.Array(Type.Integer({ minimum: 0, maximum: 4 }), { minItems: 1, maxItems: 2, uniqueItems: true }),
   }, { additionalProperties: false }),
 ]);
@@ -54,7 +59,7 @@ export type SimulationActions = Static<typeof SimulationActionsSchema>;
 
 export const SimulationSnapshotSchema = Type.Object({
   schema_version: SchemaVersion,
-  device_mode: Type.Literal("simulated"), hardware_verified: Type.Literal(false),
+  device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   profile_id: Uuid, profile_version: ProtocolVersion, config_id: Uuid, config_version: PositiveInteger,
   layout: LayoutGeometrySchema, sources: Type.Array(SourceContainerSchema),
   calibrations: Type.Record(PumpSchema, CalibrationSchema, { additionalProperties: false }),

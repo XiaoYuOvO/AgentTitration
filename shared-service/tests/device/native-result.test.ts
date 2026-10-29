@@ -1,10 +1,12 @@
+import { FrameKind } from "../../src/ports/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { describe, expect, it } from "vitest";
-import type { NativeOperation } from "../../../contracts/src/device.js";
+import { NativeOperation } from "../../../contracts/src/device.js";
 import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 import { ResultDataError, ResultFields } from "../../src/infrastructure/device/result-fields.js";
 
-const decode = (code: string, data: string, operation: NativeOperation = "PMOVE") =>
-  decodeNativeResult(operation, { kind: "R", id: 41, code, data });
+const decode = (code: string, data: string, operation: NativeOperation = NativeOperation.PumpMove) =>
+  decodeNativeResult(operation, { kind: FrameKind.R, id: 41, code, data });
 const bad = { ok: false, code: "BAD_RESULT" };
 
 describe("通用结果字段", () => {
@@ -31,10 +33,10 @@ describe("REJECTED 与 PING", () => {
     expect(decode("REJECTED", "NOT_ARMED,N,SW")).toEqual({ ok: true, result: {
       operation: "PMOVE", result_code: "REJECTED", reason: "NOT_ARMED", effect: "N", basis: "SW",
     } });
-    expect(decode("REJECTED", "BUSY,N,SW", "PAR").ok).toBe(true);
+    expect(decode("REJECTED", "BUSY,N,SW", NativeOperation.Parallel).ok).toBe(true);
   });
   it("PING 保留软件依据和正版本，心跳剩余可为 0", () => {
-    expect(decode("OK", "NONE,N,SW,0002,0", "PING")).toEqual({ ok: true, result: {
+    expect(decode("OK", "NONE,N,SW,0002,0", NativeOperation.Ping)).toEqual({ ok: true, result: {
       operation: "PING", result_code: "OK", reason: "NONE", effect: "N", basis: "SW",
       payload: { state_version: 2, heartbeat_remaining_ms: 0 },
     } });
@@ -45,7 +47,7 @@ describe("REJECTED 与 PING", () => {
     ["OK", "NONE,N,SW,1,-0"], ["OK", "NONE,N,SW,1,9007199254740993"],
     ["ABORTED", "NONE,N,SW,1,10"],
   ])("拒绝非法 PING/统一头组合：%s/%s", (code, data) => {
-    expect(decode(code, data, "PING")).toEqual(bad);
+    expect(decode(code, data, NativeOperation.Ping)).toEqual(bad);
   });
 });
 
@@ -63,7 +65,7 @@ describe("PMOVE 终态与已知性", () => {
   ] as const)("保留原始执行证据：%s/%s", (code, data, board_delta) => {
     const parsed = decode(code, data);
     expect(parsed.ok).toBe(true);
-    if (!parsed.ok || parsed.result.operation !== "PMOVE" || parsed.result.result_code === "REJECTED") {
+    if (!parsed.ok || parsed.result.operation !== NativeOperation.PumpMove || parsed.result.result_code === TerminalCode.Rejected) {
       throw new Error("Expected PMOVE terminal");
     }
     expect(parsed.result.result_code).toBe(code);
@@ -87,8 +89,8 @@ describe("PMOVE 终态与已知性", () => {
   });
 
   it("不接受 A 登记确认，不冒充未实现的结果操作", () => {
-    expect(decodeNativeResult("PING", { kind: "A", id: 41, code: "REGISTERED", data: "-" })).toEqual(bad);
-    expect(decodeNativeResult("PING", { kind: "R", id: 0, code: "OK", data: "NONE,N,SW,1,10" })).toEqual(bad);
-    expect(decode("OK", "NONE,N,SW", "STATE")).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
+    expect(decodeNativeResult(NativeOperation.Ping, { kind: FrameKind.A, id: 41, code: "REGISTERED", data: "-" })).toEqual(bad);
+    expect(decodeNativeResult(NativeOperation.Ping, { kind: FrameKind.R, id: 0, code: "OK", data: "NONE,N,SW,1,10" })).toEqual(bad);
+    expect(decode("OK", "NONE,N,SW", NativeOperation.State)).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
   });
 });

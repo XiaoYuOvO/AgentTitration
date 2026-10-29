@@ -1,3 +1,4 @@
+import { PicoMessageKind } from "./simulated-pico.js";
 import { parentPort, workerData } from "node:worker_threads";
 import type { MessagePort } from "node:worker_threads";
 import { performance } from "node:perf_hooks";
@@ -45,16 +46,16 @@ function run(port: MessagePort, operationDelayMs: number): void {
       const item = tx[0];
       if (!item) break;
       const end = Math.min(item.bytes.byteLength, item.offset + budget), count = end - item.offset;
-      reply({ kind: "bytes", bytes: item.bytes.slice(item.offset, end) });
+      reply({ kind: PicoMessageKind.Bytes, bytes: item.bytes.slice(item.offset, end) });
       item.offset = end; txBytes -= count; budget -= count;
       if (end === item.bytes.byteLength) tx.shift();
     }
-    for (const message of completed) reply({ kind: "written", id: message.id, bytes_written: message.bytes.byteLength });
+    for (const message of completed) reply({ kind: PicoMessageKind.Written, id: message.id, bytes_written: message.bytes.byteLength });
     armTimer();
     if (rx.length > 0 || tx.length > 0) schedule();
   }
   port.on("message", (message: PicoWrite) => {
-    if (message.kind !== "write" || !Number.isSafeInteger(message.id) || message.id < 1
+    if (message.kind !== PicoMessageKind.Write || !Number.isSafeInteger(message.id) || message.id < 1
       || !(message.bytes instanceof Uint8Array) || message.bytes.byteLength > SIMULATED_PICO_LIMITS.rx
       || rx.length >= SIMULATED_PICO_LIMITS.pending || rxBytes + message.bytes.byteLength > SIMULATED_PICO_LIMITS.rx) {
       throw new Error("模拟 Pico 输入超出字节或队列上限。");

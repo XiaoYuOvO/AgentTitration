@@ -1,3 +1,5 @@
+import { ActionType } from "../../../contracts/src/plan.js";
+import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
@@ -19,7 +21,7 @@ function fixture() {
   if (!project || !model || !batch || !endpoint || !source?.batch_id) throw new Error("资源夹具不完整。");
   batch.batch_id = source.batch_id;
   const plan: Plan = { initial_volumes_ml: { "0": 0 }, move_list: [{
-    action: "滴定", source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
+    action: ActionType.Titrate, source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
     vision_project_id: project.vision_project_id, vision_project_version: project.vision_project_version,
   }] };
   return { resources, project, model, batch, endpoint, plan };
@@ -58,7 +60,7 @@ describe("完整项目受理资源纯门禁", () => {
 
   it("无滴定时不要求添加来源和历史来源批次，并返回独立空包", () => {
     const plan: Plan = { initial_volumes_ml: { "0": 0 }, move_list: [{
-      action: "添加", source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
+      action: ActionType.Add, source: { x: 0, y: 0, depth_z: 1 }, target_tube: 0, volume_ml: 0.1,
     }] };
     const first = analyzeTaskAcceptanceResources(plan, snapshot, createEmptyTaskAcceptanceResources(), limits);
     const second = analyzeTaskAcceptanceResources(plan, snapshot, createEmptyTaskAcceptanceResources(), limits);
@@ -78,7 +80,7 @@ describe("完整项目受理资源纯门禁", () => {
     value.resources.projects.unshift(second);
     value.resources.models.unshift(otherModel);
     const action = value.plan.move_list[0];
-    if (!action || action.action !== "滴定") throw new Error("计划夹具无效。");
+    if (!action || action.action !== ActionType.Titrate) throw new Error("计划夹具无效。");
     value.plan.move_list.push({ ...action, vision_project_version: 2 }, { ...action });
     const result = run(value);
     if (!result.valid) throw new Error(JSON.stringify(result.issues));
@@ -115,7 +117,7 @@ describe("完整项目受理资源纯门禁", () => {
     const value = fixture();
     if (kind === "projects") value.resources.projects.push(structuredClone(value.project));
     if (kind === "models") value.resources.models.push(structuredClone(value.model));
-    if (kind === "batches") value.resources.batches.push({ ...value.batch, concentration: { value: 0.2, unit: "mol/L" } });
+    if (kind === "batches") value.resources.batches.push({ ...value.batch, concentration: { value: 0.2, unit: ConcentrationUnit.MolL } });
     const errors = issues(value);
     expect(errors).toContainEqual(expect.objectContaining({ code: "DUPLICATE_ID" }));
     expect(errors.some((issue) => issue.code === "CONCENTRATION_MISMATCH")).toBe(false);
@@ -123,7 +125,7 @@ describe("完整项目受理资源纯门禁", () => {
 
   it("未用资源也检查终点名称和标签索引配置", () => {
     const value = fixture();
-    value.plan = { move_list: [{ action: "等待", seconds: 1 }] };
+    value.plan = { move_list: [{ action: ActionType.Wait, seconds: 1 }] };
     value.project.content.end_points.push({ ...value.endpoint });
     value.model.labels.push({ label_id: "before", name: "重复", color: "Blue", class_index: 4 });
     const errors = issues(value);
@@ -155,12 +157,12 @@ describe("完整项目受理资源纯门禁", () => {
   });
 
   it.each([0, 0.10000000000000002])("已知mol/L浓度%s精确比较，0不当成未知", (concentration) => {
-    const value = fixture(); value.batch.concentration = { value: concentration, unit: "mol/L" };
+    const value = fixture(); value.batch.concentration = { value: concentration, unit: ConcentrationUnit.MolL };
     const errors = issues(value);
     expect(errors).toContainEqual(expect.objectContaining({ code: "CONCENTRATION_MISMATCH" }));
     expect(errors.some((issue) => issue.code === "MISSING_CONCENTRATION_BASIS")).toBe(false);
   });
-  it.each([null, { value: 0.1, unit: "mmol/L" as const }])("未知或其他单位%s需要显式批次依据", (concentration) => {
+  it.each([null, { value: 0.1, unit: ConcentrationUnit.MmolL as const }])("未知或其他单位%s需要显式批次依据", (concentration) => {
     const value = fixture(); value.batch.concentration = concentration;
     value.project.content.notes = `旧说明含有 ${value.batch.batch_id}`;
     expect(issues(value)).toContainEqual(expect.objectContaining({ code: "MISSING_CONCENTRATION_BASIS", path: "/resources/projects/0/content/concentration_basis" }));
@@ -186,7 +188,7 @@ describe("完整项目受理资源纯门禁", () => {
     expect(issues(value).map((issue) => issue.path)).toEqual(["/move_list/0/vision_project_id", "/move_list/0/source"]);
   });
   it("原计划错误与独立配置问题汇总且不返回成功值", () => {
-    const value = fixture(); value.plan.move_list.push({ action: "等待", seconds: 0.0001 });
+    const value = fixture(); value.plan.move_list.push({ action: ActionType.Wait, seconds: 0.0001 });
     value.endpoint.speed_provider.params.slow_speed_ml_min = 3;
     const errors = issues(value);
     expect(errors).toContainEqual(expect.objectContaining({ path: "/move_list/1/seconds", code: "INVALID_PRECISION" }));

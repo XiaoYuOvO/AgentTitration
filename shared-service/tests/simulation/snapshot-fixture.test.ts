@@ -6,11 +6,11 @@ import { createSimulationProfile } from "../../../contracts/src/simulation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createSimulationSnapshot, hasValidSimulationSnapshotHash } from "../../src/infrastructure/simulation/snapshot-fixture.js";
-import type { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 
 type Mutable<T> = T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 const fixtureId = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
-const variants: readonly SimulationSnapshotVariant[] = ["manual", "no_reference", "large_target"];
+const variants: readonly SimulationSnapshotVariant[] = [SimulationSnapshotVariant.Manual, SimulationSnapshotVariant.NoReference, SimulationSnapshotVariant.LargeTarget];
 const validate = createValidator(SimulationSnapshotSchema);
 function mutableCopy(snapshot: SimulationSnapshot): Mutable<SimulationSnapshot> {
   return structuredClone(snapshot) as Mutable<SimulationSnapshot>;
@@ -41,9 +41,9 @@ describe("确定模拟快照工厂", () => {
   });
 
   it.each([
-    ["manual", 11, 12, 21, "MANUAL", 3],
-    ["no_reference", 15, 14, 21, "NONE", 3],
-    ["large_target", 11, 13, 22, "MANUAL", 10],
+    [SimulationSnapshotVariant.Manual, 11, 12, 21, "MANUAL", 3],
+    [SimulationSnapshotVariant.NoReference, 15, 14, 21, "NONE", 3],
+    [SimulationSnapshotVariant.LargeTarget, 11, 13, 22, "MANUAL", 10],
   ] as const)("%s 使用固定身份、参考和容量", (variant, profile, config, layout, reference, capacity) => {
     const snapshot = createSimulationSnapshot(variant);
     expect(snapshot.profile_id).toBe(fixtureId(profile));
@@ -54,7 +54,7 @@ describe("确定模拟快照工厂", () => {
   });
 
   it("默认 manual，拒绝闭合集合以外的变体", () => {
-    expect(createSimulationSnapshot()).toEqual(createSimulationSnapshot("manual"));
+    expect(createSimulationSnapshot()).toEqual(createSimulationSnapshot(SimulationSnapshotVariant.Manual));
     for (const variant of ["MANUAL", "combined", "__proto__", "toString", null, {}, ["manual"]]) {
       expect(() => createSimulationSnapshot(variant as SimulationSnapshotVariant)).toThrow(TypeError);
     }

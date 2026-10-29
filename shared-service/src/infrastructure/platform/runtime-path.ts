@@ -1,7 +1,10 @@
+export enum RuntimePathErrorCode {
+  InvalidRuntimePath = "INVALID_RUNTIME_PATH",
+}
 import type { RuntimePath } from "../../ports/platform.js";
 
 export class RuntimePathError extends Error {
-  readonly code = "INVALID_RUNTIME_PATH";
+  readonly code = RuntimePathErrorCode.InvalidRuntimePath;
 
   constructor() {
     super("运行目录相对路径无效。");

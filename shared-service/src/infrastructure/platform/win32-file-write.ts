@@ -1,3 +1,5 @@
+import { WriteOutcome } from "../../../../contracts/src/journal.js";
+import { FileStatus } from "../../ports/platform.js";
 import koffi from "koffi";
 import type { FileResult } from "../../ports/platform.js";
 import { createFileReadWin32Api } from "./win32-file-read.js";
@@ -16,13 +18,13 @@ export function createFileWriteWin32Api() {
   const retainedWrites = new Set<object>();
   const failure = (operation: string) => new Win32CallError(operation, Number(getLastError()));
   const fault = (operation: string, cause: unknown, uncertain: boolean): FileResult<never> => ({
-    status: "fault",
+    status: FileStatus.Fault,
     error: {
       operation, phase: cause instanceof Win32CallError ? cause.operation : operation,
       code: cause instanceof Win32CallError ? cause.operation : "NATIVE_EXCEPTION",
       platform_code: cause instanceof Win32CallError ? cause.code : null,
       message: cause instanceof Error ? cause.message : String(cause),
-      write_outcome: uncertain ? "uncertain" : "not_started",
+      write_outcome: uncertain ? WriteOutcome.Uncertain : WriteOutcome.NotStarted,
     },
   });
   return {
@@ -48,7 +50,7 @@ export function createFileWriteWin32Api() {
           if (actual === 0 || actual > chunk.length) throw new Win32CallError("WriteFileProgress", 13);
           written += actual;
         }
-        return { status: "ok", value: { start_offset: expected_offset, end_offset: expected_offset + written } };
+        return { status: FileStatus.Ok, value: { start_offset: expected_offset, end_offset: expected_offset + written } };
       } catch (cause) {
         const uncertain = attempted || !(cause instanceof Win32CallError);
         if (uncertain) retainedWrites.add({ handle, input, buffer, count });
@@ -58,7 +60,7 @@ export function createFileWriteWin32Api() {
     sync(handle: Win32Handle): FileResult<void> {
       try {
         if (!flush(handle.value)) throw failure("FlushFileBuffers");
-        return { status: "ok", value: undefined };
+        return { status: FileStatus.Ok, value: undefined };
       } catch (cause) {
         retainedWrites.add({ handle });
         return fault("sync", cause, true);

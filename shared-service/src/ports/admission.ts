@@ -1,4 +1,9 @@
-import type { ApiError, ClientPurpose, JsonValue, Principal, RequestContext, RequestRecord } from "../../../contracts/src/runtime.js";
+export enum AdmissionStatus {
+  Accepted = "accepted",
+  Duplicate = "duplicate",
+  Rejected = "rejected",
+}
+import { RequestStatus, type ApiError, type ClientPurpose, type JsonValue, type Principal, type RequestContext, type RequestRecord } from "../../../contracts/src/runtime.js";
 
 export type AdmissionInput = Readonly<{
   context: RequestContext;
@@ -7,7 +12,7 @@ export type AdmissionInput = Readonly<{
   control_priority: boolean;
 }>;
 export type AdmissionExecution<T extends JsonValue> = Readonly<{
-  status: "accepted" | "running" | "succeeded" | "failed" | "unknown";
+  status: RequestStatus;
   task_id: string | null;
   result: T | null;
   error: ApiError | null;
@@ -18,8 +23,8 @@ export type AdmissionCallbacks<T extends JsonValue> = Readonly<{
   execute: () => Promise<AdmissionExecution<T>>;
 }>;
 export type AdmissionResult<T extends JsonValue> =
-  | Readonly<{ status: "accepted" | "duplicate"; record: RequestRecord<T> }>
-  | Readonly<{ status: "rejected"; request_registered: false; error: ApiError }>;
+  | Readonly<{ status: AdmissionStatus.Accepted | AdmissionStatus.Duplicate; record: RequestRecord<T> }>
+  | Readonly<{ status: AdmissionStatus.Rejected; request_registered: false; error: ApiError }>;
 export interface RequestAdmissionPort {
   admit<T extends JsonValue>(input: AdmissionInput, callbacks: AdmissionCallbacks<T>): Promise<AdmissionResult<T>>;
   get(purpose: ClientPurpose, request_id: string): RequestRecord | null;

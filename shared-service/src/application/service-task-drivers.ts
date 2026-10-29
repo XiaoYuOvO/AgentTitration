@@ -1,37 +1,82 @@
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { UvExecutionStatus } from "./tasks/uv-task-executor.js";
+import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import type { Plan } from "../../../contracts/src/plan.js";
+import type { DeepReadonly } from "../../../contracts/src/common.js";
+import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import { ActionRegistry } from "./actions/action-registry.js";
-import { WaitAction } from "./actions/wait-action.js";
 import { LocalTaskRunner } from "./tasks/local-task-runner.js";
-import type { UvExecutionRequest } from "./tasks/uv-task-executor.js";
-import type { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
+import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
+import { reserveUvTask } from "./tasks/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 
-export type PreparedServiceTask = Readonly<{
-  draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[]; uv: UvExecutionRequest | null;
+type PreparedTaskData = Readonly<{
+  draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
-export async function driveServiceTask(options: ServiceApplicationOptions, prepared: PreparedServiceTask,
-  store: SimulationBusinessPort): Promise<string | null> {
-  const initial_task = prepared.draft.changes[0].replacement;
-  if (prepared.uv !== null) {
-    const result = await options.uv_factory({ store, snapshot: initial_task.value.snapshot }).execute(prepared.uv);
-    return result.status === "succeeded" ? null : result.code;
+export type PreparedServiceTask = PreparedTaskData & Readonly<{
+  drive: (store: SimulationBusinessPort) => Promise<string | null>;
+}>;
+function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
+  const fixed = options.resources(), task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
+  const correlation = { purpose: context.principal.purpose, session_id: context.principal.session_id,
+    request_id: context.request_id.toLowerCase(), task_id, operation_id: options.uuid() };
+  const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed,
+    context: { task_id, action_ids, commit_id: options.uuid(), now_ms: options.clock.now(), correlation } });
+  return { draft, node_ids: action_ids.map(() => options.uuid()) };
+}
+export abstract class ServiceTaskDriver {
+  abstract supports(plan: DeepReadonly<Plan>): boolean;
+  abstract prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask;
+}
+class WaitServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.every((action) => action.action === ActionType.Wait); }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const prepared = prepareTask(options, context, plan);
+    return { ...prepared, drive: (store) => this.drive(options, prepared, store) };
   }
-  const registry = new ActionRegistry();
-  registry.register(new WaitAction());
-  const runner = new LocalTaskRunner({ initial_task, registry, storage: options.storage,
-    commits: { commit: (draft) => store.commit(draft) },
-    context: (task) => ({ ...options.context(task), now_ms: options.clock.now() }) });
-  for (;;) {
-    const task = runner.status().task.value;
-    if (task.status === "succeeded" || task.status === "failed" || task.status === "cancelled") return null;
-    const result = await runner.execute({ operation: { kind: "advance", node_id: prepared.node_ids[task.action_index]! },
-      commit_id: options.uuid(), correlation: { ...prepared.draft.correlation, action_id: task.action_ids[task.action_index]!,
-        operation_id: options.uuid() } });
-    if (result.status === "blocked" || result.status === "rejected") return result.code;
-    const progress = result.task.value.progress;
-    if (result.task.value.status === "running" && progress?.action === "等待" && progress.deadline_at !== null && !progress.completed) {
-      const delay = Date.parse(progress.deadline_at) - options.clock.now();
-      if (delay > 0) await options.clock.sleep(delay);
+  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, store: SimulationBusinessPort): Promise<string | null> {
+    const initial_task = prepared.draft.changes[0].replacement;
+    const runner = new LocalTaskRunner({ initial_task, registry: new ActionRegistry(), storage: options.storage,
+      commits: { commit: (draft) => store.commit(draft) },
+      context: (task) => ({ ...options.context(task), now_ms: options.clock.now() }) });
+    for (;;) {
+      const task = runner.status().task.value;
+      if (task.status === TaskStatus.Succeeded || task.status === TaskStatus.Failed || task.status === TaskStatus.Cancelled) return null;
+      const result = await runner.execute({ operation: { kind: TaskCommitOperation.Advance, node_id: prepared.node_ids[task.action_index]! },
+        commit_id: options.uuid(), correlation: { ...prepared.draft.correlation, action_id: task.action_ids[task.action_index]!,
+          operation_id: options.uuid() } });
+      if (result.status === LocalTaskRunStatus.Blocked || result.status === LocalTaskRunStatus.Rejected) return result.code;
+      const progress = result.task.value.progress;
+      if (result.task.value.status === TaskStatus.Running && progress?.action === ActionType.Wait && progress.deadline_at !== null && !progress.completed) {
+        const delay = Date.parse(progress.deadline_at) - options.clock.now();
+        if (delay > 0) await options.clock.sleep(delay);
+      }
     }
   }
+}
+class UvServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Uv; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const execution_identity = { unit_id: options.uuid(), operation_id: options.uuid(), pause_id: options.uuid() };
+    const identity = { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! };
+    reserveUvTask({ ...options.context(task), task, now_ms: options.clock.now(), execution_identity }, identity);
+    const request = { task_id: task.entity_id, identity, execution_identity, reserve_commit_id: options.uuid(),
+      settle_commit_id: options.uuid(), correlation: prepared.draft.correlation };
+    return { ...prepared, drive: async (store) => {
+      const result = await options.uv_factory({ store, snapshot: task.value.snapshot }).execute(request);
+      return result.status === UvExecutionStatus.Succeeded ? null : result.code;
+    } };
+  }
+}
+const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
+  [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
+  [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
+});
+export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>): ServiceTaskDriver | undefined {
+  return Object.values(drivers).find((driver) => driver.supports(plan));
 }

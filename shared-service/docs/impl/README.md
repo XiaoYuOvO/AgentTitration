@@ -1,6 +1,6 @@
 # 共享上位机服务实现状态
 
-M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。
+M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。
 
 ## 公共契约
 
@@ -40,7 +40,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。该入口保持全等待范围。
 - [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，服务准入当前限定全等待与单 UV。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。
-- [动作注册表](<../../src/application/actions/action-registry.ts>)显式登记实现，重复与未注册动作分别报错。当前实现包含 [WaitAction](<../../src/application/actions/wait-action.ts>)。
+- [动作注册表](<../../src/application/actions/action-registry.ts>)在构造时复制并冻结 Wait 与 UV 实例表，按动作成员保持参数与进度关联。当前实现为 [WaitAction](<../../src/application/actions/wait-action.ts>) 和 [UvAction](<../../src/application/actions/uv-action.ts>)，其余动作返回未实现错误。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
 - [UvAction](<../../src/application/actions/uv-action.ts>)量化固定用量，检查入口库存、预算和设备就绪。动作使用注入身份生成单段 PMOVE 候选，pump 阶段核对已刷盘终态后生成完成决策。
 - [UV 预留](<../../src/application/tasks/uv-task-reserve.ts>)把任务启动、预算与库存预留装入三实体候选。UV 位置与停止状态保留旧候选，不提前确认运动。[UV 结算](<../../src/application/tasks/uv-task-settle.ts>)匹配原实例、代次、编号与完整成功量，精确结算后在内部计算 pump 与 done。
@@ -94,7 +94,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 ## 验证与后续接入
 
-类型检查、依赖边界检查和构建通过。公共 Schema 已生成并验证 71 项。
+类型检查、枚举与依赖边界检查、构建均通过。公共 Schema 已生成并验证 71 项。四项审阅改动的集中验证和定向复验覆盖 84 个文件、1423 项测试，失败项均已通过复验。UV 执行器夹具每 500 ms 发送真实 PING，运动开始后排空保活，再核对最终结算日志。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 

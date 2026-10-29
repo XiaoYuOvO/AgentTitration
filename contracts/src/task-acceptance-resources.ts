@@ -1,3 +1,13 @@
+export enum ConcentrationUnit {
+  MolL = "mol/L",
+  MmolL = "mmol/L",
+  MolMl = "mol/mL",
+  GL = "g/L",
+  MgMl = "mg/mL",
+  PercentMass = "percent_mass",
+  PercentVolume = "percent_volume",
+  PercentMassVolume = "percent_mass_volume",
+}
 import { Type, type Static } from "@sinclair/typebox";
 import { PositiveInteger, SchemaVersion, Uuid, type DeepReadonly } from "./common.js";
 import { VisionModelSnapshotSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
@@ -6,14 +16,14 @@ const Concentration = Type.Union([
   Type.Object({
     value: Type.Number({ minimum: 0 }),
     unit: Type.Union([
-      Type.Literal("mol/L"), Type.Literal("mmol/L"), Type.Literal("mol/mL"),
-      Type.Literal("g/L"), Type.Literal("mg/mL"),
+      Type.Literal(ConcentrationUnit.MolL), Type.Literal(ConcentrationUnit.MmolL), Type.Literal(ConcentrationUnit.MolMl),
+      Type.Literal(ConcentrationUnit.GL), Type.Literal(ConcentrationUnit.MgMl),
     ]),
   }, { additionalProperties: false }),
   Type.Object({
     value: Type.Number({ minimum: 0, maximum: 100 }),
     unit: Type.Union([
-      Type.Literal("percent_mass"), Type.Literal("percent_volume"), Type.Literal("percent_mass_volume"),
+      Type.Literal(ConcentrationUnit.PercentMass), Type.Literal(ConcentrationUnit.PercentVolume), Type.Literal(ConcentrationUnit.PercentMassVolume),
     ]),
   }, { additionalProperties: false }),
   Type.Null(),

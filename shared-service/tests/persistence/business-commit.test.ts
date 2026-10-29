@@ -1,3 +1,11 @@
+import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
+import { WaitStage } from "../../../contracts/src/action-progress.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { EntityKind } from "../../../contracts/src/common.js";
+import { TaskStatus, PauseReason, TaskAllowedOperation } from "../../../contracts/src/task-state.js";
+import { TaskCommitOperation, TaskCommitPhase } from "../../../contracts/src/task-commit.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { WriteStatus, WriteOutcome } from "../../../contracts/src/journal.js";
 import { describe, expect, it } from "vitest";
 import type { BusinessCommitDraft, FactDraft } from "../../../contracts/src/journal.js";
 import { RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
@@ -7,7 +15,8 @@ import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAccept
 import type { TaskBusinessCommit, TaskBusinessPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
-import type { RecordData, RecordValidator } from "../../src/infrastructure/persistence/journal-codec.js";
+import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
+import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createActionContext, fixtureId, waitAction } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -16,25 +25,25 @@ type Draft = BusinessCommitDraft<SimulationTaskEntity, TaskBusinessPayload>;
 function accepted(task_id = fixtureId(203), commit_id = fixtureId(601)): TaskBusinessCommit {
   const base = createActionContext().task;
   return {
-    event_type: "task_accepted", correlation: { task_id, operation_id: fixtureId(600) },
+    event_type: JournalEventType.TaskAccepted, correlation: { task_id, operation_id: fixtureId(600) },
     commit_id, input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: "task", entity_id: task_id, expected_version: 0,
-      replacement: { ...base, entity_id: task_id, version: 1, value: { ...base.value, task_id, status: "accepted", task_version: 1,
+    changes: [{ entity_kind: EntityKind.Task, entity_id: task_id, expected_version: 0,
+      replacement: { ...base, entity_id: task_id, version: 1, value: { ...base.value, task_id, status: TaskStatus.Accepted, task_version: 1,
         plan_revision: 1, progress_seq: 0, action_index: 0, progress: null, pause: null, inflight_unit: null,
         started_at: null, finished_at: null, cancel_intent: false, budgets: [] } } }],
-    payload: { operation: "accept", phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
+    payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
   };
 }
 function update(version = 1, commit_id = fixtureId(602)): TaskBusinessCommit {
   const initial = accepted().changes[0].replacement;
-  return { event_type: "task_control_committed", correlation: { task_id: initial.entity_id, operation_id: fixtureId(610) },
+  return { event_type: JournalEventType.TaskControlCommitted, correlation: { task_id: initial.entity_id, operation_id: fixtureId(610) },
     commit_id, input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: "task", entity_id: initial.entity_id, expected_version: version,
-      replacement: { ...initial, version: version + 1, value: { ...initial.value, status: "running", task_version: 2, started_at: initial.value.created_at } } }],
-    payload: { operation: "advance", phase: null, action_result: null } };
+    changes: [{ entity_kind: EntityKind.Task, entity_id: initial.entity_id, expected_version: version,
+      replacement: { ...initial, version: version + 1, value: { ...initial.value, status: TaskStatus.Running, task_version: 2, started_at: initial.value.created_at } } }],
+    payload: { operation: TaskCommitOperation.Advance, phase: null, action_result: null } };
 }
-function fact(): Extract<FactDraft, { event_type: "protocol_registered" }> {
-  return { event_type: "protocol_registered", correlation: { operation_id: fixtureId(700) }, payload: {
+function fact(): Extract<FactDraft, { event_type: JournalEventType.ProtocolRegistered }> {
+  return { event_type: JournalEventType.ProtocolRegistered, correlation: { operation_id: fixtureId(700) }, payload: {
     fact_key: "operation/registered", operation_id: fixtureId(700), originating_service_instance_id: fixtureId(701),
     originating_communication_generation: fixtureId(702), observed_communication_generation: fixtureId(702),
     pico_request_id: 1, observed_at: "2026-01-01T00:00:00Z", evidence_id: fixtureId(703),
@@ -42,14 +51,14 @@ function fact(): Extract<FactDraft, { event_type: "protocol_registered" }> {
 }
 function setup(options: { enabled?: boolean; max_pending?: number; missing_schema?: boolean } = {}) {
   const files = new MemoryJournalFiles();
-  const validators = new Map<string, RecordValidator>([
-    ["protocol_registered", createValidator(RegisteredRecordSchema)],
-    ["task_accepted", createValidator(TaskAcceptedRecordSchema)],
-    ["task_control_committed", createValidator(LocalTaskControlRecordSchema)],
-    ["effect_committed", createValidator(LocalTaskProgressRecordSchema)],
+  const validators = new Map<JournalEventType, RecordValidator>([
+    [JournalEventType.ProtocolRegistered, createValidator(RegisteredRecordSchema)],
+    [JournalEventType.TaskAccepted, createValidator(TaskAcceptedRecordSchema)],
+    [JournalEventType.TaskControlCommitted, createValidator(LocalTaskControlRecordSchema)],
+    [JournalEventType.EffectCommitted, createValidator(LocalTaskProgressRecordSchema)],
   ]);
-  if (options.missing_schema) validators.delete("task_accepted");
-  const codec = new JournalCodec(validators);
+  if (options.missing_schema) validators.delete(JournalEventType.TaskAccepted);
+  const codec = createFixtureJournalCodec(validators);
   const writer = new JournalWriter({ files, handle: files.handle, codec,
     service_instance_id: fixtureId(801), segment_id: fixtureId(802), initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, enable_local_task_commits: options.enabled ?? true,
@@ -72,9 +81,9 @@ function gate() {
   const promise = new Promise<void>((resolve) => { release = resolve; });
   return { promise, release };
 }
-function doneProgress(action_id = fixtureId(201)): Extract<CompletedActionProgress, { action: "等待" }> {
-  return { schema_version: 1, action: "等待", action_id, action_index: 0, node_id: fixtureId(620), node_index: 1,
-    pending_unit_id: null, stage: "done", completed: true, deadline_at: "2026-01-01T00:00:00Z",
+function doneProgress(action_id = fixtureId(201)): Extract<CompletedActionProgress, { action: ActionType.Wait }> {
+  return { schema_version: 1, action: ActionType.Wait, action_id, action_index: 0, node_id: fixtureId(620), node_index: 1,
+    pending_unit_id: null, stage: WaitStage.Done, completed: true, deadline_at: "2026-01-01T00:00:00Z",
     dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null,
       valve_version: null, liquid_path_version: null, sources: [] } };
 }
@@ -112,7 +121,7 @@ describe("shared authoritative task business journal", () => {
     const first = await pending, second = await duplicate;
     expect(first.status).toBe("durable");
     expect(second).toMatchObject({ status: "already_committed", commit_id: accepted().commit_id });
-    if (first.status === "durable" && second.status === "already_committed") expect(second.receipt).toEqual(first.receipt);
+    if (first.status === WriteStatus.Durable && second.status === WriteStatus.AlreadyCommitted) expect(second.receipt).toEqual(first.receipt);
     expect(writer.readTask(fixtureId(203))?.value.status).toBe("accepted");
     expect(files.calls).toEqual(["append", "sync"]);
   });
@@ -136,7 +145,7 @@ describe("shared authoritative task business journal", () => {
       input_event_ids: change.input_event_ids, commit_id: change.commit_id, correlation: change.correlation, event_type: change.event_type };
     const repeated = await writer.commit(reordered);
     expect(repeated).toMatchObject({ status: "already_committed", commit_id: change.commit_id });
-    if (first.status === "durable" && repeated.status === "already_committed") expect(repeated.receipt).toEqual(first.receipt);
+    if (first.status === WriteStatus.Durable && repeated.status === WriteStatus.AlreadyCommitted) expect(repeated.receipt).toEqual(first.receipt);
     expect(writer.readTask(fixtureId(203))?.version).toBe(3);
     expect(files.calls).toHaveLength(6);
   });
@@ -219,20 +228,20 @@ describe("shared authoritative task business journal", () => {
     const twoActions = { ...first, value: { ...first.value, plan: { ...first.value.plan, move_list: [waitAction, waitAction] },
       action_ids: [fixtureId(201), fixtureId(202)] } };
     await writer.commit({ ...initial, changes: [{ ...change, replacement: twoActions }],
-      payload: { operation: "accept", phase: null, action_result: null, submitted_plan: { move_list: [waitAction, waitAction] } } });
-    const running = { ...twoActions, version: 2, value: { ...twoActions.value, status: "running" as const,
+      payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction, waitAction] } } });
+    const running = { ...twoActions, version: 2, value: { ...twoActions.value, status: TaskStatus.Running as const,
       task_version: 2, started_at: twoActions.value.created_at } };
-    const control: Draft = { event_type: "task_control_committed", correlation: { task_id: first.entity_id, operation_id: fixtureId(624) },
+    const control: Draft = { event_type: JournalEventType.TaskControlCommitted, correlation: { task_id: first.entity_id, operation_id: fixtureId(624) },
       commit_id: fixtureId(625), input_event_ids: [], settlement_keys: [],
-      changes: [{ entity_kind: "task", entity_id: first.entity_id, expected_version: 1, replacement: running }],
-      payload: { operation: "advance", phase: null, action_result: null } };
+      changes: [{ entity_kind: EntityKind.Task, entity_id: first.entity_id, expected_version: 1, replacement: running }],
+      payload: { operation: TaskCommitOperation.Advance, phase: null, action_result: null } };
     expect((await writer.commit(control)).status).toBe("durable");
     const result = { schema_version: 1 as const, completed_at: "2026-01-01T00:00:01Z", progress: doneProgress(), evidence_ids: [] };
     const next = { ...running, version: 3, value: { ...running.value, progress_seq: 1, action_index: 1 } };
-    const progress: Draft = { event_type: "effect_committed", correlation: { task_id: first.entity_id, operation_id: fixtureId(621) },
+    const progress: Draft = { event_type: JournalEventType.EffectCommitted, correlation: { task_id: first.entity_id, operation_id: fixtureId(621) },
       commit_id: fixtureId(622), input_event_ids: [], settlement_keys: [],
-      changes: [{ entity_kind: "task", entity_id: first.entity_id, expected_version: 2, replacement: next }],
-      payload: { operation: "advance", phase: "progress", action_result: result } };
+      changes: [{ entity_kind: EntityKind.Task, entity_id: first.entity_id, expected_version: 2, replacement: next }],
+      payload: { operation: TaskCommitOperation.Advance, phase: TaskCommitPhase.Progress, action_result: result } };
     expect((await writer.commit(progress)).status).toBe("durable");
     expect(writer.readTask(first.entity_id)).toMatchObject({ version: 3,
       value: { status: "running", task_version: 2, progress_seq: 1, action_index: 1 } });
@@ -248,12 +257,12 @@ describe("shared authoritative task business journal", () => {
     const base = update(), change = base.changes[0], value = change.replacement.value;
     const wrong = doneProgress(fixtureId(999));
     const invalid: Draft = kind === "result"
-      ? { ...base, payload: { operation: "advance", phase: null,
+      ? { ...base, payload: { operation: TaskCommitOperation.Advance, phase: null,
         action_result: { schema_version: 1, completed_at: "2026-01-01T00:00:01Z", progress: wrong, evidence_ids: [] } } }
       : { ...base, changes: [{ ...change, replacement: { ...change.replacement, value: { ...value,
         progress: kind === "progress" ? wrong : null,
-        pause: kind === "pause" ? { pause_id: fixtureId(623), action_id: fixtureId(999), reason: "manual_pause", locked: false,
-          required_items: [], reconciliation_id: null, allowed_operations: ["resume", "cancel"] } : null } } }] };
+        pause: kind === "pause" ? { pause_id: fixtureId(623), action_id: fixtureId(999), reason: PauseReason.ManualPause, locked: false,
+          required_items: [], reconciliation_id: null, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] } : null } } }] };
     expect(await writer.commit(invalid)).toMatchObject({ status: "rejected", code: "identity_conflict" });
     expect(writer.readTask(fixtureId(203))?.version).toBe(1);
     expect(files.calls).toEqual(["append", "sync"]);
@@ -305,7 +314,7 @@ describe("shared authoritative task business journal", () => {
     const { writer, files } = setup();
     await writer.commit(accepted());
     const durable = writer.status().last_durable_boundary;
-    const fault = { operation: "file", phase: "test", code: "injected_failure", platform_code: 112, message: "injected failure", write_outcome: "not_started" } as const;
+    const fault = { operation: "file", phase: "test", code: "injected_failure", platform_code: 112, message: "injected failure", write_outcome: WriteOutcome.NotStarted } as const;
     if (failure === "append_fault") files.appendFault = fault;
     if (failure === "sync_fault") files.syncFault = fault;
     files.throwAppend = failure === "append_throw";
@@ -323,7 +332,7 @@ describe("shared authoritative task business journal", () => {
   it("does not publish acceptance when a complete LF record has been written but sync fails", async () => {
     const { writer, files } = setup();
     files.syncFault = { operation: "sync", phase: "sync", code: "sync_failed", platform_code: 112,
-      message: "sync failure", write_outcome: "not_started" };
+      message: "sync failure", write_outcome: WriteOutcome.NotStarted };
     expect(await writer.commit(accepted())).toMatchObject({ status: "storage_fault", write_outcome: "uncertain", storage_epoch: 2 });
     expect(files.bytes.at(-1)).toBe(10);
     expect(writer.readTask(fixtureId(203))).toBeNull();
@@ -336,7 +345,7 @@ describe("shared authoritative task business journal", () => {
   it("freezes queued business commits when an earlier fact append is uncertain", async () => {
     const { writer, files } = setup();
     files.appendFault = { operation: "append", phase: "append", code: "append_unknown", platform_code: 112,
-      message: "append uncertain", write_outcome: "uncertain" };
+      message: "append uncertain", write_outcome: WriteOutcome.Uncertain };
     const results = await Promise.all([writer.recordFact(fact()), writer.commit(accepted())]);
     expect(results).toEqual([results[0], results[0]]);
     expect(results[0]).toMatchObject({ status: "storage_fault", write_outcome: "uncertain", storage_epoch: 2 });

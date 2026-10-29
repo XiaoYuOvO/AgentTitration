@@ -1,62 +1,73 @@
-import type { NativeCommandDescription, NativeOperation, StateResource } from "../../../../contracts/src/device.js";
-import type { NativeResult } from "../../../../contracts/src/device-results.js";
+import { NativeOperation } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription, StateResource } from "../../../../contracts/src/device.js";
+import { Effect, EvidenceBasis, TerminalCode } from "../../../../contracts/src/device-results.js";
+import type { NativeResult, ResultHead } from "../../../../contracts/src/device-results.js";
+import { FrameKind } from "../../ports/device.js";
 import type { WireFrame } from "../../ports/device.js";
+import { CapabilityResultHandler } from "./capability-results.js";
+import { managementResultHandlers } from "./management-result-handlers.js";
+import type { ManagementResultOperation } from "./management-result-handlers.js";
+import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
+import type { OrdinaryResultOperation } from "./ordinary-result-handlers.js";
+import { ParallelResultHandler } from "./parallel-results.js";
+import { ResultHandler } from "./result-handler.js";
+import type { NonRejectedCode, OperationResult } from "./result-handler.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
-import { decodeOrdinaryResult } from "./ordinary-results.js";
-import { decodeParallelResult } from "./parallel-results.js";
-import { decodeManagementResult } from "./management-results.js";
-import { decodeCapabilityResult } from "./capability-results.js";
 import { decodeStateResult } from "./state-results.js";
 
-export type ResultDecodeResult =
-  | Readonly<{ ok: true; result: NativeResult }>
-  | Readonly<{ ok: false; code: "BAD_RESULT" | "UNSUPPORTED_OPERATION" }>;
-const invalid: ResultDecodeResult = { ok: false, code: "BAD_RESULT" };
+export enum ResultDecodeError {
+  BadResult = "BAD_RESULT",
+  UnsupportedOperation = "UNSUPPORTED_OPERATION",
+}
+export type ResultDecodeResult = Readonly<{ ok: true; result: NativeResult }> | Readonly<{ ok: false; code: ResultDecodeError }>;
+const invalid: ResultDecodeResult = { ok: false, code: ResultDecodeError.BadResult };
+const unsupported: ResultDecodeResult = { ok: false, code: ResultDecodeError.UnsupportedOperation };
 const MAX_STEPS = 2_147_483_647;
 
-export function decodeNativeResult(operation: NativeOperation, frame: WireFrame): ResultDecodeResult {
-  return decodeResult(operation, frame);
+class PingResultHandler extends ResultHandler<NativeOperation.Ping> {
+  override readonly operation = NativeOperation.Ping;
+  override decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields): OperationResult<NativeOperation.Ping> {
+    if (code !== TerminalCode.Ok || head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) throw new ResultDataError();
+    const payload = { state_version: fields.integer(1, MAX_STEPS), heartbeat_remaining_ms: fields.integer(0, Number.MAX_SAFE_INTEGER) };
+    return { operation: this.operation, result_code: code, ...head, payload };
+  }
 }
+class StateResultHandler extends ResultHandler<NativeOperation.State> {
+  override readonly operation = NativeOperation.State;
+  override decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields, resource?: StateResource): OperationResult<NativeOperation.State> | undefined {
+    return resource === undefined ? undefined : decodeStateResult(resource, code, head, fields);
+  }
+}
+type DecodedOperation = OrdinaryResultOperation | ManagementResultOperation
+  | NativeOperation.Ping | NativeOperation.State | NativeOperation.Capabilities | NativeOperation.Parallel;
+const resultHandlers = Object.freeze({
+  ...ordinaryResultHandlers, ...managementResultHandlers,
+  [NativeOperation.Ping]: new PingResultHandler(), [NativeOperation.State]: new StateResultHandler(),
+  [NativeOperation.Capabilities]: new CapabilityResultHandler(), [NativeOperation.Parallel]: new ParallelResultHandler(),
+} satisfies { readonly [O in DecodedOperation]: ResultHandler<O> });
+function supported(operation: NativeOperation): operation is DecodedOperation { return Object.hasOwn(resultHandlers, operation); }
 
+export function decodeNativeResult(operation: NativeOperation, frame: WireFrame): ResultDecodeResult { return decodeResult(operation, frame); }
 export function decodeNativeCommandResult(command: NativeCommandDescription, frame: WireFrame): ResultDecodeResult {
-  return decodeResult(command.operation, frame, command.operation === "STATE" ? command.params.resource : undefined);
+  return decodeResult(command.operation, frame, command.operation === NativeOperation.State ? command.params.resource : undefined);
 }
-
-function decodeResult(operation: NativeOperation, frame: WireFrame, stateResource?: StateResource): ResultDecodeResult {
-  if (frame.kind !== "R" || !Number.isInteger(frame.id) || frame.id < 1 || frame.id > MAX_STEPS) return invalid;
-  const code = (["OK", "REJECTED", "FAILED", "HALTED", "ABORTED", "UNKNOWN"] as const).find((value) => value === frame.code);
+function decodeResult(operation: NativeOperation, frame: WireFrame, resource?: StateResource): ResultDecodeResult {
+  if (frame.kind !== FrameKind.R || !Number.isInteger(frame.id) || frame.id < 1 || frame.id > MAX_STEPS) return invalid;
+  const code = Object.values(TerminalCode).find((value) => value === frame.code);
   if (code === undefined) return invalid;
   try {
-    if (operation === "PAR" && code !== "REJECTED") {
-      return { ok: true, result: decodeParallelResult(code, frame.data) };
-    }
-    const fields = new ResultFields(frame.data);
-    const head = fields.head();
-    if (code === "REJECTED") {
+    if (code === TerminalCode.Rejected) {
+      const fields = new ResultFields(frame.data), head = fields.head();
       fields.finish();
-      if (head.effect !== "N" || head.basis !== "SW") return invalid;
-      return { ok: true, result: { operation, result_code: "REJECTED", reason: head.reason, effect: "N", basis: "SW" } };
+      if (head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) return invalid;
+      return { ok: true, result: { operation, result_code: code, reason: head.reason, effect: Effect.None, basis: EvidenceBasis.Software } };
     }
-    if (operation === "PING") {
-      if (code !== "OK" || head.effect !== "N" || head.basis !== "SW") return invalid;
-      const payload = {
-        state_version: fields.integer(1, MAX_STEPS),
-        heartbeat_remaining_ms: fields.integer(0, Number.MAX_SAFE_INTEGER),
-      };
-      fields.finish();
-      return { ok: true, result: { operation, result_code: code, ...head, payload } };
+    if (!supported(operation)) {
+      new ResultFields(frame.data).head();
+      return unsupported;
     }
-    let result: NativeResult | undefined;
-    if (operation === "STATE" && stateResource !== undefined) {
-      result = decodeStateResult(stateResource, code, head, fields);
-    } else if (operation === "CAPS") {
-      result = decodeCapabilityResult(code, head, fields);
-    } else {
-      result = decodeOrdinaryResult(operation, code, head, fields) ?? decodeManagementResult(operation, code, head, fields);
-    }
-    if (result === undefined) return { ok: false, code: "UNSUPPORTED_OPERATION" };
-    fields.finish();
-    return { ok: true, result };
+    const result = resultHandlers[operation].decodeFrame(code, frame.data, resource);
+    return result === undefined ? unsupported : { ok: true, result };
   } catch (error) {
     if (error instanceof ResultDataError) return invalid;
     throw error;

@@ -1,3 +1,4 @@
+import { ActionType } from "../../../contracts/src/plan.js";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { PlanAnalysis } from "../../../contracts/src/plan-analysis.js";
@@ -12,7 +13,7 @@ import { fixtureId } from "../fixtures/action-context.js";
 
 const snapshot = createSimulationSnapshot(), limits = createDefaultPlanLimits();
 const validateBudget = createValidator(TaskBudgetSchema);
-const wait: Plan = { move_list: [{ action: "等待", seconds: 1 }] };
+const wait: Plan = { move_list: [{ action: ActionType.Wait, seconds: 1 }] };
 function analyze(plan: Plan): PlanAnalysis {
   const result = analyzeSimulationPlan(plan, snapshot, limits);
   if (!result.valid) throw new Error(JSON.stringify(result.issues));
@@ -30,11 +31,11 @@ describe("逐动作初始输送预算", () => {
   it("覆盖 5 类液体动作，保留原下标、身份与各自标定", () => {
     const source = { x: 0, y: 0, depth_z: 0 };
     const analysis = analyze({ move_list: [
-      { action: "启动" }, { action: "添加", source, volume_ml: 0.1, target_tube: 0 },
-      { action: "滴加", source, volume_ml: 0.1, target_tube: 0 },
-      { action: "滴定", source, volume_ml: 0.1, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
-      { action: "清洗", cycles: 1 }, { action: "加水", volume_ml: 0.1, target_tube: 0 },
-      { action: "UV", volume_ml: 0.1 }, { action: "振荡", cycles: 1 }, { action: "等待", seconds: 1 },
+      { action: ActionType.Start }, { action: ActionType.Add, source, volume_ml: 0.1, target_tube: 0 },
+      { action: ActionType.Dropwise, source, volume_ml: 0.1, target_tube: 0 },
+      { action: ActionType.Titrate, source, volume_ml: 0.1, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
+      { action: ActionType.Clean, cycles: 1 }, { action: ActionType.Water, volume_ml: 0.1, target_tube: 0 },
+      { action: ActionType.Uv, volume_ml: 0.1 }, { action: ActionType.Shake, cycles: 1 }, { action: ActionType.Wait, seconds: 1 },
     ], initial_volumes_ml: { "0": 0 } });
     const ids = identity(analysis), budgets = buildInitialTaskBudgets(analysis, ids);
     expect(budgets.map((item) => item.action_index)).toEqual([1, 2, 3, 5, 6]);
@@ -53,10 +54,10 @@ describe("逐动作初始输送预算", () => {
   it("固定量和滴定保留请求纳升，不用名义量替换预算", () => {
     const source = { x: 0, y: 0, depth_z: 0 };
     const analysis = analyze({ move_list: [
-      { action: "添加", source, volume_ml: 0.000049, target_tube: 0 },
-      { action: "滴定", source, volume_ml: 0.000049, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
-      { action: "滴定", source, volume_ml: 0.000049, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
-      { action: "UV", volume_ml: 0.000018 },
+      { action: ActionType.Add, source, volume_ml: 0.000049, target_tube: 0 },
+      { action: ActionType.Titrate, source, volume_ml: 0.000049, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
+      { action: ActionType.Titrate, source, volume_ml: 0.000049, target_tube: 0, vision_project_id: fixtureId(501), vision_project_version: 1 },
+      { action: ActionType.Uv, volume_ml: 0.000018 },
     ], initial_volumes_ml: { "0": 0 } });
     expect(analysis.liquid_actions[0]?.nominal_volume_nl).toEqual({ numerator: "5000000", denominator: "200000" });
     const budgets = buildInitialTaskBudgets(analysis, identity(analysis));
@@ -65,7 +66,7 @@ describe("逐动作初始输送预算", () => {
     expect(remainingBudgetSteps(BigInt(budgets[3]!.budget_nl), 0n, 0n, snapshot.calibrations.UV)).toBe(1n);
   });
   it("超过安全整数的请求文本保持精度", () => {
-    const analysis = analyze({ move_list: [{ action: "UV", volume_ml: 1e20 }] });
+    const analysis = analyze({ move_list: [{ action: ActionType.Uv, volume_ml: 1e20 }] });
     const budgets = buildInitialTaskBudgets(analysis, identity(analysis));
     expect(budgets[0]?.budget_nl).toBe((10n ** 26n).toString());
     expect(validateBudget(budgets[0]).valid).toBe(true);
@@ -84,7 +85,7 @@ describe("逐动作初始输送预算", () => {
     expect(() => buildInitialTaskBudgets(analysis, [fixtureId(1), fixtureId(1)])).toThrow("初始预算动作身份无效。");
   });
   it("冻结输入后返回新条目，修改输出不改变分析或其他结果", () => {
-    const analysis = analyze({ move_list: [{ action: "UV", volume_ml: 0.000018 }] }), ids = identity(analysis);
+    const analysis = analyze({ move_list: [{ action: ActionType.Uv, volume_ml: 0.000018 }] }), ids = identity(analysis);
     const before = structuredClone(analysis);
     freeze(analysis); freeze(ids);
     const first = buildInitialTaskBudgets(analysis, ids), second = buildInitialTaskBudgets(analysis, ids);

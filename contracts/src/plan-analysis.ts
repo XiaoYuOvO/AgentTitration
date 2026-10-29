@@ -1,3 +1,15 @@
+import { ActionType } from "./plan.js";
+import { DeviceResource } from "./device.js";
+export enum PlanIssueCode {
+  InvalidActionOrder = "INVALID_ACTION_ORDER",
+  InvalidReference = "INVALID_REFERENCE",
+  InvalidPrecision = "INVALID_PRECISION",
+  OutOfRange = "OUT_OF_RANGE",
+  MissingInitialVolume = "MISSING_INITIAL_VOLUME",
+  CapacityExceeded = "CAPACITY_EXCEEDED",
+  ZeroSteps = "ZERO_STEPS",
+  InsufficientSteps = "INSUFFICIENT_STEPS",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, Uuid } from "./common.js";
@@ -7,11 +19,7 @@ import { TaskCommitCorrelationSchema } from "./task-commit.js";
 
 export const PlanIssueSchema = Type.Object({
   path: Type.String({ pattern: "^/", minLength: 1 }),
-  code: Type.Union([
-    Type.Literal("INVALID_ACTION_ORDER"), Type.Literal("INVALID_REFERENCE"), Type.Literal("INVALID_PRECISION"),
-    Type.Literal("OUT_OF_RANGE"), Type.Literal("MISSING_INITIAL_VOLUME"), Type.Literal("CAPACITY_EXCEEDED"),
-    Type.Literal("ZERO_STEPS"), Type.Literal("INSUFFICIENT_STEPS"),
-  ]),
+  code: Type.Enum(PlanIssueCode),
   message: Type.String({ minLength: 1 }),
   action_index: Type.Optional(NonNegativeInteger), target_tube: Type.Optional(NonNegativeInteger),
   minimum_request_nl: Type.Optional(PositiveDecimalInteger), maximum_portions: Type.Optional(NonNegativeDecimalInteger),
@@ -25,11 +33,11 @@ const liquidFields = {
   calibration_id: Uuid, calibration_version: PositiveInteger,
 };
 const liquid = Type.Union([
-  Type.Object({ ...liquidFields, action: Type.Union([Type.Literal("添加"), Type.Literal("滴加"), Type.Literal("滴定")]),
-    pump: Type.Literal("SYRINGE"), batch_id: Uuid, target_tube: NonNegativeInteger,
+  Type.Object({ ...liquidFields, action: Type.Union([Type.Literal(ActionType.Add), Type.Literal(ActionType.Dropwise), Type.Literal(ActionType.Titrate)]),
+    pump: Type.Literal(DeviceResource.Syringe), batch_id: Uuid, target_tube: NonNegativeInteger,
   }, { additionalProperties: false }),
-  Type.Object({ ...liquidFields, action: Type.Literal("加水"), pump: Type.Literal("SYRINGE"), target_tube: NonNegativeInteger }, { additionalProperties: false }),
-  Type.Object({ ...liquidFields, action: Type.Literal("UV"), pump: Type.Literal("UV"), target_tube: Type.Null() }, { additionalProperties: false }),
+  Type.Object({ ...liquidFields, action: Type.Literal(ActionType.Water), pump: Type.Literal(DeviceResource.Syringe), target_tube: NonNegativeInteger }, { additionalProperties: false }),
+  Type.Object({ ...liquidFields, action: Type.Literal(ActionType.Uv), pump: Type.Literal(DeviceResource.Uv), target_tube: Type.Null() }, { additionalProperties: false }),
 ]);
 export const PlanAnalysisSchema = Type.Object({
   fixed_plan: FixedPlanSchema,

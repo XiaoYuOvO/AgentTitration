@@ -6,7 +6,7 @@ import { createValidator } from "../../contracts/src/validation.js";
 const id = "00000000-0000-4000-8000-000000000001";
 const deadline_at = "2026-01-01T00:00:01Z";
 const progress = {
-  schema_version: 1, action: "等待", action_id: id, action_index: 0, node_id: id, node_index: 0,
+  schema_version: 1, action: "wait", action_id: id, action_index: 0, node_id: id, node_index: 0,
   dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null,
     valve_version: null, liquid_path_version: null, sources: [] },
   pending_unit_id: null, stage: "waiting", completed: false, deadline_at,

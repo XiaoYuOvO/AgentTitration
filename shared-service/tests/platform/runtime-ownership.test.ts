@@ -1,3 +1,5 @@
+import { RuntimeAcquireStatus } from "../../src/ports/platform.js";
+import { FileSessionStatus } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { win32 } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -31,7 +33,7 @@ describe("运行目录持有凭据", () => {
     const { api, directory, locks, lock } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     expect(api.close).not.toHaveBeenCalled();
     expect(api.openLock).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks\\service.lock");
     expect(Object.isFrozen(acquired.lease)).toBe(true);
@@ -48,18 +50,18 @@ describe("运行目录持有凭据", () => {
     const { api } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     expect(owner.registerFileSession({ ...acquired.lease })).toMatchObject({ status: "identity_mismatch" });
     expect(new WindowsRuntimeOwnership(api).registerFileSession(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
     const registered = owner.registerFileSession(acquired.lease);
-    if (registered.status !== "registered") throw new Error(registered.message);
+    if (registered.status !== FileSessionStatus.Registered) throw new Error(registered.message);
     expect(Object.isFrozen(registered.session)).toBe(true);
     expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "session_active" });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
     expect(api.close).not.toHaveBeenCalled();
     expect(owner.closeFileSession(acquired.lease, registered.session)).toEqual({ status: "closed", message: null });
     const next = owner.registerFileSession(acquired.lease);
-    if (next.status !== "registered") throw new Error(next.message);
+    if (next.status !== FileSessionStatus.Registered) throw new Error(next.message);
     expect(next.session).not.toBe(registered.session);
     expect(owner.closeFileSession(acquired.lease, next.session)).toMatchObject({ status: "closed" });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
@@ -70,9 +72,9 @@ describe("运行目录持有凭据", () => {
     const { api } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     const registered = owner.registerFileSession(acquired.lease);
-    if (registered.status !== "registered") throw new Error(registered.message);
+    if (registered.status !== FileSessionStatus.Registered) throw new Error(registered.message);
     const foreign = new WindowsRuntimeOwnership(api);
     for (const change of ["closeFileSession", "invalidateFileSession"] as const) {
       expect(owner[change]({ ...acquired.lease }, registered.session)).toMatchObject({ status: "identity_mismatch" });
@@ -90,12 +92,12 @@ describe("运行目录持有凭据", () => {
     const { api } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     const old = owner.registerFileSession(acquired.lease);
-    if (old.status !== "registered") throw new Error(old.message);
+    if (old.status !== FileSessionStatus.Registered) throw new Error(old.message);
     expect(owner.closeFileSession(acquired.lease, old.session)).toMatchObject({ status: "closed" });
     const current = owner.registerFileSession(acquired.lease);
-    if (current.status !== "registered") throw new Error(current.message);
+    if (current.status !== FileSessionStatus.Registered) throw new Error(current.message);
     expect(owner.closeFileSession(acquired.lease, old.session)).toMatchObject({ status: "identity_mismatch" });
     expect(owner.invalidateFileSession(acquired.lease, old.session)).toMatchObject({ status: "identity_mismatch" });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
@@ -107,9 +109,9 @@ describe("运行目录持有凭据", () => {
     const { api } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     const registered = owner.registerFileSession(acquired.lease);
-    if (registered.status !== "registered") throw new Error(registered.message);
+    if (registered.status !== FileSessionStatus.Registered) throw new Error(registered.message);
     expect(owner.invalidateFileSession(acquired.lease, registered.session)).toEqual({ status: "invalidated", message: null });
     expect(owner.closeFileSession(acquired.lease, registered.session)).toMatchObject({ status: "invalidated" });
     expect(owner.registerFileSession(acquired.lease)).toMatchObject({ status: "unavailable" });
@@ -124,15 +126,15 @@ describe("运行目录持有凭据", () => {
     const { api } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const old = await owner.acquire("C:\\runtime");
-    if (old.status !== "owned") throw new Error(old.message);
+    if (old.status !== RuntimeAcquireStatus.Owned) throw new Error(old.message);
     const previous = owner.registerFileSession(old.lease);
-    if (previous.status !== "registered") throw new Error(previous.message);
+    if (previous.status !== FileSessionStatus.Registered) throw new Error(previous.message);
     expect(owner.closeFileSession(old.lease, previous.session)).toMatchObject({ status: "closed" });
     expect(await owner.release(old.lease)).toMatchObject({ status: "released" });
     const current = await owner.acquire("C:\\runtime");
-    if (current.status !== "owned") throw new Error(current.message);
+    if (current.status !== RuntimeAcquireStatus.Owned) throw new Error(current.message);
     const registered = owner.registerFileSession(current.lease);
-    if (registered.status !== "registered") throw new Error(registered.message);
+    if (registered.status !== FileSessionStatus.Registered) throw new Error(registered.message);
     for (const change of ["closeFileSession", "invalidateFileSession"] as const) {
       expect(owner[change](old.lease, previous.session)).toMatchObject({ status: "identity_mismatch" });
       expect(owner[change](current.lease, previous.session)).toMatchObject({ status: "identity_mismatch" });
@@ -147,7 +149,7 @@ describe("运行目录持有凭据", () => {
     const { api, lock, locks, directory } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     const order = [lock, locks, directory];
     let failed = false;
     api.close.mockImplementation((handle) => {
@@ -216,7 +218,7 @@ describe("运行目录持有凭据", () => {
       ...inspection, identity: { ...inspection.identity, canonical_path: "\\\\?\\C:\\runtime\\LOCKS", directory_file_id: "uppercase-locks" },
     });
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     expect(api.openDirectory).toHaveBeenCalledTimes(1);
     expect(api.openDirectoryNoFollow).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\locks");
     expect(api.openLock).toHaveBeenCalledWith("\\\\?\\C:\\runtime\\LOCKS\\service.lock");
@@ -237,7 +239,7 @@ describe("运行目录持有凭据", () => {
     const { api, inspection } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     api.inspectDirectory.mockReturnValueOnce({ ...inspection, identity: { ...inspection.identity, directory_file_id: "replaced" } });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
     expect(api.close).not.toHaveBeenCalled();
@@ -256,7 +258,7 @@ describe("运行目录持有凭据", () => {
     const { api, directory, locks, lock } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     api.close.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Win32CallError("CloseHandle", 6); });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "platform_error" });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });

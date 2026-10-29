@@ -1,3 +1,4 @@
+import { NtRelativeOpenStatus } from "../../src/infrastructure/platform/nt-relative-file.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNtPublicationApi } from "../../src/infrastructure/platform/nt-publication-file.js";
 import { ntPublicationAbiLayout } from "../../src/infrastructure/platform/nt-publication-native.js";
 import { createNtRelativeFileApi } from "../../src/infrastructure/platform/nt-relative-file.js";
-import type { NtChildKind } from "../../src/infrastructure/platform/nt-relative-native.js";
+import { NtChildKind } from "../../src/infrastructure/platform/nt-relative-native.js";
 import { createFileReadWin32Api } from "../../src/infrastructure/platform/win32-file-read.js";
 import type { Win32Handle } from "../../src/infrastructure/platform/win32-runtime.js";
 
@@ -30,8 +31,8 @@ describe.skipIf(!windowsX64)("NT 父句柄相对改名与硬链接", () => {
     await mkdir(join(root, "目录"));
     const parent = files.openDirectoryNoFollow(root);
     parents.push(parent);
-    const opened = relative.openChild(parent, "目录", "directory");
-    if (opened.status !== "opened") throw new Error(JSON.stringify(opened));
+    const opened = relative.openChild(parent, "目录", NtChildKind.Directory);
+    if (opened.status !== NtRelativeOpenStatus.Opened) throw new Error(JSON.stringify(opened));
     directory = opened.handle;
     children.push(directory);
   });
@@ -54,7 +55,7 @@ describe.skipIf(!windowsX64)("NT 父句柄相对改名与硬链接", () => {
 
   function child(name: string, kind: NtChildKind): Win32Handle {
     const opened = relative.openChild(directory, name, kind);
-    if (opened.status !== "opened") throw new Error(JSON.stringify(opened));
+    if (opened.status !== NtRelativeOpenStatus.Opened) throw new Error(JSON.stringify(opened));
     children.push(opened.handle);
     return opened.handle;
   }
@@ -79,32 +80,32 @@ describe.skipIf(!windowsX64)("NT 父句柄相对改名与硬链接", () => {
       io_status_block: { size: 16, alignment: 8, offsets: { Status: 0, Pointer: 0, Information: 8 } },
     });
     await prepare("候选😀.json", "new bytes");
-    const source = child("候选😀.json", "publication_file");
+    const source = child("候选😀.json", NtChildKind.PublicationFile);
     expect(publication.renameNoReplace(source, directory, "入口😀.json")).toEqual({ status: "completed", ntstatus: 0 });
     close(source);
-    expect(relative.openChild(directory, "候选😀.json", "read_file")).toMatchObject({ status: "fault", dos_code: 2 });
-    const target = child("入口😀.json", "read_file");
+    expect(relative.openChild(directory, "候选😀.json", NtChildKind.ReadFile)).toMatchObject({ status: "fault", dos_code: 2 });
+    const target = child("入口😀.json", NtChildKind.ReadFile);
     expect(text(target)).toBe("new bytes");
     close(target);
     await prepare("另一个候选.json", "other bytes");
-    const candidate = child("另一个候选.json", "publication_file");
+    const candidate = child("另一个候选.json", NtChildKind.PublicationFile);
     expect(publication.renameNoReplace(candidate, directory, "入口😀.json"))
       .toMatchObject({ status: "fault", operation: "NtSetInformationFile", dos_code: 183 });
     close(candidate);
-    expect(text(child("入口😀.json", "read_file"))).toBe("new bytes");
-    expect(text(child("另一个候选.json", "read_file"))).toBe("other bytes");
+    expect(text(child("入口😀.json", NtChildKind.ReadFile))).toBe("new bytes");
+    expect(text(child("另一个候选.json", NtChildKind.ReadFile))).toBe("other bytes");
     expect(publication.status()).toEqual({ invalidated: false, retained_attempts: 0 });
   });
 
   it("旧目标硬链接备份保留原字节，缺失目标不创建", async () => {
     await prepare("旧入口.json", "original bytes");
-    const original = child("旧入口.json", "publication_file");
+    const original = child("旧入口.json", NtChildKind.PublicationFile);
     const backup = `.publication-backup-${randomUUID()}`;
     expect(publication.linkNoReplace(original, directory, backup)).toEqual({ status: "completed", ntstatus: 0 });
     close(original);
-    expect(text(child("旧入口.json", "read_file"))).toBe("original bytes");
-    expect(text(child(backup, "read_file"))).toBe("original bytes");
-    expect(relative.openChild(directory, "missing.json", "publication_file")).toMatchObject({ status: "fault", dos_code: 2 });
+    expect(text(child("旧入口.json", NtChildKind.ReadFile))).toBe("original bytes");
+    expect(text(child(backup, NtChildKind.ReadFile))).toBe("original bytes");
+    expect(relative.openChild(directory, "missing.json", NtChildKind.PublicationFile)).toMatchObject({ status: "fault", dos_code: 2 });
     expect((await readdir(join(root, "目录"))).sort()).toEqual([backup, "旧入口.json"].sort());
     expect(publication.status()).toEqual({ invalidated: false, retained_attempts: 0 });
   });

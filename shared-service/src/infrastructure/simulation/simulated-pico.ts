@@ -1,3 +1,11 @@
+export enum PicoMessageKind {
+  Write = "write",
+  Bytes = "bytes",
+  Written = "written",
+}
+import { ReferenceKind, MotionMode } from "../../../../contracts/src/device-results.js";
+import { NativeOperation, DeviceResource, SyncOperation } from "../../../../contracts/src/device.js";
+import { FrameParseKind, FrameKind } from "../../ports/device.js";
 import type { NativeCommandDescription, NativeCommandOf, Pump } from "../../../../contracts/src/device.js";
 import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
@@ -5,45 +13,190 @@ import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
 
 export const SIMULATED_PICO_LIMITS = { frame: 4096, rx: 8192, tx_frames: 64, tx_bytes: 32768, budget: 512, pending: 32 } as const;
-export type PicoWrite = Readonly<{ kind: "write"; id: number; bytes: Uint8Array }>;
-export type PicoReply = Readonly<{ kind: "bytes"; bytes: Uint8Array }> | Readonly<{ kind: "written"; id: number; bytes_written: number }>;
-type PumpState = { version: number; reference: "NONE" | "MANUAL" | "UNKNOWN"; position: number | null; counter: number | null; updated_at: number };
+export type PicoWrite = Readonly<{ kind: PicoMessageKind.Write; id: number; bytes: Uint8Array }>;
+export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Array }> | Readonly<{ kind: PicoMessageKind.Written; id: number; bytes_written: number }>;
+type PumpState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown; position: number | null; counter: number | null; updated_at: number };
 type RegisteredRequest = { id: number; content: string; result: WireFrame | null };
-type Motion = { request: RegisteredRequest; command: NativeCommandOf<"PMOVE">; finish_at: number; deadline: number };
+type Motion = { request: RegisteredRequest; command: NativeCommandOf<NativeOperation.PumpMove>; finish_at: number; deadline: number };
 const MAX_VERSION = 2_147_483_647;
-const isPump = (resource: string): resource is Pump => resource === "SYRINGE" || resource === "WATER" || resource === "UV";
+const isPump = (resource: string): resource is Pump => resource === DeviceResource.Syringe || resource === DeviceResource.Water || resource === DeviceResource.Uv;
 
-export class SimulatedPico {
+type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove;
+type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
+type SimulatedStateResource = DeviceResource.System | Pump;
+
+abstract class PicoStateHandler<R extends SimulatedStateResource> {
+  abstract handle(resource: R, request: RegisteredRequest, context: PicoContext, now: number): void;
+}
+class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
+  override handle(_resource: DeviceResource.System, request: RegisteredRequest, context: PicoContext, now: number): void {
+    context.result(request, "OK", ["NONE", "N", "SW", context.version, context.mode,
+      Number(context.armed), "SYNCED", context.lastReceived, context.active?.request.id ?? 0, context.active ? "PMOVE" : "NONE",
+      context.active ? 1 : 0, context.lastTerminal, 0, "NONE", Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
+  }
+}
+function pumpState(resource: Pump, request: RegisteredRequest, context: PicoContext, now: number): void {
+  const pump = context.pumps[resource];
+  context.result(request, "OK", ["NONE", "N", "SW", context.version, pump.version, pump.reference,
+    pump.position ?? "?", pump.counter ?? "?", "COMMAND", "?", Number(context.active?.command.params.pump === resource),
+    Math.max(0, Math.floor(now - pump.updated_at)), context.fault].join(","));
+}
+class SyringeStateHandler extends PicoStateHandler<DeviceResource.Syringe> {
+  override handle(resource: DeviceResource.Syringe, request: RegisteredRequest, context: PicoContext, now: number): void {
+    pumpState(resource, request, context, now);
+  }
+}
+class WaterStateHandler extends PicoStateHandler<DeviceResource.Water> {
+  override handle(resource: DeviceResource.Water, request: RegisteredRequest, context: PicoContext, now: number): void {
+    pumpState(resource, request, context, now);
+  }
+}
+class UvStateHandler extends PicoStateHandler<DeviceResource.Uv> {
+  override handle(resource: DeviceResource.Uv, request: RegisteredRequest, context: PicoContext, now: number): void {
+    pumpState(resource, request, context, now);
+  }
+}
+const stateHandlers: { readonly [R in SimulatedStateResource]: PicoStateHandler<R> } = Object.freeze({
+  [DeviceResource.System]: new SystemStateHandler(),
+  [DeviceResource.Syringe]: new SyringeStateHandler(),
+  [DeviceResource.Water]: new WaterStateHandler(),
+  [DeviceResource.Uv]: new UvStateHandler(),
+});
+function supportsState(resource: string): resource is SimulatedStateResource {
+  return Object.hasOwn(stateHandlers, resource);
+}
+function dispatchState<R extends SimulatedStateResource>(resource: R, request: RegisteredRequest, context: PicoContext, now: number): void {
+  stateHandlers[resource].handle(resource, request, context, now);
+}
+
+abstract class PicoCommandHandler<O extends SimulatedOperation> {
+  protected readonly requiresIdle: boolean = false;
+  handle(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    if (this.requiresIdle) {
+      if (context.active) { context.reject(request, "BUSY"); return; }
+      if (context.version === MAX_VERSION) { context.reject(request, "VERSION_EXHAUSTED"); return; }
+    }
+    this.execute(command, request, context, now);
+  }
+  protected abstract execute(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void;
+}
+class PingHandler extends PicoCommandHandler<NativeOperation.Ping> {
+  protected override execute(_command: SimulatedCommand<NativeOperation.Ping>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    context.heartbeat = now + 3000;
+    context.result(request, "OK", `NONE,N,SW,${context.version},3000`);
+  }
+}
+class StateHandler extends PicoCommandHandler<NativeOperation.State> {
+  protected override execute(command: SimulatedCommand<NativeOperation.State>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const resource = command.params.resource;
+    if (!supportsState(resource)) { context.reject(request, "UNSUPPORTED"); return; }
+    dispatchState(resource, request, context, now);
+  }
+}
+class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Reference>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const params = command.params;
+    if (!isPump(params.resource)) { context.reject(request, "UNSUPPORTED"); return; }
+    const pump = context.pumps[params.resource];
+    if (context.armed || context.mode === MotionMode.Fault) { context.reject(request, "INVALID_STATE"); return; }
+    if (pump.version !== params.resource_version) { context.reject(request, "VERSION_MISMATCH"); return; }
+    if (pump.version === MAX_VERSION) { context.reject(request, "VERSION_EXHAUSTED"); return; }
+    if (!context.inRange(params.resource, params.position_steps)) { context.reject(request, "OUT_OF_RANGE"); return; }
+    pump.position = params.position_steps; pump.reference = ReferenceKind.Manual; pump.version++; pump.updated_at = now; context.bump();
+    context.result(request, "OK", `NONE,F,OPERATOR,${pump.version},MANUAL,${pump.position}`);
+  }
+}
+class EnableHandler extends PicoCommandHandler<NativeOperation.Enable> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Enable>, request: RegisteredRequest, context: PicoContext): void {
+    if (context.armed || context.mode === MotionMode.Fault) { context.reject(request, "INVALID_STATE"); return; }
+    context.bump(); context.result(request, "OK", `NONE,F,SW,${context.version},${command.params.board},CONFIRMED`);
+  }
+}
+class ArmHandler extends PicoCommandHandler<NativeOperation.Arm> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Arm>, request: RegisteredRequest, context: PicoContext): void {
+    if (command.params.state_version !== context.version || command.params.profile_version !== 1) { context.reject(request, "VERSION_MISMATCH"); return; }
+    if (context.mode !== MotionMode.Unarmed) { context.reject(request, "INVALID_STATE"); return; }
+    context.armed = true; context.mode = MotionMode.Idle; context.bump();
+    context.result(request, "OK", `NONE,F,SW,${context.version},${context.mode}`);
+  }
+}
+class DisarmHandler extends PicoCommandHandler<NativeOperation.Disarm> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Disarm>, request: RegisteredRequest, context: PicoContext): void {
+    if (command.params.state_version !== context.version) { context.reject(request, "VERSION_MISMATCH"); return; }
+    context.revoke(); context.bump(); context.result(request, "OK", `NONE,F,SW,${context.version},${context.mode}`);
+  }
+}
+class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.PumpMove>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const params = command.params, pump = context.pumps[params.pump];
+    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, "NOT_ARMED"); return; }
+    if (pump.version !== params.pump_version) { context.reject(request, "VERSION_MISMATCH"); return; }
+    if (pump.version >= MAX_VERSION - 1) { context.reject(request, "VERSION_EXHAUSTED"); return; }
+    if (pump.reference !== ReferenceKind.Manual || pump.position === null) { context.reject(request, "REFERENCE_REQUIRED"); return; }
+    if (params.pump === DeviceResource.Syringe) { context.reject(request, "UNSUPPORTED"); return; }
+    if (params.valve_version !== 0) { context.reject(request, "BAD_ARGUMENT"); return; }
+    if (params.timeout_ms > 60000 || params.speed_raw < 1 || params.speed_raw > 10000
+      || Math.abs(params.delta_steps) > 1000000 || !context.inRange(params.pump, pump.position + params.delta_steps)
+      || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) {
+      context.reject(request, "OUT_OF_RANGE"); return;
+    }
+    pump.version++; pump.updated_at = now; context.mode = MotionMode.Running; context.bump();
+    context.active = { request, command, finish_at: now + context.operationDelayMs, deadline: now + params.timeout_ms };
+  }
+}
+const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<O> } = Object.freeze({
+  [NativeOperation.Ping]: new PingHandler(),
+  [NativeOperation.State]: new StateHandler(),
+  [NativeOperation.Reference]: new ReferenceHandler(),
+  [NativeOperation.Enable]: new EnableHandler(),
+  [NativeOperation.Arm]: new ArmHandler(),
+  [NativeOperation.Disarm]: new DisarmHandler(),
+  [NativeOperation.PumpMove]: new PumpMoveHandler(),
+});
+function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
+  return Object.hasOwn(commandHandlers, command.operation);
+}
+function dispatchCommand<O extends SimulatedOperation>(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void {
+  commandHandlers[command.operation].handle(command, request, context, now);
+}
+
+class PicoContext {
   private readonly decoder = new FrameDecoder(SIMULATED_PICO_LIMITS.frame);
   private readonly registry = createNativeCommandRegistry();
-  private readonly pumps: Record<Pump, PumpState> = {
-    SYRINGE: { version: 1, reference: "NONE", position: null, counter: 0, updated_at: 0 },
-    WATER: { version: 1, reference: "NONE", position: null, counter: 0, updated_at: 0 },
-    UV: { version: 1, reference: "NONE", position: null, counter: 0, updated_at: 0 },
+  readonly pumps: Record<Pump, PumpState> = {
+    [DeviceResource.Syringe]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
+    [DeviceResource.Water]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
+    [DeviceResource.Uv]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
   };
   private readonly retained = new Map<number, RegisteredRequest>();
-  private lastReceived = 0;
-  private lastTerminal = 0;
-  private version = 1;
+  lastReceived = 0;
+  lastTerminal = 0;
+  version = 1;
   private synced = false;
-  private armed = false;
-  private mode: "UNARMED" | "IDLE" | "RUNNING" | "HOLD" | "FAULT" = "UNARMED";
-  private heartbeat = 0;
-  private active: Motion | null = null;
-  private fault = "NONE";
+  armed = false;
+  mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Hold | MotionMode.Fault = MotionMode.Unarmed;
+  heartbeat = 0;
+  active: Motion | null = null;
+  fault = "NONE";
 
-  constructor(private readonly emit: (bytes: Uint8Array) => void, private readonly operationDelayMs = 100) {}
+  constructor(private readonly emit: (bytes: Uint8Array) => void, readonly operationDelayMs: number) {}
 
   receive(bytes: Uint8Array, now: number): void {
     this.tick(now);
     for (const decoded of this.decoder.push(bytes)) {
-      if (decoded.kind === "error") { this.protocolError(decoded.code, decoded.received_id); continue; }
+      if (decoded.kind === FrameParseKind.Error) { this.protocolError(decoded.code, decoded.received_id); continue; }
       const frame = decoded.frame;
-      if (frame.kind !== "Q") { this.protocolError("BAD_FRAME", frame.id); continue; }
-      if (frame.code === "SYNC") {
+      if (frame.kind !== FrameKind.Q) { this.protocolError("BAD_FRAME", frame.id); continue; }
+      if (frame.code === SyncOperation.Sync) {
         if (!decodeSync(frame.data).ok) { this.protocolError("BAD_ARGUMENT", 0); continue; }
         this.revoke(); this.synced = true; this.heartbeat = now + 3000; this.bump();
-        this.send("R", 0, "OK", ["NONE", "N", "SW", frame.data, "simulated-1", 1, this.lastReceived,
+        this.send(FrameKind.R, 0, "OK", ["NONE", "N", "SW", frame.data, "simulated-1", 1, this.lastReceived,
           "SYNCED", this.mode, this.version, this.active?.request.id ?? 0, this.active ? "PMOVE" : "NONE",
           this.active ? 1 : 0, this.lastTerminal, 0, "NONE", 4096, 2, 3000, 60000].join(","));
         continue;
@@ -55,15 +208,16 @@ export class SimulatedPico {
         const prior = this.retained.get(frame.id);
         if (!prior) this.errorEvent("STALE_ID", frame.id);
         else if (prior.content !== content) this.protocolError("ID_CONFLICT", frame.id);
-        else { this.send("A", frame.id, "REGISTERED", "-"); if (prior.result) this.emitFrame(prior.result); }
+        else { this.send(FrameKind.A, frame.id, "REGISTERED", "-"); if (prior.result) this.emitFrame(prior.result); }
         continue;
       }
       if (frame.id !== this.lastReceived + 1) { this.protocolError("SEQUENCE_GAP", frame.id); continue; }
       const request: RegisteredRequest = { id: frame.id, content, result: null };
       this.lastReceived = frame.id; this.retained.set(frame.id, request); this.prune();
-      this.send("A", frame.id, "REGISTERED", "-");
+      this.send(FrameKind.A, frame.id, "REGISTERED", "-");
       if (!decodedCommand.ok) this.reject(request, decodedCommand.reason);
-      else this.execute(request, decodedCommand.command, now);
+      else if (!supportsCommand(decodedCommand.command)) this.reject(request, "UNSUPPORTED");
+      else dispatchCommand(decodedCommand.command, request, this, now);
     }
   }
 
@@ -75,13 +229,13 @@ export class SimulatedPico {
     this.active = null; pump.version = Math.min(MAX_VERSION, pump.version + 1); pump.updated_at = now; this.bump();
     this.lastTerminal = motion.request.id;
     if (motion.deadline < motion.finish_at) {
-      pump.reference = "UNKNOWN"; pump.position = null; pump.counter = null;
-      this.armed = false; this.mode = "FAULT"; this.fault = "OPERATION_TIMEOUT";
+      pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
+      this.armed = false; this.mode = MotionMode.Fault; this.fault = "OPERATION_TIMEOUT";
       this.result(motion.request, "UNKNOWN", `OPERATION_TIMEOUT,U,UNKNOWN,${pump.version},${delta},${delta},?`);
     } else {
       if (pump.position !== null) pump.position += delta;
       if (pump.counter !== null) pump.counter += delta;
-      this.mode = this.armed ? "IDLE" : "HOLD";
+      this.mode = this.armed ? MotionMode.Idle : MotionMode.Hold;
       this.result(motion.request, "OK", `NONE,${delta === 0 ? "N" : "F"},SW,${pump.version},${delta},${delta},${delta}`);
     }
     this.prune();
@@ -92,88 +246,34 @@ export class SimulatedPico {
     const next = Math.min(...times); return Number.isFinite(next) ? next : null;
   }
 
-  private execute(request: RegisteredRequest, command: NativeCommandDescription, now: number): void {
-    if (command.operation === "PING") {
-      this.heartbeat = now + 3000; this.result(request, "OK", `NONE,N,SW,${this.version},3000`); return;
-    }
-    if (command.operation === "STATE") {
-      const resource = command.params.resource;
-      if (resource === "SYSTEM") this.result(request, "OK", ["NONE", "N", "SW", this.version, this.mode,
-        Number(this.armed), "SYNCED", this.lastReceived, this.active?.request.id ?? 0, this.active ? "PMOVE" : "NONE",
-        this.active ? 1 : 0, this.lastTerminal, 0, "NONE", Math.max(0, Math.ceil(this.heartbeat - now)), this.fault].join(","));
-      else if (isPump(resource)) {
-        const pump = this.pumps[resource];
-        this.result(request, "OK", ["NONE", "N", "SW", this.version, pump.version, pump.reference,
-          pump.position ?? "?", pump.counter ?? "?", "COMMAND", "?", Number(this.active?.command.params.pump === resource),
-          Math.max(0, Math.floor(now - pump.updated_at)), this.fault].join(","));
-      } else this.reject(request, "UNSUPPORTED");
-      return;
-    }
-    if (!["REF", "ARM", "DISARM", "ENABLE", "PMOVE"].includes(command.operation)) { this.reject(request, "UNSUPPORTED"); return; }
-    if (this.active) { this.reject(request, "BUSY"); return; }
-    if (this.version === MAX_VERSION) { this.reject(request, "VERSION_EXHAUSTED"); return; }
-    switch (command.operation) {
-      case "REF": {
-        const params = command.params;
-        if (!isPump(params.resource)) { this.reject(request, "UNSUPPORTED"); return; }
-        const pump = this.pumps[params.resource];
-        if (this.armed || this.mode === "FAULT") { this.reject(request, "INVALID_STATE"); return; }
-        if (pump.version !== params.resource_version) { this.reject(request, "VERSION_MISMATCH"); return; }
-        if (pump.version === MAX_VERSION) { this.reject(request, "VERSION_EXHAUSTED"); return; }
-        if (!this.inRange(params.resource, params.position_steps)) { this.reject(request, "OUT_OF_RANGE"); return; }
-        pump.position = params.position_steps; pump.reference = "MANUAL"; pump.version++; pump.updated_at = now; this.bump();
-        this.result(request, "OK", `NONE,F,OPERATOR,${pump.version},MANUAL,${pump.position}`); return;
-      }
-      case "ENABLE":
-        if (this.armed || this.mode === "FAULT") { this.reject(request, "INVALID_STATE"); return; }
-        this.bump(); this.result(request, "OK", `NONE,F,SW,${this.version},${command.params.board},CONFIRMED`); return;
-      case "ARM":
-        if (command.params.state_version !== this.version || command.params.profile_version !== 1) { this.reject(request, "VERSION_MISMATCH"); return; }
-        if (this.mode !== "UNARMED") { this.reject(request, "INVALID_STATE"); return; }
-        this.armed = true; this.mode = "IDLE"; this.bump();
-        this.result(request, "OK", `NONE,F,SW,${this.version},${this.mode}`); return;
-      case "DISARM":
-        if (command.params.state_version !== this.version) { this.reject(request, "VERSION_MISMATCH"); return; }
-        this.revoke(); this.bump(); this.result(request, "OK", `NONE,F,SW,${this.version},${this.mode}`); return;
-      case "PMOVE": this.startMotion(request, command, now); return;
-    }
+  inRange(pump: Pump, position: number): boolean {
+    return pump === DeviceResource.Syringe ? position >= 0 && position <= 200000 : position >= -1000000000 && position <= 1000000000;
   }
-
-  private startMotion(request: RegisteredRequest, command: NativeCommandOf<"PMOVE">, now: number): void {
-    const params = command.params, pump = this.pumps[params.pump];
-    if (!this.armed || this.mode !== "IDLE") { this.reject(request, "NOT_ARMED"); return; }
-    if (pump.version !== params.pump_version) { this.reject(request, "VERSION_MISMATCH"); return; }
-    if (pump.version >= MAX_VERSION - 1) { this.reject(request, "VERSION_EXHAUSTED"); return; }
-    if (pump.reference !== "MANUAL" || pump.position === null) { this.reject(request, "REFERENCE_REQUIRED"); return; }
-    if (params.pump === "SYRINGE") { this.reject(request, "UNSUPPORTED"); return; }
-    if (params.valve_version !== 0) { this.reject(request, "BAD_ARGUMENT"); return; }
-    if (params.timeout_ms > 60000 || params.speed_raw < 1 || params.speed_raw > 10000
-      || Math.abs(params.delta_steps) > 1000000 || !this.inRange(params.pump, pump.position + params.delta_steps)
-      || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) {
-      this.reject(request, "OUT_OF_RANGE"); return;
-    }
-    pump.version++; pump.updated_at = now; this.mode = "RUNNING"; this.bump();
-    this.active = { request, command, finish_at: now + this.operationDelayMs, deadline: now + params.timeout_ms };
-  }
-
-  private inRange(pump: Pump, position: number): boolean {
-    return pump === "SYRINGE" ? position >= 0 && position <= 200000 : position >= -1000000000 && position <= 1000000000;
-  }
-  private bump(): void { this.version = Math.min(MAX_VERSION, this.version + 1); }
-  private revoke(): void { this.armed = false; if (this.mode === "IDLE") this.mode = "UNARMED"; }
+  bump(): void { this.version = Math.min(MAX_VERSION, this.version + 1); }
+  revoke(): void { this.armed = false; if (this.mode === MotionMode.Idle) this.mode = MotionMode.Unarmed; }
   private protocolError(reason: string, received: number | null): void {
     this.revoke(); this.synced = false; this.bump(); this.errorEvent(reason, received);
   }
   private errorEvent(reason: string, received: number | null): void {
-    this.send("E", 0, "ERROR", `${reason},${received ?? "?"},${Math.min(MAX_VERSION, this.lastReceived + 1)},${this.version}`);
+    this.send(FrameKind.E, 0, "ERROR", `${reason},${received ?? "?"},${Math.min(MAX_VERSION, this.lastReceived + 1)},${this.version}`);
   }
-  private reject(request: RegisteredRequest, reason: string): void { this.result(request, "REJECTED", `${reason},N,SW`); }
-  private result(request: RegisteredRequest, code: string, data: string): void {
-    request.result = { kind: "R", id: request.id, code, data }; this.emitFrame(request.result);
+  reject(request: RegisteredRequest, reason: string): void { this.result(request, "REJECTED", `${reason},N,SW`); }
+  result(request: RegisteredRequest, code: string, data: string): void {
+    request.result = { kind: FrameKind.R, id: request.id, code, data }; this.emitFrame(request.result);
   }
   private send(kind: WireFrame["kind"], id: number, code: string, data: string): void { this.emitFrame({ kind, id, code, data }); }
   private emitFrame(frame: WireFrame): void { this.emit(encodeFrame(frame, SIMULATED_PICO_LIMITS.frame)); }
   private prune(): void {
     for (const id of this.retained.keys()) if (id !== this.lastReceived && id !== this.lastTerminal && id !== this.active?.request.id) this.retained.delete(id);
   }
+}
+
+export class SimulatedPico {
+  private readonly context: PicoContext;
+  constructor(emit: (bytes: Uint8Array) => void, operationDelayMs = 100) {
+    this.context = new PicoContext(emit, operationDelayMs);
+  }
+  receive(bytes: Uint8Array, now: number): void { this.context.receive(bytes, now); }
+  tick(now: number): void { this.context.tick(now); }
+  nextWake(): number | null { return this.context.nextWake(); }
 }

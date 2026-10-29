@@ -1,3 +1,7 @@
+export enum ExecutionUnitKind {
+  Device = "device",
+  Parallel = "parallel",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { ActionProgressSchema } from "./action-progress.js";
@@ -15,11 +19,11 @@ const fields = {
 const member0 = Type.Intersect([MemberEffectSchema, Type.Object({ member_index: Type.Literal(0) })]);
 const member1 = Type.Intersect([MemberEffectSchema, Type.Object({ member_index: Type.Literal(1) })]);
 export const DeviceUnitSchema = Type.Object({
-  ...fields, kind: Type.Literal("device"), command: Type.Exclude(NativeCommandSchema, ParallelSchema),
+  ...fields, kind: Type.Literal(ExecutionUnitKind.Device), command: Type.Exclude(NativeCommandSchema, ParallelSchema),
   member_effects: Type.Tuple([member0]),
 }, { additionalProperties: false });
 export const ParallelUnitSchema = Type.Object({
-  ...fields, kind: Type.Literal("parallel"), command: ParallelSchema,
+  ...fields, kind: Type.Literal(ExecutionUnitKind.Parallel), command: ParallelSchema,
   member_effects: Type.Tuple([member0, member1]),
 }, { additionalProperties: false });
 export const ExecutionUnitSchema = Type.Union([DeviceUnitSchema, ParallelUnitSchema]);

@@ -1,37 +1,34 @@
+import { ActionType, getActionTypeLabel } from "../../../../contracts/src/plan.js";
 import type { ActionName } from "../../../../contracts/src/plan.js";
 import type { ActionCommand } from "./action-command.js";
+import { UvAction } from "./uv-action.js";
+import { WaitAction } from "./wait-action.js";
 
-type ActionMap = { [A in ActionName]?: ActionCommand<A> };
-type RegisteredAction = Exclude<ActionMap[ActionName], undefined>;
+export enum ActionRegistryErrorCode {
+  UnregisteredAction = "UNREGISTERED_ACTION",
+}
+export type SupportedAction = ActionType.Wait | ActionType.Uv;
+export type SupportedActionMap = { readonly [A in SupportedAction]: ActionCommand<A> };
+type ActionMap = { readonly [A in ActionName]?: ActionCommand<A> };
+const defaults = Object.freeze({
+  [ActionType.Wait]: new WaitAction(), [ActionType.Uv]: new UvAction(),
+} satisfies SupportedActionMap);
 
 export class ActionRegistryError extends Error {
-  constructor(readonly code: "DUPLICATE_ACTION" | "UNREGISTERED_ACTION", readonly action: ActionName) {
-    super(code === "DUPLICATE_ACTION" ? `动作 ${action} 已注册。` : `动作 ${action} 尚未注册。`);
+  constructor(readonly code: ActionRegistryErrorCode, readonly action: ActionName) {
+    super(`动作 ${getActionTypeLabel(action)} 尚未实现。`);
     this.name = "ActionRegistryError";
   }
 }
 
 export class ActionRegistry {
-  private readonly commands: ActionMap = {};
+  private readonly commands: ActionMap;
 
-  register(command: RegisteredAction): void {
-    if (this.commands[command.action] !== undefined) throw new ActionRegistryError("DUPLICATE_ACTION", command.action);
-    switch (command.action) {
-      case "启动": this.commands.启动 = command; break;
-      case "添加": this.commands.添加 = command; break;
-      case "滴加": this.commands.滴加 = command; break;
-      case "滴定": this.commands.滴定 = command; break;
-      case "清洗": this.commands.清洗 = command; break;
-      case "加水": this.commands.加水 = command; break;
-      case "UV": this.commands.UV = command; break;
-      case "振荡": this.commands.振荡 = command; break;
-      case "等待": this.commands.等待 = command; break;
-    }
-  }
+  constructor(commands: SupportedActionMap = defaults) { this.commands = Object.freeze({ ...commands }); }
 
   resolve<A extends ActionName>(action: A): ActionCommand<A> {
     const command = Object.hasOwn(this.commands, action) ? this.commands[action] : undefined;
-    if (command === undefined) throw new ActionRegistryError("UNREGISTERED_ACTION", action);
+    if (command === undefined) throw new ActionRegistryError(ActionRegistryErrorCode.UnregisteredAction, action);
     return command;
   }
 }

@@ -1,3 +1,6 @@
+import { ActionType } from "../../../contracts/src/plan.js";
+import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { describe, expect, it } from "vitest";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
@@ -16,13 +19,13 @@ const snapshot = createSimulationSnapshot(), limits = createDefaultPlanLimits();
 const checkPlan = createValidator(PlanSchema), checkSnapshot = createValidator(SimulationSnapshotSchema);
 const checkResult = createValidator(PlanAnalysisResultSchema);
 const id = (value: number): string => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
-const wait = (seconds = 0.001): ActionOf<"等待"> => ({ action: "等待", seconds });
-function add(volume_ml = 0.1, target_tube = 0): ActionOf<"添加"> {
-  return { action: "添加", source: { x: 0, y: 0, depth_z: 0 }, volume_ml, target_tube };
+const wait = (seconds = 0.001): ActionOf<ActionType.Wait> => ({ action: ActionType.Wait, seconds });
+function add(volume_ml = 0.1, target_tube = 0): ActionOf<ActionType.Add> {
+  return { action: ActionType.Add, source: { x: 0, y: 0, depth_z: 0 }, volume_ml, target_tube };
 }
-function drop(volume_ml: number): ActionOf<"滴加"> { return { ...add(volume_ml), action: "滴加" }; }
-function titrate(volume_ml: number): ActionOf<"滴定"> {
-  return { ...add(volume_ml), action: "滴定", vision_project_id: id(501), vision_project_version: 99 };
+function drop(volume_ml: number): ActionOf<ActionType.Dropwise> { return { ...add(volume_ml), action: ActionType.Dropwise }; }
+function titrate(volume_ml: number): ActionOf<ActionType.Titrate> {
+  return { ...add(volume_ml), action: ActionType.Titrate, vision_project_id: id(501), vision_project_version: 99 };
 }
 function run(plan: DeepReadonly<Plan>, selected = snapshot, bounds = limits): PlanAnalysisResult {
   expect(checkPlan(plan).valid).toBe(true);
@@ -59,17 +62,17 @@ function freeze(value: object): void {
   for (const child of Object.values(value)) if (child !== null && typeof child === "object") freeze(child);
   Object.freeze(value);
 }
-const at = (path: string, code: PlanIssue["code"], fields: Partial<PlanIssue> = {}) => expect.objectContaining({ path, code, ...fields });
+const at = (path: string, code: string, fields: Partial<PlanIssue> = {}) => expect.objectContaining({ path, code, ...fields });
 
 describe("9类动作静态计划分析", () => {
   it("覆盖9类动作并输出闭合精确量、等待和容量汇总", () => {
-    const plan: Plan = { move_list: [{ action: "启动" }, add(), drop(0.1), titrate(0.1), { action: "清洗", cycles: 1 },
-      { action: "加水", volume_ml: 0.1, target_tube: 0 }, { action: "UV", volume_ml: 0.1 },
-      { action: "振荡", cycles: 2 }, wait(0.029)], initial_volumes_ml: { "0": 0 } };
+    const plan: Plan = { move_list: [{ action: ActionType.Start }, add(), drop(0.1), titrate(0.1), { action: ActionType.Clean, cycles: 1 },
+      { action: ActionType.Water, volume_ml: 0.1, target_tube: 0 }, { action: ActionType.Uv, volume_ml: 0.1 },
+      { action: ActionType.Shake, cycles: 2 }, wait(0.029)], initial_volumes_ml: { "0": 0 } };
     const value = good(plan);
     expect(value.liquid_actions.map((item) => [item.action_index, item.action, item.pump]))
-      .toEqual([[1, "添加", "SYRINGE"], [2, "滴加", "SYRINGE"], [3, "滴定", "SYRINGE"], [5, "加水", "SYRINGE"], [6, "UV", "UV"]]);
-    expect(first(value.liquid_actions)).toEqual({ action_index: 1, action: "添加", pump: "SYRINGE", source_id: id(41), batch_id: id(51),
+      .toEqual([[1, "add", "SYRINGE"], [2, "dropwise", "SYRINGE"], [3, "titrate", "SYRINGE"], [5, "water", "SYRINGE"], [6, "uv", "UV"]]);
+    expect(first(value.liquid_actions)).toEqual({ action_index: 1, action: "add", pump: "SYRINGE", source_id: id(41), batch_id: id(51),
       target_tube: 0, requested_nl: "100000", total_steps: "4000", nominal_volume_nl: { numerator: "20000000000", denominator: "200000" },
       calibration_id: id(71), calibration_version: 1 });
     expect(value.wait_actions).toEqual([{ action_index: 8, duration_ms: "29" }]);
@@ -90,7 +93,7 @@ describe("9类动作静态计划分析", () => {
     expect(value.fixed_plan.move_list).toHaveLength(1);
   });
   it.each([
-    { moves: [wait(), { action: "启动" }] }, { moves: [{ action: "启动" }, wait(), { action: "启动" }] },
+    { moves: [wait(), { action: ActionType.Start }] }, { moves: [{ action: ActionType.Start }, wait(), { action: ActionType.Start }] },
   ] satisfies { moves: Plan["move_list"] }[])("启动只允许出现在首条：%j", ({ moves }) => {
     const index = moves.length - 1;
     expect(bad({ move_list: moves })).toEqual([at(`/move_list/${index}/action`, "INVALID_ACTION_ORDER", { action_index: index })]);
@@ -104,10 +107,10 @@ describe("9类动作静态计划分析", () => {
   it("次数与每条等待允许等于自定义上限，不设置总时长门槛", () => {
     const bounds: PlanLimits = { max_actions: 5, max_count: 2, max_wait_ms: 2 };
     const selected = { ...snapshot, actions: { ...snapshot.actions, dropwise_portions: 2 } };
-    const value = good({ move_list: [{ action: "清洗", cycles: 2 }, { action: "振荡", cycles: 2 },
+    const value = good({ move_list: [{ action: ActionType.Clean, cycles: 2 }, { action: ActionType.Shake, cycles: 2 },
       { ...add(), post_clean_count: 2 }, wait(0.002), wait(0.002)], initial_volumes_ml: { "0": 0 } }, selected, bounds);
     expect(value.wait_actions).toEqual([{ action_index: 3, duration_ms: "2" }, { action_index: 4, duration_ms: "2" }]);
-    expect(bad({ move_list: [{ action: "清洗", cycles: 3 }, { action: "振荡", cycles: 3 },
+    expect(bad({ move_list: [{ action: ActionType.Clean, cycles: 3 }, { action: ActionType.Shake, cycles: 3 },
       { ...add(), post_clean_count: 3 }, wait(0.003)], initial_volumes_ml: { "0": 0 } }, selected, bounds))
       .toEqual([at("/move_list/0/cycles", "OUT_OF_RANGE"), at("/move_list/1/cycles", "OUT_OF_RANGE"),
         at("/move_list/2/post_clean_count", "OUT_OF_RANGE"), at("/move_list/3/seconds", "OUT_OF_RANGE")]);
@@ -121,7 +124,7 @@ describe("9类动作静态计划分析", () => {
   it("动作体积精度、初始零值与安全整数之外的量化分开处理", () => {
     expect(bad({ move_list: [add(0.0000001)], initial_volumes_ml: { "0": 0 } }))
       .toEqual([at("/move_list/0/volume_ml", "INVALID_PRECISION")]);
-    const value = good({ move_list: [{ action: "UV", volume_ml: 1e20 }] });
+    const value = good({ move_list: [{ action: ActionType.Uv, volume_ml: 1e20 }] });
     const liquid = first(value.liquid_actions), requested = 10n ** 26n;
     expect(liquid.requested_nl).toBe(requested.toString());
     expect(liquid.total_steps).toBe((requested * 2n / 35n).toString());
@@ -133,22 +136,22 @@ describe("9类动作静态计划分析", () => {
   });
   it("SYRINGE的25纳升边界与UV的18纳升边界采用各自完整标定", () => {
     expect(first(good({ move_list: [add(0.000025)], initial_volumes_ml: { "0": 0 } }).liquid_actions).total_steps).toBe("1");
-    expect(bad({ move_list: [{ action: "UV", volume_ml: 0.000017 }] }))
+    expect(bad({ move_list: [{ action: ActionType.Uv, volume_ml: 0.000017 }] }))
       .toEqual([at("/move_list/0/volume_ml", "ZERO_STEPS", { minimum_request_nl: "18" })]);
-    const uv = first(good({ move_list: [{ action: "UV", volume_ml: 0.000018 }] }).liquid_actions);
+    const uv = first(good({ move_list: [{ action: ActionType.Uv, volume_ml: 0.000018 }] }).liquid_actions);
     expect(uv).toMatchObject({ pump: "UV", source_id: id(44), batch_id: null, target_tube: null,
       requested_nl: "18", total_steps: "1", nominal_volume_nl: { numerator: "3500000", denominator: "200000" }, calibration_id: id(73) });
   });
   it("加水使用valve_water入口与SYRINGE标定", () => {
     const selected = { ...snapshot, bindings: { ...snapshot.bindings, water_pump: id(44) } };
-    expect(bad({ move_list: [{ action: "加水", volume_ml: 0.000018, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }, selected))
+    expect(bad({ move_list: [{ action: ActionType.Water, volume_ml: 0.000018, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }, selected))
       .toEqual([at("/move_list/0/volume_ml", "ZERO_STEPS", { minimum_request_nl: "25" })]);
-    expect(first(good({ move_list: [{ action: "加水", volume_ml: 0.000025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }, selected).liquid_actions))
+    expect(first(good({ move_list: [{ action: ActionType.Water, volume_ml: 0.000025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }, selected).liquid_actions))
       .toMatchObject({ source_id: id(43), pump: "SYRINGE", calibration_id: id(71), total_steps: "1" });
   });
   it("入口可绑定活跃网格来源并保留各自批次", () => {
     const selected = { ...snapshot, bindings: { ...snapshot.bindings, valve_water: id(41), uv_pump: id(42) } };
-    const value = good({ move_list: [{ action: "加水", volume_ml: 0.000025, target_tube: 0 }, { action: "UV", volume_ml: 0.000018 }],
+    const value = good({ move_list: [{ action: ActionType.Water, volume_ml: 0.000025, target_tube: 0 }, { action: ActionType.Uv, volume_ml: 0.000018 }],
       initial_volumes_ml: { "0": 0 } }, selected);
     expect(value.liquid_actions.map((item) => [item.source_id, item.batch_id, item.pump, item.target_tube]))
       .toEqual([[id(41), id(51), "SYRINGE", 0], [id(42), id(52), "UV", null]]);
@@ -164,11 +167,11 @@ describe("9类动作静态计划分析", () => {
     const value = good({ move_list: [drop(0.00025)], initial_volumes_ml: { "0": 0 } });
     expect(first(value.liquid_actions)).toMatchObject({ total_steps: "10", requested_nl: "250" });
     expect("portions" in first(value.liquid_actions)).toBe(false);
-    const large = good({ move_list: [add(6)], initial_volumes_ml: { "0": 0 } }, createSimulationSnapshot("large_target"));
+    const large = good({ move_list: [add(6)], initial_volumes_ml: { "0": 0 } }, createSimulationSnapshot(SimulationSnapshotVariant.LargeTarget));
     expect(first(large.liquid_actions)).toMatchObject({ requested_nl: "6000000", total_steps: "240000" });
   });
   it("同格位停用历史不抢先解析，批次取活跃新容器", () => {
-    const original = first(snapshot.sources.filter((item) => item.kind === "grid"));
+    const original = first(snapshot.sources.filter((item) => item.kind === SourceContainerKind.Grid));
     const selected = { ...snapshot, sources: [...snapshot.sources.map((item) => item.source_id === original.source_id ? { ...item, active: false } : item),
       { ...original, source_id: id(141), batch_id: id(151) }] };
     expect(first(good({ move_list: [add()], initial_volumes_ml: { "0": 0 } }, selected).liquid_actions))
@@ -214,7 +217,7 @@ describe("9类动作静态计划分析", () => {
   });
   it("目标汇总遵循布局顺序，保留未用声明", () => {
     const selected = targets([{ tube_id: 10, capacity_ml: 3 }, { tube_id: 2, capacity_ml: 2 }, { tube_id: 0, capacity_ml: 3 }]);
-    const value = good({ move_list: [{ action: "加水", volume_ml: 0.1, target_tube: 2 }], initial_volumes_ml: { "0": 0, "2": 0.2, "10": 0.1 } }, selected);
+    const value = good({ move_list: [{ action: ActionType.Water, volume_ml: 0.1, target_tube: 2 }], initial_volumes_ml: { "0": 0, "2": 0.2, "10": 0.1 } }, selected);
     expect(value.target_totals).toEqual([
       { tube_id: 10, capacity_nl: "3000000", initial_nl: "100000", planned_nl: "0", maximum_nl: "100000" },
       { tube_id: 2, capacity_nl: "2000000", initial_nl: "200000", planned_nl: "100000", maximum_nl: "300000" },
@@ -222,11 +225,11 @@ describe("9类动作静态计划分析", () => {
     ]);
   });
   it("容量按4类请求或完整预算累计，精确到1nl", () => {
-    const moves = [add(0.8), titrate(1.2), { action: "加水", volume_ml: 0.5, target_tube: 0 } as const];
+    const moves = [add(0.8), titrate(1.2), { action: ActionType.Water, volume_ml: 0.5, target_tube: 0 } as const];
     expect(first(good({ move_list: moves, initial_volumes_ml: { "0": 0.5 } }).target_totals).maximum_nl).toBe("3000000");
     expect(bad({ move_list: moves, initial_volumes_ml: { "0": 0.500001 } }))
       .toEqual([at("/move_list", "CAPACITY_EXCEEDED", { target_tube: 0 })]);
-    expect(bad({ move_list: [add(0.8), titrate(1.2), { action: "加水", volume_ml: 0.6, target_tube: 0 }], initial_volumes_ml: { "0": 0.5 } }))
+    expect(bad({ move_list: [add(0.8), titrate(1.2), { action: ActionType.Water, volume_ml: 0.6, target_tube: 0 }], initial_volumes_ml: { "0": 0.5 } }))
       .toEqual([at("/move_list", "CAPACITY_EXCEEDED", { target_tube: 0 })]);
   });
   it("多个滴定预算全额相加，不减名义取整或复用余液", () => {
@@ -236,7 +239,7 @@ describe("9类动作静态计划分析", () => {
       .toEqual([at("/move_list", "CAPACITY_EXCEEDED", { target_tube: 0 })]);
   });
   it("UV和清洗不增加目标计划液量", () => {
-    const value = good({ move_list: [{ action: "清洗", cycles: 1 }, { action: "UV", volume_ml: 100 }], initial_volumes_ml: { "0": 3 } });
+    const value = good({ move_list: [{ action: ActionType.Clean, cycles: 1 }, { action: ActionType.Uv, volume_ml: 100 }], initial_volumes_ml: { "0": 3 } });
     expect(value.target_totals).toEqual([{ tube_id: 0, capacity_nl: "3000000", initial_nl: "3000000", planned_nl: "0", maximum_nl: "3000000" }]);
     expect(good({ move_list: [wait()] }).target_totals).toEqual([]);
   });
@@ -254,8 +257,8 @@ describe("9类动作静态计划分析", () => {
       .toEqual([at("/initial_volumes_ml/0", "INVALID_PRECISION"), at("/move_list", "CAPACITY_EXCEEDED", { target_tube: 2 })]);
   });
   it("静态成功不要求真实参考或完整视觉项目资源", () => {
-    const value = good({ move_list: [titrate(0.1)], initial_volumes_ml: { "0": 0 } }, createSimulationSnapshot("no_reference"));
-    expect(first(value.liquid_actions).action).toBe("滴定");
+    const value = good({ move_list: [titrate(0.1)], initial_volumes_ml: { "0": 0 } }, createSimulationSnapshot(SimulationSnapshotVariant.NoReference));
+    expect(first(value.liquid_actions).action).toBe("titrate");
     expect(first(value.fixed_plan.move_list)).toMatchObject({ vision_project_id: id(501), vision_project_version: 99 });
   });
   it("冻结全部输入后仍返回独立固定计划与稳定结果", () => {

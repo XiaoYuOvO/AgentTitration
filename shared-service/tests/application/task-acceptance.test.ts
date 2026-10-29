@@ -1,3 +1,4 @@
+import { ActionType } from "../../../contracts/src/plan.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
@@ -15,7 +16,7 @@ import { fixtureId } from "../fixtures/action-context.js";
 const context = (count = 1) => ({ task_id: fixtureId(203), action_ids: Array.from({ length: count }, (_, i) => fixtureId(201 + i)),
   commit_id: fixtureId(3000), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
 const snapshot = createSimulationSnapshot();
-const wait: Plan = { move_list: [{ action: "等待", seconds: 1 }] };
+const wait: Plan = { move_list: [{ action: ActionType.Wait, seconds: 1 }] };
 const validateDraft = createValidator(TaskAcceptedDraftSchema);
 function mutableSnapshot() {
   const checked = createValidator(SimulationSnapshotSchema)(structuredClone(snapshot));
@@ -54,36 +55,36 @@ describe("全等待任务受理候选", () => {
     expect(hasValidSimulationSnapshotHash(first.snapshot)).toBe(true);
   });
   it("多等待保留动作顺序，受理时没有截止点", () => {
-    const submitted_plan = { move_list: [{ action: "等待", seconds: 0.001 }, { action: "等待", seconds: 2 }] };
+    const submitted_plan = { move_list: [{ action: ActionType.Wait, seconds: 0.001 }, { action: ActionType.Wait, seconds: 2 }] };
     const draft = buildTaskAcceptance({ submitted_plan, snapshot, context: context(2) });
     expect(draft.changes[0].replacement.value.action_ids).toEqual([fixtureId(201), fixtureId(202)]);
     expect(draft.changes[0].replacement.value.plan.move_list).toEqual(submitted_plan.move_list);
     expect(draft.changes[0].replacement.value.progress).toBeNull();
   });
   it("原计划、固定计划、身份和快照没有共享可变引用", () => {
-    const raw: Plan = { move_list: [{ action: "等待", seconds: 1 }], initial_volumes_ml: { "0": 0.5 } };
+    const raw: Plan = { move_list: [{ action: ActionType.Wait, seconds: 1 }], initial_volumes_ml: { "0": 0.5 } };
     const metadata = context(), selected = mutableSnapshot();
     const draft = prepareTaskAcceptance({ submitted_plan: raw, snapshot: selected, context: metadata });
-    raw.move_list[0] = { action: "等待", seconds: 2 }; raw.initial_volumes_ml = { "0": 1 };
+    raw.move_list[0] = { action: ActionType.Wait, seconds: 2 }; raw.initial_volumes_ml = { "0": 1 };
     metadata.action_ids[0] = fixtureId(900); metadata.correlation.task_id = fixtureId(901);
     selected.actions.dropwise_interval_ms = 2000;
     const task = draft.changes[0].replacement.value;
-    expect(task.plan).toEqual({ move_list: [{ action: "等待", seconds: 1 }], initial_volumes_ml: { "0": 0.5 } });
+    expect(task.plan).toEqual({ move_list: [{ action: "wait", seconds: 1 }], initial_volumes_ml: { "0": 0.5 } });
     expect(task.action_ids).toEqual([fixtureId(201)]);
     expect(task.snapshot.actions.dropwise_interval_ms).toBe(1000);
     expect(hasValidSimulationSnapshotHash(task.snapshot)).toBe(true);
     const mutable = validateDraft(draft);
     if (!mutable.valid) throw new Error("受理候选结构无效。");
-    mutable.value.payload.submitted_plan.move_list[0] = { action: "等待", seconds: 3 };
-    expect(task.plan.move_list[0]).toEqual({ action: "等待", seconds: 1 });
-    expect(raw.move_list[0]).toEqual({ action: "等待", seconds: 2 });
+    mutable.value.payload.submitted_plan.move_list[0] = { action: ActionType.Wait, seconds: 3 };
+    expect(task.plan.move_list[0]).toEqual({ action: "wait", seconds: 1 });
+    expect(raw.move_list[0]).toEqual({ action: "wait", seconds: 2 });
   });
   it.each([0, -1, 0.0001, NaN, Infinity, "1", true])("拒绝无效等待秒数 %s", (seconds) => {
-    expect(() => buildTaskAcceptance({ submitted_plan: { move_list: [{ action: "等待", seconds }] }, snapshot, context: context() }))
+    expect(() => buildTaskAcceptance({ submitted_plan: { move_list: [{ action: ActionType.Wait, seconds }] }, snapshot, context: context() }))
       .toThrowError(expect.objectContaining({ code: "INVALID_PLAN" }));
   });
   it.each([
-    { move_list: [] }, { move_list: [{ action: "等待", seconds: 1, extra: true }] },
+    { move_list: [] }, { move_list: [{ action: ActionType.Wait, seconds: 1, extra: true }] },
     { ...wait, initial_volumes_ml: null }, { ...wait, initial_volumes_ml: { "01": 0 } },
     { ...wait, initial_volumes_ml: { "999999999999999999999999999": 0 } },
     { ...wait, initial_volumes_ml: { "0": 0.0000001 } }, { ...wait, initial_volumes_ml: { "0": 3.000001 } },
@@ -92,14 +93,14 @@ describe("全等待任务受理候选", () => {
   });
   it("应用显式动作数和单次等待上限", () => {
     const limits = { ...createDefaultPlanLimits(), max_actions: 1, max_wait_ms: 1000 };
-    expect(() => buildTaskAcceptance({ submitted_plan: { move_list: [{ action: "等待", seconds: 1.001 }] }, snapshot, context: context(), limits }))
+    expect(() => buildTaskAcceptance({ submitted_plan: { move_list: [{ action: ActionType.Wait, seconds: 1.001 }] }, snapshot, context: context(), limits }))
       .toThrowError(expect.objectContaining({ code: "INVALID_PLAN" }));
     expect(() => buildTaskAcceptance({ submitted_plan: { move_list: [wait.move_list[0], wait.move_list[0]] }, snapshot, context: context(2), limits }))
       .toThrowError(expect.objectContaining({ code: "INVALID_PLAN" }));
   });
   it.each([
-    { move_list: [{ action: "启动" }, { action: "等待", seconds: 1 }] },
-    { move_list: [{ action: "等待", seconds: 1 }, { action: "UV", volume_ml: 0.1 }] },
+    { move_list: [{ action: ActionType.Start }, { action: ActionType.Wait, seconds: 1 }] },
+    { move_list: [{ action: ActionType.Wait, seconds: 1 }, { action: ActionType.Uv, volume_ml: 0.1 }] },
   ])("整计划检查等待执行能力 %j", (submitted_plan) => {
     expect(() => buildTaskAcceptance({ submitted_plan, snapshot, context: context(2) }))
       .toThrowError(expect.objectContaining({ code: "UNSUPPORTED_ACTION", issues: expect.arrayContaining([expect.objectContaining({ code: "UNSUPPORTED_ACTION" })]) }));
@@ -133,7 +134,7 @@ describe("全等待任务受理候选", () => {
   });
   it("受理错误保留可读取的原计划路径", () => {
     try {
-      buildTaskAcceptance({ submitted_plan: { move_list: [{ action: "等待", seconds: 0.0001 }] }, snapshot, context: context() });
+      buildTaskAcceptance({ submitted_plan: { move_list: [{ action: ActionType.Wait, seconds: 0.0001 }] }, snapshot, context: context() });
       throw new Error("错误计划未被拒绝。");
     } catch (error) {
       expect(error).toBeInstanceOf(TaskAcceptanceError);

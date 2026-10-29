@@ -1,3 +1,16 @@
+import { EntityKind } from "./common.js";
+import { TaskStatus } from "./task-state.js";
+import { JournalEventType } from "./journal-schema.js";
+export enum TaskCommitOperation {
+  Accept = "accept",
+  Advance = "advance",
+  Pause = "pause",
+  Resume = "resume",
+  Cancel = "cancel",
+}
+export enum TaskCommitPhase {
+  Progress = "progress",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TProperties } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
@@ -11,11 +24,11 @@ export const TaskCommitCorrelationSchema = Type.Object({
   ...CorrelationSchema.properties, task_id: Uuid, operation_id: Uuid,
 }, { additionalProperties: false });
 export const TaskEntityChangeSchema = Type.Object({
-  entity_kind: Type.Literal("task"), entity_id: Uuid, expected_version: NonNegativeInteger,
+  entity_kind: Type.Literal(EntityKind.Task), entity_id: Uuid, expected_version: NonNegativeInteger,
   replacement: SimulationTaskEntitySchema,
 }, { additionalProperties: false });
 const acceptedValue = Type.Object({
-  ...SimulationTaskSchema.properties, status: Type.Literal("accepted"),
+  ...SimulationTaskSchema.properties, status: Type.Literal(TaskStatus.Accepted),
   task_version: Type.Literal(1), plan_revision: Type.Literal(1), progress_seq: Type.Literal(0), action_index: Type.Literal(0),
   progress: Type.Null(), pause: Type.Null(), inflight_unit: Type.Null(), started_at: Type.Null(), finished_at: Type.Null(),
   cancel_intent: Type.Literal(false),
@@ -32,18 +45,18 @@ const acceptedChange = Type.Object({
 const updatedChange = Type.Object({ ...TaskEntityChangeSchema.properties, expected_version: PositiveInteger }, { additionalProperties: false });
 const result = Type.Union([ActionResultSchema, Type.Null()]);
 export const TaskAcceptedPayloadSchema = Type.Object({
-  operation: Type.Literal("accept"), phase: Type.Null(), action_result: Type.Null(), submitted_plan: PlanSchema,
+  operation: Type.Literal(TaskCommitOperation.Accept), phase: Type.Null(), action_result: Type.Null(), submitted_plan: PlanSchema,
 }, { additionalProperties: false });
 export const LocalTaskControlPayloadSchema = Type.Object({
-  operation: Type.Union((["advance", "pause", "resume", "cancel"] as const).map((value) => Type.Literal(value))),
+  operation: Type.Union(([TaskCommitOperation.Advance, TaskCommitOperation.Pause, TaskCommitOperation.Resume, TaskCommitOperation.Cancel] as const).map((value) => Type.Literal(value))),
   phase: Type.Null(), action_result: result,
 }, { additionalProperties: false });
 export const LocalTaskProgressPayloadSchema = Type.Object({
-  operation: Type.Literal("advance"), phase: Type.Literal("progress"), action_result: result,
+  operation: Type.Literal(TaskCommitOperation.Advance), phase: Type.Literal(TaskCommitPhase.Progress), action_result: result,
 }, { additionalProperties: false });
 export const LocalTaskPayloadSchema = Type.Union([LocalTaskControlPayloadSchema, LocalTaskProgressPayloadSchema]);
 
-type TaskCommitEvent = "task_accepted" | "task_control_committed" | "effect_committed";
+type TaskCommitEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const reserved = ["commit_id", "input_event_ids", "settlement_keys", "changes"];
 export function createTaskCommitSchemas<const E extends TaskCommitEvent, P extends TProperties, C extends TObject>(event_type: E, payload: TObject<P>, change: C) {
   if (payload.additionalProperties !== false || change.additionalProperties !== false
@@ -62,9 +75,9 @@ export function createTaskCommitSchemas<const E extends TaskCommitEvent, P exten
   const record = Type.Object({ ...envelope.properties, correlation: TaskCommitCorrelationSchema }, { additionalProperties: false });
   return { draft, record };
 }
-const accepted = createTaskCommitSchemas("task_accepted", TaskAcceptedPayloadSchema, acceptedChange);
-const control = createTaskCommitSchemas("task_control_committed", LocalTaskControlPayloadSchema, updatedChange);
-const progress = createTaskCommitSchemas("effect_committed", LocalTaskProgressPayloadSchema, updatedChange);
+const accepted = createTaskCommitSchemas(JournalEventType.TaskAccepted, TaskAcceptedPayloadSchema, acceptedChange);
+const control = createTaskCommitSchemas(JournalEventType.TaskControlCommitted, LocalTaskControlPayloadSchema, updatedChange);
+const progress = createTaskCommitSchemas(JournalEventType.EffectCommitted, LocalTaskProgressPayloadSchema, updatedChange);
 export const TaskAcceptedDraftSchema = accepted.draft;
 export const TaskAcceptedRecordSchema = accepted.record;
 export const LocalTaskControlDraftSchema = control.draft;

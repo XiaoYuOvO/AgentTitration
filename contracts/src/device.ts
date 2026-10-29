@@ -1,3 +1,43 @@
+export enum NativeOperation {
+  Ping = "PING",
+  Capabilities = "CAPS",
+  State = "STATE",
+  Result = "RESULT",
+  Arm = "ARM",
+  Disarm = "DISARM",
+  Reference = "REF",
+  Recover = "RECOVER",
+  Halt = "HALT",
+  Abort = "ABORT",
+  Probe = "PROBE",
+  Enable = "ENABLE",
+  Home = "HOME",
+  MoveXy = "MXY",
+  MoveZ = "MZ",
+  PumpMove = "PMOVE",
+  CameraMove = "CMOVE",
+  RackMove = "RMOVE",
+  Valve = "VALVE",
+  Parallel = "PAR",
+}
+export enum SyncOperation {
+  Sync = "SYNC",
+}
+export enum DeviceResource {
+  X = "X",
+  Y = "Y",
+  Z = "Z",
+  Syringe = "SYRINGE",
+  Water = "WATER",
+  Uv = "UV",
+  Camera = "CAMERA",
+  Rack = "RACK",
+  System = "SYSTEM",
+  Platform = "PLATFORM",
+  Valve = "VALVE",
+  ParMoveWater = "PAR_MOVE_WATER",
+  ParSyringeWater = "PAR_SYRINGE_WATER",
+}
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger } from "./common.js";
@@ -6,19 +46,23 @@ import type { DeepReadonly } from "./common.js";
 export const ProtocolVersion = Type.Integer({ minimum: 1, maximum: 2_147_483_647 });
 export const RequestId = ProtocolVersion;
 export const Steps = Type.Integer({ minimum: -2_147_483_648, maximum: 2_147_483_647 });
-export const BoardSchema = Type.Union([Type.Literal("B1"), Type.Literal("B2")]);
-export const PumpSchema = Type.Union([Type.Literal("SYRINGE"), Type.Literal("WATER"), Type.Literal("UV")]);
+export enum Board {
+  B1 = "B1",
+  B2 = "B2",
+}
+export const BoardSchema = Type.Enum(Board);
+export const PumpSchema = Type.Union([Type.Literal(DeviceResource.Syringe), Type.Literal(DeviceResource.Water), Type.Literal(DeviceResource.Uv)]);
 export const ReferenceResourceSchema = Type.Union([
-  Type.Literal("X"), Type.Literal("Y"), Type.Literal("Z"),
-  Type.Literal("SYRINGE"), Type.Literal("WATER"), Type.Literal("UV"),
-  Type.Literal("CAMERA"), Type.Literal("RACK"),
+  Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z),
+  Type.Literal(DeviceResource.Syringe), Type.Literal(DeviceResource.Water), Type.Literal(DeviceResource.Uv),
+  Type.Literal(DeviceResource.Camera), Type.Literal(DeviceResource.Rack),
 ]);
 export const StateResourceSchema = Type.Union([
-  ReferenceResourceSchema, Type.Literal("SYSTEM"), Type.Literal("PLATFORM"), Type.Literal("VALVE"),
+  ReferenceResourceSchema, Type.Literal(DeviceResource.System), Type.Literal(DeviceResource.Platform), Type.Literal(DeviceResource.Valve),
 ]);
 export const CapabilityResourceSchema = Type.Union([
-  ReferenceResourceSchema, Type.Literal("PLATFORM"), Type.Literal("VALVE"),
-  Type.Literal("PAR_MOVE_WATER"), Type.Literal("PAR_SYRINGE_WATER"),
+  ReferenceResourceSchema, Type.Literal(DeviceResource.Platform), Type.Literal(DeviceResource.Valve),
+  Type.Literal(DeviceResource.ParMoveWater), Type.Literal(DeviceResource.ParSyringeWater),
 ]);
 export const Identifier = Type.String({ pattern: "^[A-Za-z0-9._-]+(?![\\s\\S])", minLength: 1, maxLength: 256 });
 
@@ -37,14 +81,14 @@ const pumpFields = {
   valve_version: Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
   timeout_ms: PositiveInteger,
 };
-export const PumpMoveSchema = command("PMOVE", pumpFields);
-export const MoveXySchema = command("MXY", {
+export const PumpMoveSchema = command(NativeOperation.PumpMove, pumpFields);
+export const MoveXySchema = command(NativeOperation.MoveXy, {
   dx: Steps, dy: Steps, sx: NonNegativeInteger, sy: NonNegativeInteger,
   platform_version: ProtocolVersion, timeout_ms: PositiveInteger,
 });
 export const HaltSchema = Type.Object(
   {
-    operation: Type.Literal("HALT"),
+    operation: Type.Literal(NativeOperation.Halt),
     params: Type.Union([
       Type.Object({ target_id: RequestId, state_version: Type.Literal(0) }, { additionalProperties: false }),
       Type.Object({ target_id: Type.Literal(0), state_version: ProtocolVersion }, { additionalProperties: false }),
@@ -52,49 +96,49 @@ export const HaltSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-export const ParallelSchema = command("PAR", {
+export const ParallelSchema = command(NativeOperation.Parallel, {
   count: Type.Literal(2),
   members: Type.Union([
-    Type.Tuple([MoveXySchema, command("PMOVE", { ...pumpFields, pump: Type.Literal("WATER") })]),
+    Type.Tuple([MoveXySchema, command(NativeOperation.PumpMove, { ...pumpFields, pump: Type.Literal(DeviceResource.Water) })]),
     Type.Tuple([
-      command("PMOVE", { ...pumpFields, pump: Type.Literal("SYRINGE") }),
-      command("PMOVE", { ...pumpFields, pump: Type.Literal("WATER") }),
+      command(NativeOperation.PumpMove, { ...pumpFields, pump: Type.Literal(DeviceResource.Syringe) }),
+      command(NativeOperation.PumpMove, { ...pumpFields, pump: Type.Literal(DeviceResource.Water) }),
     ]),
   ]),
 });
 export const NativeCommandSchema = Type.Union([
-  command("PING", {}),
-  command("CAPS", { page: NonNegativeInteger }),
-  command("STATE", { resource: StateResourceSchema }),
-  command("RESULT", { target_id: RequestId }),
-  command("ARM", { state_version: ProtocolVersion, profile_version: ProtocolVersion }),
-  command("DISARM", { state_version: ProtocolVersion }),
-  command("REF", { resource: ReferenceResourceSchema, position_steps: Steps, resource_version: ProtocolVersion }),
-  command("RECOVER", { state_version: ProtocolVersion, profile_version: ProtocolVersion }),
+  command(NativeOperation.Ping, {}),
+  command(NativeOperation.Capabilities, { page: NonNegativeInteger }),
+  command(NativeOperation.State, { resource: StateResourceSchema }),
+  command(NativeOperation.Result, { target_id: RequestId }),
+  command(NativeOperation.Arm, { state_version: ProtocolVersion, profile_version: ProtocolVersion }),
+  command(NativeOperation.Disarm, { state_version: ProtocolVersion }),
+  command(NativeOperation.Reference, { resource: ReferenceResourceSchema, position_steps: Steps, resource_version: ProtocolVersion }),
+  command(NativeOperation.Recover, { state_version: ProtocolVersion, profile_version: ProtocolVersion }),
   HaltSchema,
-  command("ABORT", { target_id: RequestId }),
-  command("PROBE", { board: BoardSchema, timeout_ms: PositiveInteger }),
-  command("ENABLE", { board: BoardSchema }),
-  command("HOME", { group: Identifier, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger }),
+  command(NativeOperation.Abort, { target_id: RequestId }),
+  command(NativeOperation.Probe, { board: BoardSchema, timeout_ms: PositiveInteger }),
+  command(NativeOperation.Enable, { board: BoardSchema }),
+  command(NativeOperation.Home, { group: Identifier, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger }),
   MoveXySchema,
-  command("MZ", { dz: Steps, speed_raw: NonNegativeInteger, z_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.MoveZ, { dz: Steps, speed_raw: NonNegativeInteger, z_version: ProtocolVersion, timeout_ms: PositiveInteger }),
   PumpMoveSchema,
-  command("CMOVE", { delta_steps: Steps, speed_raw: NonNegativeInteger, camera_version: ProtocolVersion, timeout_ms: PositiveInteger }),
-  command("RMOVE", { delta_steps: Steps, speed_raw: NonNegativeInteger, rack_version: ProtocolVersion, timeout_ms: PositiveInteger }),
-  command("VALVE", { pulse_width_us: NonNegativeInteger, settle_ms: NonNegativeInteger, valve_version: ProtocolVersion }),
+  command(NativeOperation.CameraMove, { delta_steps: Steps, speed_raw: NonNegativeInteger, camera_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.RackMove, { delta_steps: Steps, speed_raw: NonNegativeInteger, rack_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.Valve, { pulse_width_us: NonNegativeInteger, settle_ms: NonNegativeInteger, valve_version: ProtocolVersion }),
   ParallelSchema,
 ]);
-export const SyncCommandSchema = command("SYNC", {
+export const SyncCommandSchema = command(SyncOperation.Sync, {
   challenge: Type.String({ pattern: "^[0-9a-f]{32}$", minLength: 32, maxLength: 32 }),
 });
 
-export type Board = Static<typeof BoardSchema>;
+
 export type Pump = Static<typeof PumpSchema>;
 export type StateResource = Static<typeof StateResourceSchema>;
 export type ReferenceResource = Static<typeof ReferenceResourceSchema>;
 export type CapabilityResource = Static<typeof CapabilityResourceSchema>;
 export type NativeCommandDescription = DeepReadonly<Static<typeof NativeCommandSchema>>;
-export type NativeOperation = NativeCommandDescription["operation"];
+
 export type NativeCommandOf<O extends NativeOperation> = Extract<NativeCommandDescription, { operation: O }>;
 export type NativeParamsMap = { [O in NativeOperation]: NativeCommandOf<O>["params"] };
 export type SyncCommand = Static<typeof SyncCommandSchema>;

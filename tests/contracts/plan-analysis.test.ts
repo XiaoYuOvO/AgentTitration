@@ -5,9 +5,9 @@ import { createValidator } from "../../contracts/src/validation.js";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const issue = createValidator(PlanIssueSchema), analysis = createValidator(PlanAnalysisSchema);
 const result = createValidator(PlanAnalysisResultSchema), context = createValidator(TaskAcceptanceContextSchema);
-const empty = { fixed_plan: { move_list: [{ action: "等待", seconds: 1 }], initial_volumes_ml: {} }, liquid_actions: [],
+const empty = { fixed_plan: { move_list: [{ action: "wait", seconds: 1 }], initial_volumes_ml: {} }, liquid_actions: [],
   wait_actions: [{ action_index: 0, duration_ms: "1000" }], target_totals: [] };
-const uv = { action: "UV", action_index: 0, pump: "UV", source_id: id(44), batch_id: null, target_tube: null,
+const uv = { action: "uv", action_index: 0, pump: "UV", source_id: id(44), batch_id: null, target_tube: null,
   requested_nl: "18", total_steps: "1", nominal_volume_nl: { numerator: "3500000", denominator: "200000" },
   calibration_id: id(73), calibration_version: 1 };
 const accepted = { task_id: id(1), action_ids: [id(2)], commit_id: id(3),
@@ -36,10 +36,10 @@ describe("计划分析闭合模型", () => {
   });
   it("按动作区分泵、批次和目标，保留精确比例", () => {
     expect(analysis({ ...empty, liquid_actions: [uv] }).valid).toBe(true);
-    expect(analysis({ ...empty, liquid_actions: [{ ...uv, action: "加水", pump: "SYRINGE", target_tube: 0 }] }).valid).toBe(true);
-    expect(analysis({ ...empty, liquid_actions: [{ ...uv, action: "滴定", pump: "SYRINGE", batch_id: id(51), target_tube: 0 }] }).valid).toBe(true);
+    expect(analysis({ ...empty, liquid_actions: [{ ...uv, action: "water", pump: "SYRINGE", target_tube: 0 }] }).valid).toBe(true);
+    expect(analysis({ ...empty, liquid_actions: [{ ...uv, action: "titrate", pump: "SYRINGE", batch_id: id(51), target_tube: 0 }] }).valid).toBe(true);
     for (const invalid of [{ ...uv, target_tube: 0 }, { ...uv, pump: "WATER" },
-      { ...uv, action: "添加", pump: "SYRINGE", target_tube: 0 },
+      { ...uv, action: "add", pump: "SYRINGE", target_tube: 0 },
       { ...uv, nominal_volume_nl: { numerator: "-1", denominator: "2" } },
       { ...uv, nominal_volume_nl: { numerator: "1", denominator: "2", extra: true } }]) {
       expect(analysis({ ...empty, liquid_actions: [invalid] }).valid).toBe(false);

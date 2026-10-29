@@ -1,3 +1,5 @@
+import { SpeedProviderType } from "../../../contracts/src/vision-project.js";
+import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
 import { createHash } from "node:crypto";
 import type { Static } from "@sinclair/typebox";
 import { TaskAcceptanceResourcesSchema } from "../../../contracts/src/task-acceptance-resources.js";
@@ -26,7 +28,7 @@ export function createAcceptanceResourcesFixture(): Static<typeof TaskAcceptance
           sample_name: "样品", sample_volume_ml: 1, titrator_name: "滴定剂",
           titrator_concentration_mol_l: 0.1, reaction_ratio: 1,
           speed_provider: {
-            type: "critical", params: {
+            type: SpeedProviderType.Critical, params: {
               fast_speed_ml_min: 2, slow_speed_ml_min: 0.5,
               critical_label_id: "before", critical_threshold: 0.7, step_time_seconds: 2,
             },
@@ -44,7 +46,7 @@ export function createAcceptanceResourcesFixture(): Static<typeof TaskAcceptance
     }],
     batches: [{
       schema_version: 1, batch_id: resourceIds.batch, version: 1,
-      drug_id: resourceIds.drug, concentration: { value: 0.1, unit: "mol/L" },
+      drug_id: resourceIds.drug, concentration: { value: 0.1, unit: ConcentrationUnit.MolL },
     }],
   };
   const project = resources.projects[0];

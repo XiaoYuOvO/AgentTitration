@@ -1,3 +1,5 @@
+import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { RuntimeAcquireStatus, FileStatus } from "../../src/ports/platform.js";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,21 +17,21 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await writeFile(join(runtime, "样品", "结果.bin"), "abcdef");
     const ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     let session: RuntimeReadSession | undefined, ticks = 0;
     const pulse = setInterval(() => { ticks += 1; }, 1);
     try {
       const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
-      if (started.status !== "ok") throw new Error(JSON.stringify(started.error));
+      if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
       session = started.value;
       expect((await ownership.release(acquired.lease)).status).toBe("platform_error");
       const opened = await session.open("样品\\结果.bin");
-      if (opened.status !== "ok") throw new Error(JSON.stringify(opened.error));
+      if (opened.status !== FileStatus.Ok) throw new Error(JSON.stringify(opened.error));
       const [first, second] = await Promise.all([
         session.read(opened.value, { offset: 0, max_bytes: 3 }),
         session.read(opened.value, { offset: 3, max_bytes: 1024 }),
       ]);
-      if (first.status !== "ok" || second.status !== "ok") throw new Error("读取功能未通过。");
+      if (first.status !== FileStatus.Ok || second.status !== FileStatus.Ok) throw new Error("读取功能未通过。");
       expect(Buffer.from(first.value.bytes).toString()).toBe("abc");
       expect(first.value.eof).toBe(false);
       expect(Buffer.from(second.value.bytes).toString()).toBe("def");
@@ -42,7 +44,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       clearInterval(pulse);
       await session?.shutdown();
       const released = await ownership.release(acquired.lease);
-      if (released.status === "released") await rm(runtime, { recursive: true, force: true });
+      if (released.status === RuntimeReleaseStatus.Released) await rm(runtime, { recursive: true, force: true });
     }
   });
 
@@ -51,24 +53,24 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await writeFile(join(runtime, "data.bin"), "data");
     const ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
-    if (acquired.status !== "owned") throw new Error(acquired.message);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     let session: RuntimeReadSession | undefined;
     try {
       const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
-      if (started.status !== "ok") throw new Error(JSON.stringify(started.error));
+      if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
       session = started.value;
       expect((await session.open("missing.bin")).status).toBe("fault");
       const opened = await session.open("data.bin");
-      if (opened.status !== "ok") throw new Error(JSON.stringify(opened.error));
+      if (opened.status !== FileStatus.Ok) throw new Error(JSON.stringify(opened.error));
       const read = await session.read(opened.value, { offset: 0, max_bytes: 4 });
-      if (read.status !== "ok") throw new Error(JSON.stringify(read.error));
+      if (read.status !== FileStatus.Ok) throw new Error(JSON.stringify(read.error));
       expect(Buffer.from(read.value.bytes).toString()).toBe("data");
       expect((await session.shutdown()).status).toBe("ok");
     } finally {
       await session?.shutdown();
       const released = await ownership.release(acquired.lease);
       if (session) expect(released.status).toBe("released");
-      if (released.status === "released") await rm(runtime, { recursive: true, force: true });
+      if (released.status === RuntimeReleaseStatus.Released) await rm(runtime, { recursive: true, force: true });
     }
   });
 });

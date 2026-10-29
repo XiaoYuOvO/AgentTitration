@@ -1,3 +1,7 @@
+import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
+import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
+import { WriteStatus } from "../../../../contracts/src/journal.js";
+import { FileStatus } from "../../ports/platform.js";
 import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -95,7 +99,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     return this.enqueue(async () => {
       const result = await this.append(snapshot);
-      if (result.status === "durable" && fact) this.business.rememberDurableFact(fact, result.receipt, this.options.service_instance_id);
+      if (result.status === WriteStatus.Durable && fact) this.business.rememberDurableFact(fact, result.receipt, this.options.service_instance_id);
       return result;
     });
   }
@@ -116,9 +120,9 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
       const prepared = this.business.prepare(snapshot);
-      if (prepared.status !== "ready") return prepared;
+      if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
       const result = await this.append(prepared.record_draft);
-      if (result.status === "durable") prepared.publish(result.receipt);
+      if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
       return result;
     });
   }
@@ -147,7 +151,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     if (this.fault) return this.fault;
     const previous = this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
     if (previous.record_seq === Number.MAX_SAFE_INTEGER) {
-      return this.fail("sequence", "record_seq_exhausted", "not_started", null);
+      return this.fail("sequence", "record_seq_exhausted", WriteOutcome.NotStarted, null);
     }
     let encoded;
     try {
@@ -164,24 +168,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     const expectedEnd = this.offset + encoded.bytes.length;
     if (!Number.isSafeInteger(expectedEnd)) {
-      return this.fail("append", "file_offset_exhausted", "not_started", encoded.record.event_id);
+      return this.fail("append", "file_offset_exhausted", WriteOutcome.NotStarted, encoded.record.event_id);
     }
     let phase = "append";
     try {
       const appended = await this.options.files.appendFull(this.options.handle, {
         expected_offset: this.offset, bytes: encoded.bytes,
       });
-      if (appended.status === "fault") {
+      if (appended.status === FileStatus.Fault) {
         return this.fail("append", appended.error.code, appended.error.write_outcome, encoded.record.event_id);
       }
       if (appended.value.start_offset !== this.offset || appended.value.end_offset !== expectedEnd) {
-        return this.fail("append", "offset_mismatch", "uncertain", encoded.record.event_id);
+        return this.fail("append", "offset_mismatch", WriteOutcome.Uncertain, encoded.record.event_id);
       }
       phase = "sync";
       const synced = await this.options.files.sync(this.options.handle);
-      if (synced.status === "fault") return this.fail("sync", synced.error.code, "uncertain", encoded.record.event_id);
+      if (synced.status === FileStatus.Fault) return this.fail("sync", synced.error.code, WriteOutcome.Uncertain, encoded.record.event_id);
     } catch {
-      return this.fail(phase, "file_port_threw", "uncertain", encoded.record.event_id);
+      return this.fail(phase, "file_port_threw", WriteOutcome.Uncertain, encoded.record.event_id);
     }
     this.offset = expectedEnd;
     this.boundary = Object.freeze({
@@ -191,17 +195,17 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       segment_id: encoded.record.segment_id,
       storage_epoch: this.epoch,
     });
-    return { status: "durable", receipt: this.boundary };
+    return { status: WriteStatus.Durable, receipt: this.boundary };
   }
 
   private rejected(message: string): WriteResult {
-    return { status: "rejected", code: "validation", message };
+    return { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation, message };
   }
 
-  private fail(phase: string, code: string, write_outcome: "not_started" | "uncertain", attempted_event_id: string | null): StorageFault {
+  private fail(phase: string, code: string, write_outcome: WriteOutcome.NotStarted | WriteOutcome.Uncertain, attempted_event_id: string | null): StorageFault {
     this.epoch += 1;
     this.fault = Object.freeze({
-      status: "storage_fault", phase, code, write_outcome, attempted_event_id,
+      status: WriteStatus.StorageFault as const, phase, code, write_outcome, attempted_event_id,
       last_durable_boundary: this.boundary, storage_epoch: this.epoch,
     });
     return this.fault;

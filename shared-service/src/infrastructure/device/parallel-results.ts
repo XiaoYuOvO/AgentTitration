@@ -1,56 +1,85 @@
-import type { MemberResult, NativeResult, ParallelPayload, ResultHead, TerminalCode } from "../../../../contracts/src/device-results.js";
-import { checkOrdinaryHead, decodeOrdinaryResult } from "./ordinary-results.js";
+import { NativeOperation } from "../../../../contracts/src/device.js";
+import { Effect, EvidenceBasis, OperationPhase, ResultPresence, TerminalCode } from "../../../../contracts/src/device-results.js";
+import type { MemberResult, ParallelPayload, ResultHead } from "../../../../contracts/src/device-results.js";
+import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
+import { checkResultHead, ResultHandler } from "./result-handler.js";
+import type { NonRejectedCode, OperationResult } from "./result-handler.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 
-function emptyMember(
-  index: 0 | 1, operation: "PMOVE" | "MXY", result_code: MemberResult["result_code"], head: ResultHead,
-): MemberResult {
-  const common = { index, phase: "TERMINAL" as const, result_code, ...head, payload: null };
-  if (operation === "PMOVE") return { operation, ...common };
-  return { operation, ...common };
+type MemberOperation = NativeOperation.MoveXy | NativeOperation.PumpMove;
+type MemberOf<O extends MemberOperation> = Extract<MemberResult, { operation: O }>;
+abstract class MemberResultHandler<O extends MemberOperation> {
+  protected common(index: 0 | 1, result_code: MemberResult["result_code"], head: ResultHead) {
+    return { index, phase: OperationPhase.Terminal as const, result_code, ...head };
+  }
+  abstract empty(index: 0 | 1, code: MemberResult["result_code"], head: ResultHead): MemberOf<O>;
+  abstract decode(index: 0 | 1, code: NonRejectedCode, head: ResultHead, fields: ResultFields): MemberOf<O>;
 }
+class PumpMemberHandler extends MemberResultHandler<NativeOperation.PumpMove> {
+  override empty(index: 0 | 1, code: MemberResult["result_code"], head: ResultHead): MemberOf<NativeOperation.PumpMove> {
+    return { ...this.common(index, code, head), operation: NativeOperation.PumpMove, payload: null };
+  }
+  override decode(index: 0 | 1, code: NonRejectedCode, head: ResultHead, fields: ResultFields): MemberOf<NativeOperation.PumpMove> {
+    const result = ordinaryResultHandlers[NativeOperation.PumpMove].decode(code, head, fields);
+    return { ...this.common(index, code, head), operation: NativeOperation.PumpMove, payload: result.payload };
+  }
+}
+class XyMemberHandler extends MemberResultHandler<NativeOperation.MoveXy> {
+  override empty(index: 0 | 1, code: MemberResult["result_code"], head: ResultHead): MemberOf<NativeOperation.MoveXy> {
+    return { ...this.common(index, code, head), operation: NativeOperation.MoveXy, payload: null };
+  }
+  override decode(index: 0 | 1, code: NonRejectedCode, head: ResultHead, fields: ResultFields): MemberOf<NativeOperation.MoveXy> {
+    const result = ordinaryResultHandlers[NativeOperation.MoveXy].decode(code, head, fields);
+    return { ...this.common(index, code, head), operation: NativeOperation.MoveXy, payload: result.payload };
+  }
+}
+const memberHandlers = Object.freeze({
+  [NativeOperation.MoveXy]: new XyMemberHandler(), [NativeOperation.PumpMove]: new PumpMemberHandler(),
+} satisfies { readonly [O in MemberOperation]: MemberResultHandler<O> });
 
 function readMember(data: string, index: 0 | 1): MemberResult {
   const fields = new ResultFields(data);
   if (fields.integer(0, 1) !== index) throw new ResultDataError();
-  const operation = fields.enumeration(["MXY", "PMOVE"] as const);
-  fields.enumeration(["TERMINAL"]);
-  const code = fields.enumeration(["OK", "REJECTED", "FAILED", "HALTED", "UNKNOWN", "NOT_STARTED"] as const);
-  const head = fields.head();
-  if (code === "NOT_STARTED" || code === "REJECTED") {
+  const operation = fields.enumeration([NativeOperation.MoveXy, NativeOperation.PumpMove]);
+  fields.enumeration([OperationPhase.Terminal]);
+  const code = fields.enumeration([TerminalCode.Ok, TerminalCode.Rejected, TerminalCode.Failed, TerminalCode.Halted,
+    TerminalCode.Unknown, ResultPresence.NotStarted]);
+  const head = fields.head(), handler = memberHandlers[operation];
+  if (code === ResultPresence.NotStarted || code === TerminalCode.Rejected) {
     fields.finish();
-    if (head.effect !== "N" || (code === "REJECTED" && head.basis !== "SW")) throw new ResultDataError();
-    return emptyMember(index, operation, code, head);
+    if (head.effect !== Effect.None || (code === TerminalCode.Rejected && head.basis !== EvidenceBasis.Software)) throw new ResultDataError();
+    return handler.empty(index, code, head);
   }
-  checkOrdinaryHead(operation, code, head);
-  if (fields.remaining === 0) return emptyMember(index, operation, code, head);
-  const result = decodeOrdinaryResult(operation, code, head, fields);
+  checkResultHead(operation, code, head);
+  if (fields.remaining === 0) return handler.empty(index, code, head);
+  const result = handler.decode(index, code, head, fields);
   fields.finish();
-  if (result === undefined || result.result_code === "REJECTED") throw new ResultDataError();
-  if (result.operation === "PMOVE") {
-    return { index, phase: "TERMINAL", result_code: code, ...head, operation: "PMOVE", payload: result.payload };
-  }
-  if (result.operation === "MXY") {
-    return { index, phase: "TERMINAL", result_code: code, ...head, operation: "MXY", payload: result.payload };
-  }
-  throw new ResultDataError();
+  return result;
 }
 
-export function decodeParallelResult(
-  code: Exclude<TerminalCode, "REJECTED">, data: string,
-): Extract<NativeResult, { operation: "PAR" }> {
+export function decodeParallelResult(code: NonRejectedCode, data: string): OperationResult<NativeOperation.Parallel> {
   const groups = data.split(";");
   if (groups.length !== 4) throw new ResultDataError();
   const header = new ResultFields(groups[0]!);
   const head = header.head();
   header.finish();
-  checkOrdinaryHead("PAR", code, head);
+  checkResultHead(NativeOperation.Parallel, code, head);
   const count = new ResultFields(groups[1]!);
   count.integer(2, 2);
   count.finish();
   const members: ParallelPayload["members"] = [readMember(groups[2]!, 0), readMember(groups[3]!, 1)];
-  if (members[1].operation !== "PMOVE") throw new ResultDataError();
-  if (members.some((member) => member.result_code === "UNKNOWN") && code !== "UNKNOWN") throw new ResultDataError();
-  if (code === "OK" && members.some((member) => member.result_code !== "OK")) throw new ResultDataError();
-  return { operation: "PAR", result_code: code, ...head, payload: { count: 2, members } };
+  if (members[1].operation !== NativeOperation.PumpMove) throw new ResultDataError();
+  if (members.some((member) => member.result_code === TerminalCode.Unknown) && code !== TerminalCode.Unknown) throw new ResultDataError();
+  if (code === TerminalCode.Ok && members.some((member) => member.result_code !== TerminalCode.Ok)) throw new ResultDataError();
+  return { operation: NativeOperation.Parallel, result_code: code, ...head, payload: { count: 2, members } };
+}
+
+export class ParallelResultHandler extends ResultHandler<NativeOperation.Parallel> {
+  override readonly operation = NativeOperation.Parallel;
+  override decode(code: NonRejectedCode, _head: ResultHead, fields: ResultFields): OperationResult<NativeOperation.Parallel> {
+    return decodeParallelResult(code, fields.data);
+  }
+  override decodeFrame(code: NonRejectedCode, data: string): OperationResult<NativeOperation.Parallel> {
+    return decodeParallelResult(code, data);
+  }
 }

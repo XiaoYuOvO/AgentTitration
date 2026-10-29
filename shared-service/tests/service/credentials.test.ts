@@ -1,3 +1,5 @@
+import { AuthenticationStatus, Capability } from "../../src/service/credentials.js";
+import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +9,12 @@ import { CredentialAuthority, CredentialLoadError } from "../../src/service/cred
 
 const session = "00000000-0000-4000-8000-000000000001";
 function credentials(): Credentials {
-  const entry = (letter: string) => ({ token: letter.repeat(43), credential_version: 1, status: "active" as const, updated_at: "2026-01-01T00:00:00Z" });
+  const entry = (letter: string) => ({ token: letter.repeat(43), credential_version: 1, status: CredentialStatus.Active as const, updated_at: "2026-01-01T00:00:00Z" });
   return { schema_version: 1, entries: { vision: entry("V"), mcp: entry("M"), management: entry("A") } };
 }
 function authenticate(authority: CredentialAuthority, token = "M".repeat(43)): Principal {
   const result = authority.authenticate(`Bearer ${token}`, session);
-  if (result.status !== "authenticated") throw new Error("测试凭据认证失败。");
+  if (result.status !== AuthenticationStatus.Authenticated) throw new Error("测试凭据认证失败。");
   return result.principal;
 }
 
@@ -59,7 +61,7 @@ describe("用途凭据", () => {
     const original = credentials();
     const authority = new CredentialAuthority(original);
     const principal = authenticate(authority);
-    original.entries.mcp.status = "revoked";
+    original.entries.mcp.status = CredentialStatus.Revoked;
     original.entries.mcp.credential_version = 2;
     expect(authority.validateCurrentIdentity(principal)).toBeNull();
     authority.replace(original);
@@ -90,7 +92,7 @@ describe("用途凭据", () => {
       candidate.entries.vision.token = "W".repeat(43);
       candidate.entries.vision.credential_version = 2;
       if (change === "token") candidate.entries.mcp.token = "N".repeat(43);
-      else candidate.entries.mcp.status = "revoked";
+      else candidate.entries.mcp.status = CredentialStatus.Revoked;
       expect(() => authority.replace(candidate)).toThrow(CredentialLoadError);
       expect(authority.validateCurrentIdentity(oldMcp)).toBeNull();
       expect(authority.validateCurrentIdentity(oldVision)).toBeNull();
@@ -115,16 +117,16 @@ describe("用途凭据", () => {
     const mcp = authenticate(authority);
     const management = authenticate(authority, "A".repeat(43));
     const vision = authenticate(authority, "V".repeat(43));
-    expect(authority.authorize(mcp, "task_manage")).toBeNull();
-    expect(authority.authorize(mcp, "credentials_manage")?.code).toBe("PERMISSION_DENIED");
-    expect(authority.authorize(vision, "task_read")?.code).toBe("PERMISSION_DENIED");
-    expect(authority.authorize(vision, "vision_business")).toBeNull();
-    expect(authority.authorize(management, "vision_business")?.code).toBe("PERMISSION_DENIED");
-    expect(authority.authorize(management, "service_shutdown")).toBeNull();
+    expect(authority.authorize(mcp, Capability.TaskManage)).toBeNull();
+    expect(authority.authorize(mcp, Capability.CredentialsManage)?.code).toBe("PERMISSION_DENIED");
+    expect(authority.authorize(vision, Capability.TaskRead)?.code).toBe("PERMISSION_DENIED");
+    expect(authority.authorize(vision, Capability.VisionBusiness)).toBeNull();
+    expect(authority.authorize(management, Capability.VisionBusiness)?.code).toBe("PERMISSION_DENIED");
+    expect(authority.authorize(management, Capability.ServiceShutdown)).toBeNull();
     const enabled = { mcp_native_enabled: true, vision_native_allowed: true };
-    expect(authority.authorize(mcp, "native_command")?.code).toBe("PERMISSION_DENIED");
-    expect(authority.authorize(mcp, "native_command", enabled)).toBeNull();
-    expect(authority.authorize(vision, "native_command", enabled)).toBeNull();
-    expect(authority.authorize(management, "native_command", enabled)?.code).toBe("PERMISSION_DENIED");
+    expect(authority.authorize(mcp, Capability.NativeCommand)?.code).toBe("PERMISSION_DENIED");
+    expect(authority.authorize(mcp, Capability.NativeCommand, enabled)).toBeNull();
+    expect(authority.authorize(vision, Capability.NativeCommand, enabled)).toBeNull();
+    expect(authority.authorize(management, Capability.NativeCommand, enabled)?.code).toBe("PERMISSION_DENIED");
   });
 });

@@ -7,7 +7,13 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 const validateDiscovery = createValidator(DiscoverySchema);
 const validateIdentity = createValidator(RuntimeIdentitySchema);
 
-export type DiscoveryFailureCode = "DISCOVERY_UNAVAILABLE" | "DISCOVERY_INVALID" | "DISCOVERY_TOO_LARGE" | "DIRECTORY_MISMATCH" | "TIMEOUT";
+export enum DiscoveryFailureCode {
+  DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",
+  DiscoveryInvalid = "DISCOVERY_INVALID",
+  DiscoveryTooLarge = "DISCOVERY_TOO_LARGE",
+  DirectoryMismatch = "DIRECTORY_MISMATCH",
+  Timeout = "TIMEOUT",
+}
 export type DiscoveryResult = { ok: true; discovery: Discovery } | { ok: false; code: DiscoveryFailureCode };
 
 export function sameDirectory(left: RuntimeDirectoryIdentity, right: RuntimeDirectoryIdentity): boolean {
@@ -26,36 +32,36 @@ export async function readDiscovery(options: Readonly<{
   }
   if (!isAbsolute(options.runtime_directory)) throw new TypeError("运行目录必须为绝对路径。");
   if (!validateIdentity(options.expected_identity).valid) throw new TypeError("预期目录身份无效。");
-  if (options.signal?.aborted) return { ok: false, code: "TIMEOUT" };
+  if (options.signal?.aborted) return { ok: false, code: DiscoveryFailureCode.Timeout };
   try {
     const file = await open(join(options.runtime_directory, "discovery", "service.json"), "r");
     try {
       const bytes = Buffer.alloc(maxBytes + 1);
       let length = 0;
       while (length < bytes.length) {
-        if (options.signal?.aborted) return { ok: false, code: "TIMEOUT" };
+        if (options.signal?.aborted) return { ok: false, code: DiscoveryFailureCode.Timeout };
         const { bytesRead } = await file.read(bytes, length, bytes.length - length, null);
         if (bytesRead === 0) break;
         length += bytesRead;
       }
-      if (options.signal?.aborted) return { ok: false, code: "TIMEOUT" };
-      if (length > maxBytes) return { ok: false, code: "DISCOVERY_TOO_LARGE" };
+      if (options.signal?.aborted) return { ok: false, code: DiscoveryFailureCode.Timeout };
+      if (length > maxBytes) return { ok: false, code: DiscoveryFailureCode.DiscoveryTooLarge };
       let input: unknown;
       try {
         input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
       } catch {
-        return { ok: false, code: "DISCOVERY_INVALID" };
+        return { ok: false, code: DiscoveryFailureCode.DiscoveryInvalid };
       }
       const validated = validateDiscovery(input);
-      if (!validated.valid) return { ok: false, code: "DISCOVERY_INVALID" };
+      if (!validated.valid) return { ok: false, code: DiscoveryFailureCode.DiscoveryInvalid };
       if (!sameDirectory(validated.value.runtime_identity, options.expected_identity)) {
-        return { ok: false, code: "DIRECTORY_MISMATCH" };
+        return { ok: false, code: DiscoveryFailureCode.DirectoryMismatch };
       }
       return { ok: true, discovery: validated.value };
     } finally {
       await file.close();
     }
   } catch {
-    return { ok: false, code: options.signal?.aborted ? "TIMEOUT" : "DISCOVERY_UNAVAILABLE" };
+    return { ok: false, code: options.signal?.aborted ? DiscoveryFailureCode.Timeout : DiscoveryFailureCode.DiscoveryUnavailable };
   }
 }
