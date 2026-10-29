@@ -402,7 +402,7 @@ settleUvTask(context,dispatch,saved) 只接受本次已保存的成功 PMOVE。d
 
 成功结算把预算预留转为已用，从库存余额与预留各扣 M。比例用 BigInt 精确运算并约分。UV 位置从旧候选加有符号确认量；板位置仅在旧基线已知时更新。停止状态为已知 true，证据使用保存事实 event_id。SW/COMMAND 保持 command_derived，不能改为 measured。未在 PMOVE 中返回的全局版本、许可和模式保持原值。
 
-结算内部以成功 pump 候选调用 UvAction.next，最终 task 为 succeeded。task_version、progress_seq 与存储版本各加 1，清除在途单元并保存 done。action_result 与 input_event_ids 引用同一保存事实。失败或未知结果不生成成功替换，也不补发。
+结算使用受控 UvSettlementContext，直接复用动作完成结果构造函数并校验输出一次，最终 task 为 succeeded。task_version、progress_seq 与存储版本各加 1，清除在途单元并保存 done。action_result 与 input_event_ids 引用同一保存事实。失败或未知结果不生成成功替换，也不补发。预留、输出校验与执行器的阶段划分遵守[复杂度治理方案](<complexity-reduction.md#uv-路径>)。
 
 进程内 uv-task-types 保存 UvEffectTransition、UvDispatchBinding 与 UvTransitionError。转换错误为 INVALID_STATE、INVALID_IDENTITY、INVALID_FACT、PRECONDITION_FAILED。两个纯转换不执行 I/O，也不分配随机身份。
 
