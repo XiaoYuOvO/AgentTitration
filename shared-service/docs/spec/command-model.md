@@ -41,7 +41,7 @@ flowchart TD
     EXEC --> PROGRESS
 ```
 
-`ActionRegistry` 按动作类型选择对应类。9 类动作分别使用 `StartAction`、`AddAction`、`DropwiseAction`、`TitrateAction`、`CleanAction`、`WaterAction`、`UvAction`、`ShakeAction` 和 `WaitAction`。
+`ActionRegistry` 按 ActionType 成员选择具体类。完整动作模型分别采用 `StartAction`、`AddAction`、`DropwiseAction`、`TitrateAction`、`CleanAction`、`WaterAction`、`UvAction`、`ShakeAction` 和 `WaitAction`。当前 M1 只实现并装配 WaitAction 与 UvAction；其余动作保持未支持状态。
 
 `NativeCommandRegistry` 按 AT1 操作类型选择对应类，例如 `PMOVE`、`MXY`、`MZ`、`VALVE` 和 `HOME`。容器编号和体积先由共享服务转换，不直接作为固件原语。命令参数与应答字段见[Pico 主机协议](<../../../docs/spec/pico-protocol.md>)。
 
@@ -54,8 +54,8 @@ flowchart TD
 | 契约 | 输入 | 输出 |
 |---|---|---|
 | 动作类型 | 无 | 注册表使用的稳定类型标识 |
-| 初始进度 | 已校验的动作描述 | 可序列化的初始进度 |
-| 计算下一个执行单元 | 动作描述、已提交进度、执行事件、只读上下文 | 下一个执行单元或动作结果 |
+| 初始进度 | 已校验动作、调用方分配的动作身份、只读 ActionContext | 与动作成员关联的可序列化初始进度 |
+| 计算下一个执行单元 | 动作描述、已提交进度、含已刷盘事实的 ActionContext | 与动作成员关联的下一决策或动作结果 |
 
 执行单元包括：
 
@@ -72,7 +72,9 @@ flowchart TD
 
 组内完成顺序不改变成员下标。只有全组成功结果持久化后，动作进度才能越过该单元。暂停和普通取消在整个单元边界生效。
 
-动作参数校验与计划液量校验使用[计划输入与液量契约](<../../../docs/spec/plan-contract.md>)。动作类消费已校验的动作描述，不在 MCP 与 HTTP 入口分别复制业务校验。
+动作参数校验与计划液量校验使用[计划输入与液量契约](<../../../docs/spec/plan-contract.md>)。动作类消费已校验的动作描述，MCP 与 HTTP 入口共用业务校验。
+
+固定任务保证与阶段工厂遵守[执行校验边界](<domain-objects-and-contexts.md>)。公开适配入口构造受控上下文，内部阶段使用已确认的对象。应用层继续校验动作输出，提交边界决定刷盘后的发布。
 
 ## 原生命令基类
 

@@ -38,7 +38,7 @@ Client 构建产物执行时只注册懒加载工厂。组件、样式和订阅�
 
 Host 与 Client 的类型化 Remote 产物由构建阶段生成。生成结果包括方法标识、参数与返回类型以及目标 DSH 要求的注册元数据。
 
-业务传输类型引用 contracts。Remote 编码和宿主注册遵守目标 SDK，不能仅凭 TypeScript 类型断言替代协议校验。构建检查生成结果与公开方法一致；安装验收实际调用 query、previewChanges、commitChanges、previewImport、commitImport 与 exportData。
+业务传输类型引用 contracts。已有及后续新增的 DSH TypeScript 代码遵守[枚举与静态分派规格](<../../../docs/spec/typescript-domain-model.md>)。Remote 编码和宿主注册遵守目标 SDK，不能仅凭 TypeScript 类型断言替代协议校验。构建检查生成结果与公开方法一致；安装验收实际调用 query、previewChanges、commitChanges、previewImport、commitImport 与 exportData。
 
 无会话面板直接访问本插件的应用服务。Agent 工具与面板调用相同业务操作，授权来源和服务版本检查遵守[编辑面板规格](<lab-data-panel.md>)。
 

@@ -8,7 +8,7 @@ M1 使用模拟设备，复用正式计划、任务和持久化规则。验收�
 
 ## Schema 与数值映射
 
-公共对象采用 TypeBox，类型由 Schema 推导。对象关闭额外字段。Ajv 关闭类型转换、字段删除与自动缺省值。结构校验通过后，应用层填入已规定的缺省值，并执行领域校验。
+公共对象采用 TypeBox，类型由 Schema 推导。对象关闭额外字段。Ajv 关闭类型转换、字段删除与自动缺省值。结构校验通过后，应用层填入已规定的缺省值，并执行领域校验。闭合类别、阶段子集和判别关联遵守[TypeScript 领域模型](<../../../docs/spec/typescript-domain-model.md>)。
 
 | 对象 | 映射 |
 |---|---|
@@ -53,17 +53,17 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 各动作补充以下进度。阶段枚举与字段由同一联合类型维护。stage 为 done 时，completed 必须为 true；其余阶段为 false。启动的 required_resources 使用需准备参考的 8 类资源枚举。
 
-| action | 阶段 | 专有进度 |
-|---|---|---|
-| 启动 | inspect、enable、reference、arm、done | required_resources、resource_index、board_index |
-| 添加 | inspect、pre_clean、source、aspirate、target、dispense、post_clean、done | total_steps、delivered_steps、batch_index、batch_steps、clean_progress |
-| 滴加 | inspect、source、aspirate、target、dispense、interval、post_clean、done | total_steps、delivered_steps、portion_index、portion_steps、portion_delivered_steps、batch_index、deadline_at、clean_progress |
-| 滴定 | inspect、source、aspirate、target、vision、refill、final_review、residue、post_clean、done | vision_session_id、dose_epoch、plan_revision、budget_nl、used_steps、reserved_steps、endpoint、refill_stage、clean_progress |
-| 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、waste_id、deadline_at |
-| 加水 | inspect、source、aspirate、target、dispense、done | total_steps、delivered_steps、batch_index、batch_steps |
-| UV | inspect、pump、done | total_steps、confirmed_steps |
-| 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at |
-| 等待 | waiting、done | deadline_at |
+| action 值 | 中文名称 | 阶段 | 专有进度 |
+|---|---|---|---|
+| start | 启动 | inspect、enable、reference、arm、done | required_resources、resource_index、board_index |
+| add | 添加 | inspect、pre_clean、source、aspirate、target、dispense、post_clean、done | total_steps、delivered_steps、batch_index、batch_steps、clean_progress |
+| dropwise | 滴加 | inspect、source、aspirate、target、dispense、interval、post_clean、done | total_steps、delivered_steps、portion_index、portion_steps、portion_delivered_steps、batch_index、deadline_at、clean_progress |
+| titrate | 滴定 | inspect、source、aspirate、target、vision、refill、final_review、residue、post_clean、done | vision_session_id、dose_epoch、plan_revision、budget_nl、used_steps、reserved_steps、endpoint、refill_stage、clean_progress |
+| clean | 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、waste_id、deadline_at |
+| water | 加水 | inspect、source、aspirate、target、dispense、done | total_steps、delivered_steps、batch_index、batch_steps |
+| uv | UV | inspect、pump、done | total_steps、confirmed_steps |
+| shake | 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at |
+| wait | 等待 | waiting、done | deadline_at |
 
 精确步数使用规范整数字符串。截止时间为带时区的 RFC 3339 文本或 null。滴定 `endpoint` 为未结论、仍需加液或最终完成，并保存结论事件身份。`refill_stage` 使用显式机械子阶段。
 
@@ -116,7 +116,9 @@ inspect 检查运行任务及固定 UV 绑定。预算须匹配动作、请求�
 
 统一执行器先提交预算与库存预留，再派发描述。匹配原操作的已刷盘成功终态及完整确认量，才允许统一结算采用成功候选。纯结算可在内部依次计算 pump 与 done，并在同一提交发布最终状态。内部候选不提前对查询可见。当前等待执行器保持原范围。pump 阶段重新核对同一操作的已刷盘 PMOVE 事实，完成后返回 done。result.evidence_ids 使用事实 event_id。缺失事实或非法进度返回 UvActionError，code 为 INVALID_FACT 或 INVALID_PROGRESS。明确失败和未知分别返回锁定的 device_failure、device_unknown 暂停。缺少就绪条件返回 device_not_ready；其他业务前置失败使用已有暂停原因。
 
-ActionRegistry 构造时接收静态只读动作表，表按声明支持集合检查完整性，运行期间不提供 register。未支持动作 resolve 返回 ActionRegistryError，code=UNREGISTERED_ACTION。resolve<A> 保留动作、参数与进度关联。当前动作实现为 WaitAction 和 UvAction；本地等待转换只装配 WaitAction，服务仍只支持全等待或单 UV 计划。实例查询不推进任务，不自动构造或补用其他动作。
+ActionRegistry 构造时接收静态只读动作表，按声明支持集合检查完整性。缺省表包含 WaitAction 和 UvAction。当前构造参数要求两项均完整提供，构造后复制并冻结实例表。运行期间不提供 register。
+
+未支持动作的 resolve 抛出 ActionRegistryError，code=UNREGISTERED_ACTION。resolve<A> 保留动作、参数与进度关联。本地任务转换仅解析和执行 WaitAction，服务计划仍限全等待或单 UV。实例查询不推进任务，也不补用其他动作。
 
 非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
 
@@ -257,7 +259,7 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 观察回调保留原 operation_id、原通信代次、观察代次和编号。R 按原命令解码；STATE SYSTEM 成功后更新 snapshot.system，SYNC 不补造缺少字段的 SystemState。调用方仍须将观测刷盘后再推进业务。
 
-`createNativeCommandRegistry()` 显式登记已实现的全部原生命令。首轮功能验证覆盖同步与有限 UV 运动、A/R 分离时的查询，以及刷盘未完成或代次改变时不发送。
+`createNativeCommandRegistry()` 一次装配原生命令参数表，NativeCommandRegistry 复制并冻结该表。SYNC 通过独立描述编码。功能验证覆盖同步与有限 UV 运动、A/R 分离时的查询，以及刷盘未完成或代次改变时不发送。
 
 ### 独立模拟 Pico 字节对端
 
@@ -637,7 +639,9 @@ SnapshotValidationIssue 包含以下闭合字段。每次调用按固定遍历�
 - 目标和废液分别检查 X、Y、Z 目标，相机检查 CAMERA 目标。目标范围包含端点；绝对目标与相对 max_delta 分开检查。
 - 正下针深度量化为 0 时返回 ZERO_STEPS，零深度允许。来源下针深度来自计划，留给计划分析。
 
-`quantizeAxisMicroPosition(requested, ratio, direction)` 接收有符号 BigInt 微逻辑坐标，返回现有 AxisQuantization。数值入口 `quantizeAxisPosition` 解析 JSON 数字后复用同一整数计算。两入口均按半脉冲远离 0 取整。
+布局通过 createAxes 取得快照绑定的具体轴对象。来源下针深度由计划分析调用 ZAxis.validateDepth。接口、结构化结果和检查顺序见[Axis 规格](<domain-objects-and-contexts.md#axis>)。
+
+底层 `quantizeAxisMicroPosition(requested, ratio, direction)` 接收有符号 bigint 微逻辑坐标，返回 AxisQuantization。数值入口 `quantizeAxisPosition` 解析 JSON 数字后复用同一整数计算。两入口继续作为精确算法，取整规则见[数值契约](<../../../docs/spec/numeric-contract.md#来源与轴位置>)。
 
 M1 资源拓扑保持 XYZ 位于 B1，其余 5 个运动资源位于 B2。X 使用 2 个通道，其余各用 1 个；同板通道不得冲突。同板内可重新绑定通道。每资源检查最小位置不大于最大位置、最小速度不大于最大速度，默认速度处于区间内。
 

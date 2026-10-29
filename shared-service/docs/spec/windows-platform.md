@@ -154,7 +154,18 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 
 NTSTATUS 使用 int32，ULONG 使用 uint32，USHORT 使用 uint16，ULONG_PTR 使用 uintptr。OBJECT_ATTRIBUTES.Length 使用结构实际大小。名称长度以 UTF-16 字节计，Length 不含终止符；MaximumLength 包含分配空间，二者不得超出 USHORT。
 
-每次调用创建独立 NativeAllocationScope，通过 allocate 为 HANDLE 输出槽、IOSB、OBJECT_ATTRIBUTES、UNICODE_STRING 和名称区分配稳定内存。HANDLE 槽预置 null。公共类登记成功分配的指针，release 按逆序调用 koffi.free，成功后才移除登记。释放抛错时保留失败项和未释放项。原生调用结束前保持登记；同步终态处理完成后由调用方决定释放。分配阶段失败仍按各适配器原有路径处理。
+原生内存采用[公共分配登记要求](<../intent/004-native-allocation-scope.md>)。NativeAllocationScope 位于平台适配层，每次原生调用创建独立实例。类提供以下方法：
+
+| 方法 | 契约 |
+|---|---|
+| allocate(type, length=1) | 沿用 Koffi 分配参数，返回并登记成功分配的指针 |
+| release() | 按逆序调用 koffi.free，每项成功后才移除登记 |
+
+release 抛错时立即向调用方传播异常。失败项和未释放项继续登记，已经释放的项目不再登记。公共类只管理本次调用分配的内存；句柄所有权、状态判断与后端隔离由适配器负责。
+
+相对打开通过 allocate 分配 HANDLE 输出槽、IOSB、OBJECT_ATTRIBUTES、UNICODE_STRING 和名称区。HANDLE 槽预置 null。调用对象通过闭包或持有字段关联内存管理实例。传递 release 回调时保持实例方法的调用对象。
+
+同步终态处理完成后，由调用方决定释放时机。STATUS_PENDING、结果不明和隔离状态继续保留现场。公共类不引入 finally、using 或垃圾回收回调驱动的自动释放。分配失败与清理失败沿用各适配器的异常路径，不合并异常策略。
 
 STATUS_PENDING 为 0x103，必须先于 NT_SUCCESS 判断。首片不等待 pending，也不假定输出句柄此时有效。适配器将整个调用隔离，保留上述全部内存和已登记句柄，并返回 backend_invalidated。进程级强引用登记保留调用对象与父句柄，丢弃适配器对象不能释放现场。原生调用或句柄解码抛错时，同样使后端失效并保留调用现场。成功状态返回 null、0 或 INVALID_HANDLE_VALUE 时也隔离调用。属性拒绝后的关闭失败在 reason 中同时保留原故障与清理失败依据。
 
@@ -170,7 +181,9 @@ createNtPublicationApi(native?) 提供 renameNoReplace(source,parent,name)、lin
 
 NtSetInformationFile 的 FileRenameInformation=10 用于不覆盖改名。FileLinkInformation=11 用于不覆盖硬链接，ReplaceIfExists 均为 false。RootDirectory 为原父句柄，FileName 只有一个已校验名称段。x64 布局检查 flag=0、RootDirectory=8、FileNameLength=16、FileName=20，结构 sizeof 与 alignof 须实际断言。名称长度按 UTF-16 字节计算。
 
-nt-publication-native 绑定同步调用，通过独立 NativeAllocationScope 分配 IOSB 与信息区。allocate(source,parent,name,kind) 返回 invoke 与闭包绑定的 release。kind 包括 rename_no_replace、link_no_replace 和扩展替换。调用前登记全部借入句柄与参数。公共内存类只维护分配登记，不接管句柄、状态判断或隔离决策。同步完成后由原流程释放；分配清理失败的进程级记录保留内存管理对象与原始异常。
+nt-publication-native 通过独立 NativeAllocationScope 分配 IOSB 与信息区。allocate(source,parent,name,kind) 返回 invoke 与闭包绑定的 release。kind 包括 rename_no_replace、link_no_replace 和扩展替换。
+
+调用前登记借入句柄与参数，同步完成后由原流程释放。分配清理失败时，进程级强引用记录保留 source、parent、name、kind、memory、cause 和 cleanup。记录分别保存分配阶段异常与清理异常。隔离登记继续持有调用对象及其内存管理实例，丢弃调用方引用不能提前释放现场。
 
 返回结果为 completed(ntstatus)、fault(operation,ntstatus,dos_code) 或 backend_invalidated(reason,ntstatus)。非 pending 以返回 NTSTATUS 为准。pending、调用异常或释放结果不明时不可逆隔离。进程级强引用保留参数、源文件与父句柄，调用方也保留父链。status 保存 invalidated 与 retained_attempts。
 

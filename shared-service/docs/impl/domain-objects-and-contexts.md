@@ -6,7 +6,9 @@
 
 公共类别由 [contracts](<../../../contracts/src/index.ts>) 中的原生枚举定义。TypeBox 完整集合引用枚举，具体变体引用单个成员。ActionType 保存英文业务值，[动作模型](<../../../contracts/src/plan.ts>)另提供中文名称查询与取值解析。
 
-处理器在模块或构造器中一次装配。动作注册表当前支持 Wait 和 UV；原生命令参数表覆盖普通请求操作，结果表只覆盖已实现的非拒绝结果。未知或未实现操作沿用拒绝语义。
+处理器在模块或构造器中一次装配。动作注册表的缺省表与构造参数均覆盖 Wait 和 UV。本地转换只解析 Wait，服务计划仍限全等待或单 UV。
+
+原生命令参数表覆盖 NativeOperation 成员，SYNC 描述独立维护。结果表只覆盖已实现的非拒绝结果。其他操作仍可解析统一拒绝头，未实现的成功载荷不会因此变为受支持。
 
 | 职责 | 实现入口 |
 |---|---|
@@ -17,6 +19,7 @@
 | 文件会话操作 | [文件 Worker](<../../src/infrastructure/platform/read-session-worker.ts>) |
 | 模拟设备操作 | [模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>) |
 | 查询、驱动与权限 | [服务应用](<../../src/application/service-application.ts>)、[任务驱动](<../../src/application/service-task-drivers.ts>)、[用途权限](<../../src/service/credentials.ts>) |
+| 管理命令 | [CLI](<../../src/cli.ts>) |
 | 日志事件校验 | [JournalCodec](<../../src/infrastructure/persistence/journal-codec.ts>) |
 
 [枚举检查](<../../../scripts/enum-lint.mjs>)结合语法和类型上下文识别确定的裸字面量。测试的独立序列化期望保留文本；非法输入不被改写为有效枚举成员。共享物理依据在[物理状态](<../../../contracts/src/physical-state.ts>)中定义，库存契约单向引用该模块。
@@ -31,13 +34,19 @@ parseCoordinate 返回 bigint 微逻辑坐标或精度错误。validatePosition 
 
 ## 固定任务与本次决策
 
-[ValidatedTaskDefinition](<../../src/domain/validated-task.ts>)在受理或恢复边界校验任务，复制并冻结固定计划、快照和动作身份。current 每次校验[动态任务结构](<../../../contracts/src/task-runtime-schema.ts>)，同时拒绝固定内容漂移；相同 content_hash 不能覆盖实际内容差异。
+[ValidatedTaskDefinition.create](<../../src/domain/validated-task.ts>)校验完整任务，复制并冻结固定计划、快照和动作身份。本地 Runner 在构造时保存该定义，UV Executor 在本次执行入口创建该定义。预留与结算复用同一定义。
 
-[本地任务上下文](<../../src/application/tasks/local-task-context.ts>)由私有构造器和工厂建立。本地转换按推进、暂停、恢复和取消操作分派，保留不可推进时的空候选、版本冲突顺序和等待截止点。
+current 每次校验[动态任务结构](<../../../contracts/src/task-runtime-schema.ts>)，并拒绝固定内容漂移。相同 content_hash 不能覆盖实际内容差异。持久化恢复入口仍待装配；恢复时重新构造固定保证的要求见[固定任务规格](<../spec/domain-objects-and-contexts.md#固定任务保证>)。
 
-[UV 上下文](<../../src/application/actions/uv-context.ts>)分为基础、inspect 和 completion。inspect 先唯一匹配来源、预算和库存，再检查金额、标定、批次、设备与运动限制。completion 核对对应事实和确认量。[findUnique](<../../src/domain/collections.ts>)只返回恰好一项的原对象，失败原因由调用方决定。
+[本地任务上下文](<../../src/application/tasks/local-task-context.ts>)由私有构造器和工厂建立。本地转换按推进、暂停、恢复和取消操作分派。不可推进时保留空候选，管理版本冲突保持原优先级。等待恢复沿用原截止点。
 
-[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。Runner 和 Executor 复用固定任务定义，异步等待后重读动态上下文，提交时继续检查版本与代次。
+[UV 上下文](<../../src/application/actions/uv-context.ts>)分为基础、inspect 和 completion。inspect 先唯一匹配来源与预算，再检查预算金额与标定。预算通过后，唯一匹配库存并检查批次、已知状态与可用量，最后检查设备与运动限制。
+
+completion 核对对应事实和确认量，不要求再次运动的就绪条件。[findUnique](<../../src/domain/collections.ts>)只返回恰好一项的原对象，失败原因由调用方决定。
+
+[等待推进](<../../src/application/tasks/local-task-context.ts>)的 decide 校验动作输出与截止点关系。已有进度复用入口保证，仅新建进度时校验初始输出。[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。
+
+Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重读决策所需状态。提交继续核对版本与代次。
 
 ## 原生内存登记
 
