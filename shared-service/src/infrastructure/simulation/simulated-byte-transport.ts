@@ -5,6 +5,21 @@ import type { ByteTransport, ByteWriteResult } from "../../ports/device.js";
 import { SIMULATED_PICO_LIMITS } from "./simulated-pico.js";
 import type { PicoReply, PicoWrite } from "./simulated-pico.js";
 
+export enum SimulatedTransportErrorCode {
+  InvalidWorkerMessage = "INVALID_WORKER_MESSAGE",
+  InvalidWriteReceipt = "INVALID_WRITE_RECEIPT",
+  WorkerError = "WORKER_ERROR",
+  WorkerMessageError = "WORKER_MESSAGE_ERROR",
+  WorkerExit = "WORKER_EXIT",
+  WriteLimit = "WRITE_LIMIT",
+  PostFailed = "POST_FAILED",
+  Closed = "CLOSED",
+}
+type SimulatedTransportCloseCode = SimulatedTransportErrorCode.InvalidWorkerMessage
+  | SimulatedTransportErrorCode.InvalidWriteReceipt | SimulatedTransportErrorCode.WorkerError
+  | SimulatedTransportErrorCode.WorkerMessageError | SimulatedTransportErrorCode.WorkerExit
+  | SimulatedTransportErrorCode.PostFailed | SimulatedTransportErrorCode.Closed;
+
 type PendingWrite = { size: number; dispatched: boolean; resolve: (result: ByteWriteResult) => void };
 type ReplyKind = PicoReply["kind"];
 type ReplyOf<K extends ReplyKind> = { [P in K]: Extract<PicoReply, { kind: P }> }[K];
@@ -12,10 +27,10 @@ type ReplyContext = Readonly<{
   pending: Map<number, PendingWrite>;
   bytesListeners: Set<(bytes: Uint8Array) => void>;
   releaseBytes: (size: number) => void;
-  invalidate: (code: string) => void;
+  invalidate: (code: SimulatedTransportCloseCode) => void;
   terminate: () => Promise<void>;
 }>;
-function invalidReply(context: ReplyContext, code: string): void {
+function invalidReply(context: ReplyContext, code: SimulatedTransportErrorCode.InvalidWorkerMessage | SimulatedTransportErrorCode.InvalidWriteReceipt): void {
   context.invalidate(code); void context.terminate();
 }
 abstract class PicoReplyHandler<K extends ReplyKind> {
@@ -24,7 +39,7 @@ abstract class PicoReplyHandler<K extends ReplyKind> {
 class BytesReplyHandler extends PicoReplyHandler<PicoMessageKind.Bytes> {
   override handle(message: ReplyOf<PicoMessageKind.Bytes>, context: ReplyContext): void {
     if (!(message.bytes instanceof Uint8Array) || message.bytes.byteLength > SIMULATED_PICO_LIMITS.budget) {
-      invalidReply(context, "INVALID_WORKER_MESSAGE"); return;
+      invalidReply(context, SimulatedTransportErrorCode.InvalidWorkerMessage); return;
     }
     for (const listener of context.bytesListeners) listener(message.bytes.slice());
   }
@@ -32,7 +47,7 @@ class BytesReplyHandler extends PicoReplyHandler<PicoMessageKind.Bytes> {
 class WrittenReplyHandler extends PicoReplyHandler<PicoMessageKind.Written> {
   override handle(message: ReplyOf<PicoMessageKind.Written>, context: ReplyContext): void {
     const item = context.pending.get(message.id);
-    if (!item || message.bytes_written !== item.size) { invalidReply(context, "INVALID_WRITE_RECEIPT"); return; }
+    if (!item || message.bytes_written !== item.size) { invalidReply(context, SimulatedTransportErrorCode.InvalidWriteReceipt); return; }
     context.pending.delete(message.id); context.releaseBytes(item.size);
     item.resolve({ outcome: ByteWriteOutcome.Written, bytes_written: item.size, code: null });
   }
@@ -55,9 +70,10 @@ export function createSimulatedByteTransport(options: Readonly<{
   });
   const pending = new Map<number, PendingWrite>();
   const bytesListeners = new Set<(bytes: Uint8Array) => void>(), closeListeners = new Set<(code: string) => void>();
-  let pendingBytes = 0, nextId = 1, closed: string | null = null;
+  let pendingBytes = 0, nextId = 1;
+  let closed: SimulatedTransportCloseCode | null = null;
   let termination: Promise<void> | null = null;
-  function invalidate(code: string): void {
+  function invalidate(code: SimulatedTransportCloseCode): void {
     if (closed !== null) return;
     closed = code;
     for (const item of pending.values()) item.resolve({
@@ -75,18 +91,18 @@ export function createSimulatedByteTransport(options: Readonly<{
   };
   worker.on("message", (message: PicoReply) => {
     if (closed !== null) return;
-    if (!Object.hasOwn(replyHandlers, message.kind)) { invalidReply(replyContext, "INVALID_WORKER_MESSAGE"); return; }
+    if (!Object.hasOwn(replyHandlers, message.kind)) { invalidReply(replyContext, SimulatedTransportErrorCode.InvalidWorkerMessage); return; }
     dispatchReply(message, replyContext);
   });
-  worker.on("error", () => { invalidate("WORKER_ERROR"); void terminate(); });
-  worker.on("messageerror", () => { invalidate("WORKER_MESSAGE_ERROR"); void terminate(); });
-  worker.on("exit", () => invalidate("WORKER_EXIT"));
+  worker.on("error", () => { invalidate(SimulatedTransportErrorCode.WorkerError); void terminate(); });
+  worker.on("messageerror", () => { invalidate(SimulatedTransportErrorCode.WorkerMessageError); void terminate(); });
+  worker.on("exit", () => invalidate(SimulatedTransportErrorCode.WorkerExit));
   return {
     write(bytes): Promise<ByteWriteResult> {
       if (closed !== null) return Promise.resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: closed });
       if (pending.size >= SIMULATED_PICO_LIMITS.pending || bytes.byteLength > SIMULATED_PICO_LIMITS.rx
         || pendingBytes + bytes.byteLength > SIMULATED_PICO_LIMITS.rx || !Number.isSafeInteger(nextId)) {
-        return Promise.resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: "WRITE_LIMIT" });
+        return Promise.resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: SimulatedTransportErrorCode.WriteLimit });
       }
       const id = nextId++, copy = Uint8Array.from(bytes);
       return new Promise<ByteWriteResult>((resolve) => {
@@ -97,15 +113,15 @@ export function createSimulatedByteTransport(options: Readonly<{
           worker.postMessage(message); item.dispatched = true;
         } catch {
           pending.delete(id); pendingBytes -= item.size;
-          resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: "POST_FAILED" });
-          invalidate("POST_FAILED"); void terminate();
+          resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: SimulatedTransportErrorCode.PostFailed });
+          invalidate(SimulatedTransportErrorCode.PostFailed); void terminate();
         }
       });
     },
     onBytes(listener) { bytesListeners.add(listener); return () => { bytesListeners.delete(listener); }; },
     onClose(listener) { closeListeners.add(listener); return () => { closeListeners.delete(listener); }; },
     async close() {
-      invalidate("CLOSED");
+      invalidate(SimulatedTransportErrorCode.Closed);
       await terminate();
       bytesListeners.clear(); closeListeners.clear();
     },

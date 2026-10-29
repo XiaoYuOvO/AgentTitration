@@ -1,9 +1,10 @@
+import { At1EventCode, DevicePortErrorCode } from "./at1-error-codes.js";
 import { FrameKind } from "../../ports/device.js";
 import type { WireFrame } from "../../ports/device.js";
 
 export type FrameTarget = Readonly<{
   synchronize: (frame: WireFrame) => void; acknowledge: (frame: WireFrame) => void;
-  result: (frame: WireFrame) => void; fail: (code: string) => void;
+  result: (frame: WireFrame) => void; fail: (code: DevicePortErrorCode.ProtocolError) => void;
 }>;
 abstract class FrameHandler<K extends FrameKind> {
   abstract readonly kind: K;
@@ -26,7 +27,7 @@ class ResultFrameHandler extends FrameHandler<FrameKind.R> {
 }
 class ErrorFrameHandler extends FrameHandler<FrameKind.E> {
   override readonly kind = FrameKind.E;
-  override receive(frame: WireFrame, target: FrameTarget): void { if (frame.code === "ERROR") target.fail("PROTOCOL_ERROR"); }
+  override receive(frame: WireFrame, target: FrameTarget): void { if (frame.code === At1EventCode.Error) target.fail(DevicePortErrorCode.ProtocolError); }
 }
 const frameHandlers: { readonly [K in FrameKind]: FrameHandler<K> } = Object.freeze({
   [FrameKind.Q]: new QueryFrameHandler(), [FrameKind.A]: new AcknowledgeFrameHandler(),
