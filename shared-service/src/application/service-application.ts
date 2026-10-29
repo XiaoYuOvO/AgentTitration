@@ -21,7 +21,7 @@ import type { ServiceApplicationPort } from "../ports/requests.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
-import type { PreparedServiceTask } from "./service-task-drivers.js";
+import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
@@ -37,7 +37,7 @@ export type ServiceApplicationOptions = Readonly<{
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const validateTaskGet = createValidator(TaskGetInputSchema), validateRequestGet = createValidator(RequestGetInputSchema);
-const error = (code: string, message: string, details: ApiError["details"] = null): ApiError => ({ code, message, details });
+const error = (code: ApiErrorCode | ServicePreparationErrorCode, message: string, details: ApiError["details"] = null): ApiError => ({ code, message, details });
 const rejected = (failure: ApiError) => ({ status: AdmissionStatus.Rejected, request_registered: false as const, error: failure } as const);
 const terminal = (task: SimulationTaskEntity) => task.value.status === TaskStatus.Succeeded
   || task.value.status === TaskStatus.Failed || task.value.status === TaskStatus.Cancelled;
@@ -95,6 +95,18 @@ const uvApiErrors: Readonly<Record<UvTransitionErrorCode, ServicePreparationErro
   [UvTransitionErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
+export enum ServiceBlockedCode {
+  RecoveryRequired = "RECOVERY_REQUIRED",
+  CommitOutcomeUnknown = "COMMIT_OUTCOME_UNKNOWN",
+  AcceptNotDurable = "ACCEPT_NOT_DURABLE",
+  AcceptPublicationUnavailable = "ACCEPT_PUBLICATION_UNAVAILABLE",
+  DriverOutcomeUnknown = "DRIVER_OUTCOME_UNKNOWN",
+  TaskNotTerminal = "TASK_NOT_TERMINAL",
+}
+type AcceptanceBlockedCode = ServiceBlockedCode.CommitOutcomeUnknown | ServiceBlockedCode.AcceptNotDurable
+  | ServiceBlockedCode.AcceptPublicationUnavailable;
+type ServiceExecutionBlockedCode = ServiceBlockedCode | ServiceTaskFailureCode;
+
 export class ServiceApplication implements ServiceApplicationPort {
   private readonly options: ServiceApplicationOptions;
   private tail: Promise<void> = Promise.resolve();
@@ -103,7 +115,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   } };
   private readonly commits: SimulationBusinessPort;
   private active: string | null;
-  private readonly blocked = new Map<string, string>();
+  private readonly blocked = new Map<string, ServiceExecutionBlockedCode>();
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
 
@@ -115,7 +127,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task) => this.view(task)),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
     });
-    if (this.active !== null) this.blocked.set(this.active, "RECOVERY_REQUIRED");
+    if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
@@ -162,12 +174,12 @@ export class ServiceApplication implements ServiceApplicationPort {
         this.active = task_id;
         let committed;
         try { committed = await this.options.store.commit(prepared.draft); }
-        catch { return this.unknownAcceptance(task_id, "COMMIT_OUTCOME_UNKNOWN"); }
-        if (committed.status !== WriteStatus.Durable && committed.status !== WriteStatus.AlreadyCommitted) return this.unknownAcceptance(task_id, "ACCEPT_NOT_DURABLE");
+        catch { return this.unknownAcceptance(task_id, ServiceBlockedCode.CommitOutcomeUnknown); }
+        if (committed.status !== WriteStatus.Durable && committed.status !== WriteStatus.AlreadyCommitted) return this.unknownAcceptance(task_id, ServiceBlockedCode.AcceptNotDurable);
         const after = this.options.storage(), persisted = this.options.store.readTask(task_id);
         if (!after.writable || after.storage_epoch !== gate.storage_epoch || committed.receipt.storage_epoch !== gate.storage_epoch
           || (committed.status === WriteStatus.AlreadyCommitted && committed.commit_id !== prepared.draft.commit_id)
-          || persisted?.version !== 1 || persisted.value.status !== TaskStatus.Accepted) return this.unknownAcceptance(task_id, "ACCEPT_PUBLICATION_UNAVAILABLE");
+          || persisted?.version !== 1 || persisted.value.status !== TaskStatus.Accepted) return this.unknownAcceptance(task_id, ServiceBlockedCode.AcceptPublicationUnavailable);
         launch = prepared;
         return { status: RequestStatus.Succeeded, task_id, result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1,
           plan_revision: 1, progress_seq: 0, created_at: persisted.value.created_at }, error: null };
@@ -176,17 +188,17 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (launch !== null) this.start(launch);
     return result;
   }
-  private unknownAcceptance(task_id: string, code: string): AdmissionExecution<TaskAcceptedView> {
+  private unknownAcceptance(task_id: string, code: AcceptanceBlockedCode): AdmissionExecution<TaskAcceptedView> {
     this.blocked.set(task_id, code);
     return { status: RequestStatus.Unknown, task_id, result: null, error: error(ApiErrorCode.StorageUnavailable, "任务创建结果尚未确认。") };
   }
   private start(prepared: PreparedServiceTask): void {
     const task_id = prepared.draft.changes[0].entity_id;
-    const pending = prepared.drive(this.commits).catch(() => "DRIVER_OUTCOME_UNKNOWN").then((code) => this.serial.run(() => {
+    const pending = prepared.drive(this.commits).catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
       const task = this.options.store.readTask(task_id);
       if (task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
-      else this.blocked.set(task_id, code ?? "TASK_NOT_TERMINAL");
-    })).catch(() => { this.blocked.set(task_id, "DRIVER_OUTCOME_UNKNOWN"); });
+      else this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
+    })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);
     void pending.then(() => this.background.delete(pending));
   }

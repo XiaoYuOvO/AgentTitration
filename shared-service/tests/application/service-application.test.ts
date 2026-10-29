@@ -4,7 +4,8 @@ import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "..
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
-import { UvExecutionStatus } from "../../src/application/tasks/uv-task-executor.js";
+import { UvExecutionStatus, UvExecutionCode } from "../../src/application/tasks/uv-task-executor.js";
+import type { UvExecutionResult } from "../../src/application/tasks/uv-task-executor.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Principal, RequestContext } from "../../../contracts/src/runtime.js";
@@ -42,7 +43,7 @@ function scenario() {
       position: known(0), board_position: known(0), counter_source: CounterSource.Command as const, stopped: known(true) } },
     capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
   let id = 900, now = 1000, holdWait = true;
-  const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<{ status: UvExecutionStatus.Blocked; code: string }>();
+  const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<Extract<UvExecutionResult, { status: UvExecutionStatus.Blocked }>>();
   const uuid = vi.fn(() => fixtureId(++id));
   const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
   const execute = vi.fn(() => terminal.promise), uv_factory = vi.fn(() => ({ execute }));
@@ -72,7 +73,7 @@ describe("服务应用准入与后台驱动", () => {
     expect(env.resources).toHaveBeenCalledTimes(1);
     expect(env.uv_factory).toHaveBeenCalledTimes(1);
     expect(env.execute).toHaveBeenCalledTimes(1);
-    env.terminal.resolve({ status: UvExecutionStatus.Blocked, code: "DEVICE_TERMINAL_UNAVAILABLE" });
+    env.terminal.resolve({ status: UvExecutionStatus.Blocked, code: UvExecutionCode.DeviceTerminalUnavailable });
     await env.app.drain();
     expect(await env.app.query(ServiceOperation.TaskGet, principal(ClientPurpose.Management), { task_id: first.record.task_id })).toMatchObject({
       status: "ok", data: { status: "accepted", execution_blocked: "DEVICE_TERMINAL_UNAVAILABLE" } });

@@ -14,11 +14,11 @@ import { CredentialsSchema } from "../../../../contracts/src/runtime.js";
 import { ServiceResponseSchema } from "../../../../contracts/src/service-http.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { createRuntimeWin32Api } from "../platform/win32-runtime.js";
-import { readDiscovery } from "./discovery.js";
+import { readDiscovery, DiscoveryFailureCode } from "./discovery.js";
 import { AuthenticatedHttpClient } from "./http-client.js";
 
 export class LocalServiceClientError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: LocalServiceClientCode | DiscoveryFailureCode) {
     super(code);
     this.name = "LocalServiceClientError";
   }

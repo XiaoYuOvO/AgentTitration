@@ -19,7 +19,7 @@ import { Capability, type CredentialAuthority } from "./credentials.js";
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number }>;
 const validateUuid = createValidator(Uuid);
-const failure = (code: string, message: string): ApiError => ({ code, message, details: null });
+const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const statuses: Readonly<Record<string, number>> = {
   AUTH_REQUIRED: 401, AUTH_INVALID: 401, PERMISSION_DENIED: 403, NOT_FOUND: 404, TASK_NOT_FOUND: 404, REQUEST_NOT_FOUND: 404,
   INSTANCE_MISMATCH: 409, REQUEST_CONFLICT: 409, EXPERIMENT_BUSY: 409, PRECONDITION_FAILED: 409, TASK_STATE_CONFLICT: 409,

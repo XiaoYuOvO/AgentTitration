@@ -10,6 +10,8 @@ import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import { ActionRegistry } from "./actions/action-registry.js";
 import { LocalTaskRunner } from "./tasks/local-task-runner.js";
+import type { LocalTaskFailureCode } from "./tasks/local-task-runner.js";
+import type { UvExecutionFailureCode } from "./tasks/uv-task-executor.js";
 import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
 import { reserveUvTask } from "./tasks/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -17,8 +19,9 @@ import type { ServiceApplicationOptions } from "./service-application.js";
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
-  drive: (store: SimulationBusinessPort) => Promise<string | null>;
+  drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
 function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
   const fixed = options.resources(), task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
@@ -38,7 +41,7 @@ class WaitServiceTaskDriver extends ServiceTaskDriver {
     const prepared = prepareTask(options, context, plan);
     return { ...prepared, drive: (store) => this.drive(options, prepared, store) };
   }
-  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, store: SimulationBusinessPort): Promise<string | null> {
+  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, store: SimulationBusinessPort): Promise<ServiceTaskFailureCode | null> {
     const initial_task = prepared.draft.changes[0].replacement;
     const runner = new LocalTaskRunner({ initial_task, registry: new ActionRegistry(), storage: options.storage,
       commits: { commit: (draft) => store.commit(draft) },

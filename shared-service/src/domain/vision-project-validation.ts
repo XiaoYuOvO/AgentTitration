@@ -15,7 +15,7 @@ import { NumericError, secondsToMs, volumeMlToNl } from "./numeric.js";
 
 export function validateVisionResourceConfigurations(resources: TaskAcceptanceResources): SchemaIssue[] {
   const issues: SchemaIssue[] = [];
-  const add = (path: string, code: string, message: string): void => { issues.push({ path, code, message }); };
+  const add = (path: string, code: VisionResourceCode, message: string): void => { issues.push({ path, code, message }); };
   resources.models.forEach((model, index) => {
     const ids = new Set<string>(), classes = new Set<number>();
     model.labels.forEach((label, position) => {

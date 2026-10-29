@@ -11,7 +11,7 @@ import { NativeOperation } from "./device.js";
 import { CorrelationSchema, FactIdentitySchema, SendIntentPayloadSchema, createJournalRecordSchema } from "./journal-schema.js";
 
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
-const enumeration = <const V extends readonly string[]>(values: V) => Type.Union(values.map((value) => Type.Literal(value)));
+const enumeration = <const V extends readonly string[]>(values: V) => Type.Union(values.map((value: V[number]) => Type.Literal(value)));
 const nullable = <S extends TSchema>(schema: S) => Type.Union([schema, Type.Null()]);
 const mode = enumeration([MotionMode.Unarmed, MotionMode.Idle, MotionMode.Running, MotionMode.Aborting, MotionMode.Halting, MotionMode.Hold, MotionMode.Fault]);
 const reference = enumeration([ReferenceKind.None, ReferenceKind.Home, ReferenceKind.Manual, ReferenceKind.Unknown]);

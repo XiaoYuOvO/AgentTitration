@@ -42,7 +42,10 @@ function parseCommand(input: string): CliCommandKind {
 }
 const valueOptions = new Set(["runtime", "plan", "service-instance-id", "request-id", "task-id", "purpose"]);
 const booleanOptions = new Set(["confirm", "mock"]);
-function fail(code: string): never { throw new LocalServiceClientError(code); }
+class CliError extends Error {
+  constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
+}
+function fail(code: CliErrorCode): never { throw new CliError(code); }
 
 function parse(argv: readonly string[]): { command: CliCommandKind; options: Map<string, string> } {
   const words: string[] = [], options = new Map<string, string>();
@@ -154,7 +157,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
     console.log(JSON.stringify(result));
     return result.kind === ClientResultKind.Response && result.status >= 200 && result.status < 300 ? 0 : 1;
   } catch (error) {
-    console.log(JSON.stringify({ kind: ClientResultKind.Failure, code: error instanceof LocalServiceClientError ? error.code : CliErrorCode.ClientError }));
+    console.log(JSON.stringify({ kind: ClientResultKind.Failure, code: error instanceof LocalServiceClientError || error instanceof CliError ? error.code : CliErrorCode.ClientError }));
     return 1;
   }
 }

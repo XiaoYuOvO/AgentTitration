@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Type } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Uuid } from "../../../contracts/src/common.js";
-import { RuntimeIdentitySchema } from "../../../contracts/src/runtime.js";
+import { RuntimeIdentitySchema, ApiErrorSchema } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { AuthenticatedHttpClient } from "../../src/infrastructure/client/http-client.js";
 
@@ -205,6 +205,16 @@ describe("认证 HTTP 客户端", () => {
     const result = await client().request({ method: HttpMethod.Get, path: `/requests/mcp/${requestId}`, response_schema: querySchema, timeout_ms: 1000 });
     expect(result).toMatchObject({ kind: "response", status: 404, value: { data: { found: false } } });
     expect(seen).toHaveLength(2);
+  });
+
+  it("扩展服务错误码仍作为业务响应返回", async () => {
+    handle = (url, response) => {
+      if (url === "/v1/service") service(response);
+      else json(response, { service_instance_id: instance, error: { code: "EXTENSION_ERROR", message: "扩展错误。", details: null } }, 409);
+    };
+    const schema = Type.Object({ service_instance_id: Uuid, error: ApiErrorSchema }, { additionalProperties: false });
+    expect(await client().request({ method: HttpMethod.Get, path: "/tasks/example", response_schema: schema, timeout_ms: 1000 }))
+      .toMatchObject({ kind: "response", status: 409, value: { error: { code: "EXTENSION_ERROR" } } });
   });
 
   it("预览通过认证和身份核验，但不生成写请求字段", async () => {

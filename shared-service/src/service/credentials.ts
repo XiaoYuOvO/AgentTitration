@@ -18,7 +18,7 @@ import type { ApiError, Credentials, Principal } from "../../../contracts/src/ru
 const validateCredentials = createValidator(CredentialsSchema);
 const validatePrincipal = createValidator(PrincipalSchema);
 const purposes: readonly ClientPurpose[] = [ClientPurpose.Vision, ClientPurpose.Mcp, ClientPurpose.Management];
-const error = (code: string, message: string): ApiError => ({ code, message, details: null });
+const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const digest = (token: string): Buffer => createHash("sha256").update(token).digest();
 
 import { ServiceCapability as Capability } from "../../../contracts/src/service-requests.js";

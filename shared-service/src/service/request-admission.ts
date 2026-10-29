@@ -7,7 +7,7 @@ import type { ApiError, ClientPurpose, JsonValue, RequestRecord } from "../../..
 import type { AdmissionCallbacks, AdmissionExecution, AdmissionInput, AdmissionResult, RequestAdmissionPort } from "../ports/admission.js";
 
 const validateUuid = createValidator(Uuid);
-const error = (code: string, message: string): ApiError => ({ code, message, details: null });
+const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const rejected = (failure: ApiError) => ({ status: AdmissionStatus.Rejected as const, request_registered: false as const, error: failure });
 
 const isJsonArray = (value: JsonValue): value is readonly JsonValue[] => Array.isArray(value);

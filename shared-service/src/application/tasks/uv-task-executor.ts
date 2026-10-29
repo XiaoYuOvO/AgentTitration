@@ -17,7 +17,7 @@ import type { ActionContext, ActionIdentity, SavedActionFact } from "../actions/
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { reserveUvTask } from "./uv-task-reserve.js";
 import { settleUvTask } from "./uv-task-settle.js";
-import { UvTransitionError } from "./uv-task-types.js";
+import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
 import type { UvEffectTransition } from "./uv-task-types.js";
 
 type ExecutionIdentity = NonNullable<ActionContext["execution_identity"]>;
@@ -25,8 +25,28 @@ export type UvExecutionRequest = Readonly<{
   task_id: string; identity: ActionIdentity<ActionType.Uv>; execution_identity: ExecutionIdentity;
   reserve_commit_id: string; settle_commit_id: string; correlation: Correlation;
 }>;
+export enum UvExecutionCode {
+  ExecutorBlocked = "EXECUTOR_BLOCKED",
+  ExecutorBusy = "EXECUTOR_BUSY",
+  InvalidState = "INVALID_STATE",
+  CommunicationGenerationChanged = "COMMUNICATION_GENERATION_CHANGED",
+  StorageUnavailable = "STORAGE_UNAVAILABLE",
+  ReserveNotDurable = "RESERVE_NOT_DURABLE",
+  StorageEpochChanged = "STORAGE_EPOCH_CHANGED",
+  ReservationInvalidated = "RESERVATION_INVALIDATED",
+  DeviceNotRegistered = "DEVICE_NOT_REGISTERED",
+  RegistrationNotDurable = "REGISTRATION_NOT_DURABLE",
+  DeviceTerminalUnavailable = "DEVICE_TERMINAL_UNAVAILABLE",
+  ObservationNotDurable = "OBSERVATION_NOT_DURABLE",
+  SettleNotDurable = "SETTLE_NOT_DURABLE",
+}
+export type UvRejectionCode = UvExecutionCode.ExecutorBusy | UvExecutionCode.InvalidState
+  | UvExecutionCode.CommunicationGenerationChanged | UvTransitionErrorCode;
+export type UvBlockedCode = Exclude<UvExecutionCode, UvExecutionCode.ExecutorBusy | UvExecutionCode.InvalidState> | UvTransitionErrorCode;
+export type UvExecutionFailureCode = UvRejectionCode | UvBlockedCode;
 export type UvExecutionResult = Readonly<{ status: UvExecutionStatus.Succeeded; receipt: DurableReceipt }>
-  | Readonly<{ status: UvExecutionStatus.Rejected | UvExecutionStatus.Blocked; code: string }>;
+  | Readonly<{ status: UvExecutionStatus.Rejected; code: UvRejectionCode }>
+  | Readonly<{ status: UvExecutionStatus.Blocked; code: UvBlockedCode }>;
 export type UvTaskExecutorOptions = Readonly<{
   store: SimulationBusinessPort; device: DevicePort; recorder: DeviceFactRecorder;
   authorization: DeviceSendPolicy["authorization"]; service_instance_id: string; device_id: string;
@@ -42,8 +62,8 @@ export class UvTaskExecutor {
   status() { return { active: this.active, blocked: this.blocked }; }
 
   async execute(input: UvExecutionRequest): Promise<UvExecutionResult> {
-    if (this.blocked) return { status: UvExecutionStatus.Blocked, code: "EXECUTOR_BLOCKED" };
-    if (this.active) return { status: UvExecutionStatus.Rejected, code: "EXECUTOR_BUSY" };
+    if (this.blocked) return { status: UvExecutionStatus.Blocked, code: UvExecutionCode.ExecutorBlocked };
+    if (this.active) return { status: UvExecutionStatus.Rejected, code: UvExecutionCode.ExecutorBusy };
     const request = structuredClone(input);
     this.active = true;
     try { return await this.run(request); }
@@ -52,15 +72,15 @@ export class UvTaskExecutor {
 
   private async run(request: UvExecutionRequest): Promise<UvExecutionResult> {
     const gate = this.options.authorization();
-    if (gate.mode !== SendAuthorizationMode.Normal) return this.block("STORAGE_UNAVAILABLE");
+    if (gate.mode !== SendAuthorizationMode.Normal) return this.block(UvExecutionCode.StorageUnavailable);
     const initial = this.context(request);
-    if (!initial) return { status: UvExecutionStatus.Rejected, code: "INVALID_STATE" };
+    if (!initial) return { status: UvExecutionStatus.Rejected, code: UvExecutionCode.InvalidState };
     const generation = initial.device.value.communication_generation;
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) {
-      return { status: UvExecutionStatus.Rejected, code: "COMMUNICATION_GENERATION_CHANGED" };
+      return { status: UvExecutionStatus.Rejected, code: UvExecutionCode.CommunicationGenerationChanged };
     }
     const definition = ValidatedTaskDefinition.create(initial.task);
-    if (definition === undefined) return { status: UvExecutionStatus.Rejected, code: "INVALID_STATE" };
+    if (definition === undefined) return { status: UvExecutionStatus.Rejected, code: UvExecutionCode.InvalidState };
     let reserve: UvEffectTransition;
     try { reserve = reserveUvTask(initial, request.identity, definition); }
     catch (error) {
@@ -70,15 +90,15 @@ export class UvTaskExecutor {
     const correlation: Correlation = { ...request.correlation, task_id: request.task_id,
       action_id: request.identity.action_id, unit_id: request.execution_identity.unit_id, operation_id: request.execution_identity.operation_id };
     const reserved = await this.commit(reserve, correlation, request.reserve_commit_id);
-    if (!reserved || (reserved.status !== WriteStatus.Durable && reserved.status !== WriteStatus.AlreadyCommitted)) return this.block("RESERVE_NOT_DURABLE");
-    if (!this.current(gate.storage_epoch) || reserved.receipt.storage_epoch !== gate.storage_epoch) return this.block("STORAGE_EPOCH_CHANGED");
+    if (!reserved || (reserved.status !== WriteStatus.Durable && reserved.status !== WriteStatus.AlreadyCommitted)) return this.block(UvExecutionCode.ReserveNotDurable);
+    if (!this.current(gate.storage_epoch) || reserved.receipt.storage_epoch !== gate.storage_epoch) return this.block(UvExecutionCode.StorageEpochChanged);
     const context = this.context(request), unit = context?.task.value.inflight_unit;
     if (!context || !unit || unit.kind !== ExecutionUnitKind.Device || unit.operation_id !== request.execution_identity.operation_id
       || unit.unit_id !== request.execution_identity.unit_id || unit.node_id !== request.identity.node_id
       || context.task.version !== reserve.changes[0].replacement.version
       || context.device.version !== reserve.changes[1].replacement.version
       || context.inventories[0]?.version !== reserve.changes[2].replacement.version
-      || this.options.device.snapshot().communication_generation !== generation) return this.block("RESERVATION_INVALIDATED");
+      || this.options.device.snapshot().communication_generation !== generation) return this.block(UvExecutionCode.ReservationInvalidated);
     const observations: DeviceEvidence[] = [];
     const unsubscribe = this.options.device.observe((evidence) => {
       if (evidence.operation_id === unit.operation_id && evidence.observation.kind === ObservationKind.Terminal && observations.length === 0) observations.push(evidence);
@@ -89,18 +109,18 @@ export class UvTaskExecutor {
         reservation_commit_ids: [request.reserve_commit_id], target_operation_id: null });
       const registered = await ticket.registered;
       if (registered.status !== DeviceTicketStatus.Registered || registered.operation_id !== unit.operation_id
-        || registered.communication_generation !== generation) return this.block("DEVICE_NOT_REGISTERED");
+        || registered.communication_generation !== generation) return this.block(UvExecutionCode.DeviceNotRegistered);
       const registration = await this.options.recorder.recordRegistered(registered, correlation);
       if (registration.status !== WriteStatus.Durable || registration.receipt.storage_epoch !== gate.storage_epoch
-        || !this.current(gate.storage_epoch)) return this.block("REGISTRATION_NOT_DURABLE");
+        || !this.current(gate.storage_epoch)) return this.block(UvExecutionCode.RegistrationNotDurable);
       const terminal = await ticket.terminal, evidence = observations[0];
       if (terminal.status !== DeviceTicketStatus.Terminal || !evidence || terminal.operation_id !== unit.operation_id
-        || terminal.pico_request_id !== registered.pico_request_id || terminal.communication_generation !== generation) return this.block("DEVICE_TERMINAL_UNAVAILABLE");
+        || terminal.pico_request_id !== registered.pico_request_id || terminal.communication_generation !== generation) return this.block(UvExecutionCode.DeviceTerminalUnavailable);
       const saved = await this.options.recorder.recordObservation(evidence, correlation);
       if (saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== gate.storage_epoch
-        || !this.current(gate.storage_epoch)) return this.block("OBSERVATION_NOT_DURABLE");
+        || !this.current(gate.storage_epoch)) return this.block(UvExecutionCode.ObservationNotDurable);
       const current = this.context(request, [saved.fact]);
-      if (!current || this.options.device.snapshot().communication_generation !== generation) return this.block("COMMUNICATION_GENERATION_CHANGED");
+      if (!current || this.options.device.snapshot().communication_generation !== generation) return this.block(UvExecutionCode.CommunicationGenerationChanged);
       let settle: UvEffectTransition;
       try {
         settle = settleUvTask(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
@@ -111,8 +131,8 @@ export class UvTaskExecutor {
         throw error;
       }
       const settled = await this.commit(settle, correlation, request.settle_commit_id);
-      if (!settled || (settled.status !== WriteStatus.Durable && settled.status !== WriteStatus.AlreadyCommitted)) return this.block("SETTLE_NOT_DURABLE");
-      if (!this.current(gate.storage_epoch) || settled.receipt.storage_epoch !== gate.storage_epoch) return this.block("STORAGE_EPOCH_CHANGED");
+      if (!settled || (settled.status !== WriteStatus.Durable && settled.status !== WriteStatus.AlreadyCommitted)) return this.block(UvExecutionCode.SettleNotDurable);
+      if (!this.current(gate.storage_epoch) || settled.receipt.storage_epoch !== gate.storage_epoch) return this.block(UvExecutionCode.StorageEpochChanged);
       return { status: UvExecutionStatus.Succeeded, receipt: structuredClone(settled.receipt) };
     } finally { unsubscribe(); }
   }
@@ -135,5 +155,5 @@ export class UvTaskExecutor {
     const gate = this.options.authorization();
     return gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === epoch;
   }
-  private block(code: string): UvExecutionResult { this.blocked = true; return { status: UvExecutionStatus.Blocked, code }; }
+  private block(code: UvBlockedCode): UvExecutionResult { this.blocked = true; return { status: UvExecutionStatus.Blocked, code }; }
 }
