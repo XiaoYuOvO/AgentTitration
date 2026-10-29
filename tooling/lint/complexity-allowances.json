@@ -1,0 +1,37 @@
+{
+  "shared-service/src/application/actions/uv-context.ts": {
+    "resolveDeviceMotion": { "max": 27, "reason": "UV 发送运动前提检查，本轮保留现有实现。" }
+  },
+  "shared-service/src/application/actions/validated-uv-decision.ts": {
+    "validateUvActionDecision": { "max": 27, "reason": "公共动作输出边界，本轮保留现有实现。" }
+  },
+  "shared-service/src/application/tasks/uv-task-reserve.ts": {
+    "reserveUvTask": { "max": 26, "reason": "UV 预留转换，本轮只重构结算。" }
+  },
+  "shared-service/src/application/tasks/uv-task-executor.ts": {
+    "UvTaskExecutor/run": { "max": 48, "reason": "设备执行与持久化协调，本轮保留现有实现。" }
+  },
+  "shared-service/src/cli.ts": {
+    "parse": { "max": 21, "reason": "CLI 参数解析，本轮保留现有实现。" }
+  },
+  "shared-service/src/domain/simulation-snapshot-resources.ts": {
+    "validateSnapshotResources": { "max": 38, "reason": "快照资源交叉校验，本轮保留现有实现。" }
+  },
+  "shared-service/src/infrastructure/client/discovery.ts": {
+    "readDiscovery": { "max": 22, "reason": "发现信息读取与校验，本轮保留现有实现。" }
+  },
+  "shared-service/src/infrastructure/persistence/business-commit-state.ts": {
+    "taskReferencesMatch": { "max": 21, "reason": "任务提交引用检查，本轮保留现有实现。" },
+    "BusinessCommitState/prepare": { "max": 32, "reason": "提交前并发与持久化前提，本轮保留现有实现。" },
+    "BusinessCommitState/effectMatches": { "max": 45, "reason": "设备事实与影响提交关联，本轮保留现有实现。" }
+  },
+  "shared-service/src/infrastructure/persistence/canonical-json.ts": {
+    "canonicalJson/visit": { "max": 26, "reason": "规范 JSON 编码，本轮保留现有实现。" }
+  },
+  "shared-service/src/infrastructure/platform/read-session-backend.ts": {
+    "createReadSessionBackend/openFile": { "max": 28, "reason": "原生文件打开与身份检查，本轮保留现有实现。" }
+  },
+  "shared-service/src/infrastructure/platform/runtime-read-session.ts": {
+    "startSession/worker.on(\"message\")/arg1": { "max": 39, "reason": "Worker 会话消息关联，本轮保留现有实现。" }
+  }
+}

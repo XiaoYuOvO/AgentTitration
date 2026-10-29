@@ -1,0 +1,10 @@
+{
+  "name": "agent-titration-lint",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@typescript-eslint/parser": "8.72.1",
+    "eslint": "10.13.0",
+    "typescript": "6.0.3"
+  }
+}
