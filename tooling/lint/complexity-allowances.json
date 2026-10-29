@@ -1,11 +1,1 @@
-{
-  "shared-service/src/cli.ts": {
-    "parse": { "max": 21, "reason": "CLI 参数解析，本轮保留现有实现。" }
-  },
-  "shared-service/src/domain/simulation-snapshot-resources.ts": {
-    "validateSnapshotResources": { "max": 38, "reason": "快照资源交叉校验，本轮保留现有实现。" }
-  },
-  "shared-service/src/infrastructure/client/discovery.ts": {
-    "readDiscovery": { "max": 22, "reason": "发现信息读取与校验，本轮保留现有实现。" }
-  }
-}
+{}

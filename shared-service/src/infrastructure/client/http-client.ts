@@ -18,6 +18,7 @@ import type { ClientPurpose, Discovery, JsonObject, RuntimeDirectoryIdentity } f
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { readDiscovery, sameDirectory } from "./discovery.js";
 import { DiscoveryFailureCode } from "./discovery.js";
+import { decodeUtf8Json } from "./utf8-json.js";
 
 const validateUuid = createValidator(Uuid);
 const validatePurpose = createValidator(Purpose);
@@ -236,7 +237,7 @@ export class AuthenticatedHttpClient<S extends TObject> {
         response.on("error", () => reject(new TransportFailure(ClientFailureCode.TransportError)));
         response.on("end", () => {
           try {
-            const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+            const value: unknown = decodeUtf8Json(Buffer.concat(chunks));
             resolve({ status: response.statusCode ?? 0, value });
           } catch {
             reject(new TransportFailure(ClientFailureCode.InvalidResponse));

@@ -16,6 +16,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { createRuntimeWin32Api } from "../platform/win32-runtime.js";
 import { readDiscovery, DiscoveryFailureCode } from "./discovery.js";
 import { AuthenticatedHttpClient } from "./http-client.js";
+import { decodeUtf8Json } from "./utf8-json.js";
 
 export class LocalServiceClientError extends Error {
   constructor(readonly code: LocalServiceClientCode | DiscoveryFailureCode) {
@@ -42,7 +43,7 @@ export async function createLocalServiceClient(runtime: string) {
   try { bytes = await readFile(join(runtime_directory, "credentials", "access.json")); }
   catch { throw new LocalServiceClientError(LocalServiceClientCode.CredentialsUnavailable); }
   let input: unknown;
-  try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  try { input = decodeUtf8Json(bytes); }
   catch { throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials); }
   const checked = validateCredentials(input);
   if (!checked.valid) throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials);

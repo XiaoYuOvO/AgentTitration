@@ -20,6 +20,7 @@ import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
+import { decodeUtf8Json } from "./infrastructure/client/utf8-json.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 export enum CliCommandKind {
@@ -47,28 +48,38 @@ class CliError extends Error {
 }
 function fail(code: CliErrorCode): never { throw new CliError(code); }
 
-function parse(argv: readonly string[]): { command: CliCommandKind; options: Map<string, string> } {
+function readBooleanOption(argv: readonly string[], index: number, value: string | undefined) {
+  const next = argv[index + 1];
+  if (value === undefined && (next === "true" || next === "false")) { value = next; index += 1; }
+  value ??= "true";
+  if (value !== "true" && value !== "false") fail(CliErrorCode.InvalidArguments);
+  return { value, index };
+}
+function readTextOption(argv: readonly string[], index: number, value: string | undefined) {
+  return value === undefined ? { value: argv[index + 1], index: index + 1 } : { value, index };
+}
+function readOption(argv: readonly string[], index: number, argument: string, options: Map<string, string>): number {
+  const equals = argument.indexOf("="), name = argument.slice(2, equals < 0 ? undefined : equals);
+  if (options.has(name) || (!valueOptions.has(name) && !booleanOptions.has(name))) fail(CliErrorCode.InvalidArguments);
+  const inline = equals < 0 ? undefined : argument.slice(equals + 1);
+  const entry = booleanOptions.has(name) ? readBooleanOption(argv, index, inline) : readTextOption(argv, index, inline);
+  if (!entry.value || entry.value.startsWith("--")) fail(CliErrorCode.InvalidArguments);
+  options.set(name, entry.value);
+  return entry.index;
+}
+function scanArguments(argv: readonly string[]) {
   const words: string[] = [], options = new Map<string, string>();
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === undefined) fail(CliErrorCode.InvalidArguments);
-    if (!argument.startsWith("--")) { words.push(argument); continue; }
-    const equals = argument.indexOf("="), name = argument.slice(2, equals < 0 ? undefined : equals);
-    if (options.has(name) || (!valueOptions.has(name) && !booleanOptions.has(name))) fail(CliErrorCode.InvalidArguments);
-    let value = equals < 0 ? undefined : argument.slice(equals + 1);
-    if (booleanOptions.has(name)) {
-      const next = argv[index + 1];
-      if (value === undefined && (next === "true" || next === "false")) { value = next; index += 1; }
-      value ??= "true";
-      if (value !== "true" && value !== "false") fail(CliErrorCode.InvalidArguments);
-    } else if (value === undefined) {
-      value = argv[++index];
-    }
-    if (!value || value.startsWith("--")) fail(CliErrorCode.InvalidArguments);
-    options.set(name, value);
+    if (!argument.startsWith("--")) words.push(argument);
+    else index = readOption(argv, index, argument, options);
   }
-  const command = parseCommand(words.join(" ")), allowed = commandOptions[command];
-  if (!allowed || [...options.keys()].some((key) => key !== "runtime" && !allowed.includes(key))) fail(CliErrorCode.InvalidArguments);
+  return { words, options };
+}
+function parse(argv: readonly string[]): { command: CliCommandKind; options: Map<string, string> } {
+  const { words, options } = scanArguments(argv), command = parseCommand(words.join(" ")), allowed = commandOptions[command];
+  if ([...options.keys()].some(key => key !== "runtime" && !allowed.includes(key))) fail(CliErrorCode.InvalidArguments);
   return { command, options };
 }
 function required(options: Map<string, string>, name: string): string {
@@ -84,7 +95,7 @@ async function readPlan(path: string) {
   catch { return fail(CliErrorCode.PlanUnavailable); }
   if (bytes.byteLength > 1024 * 1024) fail(CliErrorCode.RequestTooLarge);
   let input: unknown;
-  try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  try { input = decodeUtf8Json(bytes); }
   catch { return fail(CliErrorCode.InvalidPlan); }
   const checked = validatePlan(input);
   return checked.valid ? checked.value : fail(CliErrorCode.InvalidPlan);
