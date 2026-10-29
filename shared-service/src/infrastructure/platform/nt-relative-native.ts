@@ -1,4 +1,5 @@
 import koffi from "koffi";
+import { NativeAllocationScope } from "./native-allocation-scope.js";
 import { createFileReadWin32Api } from "./win32-file-read.js";
 import type { FileReadWin32Api } from "./win32-file-read.js";
 import type { Win32Handle } from "./win32-runtime.js";
@@ -49,24 +50,13 @@ export function createNtRelativeNative(): NtRelativeNative {
     close: files.close,
     dosError: (status) => Number(dosError(status)),
     allocate(parent, name, kind) {
-      const allocations: unknown[] = [];
-      const release = () => {
-        while (allocations.length > 0) {
-          koffi.free(allocations[allocations.length - 1]);
-          allocations.pop();
-        }
-      };
-      const allocate = (type: Parameters<typeof koffi.alloc>[0], length = 1): unknown => {
-        const pointer: unknown = koffi.alloc(type, length);
-        allocations.push(pointer);
-        return pointer;
-      };
+      const memory = new NativeAllocationScope();
       try {
-        const handleSlot = allocate("void *");
-        const iosb = allocate(ioStatusBlock);
-        const attributes = allocate(objectAttributes);
-        const unicode = allocate(unicodeString);
-        const text = allocate("uint16_t", name.length + 1);
+        const handleSlot = memory.allocate("void *");
+        const iosb = memory.allocate(ioStatusBlock);
+        const attributes = memory.allocate(objectAttributes);
+        const unicode = memory.allocate(unicodeString);
+        const text = memory.allocate("uint16_t", name.length + 1);
         koffi.encode(handleSlot, "void *", null);
         koffi.encode(iosb, ioStatusBlock, { Result: { Status: 0 }, Information: 0 });
         koffi.encode(text, "uint16_t", Array.from({ length: name.length + 1 }, (_, index) => index < name.length ? name.charCodeAt(index) : 0), name.length + 1);
@@ -82,10 +72,10 @@ export function createNtRelativeNative(): NtRelativeNative {
         return {
           invoke: () => Number(createFile(handleSlot, access, attributes, iosb, null, 0, share, kind === "create_file" ? 2 : 1, options, null, 0)),
           handle: () => ({ value: koffi.decode(handleSlot, "void *") as unknown }),
-          release,
+          release: () => memory.release(),
         };
       } catch (cause) {
-        release();
+        memory.release();
         throw cause;
       }
     },

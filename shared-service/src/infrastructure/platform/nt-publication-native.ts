@@ -1,4 +1,5 @@
 import koffi from "koffi";
+import { NativeAllocationScope } from "./native-allocation-scope.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
 export type NtPublicationKind = "rename_no_replace" | "link_no_replace" | "rename_replace_posix";
@@ -47,24 +48,13 @@ export function createNtPublicationNative(): NtPublicationNative {
   return {
     dosError: (status) => Number(dosError(status)),
     allocate(source, parent, name, kind) {
-      const allocations: unknown[] = [];
-      const release = () => {
-        while (allocations.length > 0) {
-          koffi.free(allocations[allocations.length - 1]);
-          allocations.pop();
-        }
-      };
-      const allocate = (type: Parameters<typeof koffi.alloc>[0], length = 1): unknown => {
-        const pointer: unknown = koffi.alloc(type, length);
-        allocations.push(pointer);
-        return pointer;
-      };
+      const memory = new NativeAllocationScope();
       try {
-        const iosb = allocate(ioStatusBlock);
+        const iosb = memory.allocate(ioStatusBlock);
         const structure = kind === "rename_replace_posix" ? renameExInformation : nameInformation;
         const informationClass = kind === "rename_replace_posix" ? 65 : kind === "rename_no_replace" ? 10 : 11;
         const length = koffi.sizeof(structure) + (name.length + 1) * 2;
-        const information = allocate("uint8_t", length);
+        const information = memory.allocate("uint8_t", length);
         koffi.encode(iosb, ioStatusBlock, { Result: { Status: 0 }, Information: 0 });
         const header = { RootDirectory: parent.value, FileNameLength: name.length * 2, FileName: [0] };
         koffi.encode(information, structure, kind === "rename_replace_posix" ? { Flags: 3, ...header } : { ReplaceIfExists: 0, ...header });
@@ -72,13 +62,13 @@ export function createNtPublicationNative(): NtPublicationNative {
           Array.from({ length: name.length + 1 }, (_, index) => index < name.length ? name.charCodeAt(index) : 0), name.length + 1);
         return {
           invoke: () => Number(setInformation(source.value, iosb, information, length, informationClass)),
-          release,
+          release: () => memory.release(),
         };
       } catch (cause) {
         try {
-          release();
+          memory.release();
         } catch (cleanup) {
-          retainedAllocations.add({ source, parent, name, kind, allocations, cause, cleanup });
+          retainedAllocations.add({ source, parent, name, kind, memory, cause, cleanup });
           throw cleanup;
         }
         throw cause;
