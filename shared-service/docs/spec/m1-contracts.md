@@ -190,7 +190,7 @@ RequestAdmission 登记后，execute 才占用实验名额并提交 task_accepte
 
 等待驱动复用 LocalTaskRunner、WaitAction 和注入 Clock。每个动作的 node_id 稳定，每次新提交使用独立 commit_id 与 operation_id。驱动在边界外等待已保存期限，再推进任务。等待不要求 UV 已参考或 ARM。当前不开放暂停、取消、恢复和预算修订路由。
 
-TaskView 投影已提交任务的身份、状态、版本、时间、动作位置、progress、pause、预算、inflight_unit 与 allowed_operations。当前 allowed_operations 为空。execution_blocked 保存本进程的驱动阻塞代码或 null，不伪造持久化 paused、failed 或 succeeded。状态查询不推进动作，也不返回完整快照、资源包或令牌。
+TaskView 投影已提交任务的身份、状态、版本、时间、动作位置、progress、pause、预算、inflight_unit 与 allowed_operations。当前 allowed_operations 为空。execution_blocked 保存本进程的驱动阻塞代码或 null，不伪造持久化 paused、failed 或 succeeded。内部驱动和阻塞表使用[有限错误联合](<error-code-boundaries.md#状态与映射>)，公共投影保留开放字符串。状态查询不推进动作，也不返回完整快照、资源包或令牌。
 
 plan.preview 复用固定计划与资源分析，只读取已验证快照，不分配任务身份、写日志或派发设备。TaskView 与预览由 mcp、management 用途读取。request.get 返回原 RequestRecord，不能把其他操作结果强制转换成任务受理结果。mcp、management 可查询脱敏请求；vision 只可查询 vision 范围。每次查询和重复受理均复核当前凭据。
 
@@ -225,7 +225,7 @@ CLI 使用显式 --runtime 和 management 凭据，复用 readDiscovery 与 Auth
 | sync(handle)、close(handle) | 分别同步与释放句柄 |
 | publishPrepared({source_path,target_path,mode}) | mode 为 create_only 或 replace_existing；返回 published、unchanged 或 uncertain |
 
-A2 负责预发布文件同步、重读哈希与发布后引用验证。A4 实现 Windows 同卷字节发布。平台故障保存操作、阶段、稳定错误码、平台错误码及写入或发布结果确定性。写入过任意字节时不能标为 not_started。
+A2 负责预发布文件同步、重读哈希与发布后引用验证。A4 实现 Windows 同卷字节发布。平台故障保存操作、阶段、稳定错误码、平台错误码及写入或发布结果确定性。内部固定产生点与开放汇总遵守[平台错误边界](<error-code-boundaries.md#平台与持久化>)。写入过任意字节时不能标为 not_started。
 
 RuntimeDirectoryIdentity 保存 canonical_path、volume_id、directory_file_id，大整数身份采用文本。acquire 返回 owned、occupied、access_denied、not_found、unsupported_filesystem 或 platform_error。release 仅接受原 lease，返回 released、identity_mismatch 或 platform_error。首个执行后端验证本机 NTFS；其他文件系统保持未验证并报告 unsupported_filesystem。
 

@@ -11,7 +11,7 @@
 
 ## 当前审阅要求
 
-4 项审阅改动已实现，当前等待人工复审。各项的需求、设计与代码入口如下。
+4 项审阅改动已有实现。本轮继续补齐内部错误码与开放边界。各项的需求、设计与代码入口如下。
 
 | intent：目标与约束 | spec：设计与契约 | impl：当前代码 |
 |---|---|---|
@@ -19,6 +19,7 @@
 | [Axis 领域对象与坐标规则](<../shared-service/docs/intent/002-axis-domain-model.md>) | [Axis 接口与坐标规则](<../shared-service/docs/spec/domain-objects-and-contexts.md#axis>) | [轴对象与调用方](<../shared-service/docs/impl/domain-objects-and-contexts.md#axis>) |
 | [执行前置校验与专用上下文](<../shared-service/docs/intent/003-validated-execution-contexts.md>) | [固定任务与执行上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md#固定任务保证>) | [固定任务与本次决策](<../shared-service/docs/impl/domain-objects-and-contexts.md#固定任务与本次决策>) |
 | [原生调用内存分配登记](<../shared-service/docs/intent/004-native-allocation-scope.md>) | [原生文件原语与生命周期](<../shared-service/docs/spec/windows-platform.md#原生文件原语>) | [原生内存登记](<../shared-service/docs/impl/domain-objects-and-contexts.md#原生内存登记>) |
+| [内部错误码与开放边界](<../shared-service/docs/intent/005-error-code-boundaries.md>) | [错误类型与开放边界](<../shared-service/docs/spec/error-code-boundaries.md>) | [当前实现入口](<../shared-service/docs/impl/domain-objects-and-contexts.md#枚举与静态分派>) |
 
 ## 根目录：跨组件契约
 
