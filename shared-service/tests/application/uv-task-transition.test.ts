@@ -4,7 +4,12 @@ import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { CommunicationState, CounterSource, TerminalCode, Effect, EvidenceBasis } from "../../../contracts/src/device-results.js";
-import { ObservationKind, TransportPhase } from "../../../contracts/src/journal.js";
+import { ObservationKind, TransportPhase, WriteStatus } from "../../../contracts/src/journal.js";
+import { EntityKind } from "../../../contracts/src/common.js";
+import { DeviceTicketStatus, SendAuthorizationMode, WithdrawStatus } from "../../src/ports/device.js";
+import type { DevicePort } from "../../src/ports/device.js";
+import type { SimulationBusinessPort } from "../../src/ports/storage.js";
+import { UvTaskExecutor } from "../../src/application/tasks/uv-task-executor.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { describe, expect, it } from "vitest";
 import { SimulationEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
@@ -65,6 +70,48 @@ function validTransition(context: ActionContext, transition: UvEffectTransition)
 }
 
 describe("单 UV 任务纯预留与成功结算", () => {
+  it("发送前复核与派发保持同一同步段", async () => {
+    let state = acceptedContext(), snapshots = 0, observedGeneration = generation;
+    const events: string[] = [];
+    const store: SimulationBusinessPort = {
+      readTask: () => state.task, readDevice: () => state.device,
+      readInventory: source_id => state.inventories.find(entry => entry.value.source_id === source_id) ?? null,
+      async commit(draft) {
+        for (const change of draft.changes) {
+          const entity = change.replacement;
+          if (entity.entity_kind === EntityKind.Task) state = { ...state, task: entity };
+          else if (entity.entity_kind === EntityKind.Device) state = { ...state, device: entity };
+          else state = { ...state, inventories: state.inventories.map(entry => entry.entity_id === entity.entity_id ? entity : entry) };
+        }
+        return { status: WriteStatus.Durable, commit_id: draft.commit_id, receipt: savedObservation().receipt };
+      },
+    };
+    const device: DevicePort = {
+      snapshot() {
+        if (++snapshots === 2) queueMicrotask(() => { observedGeneration = fixtureId(499); events.push("generation_changed"); });
+        return { communication_generation: observedGeneration, system: null };
+      },
+      submit(descriptor) {
+        events.push("submit");
+        const uncertainty = { status: DeviceTicketStatus.NotSubmitted as const, operation_id: descriptor.operation_id,
+          pico_request_id: null, communication_generation: null, code: "test_end" };
+        return { ticket_id: fixtureId(498), operation_id: descriptor.operation_id, registered: Promise.resolve(uncertainty), terminal: Promise.resolve(uncertainty) };
+      },
+      observe: () => () => {}, withdraw: () => WithdrawStatus.NotFound,
+      async synchronize() { throw new Error("Unexpected synchronization."); }, async close() {},
+    };
+    const executor = new UvTaskExecutor({ store, device, recorder: {
+      async recordRegistered() { throw new Error("Unexpected registration."); },
+      async recordObservation() { throw new Error("Unexpected observation."); },
+    }, authorization: () => ({ mode: SendAuthorizationMode.Normal, storage_epoch: 1 }),
+    service_instance_id: dispatch.service_instance_id, device_id: state.device.entity_id, now: () => 1500,
+    snapshot_refs: { config_hash: "a".repeat(64), layout_hash: "b".repeat(64), calibration_hash: "c".repeat(64) } });
+    expect(await executor.execute({ task_id: state.task.entity_id, identity, execution_identity: execution,
+      reserve_commit_id: fixtureId(496), settle_commit_id: fixtureId(497), correlation: {} }))
+      .toMatchObject({ status: "blocked", code: "DEVICE_NOT_REGISTERED" });
+    expect(events).toEqual(["submit", "generation_changed"]);
+  });
+
   it("结算上下文隔离并冻结已解析对象，复用固定定义仍复核实时状态", () => {
     const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity));
     const saved = savedObservation(), definition = ValidatedTaskDefinition.create(reserved.task);

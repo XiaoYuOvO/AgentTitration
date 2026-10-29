@@ -15,6 +15,7 @@ import type { ActionOf } from "../../../contracts/src/plan.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext, ActionIdentity, SavedActionFact } from "../../src/application/actions/action-command.js";
 import { UvAction, UvActionError } from "../../src/application/actions/uv-action.js";
+import { validateUvActionDecision } from "../../src/application/actions/validated-uv-decision.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
 const action: ActionOf<ActionType.Uv> = { action: ActionType.Uv, volume_ml: 0.00875 };
@@ -64,6 +65,17 @@ function settledContext(context: ActionContext, progress: UvProgress, facts: rea
 }
 
 describe("单段 UV 纯动作", () => {
+  it("输出边界继续拒绝错误动作身份、运动量和阶段判别", () => {
+    const context = readyContext(), command = new UvAction(), progress = command.initialProgress(action, identity, context);
+    const output = command.next(action, progress, context);
+    expect(validateUvActionDecision(progress, context, output)).toEqual(output);
+    for (const [field, value] of [["action_id", fixtureId(999)], ["confirmed_steps", "499"], ["completed", true]] as const) {
+      const damaged = structuredClone(output);
+      Reflect.set(damaged.next_progress, field, value);
+      expect(() => validateUvActionDecision(progress, context, damaged))
+        .toThrowError(expect.objectContaining({ code: "INVALID_PROGRESS" }));
+    }
+  });
   it("500 步从 inspect 生成设备候选，统一结算后的 pump 用已刷盘事实完成", () => {
     const command = new UvAction(), context = readyContext(), before = structuredClone(context);
     const progress = command.initialProgress(action, identity, context);

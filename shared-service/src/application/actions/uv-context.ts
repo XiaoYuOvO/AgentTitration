@@ -107,23 +107,38 @@ function resolveInventory(base: UvActionContext, source: ActionContext["task"]["
     < base.total * BigInt(calibration.reference_nl) * remainingDenominator * reservedDenominator) return base.pause(PauseReason.SourceUnavailable);
   return Object.freeze({ ...inventory, value: inventory.value });
 }
-function resolveDeviceMotion(base: UvActionContext) {
+function resolveReadyDevice(base: UvActionContext) {
   const entity = base.input.device;
   if (!validDevice(entity).valid) return base.pause(PauseReason.DeviceNotReady);
-  const device = entity.value, uv = device.resources.UV, capability = device.capabilities.UV;
-  const profile = base.input.task.value.snapshot.resource_profiles.UV;
+  const device = entity.value;
   if (entity.entity_id !== device.device_id || device.comm_state !== CommunicationState.Synced
     || device.communication_generation === null || device.mode !== MotionMode.Idle
-    || device.armed.knowledge !== PhysicalKnowledge.Known || !device.armed.value || device.unresolved_effects.length !== 0
-    || uv.resource_version === null || uv.reference.knowledge !== PhysicalKnowledge.Known || uv.reference.value === ReferenceKind.None
-    || uv.position.knowledge !== PhysicalKnowledge.Known || uv.stopped.knowledge !== PhysicalKnowledge.Known || !uv.stopped.value
-    || capability.knowledge !== PhysicalKnowledge.Known || !capability.value || !profile.capabilities.motion) return base.pause(PauseReason.DeviceNotReady);
-  const delta = base.total * BigInt(profile.direction), target = BigInt(uv.position.value) + delta;
-  if (delta < -2_147_483_648n || delta > 2_147_483_647n || base.total > BigInt(profile.max_delta)
-    || target < BigInt(profile.min_position) || target > BigInt(profile.max_position)
-    || profile.speed_raw < profile.min_speed || profile.speed_raw > profile.max_speed || profile.speed_raw < 1
-    || profile.operation_timeout_ms > 60000) return base.pause(PauseReason.PreconditionFailed);
-  return { device, uv, profile, delta, resource_version: uv.resource_version };
+    || !device.armed.value || device.unresolved_effects.length !== 0) return base.pause(PauseReason.DeviceNotReady);
+  return device;
+}
+function resolveReadyUv(base: UvActionContext, device: ActionContext["device"]["value"]) {
+  const uv = device.resources.UV, capability = device.capabilities.UV;
+  const profile = base.input.task.value.snapshot.resource_profiles.UV;
+  if (uv.resource_version === null || uv.reference.knowledge !== PhysicalKnowledge.Known || uv.reference.value === ReferenceKind.None
+    || uv.position.knowledge !== PhysicalKnowledge.Known || !uv.stopped.value
+    || !capability.value || !profile.capabilities.motion) return base.pause(PauseReason.DeviceNotReady);
+  return { uv, profile, position: uv.position.value, resource_version: uv.resource_version };
+}
+function resolveDeviceMotion(base: UvActionContext) {
+  const device = resolveReadyDevice(base);
+  if ("kind" in device) return device;
+  const ready = resolveReadyUv(base, device);
+  if ("kind" in ready) return ready;
+  const { uv, profile, position, resource_version } = ready;
+  const delta = base.total * BigInt(profile.direction), target = BigInt(position) + delta;
+  if (!withinUvMotion(base.total, delta, target, profile)) return base.pause(PauseReason.PreconditionFailed);
+  return { device, uv, profile, delta, resource_version };
+}
+function withinUvMotion(total: bigint, delta: bigint, target: bigint, profile: ActionContext["task"]["value"]["snapshot"]["resource_profiles"]["UV"]): boolean {
+  return delta >= -2_147_483_648n && delta <= 2_147_483_647n && total <= BigInt(profile.max_delta)
+    && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position)
+    && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed && profile.speed_raw >= 1
+    && profile.operation_timeout_ms <= 60000;
 }
 
 export class UvInspectContext {

@@ -1,16 +1,4 @@
 {
-  "shared-service/src/application/actions/uv-context.ts": {
-    "resolveDeviceMotion": { "max": 27, "reason": "UV 发送运动前提检查，本轮保留现有实现。" }
-  },
-  "shared-service/src/application/actions/validated-uv-decision.ts": {
-    "validateUvActionDecision": { "max": 27, "reason": "公共动作输出边界，本轮保留现有实现。" }
-  },
-  "shared-service/src/application/tasks/uv-task-reserve.ts": {
-    "reserveUvTask": { "max": 26, "reason": "UV 预留转换，本轮只重构结算。" }
-  },
-  "shared-service/src/application/tasks/uv-task-executor.ts": {
-    "UvTaskExecutor/run": { "max": 48, "reason": "设备执行与持久化协调，本轮保留现有实现。" }
-  },
   "shared-service/src/cli.ts": {
     "parse": { "max": 21, "reason": "CLI 参数解析，本轮保留现有实现。" }
   },

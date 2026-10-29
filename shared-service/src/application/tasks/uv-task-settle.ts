@@ -12,7 +12,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { completeUvAction } from "../actions/uv-completion.js";
-import { UvActionError, UvActionErrorCode } from "../actions/uv-action.js";
+import { rethrowUvActionError } from "./uv-action-error.js";
 import { validateUvActionDecision } from "../actions/validated-uv-decision.js";
 import { adjustUvVolume, nextUvVersion } from "./uv-task-reserve.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
@@ -47,8 +47,7 @@ function completionDecision(context: UvSettlementContext): DoneDecision {
     if (done.kind !== ActionDecisionKind.Done) throw new UvTransitionError(UvTransitionErrorCode.InvalidState);
     return done;
   } catch (error) {
-    if (error instanceof UvActionError) throw new UvTransitionError(error.code === UvActionErrorCode.InvalidFact ? UvTransitionErrorCode.InvalidFact : UvTransitionErrorCode.InvalidState);
-    throw error;
+    rethrowUvActionError(error);
   }
 }
 function settleTask(context: UvSettlementContext) {
