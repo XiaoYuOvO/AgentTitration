@@ -1,4 +1,4 @@
-import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
+import { completeUvAction } from "./uv-completion.js";
 import type { DoneDecision, NonVisualDecision, PauseDecision } from "../../../../contracts/src/action-decision.js";
 import { UvStage } from "../../../../contracts/src/action-progress.js";
 import type { UvProgress } from "../../../../contracts/src/action-progress.js";
@@ -56,10 +56,6 @@ export class UvAction extends ActionCommand<ActionType.Uv> {
   }
 
   private finish(context: UvCompletionContext): DoneDecision | PauseDecision {
-    const { base, fact } = context, progress = base.progress;
-    const next_progress: Extract<UvProgress, { completed: true }> = { ...progress, stage: UvStage.Done, completed: true, node_index: progress.node_index + 1 };
-    return { schema_version: 1, kind: ActionDecisionKind.Done, next_progress, result: {
-      schema_version: 1, completed_at: new Date(base.input.now_ms).toISOString(), progress: next_progress, evidence_ids: [fact.event_id],
-    } };
+    return completeUvAction(context.base.progress, context.fact.event_id, context.base.input.now_ms);
   }
 }

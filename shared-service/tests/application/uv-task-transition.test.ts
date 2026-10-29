@@ -12,6 +12,8 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
 import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
 import { settleUvTask } from "../../src/application/tasks/uv-task-settle.js";
+import { UvSettlementContext } from "../../src/application/tasks/uv-settlement-context.js";
+import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import type { SavedUvObservation, UvDispatchBinding, UvEffectTransition } from "../../src/application/tasks/uv-task-types.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
@@ -63,6 +65,58 @@ function validTransition(context: ActionContext, transition: UvEffectTransition)
 }
 
 describe("单 UV 任务纯预留与成功结算", () => {
+  it("结算上下文隔离并冻结已解析对象，复用固定定义仍复核实时状态", () => {
+    const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity));
+    const saved = savedObservation(), definition = ValidatedTaskDefinition.create(reserved.task);
+    expect(definition).toBeDefined();
+    const context = UvSettlementContext.create(reserved, dispatch, saved, definition);
+    expect(context.state).toMatchObject({ total: 500n, delta: 500n, target: 500, boardTarget: 500 });
+    expect(BigInt(context.state.amount.numerator) / BigInt(context.state.amount.denominator)).toBe(8750n);
+    expect(Object.isFrozen(context.state)).toBe(true);
+    expect(Object.isFrozen(context.state.inventory.value.remaining)).toBe(true);
+    expect(Object.isFrozen(context.state.fact.observation)).toBe(true);
+    Reflect.set(saved.fact, "event_id", fixtureId(401));
+    Reflect.set(reserved.device.value, "communication_generation", fixtureId(402));
+    expect(context.state.fact.event_id).toBe(eventId);
+    expect(context.state.input.device.value.communication_generation).toBe(generation);
+    expect(() => UvSettlementContext.create(reserved, dispatch, savedObservation(), definition))
+      .toThrowError(expect.objectContaining({ code: "INVALID_IDENTITY" }));
+  });
+
+  it.each([
+    ["回执事实不一致", "INVALID_FACT", (input: ActionContext, saved: SavedUvObservation) => { void input; Reflect.set(saved.receipt, "event_id", fixtureId(401)); }],
+    ["原服务实例不一致", "INVALID_IDENTITY", (input: ActionContext, saved: SavedUvObservation) => { void input; Reflect.set(saved.fact, "originating_service_instance_id", fixtureId(401)); }],
+    ["请求号不一致", "INVALID_IDENTITY", (input: ActionContext, saved: SavedUvObservation) => { void input; Reflect.set(saved.fact, "pico_request_id", 6); }],
+    ["设备预留基线改变", "INVALID_STATE", (input: ActionContext) => { Reflect.set(input.device.value.resources.UV, "resource_version", 3); }],
+    ["预算预留量改变", "INVALID_STATE", (input: ActionContext) => { Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "499"); }],
+    ["库存批次改变", "INVALID_IDENTITY", (input: ActionContext) => {
+      const inventory = input.inventories.find(entry => entry.value.source_id === input.task.value.snapshot.bindings.uv_pump);
+      expect(inventory).toBeDefined();
+      Reflect.set(inventory!.value, "batch_id", fixtureId(401));
+    }],
+  ] as const)("%s 时拒绝结算并保持预留", (_label, code, mutate) => {
+    const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity)), saved = savedObservation();
+    mutate(reserved, saved);
+    const before = structuredClone(reserved);
+    expect(() => settleUvTask(reserved, dispatch, saved)).toThrowError(expect.objectContaining({ code }));
+    expect(reserved).toEqual(before);
+  });
+
+  it("完整事实不足时拒绝结算，板端计数依据可用于成功结算", () => {
+    const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity));
+    const saved = savedObservation(), observation = saved.fact.observation;
+    if (observation.kind !== ObservationKind.Terminal || observation.result.result_code !== TerminalCode.Ok
+      || observation.result.operation !== NativeOperation.PumpMove) throw new Error("缺少成功 PMOVE 夹具。");
+    Reflect.set(observation.result.payload, "sent_steps", 499);
+    expect(() => settleUvTask(reserved, dispatch, saved)).toThrowError(expect.objectContaining({ code: "INVALID_FACT" }));
+    Reflect.set(observation.result.payload, "sent_steps", 500);
+    Reflect.set(observation.result, "basis", EvidenceBasis.Board);
+    Reflect.set(reserved.device.value.resources.UV, "counter_source", CounterSource.Encoder);
+    Reflect.set(reserved.device.value, "armed", known(false));
+    const settled = settleUvTask(reserved, dispatch, saved);
+    expect(settled.changes[1].replacement.value.resources.UV.board_position).toMatchObject({ knowledge: "known", value: 500, basis: "board_reported" });
+  });
+
   it("原子预留 500 步，匹配保存事实后原子完成且输入保持原值", () => {
     const context = acceptedContext(), original = structuredClone(context);
     const reserve = reserveUvTask(context, identity), [task, device, inventory] = reserve.changes;

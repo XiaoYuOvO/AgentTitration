@@ -44,7 +44,11 @@ current 每次校验[动态任务结构](<../../../contracts/src/task-runtime-sc
 
 completion 核对对应事实和确认量，不要求再次运动的就绪条件。[findUnique](<../../src/domain/collections.ts>)只返回恰好一项的原对象，失败原因由调用方决定。
 
-[等待推进](<../../src/application/tasks/local-task-context.ts>)的 decide 校验动作输出与截止点关系。已有进度复用入口保证，仅新建进度时校验初始输出。[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。
+[UV 结算上下文](<../../src/application/tasks/uv-settlement-context.ts>)通过私有构造器建立。create 复用固定任务定义，再按预留、身份、来源、预算、库存、事实和位置范围检查实时数据。上下文复制并冻结已解析对象，保存脉冲、目标位置和名义扣减量。
+
+[结算入口](<../../src/application/tasks/uv-task-settle.ts>)建立上下文后，分别构造设备、库存和任务候选。结算直接使用已确认的完成事实。[UV 完成结果](<../../src/application/actions/uv-completion.ts>)由普通完成路径和结算路径共用构造函数。结算不再重建动作上下文或再次筛选事实。
+
+[等待推进](<../../src/application/tasks/local-task-context.ts>)的 decide 校验动作输出与截止点关系。已有进度复用入口保证，仅新建进度时校验初始输出。[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。函数复杂度检查见[代码质量工具](<../../../docs/impl/code-quality.md>)。
 
 Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重读决策所需状态。提交继续核对版本与代次。
 
