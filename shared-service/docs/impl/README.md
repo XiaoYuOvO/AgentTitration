@@ -110,7 +110,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 [只读日志重放](<journal-replay.md>)重建当前业务与事实索引。[有界段读取](<journal-reader.md>)直接验证文件字节并报告活动段尾片段。[发布入口装配](<journal-publication.md>)核对 manifest、代次描述和初始空基线，再读取连续段。持久化定向验证共 31 项通过，包含真实 Worker 的 500 步 UV 重建。
 
-[恢复候选](<recovery-state.md>)已接入任务中断、旧物理依据失效及预留保留。[恢复提交](<recovery-commit.md>)验证完整候选和紧邻前驱，刷盘后发布并支持重放。首轮定向验证 5 个文件、91 项测试通过。完整发布端口、非零基线装载和可写装载仍待接入。
+[恢复候选](<recovery-state.md>)已接入任务中断、旧物理依据失效及预留保留。[恢复提交](<recovery-commit.md>)验证完整候选和紧邻前驱，刷盘后发布并支持重放。[状态交接](<recovery-handoff.md>)已保留完整索引，并接入恢复前写入门禁。定向验证 6 个文件、112 项测试通过。完整发布端口、非零基线装载和目录恢复启动仍待接入。
 
 SYNC 校验的 1 项功能测试通过。真实模拟 Worker 的 3 项通信测试通过：
 

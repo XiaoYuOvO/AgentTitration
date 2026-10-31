@@ -28,7 +28,7 @@
 
 [重放器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)使用静态恢复处理器。记录先通过同一身份绑定校验，再复用完整业务匹配。失败时保留此前已验证边界和实体。
 
-[发布入口读取器](<journal-publication.md>)可以从空基线和日志重建已提交的恢复状态。可写状态交接、新段发布和启动装配仍待接入。
+[发布入口读取器](<journal-publication.md>)可以从空基线和日志重建已提交的恢复状态。[状态交接](<recovery-handoff.md>)将完整实体和索引复制给新段写入器。新段发布和启动装配仍待接入。
 
 ## 验证
 
@@ -43,4 +43,4 @@
 
 [真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)先重建已完成的 UV，再保存恢复记录。第二次从 manifest 重建后，任务终态保持，旧位置 500 步只保存在候选中。原记录前缀和设备操作保持原值。
 
-首轮关键验证共 5 个文件、91 项测试通过。验证同时覆盖原日志写入器、任务业务提交和恢复候选。类型检查、构建与契约生成通过。独立审查未发现必须修改项。
+恢复提交的 6 项关键用例及真实 Worker 验证通过。完整索引交接和新段验证见[状态交接](<recovery-handoff.md>)。类型检查、构建与独立审查通过。

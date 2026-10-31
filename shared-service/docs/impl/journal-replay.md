@@ -1,6 +1,6 @@
 # 模拟业务日志重放
 
-[SimulationJournalReplay](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从序号 0 重建已确认的业务状态，遵守[重放规格](<../spec/persistence.md#已验证日志重放>)。对象只提供完整行消费、状态及实体查询。
+[SimulationJournalReplay](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从序号 0 重建已确认的业务状态，遵守[重放规格](<../spec/persistence.md#已验证日志重放>)。对象校验完整行并提供实体查询。[状态交接](<recovery-handoff.md>)封存已验证前缀，再为新写入器复制完整状态。
 
 ## 数据流
 
@@ -29,4 +29,4 @@ storage_epoch 标识当前重建批次。重放回执保留原事件、序号、
 
 [真实文件验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从文件 Worker 重读已完成 UV 的日志，重建 500 步、8750 nl 结算。保存恢复记录后，第二次重建验证旧位置只保存在候选中。原记录前缀和设备操作保持原值。测试使用软件模拟 Pico，hardware_verified 仍为 false。
 
-日志重放验证覆盖 13 项内存业务用例和 1 项真实日志用例。类型检查、构建和 lint 通过。[有界段读取](<journal-reader.md>)负责原始文件字节的分帧与尾片段报告。完整启动恢复尚待接入。
+日志重放验证覆盖 17 项内存业务用例和 1 项真实日志用例。类型检查、构建和 lint 通过。[有界段读取](<journal-reader.md>)负责原始文件字节的分帧与尾片段报告。完整启动恢复尚待接入。

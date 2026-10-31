@@ -67,6 +67,27 @@ const invalid: { name: string; alter(source: Source): void; phase: PublicationRe
   }, phase: PublicationReadPhase.Baseline, code: PublicationReadCode.InvalidBaseline },
 ];
 describe("已发布入口的只读日志装配", () => {
+  it("只在完整读取并关闭后交出封存的恢复源", async () => {
+    const source = createJournalPublication(segment, activePath), { first } = lines();
+    const reader = new PublishedJournalReader(new Files({ ...source.files, [activePath]: first.bytes }), 2);
+    expect(() => reader.recoverySource()).toThrow("not complete");
+    const pending = reader.read();
+    expect(() => reader.recoverySource()).toThrow("not complete");
+    expect((await pending).status).toBe("verified_prefix");
+    const replay = reader.recoverySource();
+    expect(replay.status().last_verified_boundary).toEqual(reader.status().last_verified_boundary);
+    expect(() => replay.consumeLine(first.bytes, segment)).toThrow("sealed");
+    expect(reader.status().error).toBeNull();
+  });
+  it("尾片段和坏行均保留查询前缀并拒绝交接", async () => {
+    const source = createJournalPublication(segment, activePath), { first } = lines();
+    for (const ending of [Buffer.from('{"tail"'), Buffer.from("{broken}\n")]) {
+      const reader = new PublishedJournalReader(new Files({ ...source.files, [activePath]: Buffer.concat([first.bytes, ending]) }), 2);
+      expect((await reader.read()).status).not.toBe("verified_prefix");
+      expect(reader.status().last_verified_boundary?.record_seq).toBe(1);
+      expect(() => reader.recoverySource()).toThrow("not complete");
+    }
+  });
   it("从固定入口读取复用的初始基线，再验证连续两段", async () => {
     const source = createJournalPublication(fixtureId(966), activePath), { first, second } = lines();
     source.generation.closed_segments = [{ path: "数据/closed.jsonl", segment_id: segment, first_record_seq: 1,

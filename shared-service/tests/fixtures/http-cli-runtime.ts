@@ -46,7 +46,6 @@ import { JournalWriter } from "../../src/infrastructure/persistence/journal-writ
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { JournalReadPort } from "../../src/infrastructure/persistence/journal-segment-types.js";
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { createSimulationInventories } from "../../src/infrastructure/simulation/inventory-fixture.js";
@@ -61,7 +60,7 @@ type Reply<R extends TObject> = Readonly<{ status: number; value: Static<R> }>;
 export type HttpCliRuntime = Readonly<{
   runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
   application: ServiceApplication; native_operations: readonly string[]; motion_started: Promise<void>;
-  journal_files: JournalReadPort; journal_path: string; stopHeartbeat(): Promise<void>;
+  journal_files: RuntimeAppendSession; journal_path: string; stopHeartbeat(): Promise<void>;
   cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>>;
   http<R extends TObject>(method: "GET" | "POST", path: string, body: object | undefined,
     purpose: Principal["purpose"] | null, schema: R): Promise<Reply<R>>;

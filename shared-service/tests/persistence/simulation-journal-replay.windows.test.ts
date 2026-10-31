@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { FileStatus } from "../../src/ports/platform.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
+import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
-import { createJournalPublication } from "../fixtures/journal-publication.js";
+import { createJournalPublication, fileHash } from "../fixtures/journal-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -64,17 +68,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
     expect(replay.readDevice(device.entity_id)).toEqual(device);
     expect(await env.records()).toEqual(records);
-    expect(await env.writer.commit(draft)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id } });
-    const after = await env.records();
-    expect(after.slice(0, -1)).toEqual(records);
-    expect(after.at(-1)).toMatchObject({ event_type: "recovery_committed", event_id: candidate.recovery_event_id, record_seq: previous.record_seq + 1 });
-    const recovered = new PublishedJournalReader(env.journal_files, 3);
-    expect((await recovered.read()).status).toBe("verified_prefix");
-    expect(recovered.readTask(task_id)).toEqual(task);
-    expect(recovered.readInventory(env.source_id)).toEqual(env.writer.readInventory(env.source_id));
-    expect(recovered.readDevice(device.entity_id)).toEqual(env.writer.readDevice(device.entity_id));
-    expect(recovered.readDevice(device.entity_id)?.value.resources.UV.position).toMatchObject({ knowledge: "unknown", candidate: { value: 500 } });
-    expect(env.native_operations).toEqual(operations);
-    expect(await env.records()).toEqual(after);
+    const path = "数据/recovered.ndjson", targetSegment = randomUUID(), created = await env.journal_files.createExclusive(path);
+    if (created.status === FileStatus.Fault) throw new Error(created.error.message);
+    try {
+      const writer = new JournalWriter({ files: env.journal_files, handle: created.value, codec: createSimulationJournalCodec(),
+        service_instance_id: randomUUID(), segment_id: targetSegment, initial_offset: 0, last_durable_boundary: previous,
+        storage_epoch: 2, enable_simulation_commits: true, recovery_source: replay.recoverySource() });
+      expect(writer.status().recovery_pending).toBe(true);
+      expect(await writer.commit(draft)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id, segment_id: targetSegment } });
+      expect(writer.status().recovery_pending).toBe(false);
+      expect(replay.readDevice(device.entity_id)).toEqual(device);
+      expect(env.writer.readDevice(device.entity_id)).toEqual(device);
+      const original = await readFile(join(env.runtime_directory, env.journal_path));
+      const generation_id = randomUUID();
+      publication.generation.previous_generation_id = publication.generation.generation_id;
+      publication.generation.generation_id = generation_id;
+      publication.generation.closed_segments = [{ path: env.journal_path, segment_id: segment, first_record_seq: 1,
+        prev_record_hash: GENESIS_HASH, byte_length: original.length, sha256: fileHash(original),
+        last_record_seq: previous.record_seq, last_record_hash: previous.record_hash }];
+      publication.generation.active_segment = { path, segment_id: targetSegment, first_record_seq: previous.record_seq + 1, prev_record_hash: previous.record_hash };
+      publication.manifest.generation_id = generation_id;
+      publication.manifest.generation_path = "journal/generations/recovered.json";
+      publication.refresh();
+      await writeFile(join(env.runtime_directory, publication.manifest.generation_path), publication.files[publication.manifest.generation_path]!, { flag: "wx" });
+      await writeFile(join(env.runtime_directory, "journal/manifest.json"), publication.files["journal/manifest.json"]!);
+      const recovered = new PublishedJournalReader(env.journal_files, 3);
+      expect((await recovered.read()).status).toBe("verified_prefix");
+      expect(recovered.status().last_verified_boundary?.record_seq).toBe(previous.record_seq + 1);
+      expect(recovered.readTask(task_id)).toEqual(task);
+      expect(recovered.readInventory(env.source_id)).toEqual(writer.readInventory(env.source_id));
+      expect(recovered.readDevice(device.entity_id)).toEqual(writer.readDevice(device.entity_id));
+      expect(recovered.readDevice(device.entity_id)?.value.resources.UV.position).toMatchObject({ knowledge: "unknown", candidate: { value: 500 } });
+      expect(env.native_operations).toEqual(operations);
+      expect(await env.records()).toEqual(records);
+    } finally { expect((await env.journal_files.close(created.value)).status).toBe("ok"); }
   }, 40000);
 });

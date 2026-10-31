@@ -82,6 +82,18 @@ export class BusinessCommitState {
     const entity = this.entities.get(`inventory/${source_id}`);
     return entity?.entity_kind === EntityKind.Inventory ? structuredClone(entity) : null;
   }
+  fork(): BusinessCommitState {
+    const copy = new BusinessCommitState();
+    const snapshot = structuredClone({ entities: this.entities, commits: this.commits, settlements: this.settlements, facts: this.facts });
+    copy.entities = snapshot.entities;
+    copy.commits = snapshot.commits;
+    copy.settlements = snapshot.settlements;
+    copy.facts = snapshot.facts;
+    for (const index of [copy.commits, copy.settlements, copy.facts]) {
+      for (const entry of index.values()) Object.freeze(entry.receipt);
+    }
+    return copy;
+  }
   rememberDurableFact(draft: DurableFactDraft, receipt: DurableReceipt, service_instance_id: string): void {
     this.facts.set(receipt.event_id, { draft, receipt, service_instance_id });
   }

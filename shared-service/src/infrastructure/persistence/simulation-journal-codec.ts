@@ -17,9 +17,10 @@ class TaskControlCommittedEventValidator extends JournalEventValidator<JournalEv
   private readonly validator = createValidator(LocalTaskControlRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+const effectRecordSchema = Type.Union([LocalTaskProgressRecordSchema, SimulationEffectRecordSchema]);
 class EffectCommittedEventValidator extends JournalEventValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createValidator(Type.Union([LocalTaskProgressRecordSchema, SimulationEffectRecordSchema]));
+  private readonly validator = createValidator(effectRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationInitializedEventValidator extends JournalEventValidator<JournalEventType.SimulationInitialized> {
@@ -45,14 +46,14 @@ class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEvent
 }
 type SimulationJournalEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted;
-const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
-  ...deviceJournalValidators,
-  [JournalEventType.TaskAccepted]: new TaskAcceptedEventValidator(),
-  [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
-  [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
-  [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
-  [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
-});
 export function createSimulationJournalCodec(): JournalCodec {
+  const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
+    ...deviceJournalValidators,
+    [JournalEventType.TaskAccepted]: new TaskAcceptedEventValidator(),
+    [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
+    [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
+    [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
+    [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
+  });
   return new JournalCodec(new Map(Object.entries(validators)));
 }

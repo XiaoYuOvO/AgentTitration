@@ -33,6 +33,7 @@ export class SimulationJournalReader {
   private failure: JournalReadError | null = null;
   private reading = false;
   private activeRead = false;
+  private activeComplete = false;
 
   constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS) {
     validateLimits(limits);
@@ -56,6 +57,10 @@ export class SimulationJournalReader {
   status() {
     return { reading: this.reading, active_segment_read: this.activeRead, stopped: this.failure !== null,
       last_verified_boundary: this.replay.status().last_verified_boundary, error: this.failure ? copyError(this.failure) : null };
+  }
+  recoverySource(): SimulationJournalReplay {
+    if (this.reading || this.failure || !this.activeComplete) throw new Error("Journal segments are not complete for recovery.");
+    return this.replay.sealForRecovery();
   }
   readTask(task_id: string) { return this.replay.readTask(task_id); }
   readDevice(device_id: string) { return this.replay.readDevice(device_id); }
@@ -84,7 +89,10 @@ export class SimulationJournalReader {
       result = rejected({ ...error, close_fault: closeFault }, result.summary);
     }
     if (result.status === JournalSegmentStatus.Rejected) return this.stop(result.error, result.summary);
-    if (reference.kind === JournalSegmentKind.Active) this.activeRead = true;
+    if (reference.kind === JournalSegmentKind.Active) {
+      this.activeRead = true;
+      this.activeComplete = result.status === JournalSegmentStatus.Complete;
+    }
     return result;
   }
   private async scan(handle: FileHandle, reference: JournalSegmentReference, scanner: JournalLineScanner): Promise<JournalSegmentResult> {

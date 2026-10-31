@@ -18,17 +18,17 @@
 
 read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 rejected。失败结果保存阶段、路径和文件或段错误。查询继续返回已验证前缀，尾片段沿用段读取器的报告。
 
-当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。含尾隔离证据的代次等待隔离装配接入。恢复提交与可写状态装载由启动协调器负责。
+当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。含尾隔离证据的代次和目录恢复等待启动装配接入。
 
 ## 验证
 
-[发布入口验证](<../../tests/persistence/published-journal-reader.test.ts>)包含 13 项测试。主路径检查固定入口、旧基线复用和连续两段。失败路径检查以下内容。
+[发布入口验证](<../../tests/persistence/published-journal-reader.test.ts>)包含 15 项测试。主路径检查固定入口、旧基线复用和连续两段。状态交接另检查完整读取、封存及尾片段拒绝。失败路径检查以下内容。
 
 - 代次哈希、身份、引用路径和段序号。
 - 基线文件哈希与内容哈希。
 - 缺失入口、重复 JSON 键与非零基线。
 - 已验证前缀、双故障与文件上限。
 
-[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)创建独立测试目录的初始基线和发布引用，再通过同一文件会话读取。已完成 UV 的任务、预算与库存重建一致，确认量为 500 步。重建前后的业务记录和设备命令保持原值。
+[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)通过同一文件会话读取测试目录的发布引用。已完成 UV 的任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)另验证新段恢复与再次重建，原段记录和设备操作保持原值。
 
-发布入口、段读取、业务写入与重放共 4 个测试文件、31 项测试通过。类型检查、构建和 lint 均通过。
+发布入口、段读取、业务写入与重放共 4 个测试文件、43 项测试通过。类型检查、构建和 lint 均通过。

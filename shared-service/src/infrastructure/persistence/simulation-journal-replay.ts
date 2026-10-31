@@ -3,6 +3,7 @@ import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
 import { GENESIS_HASH } from "./journal-codec.js";
+import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
 
@@ -65,37 +66,57 @@ const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entrie
 
 export class SimulationJournalReplay {
   private readonly codec = createSimulationJournalCodec();
-  private readonly business = new BusinessCommitState();
-  private boundary: DurableReceipt | null = null;
-  private failure: JournalReplayError | null = null;
+  readonly #business = new BusinessCommitState();
+  #boundary: DurableReceipt | null = null;
+  #failure: JournalReplayError | null = null;
+  #sealed = false;
+  #claimed = false;
+  readonly #segments = new Set<string>();
 
   constructor(private readonly storage_epoch: number) {
     if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid recovery storage epoch.");
   }
+  sealForRecovery(): SimulationJournalReplay {
+    if (this.#failure) throw this.#failure;
+    if (this.#claimed) throw new Error("Recovery state was already claimed.");
+    this.#sealed = true;
+    return this;
+  }
+  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): BusinessCommitState {
+    if (!source.#sealed || source.#claimed || source.#failure) throw new Error("Recovery source is not available.");
+    if (storage_epoch !== source.storage_epoch || !sameValue(boundary, source.#boundary) || source.#segments.has(segment_id)) {
+      throw new Error("Recovery source epoch, boundary or target segment does not match.");
+    }
+    const state = source.#business.fork();
+    source.#claimed = true;
+    return state;
+  }
   consumeLine(line: Uint8Array, expected_segment_id: string): DurableReceipt {
-    if (this.failure) throw this.failure;
+    if (this.#failure) throw this.#failure;
+    if (this.#sealed) throw new Error("Journal replay is sealed for recovery.");
     try {
-      const record = this.codec.verifyLine(line, this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
+      const record = this.codec.verifyLine(line, this.#boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
       if (record.segment_id !== expected_segment_id) throw new JournalReplayError(JournalReplayErrorCode.SegmentMismatch, "Journal record belongs to another segment.");
       const handler = replayHandlers.get(record.event_type);
       if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
-      handler.apply(record, { business: this.business, receipt });
-      this.boundary = receipt;
+      handler.apply(record, { business: this.#business, receipt });
+      this.#segments.add(record.segment_id);
+      this.#boundary = receipt;
       return { ...receipt };
     } catch (error) {
-      this.failure = error instanceof JournalReplayError ? error : new JournalReplayError(JournalReplayErrorCode.InvalidRecord,
+      this.#failure = error instanceof JournalReplayError ? error : new JournalReplayError(JournalReplayErrorCode.InvalidRecord,
         error instanceof Error ? error.message : "Invalid simulation journal record.");
-      throw this.failure;
+      throw this.#failure;
     }
   }
   status() {
-    return { status: this.failure ? JournalReplayStatus.Rejected : JournalReplayStatus.VerifiedPrefix,
-      last_verified_boundary: this.boundary ? { ...this.boundary } : null,
-      error: this.failure ? { code: this.failure.code, message: this.failure.message } : null };
+    return { status: this.#failure ? JournalReplayStatus.Rejected : JournalReplayStatus.VerifiedPrefix,
+      last_verified_boundary: this.#boundary ? { ...this.#boundary } : null,
+      error: this.#failure ? { code: this.#failure.code, message: this.#failure.message } : null };
   }
-  readTask(task_id: string) { return this.business.readTask(task_id); }
-  readDevice(device_id: string) { return this.business.readDevice(device_id); }
-  readInventory(source_id: string) { return this.business.readInventory(source_id); }
+  readTask(task_id: string) { return this.#business.readTask(task_id); }
+  readDevice(device_id: string) { return this.#business.readDevice(device_id); }
+  readInventory(source_id: string) { return this.#business.readInventory(source_id); }
 }

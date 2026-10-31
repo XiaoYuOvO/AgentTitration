@@ -25,4 +25,4 @@
 
 [真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从发布入口重建已完成的 UV，再保存恢复候选。第二次重建时，原任务终态保持，设备旧位置 500 步保存在候选中。原记录前缀和设备操作保持原值。
 
-8 项候选测试及真实 Worker 验证通过。恢复记录校验、业务匹配和写入重放见[恢复提交实现](<recovery-commit.md>)。可写状态装载及核对案例等待后续接入。
+8 项候选测试及真实 Worker 验证通过。恢复记录校验、业务匹配和写入重放见[恢复提交实现](<recovery-commit.md>)。已验证实体与索引通过[状态交接](<recovery-handoff.md>)装入新写入器。核对案例等待后续接入。

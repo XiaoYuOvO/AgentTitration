@@ -11,6 +11,7 @@ export class PublishedJournalReader {
   private readonly journal: SimulationJournalReader;
   private reading = false;
   private finished = false;
+  private complete = false;
   private failure: PublicationReadError | null = null;
   private phase = PublicationReadPhase.Manifest;
   private path = PUBLICATION_MANIFEST_PATH;
@@ -35,6 +36,10 @@ export class PublishedJournalReader {
     return { reading: this.reading, finished: this.finished, last_verified_boundary: this.journal.status().last_verified_boundary,
       error: this.failure ? structuredClone(this.failure) : null };
   }
+  recoverySource() {
+    if (this.reading || !this.finished || !this.complete || this.failure) throw new Error("Publication is not complete for recovery.");
+    return this.journal.recoverySource();
+  }
   readTask(task_id: string) { return this.journal.readTask(task_id); }
   readDevice(device_id: string) { return this.journal.readDevice(device_id); }
   readInventory(source_id: string) { return this.journal.readInventory(source_id); }
@@ -58,6 +63,7 @@ export class PublishedJournalReader {
       if (result.status === JournalSegmentStatus.IncompleteTail) return { status: PublicationReadStatus.IncompleteTail,
         publication, segments, last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
     }
+    this.complete = true;
     return { status: PublicationReadStatus.VerifiedPrefix, publication, segments,
       last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
   }

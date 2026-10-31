@@ -12,6 +12,7 @@ export enum JournalWriterPhase {
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { FileStatus } from "../../ports/platform.js";
 import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
@@ -25,6 +26,7 @@ import { BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } f
 import type { BusinessRecordIdentity, CommitSnapshot, DurableFactDraft } from "./business-commit-state.js";
 import type { JournalBoundary } from "./journal-codec.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
+import { SimulationJournalReplay } from "./simulation-journal-replay.js";
 
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
@@ -37,6 +39,7 @@ export type JournalWriterOptions = Readonly<{
   storage_epoch: number;
   enable_local_task_commits?: boolean;
   enable_simulation_commits?: boolean;
+  recovery_source?: SimulationJournalReplay;
   max_pending?: number;
   event_id?: () => string;
   recorded_at?: () => string;
@@ -47,8 +50,18 @@ export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterP
 function matchesRecordBoundary(identity: BusinessRecordIdentity | null, previous: JournalBoundary): boolean {
   return identity === null || (identity.previous.record_seq === previous.record_seq && identity.previous.record_hash === previous.record_hash);
 }
+function validateBusinessStart(options: JournalWriterOptions): void {
+  const enabled = options.enable_local_task_commits === true || options.enable_simulation_commits === true;
+  if (enabled && (options.initial_offset !== 0 || options.last_durable_boundary !== null) && !options.recovery_source) {
+    throw new Error("Business commits require an explicitly fresh journal or a recovery source.");
+  }
+  if (options.recovery_source && (options.enable_simulation_commits !== true || options.enable_local_task_commits === true || options.initial_offset !== 0)) {
+    throw new Error("Recovery requires a fresh simulation journal segment.");
+  }
+}
 export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
-  private readonly business = new BusinessCommitState();
+  private readonly business: BusinessCommitState;
+  private recoveryPending: boolean;
   private readonly options: JournalWriterOptions;
   private readonly maxPending: number;
   private tail: Promise<void> = Promise.resolve();
@@ -71,14 +84,16 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     validateBoundary(this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
     for (const enabled of [options.enable_local_task_commits, options.enable_simulation_commits]) {
-      if ((enabled !== undefined && typeof enabled !== "boolean") || (enabled === true && (this.offset !== 0 || this.boundary !== null))) {
-        throw new Error("Business commits require an explicitly fresh journal.");
-      }
+      if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("Invalid business commit mode.");
     }
+    validateBusinessStart(options);
+    this.business = options.recovery_source === undefined ? new BusinessCommitState()
+      : SimulationJournalReplay.claimRecoveryState(options.recovery_source, this.epoch, this.boundary, options.segment_id);
+    this.recoveryPending = options.recovery_source !== undefined;
   }
 
-  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null }> {
-    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary };
+  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null; recovery_pending: boolean }> {
+    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary, recovery_pending: this.recoveryPending };
   }
 
   readTask(task_id: string): SimulationTaskEntity | null {
@@ -96,6 +111,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   recordFact(draft: FactDraft): Promise<WriteResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
+    if (this.recoveryPending) return Promise.resolve(this.rejected("Recovery commit is required before recording facts."));
     let snapshot: unknown;
     let fact: DurableFactDraft | null = null;
     try {
@@ -138,8 +154,12 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.fault) return this.fault;
       const prepared = this.business.prepare(snapshot);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
+      if (this.recoveryPending && snapshot.draft.event_type !== JournalEventType.RecoveryCommitted) return this.rejected("A recovery commit is required before business writes.");
       const result = await this.append(prepared.record_draft, prepared.record_identity);
-      if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
+      if (result.status === WriteStatus.Durable) {
+        prepared.publish(result.receipt);
+        this.recoveryPending = false;
+      }
       return result;
     });
   }

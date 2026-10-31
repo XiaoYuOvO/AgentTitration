@@ -57,7 +57,7 @@
 - [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)含[发布入口装配方案](<../shared-service/docs/spec/persistence.md#发布入口只读装配>)。代码入口见[只读日志重放](<../shared-service/docs/impl/journal-replay.md>)、[有界段读取](<../shared-service/docs/impl/journal-reader.md>)与[发布入口装配](<../shared-service/docs/impl/journal-publication.md>)。
-- [恢复状态与提交](<../shared-service/docs/spec/recovery-state.md>)：任务中断、旧物理依据失效与预留保留。代码入口见[恢复候选](<../shared-service/docs/impl/recovery-state.md>)和[恢复记录提交](<../shared-service/docs/impl/recovery-commit.md>)。
+- [恢复状态与提交](<../shared-service/docs/spec/recovery-state.md>)：任务中断、旧物理依据失效与预留保留。代码入口见[恢复候选](<../shared-service/docs/impl/recovery-state.md>)、[恢复记录提交](<../shared-service/docs/impl/recovery-commit.md>)和[状态交接](<../shared-service/docs/impl/recovery-handoff.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)。

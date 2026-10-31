@@ -390,4 +390,73 @@ describe("recovery business commit", () => {
     expect(() => state.codec.encode(record, { ...metadata, prev_record_hash: "1".repeat(64) })).toThrow();
     expect(() => state.codec.encode(record, { ...metadata, record_seq: 6 })).toThrow();
   });
+
+  function restoration(state: Awaited<ReturnType<typeof reserved>>) {
+    const source = rebuilt(state.files.bytes).sealForRecovery(), files = new MemoryJournalFiles();
+    const options = { files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(855), segment_id: fixtureId(856),
+      initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2,
+      enable_simulation_commits: true, recovery_source: source, event_id: () => fixtureId(859) };
+    return { source, files, options };
+  }
+  it("transfers entities and all causal indexes, opening writes only after the new recovery is synced", async () => {
+    const state = await reserved(), saved = await state.writer.recordFact(state.observation);
+    if (saved.status !== WriteStatus.Durable) throw new Error("Missing source observation.");
+    const before = views(state.writer), original = Buffer.from(state.files.bytes), restored = restoration(state);
+    const writer = new JournalWriter(restored.options);
+    expect(views(writer)).toEqual(before);
+    const repeated = await writer.commit(state.reserve);
+    expect(repeated).toMatchObject({ status: "already_committed", receipt: { record_seq: 3, storage_epoch: 2 } });
+    if (repeated.status !== WriteStatus.AlreadyCommitted) throw new Error("Missing restored commit.");
+    expect(Object.isFrozen(repeated.receipt)).toBe(true);
+    expect(await writer.commit({ ...state.reserve, commit_id: fixtureId(857) })).toMatchObject({ status: "rejected", message: "Settlement identity already committed." });
+    expect(await writer.commit(state.settlement(saved.receipt.event_id))).toMatchObject({ status: "rejected", message: "A recovery commit is required before business writes." });
+    expect(await writer.recordFact(state.observation)).toMatchObject({ status: "rejected" });
+    expect(restored.files.bytes.length).toBe(0);
+    const entered = gate(), release = gate();
+    restored.files.beforeSync = async () => { entered.release(); await release.promise; };
+    const draft = recovery({ ...state, writer }), pending = writer.commit(draft);
+    await entered.promise;
+    expect(writer.status().recovery_pending).toBe(true);
+    expect(views(writer)).toEqual(before);
+    release.release();
+    expect(await pending).toMatchObject({ status: "durable", receipt: { record_seq: 6, segment_id: fixtureId(856), event_id: draft.payload.recovery_event_id } });
+    expect(writer.status().recovery_pending).toBe(false);
+    expect((await writer.recordFact(state.observation)).status).toBe("durable");
+    expect(views(state.writer)).toEqual(before);
+    expect(state.files.bytes).toEqual(original);
+    expect(restored.source.readTask(fixtureId(203))).toEqual(before[0]);
+    expect(() => restored.source.consumeLine(Buffer.from("{}\n"), fixtureId(802))).toThrow("sealed");
+    const replay = new SimulationJournalReplay(3);
+    for (const [bytes, segment] of [[original, fixtureId(802)], [restored.files.bytes, fixtureId(856)]] as const) {
+      for (const line of bytes.toString("utf8").split("\n").slice(0, -1)) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    }
+    expect([replay.readTask(fixtureId(203)), replay.readDevice(fixtureId(204)), replay.readInventory(fixtureId(44))]).toEqual(views(writer));
+  });
+  it("checks the epoch, complete boundary and historical segment before consuming the source once", async () => {
+    const state = await reserved(), restored = restoration(state), boundary = restored.options.last_durable_boundary;
+    if (!boundary) throw new Error("Missing restored boundary.");
+    for (const changes of [{ storage_epoch: 3 }, { last_durable_boundary: { ...boundary, record_hash: "1".repeat(64) } }, { segment_id: fixtureId(802) }]) {
+      expect(() => new JournalWriter({ ...restored.options, ...changes })).toThrow("does not match");
+    }
+    expect(new JournalWriter(restored.options).status().recovery_pending).toBe(true);
+    expect(() => new JournalWriter(restored.options)).toThrow("not available");
+  });
+  it("does not open recovery admission for an old recovery commit receipt", async () => {
+    const state = await reserved(), draft = recovery(state);
+    expect((await state.writer.commit(draft)).status).toBe("durable");
+    const restored = restoration(state), writer = new JournalWriter(restored.options);
+    expect((await writer.commit(draft)).status).toBe("already_committed");
+    expect(writer.status().recovery_pending).toBe(true);
+    expect(await writer.recordFact(state.observation)).toMatchObject({ status: "rejected" });
+    expect(restored.files.bytes.length).toBe(0);
+  });
+  it("retains recovery admission and old entities after a restored writer sync failure", async () => {
+    const state = await reserved(), before = views(state.writer), restored = restoration(state), writer = new JournalWriter(restored.options);
+    restored.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
+      message: "Injected restored writer failure.", write_outcome: WriteOutcome.Uncertain };
+    expect(await writer.commit(recovery({ ...state, writer }))).toMatchObject({ status: "storage_fault", write_outcome: "uncertain" });
+    expect(writer.status()).toMatchObject({ recovery_pending: true, storage_epoch: 3 });
+    expect(views(writer)).toEqual(before);
+    expect(restored.source.readTask(fixtureId(203))).toEqual(before[0]);
+  });
 });
