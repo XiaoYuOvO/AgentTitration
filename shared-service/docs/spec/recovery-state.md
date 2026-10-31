@@ -8,7 +8,7 @@ prepareSimulationRecovery 接收同一已验证前缀中的设备、任务和库
 
 now_ms 使用四位年份内的安全整数毫秒。版本达到安全整数上限时拒绝构造。候选包含 recovery_event_id、recovered_at、changes、interrupted_task_ids 和 unresolved_operation_ids。changes 依次保存设备、按 ID 排序的任务及库存。
 
-候选只表达状态转换。调用方负责绑定已验证发布前缀和本次恢复记录。recovery_event_id 必须是随后恢复记录的实际 event_id。当前片不提交日志；recovery_committed 校验器、可写装载和核对案例随后接入。
+候选只表达状态转换。调用方负责绑定已验证发布前缀和本次恢复记录。recovery_event_id 必须是随后恢复记录的实际 event_id。恢复记录按下述提交规则写入。可写状态装载和核对案例由后续启动装配接入。
 
 ## 任务
 
@@ -39,6 +39,22 @@ unresolved_effects 合并原设备、库存及本次中断任务在途单元的�
 替换增加存储 version。remaining 变为 null，原已知余额、批次及依据保存在 candidate。已有 unknown 的原因和候选保持原值。reserved 保持原值，原未知影响与本次关联操作取并集。device_state_version 更新为本次主机设备版本。
 
 其余库存保持原值。恢复不补算确认量，不释放预留，也不扣除预算。
+
+## 恢复记录与业务提交
+
+SimulationBusinessCommit 和 SimulationBusinessRecord 增加 recovery_committed。记录使用闭合 Schema，correlation 包含本次独立 operation_id。input_event_ids 与 settlement_keys 均为空，changes 为非空更新集合，expected_version 为正数。
+
+payload 保存 operation=recover、mock=true、recovery_event_id、now_ms、recovered_at、previous_boundary、interrupted_task_ids 和 unresolved_operation_ids。previous_boundary 包含 record_seq 与 record_hash。候选的时刻、全部替换及两类 ID 列表由已提交实体重算并逐项比对，不能遗漏或增加变更。当前模拟状态必须包含且只包含一个设备。
+
+恢复记录沿用调用方预分配的 recovery_event_id，不消耗普通事件 ID 生成器。日志校验器要求外壳 event_id 与该 ID 相等，外壳序号为前驱序号加 1，prev_record_hash 等于声明前驱哈希。写入和重放使用同一验证器。
+
+CommitSnapshot 增加可空 record_identity，保存恢复事件 ID 及前驱。入队校验只使用该声明构造校验外壳，不读取实时前驱。出队完成业务匹配后，append 在首个 await 前核对当前边界。边界变化时返回 rejected，保留原实体及文件，不冻结仍健康的写入器。普通提交与事实保留原事件 ID 分配方式。
+
+同 commit_id、同内容先返回原回执，不因旧前驱被拒绝。不同内容继续返回身份冲突。首次恢复提交只在 append 与 sync 均成功后发布全部实体和提交索引。同步失败时原实体保持原值，写入器沿用现有故障冻结与不确定结果。
+
+重放增加静态恢复处理器。处理器在验证外壳绑定后，复用完整候选匹配和原子发布。同内容重复提交保持原索引和实体。事实入口继续拒绝恢复等业务记录。
+
+本片验证原子业务状态到文件日志再重建的路径。启动后的业务状态交接、新段发布和目录恢复装配继续独立实现。公开契约生成包含恢复提交与记录 Schema。
 
 ## 验证
 
