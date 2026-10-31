@@ -28,4 +28,4 @@ closed 段在 EOF 后核对总长度、完整文件哈希及末记录边界。ac
 - 读取与关闭同时失败、零进展和行长度上限。
 - 空封闭段范围拒绝与并发 busy。
 
-[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)以 4096 字节为上限直接读取日志文件，恢复 500 步 UV 的任务与库存状态。重建前后的业务记录和设备命令保持原值。
+[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)由[发布入口装配](<journal-publication.md>)读取初始基线与活动段。段读取使用默认的 65536 字节上限，恢复 500 步 UV 的任务与库存状态。重建前后的业务记录和设备命令保持原值。

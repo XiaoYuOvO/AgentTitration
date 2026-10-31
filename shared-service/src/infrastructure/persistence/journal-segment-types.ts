@@ -11,7 +11,7 @@ export enum JournalReadPhase { Accept = "accept", Open = "open", Read = "read", 
 export enum JournalReadCode {
   Busy = "busy", Stopped = "stopped", InvalidReference = "invalid_reference", BoundaryMismatch = "boundary_mismatch",
   OpenFailed = "open_failed", ReadFailed = "read_failed", CloseFailed = "close_failed", PortThrew = "port_threw",
-  InvalidRead = "invalid_read", NoProgress = "no_progress", OffsetLimit = "offset_limit", LineLimit = "line_limit",
+  InvalidRead = "invalid_read", NoProgress = "no_progress", OffsetLimit = "offset_limit", LineLimit = "line_limit", FileLimit = "file_limit",
   InvalidRecord = "invalid_record", LengthMismatch = "length_mismatch", HashMismatch = "hash_mismatch", ClosedTail = "closed_tail",
 }
 const base = { path: Type.String({ minLength: 1 }), segment_id: Uuid, first_record_seq: PositiveInteger, prev_record_hash: Sha256 };

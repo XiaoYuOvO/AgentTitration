@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
-import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalSegmentKind, JournalSegmentStatus } from "../../src/infrastructure/persistence/journal-segment-types.js";
-import { SimulationJournalReader } from "../../src/infrastructure/persistence/simulation-journal-reader.js";
+import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
+import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
+import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 import type { HttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 
@@ -21,20 +23,25 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await env.application.drain();
     const records = await env.records(), segment = records[0]?.segment_id;
     if (!segment) throw new Error("文件日志缺少段身份。");
-    const operations = [...env.native_operations], replay = new SimulationJournalReader(env.journal_files, 2,
-      { read_chunk_bytes: 4096, max_line_bytes: 1048576 });
-    const result = await replay.readSegment({ kind: JournalSegmentKind.Active, path: env.journal_path, segment_id: segment,
-      first_record_seq: 1, prev_record_hash: GENESIS_HASH });
-    if (result.status !== JournalSegmentStatus.Complete) throw new Error(JSON.stringify(result.error));
-    expect(result.summary.observed_bytes).toBeGreaterThan(4096);
-    expect(result.summary.valid_prefix_bytes).toBe(result.summary.observed_bytes);
-    expect(result.summary.file_sha256).toMatch(/^[0-9a-f]{64}$/);
+    const publication = createJournalPublication(segment, env.journal_path);
+    for (const [path, bytes] of Object.entries(publication.files)) {
+      const target = join(env.runtime_directory, path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, bytes, { flag: "wx" });
+    }
+    const operations = [...env.native_operations], replay = new PublishedJournalReader(env.journal_files, 2);
+    const result = await replay.read();
+    if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));
+    const summary = result.segments.at(-1);
+    expect(summary?.observed_bytes).toBeGreaterThan(4096);
+    expect(summary?.valid_prefix_bytes).toBe(summary?.observed_bytes);
+    expect(summary?.file_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));
     expect(replay.readTask(task_id)?.value).toMatchObject({ status: "succeeded", progress: { confirmed_steps: "500" },
       budgets: [{ used_steps: "500", reserved_steps: "0" }] });
     expect(replay.readInventory(env.source_id)).toEqual(env.writer.readInventory(env.source_id));
     const last = records.at(-1);
-    expect(replay.status()).toMatchObject({ stopped: false, active_segment_read: true,
+    expect(replay.status()).toMatchObject({ finished: true,
       last_verified_boundary: { storage_epoch: 2 }, error: null });
     expect(replay.status().last_verified_boundary?.record_seq).toBeGreaterThanOrEqual(last?.record_seq ?? 0);
     expect(env.native_operations).toEqual(operations);

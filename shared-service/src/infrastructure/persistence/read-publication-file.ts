@@ -1,0 +1,51 @@
+import { WriteOutcome } from "../../../../contracts/src/journal.js";
+import { FileStatus } from "../../ports/platform.js";
+import type { FileHandle, PlatformFault } from "../../ports/platform.js";
+import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
+import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
+import { PUBLICATION_FILE_LIMIT } from "./publication-types.js";
+
+function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
+  return cause instanceof JournalReadFailure ? cause.detail : journalReadError(phase, JournalReadCode.PortThrew,
+    cause instanceof Error ? cause.message : "Publication file operation threw.");
+}
+async function collect(files: JournalReadPort, handle: FileHandle): Promise<Buffer> {
+  const buffer = Buffer.allocUnsafe(PUBLICATION_FILE_LIMIT);
+  let offset = 0;
+  for (;;) {
+    const max_bytes = Math.min(65536, PUBLICATION_FILE_LIMIT - offset + 1);
+    const result = await files.read(handle, { offset, max_bytes });
+    if (result.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.ReadFailed, "Publication file read failed.", result.error));
+    const { bytes, eof } = result.value;
+    if (bytes.byteLength > max_bytes) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.InvalidRead, "Publication read exceeds its requested limit."));
+    if (bytes.byteLength === 0 && !eof) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.NoProgress, "Publication read made no progress."));
+    if (offset + bytes.byteLength > PUBLICATION_FILE_LIMIT) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.FileLimit, "Publication file exceeds its byte limit."));
+    buffer.set(bytes, offset); offset += bytes.byteLength;
+    if (eof) return Buffer.from(buffer.subarray(0, offset));
+  }
+}
+async function close(files: JournalReadPort, handle: FileHandle): Promise<PlatformFault | null> {
+  try {
+    const result = await files.close(handle);
+    return result.status === FileStatus.Fault ? result.error : null;
+  } catch (cause) {
+    return { operation: JournalReadPhase.Close, phase: JournalReadPhase.Close, code: JournalReadCode.PortThrew,
+      platform_code: null, message: cause instanceof Error ? cause.message : "Publication file close threw.", write_outcome: WriteOutcome.NotStarted };
+  }
+}
+export async function readPublicationFile(files: JournalReadPort, path: string): Promise<Buffer> {
+  let handle: FileHandle;
+  try {
+    const opened = await files.open(path);
+    if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Publication file open failed.", opened.error));
+    handle = opened.value;
+  } catch (cause) { throw new JournalReadFailure(caught(cause, JournalReadPhase.Open)); }
+  let result: { bytes: Buffer; error: null } | { bytes: null; error: JournalReadError };
+  try { result = { bytes: await collect(files, handle), error: null }; }
+  catch (cause) { result = { bytes: null, error: caught(cause, JournalReadPhase.Read) }; }
+  const close_fault = await close(files, handle);
+  if (close_fault) throw new JournalReadFailure({ ...(result.error ?? journalReadError(JournalReadPhase.Close,
+    JournalReadCode.CloseFailed, "Publication file could not be closed.", close_fault)), close_fault });
+  if (result.error) throw new JournalReadFailure(result.error);
+  return result.bytes;
+}
