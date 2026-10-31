@@ -20,7 +20,9 @@ record_seq 在日切和重启后连续递增，使用 JSON 安全正整数。达
 
 JournalWriter 的 commit 与 recordFact 共用有界队列、record_seq、哈希链、文件偏移和 storage_epoch。业务提交在入队时验证并复制完整输入，在出队后检查实体版本与提交身份。recordFact 仅接受 send_intent、protocol_registered 和 device_observation。即使业务记录校验器已注册，事实入口仍拒绝业务事件。转换与检查期间不另建独立追加队列。
 
-enable_local_task_commits 显式启用原本地任务提交。该模式保持任务受理、管理和纯进度范围。enable_simulation_commits 另启用模拟实体初始化与设备 reserve、settle。两个开关均要求 initial_offset=0、last_durable_boundary=null。装配层仅在显式新初始化环境启用。已有日志的常规启动等待权威恢复接入；空内存索引不能代表已恢复。
+enable_local_task_commits 显式启用本地任务提交，范围为任务受理、管理和纯进度。enable_simulation_commits 另启用模拟实体初始化、设备 reserve、settle 与恢复提交。无恢复源时，任一业务开关都要求 initial_offset=0、last_durable_boundary=null。已有日志通过[已验证状态交接](<#已验证状态交接>)启用模拟恢复写入；空内存索引不能代表已恢复。
+
+模拟日志的完整静态校验器表在 createSimulationJournalCodec 装配时构造。导入 JournalWriter 不预先编译全部模拟日志 Schema。校验器复用固定 Schema 对象，使公共 AJV 缓存复用编译结果。每个 Codec 只持有装配完成的表，运行期间不注册或替换处理器。
 
 simulation_initialized 刷盘创建设备与库存，并保存初始声明和快照。统一写入器在事实刷盘后登记真实事实索引。设备结算先检查预留、事实关联及全部实体版本，再追加并同步。实体、提交与结算索引同时发布；同步失败时保留原状态。字段与范围见[M1 业务映射](<m1-contracts.md#模拟实体初始化与设备提交>)。
 
