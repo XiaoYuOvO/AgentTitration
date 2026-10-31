@@ -29,4 +29,4 @@ storage_epoch 标识当前重建批次。重放回执保留原事件、序号、
 
 [真实文件验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从文件 Worker 重读已完成 UV 的日志，重建 500 步、8750 nl 结算。重放前后业务记录和设备命令保持原值。该测试使用软件模拟 Pico，hardware_verified 仍为 false。
 
-本轮第 1 轮关键验证通过：2 个文件、8 项测试，其中包含原业务写入器的 3 项回归。类型检查、构建和 lint 通过。完整启动恢复尚待接入。
+日志重放验证覆盖 7 项内存业务用例和 1 项真实日志用例。类型检查、构建和 lint 通过。[有界段读取](<journal-reader.md>)负责原始文件字节的分帧与尾片段报告。完整启动恢复尚待接入。

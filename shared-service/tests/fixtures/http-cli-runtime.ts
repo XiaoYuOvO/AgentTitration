@@ -46,6 +46,7 @@ import { JournalWriter } from "../../src/infrastructure/persistence/journal-writ
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import type { JournalReadPort } from "../../src/infrastructure/persistence/journal-segment-types.js";
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { createSimulationInventories } from "../../src/infrastructure/simulation/inventory-fixture.js";
@@ -60,6 +61,7 @@ type Reply<R extends TObject> = Readonly<{ status: number; value: Static<R> }>;
 export type HttpCliRuntime = Readonly<{
   runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
   application: ServiceApplication; native_operations: readonly string[]; motion_started: Promise<void>;
+  journal_files: JournalReadPort; journal_path: string;
   cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>>;
   http<R extends TObject>(method: "GET" | "POST", path: string, body: object | undefined,
     purpose: Principal["purpose"] | null, schema: R): Promise<Reply<R>>;
@@ -201,6 +203,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     await writeFile(plan_file, JSON.stringify(plan), "utf8");
     let cli_sequence = 0;
     return { runtime_directory: runtime, service_instance_id, plan_file, plan, writer, source_id, application: app, native_operations, motion_started, close,
+      journal_files: session, journal_path: "数据/events.ndjson",
       async cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>> {
         const index = ++cli_sequence, out_path = join(runtime, `cli-${index}.stdout`), err_path = join(runtime, `cli-${index}.stderr`);
         const out = await open(out_path, "w"), err = await open(err_path, "w");
