@@ -1,0 +1,51 @@
+# 模拟恢复状态候选
+
+## 范围与接口
+
+prepareSimulationRecovery 接收同一已验证前缀中的设备、任务和库存，生成完整实体替换候选。当前范围覆盖既有等待与单 UV 任务，并保留执行单元中的来源影响。输入包含 recovery_event_id、now_ms、device、tasks、inventories。
+
+恢复上下文在入口验证闭合 Schema、实体身份与唯一性，再复制并冻结输入。now_ms 使用四位年份内的安全整数毫秒。版本达到安全整数上限时拒绝构造。候选包含 recovery_event_id、recovered_at、changes、interrupted_task_ids 和 unresolved_operation_ids。changes 依次保存设备、按 ID 排序的任务及库存。
+
+候选只表达状态转换。调用方负责绑定已验证发布前缀和本次恢复记录。recovery_event_id 必须是随后恢复记录的实际 event_id。当前片不提交日志；recovery_committed 校验器、可写装载和核对案例随后接入。
+
+## 任务
+
+accepted、running、pausing、paused 和 cancelling 转为 interrupted。每项增加存储 version 和 task_version。progress_seq、plan_revision、固定计划、进度、预算、取消意图和在途单元保持原值。暂停原因和待处置项保留，allowed_operations 清空。
+
+updated_at 和 finished_at 使用 now_ms 与原 updated_at 中较晚的时刻。终态任务保持原值，不生成任务替换。保留在途单元用于关联未决操作，不能作为重新派发依据。
+
+## 设备
+
+恢复增加存储 version、device_state_version 和 liquid_path.version。通信改为 unsynced，communication_generation、protocol_state_version、platform_version 和 mode 清空。资源 resource_version 与阀 valve_version 清空，counter_source 改为 UNKNOWN。
+
+armed、资源参考与位置、板位置、停止状态、能力、针筒内容和阀输出均转换为 unknown。旧 known 值及其依据保存在 candidate，原因使用 recovery_required。已有 unknown 的原因和候选保持原值。各项更新主机设备版本，并追加恢复事件 ID。
+
+液路的跳过依据清空。last_source 和 last_completed_action 作为历史记录保留。invalidated_by 保存本次恢复事件与 recovery_required，operation_id 为空。液路汇总变为 unknown。
+
+unresolved_effects 合并原设备、库存及本次中断任务在途单元的操作 ID，去重后排序。终态中的历史单元不重新引入操作；未解决影响由原 unresolved_effects 保留。恢复不将旧 armed、参考或软件计数提升为当前可用状态。
+
+## 库存与预留
+
+本次中断任务的在途成员中，aspirate、transfer 属于来源库存影响。上下文按 source_id 关联库存并记录 operation_id，来源缺失时拒绝构造。其他成员不增加来源库存影响。
+
+具备以下任一条件的库存生成替换。
+
+- 存在上述在途来源影响。
+- 原 reserved 大于 0。
+- 已有 unresolved_effects。
+
+替换增加存储 version。remaining 变为 null，原已知余额、批次及依据保存在 candidate。已有 unknown 的原因和候选保持原值。reserved 保持原值，原未知影响与本次关联操作取并集。device_state_version 更新为本次主机设备版本。
+
+其余库存保持原值。恢复不补算确认量，不释放预留，也不扣除预算。
+
+## 验证
+
+关键验证覆盖以下路径。
+
+- 等待和在途 UV 转为 interrupted，终态保持原值。
+- 旧物理已知值降为候选，已有未知依据保留。
+- 在途 UV 保留 500 步预算与 8750 nl 来源预留。
+- 原输入隔离、缺失来源和版本耗尽。
+- 从真实发布入口重建状态后生成恢复候选。
+
+持久化与启动顺序遵守[持久化规格](<persistence.md#启动恢复>)。任务终态规则见[任务生命周期](<task-lifecycle.md#任务状态>)，物理依据见[人工核对](<../../../docs/spec/reconciliation.md#重启与损坏>)。
