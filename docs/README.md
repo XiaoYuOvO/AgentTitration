@@ -9,7 +9,7 @@
 | 共享上位机服务 | [服务目标](<../shared-service/docs/intent/001-shared-device-service.md>) | [服务架构](<../shared-service/docs/spec/architecture.md>) | [服务实现状态](<../shared-service/docs/impl/README.md>) |
 | PicoPython 固件 | [固件目标](<../firmware/docs/intent/002-pico-firmware-rewrite.md>) | [固件架构](<../firmware/docs/spec/pico-firmware.md>) | [固件实现状态](<../firmware/docs/impl/README.md>) |
 
-## 当前审阅要求
+## 当前实施依据
 
 枚举、Axis、执行上下文、原生内存登记和错误边界已有实现。UV 结算上下文与圈复杂度检查已接入。13 个硬超限函数已按[存量治理方案](<../shared-service/docs/spec/complexity-reduction.md>)完成清理与拆分。各项的需求、设计与代码入口如下。
 

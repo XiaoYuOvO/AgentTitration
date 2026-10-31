@@ -4,6 +4,29 @@
 
 MCP 适配器通过 stdio 提供实验工具，通过[本机 API](<../../../docs/spec/client-api.md>)访问共享服务。用途权限由服务端检查，输入遵守[动作对象](<../../../docs/spec/plan-contract.md>)和[数值规则](<../../../docs/spec/numeric-contract.md>)。
 
+## M1 首批装配
+
+M1-G1 先注册以下 4 个工具，复用已经实现的 HTTP 路由。
+
+| 工具 | 首批支持范围 | HTTP 路由 |
+|---|---|---|
+| execute_moves | 预览、全等待及单 UV 模拟任务、同步或异步返回 | POST /plans/preview、POST /tasks |
+| get_execution_status | status 详情及有界等待 | GET /tasks/:task_id |
+| get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
+| get_lab_diagnostics | service 分区，读取当前实例与实际支持能力 | GET /service |
+
+其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，由服务按 supported_plans 拒绝未接入的计划。confirm=true 且 mock=false 时，服务继续返回原不支持错误。首批不注册任务管理和原生命令工具。
+
+入口为编译后的 dsh/src/mcp/stdio.js，参数为 --runtime 与运行目录。适配器读取该目录凭据中的 mcp 用途令牌；CLI 继续读取 management 用途。每个适配器进程固定目录身份和服务实例。实例变化时返回错误，写请求不自动重投。stdio 只传 MCP 消息，启动错误写 stderr。
+
+适配器使用现有 MCP SDK 的协议 Server，直接发布 TypeBox JSON Schema。工具由静态完整处理器表装配，输入在调用边界验证。预览 Schema 复用公共计划字段，不隐式填入动作参数。
+
+同步等待使用单调时钟和同一截止点。默认等待 30000 ms，上限为 120000 ms。轮询间隔最多 100 ms，每次 HTTP 查询使用剩余期限，单次连接最多等待 10000 ms。已暂停或终态立即返回。execution_blocked 非空时返回当前状态，return_reason 为 blocked。工具取消或 stdio 断开只结束客户端等待。
+
+工具文本保存 HTTP 客户端的 kind、status、value 或 code、correlation 及 write_outcome。execute_moves 另在顶层保存本次 request_id，等待查询不会覆盖该值。等待结果附 return_reason 与 fresh；无法取得新快照时保留最后任务快照，fresh=false，并另存 connection_error。等待上限为 wait_timeout，连接失败为 connection_lost。HTTP 非成功、传输失败及参数错误设置 isError；成功查询的任务结论不影响 isError。
+
+首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico。验证默认预览零业务写入、500 步结算、原请求查询、错实例拒绝，以及客户端退出后任务继续。只对本轮新增 MCP 功能计验证轮次。
+
 ## 输出格式
 
 每次工具调用只返回一个 JSON 文本结果，使用 MCP text 内容块。结果以[API 响应](<../../../docs/spec/client-api.md>)为基础，包含当前实例、业务数据或固定错误对象。
