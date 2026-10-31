@@ -14,19 +14,16 @@ import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { M1FactDraftSchema } from "../../../../contracts/src/device-observation.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import { SimulationBusinessCommitSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { TaskBusinessCommitSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
 import { recoveryMatches } from "./business-recovery-matching.js";
 
-const validateLocalCommit = createValidator(TaskBusinessCommitSchema);
-const validateSimulationCommit = createValidator(SimulationBusinessCommitSchema);
+import { validateBusinessCommit } from "./business-commit-validation.js";
 export const validateSimulationFact = createValidator(M1FactDraftSchema);
 export type DurableFactDraft = DeepReadonly<Static<typeof M1FactDraftSchema>>;
 export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
@@ -52,7 +49,7 @@ function entityKey(entity: { entity_kind: string; entity_id: string }): string {
 export function snapshotBusinessCommit(input: unknown, simulation = false): CommitSnapshot {
   const text = canonicalJson(input);
   const copy: unknown = JSON.parse(text);
-  const checked = simulation ? validateSimulationCommit(copy) : validateLocalCommit(copy);
+  const checked = validateBusinessCommit(copy, simulation);
   if (!checked.valid) throw new Error("Invalid closed business commit.");
   const draft = checked.value;
   const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
