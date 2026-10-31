@@ -7,6 +7,8 @@ import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js
 import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
+import { fixtureId } from "../fixtures/action-context.js";
+import { prepareSimulationRecovery } from "../../src/application/recovery/prepare-recovery.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 import type { HttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 
@@ -44,6 +46,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(replay.status()).toMatchObject({ finished: true,
       last_verified_boundary: { storage_epoch: 2 }, error: null });
     expect(replay.status().last_verified_boundary?.record_seq).toBeGreaterThanOrEqual(last?.record_seq ?? 0);
+    const task = replay.readTask(task_id), device = replay.readDevice(fixtureId(204));
+    if (!task || !device) throw new Error("恢复查询缺少任务或设备。");
+    const inventories = task.value.snapshot.sources.map(source => {
+      const inventory = replay.readInventory(source.source_id);
+      if (!inventory) throw new Error("恢复查询缺少来源库存。");
+      return inventory;
+    });
+    const candidate = prepareSimulationRecovery({ recovery_event_id: randomUUID(), now_ms: Date.now(), device, tasks: [task], inventories });
+    expect(candidate.interrupted_task_ids).toEqual([]);
+    expect(candidate.changes).toHaveLength(1);
+    expect(candidate.changes[0]?.replacement.value).toMatchObject({ communication_generation: null,
+      resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
+    expect(replay.readDevice(device.entity_id)).toEqual(device);
     expect(env.native_operations).toEqual(operations);
     const business = records.filter(record => ["task_accepted", "effect_committed"].includes(record.event_type));
     expect((await env.records()).filter(record => ["task_accepted", "effect_committed"].includes(record.event_type))).toEqual(business);

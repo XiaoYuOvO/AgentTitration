@@ -24,7 +24,7 @@ armed、资源参考与位置、板位置、停止状态、能力、针筒内容
 
 液路的跳过依据清空。last_source 和 last_completed_action 作为历史记录保留。invalidated_by 保存本次恢复事件与 recovery_required，operation_id 为空。液路汇总变为 unknown。
 
-unresolved_effects 合并原设备、库存及本次中断任务在途单元的操作 ID，去重后排序。终态中的历史单元不重新引入操作；未解决影响由原 unresolved_effects 保留。恢复不将旧 armed、参考或软件计数提升为当前可用状态。
+unresolved_effects 合并原设备、库存及本次中断任务在途单元的操作 ID，去重后排序。终态中的历史单元不重新引入操作；未解决影响由原 unresolved_effects 保留。
 
 ## 库存与预留
 
