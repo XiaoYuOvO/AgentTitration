@@ -20,7 +20,7 @@ import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssu
 import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcceptanceContextSchema } from "../dist/contracts/src/plan-analysis.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
-import { SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema } from "../dist/contracts/src/simulation-commit.js";
+import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
@@ -85,6 +85,8 @@ const schemas = {
   SimulationEntityChange: SimulationEntityChangeSchema,
   SimulationBusinessCommit: SimulationBusinessCommitSchema,
   SimulationBusinessRecord: SimulationBusinessRecordSchema,
+  RecoveryCommit: RecoveryCommitSchema,
+  RecoveryRecord: RecoveryRecordSchema,
   TaskBusinessCommit: TaskBusinessCommitSchema,
   TaskBusinessRecord: TaskBusinessRecordSchema,
   TaskEntityChange: TaskEntityChangeSchema,

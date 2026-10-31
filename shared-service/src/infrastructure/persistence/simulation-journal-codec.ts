@@ -1,6 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { SimulationEffectRecordSchema, SimulationInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
+import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { deviceJournalValidators } from "./device-journal-codec.js";
@@ -27,14 +27,31 @@ class SimulationInitializedEventValidator extends JournalEventValidator<JournalE
   private readonly validator = createValidator(SimulationInitializationRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
+class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {
+  override readonly event_type = JournalEventType.RecoveryCommitted;
+  private readonly validator = createValidator(RecoveryRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input);
+    if (!checked.valid) return checked;
+    const record = checked.value, payload = record.payload;
+    if (record.event_id !== payload.recovery_event_id || record.record_seq !== payload.previous_boundary.record_seq + 1
+      || record.prev_record_hash !== payload.previous_boundary.record_hash) {
+      return { valid: false as const, issues: [{ path: "/payload", code: RecoveryRecordIssueCode.BindingMismatch,
+        message: "Recovery event identity or predecessor does not match its record." }] };
+    }
+    return checked;
+  }
+}
 type SimulationJournalEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted;
 const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
   ...deviceJournalValidators,
   [JournalEventType.TaskAccepted]: new TaskAcceptedEventValidator(),
   [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
   [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
   [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
+  [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
 });
 export function createSimulationJournalCodec(): JournalCodec {
   return new JournalCodec(new Map(Object.entries(validators)));

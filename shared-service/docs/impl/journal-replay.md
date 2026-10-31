@@ -4,11 +4,11 @@
 
 ## 数据流
 
-consumeLine 先调用原 JournalCodec 验证 LF、闭合 Schema、序号、前驱与内容哈希，再检查 expected_segment_id。静态处理器表覆盖当前 7 种模拟日志事件。
+consumeLine 先调用原 JournalCodec 验证 LF、闭合 Schema、序号、前驱与内容哈希，再检查 expected_segment_id。静态处理器表覆盖当前 8 种模拟日志事件。
 
 事实处理器恢复原实例、事件身份和事实索引。业务处理器把日志 payload 中的提交字段移回端口草稿，再复用 BusinessCommitState 检查引用、版本和事实因果关系。校验通过后，发布实体、提交及结算索引，并推进最后已验证边界。
 
-同内容 commit_id 复用已恢复索引，实体不重复应用。成功事实没有后续结算时，库存和预算保持预留。重放只还原原日志状态；启动时的 interrupted 和核对案例仍由后续恢复流程保存。
+同内容 commit_id 复用已恢复索引，实体不重复应用。成功事实没有后续结算时，库存和预算保持预留。已保存的[恢复记录](<recovery-commit.md>)应用任务中断和旧物理依据失效。重放不推进任务执行。
 
 storage_epoch 标识当前重建批次。重放回执保留原事件、序号、哈希与段身份，不提供当前设备发送许可。实体和边界查询返回副本。
 
@@ -27,6 +27,6 @@ storage_epoch 标识当前重建批次。重放回执保留原事件、序号、
 - 拒绝哈希有效但业务关联错误的记录。
 - 拒绝段身份、LF 和哈希错误。
 
-[真实文件验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从文件 Worker 重读已完成 UV 的日志，重建 500 步、8750 nl 结算。重放前后业务记录和设备命令保持原值。该测试使用软件模拟 Pico，hardware_verified 仍为 false。
+[真实文件验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从文件 Worker 重读已完成 UV 的日志，重建 500 步、8750 nl 结算。保存恢复记录后，第二次重建验证旧位置只保存在候选中。原记录前缀和设备操作保持原值。测试使用软件模拟 Pico，hardware_verified 仍为 false。
 
-日志重放验证覆盖 7 项内存业务用例和 1 项真实日志用例。类型检查、构建和 lint 通过。[有界段读取](<journal-reader.md>)负责原始文件字节的分帧与尾片段报告。完整启动恢复尚待接入。
+日志重放验证覆盖 13 项内存业务用例和 1 项真实日志用例。类型检查、构建和 lint 通过。[有界段读取](<journal-reader.md>)负责原始文件字节的分帧与尾片段报告。完整启动恢复尚待接入。

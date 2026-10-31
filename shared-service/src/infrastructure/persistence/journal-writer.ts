@@ -22,7 +22,8 @@ import type { SimulationBusinessEntity, SimulationBusinessPayload } from "../../
 import type { AtomicFilePort, FileHandle } from "../../ports/platform.js";
 import type { AuthoritativeFactPort, SimulationBusinessPort } from "../../ports/storage.js";
 import { BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
-import type { CommitSnapshot, DurableFactDraft } from "./business-commit-state.js";
+import type { BusinessRecordIdentity, CommitSnapshot, DurableFactDraft } from "./business-commit-state.js";
+import type { JournalBoundary } from "./journal-codec.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 
 export type JournalWriterOptions = Readonly<{
@@ -43,6 +44,9 @@ export type JournalWriterOptions = Readonly<{
 
 export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterPhase }>;
 
+function matchesRecordBoundary(identity: BusinessRecordIdentity | null, previous: JournalBoundary): boolean {
+  return identity === null || (identity.previous.record_seq === previous.record_seq && identity.previous.record_hash === previous.record_hash);
+}
 export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
   private readonly business = new BusinessCommitState();
   private readonly options: JournalWriterOptions;
@@ -126,7 +130,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     try {
       snapshot = snapshotBusinessCommit(draft, simulation);
       const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } });
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
     }
@@ -134,7 +138,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.fault) return this.fault;
       const prepared = this.business.prepare(snapshot);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
-      const result = await this.append(prepared.record_draft);
+      const result = await this.append(prepared.record_draft, prepared.record_identity);
       if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
       return result;
     });
@@ -145,9 +149,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return this.pending >= this.maxPending ? this.rejected("Journal pending limit exceeded.") : null;
   }
 
-  private validateDraft(draft: unknown): void {
+  private validateDraft(draft: unknown, identity: BusinessRecordIdentity | null = null): void {
     this.options.codec.encode(draft, {
-      record_seq: 1, prev_record_hash: GENESIS_HASH, event_id: this.options.service_instance_id,
+      record_seq: (identity?.previous.record_seq ?? 0) + 1, prev_record_hash: identity?.previous.record_hash ?? GENESIS_HASH,
+      event_id: identity?.event_id ?? this.options.service_instance_id,
       recorded_at: "1970-01-01T00:00:00Z", service_instance_id: this.options.service_instance_id,
       segment_id: this.options.segment_id,
     });
@@ -160,9 +165,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return result;
   }
 
-  private async append(draft: unknown): Promise<WriteResult> {
+  private async append(draft: unknown, identity: BusinessRecordIdentity | null = null): Promise<WriteResult> {
     if (this.fault) return this.fault;
     const previous = this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
+    if (!matchesRecordBoundary(identity, previous)) return this.rejected("Recovery predecessor is no longer current.");
     if (previous.record_seq === Number.MAX_SAFE_INTEGER) {
       return this.fail(JournalWriterPhase.Sequence, JournalWriterErrorCode.RecordSeqExhausted, WriteOutcome.NotStarted, null);
     }
@@ -171,7 +177,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       encoded = this.options.codec.encode(draft, {
         record_seq: previous.record_seq + 1,
         prev_record_hash: previous.record_hash,
-        event_id: (this.options.event_id ?? randomUUID)(),
+        event_id: identity?.event_id ?? (this.options.event_id ?? randomUUID)(),
         recorded_at: (this.options.recorded_at ?? (() => new Date().toISOString()))(),
         service_instance_id: this.options.service_instance_id,
         segment_id: this.options.segment_id,

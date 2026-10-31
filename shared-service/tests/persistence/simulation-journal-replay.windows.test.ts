@@ -8,14 +8,14 @@ import { PublicationReadStatus } from "../../src/infrastructure/persistence/publ
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
-import { prepareSimulationRecovery } from "../../src/application/recovery/prepare-recovery.js";
+import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 import type { HttpCliRuntime } from "../fixtures/http-cli-runtime.js";
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实文件日志的模拟业务重放", () => {
   let runtime: HttpCliRuntime | undefined;
   afterEach(async () => { await runtime?.close(); }, 30000);
-  it("从文件Worker日志重建500步结算，不追加记录或重发设备操作", async () => {
+  it("从文件Worker重建500步结算并保存恢复记录，恢复查询不重发设备操作", async () => {
     const env = await createHttpCliRuntime();
     runtime = env;
     const submitted = await env.http("POST", "tasks", { ...env.plan, mock: true, confirm: true,
@@ -23,6 +23,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const task_id = submitted.value.data?.task_id;
     if (typeof task_id !== "string") throw new Error("受理未返回任务身份。");
     await env.application.drain();
+    await env.stopHeartbeat();
     const records = await env.records(), segment = records[0]?.segment_id;
     if (!segment) throw new Error("文件日志缺少段身份。");
     const publication = createJournalPublication(segment, env.journal_path);
@@ -53,14 +54,27 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       if (!inventory) throw new Error("恢复查询缺少来源库存。");
       return inventory;
     });
-    const candidate = prepareSimulationRecovery({ recovery_event_id: randomUUID(), now_ms: Date.now(), device, tasks: [task], inventories });
+    const previous = replay.status().last_verified_boundary;
+    if (!previous) throw new Error("恢复查询缺少日志边界。");
+    const { candidate, draft } = recoveryCommitFixture({ recovery_event_id: randomUUID(), now_ms: Date.now(), device, tasks: [task], inventories },
+      previous, randomUUID(), randomUUID());
     expect(candidate.interrupted_task_ids).toEqual([]);
     expect(candidate.changes).toHaveLength(1);
     expect(candidate.changes[0]?.replacement.value).toMatchObject({ communication_generation: null,
       resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
     expect(replay.readDevice(device.entity_id)).toEqual(device);
+    expect(await env.records()).toEqual(records);
+    expect(await env.writer.commit(draft)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id } });
+    const after = await env.records();
+    expect(after.slice(0, -1)).toEqual(records);
+    expect(after.at(-1)).toMatchObject({ event_type: "recovery_committed", event_id: candidate.recovery_event_id, record_seq: previous.record_seq + 1 });
+    const recovered = new PublishedJournalReader(env.journal_files, 3);
+    expect((await recovered.read()).status).toBe("verified_prefix");
+    expect(recovered.readTask(task_id)).toEqual(task);
+    expect(recovered.readInventory(env.source_id)).toEqual(env.writer.readInventory(env.source_id));
+    expect(recovered.readDevice(device.entity_id)).toEqual(env.writer.readDevice(device.entity_id));
+    expect(recovered.readDevice(device.entity_id)?.value.resources.UV.position).toMatchObject({ knowledge: "unknown", candidate: { value: 500 } });
     expect(env.native_operations).toEqual(operations);
-    const business = records.filter(record => ["task_accepted", "effect_committed"].includes(record.event_type));
-    expect((await env.records()).filter(record => ["task_accepted", "effect_committed"].includes(record.event_type))).toEqual(business);
+    expect(await env.records()).toEqual(after);
   }, 40000);
 });

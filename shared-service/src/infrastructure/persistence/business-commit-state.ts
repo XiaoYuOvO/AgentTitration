@@ -23,19 +23,22 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
+import { recoveryMatches } from "./business-recovery-matching.js";
 
 const validateLocalCommit = createValidator(TaskBusinessCommitSchema);
 const validateSimulationCommit = createValidator(SimulationBusinessCommitSchema);
 export const validateSimulationFact = createValidator(M1FactDraftSchema);
 export type DurableFactDraft = DeepReadonly<Static<typeof M1FactDraftSchema>>;
 export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
-export type CommitSnapshot = Readonly<{ draft: SimulationBusinessCommit; content_hash: string }>;
+export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> }>;
+export type CommitSnapshot = Readonly<{ draft: SimulationBusinessCommit; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
 export type DurableFact = Readonly<{ draft: DurableFactDraft; receipt: DurableReceipt; service_instance_id: string }>;
 type AlreadyCommitted = Extract<CommitResult, { status: "already_committed" }>;
 export type PreparedBusinessCommit = Readonly<{
   status: BusinessCommitPreparationStatus.Ready;
+  record_identity: BusinessRecordIdentity | null;
   record_draft: { event_type: SimulationBusinessCommit["event_type"]; correlation: SimulationBusinessCommit["correlation"]; payload: object };
   publish: (receipt: DurableReceipt) => void;
 }>;
@@ -51,7 +54,10 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   const copy: unknown = JSON.parse(text);
   const checked = simulation ? validateSimulationCommit(copy) : validateLocalCommit(copy);
   if (!checked.valid) throw new Error("Invalid closed business commit.");
-  return { draft: checked.value, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
+  const draft = checked.value;
+  const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
+    ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } } : null;
+  return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
 function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: string | undefined, result: ActionResult | null): boolean {
   if (entity.entity_kind === EntityKind.Task) return taskReferencesMatch(entity, task_id, result);
@@ -94,7 +100,7 @@ export class BusinessCommitState {
     for (const change of draft.changes) entities.set(entityKey(change), structuredClone(change.replacement));
     const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = draft;
     return {
-      status: BusinessCommitPreparationStatus.Ready,
+      status: BusinessCommitPreparationStatus.Ready, record_identity: snapshot.record_identity,
       record_draft: { event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } },
       publish: (receipt) => this.publish(snapshot, entities, receipt),
     };
@@ -114,14 +120,15 @@ export class BusinessCommitState {
   }
   private replacementConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     const keys = new Set<string>();
-    const result = draft.event_type === JournalEventType.SimulationInitialized ? null : draft.payload.action_result;
+    const result = "action_result" in draft.payload ? draft.payload.action_result : null;
     for (const change of draft.changes) {
       const entity = change.replacement, key = entityKey(change);
       if (keys.has(key) || change.entity_id !== entity.entity_id) {
         return reject(WriteRejectionCode.IdentityConflict, "Entity replacement identities do not match.");
       }
       keys.add(key);
-      if (!replacementReferencesMatch(entity, draft.correlation.task_id, result)) {
+      const task_id = draft.event_type === JournalEventType.RecoveryCommitted ? entity.entity_id : draft.correlation.task_id;
+      if (!replacementReferencesMatch(entity, task_id, result)) {
         const message = entity.entity_kind === EntityKind.Task ? "Task entity or action references do not match."
           : "Device or inventory value identity does not match.";
         return reject(WriteRejectionCode.IdentityConflict, message);
@@ -130,6 +137,9 @@ export class BusinessCommitState {
     return null;
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.RecoveryCommitted && !recoveryMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Recovery changes do not match the committed state.");
+    }
     if (draft.event_type === JournalEventType.SimulationInitialized && !this.initializationMatches(draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Simulation initialization identities or evidence do not match.");
     }

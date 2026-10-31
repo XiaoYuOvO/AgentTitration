@@ -25,6 +25,7 @@ import { BusinessCommitState } from "../../src/infrastructure/persistence/busine
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
+import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -294,5 +295,99 @@ describe("unified simulation business journal", () => {
       expect(remembered).not.toHaveBeenCalled();
       expect(views(failed.writer).map((entity) => entity?.version)).toEqual([2, 2, 2]);
     } finally { remembered.mockRestore(); }
+  });
+});
+
+describe("recovery business commit", () => {
+  function recovery(state: Awaited<ReturnType<typeof reserved>>) {
+    const task = state.writer.readTask(fixtureId(203)), device = state.writer.readDevice(fixtureId(204));
+    const inventory = state.writer.readInventory(fixtureId(44)), previous = state.writer.status().last_durable_boundary;
+    if (!task || !device || !inventory || !previous) throw new Error("Missing recovery source.");
+    return recoveryCommitFixture({ recovery_event_id: fixtureId(850), now_ms: 3000, device, tasks: [task], inventories: [inventory] },
+      previous, fixtureId(851), fixtureId(852)).draft;
+  }
+  function rebuilt(bytes: Buffer) {
+    const replay = new SimulationJournalReplay(2);
+    for (const line of bytes.toString("utf8").split("\n").slice(0, -1)) replay.consumeLine(Buffer.from(`${line}\n`), fixtureId(802));
+    return replay;
+  }
+
+  it("publishes and replays the complete recovery once, retaining in-flight budgets and reservations", async () => {
+    const state = await reserved(), draft = recovery(state), saved = await state.writer.commit(draft);
+    expect(saved).toMatchObject({ status: "durable", receipt: { event_id: draft.payload.recovery_event_id, record_seq: 5 } });
+    expect(state.writer.readTask(fixtureId(203))?.value).toMatchObject({ status: "interrupted",
+      budgets: [{ reserved_steps: "500", used_steps: "0" }], inflight_unit: { operation_id: execution.operation_id } });
+    expect(state.writer.readInventory(fixtureId(44))?.value).toMatchObject({ remaining: null, reserved: { numerator: "8750", denominator: "1" } });
+    expect(state.writer.readDevice(fixtureId(204))?.value).toMatchObject({ communication_generation: null,
+      resources: { UV: { position: { knowledge: "unknown", evidence_ids: expect.arrayContaining([draft.payload.recovery_event_id]) } } } });
+    const bytes = Buffer.from(state.files.bytes), replay = rebuilt(bytes);
+    expect([replay.readTask(fixtureId(203)), replay.readDevice(fixtureId(204)), replay.readInventory(fixtureId(44))]).toEqual(views(state.writer));
+    expect(replay.status()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { event_id: draft.payload.recovery_event_id, record_seq: 5 } });
+    expect(await state.writer.commit(draft)).toEqual({ status: "already_committed", commit_id: draft.commit_id,
+      receipt: saved.status === WriteStatus.Durable ? saved.receipt : null });
+    expect(state.files.bytes).toEqual(bytes);
+  });
+
+  it("rejects budget changes, released source reservations and omitted active tasks before writing", async () => {
+    const state = await reserved(), draft = recovery(state), before = views(state.writer), bytes = Buffer.from(state.files.bytes);
+    const budget = draft.changes.map(change => change.entity_kind !== EntityKind.Task ? change : { ...change,
+      replacement: { ...change.replacement, value: { ...change.replacement.value,
+        budgets: change.replacement.value.budgets.map(value => ({ ...value, reserved_steps: "0" })) } } });
+    const released = draft.changes.map(change => change.entity_kind !== EntityKind.Inventory ? change : { ...change,
+      replacement: { ...change.replacement, value: { ...change.replacement.value, reserved: { numerator: "0", denominator: "1" } } } });
+    for (const changes of [budget, released, draft.changes.filter(change => change.entity_kind !== EntityKind.Task)]) {
+      expect(await state.writer.commit({ ...draft, changes })).toMatchObject({ status: "rejected", code: "identity_conflict" });
+      expect(views(state.writer)).toEqual(before);
+      expect(state.files.bytes).toEqual(bytes);
+    }
+    const { event_type, correlation, payload, ...fields } = draft;
+    const forged = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields, changes: released } }, {
+      event_id: draft.payload.recovery_event_id, record_seq: 5, prev_record_hash: draft.payload.previous_boundary.record_hash,
+      service_instance_id: instance, segment_id: fixtureId(802), recorded_at: "1970-01-01T00:00:03.000Z" });
+    const replay = rebuilt(bytes), previous = replay.status().last_verified_boundary;
+    expect(() => replay.consumeLine(forged.bytes, fixtureId(802))).toThrow("Recovery changes do not match the committed state.");
+    expect(replay.status()).toMatchObject({ status: "rejected", last_verified_boundary: previous });
+    expect([replay.readTask(fixtureId(203)), replay.readDevice(fixtureId(204)), replay.readInventory(fixtureId(44))]).toEqual(before);
+  });
+
+  it("rejects a predecessor advanced by a durable fact while keeping the writer healthy", async () => {
+    const state = await reserved(), draft = recovery(state), before = views(state.writer);
+    expect((await state.writer.recordFact(state.observation)).status).toBe("durable");
+    const bytes = Buffer.from(state.files.bytes);
+    expect(await state.writer.commit(draft)).toMatchObject({ status: "rejected", message: "Recovery predecessor is no longer current." });
+    expect(state.files.bytes).toEqual(bytes);
+    expect(views(state.writer)).toEqual(before);
+    expect(state.writer.status().fault).toBeNull();
+  });
+
+  it("keeps every old entity until recovery sync finishes", async () => {
+    const state = await reserved(), draft = recovery(state), before = views(state.writer), entered = gate(), release = gate();
+    state.files.beforeSync = async () => { entered.release(); await release.promise; };
+    const pending = state.writer.commit(draft);
+    await entered.promise;
+    expect(views(state.writer)).toEqual(before);
+    release.release();
+    expect((await pending).status).toBe("durable");
+    expect(state.writer.readTask(fixtureId(203))?.value.status).toBe("interrupted");
+  });
+
+  it("freezes on recovery sync failure without publishing candidate entities", async () => {
+    const state = await reserved(), before = views(state.writer);
+    state.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
+      message: "Injected recovery sync failure.", write_outcome: WriteOutcome.Uncertain };
+    const draft = recovery(state);
+    expect(await state.writer.commit(draft)).toMatchObject({ status: "storage_fault", write_outcome: "uncertain", attempted_event_id: draft.payload.recovery_event_id });
+    expect(views(state.writer)).toEqual(before);
+    expect(state.writer.status()).toMatchObject({ storage_epoch: 2, last_durable_boundary: { record_seq: 4 } });
+  });
+
+  it("binds the record envelope to the preallocated event and predecessor", async () => {
+    const state = await reserved(), draft = recovery(state), { event_type, correlation, payload, ...fields } = draft;
+    const record = { event_type, correlation, payload: { ...payload, ...fields } };
+    const metadata = { event_id: draft.payload.recovery_event_id, record_seq: 5, prev_record_hash: draft.payload.previous_boundary.record_hash,
+      service_instance_id: instance, segment_id: fixtureId(802), recorded_at: "1970-01-01T00:00:03.000Z" };
+    expect(() => state.codec.encode(record, { ...metadata, event_id: fixtureId(853) })).toThrow();
+    expect(() => state.codec.encode(record, { ...metadata, prev_record_hash: "1".repeat(64) })).toThrow();
+    expect(() => state.codec.encode(record, { ...metadata, record_seq: 6 })).toThrow();
   });
 });

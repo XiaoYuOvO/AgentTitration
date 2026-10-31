@@ -3,6 +3,9 @@ import { JournalEventType } from "./journal-schema.js";
 export enum SimulationOperation {
   Initialize = "initialize",
 }
+export enum RecoveryOperation {
+  Recover = "recover",
+}
 export enum EffectCommitPhase {
   Reserve = "reserve",
   Settle = "settle",
@@ -10,7 +13,8 @@ export enum EffectCommitPhase {
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties, TUnion } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
-import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
+import { NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid } from "./common.js";
+import { RecoveryInputSchema } from "./recovery-input.js";
 import type { DeepReadonly } from "./common.js";
 import { SimulationInventoryEntitySchema } from "./inventory.js";
 import { CorrelationSchema, createJournalRecordSchema } from "./journal-schema.js";
@@ -61,10 +65,21 @@ function effect<const P extends EffectCommitPhase.Reserve | EffectCommitPhase.Se
 const reserve = effect(EffectCommitPhase.Reserve), settle = effect(EffectCommitPhase.Settle);
 export const SimulationEffectDraftSchema = Type.Union([reserve.draft, settle.draft]);
 export const SimulationEffectRecordSchema = Type.Union([reserve.record, settle.record]);
-export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema]>
-  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema]);
-export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema]>
-  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema]);
+export const RecoveryPayloadSchema = closed({ operation: Type.Literal(RecoveryOperation.Recover), mock: Type.Literal(true),
+  recovery_event_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms, recovered_at: Timestamp,
+  previous_boundary: closed({ record_seq: NonNegativeInteger, record_hash: Sha256 }),
+  interrupted_task_ids: Type.Array(Uuid, { uniqueItems: true }), unresolved_operation_ids: Type.Array(Uuid, { uniqueItems: true }) });
+const recoveryFields = { commit_id: Uuid, input_event_ids: Type.Array(Uuid, { maxItems: 0 }),
+  settlement_keys: Type.Array(Type.String(), { maxItems: 0 }), changes: Type.Array(Type.Union(updatedChanges.items), { minItems: 1 }) };
+export const RecoveryCommitSchema = closed({ event_type: Type.Literal(JournalEventType.RecoveryCommitted),
+  correlation: initialCorrelation, ...recoveryFields, payload: RecoveryPayloadSchema });
+const recoveryEnvelope = createJournalRecordSchema(JournalEventType.RecoveryCommitted, closed({ ...RecoveryPayloadSchema.properties, ...recoveryFields }));
+export const RecoveryRecordSchema = closed({ ...recoveryEnvelope.properties, correlation: initialCorrelation });
+export type RecoveryCommit = DeepReadonly<Static<typeof RecoveryCommitSchema>>;
+export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema]>
+  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema]);
+export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema]>
+  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema]);
 export type SimulationBusinessEntity = DeepReadonly<Static<typeof SimulationBusinessEntitySchema>>;
 export type SimulationEntityChange = DeepReadonly<Static<typeof SimulationEntityChangeSchema>>;
 export type SimulationInitializationDraft = DeepReadonly<Static<typeof SimulationInitializationDraftSchema>>;
