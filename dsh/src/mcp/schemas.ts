@@ -1,0 +1,45 @@
+import { Type } from "@sinclair/typebox";
+import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
+import { PlanSchema } from "../../../contracts/src/plan.js";
+
+export enum McpToolName {
+  ExecuteMoves = "execute_moves",
+  GetExecutionStatus = "get_execution_status",
+  GetRequestStatus = "get_request_status",
+  GetLabDiagnostics = "get_lab_diagnostics",
+}
+export const McpToolNameSchema = Type.Enum(McpToolName);
+export enum McpReturnReason {
+  Preview = "preview", Accepted = "accepted", Status = "status", Paused = "paused", Terminal = "terminal",
+  Blocked = "blocked", WaitTimeout = "wait_timeout", ConnectionLost = "connection_lost",
+}
+export enum McpAdapterCode {
+  InvalidArguments = "INVALID_ARGUMENTS", InstanceMismatch = "INSTANCE_MISMATCH", ClientError = "CLIENT_ERROR",
+  UnknownTool = "UNKNOWN_TOOL", Cancelled = "CANCELLED",
+}
+export class McpAdapterError extends Error {
+  constructor(readonly code: McpAdapterCode) { super(code); }
+}
+export enum McpDetail { Status = "status" }
+export enum McpDiagnosticSection { Service = "service" }
+function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
+const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
+export const ExecuteMovesSchema = Type.Object({
+  ...PlanSchema.properties,
+  confirm: Type.Optional(Type.Boolean({ default: false, description: "true 时提交执行；默认只预览。" })),
+  mock: Type.Optional(Type.Boolean({ default: true, description: "当前仅支持模拟执行。" })),
+  async_exec: Type.Optional(Type.Boolean({ default: false, description: "true 时受理后立即返回。" })),
+  wait_timeout_ms: Type.Optional(Type.Integer({ minimum: 0, maximum: 120000, default: 30000 })),
+  service_instance_id: Type.Optional(describedUuid("确认执行时必填，从服务诊断取得。")),
+  request_id: Type.Optional(describedUuid("省略时生成，响应丢失后用原标识查询。")),
+}, { additionalProperties: false, if: { properties: { confirm: { const: true } }, required: ["confirm"] },
+  then: { properties: { service_instance_id: Uuid }, required: ["service_instance_id"] } });
+export const ExecutionStatusSchema = Type.Object({ task_id: Uuid,
+  wait_timeout_ms: Type.Optional(Type.Integer({ minimum: 0, maximum: 120000, default: 0 })),
+  detail: Type.Optional(Type.Literal(McpDetail.Status, { default: McpDetail.Status })),
+}, { additionalProperties: false });
+export const RequestStatusSchema = Type.Object({ request_id: Uuid,
+  purpose: Type.Optional(requestPurpose),
+}, { additionalProperties: false });
+export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Literal(McpDiagnosticSection.Service, { default: McpDiagnosticSection.Service })) },
+  { additionalProperties: false });

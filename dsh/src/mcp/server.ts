@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { Static, TObject } from "@sinclair/typebox";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { createValidator } from "../../../contracts/src/validation.js";
+import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
+import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
+import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
+  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema } from "./schemas.js";
+import { waitForTask } from "./task-wait.js";
+import type { McpConnection } from "./task-wait.js";
+
+type Connect = () => Promise<McpConnection>;
+function planInput(input: Static<typeof ExecuteMovesSchema>) {
+  return { move_list: input.move_list, initial_volumes_ml: input.initial_volumes_ml ?? {} };
+}
+function text(value: object, isError = false): CallToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value) }], isError };
+}
+function response<T extends { kind: ClientResultKind; status?: number | null; connection_error?: unknown; return_reason?: McpReturnReason }>(value: T): CallToolResult {
+  if (value.return_reason === McpReturnReason.WaitTimeout) return text(value);
+  return text(value, value.kind === ClientResultKind.Failure || value.connection_error !== undefined
+    || value.status === undefined || value.status === null || value.status >= 400);
+}
+abstract class ToolHandler<S extends TObject> {
+  abstract readonly name: McpToolName;
+  abstract readonly description: string;
+  readonly validate;
+  constructor(readonly schema: S, protected readonly connect: Connect) { this.validate = createValidator(schema); }
+  abstract execute(input: Static<S>, signal: AbortSignal): Promise<CallToolResult>;
+  async call(raw: unknown, signal: AbortSignal): Promise<CallToolResult> {
+    const checked = this.validate(raw);
+    if (!checked.valid) return text({ error: { code: McpAdapterCode.InvalidArguments, issues: checked.issues } }, true);
+    if (signal.aborted) return text({ error: { code: McpAdapterCode.Cancelled } }, true);
+    return this.execute(checked.value, signal);
+  }
+}
+class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
+  readonly name = McpToolName.ExecuteMoves;
+  readonly description = "预览计划，或确认执行模拟任务；返回任务、请求标识和等待结果。";
+  constructor(connect: Connect) { super(ExecuteMovesSchema, connect); }
+  override async execute(input: Static<typeof ExecuteMovesSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    const request_id = input.confirm ? input.request_id ?? randomUUID() : null;
+    try { return await this.executeConnected(await this.connect(), input, request_id, signal); }
+    catch (error) { return failure(error, request_id); }
+  }
+  private async executeConnected(connection: McpConnection, input: Static<typeof ExecuteMovesSchema>, request_id: string | null,
+    signal: AbortSignal): Promise<CallToolResult> {
+    if (request_id === null) {
+      const result = await connection.client.request({ method: HttpMethod.Post, path: "/plans/preview",
+        body: planInput(input), response_schema: PlanPreviewResponseSchema, timeout_ms: 10000 });
+      return response({ ...result, return_reason: McpReturnReason.Preview });
+    }
+    if (input.service_instance_id?.toLowerCase() !== connection.service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+    if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+    return this.submitAndWait(connection, input, request_id, signal);
+  }
+  private async submitAndWait(connection: McpConnection, input: Static<typeof ExecuteMovesSchema>, request_id: string,
+    signal: AbortSignal): Promise<CallToolResult> {
+    const plan = planInput(input);
+    const accepted = await connection.client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: input.mock ?? true },
+      request_id, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+    if (accepted.kind === ClientResultKind.Failure || !accepted.value.data?.task_id) return response({ ...accepted, request_id });
+    if (input.async_exec || input.wait_timeout_ms === 0) return response({ ...accepted, request_id, return_reason: McpReturnReason.Accepted });
+    const result = await waitForTask(connection, accepted.value.data.task_id, input.wait_timeout_ms ?? 30000, signal);
+    return response({ ...result, request_id, acceptance: accepted.value.data });
+  }
+}
+class ExecutionStatusTool extends ToolHandler<typeof ExecutionStatusSchema> {
+  readonly name = McpToolName.GetExecutionStatus;
+  readonly description = "查询指定任务的当前状态，或等待暂停、终态及执行阻塞。";
+  constructor(connect: Connect) { super(ExecutionStatusSchema, connect); }
+  override async execute(input: Static<typeof ExecutionStatusSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    return response(await waitForTask(await this.connect(), input.task_id.toLowerCase(), input.wait_timeout_ms ?? 0, signal));
+  }
+}
+class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
+  readonly name = McpToolName.GetRequestStatus;
+  readonly description = "用原请求标识查询当前服务进程保存的受理结果。";
+  constructor(connect: Connect) { super(RequestStatusSchema, connect); }
+  override async execute(input: Static<typeof RequestStatusSchema>): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    return response(await client.request({ method: HttpMethod.Get,
+      path: `/requests/${input.purpose ?? ClientPurpose.Mcp}/${input.request_id.toLowerCase()}`, response_schema: RequestResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
+  readonly name = McpToolName.GetLabDiagnostics;
+  readonly description = "查询当前服务实例、存储状态和实际支持的计划能力。";
+  constructor(connect: Connect) { super(DiagnosticsSchema, connect); }
+  override async execute(): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    return response(await client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
+  }
+}
+function failure(error: unknown, request_id: string | null = null): CallToolResult {
+  const code = error instanceof McpAdapterError || error instanceof LocalServiceClientError ? error.code : McpAdapterCode.ClientError;
+  return text({ error: { code }, request_id }, true);
+}
+export function createMcpServer(runtime: string): Server {
+  let pending: Promise<McpConnection> | undefined;
+  const connect: Connect = () => pending ??= createLocalServiceClient(runtime, ClientPurpose.Mcp).catch(error => { pending = undefined; throw error; });
+  const handlers = Object.freeze({
+    [McpToolName.ExecuteMoves]: new ExecuteMovesTool(connect),
+    [McpToolName.GetExecutionStatus]: new ExecutionStatusTool(connect),
+    [McpToolName.GetRequestStatus]: new RequestStatusTool(connect),
+    [McpToolName.GetLabDiagnostics]: new DiagnosticsTool(connect),
+  });
+  const names = createValidator(McpToolNameSchema);
+  const closed = new AbortController();
+  const server = new Server({ name: "agent-titration", version: "0.1.0-dev.0" }, { capabilities: { tools: {} } });
+  server.onclose = () => { closed.abort(); };
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: Object.values(handlers).map(handler => ({
+    name: handler.name, description: handler.description, inputSchema: handler.schema,
+  })) }));
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const checked = names(request.params.name);
+    if (!checked.valid) return text({ error: { code: McpAdapterCode.UnknownTool } }, true);
+    const handler = handlers[checked.value];
+    try { return await handler.call(request.params.arguments ?? {}, AbortSignal.any([extra.signal, closed.signal])); }
+    catch (error) { return failure(error); }
+  });
+  return server;
+}

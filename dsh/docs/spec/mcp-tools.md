@@ -23,7 +23,7 @@ M1-G1 先注册以下 4 个工具，复用已经实现的 HTTP 路由。
 
 同步等待使用单调时钟和同一截止点。默认等待 30000 ms，上限为 120000 ms。轮询间隔最多 100 ms，每次 HTTP 查询使用剩余期限，单次连接最多等待 10000 ms。已暂停或终态立即返回。execution_blocked 非空时返回当前状态，return_reason 为 blocked。工具取消或 stdio 断开只结束客户端等待。
 
-工具文本保存 HTTP 客户端的 kind、status、value 或 code、correlation 及 write_outcome。execute_moves 另在顶层保存本次 request_id，等待查询不会覆盖该值。等待结果附 return_reason 与 fresh；无法取得新快照时保留最后任务快照，fresh=false，并另存 connection_error。等待上限为 wait_timeout，连接失败为 connection_lost。HTTP 非成功、传输失败及参数错误设置 isError；成功查询的任务结论不影响 isError。
+工具文本保存 HTTP 客户端的 kind、status、value 或 code、correlation 及 write_outcome。execute_moves 另在顶层保存本次 request_id，等待查询不会覆盖该值。同步结果保留 acceptance 受理记录和已知 task_id。等待结果附 return_reason 与 fresh；无法取得新快照时保留最后任务快照，fresh=false，并另存 connection_error。等待上限为 wait_timeout，连接失败为 connection_lost。HTTP 非成功、传输失败及参数错误设置 isError；成功查询的任务结论不影响 isError。
 
 首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico。验证默认预览零业务写入、500 步结算、原请求查询、错实例拒绝，以及客户端退出后任务继续。只对本轮新增 MCP 功能计验证轮次。
 

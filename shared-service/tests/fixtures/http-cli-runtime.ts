@@ -58,7 +58,7 @@ import { createActionContext, fixtureId } from "./action-context.js";
 
 type Reply<R extends TObject> = Readonly<{ status: number; value: Static<R> }>;
 export type HttpCliRuntime = Readonly<{
-  service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
+  runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
   application: ServiceApplication; native_operations: readonly string[]; motion_started: Promise<void>;
   cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>>;
   http<R extends TObject>(method: "GET" | "POST", path: string, body: object | undefined,
@@ -200,7 +200,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     const plan: Plan = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }, plan_file = join(runtime, "plan.json");
     await writeFile(plan_file, JSON.stringify(plan), "utf8");
     let cli_sequence = 0;
-    return { service_instance_id, plan_file, plan, writer, source_id, application: app, native_operations, motion_started, close,
+    return { runtime_directory: runtime, service_instance_id, plan_file, plan, writer, source_id, application: app, native_operations, motion_started, close,
       async cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>> {
         const index = ++cli_sequence, out_path = join(runtime, `cli-${index}.stdout`), err_path = join(runtime, `cli-${index}.stderr`);
         const out = await open(out_path, "w"), err = await open(err_path, "w");

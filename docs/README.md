@@ -11,7 +11,7 @@
 
 ## 当前实施依据
 
-枚举、Axis、执行上下文、原生内存登记和错误边界已有实现。UV 结算上下文与圈复杂度检查已接入。13 个硬超限函数已按[存量治理方案](<../shared-service/docs/spec/complexity-reduction.md>)完成清理与拆分。各项的需求、设计与代码入口如下。
+枚举、Axis、执行上下文、原生内存登记和错误边界已有实现。UV 结算上下文与圈复杂度检查已接入。13 个硬超限函数已按[存量治理方案](<../shared-service/docs/spec/complexity-reduction.md>)完成清理与拆分。首批 MCP 已接入，入口与验收见[MCP 实现状态](<../dsh/docs/impl/README.md>)。各项的需求、设计与代码入口如下。
 
 | intent：目标与约束 | spec：设计与契约 | impl：当前代码 |
 |---|---|---|

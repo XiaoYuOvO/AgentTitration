@@ -22,6 +22,7 @@
     "contracts/**/*.ts",
     "shared-service/**/*.ts",
     "dsh/src/mcp/**/*.ts",
+    "dsh/tests/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts"
   ],

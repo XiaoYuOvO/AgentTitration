@@ -27,7 +27,7 @@ export class LocalServiceClientError extends Error {
 
 const validateCredentials = createValidator(CredentialsSchema);
 
-export async function createLocalServiceClient(runtime: string) {
+export async function createLocalServiceClient(runtime: string, purpose: ClientPurpose = ClientPurpose.Management) {
   const runtime_directory = resolve(runtime);
   const expected_identity = (() => {
     try {
@@ -47,11 +47,11 @@ export async function createLocalServiceClient(runtime: string) {
   catch { throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials); }
   const checked = validateCredentials(input);
   if (!checked.valid) throw new LocalServiceClientError(LocalServiceClientCode.InvalidCredentials);
-  const credential = checked.value.entries.management;
+  const credential = checked.value.entries[purpose];
   if (credential.status !== CredentialStatus.Active) throw new LocalServiceClientError(LocalServiceClientCode.AuthInvalid);
   const client = new AuthenticatedHttpClient({
     runtime_directory, expected_identity, discovery: found.discovery,
-    credential: { purpose: ClientPurpose.Management, token: credential.token }, session_id: randomUUID(),
+    credential: { purpose, token: credential.token }, session_id: randomUUID(),
     service_schema: ServiceResponseSchema,
     read_service_identity: (response) => {
       if (!response.data) throw new LocalServiceClientError(LocalServiceClientCode.InvalidResponse);

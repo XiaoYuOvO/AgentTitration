@@ -142,4 +142,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，继续接入 MCP。其余 7 类动作、MCP 与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。独立服务启动和包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。独立服务启动和包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。

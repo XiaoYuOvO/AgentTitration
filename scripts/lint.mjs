@@ -24,7 +24,7 @@ function moduleSpecifier(node, source) {
 }
 
 const violations = [];
-const roots = ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "shared-service/tests/**/*.ts", "tests/**/*.ts", "dsh/src/**/*.ts", "dsh/src/**/*.tsx"];
+const roots = ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "shared-service/tests/**/*.ts", "tests/**/*.ts", "dsh/src/**/*.ts", "dsh/src/**/*.tsx", "dsh/tests/**/*.ts"];
 const files = [];
 for await (const file of glob(roots, { exclude: ["**/node_modules/**"] })) files.push(file);
 const api = new API({ cwd: process.cwd() });
