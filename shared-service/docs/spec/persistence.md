@@ -48,7 +48,7 @@ SimulationJournalReplay 从序号 0 开始重建只读状态。输入为完整 L
 
 重放按现有支持的 8 种事件静态分派。设备事实重建原事件 ID、原实例及事实索引。业务记录将日志 payload 中的提交字段还原为端口草稿，复用 BusinessCommitState 的身份、引用、因果、版本与结算检查。恢复事件同时验证[候选与前驱绑定](<recovery-state.md#恢复记录与业务提交>)。提交只有校验通过后才发布到重放状态。已提交的同内容 commit_id 保留原索引，不重复应用实体。
 
-重放回执沿用原 event_id、record_seq、record_hash 和 segment_id。storage_epoch 由当前恢复调用方提供，仅标识这次重建批次。该回执不能代替当前服务的刷盘与设备发送许可。重放对象只提供实体查询及最后已验证边界，不开放 commit、recordFact 或可写业务状态。
+重放回执沿用原 event_id、record_seq、record_hash 和 segment_id。storage_epoch 由当前恢复调用方提供，仅标识这次重建批次。该回执不能代替当前服务的刷盘与设备发送许可。重放对象提供实体查询及最后已验证边界。完整读取后可按下述规则封存并交接状态，不开放 commit 或 recordFact。
 
 未结算预留保持原值。即使日志已经保存成功设备终态，重放也不补写结算。已保存的恢复记录应用 interrupted 转换和旧物理状态失效；未保存时保持原日志已确认的状态。核对案例由后续装配接入。重放不触发任务执行。
 
@@ -100,6 +100,26 @@ read 只执行一次。并发调用返回 busy，完成后再次调用返回 sto
 - 初始基线完整性、必要文件缺失与资源上限。
 
 验证轮数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
+
+## 已验证状态交接
+
+PublishedJournalReader.recoverySource 只在本次读取完成且结果为 verified_prefix 时返回封存的 SimulationJournalReplay。读取中、未读取、失败或存在尾片段时拒绝交接。SimulationJournalReader 同样要求活动段完整读取且关闭成功。两层读取器继续保留原实体查询。
+
+SimulationJournalReplay.sealForRecovery 封存当前已验证前缀，之后不再接受日志行。封存不改变已验证边界或失败结果。源状态最多被认领一次。JournalWriter 通过静态 claimRecoveryState 认领真实重放对象，不接受序列化实体或调用方构造的索引。直接使用逐行重放器时，调用方负责完整输入范围，随后显式封存。
+
+认领核对以下前提：
+
+- 新写入器 storage_epoch 等于本次重建批次。
+- last_durable_boundary 的全部回执字段等于重放边界。
+- 目标段 ID 未出现在已消费记录中。
+
+核对失败不消耗源状态。成功时复制实体、提交、结算与事实四类索引，保留原事件、原实例及回执；副本中的回执冻结。原重放状态继续只读，后续提交不改变原查询。
+
+JournalWriterOptions 增加内部 recovery_source，类型为封存的 SimulationJournalReplay。恢复源只用于 enable_simulation_commits=true、未启用本地任务模式且 initial_offset=0 的目标段。原鲜日志构造规则保持有效。文件创建、目录独占和新段发布由启动装配负责。
+
+恢复写入器的 recovery_pending 初始为 true。普通事实在受理时被拒绝；业务出队时先处理原提交幂等，再拒绝首次普通提交。首次 recovery_committed 必须绑定当前前驱并通过完整候选匹配。append 与 sync 成功且实体发布后，recovery_pending 才变为 false。旧恢复提交的幂等回执不会开放门禁。同步失败保持恢复门禁及原实体，并沿用故障冻结。
+
+此交接开放文件追加能力，不赋予设备运动许可。任务装配和服务就绪仍遵守启动恢复顺序。关键验证覆盖索引保留、单次认领、读失败或尾片段拒绝、恢复前写入门禁，以及真实 Worker 从旧段读取到新段恢复提交和再次重建。
 
 ## 按日分段
 
