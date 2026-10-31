@@ -1,0 +1,99 @@
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { WriteStatus } from "../../../../contracts/src/journal.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
+import { GENESIS_HASH } from "./journal-codec.js";
+import type { RecordData } from "./journal-codec.js";
+import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
+
+export enum JournalReplayStatus {
+  VerifiedPrefix = "verified_prefix",
+  Rejected = "rejected",
+}
+export enum JournalReplayErrorCode {
+  InvalidRecord = "invalid_record", SegmentMismatch = "segment_mismatch", InvalidFact = "invalid_fact",
+  InvalidCommit = "invalid_commit", UnsupportedEvent = "unsupported_event",
+}
+export class JournalReplayError extends Error {
+  constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
+}
+type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
+type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized;
+type ReplayEvent = FactEvent | BusinessEvent;
+type ReplayContext = Readonly<{ business: BusinessCommitState; receipt: DurableReceipt }>;
+abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
+  abstract readonly event_type: E;
+  abstract apply(record: RecordData, context: ReplayContext): void;
+}
+abstract class FactReplayHandler<E extends FactEvent> extends ReplayHandler<E> {
+  override apply(record: RecordData, { business, receipt }: ReplayContext): void {
+    const checked = validateSimulationFact({ event_type: this.event_type, correlation: record.correlation, payload: record.payload });
+    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, "Invalid reconstructed simulation fact.");
+    business.rememberDurableFact(checked.value, receipt, record.service_instance_id);
+  }
+}
+abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHandler<E> {
+  override apply(record: RecordData, { business, receipt }: ReplayContext): void {
+    const fields: Record<string, unknown> = { ...record.payload };
+    const { commit_id, input_event_ids, settlement_keys, changes, ...payload } = fields;
+    const snapshot = snapshotBusinessCommit({ event_type: this.event_type, correlation: record.correlation,
+      commit_id, input_event_ids, settlement_keys, changes, payload }, true);
+    const prepared = business.prepare(snapshot);
+    if (prepared.status === BusinessCommitPreparationStatus.Ready) prepared.publish(receipt);
+    else if (prepared.status !== WriteStatus.AlreadyCommitted) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, prepared.message);
+  }
+}
+class SendIntentReplayHandler extends FactReplayHandler<JournalEventType.SendIntent> { override readonly event_type = JournalEventType.SendIntent; }
+class ProtocolRegisteredReplayHandler extends FactReplayHandler<JournalEventType.ProtocolRegistered> { override readonly event_type = JournalEventType.ProtocolRegistered; }
+class DeviceObservationReplayHandler extends FactReplayHandler<JournalEventType.DeviceObservation> { override readonly event_type = JournalEventType.DeviceObservation; }
+class TaskAcceptedReplayHandler extends BusinessReplayHandler<JournalEventType.TaskAccepted> { override readonly event_type = JournalEventType.TaskAccepted; }
+class TaskControlReplayHandler extends BusinessReplayHandler<JournalEventType.TaskControlCommitted> { override readonly event_type = JournalEventType.TaskControlCommitted; }
+class EffectReplayHandler extends BusinessReplayHandler<JournalEventType.EffectCommitted> { override readonly event_type = JournalEventType.EffectCommitted; }
+class InitializationReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationInitialized> { override readonly event_type = JournalEventType.SimulationInitialized; }
+const handlers = Object.freeze({
+  [JournalEventType.SendIntent]: new SendIntentReplayHandler(),
+  [JournalEventType.ProtocolRegistered]: new ProtocolRegisteredReplayHandler(),
+  [JournalEventType.DeviceObservation]: new DeviceObservationReplayHandler(),
+  [JournalEventType.TaskAccepted]: new TaskAcceptedReplayHandler(),
+  [JournalEventType.TaskControlCommitted]: new TaskControlReplayHandler(),
+  [JournalEventType.EffectCommitted]: new EffectReplayHandler(),
+  [JournalEventType.SimulationInitialized]: new InitializationReplayHandler(),
+} satisfies { readonly [E in ReplayEvent]: ReplayHandler<E> });
+const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entries(handlers));
+
+export class SimulationJournalReplay {
+  private readonly codec = createSimulationJournalCodec();
+  private readonly business = new BusinessCommitState();
+  private boundary: DurableReceipt | null = null;
+  private failure: JournalReplayError | null = null;
+
+  constructor(private readonly storage_epoch: number) {
+    if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid recovery storage epoch.");
+  }
+  consumeLine(line: Uint8Array, expected_segment_id: string): DurableReceipt {
+    if (this.failure) throw this.failure;
+    try {
+      const record = this.codec.verifyLine(line, this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
+      if (record.segment_id !== expected_segment_id) throw new JournalReplayError(JournalReplayErrorCode.SegmentMismatch, "Journal record belongs to another segment.");
+      const handler = replayHandlers.get(record.event_type);
+      if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
+      const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
+        segment_id: record.segment_id, storage_epoch: this.storage_epoch });
+      handler.apply(record, { business: this.business, receipt });
+      this.boundary = receipt;
+      return { ...receipt };
+    } catch (error) {
+      this.failure = error instanceof JournalReplayError ? error : new JournalReplayError(JournalReplayErrorCode.InvalidRecord,
+        error instanceof Error ? error.message : "Invalid simulation journal record.");
+      throw this.failure;
+    }
+  }
+  status() {
+    return { status: this.failure ? JournalReplayStatus.Rejected : JournalReplayStatus.VerifiedPrefix,
+      last_verified_boundary: this.boundary ? { ...this.boundary } : null,
+      error: this.failure ? { code: this.failure.code, message: this.failure.message } : null };
+  }
+  readTask(task_id: string) { return this.business.readTask(task_id); }
+  readDevice(device_id: string) { return this.business.readDevice(device_id); }
+  readInventory(source_id: string) { return this.business.readInventory(source_id); }
+}

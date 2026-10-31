@@ -44,7 +44,7 @@ readTask 返回独立副本，协调器从已提交受理实体装配。写入�
 
 ## 已验证日志重放
 
-SimulationJournalReplay 先实现从序号 0 开始的只读状态重建。输入为完整 LF 日志行及调用方从已发布段目录取得的 expected_segment_id。每行使用与写入相同的模拟日志校验器验证结构、序号、前驱和内容哈希，再核对所属段。当前片不读取 manifest、不选择候选段，也不隔离尾片段。
+SimulationJournalReplay 从序号 0 开始重建只读状态。输入为完整 LF 日志行及调用方从已发布段目录取得的 expected_segment_id。每行使用与写入相同的模拟日志校验器验证结构、序号、前驱和内容哈希，再核对所属段。当前片不读取 manifest、不选择候选段，也不隔离尾片段。
 
 重放按现有支持的 7 种事件静态分派。设备事实重建原事件 ID、原实例及事实索引。业务记录将日志 payload 中的提交字段还原为端口草稿，复用 BusinessCommitState 的身份、引用、因果、版本与结算检查。提交只有校验通过后才发布到重放状态。已提交的同内容 commit_id 保留原索引，不重复应用实体。
 
@@ -54,7 +54,14 @@ SimulationJournalReplay 先实现从序号 0 开始的只读状态重建。输�
 
 任一完整行结构、哈希、段归属或业务关系失败后，重放对象永久停止接收后续行。查询仍可读取最后已验证前缀，供只读诊断。无 LF 的片段必须交尾隔离协调器，不当作已提交记录。
 
-代码位于持久化层的 simulation-journal-replay.ts，现有写入路径保持原样。关键验证覆盖完整 UV 日志重建、成功事实缺少结算时保留预留、哈希或业务关联错误后停止，以及真实文件 Worker 日志重读。命令为 npm run typecheck、npm run build 和对应 persistence/device Vitest 文件；每轮计数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
+代码入口为持久化层的[重放模块](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)。关键验证覆盖以下主路径。
+
+- 从完整 UV 日志重建状态。
+- 成功事实缺少结算时保留预留。
+- 哈希或业务关联错误后停止重放。
+- 重读真实文件 Worker 日志。
+
+检查命令为 npm run typecheck、npm run build 和对应 persistence Vitest 文件。每轮计数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
 
 ## 按日分段
 

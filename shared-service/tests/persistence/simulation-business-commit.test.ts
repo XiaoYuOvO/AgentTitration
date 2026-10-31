@@ -25,6 +25,7 @@ import { BusinessCommitState } from "../../src/infrastructure/persistence/busine
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
+import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
@@ -139,6 +140,81 @@ function gate() {
   const promise = new Promise<void>((resolve) => { release = resolve; });
   return { promise, release };
 }
+
+describe("simulation journal replay", () => {
+  function lines(bytes: Buffer): Buffer[] { return bytes.toString("utf8").split("\n").slice(0, -1).map(line => Buffer.from(`${line}\n`)); }
+  function rebuilt(replay: SimulationJournalReplay) { return [replay.readTask(fixtureId(203)), replay.readDevice(fixtureId(204)), replay.readInventory(fixtureId(44))]; }
+
+  it("reconstructs settled entities and commit indexes from the verified chain", async () => {
+    const state = await reserved(), saved = await state.writer.recordFact(state.observation);
+    if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
+    const draft = state.settlement(saved.receipt.event_id);
+    expect((await state.writer.commit(draft)).status).toBe("durable");
+    const replay = new SimulationJournalReplay(9);
+    for (const line of lines(state.files.bytes)) replay.consumeLine(line, fixtureId(802));
+    expect(rebuilt(replay)).toEqual(views(state.writer));
+    expect(replay.status()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 6, storage_epoch: 9 }, error: null });
+    const previous = replay.status().last_verified_boundary;
+    if (!previous) throw new Error("Missing replay boundary.");
+    const { event_type, correlation, payload, ...fields } = draft;
+    const repeated = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
+      record_seq: 7, prev_record_hash: previous.record_hash, event_id: fixtureId(813), service_instance_id: instance,
+      segment_id: fixtureId(802), recorded_at: "1970-01-01T00:00:03.000Z" });
+    replay.consumeLine(repeated.bytes, fixtureId(802));
+    expect(rebuilt(replay)).toEqual(views(state.writer));
+    const copy = replay.readInventory(fixtureId(44));
+    if (!copy || copy.value.remaining === null) throw new Error("Missing rebuilt inventory.");
+    Reflect.set(copy.value.remaining, "numerator", "0");
+    expect(replay.readInventory(fixtureId(44))?.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    expect(replay).not.toHaveProperty("commit");
+  });
+
+  it("preserves reservations when a successful fact has no settlement", async () => {
+    const state = await reserved();
+    expect((await state.writer.recordFact(state.observation)).status).toBe("durable");
+    const before = Buffer.from(state.files.bytes), replay = new SimulationJournalReplay(2);
+    for (const line of lines(before)) replay.consumeLine(line, fixtureId(802));
+    expect(rebuilt(replay)).toEqual(views(state.writer));
+    expect(replay.readTask(fixtureId(203))?.value).toMatchObject({ status: "running", inflight_unit: { operation_id: execution.operation_id },
+      budgets: [{ reserved_steps: "500", used_steps: "0" }] });
+    expect(replay.readInventory(fixtureId(44))?.value.reserved).toEqual({ numerator: "8750", denominator: "1" });
+    expect(state.files.bytes).toEqual(before);
+  });
+
+  it("rejects hash-valid business corruption and permanently retains the verified prefix", async () => {
+    const state = await reserved(), saved = await state.writer.recordFact(state.observation);
+    if (saved.status !== WriteStatus.Durable) throw new Error("Observation was not durable.");
+    const replay = new SimulationJournalReplay(2);
+    for (const line of lines(state.files.bytes)) replay.consumeLine(line, fixtureId(802));
+    const before = rebuilt(replay), previous = replay.status().last_verified_boundary;
+    if (!previous) throw new Error("Missing replay boundary.");
+    const { event_type, correlation, payload, ...fields } = state.settlement(fixtureId(999));
+    const invalid = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
+      record_seq: 6, prev_record_hash: previous.record_hash, event_id: fixtureId(814), service_instance_id: instance,
+      segment_id: fixtureId(802), recorded_at: "1970-01-01T00:00:03.000Z" });
+    expect(() => replay.consumeLine(invalid.bytes, fixtureId(802))).toThrow("Effect reservation or durable fact identities do not match.");
+    expect(replay.status()).toMatchObject({ status: "rejected", error: { code: "invalid_commit" }, last_verified_boundary: previous });
+    expect(rebuilt(replay)).toEqual(before);
+    expect(() => replay.consumeLine(invalid.bytes, fixtureId(802))).toThrow("Effect reservation or durable fact identities do not match.");
+    expect(rebuilt(replay)).toEqual(before);
+  });
+
+  it("rejects wrong segment, missing LF and damaged hash before publishing any state", async () => {
+    const state = setup(), drafts = scenario();
+    expect((await state.writer.commit(drafts.initialization)).status).toBe("durable");
+    const line = lines(state.files.bytes)[0];
+    if (!line) throw new Error("Missing initialization line.");
+    const wrongSegment = new SimulationJournalReplay(1);
+    expect(() => wrongSegment.consumeLine(line, fixtureId(999))).toThrow("another segment");
+    expect(wrongSegment.readDevice(fixtureId(204))).toBeNull();
+    expect(() => new SimulationJournalReplay(1).consumeLine(line.subarray(0, -1), fixtureId(802))).toThrow("lacks LF");
+    const damaged = Buffer.from(line), marker = '"record_hash":"', start = damaged.indexOf(marker) + marker.length;
+    damaged[start] = damaged[start] === 48 ? 49 : 48;
+    const corrupt = new SimulationJournalReplay(1);
+    expect(() => corrupt.consumeLine(damaged, fixtureId(802))).toThrow("hash mismatch");
+    expect(corrupt.status()).toMatchObject({ status: "rejected", last_verified_boundary: null });
+  });
+});
 
 describe("unified simulation business journal", () => {
   it("persists initialization, acceptance, reserve and settlement on one verified chain", async () => {

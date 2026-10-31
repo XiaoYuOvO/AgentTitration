@@ -56,7 +56,7 @@
 - [M1 类型、端口与状态映射](<../shared-service/docs/spec/m1-contracts.md>)。
 - [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
-- [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)。
+- [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)，代码入口见[只读日志重放](<../shared-service/docs/impl/journal-replay.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)。
