@@ -77,6 +77,24 @@ SimulationJournalReader 持有只读文件端口和独立重放对象，从序�
 
 实现拆为段引用与结果类型、纯字节分帧、只读读取协调器。关键验证覆盖短读与跨块行、closed 到 active 连续序号、末尾片段和关闭故障。真实文件 Worker 验证直接读取日志字节，并重建 UV 任务。类型、构建、lint 和对应 persistence Vitest 按[功能交付约定](<../../../AGENTS.md#功能交付与验证>)执行。
 
+## 发布入口只读装配
+
+PublishedJournalReader 只读取运行目录内的 journal/manifest.json。入口缺失或损坏时返回失败，不扫描候选文件。装配依次校验 manifest、代次描述、初始基线，再将 closed_segments 和 active_segment 交给 SimulationJournalReader。
+
+manifest、代次描述和初始基线均以 UTF-8 编码。JSON 文件为 RFC 8785 规范对象加一个 LF。基线的每行分别采用相同规范编码。读取时比较原字节与重新规范编码的字节，拒绝重复键、BOM、未知字段与不支持的版本。
+
+入口和代次描述使用前述字段。source_evidence 在首批装配中为空数组；尾隔离证据随隔离装配接入。段引用在文件中省略内部 kind 字段，由 closed_segments 或 active_segment 的位置确定种类。
+
+代次描述的 generation_id 必须等于入口标识，previous_generation_id 可空且不得等于本代次。所有引用路径复用运行路径校验，再以运行目录为根打开。基线覆盖边界与首段起点连续，封闭段区间非空且依次接续，最后连接活动段。段 ID 和规范化后的文件路径各自唯一。代次文件、基线和段文件使用不同路径。
+
+首批支持边界为序号 0、哈希为 64 个 0 的空基线。基线恰有 header 与 footer 两行。header 保存 kind=header、schema_version=1、generation_id、through_record_seq、through_record_hash。footer 保存 kind=footer、entity_count=0、index_count=0、content_sha256。内容哈希覆盖完整 header 行，引用哈希覆盖两行全部字节。基线头的 generation_id 标识创建该基线的代次，后续代次可复用原基线。非零边界返回 unsupported_baseline，等待实体与索引装载。
+
+JSON 文件和初始基线各自上限为 1048576 字节，每次读取最多 65536 字节。读取失败后仍尝试关闭，原错误和关闭错误分别保留。成功关闭文件后才解析内容。文件上限失败使用 JournalReadCode.FileLimit。
+
+read 只执行一次。并发调用返回 busy，完成后再次调用返回 stopped 或原失败。结果区分 verified_prefix、incomplete_tail 和 rejected，保存代次描述、各段报告及最后已验证边界。失败结果标明阶段、路径和文件或段错误。实体查询委托只读重放对象，失败后保留已验证前缀。该装配只重建原已提交状态；恢复提交与可写状态装载仍由启动协调器负责。
+
+关键验证覆盖发布引用到实体重建、代次哈希与身份、连续段引用、初始基线内容哈希、必要文件缺失和资源上限。真实文件 Worker 验证从固定入口读取已完成 UV 任务。验证轮数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
+
 ## 按日分段
 
 本地日期变化时关闭当前段，在新唯一段中继续写入。时区或时钟回退时同样创建新段，不重开封闭段。
