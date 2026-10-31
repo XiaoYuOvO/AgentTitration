@@ -63,6 +63,20 @@ SimulationJournalReplay 从序号 0 开始重建只读状态。输入为完整 L
 
 检查命令为 npm run typecheck、npm run build 和对应 persistence Vitest 文件。每轮计数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
 
+## 有界日志段读取
+
+SimulationJournalReader 持有只读文件端口和独立重放对象，从序号 0 按已发布引用顺序读取日志段。端口只需 open、read、close。当前片接收调用方已经解析的段引用，不扫描目录或选择候选文件。
+
+段引用区分 closed 和 active。两类均包含 path、segment_id、first_record_seq 和 prev_record_hash。closed 另含 byte_length、sha256、last_record_seq 和 last_record_hash。读取前核对起点与当前重放边界；closed 在读完后核对文件长度、完整哈希及结束边界。active 是最后一段，处理后不再接受下一段。
+
+默认每次读取 65536 字节，配置范围为 1 至 1048576 字节。未完成行的内存上限为 1048576 字节，可调低。分帧按原始 LF 字节执行，UTF-8 解码在完整行形成后由原 JournalCodec 完成。单次读取允许短读；零字节且非 EOF 立即失败。文件偏移保持 JSON 安全整数范围。
+
+读取结果区分 complete、incomplete_tail 和 rejected。结果提供读取字节数、有效前缀长度、最后已验证边界及可用的文件 SHA-256。到达 EOF 后才能提供完整文件哈希。active 的末尾无 LF 时，报告尾片段的偏移、长度和哈希，保留此前完整行。closed 存在尾片段时拒绝。读取器不保存或修改原文件，尾片段隔离由后续维护协调器负责。
+
+打开后，无论解析是否成功，都尝试关闭文件。读取与关闭同时失败时，保留原错误并另存 close_fault。首次读取、校验或关闭失败后，读取器永久停止，不能跳过坏段继续；实体查询仍返回已验证前缀。并发调用 readSegment 返回 busy，原读取继续。查询不提供写入或设备发送许可。
+
+实现拆为段引用与结果类型、纯字节分帧、只读读取协调器。关键验证覆盖短读与跨块行、closed 到 active 连续序号、末尾片段和关闭故障。真实文件 Worker 验证直接读取日志字节，并重建 UV 任务。类型、构建、lint 和对应 persistence Vitest 按[功能交付约定](<../../../AGENTS.md#功能交付与验证>)执行。
+
 ## 按日分段
 
 本地日期变化时关闭当前段，在新唯一段中继续写入。时区或时钟回退时同样创建新段，不重开封闭段。
