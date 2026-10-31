@@ -4,7 +4,9 @@
 
 prepareSimulationRecovery 接收同一已验证前缀中的设备、任务和库存，生成完整实体替换候选。当前范围覆盖既有等待与单 UV 任务，并保留执行单元中的来源影响。输入包含 recovery_event_id、now_ms、device、tasks、inventories。
 
-恢复上下文在入口验证闭合 Schema、实体身份与唯一性，再复制并冻结输入。now_ms 使用四位年份内的安全整数毫秒。版本达到安全整数上限时拒绝构造。候选包含 recovery_event_id、recovered_at、changes、interrupted_task_ids 和 unresolved_operation_ids。changes 依次保存设备、按 ID 排序的任务及库存。
+恢复输入 Schema 位于 contracts 的内部模型中，不加入客户端消息集合。应用层只引用模型与公共校验器。恢复上下文在入口验证闭合 Schema、实体身份与唯一性，再复制并冻结输入。
+
+now_ms 使用四位年份内的安全整数毫秒。版本达到安全整数上限时拒绝构造。候选包含 recovery_event_id、recovered_at、changes、interrupted_task_ids 和 unresolved_operation_ids。changes 依次保存设备、按 ID 排序的任务及库存。
 
 候选只表达状态转换。调用方负责绑定已验证发布前缀和本次恢复记录。recovery_event_id 必须是随后恢复记录的实际 event_id。当前片不提交日志；recovery_committed 校验器、可写装载和核对案例随后接入。
 
