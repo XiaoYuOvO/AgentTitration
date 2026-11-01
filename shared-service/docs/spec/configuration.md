@@ -147,7 +147,42 @@ M1 的 ServiceConfig 使用本规格的分组名称，包含 schema_version、da
 
 数据写入连接持锁服务。CLI 不绕过服务直接改实时库存。文件导出、离线校验与初次初始化可在无设备连接时执行。
 
-当前 CLI 调用切片只连接已有的已初始化服务，不自动启动或重启。service status、task preview、task submit、task status、request status 按[M1 调用映射](<m1-contracts.md#http-与-cli-调用切片>)接入。输出沿用认证客户端的 ClientResult JSON，包含响应或固定失败代码及已知请求关联。提交需 --confirm 和原 --service-instance-id，可传 --request-id。计划路径用 --plan，查询分别用 --task-id、--purpose 与 --request-id。凭据从受限适配器读取，命令行不接收令牌值。init、service run 与发现发布在相应装配验证后开放。
+CLI 的 init 在无服务连接时初始化运行目录。M1 初始化默认为模拟模式，mock=false 返回 UNSUPPORTED_MODE。调用形式为 init --runtime <目录>，可显式传 --mock。初始化输出 RuntimeInitializationResult，状态与固定代码均为闭合枚举。成功只返回运行目录、配置位置、凭据位置和用途，退出码为 0。失败退出码为 1，输出不包含令牌或候选内容。
+
+service status、task preview、task submit、task status、request status 按[M1 调用映射](<m1-contracts.md#http-与-cli-调用切片>)连接已有服务，不自动启动或重启。结果沿用 ClientResult JSON。提交需 --confirm 和原 --service-instance-id，可传 --request-id。计划路径用 --plan，查询分别用 --task-id、--purpose 与 --request-id。凭据从受限适配器读取。service run 与发现发布在独立启动装配验证后开放。
+
+### M1 初始化文件
+
+ServiceConfigSchema 在 contracts 中定义严格对象。真实候选与模拟快照分别保存，配置包含以下字段。
+
+| 分组 | M1 字段与初值 |
+|---|---|
+| data | layout_path、catalog_path、inventory_path、simulation_snapshot_path、format_version；分别指向规划数据文件和 config/simulation.json，版本为 1 |
+| serial | device_instance_id=null、baud_rate=115200 |
+| devices | basis=historical_candidate、hardware_verified=false、resources；各资源保存板、通道、方向和名义换算，行程、速度范围与操作期限为 null，能力关闭 |
+| calibration | 各泵保存身份、版本、参考纳升、参考脉冲及 historical_candidate 依据，hardware_verified=false |
+| actions | 针筒容量、滴加、三类清洗和振荡；清洗保留原 duty_u16 与 period_us，采用本规格候选值 |
+| vision | executable、working_directory、model_directory 为 null，args=[] |
+| media | artifacts_path=artifacts/tasks，video_encoder=null、image_sampling=null |
+| timeouts | 本规格全部软件等待字段及默认值 |
+| limits | 计划、消息、导入、分页、队列与客户端的默认上限 |
+| persistence | detail_retention_days=90、maintenance_interval_ms=3600000、snapshot_record_count=1000、snapshot_interval_ms=30000 |
+| access | mcp_native_enabled=false、vision_native_allowed=false |
+| editors | xlsx_executable=null、xlsx_args=[] |
+
+候选布局包含目标管 0 至 14、1 个相机位和 15 个废液位。位置沿用候选参数表。来源目录的 drugs 与 batches 初始为空；sources 包含共用水源和 UV 源，各自分配独立 UUID，容量为 null。入口绑定指向这 2 个真实候选来源。库存视图保存同一来源 ID、version=1、knowledge=unknown、remaining=null、reserved=0/1、basis=null、evidence_ids=[]。该视图不能作为模拟库存。
+
+独立模拟快照由现有夹具工厂生成，保存到 config/simulation.json。模拟初始化草稿分配独立设备与声明 UUID。设备采用 UNSYNCED，物理状态和能力均为 unknown，液路未初始化。模拟库存使用既有 4 来源夹具，证据引用本次声明。草稿通过[首次日志初始化](<persistence.md#首次模拟日志初始化>)写入权威日志。初始化不连接设备。
+
+全部候选先在内存中构造并校验。目录装配先取得本机 NTFS 独占权，再判定目录状态。空目录及只含锁承载目录的目录可初始化。新目录的上级目录须已存在。装配逐级创建规划子目录，再启动真实追加 Worker。
+
+文件按配置、布局、来源目录、库存视图、模拟快照和用途凭据的顺序独占创建。每个文件同步、关闭并重读后继续。全部候选成功后，最后初始化并发布权威日志入口。装配随后关闭文件会话并释放目录独占权，成功才返回 initialized。
+
+已有数据时，装配只读校验配置及其引用文件、凭据和已发布日志。全部通过则返回 already_initialized，令牌与原文件保持原值。缺失、不完整、损坏或无效引用返回 recovery_required。已被持有的目录返回 occupied。初始化不根据入口缺失补建权威数据。
+
+任一写入或发布失败后，装配保留全部文件并停止。会话正常关闭后才释放目录独占权；会话失效时保留登记，拒绝释放。输出采用固定失败代码，原始故障留在内部结果，不输出凭据内容。
+
+关键验证覆盖真实 CLI 首次初始化、类型化文件与日志重建、重复调用和旧令牌保留。失败用例覆盖不完整目录、目录占用及不支持的模式。检查命令和验证轮数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
 
 ## C# 启动与编辑器
 
