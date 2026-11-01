@@ -1,4 +1,4 @@
-import { FileBackendOperation } from "./native-file-errors.js";
+import { FileBackendOperation, Win32Operation } from "./native-file-errors.js";
 import type { ReadSessionFaultOperation } from "./read-session-protocol.js";
 import { ReadSessionErrorCode, ReadSessionOp } from "./read-session-protocol.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
@@ -21,6 +21,7 @@ import { createNtRelativeFileApi } from "./nt-relative-file.js";
 import { createNtPublicationApi, NtPublicationStatus } from "./nt-publication-file.js";
 import type { NtPublicationResult } from "./nt-publication-file.js";
 import { normalizeCreateOnlyPaths } from "./create-only-publication.js";
+import { verifyPublicationSource } from "./publication-source-verification.js";
 import { NtChildKind } from "./nt-relative-native.js";
 import { normalizeRuntimePath, RuntimePathError } from "./runtime-path.js";
 import { READ_SESSION_LIMITS, readSessionFault } from "./read-session-protocol.js";
@@ -41,6 +42,7 @@ type BackendState = {
   failure: PlatformFault | null;
 };
 const retainedBackends = new Set<object>();
+const sourceReadCallFailures = new Set<Win32Operation>([Win32Operation.GetFileSizeEx, Win32Operation.SetFilePointerEx, Win32Operation.ReadFile]);
 const ok = <T>(value: T): FileResult<T> => ({ status: FileStatus.Ok, value });
 const fault = (error: PlatformFault): FileResult<never> => ({ status: FileStatus.Fault, error });
 const errorMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
@@ -221,6 +223,19 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   };
   const publishOpened = (file_id: number, paths: ReturnType<typeof normalizeCreateOnlyPaths>): FileResult<void> => {
     const chain = state.chains.get(file_id)!.chain, parent = chain.at(-2) ?? state.root!;
+    if (paths.expected_source) {
+      try {
+        if (!verifyPublicationSource(files!, chain.at(-1)!, paths.expected_source)) {
+          return finishPublication(file_id, fault(readSessionFault(ReadSessionOp.PublishCreateOnly,
+            ReadSessionErrorCode.SourceContentMismatch, "源文件内容与本次发布依据不符。")));
+        }
+      } catch (cause) {
+        if (cause instanceof Win32CallError && sourceReadCallFailures.has(cause.operation)) {
+          return finishPublication(file_id, nativeFault(ReadSessionOp.PublishCreateOnly, cause));
+        }
+        return invalidate(ReadSessionOp.PublishCreateOnly, errorMessage(cause), cause instanceof Win32CallError ? cause.code : null);
+      }
+    }
     try {
       const target = checkPublicationTarget(parent, paths.target_name);
       if (target.status === FileStatus.Fault) return finishPublication(file_id, target);

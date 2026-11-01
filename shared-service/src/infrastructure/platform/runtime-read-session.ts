@@ -226,7 +226,8 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       try { paths = normalizeCreateOnlyPaths(input); }
       catch { return { status: PublicationStatus.Unchanged, error: readSessionFault(ReadSessionOp.PublishCreateOnly,
         ReadSessionErrorCode.InvalidPublicationPaths, "首次发布需要同目录中的两个不同名称。") }; }
-      const result = await call({ op: ReadSessionOp.PublishCreateOnly, source_path: paths.source_path, target_path: paths.target_path }, paths.target_path);
+      const result = await call({ op: ReadSessionOp.PublishCreateOnly, source_path: paths.source_path, target_path: paths.target_path,
+        ...(paths.expected_source ? { expected_source: paths.expected_source } : {}) }, paths.target_path);
       if (result.status === FileStatus.Fault) return { status: result.error.write_outcome === WriteOutcome.Uncertain
         ? PublicationStatus.Uncertain : PublicationStatus.Unchanged, error: result.error };
       return { status: PublicationStatus.Published, error: null };

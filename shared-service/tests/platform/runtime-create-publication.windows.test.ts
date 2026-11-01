@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -66,6 +66,21 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
     expect(await session.publishCreateOnly({ source_path: next, target_path: "journal/unexpected.bin" })).toMatchObject({ status: "unchanged", error: { code: "INVALID_PUBLICATION_PATHS" } });
     expect(await session.publishCreateOnly({ source_path: next, target_path: "实验/第二.bin" })).toEqual({ status: "published", error: null });
     expect(await read("实验/第二.bin")).toEqual(replacement);
+  }, 20000);
+  it("源内容不符时保留文件，入队后修改期望不改变真实发布", async () => {
+    const source_path = "实验/.源绑定.bin", target_path = "实验/已绑定.bin", bytes = Buffer.alloc(200000, 0x61);
+    await prepare(source_path, bytes);
+    const expected_source = { byte_length: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+    for (const wrong of [{ ...expected_source, byte_length: bytes.length - 1 }, { ...expected_source, sha256: "0".repeat(64) }]) {
+      expect(await session.publishCreateOnly({ source_path, target_path, expected_source: wrong })).toMatchObject({
+        status: "unchanged", error: { code: "SOURCE_CONTENT_MISMATCH", write_outcome: "not_started" } });
+      expect(await read(source_path)).toEqual(bytes);
+      expect((await session.open(target_path)).status).toBe("fault");
+    }
+    const running = session.publishCreateOnly({ source_path, target_path, expected_source });
+    expected_source.sha256 = "0".repeat(64);
+    expect(await running).toEqual({ status: "published", error: null });
+    expect(await read(target_path)).toEqual(bytes);
   }, 20000);
   it("经候选准备首次发布初始化入口，再从真实文件重建设备和库存", async () => {
     const base = createActionContext(), segment_id = randomUUID(), path = "journal/active.jsonl";

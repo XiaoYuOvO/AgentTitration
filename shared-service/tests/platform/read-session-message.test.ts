@@ -73,11 +73,14 @@ describe("文件客户端消息状态机", () => {
   it("首次发布映射既有目标与成功回执，保留顺序队列", async () => {
     const { ownership, session } = await ready();
     const input = { source_path: "journal\\.first", target_path: "journal\\manifest.json" };
-    const first = session.publishCreateOnly(input), next = session.publishCreateOnly({ source_path: "journal/.second", target_path: "journal/next.json" });
+    const expected_source = { byte_length: 100, sha256: "1".repeat(64) };
+    const first = session.publishCreateOnly(input), next = session.publishCreateOnly({ source_path: "journal/.second", target_path: "journal/next.json", expected_source });
     input.source_path = "changed";
+    expected_source.byte_length = 0; expected_source.sha256 = "0".repeat(64);
     expect(transport.send.mock.lastCall?.[0]).toMatchObject({ op: "publish_create_only", source_path: "journal/.first", target_path: "journal/manifest.json" });
     reply(1, ReadSessionReplyKind.Fault, { error: readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.TargetExists, "exists") });
     expect(await first).toMatchObject({ status: "unchanged", error: { write_outcome: "not_started" } });
+    expect(transport.send.mock.lastCall?.[0]).toMatchObject({ source_path: "journal/.second", expected_source: { byte_length: 100, sha256: "1".repeat(64) } });
     reply(2, ReadSessionReplyKind.Published);
     expect(await next).toEqual({ status: "published", error: null });
     await shutdown(session);

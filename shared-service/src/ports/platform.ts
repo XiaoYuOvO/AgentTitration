@@ -51,7 +51,8 @@ export type PublicationResult = Readonly<{
   status: PublicationStatus;
   error: PlatformFault | null;
 }>;
-export type CreateOnlyPublicationInput = Readonly<{ source_path: RuntimePath; target_path: RuntimePath }>;
+export type PublicationSourceExpectation = Readonly<{ byte_length: number; sha256: string }>;
+export type CreateOnlyPublicationInput = Readonly<{ source_path: RuntimePath; target_path: RuntimePath; expected_source?: PublicationSourceExpectation }>;
 export interface CreateOnlyPublicationPort {
   publishCreateOnly(input: CreateOnlyPublicationInput): Promise<PublicationResult>;
 }

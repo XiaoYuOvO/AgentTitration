@@ -56,7 +56,8 @@ class SyncHandler extends ReadSessionHandler<ReadSessionOp.Sync> {
 }
 class PublicationHandler extends ReadSessionHandler<ReadSessionOp.PublishCreateOnly> {
   override handle(request: WorkerRequest<ReadSessionOp.PublishCreateOnly>, context: WorkerContext): void {
-    const result = context.api.publishCreateOnly({ source_path: request.source_path, target_path: request.target_path });
+    const result = context.api.publishCreateOnly({ source_path: request.source_path, target_path: request.target_path,
+      ...(request.expected_source ? { expected_source: request.expected_source } : {}) });
     if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
     else context.reply(request.request_id, { kind: ReadSessionReplyKind.Published });
   }

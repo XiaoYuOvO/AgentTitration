@@ -28,6 +28,7 @@ export enum ReadSessionErrorCode {
   WorkerExit = "WORKER_EXIT",
   InvalidPublicationPaths = "INVALID_PUBLICATION_PATHS",
   TargetExists = "TARGET_EXISTS",
+  SourceContentMismatch = "SOURCE_CONTENT_MISMATCH",
 }
 export enum ReadSessionReplyKind {
   Ready = "ready",
@@ -56,6 +57,7 @@ import { NonNegativeInteger, PositiveInteger, Uuid } from "../../../../contracts
 import { RuntimeIdentitySchema } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileOpenMode } from "../../ports/platform.js";
+import { PublicationSourceExpectationSchema } from "./create-only-publication.js";
 import { FileBackendOperation, NtRelativeFaultOperation } from "./native-file-errors.js";
 
 export enum ReadSessionTechnicalOperation {
@@ -88,7 +90,7 @@ const RequestSchema = Type.Union([
     bytes: Type.Unknown() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Sync), file_id: PositiveInteger }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.PublishCreateOnly), source_path: Type.String({ minLength: 1 }),
-    target_path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+    target_path: Type.String({ minLength: 1 }), expected_source: Type.Optional(PublicationSourceExpectationSchema) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Read), file_id: PositiveInteger, offset: NonNegativeInteger,
     max_bytes: Type.Integer({ minimum: 0, maximum: READ_SESSION_LIMITS.read_bytes }) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Close), file_id: PositiveInteger }, { additionalProperties: false }),
