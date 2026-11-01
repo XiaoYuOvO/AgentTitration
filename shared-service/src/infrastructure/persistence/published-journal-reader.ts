@@ -1,10 +1,17 @@
 import { JournalReadFailure, JournalSegmentKind, JournalSegmentStatus } from "./journal-segment-types.js";
 import type { JournalReadPort, JournalSegmentSummary } from "./journal-segment-types.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase, PublicationReadStatus } from "./publication-types.js";
-import type { PublicationReadError, PublicationReadResult, PublicationView } from "./publication-types.js";
-import { publicationPath, readGeneration, readManifest, verifyEmptyBaseline } from "./publication-validation.js";
+import type { PublicationGeneration, PublicationReadError, PublicationReadResult, PublicationView } from "./publication-types.js";
+import { publicationHash, publicationPath, readGeneration, readManifest, verifyEmptyBaseline } from "./publication-validation.js";
 import { readPublicationFile } from "./read-publication-file.js";
 import { SimulationJournalReader } from "./simulation-journal-reader.js";
+import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
+
+function closedReference(segment: PublicationGeneration["closed_segments"][number]) {
+  return { kind: JournalSegmentKind.Closed as const, path: segment.path, segment_id: segment.segment_id,
+    first_record_seq: segment.first_record_seq, prev_record_hash: segment.prev_record_hash,
+    byte_length: segment.byte_length, sha256: segment.sha256, last_record_seq: segment.last_record_seq, last_record_hash: segment.last_record_hash };
+}
 
 type ReadContext = { publication: PublicationView | null; segments: JournalSegmentSummary[] };
 export class PublishedJournalReader {
@@ -54,7 +61,8 @@ export class PublishedJournalReader {
     if (generation.baseline.through_record_seq !== 0) throw new PublicationReadFailure(PublicationReadCode.UnsupportedBaseline,
       "A nonempty recovery baseline requires entity and index loading.");
     verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
-    for (const reference of [...generation.closed_segments.map(segment => ({ ...segment, kind: JournalSegmentKind.Closed as const })),
+    await this.verifyEvidence(generation);
+    for (const reference of [...generation.closed_segments.map(closedReference),
       { ...generation.active_segment, kind: JournalSegmentKind.Active as const }]) {
       this.enter(PublicationReadPhase.Segments, reference.path);
       const result = await this.journal.readSegment(reference);
@@ -66,6 +74,18 @@ export class PublishedJournalReader {
     this.complete = true;
     return { status: PublicationReadStatus.VerifiedPrefix, publication, segments,
       last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
+  }
+  private async verifyEvidence(generation: PublicationGeneration): Promise<void> {
+    const prefixes = new Map<string, string>();
+    for (const segment of generation.closed_segments) {
+      if (segment.source_evidence_id !== undefined) prefixes.set(segment.source_evidence_id, segment.sha256);
+    }
+    for (const evidence of generation.source_evidence) {
+      this.enter(PublicationReadPhase.SourceEvidence, evidence.source_path);
+      await verifySourceFile(this.files, evidence, prefixes.get(evidence.evidence_id) ?? publicationHash(new Uint8Array()));
+      this.enter(PublicationReadPhase.SourceEvidence, evidence.tail_path);
+      await verifyTailFile(this.files, evidence);
+    }
   }
   private enter(phase: PublicationReadPhase, path: string): void {
     this.phase = phase; this.path = path;

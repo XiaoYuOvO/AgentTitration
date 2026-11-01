@@ -8,27 +8,38 @@
 2. 核对代次文件的原字节哈希。
 3. 检查代次身份、引用路径和段序列。
 4. 核对初始基线的文件哈希与内容哈希。
-5. 按引用顺序调用[有界段读取](<journal-reader.md>)。
+5. 验证原文件与独立尾证据。
+6. 按引用顺序调用[有界段读取](<journal-reader.md>)。
 
 [发布类型](<../../src/infrastructure/persistence/publication-types.ts>)定义闭合 Schema 和读取结果。[引用验证](<../../src/infrastructure/persistence/publication-validation.ts>)要求规范 JSON、唯一引用和连续边界。初始基线可由后代代次复用。
 
 [文件读取](<../../src/infrastructure/persistence/read-publication-file.ts>)按最多 65536 字节短读，每个元数据文件最多 1048576 字节。文件关闭成功后才解析内容。读取与关闭同时失败时，结果分别保存两项错误。
 
+## 尾隔离证据
+
+[证据模型](<../../src/infrastructure/persistence/source-evidence-types.ts>)定义 incomplete_tail 的闭合记录。[证据引用验证](<../../src/infrastructure/persistence/source-evidence-references.ts>)关联替代段与原边界。非空前缀对应一个封闭替代段。空前缀沿用链上边界，并使用独立段 ID。
+
+[证据读取](<../../src/infrastructure/persistence/source-evidence-reader.ts>)按声明长度读取原文件和尾证据。单次请求最多 65536 字节，证据文件使用流式哈希。原文件同时计算完整文件、有效前缀和尾片段的哈希。前缀以 LF 结束，尾片段保持非空且不含 LF。
+
+证据验证发生在日志段读取前。失败结果保存 source_evidence 阶段、文件路径和错误。读错误与关闭错误分别保存。全部证据通过后，段读取器再验证替代段的完整记录与末边界。装配层显式投影段字段，证据关联留在代次描述中。完整约束见[尾隔离规格](<../spec/persistence.md#已发布尾隔离证据验证>)。
+
 ## 查询与失败结果
 
 read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 rejected。失败结果保存阶段、路径和文件或段错误。查询继续返回已验证前缀，尾片段沿用段读取器的报告。
 
-当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。含尾隔离证据的代次和目录恢复等待启动装配接入。
+当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。创建隔离证据、生产发布和目录恢复启动仍待接入。
 
 ## 验证
 
-[发布入口验证](<../../tests/persistence/published-journal-reader.test.ts>)包含 15 项测试。主路径检查固定入口、旧基线复用和连续两段。状态交接另检查完整读取、封存及尾片段拒绝。失败路径检查以下内容。
+[发布入口验证](<../../tests/persistence/published-journal-reader.test.ts>)包含 29 项测试。主路径检查固定入口、旧基线复用和连续两段。状态交接另检查完整读取、封存及尾片段拒绝。尾隔离证据覆盖非空前缀、空前缀及超过 1 MiB 的流式读取。失败路径检查以下内容。
 
 - 代次哈希、身份、引用路径和段序号。
 - 基线文件哈希与内容哈希。
 - 缺失入口、重复 JSON 键与非零基线。
 - 已验证前缀、双故障与文件上限。
+- 证据与替代段失配、尾证据损坏及含 LF 的尾片段。
+- 证据短文件、非 EOF 零进展及读关双故障。
 
-[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)通过同一文件会话读取测试目录的发布引用。已完成 UV 的任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)另验证新段恢复与再次重建，原段记录和设备操作保持原值。
+[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)通过同一文件会话读取预制的已发布证据。已完成 UV 的任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)继续验证新段恢复与再次重建。原段记录、原文件和尾证据保持原值，设备操作没有重发。
 
-发布入口、段读取、业务写入与重放共 4 个测试文件、43 项测试通过。类型检查、构建和 lint 均通过。
+发布入口、段读取与真实 Worker 共 3 个测试文件、40 项测试通过。类型检查、构建和 lint 均通过。证据模型、引用验证、文件生命周期与恢复源门禁已独立审查。

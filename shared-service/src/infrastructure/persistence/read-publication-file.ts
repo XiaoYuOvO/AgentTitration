@@ -33,19 +33,22 @@ async function close(files: JournalReadPort, handle: FileHandle): Promise<Platfo
       platform_code: null, message: cause instanceof Error ? cause.message : "Publication file close threw.", write_outcome: WriteOutcome.NotStarted };
   }
 }
-export async function readPublicationFile(files: JournalReadPort, path: string): Promise<Buffer> {
+export async function withPublicationFile<T>(files: JournalReadPort, path: string, read: (handle: FileHandle) => Promise<T>): Promise<T> {
   let handle: FileHandle;
   try {
     const opened = await files.open(path);
     if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Publication file open failed.", opened.error));
     handle = opened.value;
   } catch (cause) { throw new JournalReadFailure(caught(cause, JournalReadPhase.Open)); }
-  let result: { bytes: Buffer; error: null } | { bytes: null; error: JournalReadError };
-  try { result = { bytes: await collect(files, handle), error: null }; }
-  catch (cause) { result = { bytes: null, error: caught(cause, JournalReadPhase.Read) }; }
+  let result: { value: T; error: null } | { value: null; error: JournalReadError };
+  try { result = { value: await read(handle), error: null }; }
+  catch (cause) { result = { value: null, error: caught(cause, JournalReadPhase.Read) }; }
   const close_fault = await close(files, handle);
   if (close_fault) throw new JournalReadFailure({ ...(result.error ?? journalReadError(JournalReadPhase.Close,
     JournalReadCode.CloseFailed, "Publication file could not be closed.", close_fault)), close_fault });
-  if (result.error) throw new JournalReadFailure(result.error);
-  return result.bytes;
+  if (result.error !== null) throw new JournalReadFailure(result.error);
+  return result.value;
+}
+export function readPublicationFile(files: JournalReadPort, path: string): Promise<Buffer> {
+  return withPublicationFile(files, path, handle => collect(files, handle));
 }

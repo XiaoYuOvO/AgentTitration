@@ -11,6 +11,7 @@ import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js
 import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createJournalPublication, fileHash } from "../fixtures/journal-publication.js";
+import { SourceEvidenceReason } from "../../src/infrastructure/persistence/source-evidence-types.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -28,9 +29,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     if (typeof task_id !== "string") throw new Error("受理未返回任务身份。");
     await env.application.drain();
     await env.stopHeartbeat();
-    const records = await env.records(), segment = records[0]?.segment_id;
-    if (!segment) throw new Error("文件日志缺少段身份。");
-    const publication = createJournalPublication(segment, env.journal_path);
+    const records = await env.records(), segment = records[0]?.segment_id, last = records.at(-1);
+    if (!segment || !last) throw new Error("文件日志缺少段身份或末边界。");
+    const original = await readFile(join(env.runtime_directory, env.journal_path)), tail = Buffer.from('{"未完成":"内容');
+    const torn = Buffer.concat([original, tail]), evidence_id = randomUUID();
+    const source_path = "证据/original.jsonl", tail_path = "证据/tail.bin", emptyPath = "数据/published-next.jsonl";
+    const publication = createJournalPublication(randomUUID(), emptyPath);
+    publication.generation.closed_segments.push({ path: env.journal_path, segment_id: segment, first_record_seq: 1,
+      prev_record_hash: GENESIS_HASH, byte_length: original.length, sha256: fileHash(original),
+      last_record_seq: last.record_seq, last_record_hash: last.record_hash, source_evidence_id: evidence_id });
+    publication.generation.active_segment.first_record_seq = last.record_seq + 1;
+    publication.generation.active_segment.prev_record_hash = last.record_hash;
+    publication.generation.source_evidence.push({ evidence_id, segment_id: segment, source_path,
+      source_byte_length: torn.length, source_sha256: fileHash(torn), first_record_seq: 1, prev_record_hash: GENESIS_HASH,
+      valid_prefix_bytes: original.length, last_record_seq: last.record_seq, last_record_hash: last.record_hash,
+      tail_path, tail_byte_length: tail.length, tail_sha256: fileHash(tail), reason: SourceEvidenceReason.IncompleteTail });
+    publication.files[source_path] = torn; publication.files[tail_path] = tail; publication.files[emptyPath] = new Uint8Array();
+    publication.refresh();
     for (const [path, bytes] of Object.entries(publication.files)) {
       const target = join(env.runtime_directory, path);
       await mkdir(dirname(target), { recursive: true });
@@ -39,7 +54,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const operations = [...env.native_operations], replay = new PublishedJournalReader(env.journal_files, 2);
     const result = await replay.read();
     if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));
-    const summary = result.segments.at(-1);
+    const summary = result.segments[0];
     expect(summary?.observed_bytes).toBeGreaterThan(4096);
     expect(summary?.valid_prefix_bytes).toBe(summary?.observed_bytes);
     expect(summary?.file_sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -47,7 +62,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(replay.readTask(task_id)?.value).toMatchObject({ status: "succeeded", progress: { confirmed_steps: "500" },
       budgets: [{ used_steps: "500", reserved_steps: "0" }] });
     expect(replay.readInventory(env.source_id)).toEqual(env.writer.readInventory(env.source_id));
-    const last = records.at(-1);
     expect(replay.status()).toMatchObject({ finished: true,
       last_verified_boundary: { storage_epoch: 2 }, error: null });
     expect(replay.status().last_verified_boundary?.record_seq).toBeGreaterThanOrEqual(last?.record_seq ?? 0);
@@ -79,13 +93,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(writer.status().recovery_pending).toBe(false);
       expect(replay.readDevice(device.entity_id)).toEqual(device);
       expect(env.writer.readDevice(device.entity_id)).toEqual(device);
-      const original = await readFile(join(env.runtime_directory, env.journal_path));
+      expect(await readFile(join(env.runtime_directory, env.journal_path))).toEqual(original);
       const generation_id = randomUUID();
       publication.generation.previous_generation_id = publication.generation.generation_id;
       publication.generation.generation_id = generation_id;
       publication.generation.closed_segments = [{ path: env.journal_path, segment_id: segment, first_record_seq: 1,
         prev_record_hash: GENESIS_HASH, byte_length: original.length, sha256: fileHash(original),
-        last_record_seq: previous.record_seq, last_record_hash: previous.record_hash }];
+        last_record_seq: previous.record_seq, last_record_hash: previous.record_hash, source_evidence_id: evidence_id }];
       publication.generation.active_segment = { path, segment_id: targetSegment, first_record_seq: previous.record_seq + 1, prev_record_hash: previous.record_hash };
       publication.manifest.generation_id = generation_id;
       publication.manifest.generation_path = "journal/generations/recovered.json";
@@ -101,6 +115,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(recovered.readDevice(device.entity_id)?.value.resources.UV.position).toMatchObject({ knowledge: "unknown", candidate: { value: 500 } });
       expect(env.native_operations).toEqual(operations);
       expect(await env.records()).toEqual(records);
+      expect(await readFile(join(env.runtime_directory, source_path))).toEqual(torn);
+      expect(await readFile(join(env.runtime_directory, tail_path))).toEqual(tail);
     } finally { expect((await env.journal_files.close(created.value)).status).toBe("ok"); }
   }, 40000);
 });

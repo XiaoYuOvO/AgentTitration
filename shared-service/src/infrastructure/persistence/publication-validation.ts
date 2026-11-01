@@ -7,6 +7,7 @@ import { GENESIS_HASH } from "./journal-codec.js";
 import { BaselineHeaderSchema, EmptyBaselineFooterSchema, PublicationGenerationSchema, PublicationManifestSchema,
   PublicationReadCode, PublicationReadFailure, PUBLICATION_MANIFEST_PATH } from "./publication-types.js";
 import type { PublicationGeneration, PublicationManifest } from "./publication-types.js";
+import { verifyEvidenceReferences } from "./source-evidence-references.js";
 
 const validateManifest = createValidator(PublicationManifestSchema), validateGeneration = createValidator(PublicationGenerationSchema);
 const validateHeader = createValidator(BaselineHeaderSchema), validateFooter = createValidator(EmptyBaselineFooterSchema);
@@ -36,7 +37,8 @@ export function readManifest(bytes: Buffer): PublicationManifest {
 }
 function verifyPaths(manifest: PublicationManifest, generation: PublicationGeneration): void {
   const paths = [PUBLICATION_MANIFEST_PATH, manifest.generation_path, generation.baseline.path,
-    ...generation.closed_segments.map(segment => segment.path), generation.active_segment.path].map(publicationPath);
+    ...generation.closed_segments.map(segment => segment.path), generation.active_segment.path,
+    ...generation.source_evidence.flatMap(evidence => [evidence.source_path, evidence.tail_path])].map(publicationPath);
   const ids = [...generation.closed_segments.map(segment => segment.segment_id), generation.active_segment.segment_id];
   if (new Set(paths).size !== paths.length || new Set(ids).size !== ids.length) {
     throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Publication paths and segment identities must be unique.");
@@ -62,7 +64,7 @@ export function readGeneration(bytes: Buffer, manifest: PublicationManifest): Pu
   if (generation.generation_id !== manifest.generation_id || generation.previous_generation_id === generation.generation_id) {
     throw new PublicationReadFailure(PublicationReadCode.GenerationMismatch, "Generation identity does not match the publication entry.");
   }
-  verifyPaths(manifest, generation); verifyChain(generation);
+  verifyPaths(manifest, generation); verifyChain(generation); verifyEvidenceReferences(generation);
   return generation;
 }
 export function verifyEmptyBaseline(bytes: Buffer, generation: PublicationGeneration): void {
