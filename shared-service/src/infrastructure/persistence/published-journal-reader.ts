@@ -7,6 +7,7 @@ import { readPublicationFile } from "./read-publication-file.js";
 import { SimulationJournalReader } from "./simulation-journal-reader.js";
 import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
 import { SourceEvidenceReason } from "./source-evidence-types.js";
+import { tailIsolationEvidence } from "./tail-isolation-journal.js";
 import type { SourceEvidence } from "./source-evidence-types.js";
 import { CandidateErrorCode, CandidatePhase } from "./file-verification.js";
 import { checkTailIsolationTargets } from "./tail-isolation-targets.js";
@@ -90,6 +91,7 @@ export class PublishedJournalReader {
       "A nonempty recovery baseline requires entity and index loading.");
     verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
     await this.verifyEvidence(generation);
+    this.journal.configureTailIsolationEvidence(generation.source_evidence.map(tailIsolationEvidence));
     for (const reference of [...generation.closed_segments.map(closedReference),
       { ...generation.active_segment, kind: JournalSegmentKind.Active as const }]) {
       this.enter(PublicationReadPhase.Segments, reference.path);

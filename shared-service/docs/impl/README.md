@@ -52,7 +52,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [快照语义校验](<../../src/domain/simulation-snapshot-validation.ts>)汇总布局与资源错误。[布局与来源校验](<../../src/domain/simulation-snapshot-layout.ts>)使用整数微逻辑单位合成网格位置。[资源校验](<../../src/domain/simulation-snapshot-resources.ts>)检查拓扑、针筒容量和固定动作参数。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
-- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实与三实体提交共用队列、序号、哈希链和存储代次。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源，目录恢复启动尚未接入。
+- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源，目录恢复启动尚未接入。
 - [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
@@ -108,9 +108,9 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 统一业务写入器的 3 项功能测试通过。初始化、受理、预留、保存事实和结算共用同一日志链。验证覆盖三实体版本、提交与结算幂等、原事实关联及同步发布门禁。上述写入器测试使用内存文件注入。
 
-[只读日志重放](<journal-replay.md>)重建当前业务与事实索引。[有界段读取](<journal-reader.md>)直接验证文件字节并报告活动段尾片段。[发布入口装配](<journal-publication.md>)核对 manifest、代次描述和初始空基线，再读取连续段。[尾隔离证据验证](<journal-publication.md#尾隔离证据>)已关联替代段、原文件和独立尾证据。[候选准备](<tail-isolation.md>)已接入单次来源认领、分块复制、同步与重读。[发布候选](<tail-isolation.md#新代次与发布候选>)已生成新活动段和代次引用。定向验证 3 个文件、72 项测试通过，包含原候选算法回归与真实 Worker 的 500 步 UV 重建。
+[只读日志重放](<journal-replay.md>)重建当前业务与事实索引。[有界段读取](<journal-reader.md>)直接验证文件字节并报告活动段尾片段。[发布入口装配](<journal-publication.md>)核对 manifest、代次描述和初始空基线，再读取连续段。[尾隔离证据验证](<journal-publication.md#尾隔离证据>)已关联替代段、原文件和独立尾证据。[候选准备](<tail-isolation.md>)已接入单次来源认领、分块复制、同步与重读。[发布候选](<tail-isolation.md#新代次与发布候选>)已生成新活动段和代次引用。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)已接入证据回执、恢复门禁与因果顺序。维护记录与恢复主路径共 4 个文件、57 项测试通过，包含真实 Worker 的 500 步 UV 重建。
 
-[恢复候选](<recovery-state.md>)已接入任务中断、旧物理依据失效及预留保留。[恢复提交](<recovery-commit.md>)验证完整候选和紧邻前驱，刷盘后发布并支持重放。[状态交接](<recovery-handoff.md>)已保留完整索引，并接入恢复前写入门禁。定向验证 6 个文件、112 项测试通过。完整发布端口、非零基线装载和目录恢复启动仍待接入。
+[恢复候选](<recovery-state.md>)已接入任务中断、旧物理依据失效及预留保留。[恢复提交](<recovery-commit.md>)验证完整候选和紧邻前驱，刷盘后发布并支持重放。[状态交接](<recovery-handoff.md>)已保留完整索引，并接入恢复前写入门禁。维护状态与业务状态一起交接。完整发布端口、非零基线装载和目录恢复启动仍待接入。
 
 SYNC 校验的 1 项功能测试通过。真实模拟 Worker 的 3 项通信测试通过：
 

@@ -1,4 +1,4 @@
-# 尾隔离候选文件准备
+# 尾隔离准备与维护记录
 
 [prepareTailIsolation](<../../src/infrastructure/persistence/tail-isolation.ts>)从已验证的尾片段来源生成替代段和独立尾证据。准备入口遵守[候选准备规格](<../spec/persistence.md#尾隔离候选准备>)，返回候选引用。代次发布由维护协调器接入。
 
@@ -30,6 +30,20 @@
 
 [CandidatePreparations](<../../src/infrastructure/persistence/candidate-file.ts>)只依赖准备操作。发布子类 CandidateFiles 复用相同候选状态表和原发布算法。成功结果保存源发布描述、新发布描述及 3 个文件引用。当前发布入口保持原值。
 
+## 维护记录与恢复门禁
+
+[维护记录契约](<../../../contracts/src/tail-isolation.ts>)定义闭合的证据引用、payload 和记录。来源证据模型复用同名字段。记录保存证据引用及本次前驱，correlation 为空对象。
+
+发布读取器验证全部证据文件后，配置引用副本。[维护状态](<../../src/infrastructure/persistence/tail-isolation-journal.ts>)验证引用并保存副本。配置只在首行消费前开放一次。
+
+JournalWriter.recordTailIsolation 从维护状态生成草稿。入口复用原写入队列，出队时检查回执与当前边界。同步成功后才保存隔离回执。并发重试返回原回执，实体和恢复门禁保持原值。
+
+恢复源同时复制业务状态与维护状态。重放的隔离回执保留原事件和段身份，批次使用当前 storage_epoch。副本回执冻结。
+
+pending_tail_isolations 显示待记录数。数量在同步成功后减少。存在待记录证据时，恢复提交被拒绝。全部记录刷盘后，恢复候选绑定最新前驱。原写入故障继续提供阶段、尝试事件 ID 和最后可信边界。
+
+[静态重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)核对已声明证据，并拒绝内容不符或重复记录。恢复处理器要求此前证据已有隔离回执。后续证据仍允许其前缀内的旧恢复记录重放。维护记录推进验证边界，实体保持原值。
+
 ## 故障与残留
 
 [准备结果](<../../src/infrastructure/persistence/tail-isolation-types.ts>)复用候选文件的 prepared 与 failed 状态。失败结果保存阶段、路径和平台错误。各候选分别记录 not_created、created 或 unknown。
@@ -46,6 +60,8 @@
 
 发布候选另检查准备结果凭据、当前入口变化和准备后证据损坏。代次文件创建或同步失败时，新活动段保留，当前入口保持原值。
 
-[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备全部候选文件，再由夹具切换入口。恢复后的任务确认量为 500 步。保存恢复记录并再次重建后，原文件、替代段与尾证据保持原值，设备操作没有重发。
+[维护记录测试](<../../tests/persistence/tail-isolation-journal.test.ts>)的 10 项测试通过。主路径检查同步前后状态、并发重试和恢复前驱。故障路径检查同步失败冻结，以及完整不确定行重建后的回执复用。证据验证检查私存副本、内容失配、重复记录与恢复因果顺序。
 
-候选文件原算法的 48 项测试通过。连同隔离准备及真实 Worker，共 3 个文件、72 项测试通过。类型检查、构建和 lint 通过。来源凭据、组合、预核对与故障保留已独立审查。
+[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备全部候选文件，再由夹具切换入口。写入器向已发布活动段依次保存隔离记录和恢复记录。再次读取沿用同一入口。任务确认量为 500 步，旧位置保存为候选。原文件、替代段与尾证据保持原值，设备操作没有重发。
+
+维护记录、业务状态、发布读取与真实 Worker 共 4 个文件、57 项测试通过。类型检查、构建和 lint 通过。生成结果包含 76 份已验证的契约 Schema。维护路径和故障保留已独立审查。

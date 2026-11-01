@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
+import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { deviceJournalValidators } from "./device-journal-codec.js";
@@ -44,7 +45,22 @@ class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEvent
     return checked;
   }
 }
-type SimulationJournalEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+enum TailIsolationRecordIssueCode { BindingMismatch = "tail_isolation_binding_mismatch" }
+class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.TailIsolated> {
+  override readonly event_type = JournalEventType.TailIsolated;
+  private readonly validator = createValidator(TailIsolationRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input);
+    if (!checked.valid) return checked;
+    const record = checked.value, previous = record.payload.previous_boundary;
+    if (record.record_seq !== previous.record_seq + 1 || record.prev_record_hash !== previous.record_hash) {
+      return { valid: false as const, issues: [{ path: "/payload/previous_boundary", code: TailIsolationRecordIssueCode.BindingMismatch,
+        message: "Tail isolation predecessor does not match its record." }] };
+    }
+    return checked;
+  }
+}
+type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
@@ -54,6 +70,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
     [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
     [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
+    [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));
 }

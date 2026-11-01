@@ -27,6 +27,7 @@ import type { BusinessRecordIdentity, CommitSnapshot, DurableFactDraft } from ".
 import type { JournalBoundary } from "./journal-codec.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 import { SimulationJournalReplay } from "./simulation-journal-replay.js";
+import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
@@ -59,8 +60,13 @@ function validateBusinessStart(options: JournalWriterOptions): void {
     throw new Error("Recovery requires a fresh simulation journal segment.");
   }
 }
+function writerState(options: JournalWriterOptions) {
+  return options.recovery_source === undefined ? { business: new BusinessCommitState(), isolation: new TailIsolationJournalState() }
+    : SimulationJournalReplay.claimRecoveryState(options.recovery_source, options.storage_epoch, options.last_durable_boundary, options.segment_id);
+}
 export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
   private readonly business: BusinessCommitState;
+  private readonly isolation: TailIsolationJournalState;
   private recoveryPending: boolean;
   private readonly options: JournalWriterOptions;
   private readonly maxPending: number;
@@ -87,13 +93,15 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("Invalid business commit mode.");
     }
     validateBusinessStart(options);
-    this.business = options.recovery_source === undefined ? new BusinessCommitState()
-      : SimulationJournalReplay.claimRecoveryState(options.recovery_source, this.epoch, this.boundary, options.segment_id);
+    const state = writerState(options);
+    this.business = state.business;
+    this.isolation = state.isolation;
     this.recoveryPending = options.recovery_source !== undefined;
   }
 
-  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null; recovery_pending: boolean }> {
-    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary, recovery_pending: this.recoveryPending };
+  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null; recovery_pending: boolean; pending_tail_isolations: number }> {
+    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary,
+      recovery_pending: this.recoveryPending, pending_tail_isolations: this.isolation.pending };
   }
 
   readTask(task_id: string): SimulationTaskEntity | null {
@@ -106,6 +114,22 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   readInventory(source_id: string): SimulationInventoryEntity | null {
     return this.business.readInventory(source_id);
+  }
+
+  recordTailIsolation(evidence_id: string): Promise<WriteResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      const receipt = this.isolation.receipt(evidence_id);
+      if (receipt) return { status: WriteStatus.Durable, receipt };
+      if (!this.recoveryPending) return this.rejected("Tail isolation requires a recovery session.");
+      const prepared = this.isolation.prepare(evidence_id, this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH });
+      if (!prepared) return this.rejected("Tail isolation evidence is not available at this boundary.");
+      const result = await this.append(prepared.draft);
+      if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
+      return result;
+    });
   }
 
   recordFact(draft: FactDraft): Promise<WriteResult> {
@@ -155,6 +179,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       const prepared = this.business.prepare(snapshot);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
       if (this.recoveryPending && snapshot.draft.event_type !== JournalEventType.RecoveryCommitted) return this.rejected("A recovery commit is required before business writes.");
+      if (this.isolation.pending > 0) return this.rejected("Tail isolation records are required before recovery.");
       const result = await this.append(prepared.record_draft, prepared.record_identity);
       if (result.status === WriteStatus.Durable) {
         prepared.publish(result.receipt);

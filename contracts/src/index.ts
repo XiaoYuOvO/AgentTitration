@@ -10,6 +10,7 @@ export * from "./service-requests.js";
 export * from "./service-http.js";
 export * from "./journal.js";
 export * from "./journal-schema.js";
+export * from "./tail-isolation.js";
 export * from "./device-observation.js";
 export * from "./simulation.js";
 export * from "./simulation-snapshot.js";

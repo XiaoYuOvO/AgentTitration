@@ -1,4 +1,5 @@
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
+import type { TailIsolationEvidence } from "../../../../contracts/src/tail-isolation.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
@@ -39,6 +40,10 @@ export class SimulationJournalReader {
     validateLimits(limits);
     this.limits = { ...limits };
     this.replay = new SimulationJournalReplay(storage_epoch);
+  }
+  configureTailIsolationEvidence(evidence: readonly TailIsolationEvidence[]): void {
+    if (this.reading || this.failure || this.activeRead) throw new Error("Tail evidence must be configured before reading segments.");
+    this.replay.configureTailIsolationEvidence(evidence);
   }
   async readSegment(input: JournalSegmentReference): Promise<JournalSegmentResult> {
     if (this.reading) return rejected(journalReadError(JournalReadPhase.Accept, JournalReadCode.Busy, "A journal segment is already being read."), null);

@@ -19,6 +19,7 @@ import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snaps
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
 import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcceptanceContextSchema } from "../dist/contracts/src/plan-analysis.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
+import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema, TailIsolationRecordSchema } from "../dist/contracts/src/tail-isolation.js";
 import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
 import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
@@ -87,6 +88,9 @@ const schemas = {
   SimulationBusinessRecord: SimulationBusinessRecordSchema,
   RecoveryCommit: RecoveryCommitSchema,
   RecoveryRecord: RecoveryRecordSchema,
+  TailIsolationEvidence: TailIsolationEvidenceSchema,
+  TailIsolationPayload: TailIsolationPayloadSchema,
+  TailIsolationRecord: TailIsolationRecordSchema,
   TaskBusinessCommit: TaskBusinessCommitSchema,
   TaskBusinessRecord: TaskBusinessRecordSchema,
   TaskEntityChange: TaskEntityChangeSchema,

@@ -1,0 +1,65 @@
+import { Type } from "@sinclair/typebox";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema } from "../../../../contracts/src/tail-isolation.js";
+import type { TailIsolationDraft, TailIsolationEvidence } from "../../../../contracts/src/tail-isolation.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { sameValue } from "../../domain/collections.js";
+import type { JournalBoundary } from "./journal-codec.js";
+import type { SourceEvidence } from "./source-evidence-types.js";
+
+const validateEvidence = createValidator(Type.Array(TailIsolationEvidenceSchema));
+const validatePayload = createValidator(TailIsolationPayloadSchema);
+function validEvidence(evidence: TailIsolationEvidence): boolean {
+  if (evidence.source_byte_length !== evidence.valid_prefix_bytes + evidence.tail_byte_length) return false;
+  return evidence.valid_prefix_bytes === 0
+    ? evidence.last_record_seq === evidence.first_record_seq - 1 && evidence.last_record_hash === evidence.prev_record_hash
+    : evidence.last_record_seq >= evidence.first_record_seq;
+}
+export function tailIsolationEvidence(evidence: SourceEvidence): TailIsolationEvidence {
+  return { evidence_id: evidence.evidence_id, segment_id: evidence.segment_id,
+    source_byte_length: evidence.source_byte_length, source_sha256: evidence.source_sha256,
+    first_record_seq: evidence.first_record_seq, prev_record_hash: evidence.prev_record_hash,
+    valid_prefix_bytes: evidence.valid_prefix_bytes, last_record_seq: evidence.last_record_seq, last_record_hash: evidence.last_record_hash,
+    tail_byte_length: evidence.tail_byte_length, tail_sha256: evidence.tail_sha256 };
+}
+export class TailIsolationJournalState {
+  private readonly evidence = new Map<string, TailIsolationEvidence>();
+  private readonly receipts = new Map<string, DurableReceipt>();
+
+  constructor(input: readonly TailIsolationEvidence[] = []) {
+    const checked = validateEvidence(structuredClone(input));
+    if (!checked.valid) throw new Error("Invalid tail isolation evidence context.");
+    for (const evidence of checked.value) {
+      if (this.evidence.has(evidence.evidence_id) || !validEvidence(evidence)) throw new Error("Invalid or duplicate tail isolation evidence.");
+      this.evidence.set(evidence.evidence_id, Object.freeze(evidence));
+    }
+  }
+  get pending(): number { return this.evidence.size - this.receipts.size; }
+  receipt(evidence_id: string): DurableReceipt | null { return this.receipts.get(evidence_id) ?? null; }
+  requireRecordedBefore(record_seq: number): void {
+    for (const evidence of this.evidence.values()) {
+      if (evidence.last_record_seq < record_seq && !this.receipts.has(evidence.evidence_id)) throw new Error("A prior tail isolation record is missing.");
+    }
+  }
+  fork(): TailIsolationJournalState {
+    const copy = new TailIsolationJournalState([...this.evidence.values()]);
+    for (const [id, receipt] of this.receipts) copy.receipts.set(id, Object.freeze({ ...receipt }));
+    return copy;
+  }
+  prepare(evidence_id: string, previous: JournalBoundary): { draft: TailIsolationDraft; publish: (receipt: DurableReceipt) => void } | null {
+    const evidence = this.evidence.get(evidence_id);
+    if (!evidence || this.receipts.has(evidence_id) || previous.record_seq < evidence.last_record_seq) return null;
+    if (previous.record_seq === evidence.last_record_seq && previous.record_hash !== evidence.last_record_hash) return null;
+    const draft: TailIsolationDraft = { event_type: JournalEventType.TailIsolated, correlation: {},
+      payload: { evidence: structuredClone(evidence), previous_boundary: { record_seq: previous.record_seq, record_hash: previous.record_hash } } };
+    return { draft, publish: receipt => { this.receipts.set(evidence_id, Object.freeze({ ...receipt })); } };
+  }
+  replay(payload: unknown, receipt: DurableReceipt): void {
+    const checked = validatePayload(payload);
+    if (!checked.valid) throw new Error("Invalid tail isolation payload.");
+    const prepared = this.prepare(checked.value.evidence.evidence_id, checked.value.previous_boundary);
+    if (!prepared || !sameValue(prepared.draft.payload, checked.value)) throw new Error("Tail isolation evidence is undeclared, changed or already recorded.");
+    prepared.publish(receipt);
+  }
+}

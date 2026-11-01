@@ -4,7 +4,7 @@
 
 ## 数据流
 
-consumeLine 先调用原 JournalCodec 验证 LF、闭合 Schema、序号、前驱与内容哈希，再检查 expected_segment_id。静态处理器表覆盖当前 8 种模拟日志事件。
+consumeLine 先调用原 JournalCodec 验证 LF、闭合 Schema、序号、前驱与内容哈希，再检查 expected_segment_id。静态处理器表覆盖当前 9 种模拟日志事件。[隔离记录](<tail-isolation.md#维护记录与恢复门禁>)核对证据引用并保存维护回执。
 
 事实处理器恢复原实例、事件身份和事实索引。业务处理器把日志 payload 中的提交字段移回端口草稿，再复用 BusinessCommitState 检查引用、版本和事实因果关系。校验通过后，发布实体、提交及结算索引，并推进最后已验证边界。
 

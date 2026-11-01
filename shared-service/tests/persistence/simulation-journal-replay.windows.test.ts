@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { FileStatus } from "../../src/ports/platform.js";
+import { FileOpenMode, FileStatus } from "../../src/ports/platform.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { dirname, join } from "node:path";
@@ -79,38 +79,35 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     });
     const previous = replay.status().last_verified_boundary;
     if (!previous) throw new Error("恢复查询缺少日志边界。");
-    const { candidate, draft } = recoveryCommitFixture({ recovery_event_id: randomUUID(), now_ms: Date.now(), device, tasks: [task], inventories },
-      previous, randomUUID(), randomUUID());
-    expect(candidate.interrupted_task_ids).toEqual([]);
-    expect(candidate.changes).toHaveLength(1);
-    expect(candidate.changes[0]?.replacement.value).toMatchObject({ communication_generation: null,
-      resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
     expect(replay.readDevice(device.entity_id)).toEqual(device);
     expect(await env.records()).toEqual(records);
-    const path = "数据/recovered.ndjson", targetSegment = randomUUID(), created = await env.journal_files.createExclusive(path);
+    const targetSegment = bundle.publication.generation.active_segment.segment_id;
+    const created = await env.journal_files.openExisting(emptyPath, FileOpenMode.Append);
     if (created.status === FileStatus.Fault) throw new Error(created.error.message);
     try {
       const writer = new JournalWriter({ files: env.journal_files, handle: created.value, codec: createSimulationJournalCodec(),
         service_instance_id: randomUUID(), segment_id: targetSegment, initial_offset: 0, last_durable_boundary: previous,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: replay.recoverySource() });
-      expect(writer.status().recovery_pending).toBe(true);
+      expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 1 });
+      const isolated = await writer.recordTailIsolation(evidence_id);
+      expect(isolated).toMatchObject({ status: "durable", receipt: { record_seq: previous.record_seq + 1, segment_id: targetSegment } });
+      expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 0 });
+      expect(writer.readDevice(device.entity_id)).toEqual(device);
+      const { candidate, draft } = recoveryCommitFixture({ recovery_event_id: randomUUID(), now_ms: Date.now(), device, tasks: [task], inventories },
+        writer.status().last_durable_boundary!, randomUUID(), randomUUID());
+      expect(candidate.interrupted_task_ids).toEqual([]);
+      expect(candidate.changes).toHaveLength(1);
+      expect(candidate.changes[0]?.replacement.value).toMatchObject({ communication_generation: null,
+        resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
       expect(await writer.commit(draft)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id, segment_id: targetSegment } });
+      expect(await writer.recordTailIsolation(evidence_id)).toEqual(isolated);
       expect(writer.status().recovery_pending).toBe(false);
       expect(replay.readDevice(device.entity_id)).toEqual(device);
       expect(env.writer.readDevice(device.entity_id)).toEqual(device);
       expect(await readFile(join(env.runtime_directory, env.journal_path))).toEqual(original);
-      const generation_id = randomUUID();
-      publication.generation.previous_generation_id = publication.generation.generation_id;
-      publication.generation.generation_id = generation_id;
-      publication.generation.active_segment = { path, segment_id: targetSegment, first_record_seq: previous.record_seq + 1, prev_record_hash: previous.record_hash };
-      publication.manifest.generation_id = generation_id;
-      publication.manifest.generation_path = "journal/generations/recovered.json";
-      publication.refresh();
-      await writeFile(join(env.runtime_directory, publication.manifest.generation_path), publication.files[publication.manifest.generation_path]!, { flag: "wx" });
-      await writeFile(join(env.runtime_directory, "journal/manifest.json"), publication.files["journal/manifest.json"]!);
       const recovered = new PublishedJournalReader(env.journal_files, 3);
       expect((await recovered.read()).status).toBe("verified_prefix");
-      expect(recovered.status().last_verified_boundary?.record_seq).toBe(previous.record_seq + 1);
+      expect(recovered.status().last_verified_boundary?.record_seq).toBe(previous.record_seq + 2);
       expect(recovered.readTask(task_id)).toEqual(task);
       expect(recovered.readInventory(env.source_id)).toEqual(writer.readInventory(env.source_id));
       expect(recovered.readDevice(device.entity_id)).toEqual(writer.readDevice(device.entity_id));

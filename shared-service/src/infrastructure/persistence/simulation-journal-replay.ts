@@ -6,6 +6,8 @@ import { GENESIS_HASH } from "./journal-codec.js";
 import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
+import type { TailIsolationEvidence } from "../../../../contracts/src/tail-isolation.js";
+import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 
 export enum JournalReplayStatus {
   VerifiedPrefix = "verified_prefix",
@@ -13,15 +15,15 @@ export enum JournalReplayStatus {
 }
 export enum JournalReplayErrorCode {
   InvalidRecord = "invalid_record", SegmentMismatch = "segment_mismatch", InvalidFact = "invalid_fact",
-  InvalidCommit = "invalid_commit", UnsupportedEvent = "unsupported_event",
+  InvalidCommit = "invalid_commit", InvalidMaintenance = "invalid_maintenance", UnsupportedEvent = "unsupported_event",
 }
 export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
 type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted;
-type ReplayEvent = FactEvent | BusinessEvent;
-type ReplayContext = Readonly<{ business: BusinessCommitState; receipt: DurableReceipt }>;
+type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated;
+type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
   abstract apply(record: RecordData, context: ReplayContext): void;
@@ -51,7 +53,23 @@ class TaskAcceptedReplayHandler extends BusinessReplayHandler<JournalEventType.T
 class TaskControlReplayHandler extends BusinessReplayHandler<JournalEventType.TaskControlCommitted> { override readonly event_type = JournalEventType.TaskControlCommitted; }
 class EffectReplayHandler extends BusinessReplayHandler<JournalEventType.EffectCommitted> { override readonly event_type = JournalEventType.EffectCommitted; }
 class InitializationReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationInitialized> { override readonly event_type = JournalEventType.SimulationInitialized; }
-class RecoveryReplayHandler extends BusinessReplayHandler<JournalEventType.RecoveryCommitted> { override readonly event_type = JournalEventType.RecoveryCommitted; }
+class RecoveryReplayHandler extends BusinessReplayHandler<JournalEventType.RecoveryCommitted> {
+  override readonly event_type = JournalEventType.RecoveryCommitted;
+  override apply(record: RecordData, context: ReplayContext): void {
+    try { context.isolation.requireRecordedBefore(context.receipt.record_seq); }
+    catch (cause) { throw new JournalReplayError(JournalReplayErrorCode.InvalidMaintenance,
+      cause instanceof Error ? cause.message : "A prior tail isolation record is missing."); }
+    super.apply(record, context);
+  }
+}
+class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsolated> {
+  override readonly event_type = JournalEventType.TailIsolated;
+  override apply(record: RecordData, { isolation, receipt }: ReplayContext): void {
+    try { isolation.replay(record.payload, receipt); }
+    catch (cause) { throw new JournalReplayError(JournalReplayErrorCode.InvalidMaintenance,
+      cause instanceof Error ? cause.message : "Invalid tail isolation record."); }
+  }
+}
 const handlers = Object.freeze({
   [JournalEventType.SendIntent]: new SendIntentReplayHandler(),
   [JournalEventType.ProtocolRegistered]: new ProtocolRegisteredReplayHandler(),
@@ -61,12 +79,15 @@ const handlers = Object.freeze({
   [JournalEventType.EffectCommitted]: new EffectReplayHandler(),
   [JournalEventType.SimulationInitialized]: new InitializationReplayHandler(),
   [JournalEventType.RecoveryCommitted]: new RecoveryReplayHandler(),
+  [JournalEventType.TailIsolated]: new TailIsolationReplayHandler(),
 } satisfies { readonly [E in ReplayEvent]: ReplayHandler<E> });
 const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entries(handlers));
 
 export class SimulationJournalReplay {
   private readonly codec = createSimulationJournalCodec();
   readonly #business = new BusinessCommitState();
+  #isolation = new TailIsolationJournalState();
+  #evidenceConfigured = false;
   #boundary: DurableReceipt | null = null;
   #failure: JournalReplayError | null = null;
   #sealed = false;
@@ -76,18 +97,23 @@ export class SimulationJournalReplay {
   constructor(private readonly storage_epoch: number) {
     if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid recovery storage epoch.");
   }
+  configureTailIsolationEvidence(evidence: readonly TailIsolationEvidence[]): void {
+    if (this.#boundary || this.#sealed || this.#failure || this.#evidenceConfigured) throw new Error("Tail evidence must be configured once before replay.");
+    this.#isolation = new TailIsolationJournalState(evidence);
+    this.#evidenceConfigured = true;
+  }
   sealForRecovery(): SimulationJournalReplay {
     if (this.#failure) throw this.#failure;
     if (this.#claimed) throw new Error("Recovery state was already claimed.");
     this.#sealed = true;
     return this;
   }
-  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): BusinessCommitState {
+  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): { business: BusinessCommitState; isolation: TailIsolationJournalState } {
     if (!source.#sealed || source.#claimed || source.#failure) throw new Error("Recovery source is not available.");
     if (storage_epoch !== source.storage_epoch || !sameValue(boundary, source.#boundary) || source.#segments.has(segment_id)) {
       throw new Error("Recovery source epoch, boundary or target segment does not match.");
     }
-    const state = source.#business.fork();
+    const state = { business: source.#business.fork(), isolation: source.#isolation.fork() };
     source.#claimed = true;
     return state;
   }
@@ -101,7 +127,7 @@ export class SimulationJournalReplay {
       if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
-      handler.apply(record, { business: this.#business, receipt });
+      handler.apply(record, { business: this.#business, isolation: this.#isolation, receipt });
       this.#segments.add(record.segment_id);
       this.#boundary = receipt;
       return { ...receipt };
