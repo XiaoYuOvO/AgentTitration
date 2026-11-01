@@ -2,7 +2,8 @@ import { JournalReadFailure, JournalSegmentKind, JournalSegmentStatus } from "./
 import type { JournalReadPort, JournalSegmentSummary } from "./journal-segment-types.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase, PublicationReadStatus } from "./publication-types.js";
 import type { PublicationGeneration, PublicationReadError, PublicationReadResult, PublicationView } from "./publication-types.js";
-import { publicationHash, publicationPath, readGeneration, readManifest, verifyEmptyBaseline } from "./publication-validation.js";
+import { publicationHash, publicationPath, verifyEmptyBaseline } from "./publication-validation.js";
+import { readPublicationChain } from "./read-publication-chain.js";
 import { readPublicationFile } from "./read-publication-file.js";
 import { SimulationJournalReader } from "./simulation-journal-reader.js";
 import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
@@ -82,10 +83,13 @@ export class PublishedJournalReader {
 
   private async load(context: ReadContext): Promise<PublicationReadResult> {
     const segments = context.segments;
-    const manifest = readManifest(await this.file(PublicationReadPhase.Manifest, PUBLICATION_MANIFEST_PATH));
-    const generation = readGeneration(await this.file(PublicationReadPhase.Generation, manifest.generation_path), manifest);
-    const publication = { manifest, generation };
-    context.publication = publication;
+    const selected = await readPublicationChain(this.files);
+    context.publication = selected.publication;
+    if (!selected.ok) {
+      this.phase = selected.error.phase; this.path = selected.error.path;
+      throw new PublicationReadFailure(selected.error.code, selected.error.message, selected.error.detail);
+    }
+    const publication = selected.publication, generation = publication.generation;
     this.enter(PublicationReadPhase.Baseline, generation.baseline.path);
     if (generation.baseline.through_record_seq !== 0) throw new PublicationReadFailure(PublicationReadCode.UnsupportedBaseline,
       "A nonempty recovery baseline requires entity and index loading.");
@@ -123,10 +127,6 @@ export class PublishedJournalReader {
   private enter(phase: PublicationReadPhase, path: string): void {
     this.phase = phase; this.path = path;
     this.path = publicationPath(path);
-  }
-  private file(phase: PublicationReadPhase, path: string): Promise<Buffer> {
-    this.enter(phase, path);
-    return readPublicationFile(this.files, this.path);
   }
   private error(code: PublicationReadCode, message: string, detail: PublicationReadError["detail"] = null): PublicationReadError {
     return { phase: this.phase, path: this.path, code, message, detail };

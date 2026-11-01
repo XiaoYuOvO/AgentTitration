@@ -18,6 +18,8 @@ import type { InitialPublicationFiles } from "../../src/infrastructure/persisten
 import { PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
+import { fileHash, jsonLine } from "../fixtures/journal-publication.js";
+import { encodePublicationRecord, publicationRecordPath } from "../../src/infrastructure/persistence/publication-record.js";
 
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
@@ -41,6 +43,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     root = await mkdtemp(join(tmpdir(), "at-initial-journal-"));
     await mkdir(join(root, "journal", "baselines"), { recursive: true });
     await mkdir(join(root, "journal", "generations"));
+    await mkdir(join(root, "journal", "publications"));
     ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(root);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
@@ -86,6 +89,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       status: InitializationStatus.Failed, phase: "commit", write_outcome: WriteOutcome.NotStarted,
       candidates: [{ path: "journal/initial.jsonl", state: "not_created" }] });
     expect(await Promise.all(paths.map(read))).toEqual(before);
+  }, 30000);
+  it("真实 Worker 读取连续发布记录并从链尾重建设备和库存", async () => {
+    const { base, draft } = initialization(), initialized = await initializeSimulationPublication(session, randomUUID(), draft);
+    if (initialized.status !== InitializationStatus.Initialized) throw new Error(JSON.stringify(initialized));
+    const rootBytes = await read(PUBLICATION_MANIFEST_PATH), initial = initialized.publication.generation;
+    const original = await read(initial.active_segment.path), generation = structuredClone(initial), generation_id = randomUUID();
+    generation.generation_id = generation_id; generation.previous_generation_id = initial.generation_id;
+    generation.closed_segments = [{ ...initial.active_segment, byte_length: original.length, sha256: fileHash(original),
+      last_record_seq: initialized.receipt.record_seq, last_record_hash: initialized.receipt.record_hash }];
+    generation.active_segment = { segment_id: randomUUID(), path: `journal/active-${generation_id}.jsonl`,
+      first_record_seq: initialized.receipt.record_seq + 1, prev_record_hash: initialized.receipt.record_hash };
+    const bytes = jsonLine(generation), manifest = { schema_version: 1 as const, generation_id,
+      generation_path: `journal/generations/${generation_id}.json`, generation_hash: fileHash(bytes) };
+    const record = encodePublicationRecord({ schema_version: 1, publication_seq: 1, previous_publication_hash: fileHash(rootBytes),
+      previous_generation_id: initial.generation_id, manifest });
+    const preparations = new CandidatePreparations(session);
+    for (const [path, content] of [[generation.active_segment.path, new Uint8Array()], [manifest.generation_path, bytes],
+      [publicationRecordPath(1), record]] as const) {
+      const prepared = await preparations.prepare(path, content);
+      if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
+    }
+    const reader = new PublishedJournalReader(session, 2), loaded = await reader.read();
+    expect(loaded).toMatchObject({ status: PublicationReadStatus.VerifiedPrefix, publication: { manifest }, last_verified_boundary: { record_seq: 1 } });
+    expect(reader.readDevice(base.device.entity_id)).toEqual(base.device);
+    for (const inventory of base.inventories) expect(reader.readInventory(inventory.entity_id)).toEqual(inventory);
+    expect(await read(PUBLICATION_MANIFEST_PATH)).toEqual(rootBytes); expect(await read(initial.active_segment.path)).toEqual(original);
   }, 30000);
   it("结构或业务引用无效时不调用文件端口", async () => {
     const { draft } = initialization();

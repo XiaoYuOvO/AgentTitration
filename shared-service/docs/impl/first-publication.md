@@ -1,6 +1,6 @@
 # 真实 Worker 首次发布
 
-[RuntimeAppendSession](<../../src/infrastructure/platform/runtime-read-session.ts>)提供 publishCreateOnly，用于新目录首次发布入口。调用遵守[首次发布规格](<../spec/windows-platform.md#真实-worker-首次发布>)。已有入口替换仍待名称绑定保证。
+[RuntimeAppendSession](<../../src/infrastructure/platform/runtime-read-session.ts>)提供 publishCreateOnly，用于新目录首次发布入口。调用遵守[首次发布规格](<../spec/windows-platform.md#真实-worker-首次发布>)。后续代次的读取与发布进度见[连续发布链](<publication-chain.md>)。
 
 ## 路径与句柄
 

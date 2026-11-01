@@ -1,15 +1,16 @@
 # 已发布日志的只读装配
 
-[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)当前从固定 manifest 重建已提交状态。装配支持初始空基线和连续日志段，返回原任务、设备及库存。该模块已完成[发布入口规格](<../spec/persistence.md#发布入口只读装配>)中的基线和段读取。[连续发布格式与游标](<publication-chain.md>)已完成，文件链解析仍待接入。
+[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)通过[连续发布链读取](<publication-chain.md>)选择当前代次。全部元数据通过后，装配只从链尾基线和连续日志段重建任务、设备与库存。接口遵守[发布入口规格](<../spec/persistence.md#发布入口只读装配>)。
 
 ## 文件读取顺序
 
 1. 读取运行目录内的 journal/manifest.json。
-2. 核对代次文件的原字节哈希。
-3. 检查代次身份、引用路径和段序列。
-4. 核对初始基线的文件哈希与内容哈希。
-5. 验证原文件与独立尾证据。
-6. 按引用顺序调用[有界段读取](<journal-reader.md>)。
+2. 核对初始代次文件的哈希、身份与引用结构。
+3. 依次验证确定序号的发布记录及对应代次描述。
+4. 在明确缺失的下一项结束连续链。
+5. 核对链尾基线的文件哈希与内容哈希。
+6. 验证链尾引用的原文件与独立尾证据。
+7. 按链尾引用顺序调用[有界段读取](<journal-reader.md>)。
 
 [发布类型](<../../src/infrastructure/persistence/publication-types.ts>)定义闭合 Schema 和读取结果。[引用验证](<../../src/infrastructure/persistence/publication-validation.ts>)要求规范 JSON、唯一引用和连续边界。初始基线可由后代代次复用。
 

@@ -9,7 +9,7 @@ import { PUBLICATION_FILE_LIMIT, PUBLICATION_MANIFEST_PATH, PublicationReadCode,
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { fixtureId } from "../fixtures/action-context.js";
-import { createJournalPublication, fileHash, jsonLine } from "../fixtures/journal-publication.js";
+import { createJournalPublication, fileHash, jsonLine, missingPublicationFileFault } from "../fixtures/journal-publication.js";
 import { SourceEvidenceReason } from "../../src/infrastructure/persistence/source-evidence-types.js";
 
 const segment = fixtureId(960), activePath = "数据/active.jsonl";
@@ -22,7 +22,7 @@ class Files implements JournalReadPort {
   constructor(readonly data: Record<string, Uint8Array>) {}
   async open(path: string): Promise<FileResult<FileHandle>> {
     this.opened.push(path);
-    if (!this.data[path]) return { status: FileStatus.Fault, error: fault };
+    if (!this.data[path]) return { status: FileStatus.Fault, error: missingPublicationFileFault() };
     const handle = { id: Symbol(path) }; this.handles.set(handle.id, path);
     return { status: FileStatus.Ok, value: handle };
   }
@@ -108,7 +108,7 @@ describe("已发布入口的只读日志装配", () => {
     expect(files.closed).toBe(5);
     expect(files.handles.size).toBe(0);
     expect(await reader.read()).toMatchObject({ status: "rejected", error: { code: "stopped" } });
-    expect(files.opened).toHaveLength(5);
+    expect(files.opened).toHaveLength(6);
   });
   it.each(invalid)("$name错误时停止读取", async ({ alter, phase, code }) => {
     const source = createJournalPublication(segment, activePath); alter(source);
@@ -125,7 +125,7 @@ describe("已发布入口的只读日志装配", () => {
     source.generation.active_segment.first_record_seq = 2; source.generation.active_segment.prev_record_hash = "1".repeat(64); source.refresh();
     const files = new Files(source.files);
     expect(await new PublishedJournalReader(files, 2).read()).toMatchObject({ status: "rejected", error: { phase: "baseline", code: "unsupported_baseline" } });
-    expect(files.opened).toHaveLength(2);
+    expect(files.opened).toHaveLength(3);
   });
   it("manifest缺失时不扫描已有代次作为替代入口", async () => {
     const source = createJournalPublication(segment, activePath), files = new Files(source.files);

@@ -28,8 +28,8 @@
 
 ## 验证入口
 
-[真实 Worker 验证](<../../tests/persistence/initial-publication.windows.test.ts>)覆盖初始化、发布后实体重建和重复调用。失败用例覆盖损坏快照、实体引用、同步失败、追加与关闭双故障、已有入口冲突及发布后重读失败。
+[真实 Worker 验证](<../../tests/persistence/initial-publication.windows.test.ts>)的 7 项测试通过。主路径覆盖初始化、发布后实体重建和重复调用。后续发布记录的链尾选择另验证设备与库存重建，原入口和日志保持原值。
 
-首轮关键验证共 3 个文件、37 项测试通过。初始化占 6 项，[已发布入口验证](<../../tests/persistence/published-journal-reader.test.ts>)占 29 项，[首次发布验证](<../../tests/platform/runtime-create-publication.windows.test.ts>)占 2 项。
+失败用例覆盖损坏快照、实体引用、同步失败、追加与关闭双故障、已有入口冲突及发布后重读失败。统一文件链装配与回归结果见[发布链验证](<publication-chain.md#验证>)。
 
-类型检查与构建通过。lint 为 0 条错误、39 条存量警告。独立静态审查发现的快照校验和原始故障保留问题均已修复，复核未发现必改项。
+类型检查与构建通过。lint 为 0 条错误、43 条警告。独立静态审查未发现必改项。

@@ -12,7 +12,7 @@ import { createSimulationJournalCodec } from "../../src/infrastructure/persisten
 import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
 import type { TailIsolationFiles } from "../../src/infrastructure/persistence/tail-isolation-types.js";
 import { fixtureId } from "../fixtures/action-context.js";
-import { createJournalPublication, fileHash } from "../fixtures/journal-publication.js";
+import { createJournalPublication, fileHash, missingPublicationFileFault } from "../fixtures/journal-publication.js";
 import { prepareTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
 
 const sourcePath = "journal/torn.jsonl", prefixPath = "journal/prefix.jsonl", tailPath = "recovery/tail.bin";
@@ -34,7 +34,11 @@ class Files implements TailIsolationFiles {
   }
   private handle(path: string): FileHandle { const handle = { id: Symbol(path) }; this.handles.set(handle, path); return handle; }
   async open(path: string): Promise<FileResult<FileHandle>> {
-    return this.result(CandidatePhase.Open, path, () => { if (!this.data.has(path)) throw new Error("Missing file."); return this.handle(path); });
+    if (!this.data.has(path) && !this.faults.has(`${CandidatePhase.Open}:${path}`)) {
+      this.calls.push({ phase: CandidatePhase.Open, path });
+      return { status: FileStatus.Fault, error: missingPublicationFileFault() };
+    }
+    return this.result(CandidatePhase.Open, path, () => this.handle(path));
   }
   openExisting(path: string): Promise<FileResult<FileHandle>> { return this.open(path); }
   async createExclusive(path: string): Promise<FileResult<FileHandle>> {

@@ -4,7 +4,6 @@ import { SchemaVersion, Sha256, Uuid } from "../../../../contracts/src/common.js
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { PublicationManifestSchema, PublicationReadCode, PublicationReadFailure, PUBLICATION_MANIFEST_PATH } from "./publication-types.js";
-import type { PublicationManifest } from "./publication-types.js";
 import { checked, publicationHash, publicationPath } from "./publication-validation.js";
 
 export const PUBLICATION_RECORD_DIRECTORY = "journal/publications";
@@ -27,15 +26,15 @@ export function publicationRecordPath(sequence: number): string {
   }
   return `${PUBLICATION_RECORD_DIRECTORY}/${String(sequence).padStart(16, "0")}.json`;
 }
-export function verifyPublicationManifestPath(manifest: PublicationManifest): string {
-  const path = publicationPath(manifest.generation_path).toLowerCase();
+export function verifyPublicationDataPath(input: string): string {
+  const path = publicationPath(input).toLowerCase();
   if (path === PUBLICATION_MANIFEST_PATH || path === PUBLICATION_RECORD_DIRECTORY || path.startsWith(`${PUBLICATION_RECORD_DIRECTORY}/`)) {
-    throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Generation path occupies the publication namespace.");
+    throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Data path occupies the publication namespace.");
   }
   return path;
 }
 function verifyBody(body: PublicationRecordBody): void {
-  verifyPublicationManifestPath(body.manifest);
+  verifyPublicationDataPath(body.manifest.generation_path);
   if (body.previous_generation_id.toLowerCase() === body.manifest.generation_id.toLowerCase()) {
     throw new PublicationReadFailure(PublicationReadCode.GenerationMismatch, "A publication must select a new generation.");
   }

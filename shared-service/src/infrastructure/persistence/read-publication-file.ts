@@ -4,22 +4,24 @@ import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
 import { PUBLICATION_FILE_LIMIT } from "./publication-types.js";
+import { NtRelativeFaultOperation } from "../platform/native-file-errors.js";
+import { ReadSessionErrorCode } from "../platform/read-session-protocol.js";
 
 function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
   return cause instanceof JournalReadFailure ? cause.detail : journalReadError(phase, JournalReadCode.PortThrew,
     cause instanceof Error ? cause.message : "Publication file operation threw.");
 }
-async function collect(files: JournalReadPort, handle: FileHandle): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(PUBLICATION_FILE_LIMIT);
+async function collect(files: JournalReadPort, handle: FileHandle, limit: number): Promise<Buffer> {
+  const buffer = Buffer.allocUnsafe(limit);
   let offset = 0;
   for (;;) {
-    const max_bytes = Math.min(65536, PUBLICATION_FILE_LIMIT - offset + 1);
+    const max_bytes = Math.min(65536, limit - offset + 1);
     const result = await files.read(handle, { offset, max_bytes });
     if (result.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.ReadFailed, "Publication file read failed.", result.error));
     const { bytes, eof } = result.value;
     if (bytes.byteLength > max_bytes) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.InvalidRead, "Publication read exceeds its requested limit."));
     if (bytes.byteLength === 0 && !eof) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.NoProgress, "Publication read made no progress."));
-    if (offset + bytes.byteLength > PUBLICATION_FILE_LIMIT) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.FileLimit, "Publication file exceeds its byte limit."));
+    if (offset + bytes.byteLength > limit) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.FileLimit, "Publication file exceeds its byte limit."));
     buffer.set(bytes, offset); offset += bytes.byteLength;
     if (eof) return Buffer.from(buffer.subarray(0, offset));
   }
@@ -49,6 +51,17 @@ export async function withPublicationFile<T>(files: JournalReadPort, path: strin
   if (result.error !== null) throw new JournalReadFailure(result.error);
   return result.value;
 }
-export function readPublicationFile(files: JournalReadPort, path: string): Promise<Buffer> {
-  return withPublicationFile(files, path, handle => collect(files, handle));
+export async function readPublicationFile(files: JournalReadPort, path: string, limit: number = PUBLICATION_FILE_LIMIT): Promise<Buffer> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > PUBLICATION_FILE_LIMIT) {
+    throw new JournalReadFailure(journalReadError(JournalReadPhase.Accept, JournalReadCode.InvalidReference, "Invalid publication file byte limit."));
+  }
+  return withPublicationFile(files, path, handle => collect(files, handle, limit));
+}
+export function isPublicationFileMissing(cause: unknown): boolean {
+  return cause instanceof JournalReadFailure && cause.detail.phase === JournalReadPhase.Open && cause.detail.code === JournalReadCode.OpenFailed
+    && cause.detail.close_fault === null && cause.detail.platform_fault?.platform_code === -1073741772
+    && cause.detail.platform_fault.code === ReadSessionErrorCode.PlatformError
+    && cause.detail.platform_fault.operation === NtRelativeFaultOperation.NtCreateFile
+    && cause.detail.platform_fault.phase === NtRelativeFaultOperation.NtCreateFile
+    && cause.detail.platform_fault.write_outcome === WriteOutcome.NotStarted;
 }

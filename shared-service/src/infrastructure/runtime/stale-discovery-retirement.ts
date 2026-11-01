@@ -1,7 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { WriteOutcome } from "../../../../contracts/src/journal.js";
-import { NtRelativeFaultOperation } from "../platform/native-file-errors.js";
-import { ReadSessionErrorCode } from "../platform/read-session-protocol.js";
 import { DiscoverySchema } from "../../../../contracts/src/runtime.js";
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -9,10 +6,10 @@ import { PublicationStatus } from "../../ports/platform.js";
 import type { CreateOnlyPublicationPort } from "../../ports/platform.js";
 import { sameDirectory } from "../client/discovery.js";
 import { decodeUtf8Json } from "../client/utf8-json.js";
-import { JournalReadCode, JournalReadFailure, JournalReadPhase } from "../persistence/journal-segment-types.js";
+import { JournalReadFailure } from "../persistence/journal-segment-types.js";
 import type { JournalReadPort } from "../persistence/journal-segment-types.js";
 import { publicationHash } from "../persistence/publication-validation.js";
-import { readPublicationFile } from "../persistence/read-publication-file.js";
+import { isPublicationFileMissing, readPublicationFile } from "../persistence/read-publication-file.js";
 import { DiscoveryPublicationErrorCode } from "./discovery-publication.js";
 import type { DiscoveryPublicationError } from "./discovery-publication.js";
 
@@ -26,18 +23,10 @@ const uncertain = (error: DiscoveryPublicationError, retired_path: string): Stal
 function readError(code: DiscoveryPublicationErrorCode, cause: unknown): DiscoveryPublicationError {
   return { code, ...(cause instanceof JournalReadFailure ? { read_error: cause.detail } : {}) };
 }
-function absent(cause: unknown): boolean {
-  return cause instanceof JournalReadFailure && cause.detail.phase === JournalReadPhase.Open && cause.detail.code === JournalReadCode.OpenFailed
-    && cause.detail.close_fault === null && cause.detail.platform_fault?.platform_code === -1073741772
-    && cause.detail.platform_fault.code === ReadSessionErrorCode.PlatformError
-    && cause.detail.platform_fault.operation === NtRelativeFaultOperation.NtCreateFile
-    && cause.detail.platform_fault.phase === NtRelativeFaultOperation.NtCreateFile
-    && cause.detail.platform_fault.write_outcome === WriteOutcome.NotStarted;
-}
 export async function retireStaleDiscovery(files: JournalReadPort & CreateOnlyPublicationPort, identity: RuntimeDirectoryIdentity): Promise<StaleDiscoveryResult> {
   let bytes: Buffer;
   try { bytes = await readPublicationFile(files, path); }
-  catch (cause) { return absent(cause) ? rejected(null) : rejected(readError(DiscoveryPublicationErrorCode.ReadFailed, cause)); }
+  catch (cause) { return isPublicationFileMissing(cause) ? rejected(null) : rejected(readError(DiscoveryPublicationErrorCode.ReadFailed, cause)); }
   let input: unknown;
   try { input = decodeUtf8Json(bytes); }
   catch { return rejected({ code: DiscoveryPublicationErrorCode.InvalidDiscovery }); }
