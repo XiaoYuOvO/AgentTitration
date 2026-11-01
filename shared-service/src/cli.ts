@@ -23,11 +23,14 @@ import { createLocalServiceClient, LocalServiceClientError } from "./infrastruct
 import { decodeUtf8Json } from "./infrastructure/client/utf8-json.js";
 import { RuntimeInitializationCode } from "../../contracts/src/runtime-initialization.js";
 import type { RuntimeInitializationResult } from "../../contracts/src/runtime-initialization.js";
+import { RuntimeServiceCode } from "../../contracts/src/runtime-service.js";
+import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 export enum CliCommandKind {
   Init = "init",
   ServiceStatus = "service status",
+  ServiceRun = "service run",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -36,6 +39,7 @@ export enum CliCommandKind {
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
   [CliCommandKind.Init]: ["mock"],
   [CliCommandKind.ServiceStatus]: [],
+  [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
@@ -107,7 +111,7 @@ async function readPlan(path: string) {
 
 type CliContext = Awaited<ReturnType<typeof createLocalServiceClient>>;
 const timeout_ms = 30_000;
-type CliCommandResult = Readonly<{ value: ClientResult<unknown> | RuntimeInitializationResult; exit_code: 0 | 1 }>;
+type CliCommandResult = Readonly<{ value: ClientResult<unknown> | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
 abstract class CliCommand {
   validate(options: Map<string, string>): void {
     if (options.get("mock") === "false") fail(CliErrorCode.UnsupportedMode);
@@ -119,6 +123,17 @@ class InitCommand extends CliCommand {
     const { initializeRuntime } = await import("./infrastructure/runtime/initialize-runtime.js");
     const attempt = await initializeRuntime(runtime);
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
+  }
+}
+class ServiceRunCommand extends CliCommand {
+  override async execute(runtime: string): Promise<CliCommandResult> {
+    const control = new AbortController(), stop = () => control.abort();
+    process.on("SIGINT", stop); process.on("SIGTERM", stop);
+    try {
+      const { runReadOnlyService } = await import("./infrastructure/runtime/run-read-only-service.js");
+      const attempt = await runReadOnlyService(runtime, control.signal);
+      return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1 };
+    } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }
 }
 abstract class ConnectedCliCommand extends CliCommand {
@@ -170,6 +185,7 @@ class RequestStatusCommand extends ConnectedCliCommand {
 const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
+  [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
@@ -194,5 +210,10 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  process.exitCode = await runCli();
+  const code = await runCli();
+  if (code !== 0) {
+    await new Promise<void>(done => { process.stdout.write("", () => done()); });
+    process.exit(code);
+  }
+  process.exitCode = code;
 }

@@ -76,11 +76,11 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [发现生命周期](<discovery-publication.md>)私存实例内容，经同一源句柄核对后发布或撤销。内容变化时保留入口，结果不明时冻结对象。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 - [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 5 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
-- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、服务状态、计划预览、提交、任务状态和请求状态命令。
+- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、只读服务启动、服务状态、计划预览、提交、任务状态和请求状态命令。
 
 ## HTTP 与 CLI 装配
 
-HTTP 工厂接收已初始化的应用和当前凭据权限对象。装配方负责设备连接与保活，并在就绪后发布发现信息。[CLI 初始化](<runtime-initialization.md>)已接入配置、数据、凭据和首次日志入口。独立的 service run 与恢复启动尚未开放。
+HTTP 工厂接收应用和当前凭据权限对象。[CLI 初始化](<runtime-initialization.md>)生成配置、数据、凭据和首次日志入口。[只读 service run](<read-only-service-run.md>)已接入目录持有、认证状态、发现发布与终端退出。该进程关闭全部业务能力。可写恢复与设备启动仍待接入。
 
 CLI 的 init 在无服务连接时初始化目录，结果采用 RuntimeInitializationResult。查询与任务命令连接已发布发现信息的服务，结果采用 ClientResult JSON。所有命令显式提供运行目录，任务提交提供原服务实例。提交默认为模拟模式。
 
@@ -149,4 +149,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。独立服务启动和包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。完整发布仍须解决目标名称绑定，再接文件 Worker 与权威恢复。只读独立服务已接入，可写启动和包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。

@@ -30,7 +30,10 @@ import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from 
 import { ServiceConfigSchema } from "../dist/contracts/src/service-config.js";
 import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationResultSchema } from "../dist/contracts/src/runtime-initialization.js";
 
+import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
+
 const schemas = {
+  RuntimeServiceResult: RuntimeServiceResultSchema,
   ServiceConfig: ServiceConfigSchema,
   SourceCatalog: SourceCatalogSchema,
   InitialInventoryView: InitialInventoryViewSchema,

@@ -6,7 +6,7 @@
 node dist/shared-service/src/cli.js init --runtime "<运行目录>"
 ```
 
-M1 默认使用模拟模式。显式传入 --mock=false 时，CLI 在访问目录前返回 UNSUPPORTED_MODE。初始化装配只在 init 处理器内加载。服务查询和任务命令继续连接已有服务。service run 尚未开放。
+M1 默认使用模拟模式。显式传入 --mock=false 时，CLI 在访问目录前返回 UNSUPPORTED_MODE。初始化装配只在 init 处理器内加载。服务查询和任务命令连接已有服务。[只读 service run](<read-only-service-run.md>)负责独立启动与退出。
 
 ## 候选配置与模拟状态
 

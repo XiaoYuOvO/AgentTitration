@@ -24,6 +24,7 @@ export enum QueryStatus {
   Ok = "ok",
   Rejected = "rejected",
 }
+import { RuntimeStartupBlockReason } from "./runtime-service.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./common.js";
@@ -53,7 +54,7 @@ export const RequestRecordSchema = Type.Object({ purpose: Purpose, request_id: U
   task_id: Type.Union([Uuid, Type.Null()]), result: Type.Ref(JsonValueSchema), error: Type.Union([ApiErrorSchema, Type.Null()]),
 }, { additionalProperties: false });
 export const ServiceSnapshotSchema = Type.Object({ schema_version: SchemaVersion, runtime_identity: RuntimeIdentitySchema,
-  startup_status: Type.Enum(StartupStatus),
+  startup_status: Type.Enum(StartupStatus), startup_blocked: Type.Optional(Type.Enum(RuntimeStartupBlockReason)),
   storage_status: Type.Union([Type.Literal(StorageStatus.Verified), Type.Literal(StorageStatus.ReadOnly)]), storage_epoch: PositiveInteger,
   device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   capabilities: Type.Object({ plan_preview: Type.Boolean(), task_submit: Type.Boolean(), task_read: Type.Boolean(), request_read: Type.Boolean(),

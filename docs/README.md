@@ -59,7 +59,7 @@
 - [持久化与日志保留](<../shared-service/docs/spec/persistence.md>)含[发布入口装配方案](<../shared-service/docs/spec/persistence.md#发布入口只读装配>)。新目录使用[首次日志初始化](<../shared-service/docs/impl/initial-publication.md>)。日志重建见[只读重放](<../shared-service/docs/impl/journal-replay.md>)、[有界段读取](<../shared-service/docs/impl/journal-reader.md>)与[发布入口装配](<../shared-service/docs/impl/journal-publication.md>)。尾部处理见[证据验证](<../shared-service/docs/impl/journal-publication.md#尾隔离证据>)与[候选准备及维护记录](<../shared-service/docs/impl/tail-isolation.md>)。
 - [恢复状态与提交](<../shared-service/docs/spec/recovery-state.md>)：任务中断、旧物理依据失效与预留保留。代码入口见[恢复候选](<../shared-service/docs/impl/recovery-state.md>)、[恢复记录提交](<../shared-service/docs/impl/recovery-commit.md>)和[状态交接](<../shared-service/docs/impl/recovery-handoff.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
-- [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。代码入口见[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)。
+- [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。代码入口见[只读独立启动](<../shared-service/docs/impl/read-only-service-run.md>)和[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。

@@ -20,7 +20,7 @@ export function createInitialCredentialPreparation() {
   const bytes = Buffer.from(`${canonicalJson(credentials)}\n`);
   return (files: CandidatePreparationFiles) => new CandidatePreparations(files).prepare(INITIAL_RUNTIME_PATHS.credentials, bytes);
 }
-export async function verifyRuntimeCredentials(files: JournalReadPort): Promise<void> {
+export async function verifyRuntimeCredentials(files: JournalReadPort): Promise<CredentialAuthority> {
   const bytes = await readPublicationFile(files, INITIAL_RUNTIME_PATHS.credentials);
-  new CredentialAuthority(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+  return new CredentialAuthority(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
 }
