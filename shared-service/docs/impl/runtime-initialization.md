@@ -18,9 +18,9 @@ M1 默认使用模拟模式。显式传入 --mock=false 时，CLI 在访问目�
 
 ## 持锁初始化与已有目录
 
-[目录装配](<../../src/infrastructure/runtime/initialize-runtime.ts>)先取得本机 NTFS 独占权，再判断目录状态。空目录或只含锁承载目录时，装配创建规划子目录并启动真实追加 Worker。文件逐个独占创建、同步、关闭和重读。全部文件成功后，装配调用[首次日志初始化](<initial-publication.md>)。
+[目录装配](<../../src/infrastructure/runtime/initialize-runtime.ts>)先取得本机 NTFS 独占权，再判断目录状态。空目录或只含锁承载目录时，装配在 lease 的规范路径下创建规划子目录。journal/publications 随新目录预建，初始为空。真实追加 Worker 启动后，文件逐个独占创建、同步、关闭和重读。全部文件成功后，装配调用[首次日志初始化](<initial-publication.md>)。
 
-已有数据时，装配启动只读 Worker。[已有目录检查](<../../src/infrastructure/runtime/inspect-initialized-runtime.ts>)验证配置、引用文件、凭据与权威日志。[引用校验](<../../src/domain/runtime-data-references.ts>)检查身份唯一性、清洗废液位、目标相机位及来源关系。已初始化的模拟设备和全部模拟来源也必须能从日志重建。
+已有数据时，装配启动只读 Worker。[已有目录检查](<../../src/infrastructure/runtime/inspect-initialized-runtime.ts>)验证配置、引用文件、凭据与权威日志。[引用校验](<../../src/domain/runtime-data-references.ts>)检查身份唯一性、清洗废液位、目标相机位及来源关系。已初始化的模拟设备和全部模拟来源也必须能从日志重建。旧初始代次缺少 journal/publications 时，校验仍可成功。init 保持该目录缺失，后续创建由恢复装配控制。
 
 | 目录状态 | 输出状态 | 退出码 |
 |---|---|---:|
@@ -34,8 +34,8 @@ M1 默认使用模拟模式。显式传入 --mock=false 时，CLI 在访问目�
 
 ## 验证入口
 
-[真实 CLI 验证](<../../tests/service/runtime-init.windows.test.ts>)覆盖首次初始化、严格文件模型和权威实体重建。重复调用比较原文件全部字节，并检查原令牌保持原值。坏废液位、坏相机位和缺失凭据均返回恢复要求。已有用户文件、目录占用和不支持模式另有主路径验证。
+[真实 CLI 验证](<../../tests/service/runtime-init.windows.test.ts>)的 4 项测试通过。首次初始化验证严格文件模型和权威实体重建。发布目录初始为空，绑定同一 lease 的真实 Worker 可准备随机候选。重复调用比较原文件字节，并检查原令牌保持原值。
 
-第 2 轮关键验证共 2 个文件、5 项测试通过，包含初始化和既有 HTTP/CLI 调用。首次日志初始化的 6 项测试在首轮通过。既有 CLI 主流程沿用 30000 ms 测试期限。
+旧目录用例只移除新建临时目录中的空 publications，再执行 init。结果为 already_initialized，目录仍然缺失。配置、凭据及权威日志的 6 份文件字节保持原值。坏废液位、坏相机位和缺失凭据均返回恢复要求。已有用户文件、目录占用和不支持模式另有主路径验证。
 
-类型检查、构建和 80 份公共 Schema 生成通过。lint 为 0 条错误、40 条警告。新增警告为已有目录检查函数的复杂度 14，低于硬上限 20。独立审查发现的引用完整性问题已修复，复核未发现必改项。
+发布目录的首轮关键验证共 3 个文件、15 项测试通过，包含[只读独立启动](<../../tests/service/service-run.windows.test.ts>)和[首次日志发布](<../../tests/persistence/initial-publication.windows.test.ts>)。类型检查和构建通过。lint 为 0 条错误、48 条既有警告。生产变更只增加 1 个目录项。

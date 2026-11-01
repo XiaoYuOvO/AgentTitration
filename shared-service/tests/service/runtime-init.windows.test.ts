@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { LayoutSchema } from "../../../contracts/src/layout.js";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,8 @@ import { InitialInventoryViewSchema, RuntimeInitializationResultSchema, SourceCa
 import { createValidator } from "../../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { CandidatePreparations, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { validateSimulationSnapshotInput } from "../../src/infrastructure/simulation/snapshot-validation.js";
 
@@ -76,15 +77,20 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     expect(new Set(tokens).size).toBe(3);
     for (const token of tokens) { expect(Buffer.from(token, "base64url")).toHaveLength(32); expect(initialized.text).not.toContain(token); }
     expect(initialized.text).not.toContain('"token"');
+    expect(await readdir(join(runtime, "journal", "publications"))).toEqual([]);
     const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
+    const started = await startRuntimeAppendSession({ ownership, lease: acquired.lease, worker_entry });
     if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
     try {
       const reader = new PublishedJournalReader(started.value, 2), loaded = await reader.read();
       expect(loaded.status).toBe("verified_prefix");
       expect(reader.readDevice(config.value.data.simulation_device_id)?.value).toMatchObject({ comm_state: "UNSYNCED", armed: { knowledge: "unknown" } });
       for (const source of simulation.value.sources) expect(reader.readInventory(source.source_id)?.value.knowledge).toBe("known");
+      const candidate = `journal/publications/.candidate-${randomUUID()}.json`, bytes = Buffer.from("{}\n");
+      const prepared = await new CandidatePreparations(started.value).prepare(candidate, bytes);
+      expect(prepared.status).toBe(CandidatePreparationStatus.Prepared);
+      expect(await readFile(join(runtime, candidate))).toEqual(bytes);
     } finally {
       expect((await started.value.shutdown()).status).toBe(FileStatus.Ok);
       expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
@@ -117,6 +123,21 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     expect(incomplete.value).toMatchObject({ status: "recovery_required", code: "recovery_required" });
     expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(before[7]);
   }, 120000);
+  it("旧目录缺少发布子目录时只校验并保留配置、凭据与日志", async () => {
+    expect((await cli(["init", "--runtime", runtime])).exit_code).toBe(0);
+    const publications = resolve(runtime, "journal", "publications");
+    if (publications !== join(resolve(root), "runtime", "journal", "publications")) throw new Error("测试目录超出预期范围。");
+    expect(await readdir(publications)).toEqual([]);
+    await rmdir(publications);
+    const paths = ["config/service.json", "credentials/access.json", "journal/manifest.json", "journal/initial.jsonl",
+      "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
+    const original = await Promise.all(paths.map(path => readFile(join(runtime, path))));
+    const inspected = await cli(["init", "--runtime", runtime]);
+    expect(inspected.exit_code).toBe(0);
+    expect(inspected.value).toMatchObject({ status: "already_initialized", code: "ok" });
+    await expect(stat(publications)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await Promise.all(paths.map(path => readFile(join(runtime, path))))).toEqual(original);
+  }, 60000);
   it("已有用户文件的目录返回恢复要求并保持文件原值", async () => {
     await mkdir(runtime);
     const original = Buffer.from("user runtime data\n"), path = join(runtime, "original.bin");

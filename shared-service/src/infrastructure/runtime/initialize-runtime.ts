@@ -21,7 +21,7 @@ import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 export type RuntimeInitializationDiagnostic = Readonly<{ candidate_error?: CandidateError; journal_error?: InitializationResult;
   platform_fault?: PlatformFault; shutdown_fault?: PlatformFault; release_status?: RuntimeReleaseStatus }>;
 export type RuntimeInitializationAttempt = Readonly<{ result: RuntimeInitializationResult; diagnostic: RuntimeInitializationDiagnostic }>;
-const directories = ["config", "data", "data/vision-projects", "credentials", "discovery", "journal", "journal/baselines", "journal/generations",
+const directories = ["config", "data", "data/vision-projects", "credentials", "discovery", "journal", "journal/baselines", "journal/generations", "journal/publications",
   "artifacts", "artifacts/tasks", "artifacts/exports", "snapshots", "recovery", "recovery/tails", "recovery/migrations", "diagnostics"];
 class RuntimeInitializationFailure extends Error {
   constructor(readonly code: RuntimeInitializationCode, readonly diagnostic: RuntimeInitializationDiagnostic = {}) { super(code); this.name = "RuntimeInitializationFailure"; }
