@@ -157,7 +157,7 @@ ServiceConfigSchema 在 contracts 中定义严格对象。真实候选与模拟�
 
 | 分组 | M1 字段与初值 |
 |---|---|
-| data | layout_path、catalog_path、inventory_path、simulation_snapshot_path、format_version；分别指向规划数据文件和 config/simulation.json，版本为 1 |
+| data | layout_path、catalog_path、inventory_path、simulation_snapshot_path、simulation_device_id、format_version；路径指向规划数据文件和 config/simulation.json，设备 ID 为独立 UUID，版本为 1 |
 | serial | device_instance_id=null、baud_rate=115200 |
 | devices | basis=historical_candidate、hardware_verified=false、resources；各资源保存板、通道、方向和名义换算，行程、速度范围与操作期限为 null，能力关闭 |
 | calibration | 各泵保存身份、版本、参考纳升、参考脉冲及 historical_candidate 依据，hardware_verified=false |
@@ -178,7 +178,7 @@ ServiceConfigSchema 在 contracts 中定义严格对象。真实候选与模拟�
 
 文件按配置、布局、来源目录、库存视图、模拟快照和用途凭据的顺序独占创建。每个文件同步、关闭并重读后继续。全部候选成功后，最后初始化并发布权威日志入口。装配随后关闭文件会话并释放目录独占权，成功才返回 initialized。
 
-已有数据时，装配只读校验配置及其引用文件、凭据和已发布日志。全部通过则返回 already_initialized，令牌与原文件保持原值。缺失、不完整、损坏或无效引用返回 recovery_required。已被持有的目录返回 occupied。初始化不根据入口缺失补建权威数据。
+已有数据时，装配只读校验配置及其引用文件、凭据和已发布日志。装配同时核对布局绑定与来源库存 ID，并确认配置中的模拟设备及全部模拟来源已在日志中初始化。全部通过则返回 already_initialized，令牌与原文件保持原值。缺失、不完整、损坏或无效引用返回 recovery_required。已被持有的目录返回 occupied。初始化不根据入口缺失补建权威数据。
 
 任一写入或发布失败后，装配保留全部文件并停止。会话正常关闭后才释放目录独占权；会话失效时保留登记，拒绝释放。输出采用固定失败代码，原始故障留在内部结果，不输出凭据内容。
 
