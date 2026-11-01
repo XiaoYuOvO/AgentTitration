@@ -108,7 +108,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 统一业务写入器的 3 项功能测试通过。初始化、受理、预留、保存事实和结算共用同一日志链。验证覆盖三实体版本、提交与结算幂等、原事实关联及同步发布门禁。上述写入器测试使用内存文件注入。
 
-[只读日志重放](<journal-replay.md>)重建当前业务与事实索引。[有界段读取](<journal-reader.md>)直接验证文件字节并报告活动段尾片段。[发布入口装配](<journal-publication.md>)核对 manifest、代次描述和初始空基线，再读取连续段。[尾隔离证据验证](<journal-publication.md#尾隔离证据>)已关联替代段、原文件和独立尾证据。[候选准备](<tail-isolation.md>)已接入单次来源认领、分块复制、同步与重读。定向验证 3 个文件、43 项测试通过，包含真实 Worker 的 500 步 UV 重建。
+[只读日志重放](<journal-replay.md>)重建当前业务与事实索引。[有界段读取](<journal-reader.md>)直接验证文件字节并报告活动段尾片段。[发布入口装配](<journal-publication.md>)核对 manifest、代次描述和初始空基线，再读取连续段。[尾隔离证据验证](<journal-publication.md#尾隔离证据>)已关联替代段、原文件和独立尾证据。[候选准备](<tail-isolation.md>)已接入单次来源认领、分块复制、同步与重读。[发布候选](<tail-isolation.md#新代次与发布候选>)已生成新活动段和代次引用。定向验证 3 个文件、72 项测试通过，包含原候选算法回归与真实 Worker 的 500 步 UV 重建。
 
 [恢复候选](<recovery-state.md>)已接入任务中断、旧物理依据失效及预留保留。[恢复提交](<recovery-commit.md>)验证完整候选和紧邻前驱，刷盘后发布并支持重放。[状态交接](<recovery-handoff.md>)已保留完整索引，并接入恢复前写入门禁。定向验证 6 个文件、112 项测试通过。完整发布端口、非零基线装载和目录恢复启动仍待接入。
 

@@ -24,6 +24,7 @@ export type TailIsolationPreparation =
     replacement: PublicationGeneration["closed_segments"][number] | null }>
   | Readonly<{ status: CandidatePreparationStatus.Failed; path: string | null; error: CandidateError;
     candidates: readonly TailIsolationCandidate[]; close_faults: readonly TailIsolationCloseFault[] }>;
+export type PreparedTailIsolation = Extract<TailIsolationPreparation, { status: CandidatePreparationStatus.Prepared }>;
 export class TailIsolationFailure extends Error {
   constructor(readonly error: CandidateError, readonly path: string | null) {
     super(`Tail isolation failed at ${error.phase}: ${error.code}`); this.name = "TailIsolationFailure";

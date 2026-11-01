@@ -8,7 +8,7 @@ import { CandidateErrorCode, CandidatePhase, DEFAULT_CANDIDATE_LIMITS, candidate
 import type { FileReference } from "./file-verification.js";
 import { PublishedJournalReader } from "./published-journal-reader.js";
 import { TailIsolationFailure, rejectTailIsolation } from "./tail-isolation-types.js";
-import type { TailIsolationCloseFault, TailIsolationContext, TailIsolationFiles, TailIsolationPreparation } from "./tail-isolation-types.js";
+import type { PreparedTailIsolation, TailIsolationCloseFault, TailIsolationContext, TailIsolationFiles, TailIsolationPreparation } from "./tail-isolation-types.js";
 import type { SourceEvidence } from "./source-evidence-types.js";
 
 type Output = { path: string; handle: FileHandle; offset: number; hash: Hash };
@@ -137,6 +137,22 @@ class TailIsolationAttempt {
       candidates: structuredClone(this.candidates), close_faults: structuredClone(close_faults) };
   }
 }
-export function prepareTailIsolation(source: PublishedJournalReader, files: TailIsolationFiles, input: unknown): Promise<TailIsolationPreparation> {
-  return new TailIsolationAttempt(files).run(source, input);
+const preparedSources = new WeakMap<PreparedTailIsolation, { files: TailIsolationFiles; value: PreparedTailIsolation; claimed: boolean }>();
+function preparedSource(source: PreparedTailIsolation, files: TailIsolationFiles) {
+  const stored = preparedSources.get(source);
+  if (!stored || stored.files !== files || stored.claimed) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+  return stored;
+}
+export function snapshotPreparedTail(source: PreparedTailIsolation, files: TailIsolationFiles): PreparedTailIsolation {
+  return structuredClone(preparedSource(source, files).value);
+}
+export function claimPreparedTail(source: PreparedTailIsolation, files: TailIsolationFiles): PreparedTailIsolation {
+  const stored = preparedSource(source, files), copy = structuredClone(stored.value);
+  stored.claimed = true;
+  return copy;
+}
+export async function prepareTailIsolation(source: PublishedJournalReader, files: TailIsolationFiles, input: unknown): Promise<TailIsolationPreparation> {
+  const result = await new TailIsolationAttempt(files).run(source, input);
+  if (result.status === CandidatePreparationStatus.Prepared) preparedSources.set(result, { files, value: structuredClone(result), claimed: false });
+  return result;
 }

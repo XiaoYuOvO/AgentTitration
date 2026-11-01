@@ -42,4 +42,4 @@ read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 
 
 [真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)先报告尾片段，再准备替代段与尾证据。夹具发布新引用后，任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)继续验证新段恢复与再次重建。原段记录、原文件和尾证据保持原值，设备操作没有重发。
 
-发布入口、候选准备与真实 Worker 共 3 个测试文件、43 项测试通过。类型检查、构建和 lint 均通过。证据模型、引用验证、文件生命周期与恢复源门禁已独立审查。
+候选文件原算法、隔离准备与真实 Worker 共 3 个测试文件、72 项测试通过。新代次文件准备见[发布候选](<tail-isolation.md#新代次与发布候选>)。类型检查、构建和 lint 均通过。证据模型、引用验证、文件生命周期与恢复源门禁已独立审查。

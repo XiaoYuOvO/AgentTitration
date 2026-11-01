@@ -12,6 +12,7 @@ import { PublishedJournalReader } from "../../src/infrastructure/persistence/pub
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
+import { prepareTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -48,17 +49,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await readFile(join(env.runtime_directory, replacement_path))).toEqual(original);
     expect(await readFile(join(env.runtime_directory, tail_path))).toEqual(tail);
     expect(() => tornReader.recoverySource()).toThrow();
-    await writeFile(join(env.runtime_directory, emptyPath), new Uint8Array(), { flag: "wx" });
-    publication.generation.previous_generation_id = publication.generation.generation_id;
-    publication.generation.generation_id = randomUUID();
-    publication.generation.closed_segments = [prepared.replacement];
-    publication.generation.source_evidence = [prepared.evidence];
-    publication.generation.active_segment = { path: emptyPath, segment_id: randomUUID(), first_record_seq: last.record_seq + 1, prev_record_hash: last.record_hash };
-    publication.manifest.generation_id = publication.generation.generation_id;
-    publication.manifest.generation_path = "journal/generations/isolated.json";
-    publication.refresh();
-    await writeFile(join(env.runtime_directory, publication.manifest.generation_path), publication.files[publication.manifest.generation_path]!, { flag: "wx" });
-    await writeFile(join(env.runtime_directory, "journal/manifest.json"), publication.files["journal/manifest.json"]!);
+    const bundle = await prepareTailPublication(prepared, env.journal_files, { generation_id: randomUUID(),
+      generation_path: "journal/generations/isolated.json", active_segment_id: randomUUID(), active_segment_path: emptyPath,
+      manifest_candidate_path: "journal/.manifest-isolated.json" });
+    if (bundle.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(bundle));
+    Object.assign(publication.generation, bundle.publication.generation);
+    Object.assign(publication.manifest, bundle.publication.manifest);
+    await writeFile(join(env.runtime_directory, "journal/manifest.json"), await readFile(join(env.runtime_directory, bundle.manifest_candidate.path)));
     const replay = new PublishedJournalReader(env.journal_files, 2);
     const result = await replay.read();
     if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));

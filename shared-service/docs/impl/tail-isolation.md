@@ -18,6 +18,18 @@
 
 全部句柄关闭成功后，[候选文件验证器](<../../src/infrastructure/persistence/file-verification.ts>)重读候选，核对长度与哈希。读取上限按引用长度配置。成功结果包含源发布描述、SourceEvidence 和可空的封闭段引用。替代段沿用原段 ID 与已验证边界。
 
+## 新代次与发布候选
+
+[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)接收尾隔离准备成功结果，生成新活动段、代次描述和 manifest 候选。入口遵守[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
+
+尾隔离准备器用私有 WeakMap 保存成功结果的副本。snapshotPreparedTail 提供校验副本。claimPreparedTail 在复制成功后标记已认领。调用方修改公开结果或复制结果，都不能改变私存凭据。
+
+[代次组合](<../../src/infrastructure/persistence/tail-publication-plan.ts>)保留原基线与封闭段，加入可空替代段及本次证据。新活动段从已验证末边界的下一序号开始。新路径与已有引用分开，manifest 候选与当前入口同目录。
+
+创建新文件前，入口重新核对当前 manifest 字节。原文件、尾证据和替代段也会重读。全部预核对通过后才认领凭据。新活动段、代次描述和 manifest 候选依次完成独占创建、同步及重读验证。
+
+[CandidatePreparations](<../../src/infrastructure/persistence/candidate-file.ts>)只依赖准备操作。发布子类 CandidateFiles 复用相同候选状态表和原发布算法。成功结果保存源发布描述、新发布描述及 3 个文件引用。当前发布入口保持原值。
+
 ## 故障与残留
 
 [准备结果](<../../src/infrastructure/persistence/tail-isolation-types.ts>)复用候选文件的 prepared 与 failed 状态。失败结果保存阶段、路径和平台错误。各候选分别记录 not_created、created 或 unknown。
@@ -28,10 +40,12 @@
 
 ## 验证
 
-[候选准备测试](<../../tests/persistence/tail-isolation.test.ts>)的 13 项测试通过。主路径覆盖非空与空前缀。来源校验覆盖私存报告隔离、单次认领、目标冲突及文件会话身份。
+[候选准备测试](<../../tests/persistence/tail-isolation.test.ts>)的 23 项测试通过。尾文件准备包含 13 项，发布候选包含 10 项。主路径覆盖非空与空前缀。来源校验覆盖私存报告隔离、单次认领、目标冲突及文件会话身份。
 
 故障验证覆盖源文件变化、追加或同步失败、回执偏移错误、候选重读损坏及多个关闭错误。已有目标保持原值，失败候选保留供诊断。
 
-[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备文件，再由夹具发布新引用。恢复后的任务确认量为 500 步。保存恢复记录并再次重建后，原文件、替代段与尾证据保持原值，设备操作没有重发。
+发布候选另检查准备结果凭据、当前入口变化和准备后证据损坏。代次文件创建或同步失败时，新活动段保留，当前入口保持原值。
 
-候选准备、发布读取和真实 Worker 共 3 个文件、43 项测试通过。类型检查、构建和 lint 通过。来源认领、文件复制与故障保留已独立审查。
+[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备全部候选文件，再由夹具切换入口。恢复后的任务确认量为 500 步。保存恢复记录并再次重建后，原文件、替代段与尾证据保持原值，设备操作没有重发。
+
+候选文件原算法的 48 项测试通过。连同隔离准备及真实 Worker，共 3 个文件、72 项测试通过。类型检查、构建和 lint 通过。来源凭据、组合、预核对与故障保留已独立审查。
