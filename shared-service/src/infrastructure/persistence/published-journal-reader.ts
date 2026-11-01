@@ -6,6 +6,12 @@ import { publicationHash, publicationPath, readGeneration, readManifest, verifyE
 import { readPublicationFile } from "./read-publication-file.js";
 import { SimulationJournalReader } from "./simulation-journal-reader.js";
 import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
+import { SourceEvidenceReason } from "./source-evidence-types.js";
+import type { SourceEvidence } from "./source-evidence-types.js";
+import { CandidateErrorCode, CandidatePhase } from "./file-verification.js";
+import { checkTailIsolationTargets } from "./tail-isolation-targets.js";
+import { rejectTailIsolation } from "./tail-isolation-types.js";
+import type { TailIsolationContext } from "./tail-isolation-types.js";
 
 function closedReference(segment: PublicationGeneration["closed_segments"][number]) {
   return { kind: JournalSegmentKind.Closed as const, path: segment.path, segment_id: segment.segment_id,
@@ -16,6 +22,8 @@ function closedReference(segment: PublicationGeneration["closed_segments"][numbe
 type ReadContext = { publication: PublicationView | null; segments: JournalSegmentSummary[] };
 export class PublishedJournalReader {
   private readonly journal: SimulationJournalReader;
+  #tailSource: { files: JournalReadPort; publication: PublicationView; summary: JournalSegmentSummary } | null = null;
+  #tailClaimed = false;
   private reading = false;
   private finished = false;
   private complete = false;
@@ -47,6 +55,26 @@ export class PublishedJournalReader {
     if (this.reading || !this.finished || !this.complete || this.failure) throw new Error("Publication is not complete for recovery.");
     return this.journal.recoverySource();
   }
+  static claimTailIsolation(source: PublishedJournalReader, files: JournalReadPort, input: unknown): TailIsolationContext {
+    if (!(#tailSource in source)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    const stored = source.#tailSource;
+    if (source.reading || !source.finished || !stored || source.#tailClaimed || stored.files !== files) {
+      rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    }
+    const { summary, publication } = stored, tail = summary.tail, hash = summary.file_sha256;
+    if (!tail || !hash) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    const targets = checkTailIsolationTargets(publication, summary.valid_prefix_bytes, input);
+    const active = publication.generation.active_segment;
+    const boundary = summary.last_verified_boundary ?? { record_seq: active.first_record_seq - 1, record_hash: active.prev_record_hash };
+    const evidence: SourceEvidence = { evidence_id: targets.evidence_id, segment_id: active.segment_id,
+      source_path: active.path, source_byte_length: summary.observed_bytes, source_sha256: hash,
+      first_record_seq: active.first_record_seq, prev_record_hash: active.prev_record_hash, valid_prefix_bytes: summary.valid_prefix_bytes,
+      last_record_seq: boundary.record_seq, last_record_hash: boundary.record_hash, tail_path: targets.tail_path,
+      tail_byte_length: tail.byte_length, tail_sha256: tail.sha256, reason: SourceEvidenceReason.IncompleteTail };
+    const context = { publication: structuredClone(publication), evidence, replacement_path: targets.replacement_path };
+    source.#tailClaimed = true;
+    return context;
+  }
   readTask(task_id: string) { return this.journal.readTask(task_id); }
   readDevice(device_id: string) { return this.journal.readDevice(device_id); }
   readInventory(source_id: string) { return this.journal.readInventory(source_id); }
@@ -68,8 +96,11 @@ export class PublishedJournalReader {
       const result = await this.journal.readSegment(reference);
       if (result.summary) segments.push(result.summary);
       if (result.status === JournalSegmentStatus.Rejected) throw new PublicationReadFailure(PublicationReadCode.SegmentFailed, result.error.message, result.error);
-      if (result.status === JournalSegmentStatus.IncompleteTail) return { status: PublicationReadStatus.IncompleteTail,
-        publication, segments, last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
+      if (result.status === JournalSegmentStatus.IncompleteTail) {
+        this.#tailSource = { files: this.files, publication: structuredClone(publication), summary: structuredClone(result.summary) };
+        return { status: PublicationReadStatus.IncompleteTail,
+          publication, segments, last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
+      }
     }
     this.complete = true;
     return { status: PublicationReadStatus.VerifiedPrefix, publication, segments,

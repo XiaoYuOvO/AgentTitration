@@ -38,6 +38,7 @@ import { FileBackendOperation, PlatformFileErrorCode } from "../platform/native-
 import { createHash } from "node:crypto";
 import type { AtomicFilePort, FileHandle, PlatformFault, RuntimePath } from "../../ports/platform.js";
 
+export type CandidateReadPort = Pick<AtomicFilePort, "openExisting" | "read" | "close">;
 export type FileReference = Readonly<{ path: RuntimePath; byte_length: number; sha256: string }>;
 export type CandidateLimits = Readonly<{ max_file_bytes: number; read_chunk_bytes: number }>;
 export const DEFAULT_CANDIDATE_LIMITS: CandidateLimits = { max_file_bytes: 16_777_216, read_chunk_bytes: 65_536 };
@@ -63,7 +64,7 @@ export function validateCandidateLimits(limits: CandidateLimits): void {
   }
 }
 
-export async function closeCandidateHandle(files: AtomicFilePort, handle: FileHandle): Promise<PlatformFault | null> {
+export async function closeCandidateHandle(files: Pick<AtomicFilePort, "close">, handle: FileHandle): Promise<PlatformFault | null> {
   try {
     const closed = await files.close(handle);
     return closed.status === FileStatus.Fault ? closed.error : null;
@@ -72,7 +73,7 @@ export async function closeCandidateHandle(files: AtomicFilePort, handle: FileHa
   }
 }
 
-async function checkContents(files: AtomicFilePort, handle: FileHandle, reference: FileReference, limits: CandidateLimits): Promise<FileVerification> {
+async function checkContents(files: CandidateReadPort, handle: FileHandle, reference: FileReference, limits: CandidateLimits): Promise<FileVerification> {
   const hash = createHash("sha256");
   let offset = 0;
   for (;;) {
@@ -96,7 +97,7 @@ async function checkContents(files: AtomicFilePort, handle: FileHandle, referenc
   }
 }
 
-export async function verifyCandidateFile(files: AtomicFilePort, reference: FileReference, limits: CandidateLimits): Promise<FileVerification> {
+export async function verifyCandidateFile(files: CandidateReadPort, reference: FileReference, limits: CandidateLimits): Promise<FileVerification> {
   validateCandidateLimits(limits);
   if (!Number.isSafeInteger(reference.byte_length) || reference.byte_length < 0 || reference.byte_length > limits.max_file_bytes
     || typeof reference.sha256 !== "string" || reference.sha256.length !== 64 || /[^0-9a-f]/.test(reference.sha256)) {

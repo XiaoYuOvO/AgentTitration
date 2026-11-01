@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { FileStatus } from "../../src/ports/platform.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
-import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,8 +9,9 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
-import { createJournalPublication, fileHash } from "../fixtures/journal-publication.js";
-import { SourceEvidenceReason } from "../../src/infrastructure/persistence/source-evidence-types.js";
+import { createJournalPublication } from "../fixtures/journal-publication.js";
+import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
+import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -34,24 +34,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const original = await readFile(join(env.runtime_directory, env.journal_path)), tail = Buffer.from('{"未完成":"内容');
     const torn = Buffer.concat([original, tail]), evidence_id = randomUUID();
     const source_path = "证据/original.jsonl", tail_path = "证据/tail.bin", emptyPath = "数据/published-next.jsonl";
-    const publication = createJournalPublication(randomUUID(), emptyPath);
-    publication.generation.closed_segments.push({ path: env.journal_path, segment_id: segment, first_record_seq: 1,
-      prev_record_hash: GENESIS_HASH, byte_length: original.length, sha256: fileHash(original),
-      last_record_seq: last.record_seq, last_record_hash: last.record_hash, source_evidence_id: evidence_id });
-    publication.generation.active_segment.first_record_seq = last.record_seq + 1;
-    publication.generation.active_segment.prev_record_hash = last.record_hash;
-    publication.generation.source_evidence.push({ evidence_id, segment_id: segment, source_path,
-      source_byte_length: torn.length, source_sha256: fileHash(torn), first_record_seq: 1, prev_record_hash: GENESIS_HASH,
-      valid_prefix_bytes: original.length, last_record_seq: last.record_seq, last_record_hash: last.record_hash,
-      tail_path, tail_byte_length: tail.length, tail_sha256: fileHash(tail), reason: SourceEvidenceReason.IncompleteTail });
-    publication.files[source_path] = torn; publication.files[tail_path] = tail; publication.files[emptyPath] = new Uint8Array();
-    publication.refresh();
+    const replacement_path = "数据/isolated-prefix.jsonl", publication = createJournalPublication(segment, source_path);
+    publication.files[source_path] = torn;
     for (const [path, bytes] of Object.entries(publication.files)) {
       const target = join(env.runtime_directory, path);
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, bytes, { flag: "wx" });
     }
-    const operations = [...env.native_operations], replay = new PublishedJournalReader(env.journal_files, 2);
+    const operations = [...env.native_operations], tornReader = new PublishedJournalReader(env.journal_files, 2);
+    expect((await tornReader.read()).status).toBe("incomplete_tail");
+    const prepared = await prepareTailIsolation(tornReader, env.journal_files, { evidence_id, tail_path, replacement_path });
+    if (prepared.status !== CandidatePreparationStatus.Prepared || !prepared.replacement) throw new Error(JSON.stringify(prepared));
+    expect(await readFile(join(env.runtime_directory, replacement_path))).toEqual(original);
+    expect(await readFile(join(env.runtime_directory, tail_path))).toEqual(tail);
+    expect(() => tornReader.recoverySource()).toThrow();
+    await writeFile(join(env.runtime_directory, emptyPath), new Uint8Array(), { flag: "wx" });
+    publication.generation.previous_generation_id = publication.generation.generation_id;
+    publication.generation.generation_id = randomUUID();
+    publication.generation.closed_segments = [prepared.replacement];
+    publication.generation.source_evidence = [prepared.evidence];
+    publication.generation.active_segment = { path: emptyPath, segment_id: randomUUID(), first_record_seq: last.record_seq + 1, prev_record_hash: last.record_hash };
+    publication.manifest.generation_id = publication.generation.generation_id;
+    publication.manifest.generation_path = "journal/generations/isolated.json";
+    publication.refresh();
+    await writeFile(join(env.runtime_directory, publication.manifest.generation_path), publication.files[publication.manifest.generation_path]!, { flag: "wx" });
+    await writeFile(join(env.runtime_directory, "journal/manifest.json"), publication.files["journal/manifest.json"]!);
+    const replay = new PublishedJournalReader(env.journal_files, 2);
     const result = await replay.read();
     if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));
     const summary = result.segments[0];
@@ -97,9 +105,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       const generation_id = randomUUID();
       publication.generation.previous_generation_id = publication.generation.generation_id;
       publication.generation.generation_id = generation_id;
-      publication.generation.closed_segments = [{ path: env.journal_path, segment_id: segment, first_record_seq: 1,
-        prev_record_hash: GENESIS_HASH, byte_length: original.length, sha256: fileHash(original),
-        last_record_seq: previous.record_seq, last_record_hash: previous.record_hash, source_evidence_id: evidence_id }];
       publication.generation.active_segment = { path, segment_id: targetSegment, first_record_seq: previous.record_seq + 1, prev_record_hash: previous.record_hash };
       publication.manifest.generation_id = generation_id;
       publication.manifest.generation_path = "journal/generations/recovered.json";
@@ -115,6 +120,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(recovered.readDevice(device.entity_id)?.value.resources.UV.position).toMatchObject({ knowledge: "unknown", candidate: { value: 500 } });
       expect(env.native_operations).toEqual(operations);
       expect(await env.records()).toEqual(records);
+      expect(await readFile(join(env.runtime_directory, replacement_path))).toEqual(original);
       expect(await readFile(join(env.runtime_directory, source_path))).toEqual(torn);
       expect(await readFile(join(env.runtime_directory, tail_path))).toEqual(tail);
     } finally { expect((await env.journal_files.close(created.value)).status).toBe("ok"); }

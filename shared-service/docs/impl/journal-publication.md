@@ -27,7 +27,7 @@
 
 read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 rejected。失败结果保存阶段、路径和文件或段错误。查询继续返回已验证前缀，尾片段沿用段读取器的报告。
 
-当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。创建隔离证据、生产发布和目录恢复启动仍待接入。
+当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。存在尾片段时，可认领私存来源并[准备候选文件](<tail-isolation.md>)。生产发布和目录恢复启动仍待接入。
 
 ## 验证
 
@@ -40,6 +40,6 @@ read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 
 - 证据与替代段失配、尾证据损坏及含 LF 的尾片段。
 - 证据短文件、非 EOF 零进展及读关双故障。
 
-[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)通过同一文件会话读取预制的已发布证据。已完成 UV 的任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)继续验证新段恢复与再次重建。原段记录、原文件和尾证据保持原值，设备操作没有重发。
+[真实 Worker 验证](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)先报告尾片段，再准备替代段与尾证据。夹具发布新引用后，任务、预算与库存重建一致，确认量为 500 步。[状态交接](<recovery-handoff.md>)继续验证新段恢复与再次重建。原段记录、原文件和尾证据保持原值，设备操作没有重发。
 
-发布入口、段读取与真实 Worker 共 3 个测试文件、40 项测试通过。类型检查、构建和 lint 均通过。证据模型、引用验证、文件生命周期与恢复源门禁已独立审查。
+发布入口、候选准备与真实 Worker 共 3 个测试文件、43 项测试通过。类型检查、构建和 lint 均通过。证据模型、引用验证、文件生命周期与恢复源门禁已独立审查。
