@@ -1,5 +1,5 @@
 import { PublicationChainCursor, checkPublicationChainLimits } from "./publication-chain.js";
-import type { PublicationChainLimits, PublicationChainSnapshot } from "./publication-chain.js";
+import type { PublicationChainLimits, PublicationChainProvenance, PublicationChainSnapshot } from "./publication-chain.js";
 import { PUBLICATION_CHAIN_LIMITS, PUBLICATION_RECORD_FILE_LIMIT, verifyPublicationDataPath } from "./publication-record.js";
 import { PUBLICATION_FILE_LIMIT, PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase } from "./publication-types.js";
 import type { PublicationReadError, PublicationView } from "./publication-types.js";
@@ -11,7 +11,7 @@ import { isPublicationFileMissing, readPublicationFile, withPublicationFile } fr
 export type PublicationChainReadLimits = PublicationChainLimits & Readonly<{ max_generation_bytes: number }>;
 export const PUBLICATION_CHAIN_READ_LIMITS: PublicationChainReadLimits = Object.freeze({ ...PUBLICATION_CHAIN_LIMITS, max_generation_bytes: 16777216 });
 export type PublicationChainReadResult =
-  | Readonly<{ ok: true; publication: PublicationView; chain: PublicationChainSnapshot; error: null }>
+  | Readonly<{ ok: true; publication: PublicationView; chain: PublicationChainSnapshot; provenance: PublicationChainProvenance; error: null }>
   | Readonly<{ ok: false; publication: PublicationView | null; chain: PublicationChainSnapshot | null; error: PublicationReadError }>;
 class PublicationChainReadAttempt {
   private readonly limits: PublicationChainReadLimits;
@@ -19,6 +19,8 @@ class PublicationChainReadAttempt {
   private path = PUBLICATION_MANIFEST_PATH;
   private publicationBytes = 0;
   private generationBytes = 0;
+  private readonly generationIds: string[] = [];
+  private readonly generationPaths: string[] = [];
   private prefix: { publication: PublicationView; chain: PublicationChainSnapshot } | null = null;
   constructor(private readonly files: JournalReadPort, limits: PublicationChainReadLimits) { this.limits = { ...limits }; }
   async read(): Promise<PublicationChainReadResult> {
@@ -34,7 +36,12 @@ class PublicationChainReadAttempt {
       let publication = await this.generation(cursor.snapshot(), null);
       for (;;) {
         const bytes = await this.next(cursor);
-        if (bytes === null) return { ok: true, publication, chain: cursor.snapshot(), error: null };
+        if (bytes === null) {
+          const chain = cursor.snapshot();
+          return { ok: true, publication, chain, error: null, provenance: { tip: structuredClone(chain),
+            generation_ids: [...this.generationIds], generation_paths: [...this.generationPaths],
+            publication_bytes: this.publicationBytes, generation_bytes: this.generationBytes } };
+        }
         const tip = cursor.consume(bytes);
         this.publicationBytes += bytes.length;
         publication = await this.generation(tip, publication.manifest.generation_id);
@@ -59,6 +66,8 @@ class PublicationChainReadAttempt {
     for (const path of [generation.baseline.path, generation.active_segment.path, ...generation.closed_segments.map(segment => segment.path),
       ...generation.source_evidence.flatMap(evidence => [evidence.source_path, evidence.tail_path])]) verifyPublicationDataPath(path);
     this.generationBytes += bytes.length;
+    this.generationIds.push(manifest.generation_id.toLowerCase());
+    this.generationPaths.push(verifyPublicationDataPath(manifest.generation_path));
     const publication = { manifest, generation };
     this.prefix = { publication, chain: tip };
     return publication;

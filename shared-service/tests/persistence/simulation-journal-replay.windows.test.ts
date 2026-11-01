@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { FileOpenMode, FileStatus } from "../../src/ports/platform.js";
+import { FileOpenMode, FileStatus, PublicationStatus } from "../../src/ports/platform.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { dirname, join } from "node:path";
@@ -42,6 +42,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, bytes, { flag: "wx" });
     }
+    await mkdir(join(env.runtime_directory, "journal", "publications"));
+    const originalManifest = await readFile(join(env.runtime_directory, "journal/manifest.json"));
     const operations = [...env.native_operations], tornReader = new PublishedJournalReader(env.journal_files, 2);
     expect((await tornReader.read()).status).toBe("incomplete_tail");
     const prepared = await prepareTailIsolation(tornReader, env.journal_files, { evidence_id, tail_path, replacement_path });
@@ -51,11 +53,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(() => tornReader.recoverySource()).toThrow();
     const bundle = await prepareTailPublication(prepared, env.journal_files, { generation_id: randomUUID(),
       generation_path: "journal/generations/isolated.json", active_segment_id: randomUUID(), active_segment_path: emptyPath,
-      manifest_candidate_path: "journal/.manifest-isolated.json" });
+      publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` });
     if (bundle.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(bundle));
-    Object.assign(publication.generation, bundle.publication.generation);
-    Object.assign(publication.manifest, bundle.publication.manifest);
-    await writeFile(join(env.runtime_directory, "journal/manifest.json"), await readFile(join(env.runtime_directory, bundle.manifest_candidate.path)));
+    expect(await env.journal_files.publishCreateOnly({ source_path: bundle.publication_candidate.path, target_path: bundle.publication_path,
+      expected_source: { byte_length: bundle.publication_candidate.byte_length, sha256: bundle.publication_candidate.sha256 } }))
+      .toMatchObject({ status: PublicationStatus.Published, error: null });
+    expect(await readFile(join(env.runtime_directory, "journal/manifest.json"))).toEqual(originalManifest);
     const replay = new PublishedJournalReader(env.journal_files, 2);
     const result = await replay.read();
     if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));

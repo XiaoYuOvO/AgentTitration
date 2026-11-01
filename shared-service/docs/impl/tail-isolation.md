@@ -20,15 +20,17 @@
 
 ## 新代次与发布候选
 
-[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)当前为固定 manifest 来源准备新活动段、代次描述和 manifest 候选。候选尚未用于生产代次发布。[连续发布链](<publication-chain.md>)的来源核对与记录候选仍待接入，目标契约见[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
+[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)从已认定的[发布链来源](<publication-chain.md>)准备新活动段、代次描述和下一发布记录候选。目标与结果遵守[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
 
-尾隔离准备器用私有 WeakMap 保存成功结果的副本。snapshotPreparedTail 提供校验副本。claimPreparedTail 在复制成功后标记已认领。调用方修改公开结果或复制结果，都不能改变私存凭据。
+发布读取器私存链尾、历史代次与累计预算。尾隔离准备器用私有 WeakMap 保存完整结果副本。snapshotPreparedTail 提供校验副本。claimPreparedTail 在复制成功后标记已认领。公开副本的修改不影响私存来源。
 
-[代次组合](<../../src/infrastructure/persistence/tail-publication-plan.ts>)保留原基线与封闭段，加入可空替代段及本次证据。新活动段从已验证末边界的下一序号开始。新路径与已有引用分开，manifest 候选与当前入口同目录。
+[代次组合](<../../src/infrastructure/persistence/tail-publication-plan.ts>)保留原基线与封闭段，加入可空替代段及本次证据。新活动段从已验证末边界的下一序号开始。新代次 ID 和数据路径避开历史来源，数据候选拒绝发布命名空间。
 
-创建新文件前，入口重新核对当前 manifest 字节。原文件、尾证据和替代段也会重读。全部预核对通过后才认领凭据。新活动段、代次描述和 manifest 候选依次完成独占创建、同步及重读验证。
+发布候选采用规范目录内的随机名称。正式路径由原链序号加 1 推导。组合阶段检查新记录与新代次的累计预算，并生成 source_chain 与 next_chain。准备阶段只创建随机候选，不占用正式记录槽。
 
-[CandidatePreparations](<../../src/infrastructure/persistence/candidate-file.ts>)只依赖准备操作。发布子类 CandidateFiles 复用相同候选状态表和原发布算法。成功结果保存源发布描述、新发布描述及 3 个文件引用。当前发布入口保持原值。
+创建新文件前，入口重新解析整条发布链，核对原链尾与发布描述。原文件、尾证据和替代段也会重读。全部预核对通过后才认领凭据。整链失败保存在 publication_error，原读取和关闭详情同时保留。尾证据摘要不符沿用 hash_mismatch。
+
+[CandidatePreparations](<../../src/infrastructure/persistence/candidate-file.ts>)依次独占创建、同步并重读新活动段、代次描述与发布记录候选。成功结果保存原链、新链、正式目标及 3 个文件引用。初始入口和已有正式记录保持原位。生产发布协调器与可写启动仍待接入。
 
 ## 维护记录与恢复门禁
 
@@ -54,14 +56,14 @@ pending_tail_isolations 显示待记录数。数量在同步成功后减少。�
 
 ## 验证
 
-[候选准备测试](<../../tests/persistence/tail-isolation.test.ts>)的 23 项测试通过。尾文件准备包含 13 项，发布候选包含 10 项。主路径覆盖非空与空前缀。来源校验覆盖私存报告隔离、单次认领、目标冲突及文件会话身份。
+[候选准备测试](<../../tests/persistence/tail-isolation.test.ts>)的 29 项测试通过。主路径覆盖非空与空前缀、已有后续代次时的下一记录准备。来源校验覆盖公开谱系和预算副本隔离、单次认领、历史路径保护及文件会话身份。
 
 故障验证覆盖源文件变化、追加或同步失败、回执偏移错误、候选重读损坏及多个关闭错误。已有目标保持原值，失败候选保留供诊断。
 
-发布候选另检查准备结果凭据、当前入口变化和准备后证据损坏。代次文件创建或同步失败时，新活动段保留，当前入口保持原值。
+发布候选另检查链尾前进、正式槽保护、三类预算及整链读关双故障。证据摘要损坏仍返回 hash_mismatch。代次文件创建或同步失败时，新活动段保留，当前入口保持原值。
 
 [维护记录测试](<../../tests/persistence/tail-isolation-journal.test.ts>)的 10 项测试通过。主路径检查同步前后状态、并发重试和恢复前驱。故障路径检查同步失败冻结，以及完整不确定行重建后的回执复用。证据验证检查私存副本、内容失配、重复记录与恢复因果顺序。
 
-[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备全部候选文件，再由夹具切换入口。写入器向已发布活动段依次保存隔离记录和恢复记录。再次读取沿用同一入口。任务确认量为 500 步，旧位置保存为候选。原文件、替代段与尾证据保持原值，设备操作没有重发。
+[真实 Worker 测试](<../../tests/persistence/simulation-journal-replay.windows.test.ts>)从尾片段报告准备全部候选文件，再调用 publishCreateOnly 发布下一记录。初始 manifest 保持原字节。写入器向新活动段保存隔离记录与恢复记录，再通过整链重读确认任务、预算和库存。任务确认量为 500 步，旧位置保存为候选。原文件、替代段与尾证据保持原值，设备操作没有重发。
 
-维护记录、业务状态、发布读取与真实 Worker 共 4 个文件、57 项测试通过。类型检查、构建和 lint 通过。生成结果包含 76 份已验证的契约 Schema。维护路径和故障保留已独立审查。
+首轮关键验证共 6 个文件、88 项测试全部通过。类型检查和构建通过；lint 为 0 条错误、45 条警告。targetsFor 的复杂度为 11，failureError 为 13，均低于硬上限 20。审查发现的摘要错误码回归已修复，并通过独立复核与关键验证。

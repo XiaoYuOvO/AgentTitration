@@ -80,7 +80,11 @@ describe("顺序文件链解析与日志装配", () => {
   it("下一项缺失结束连续链，忽略更大序号文件", async () => {
     const env = fixture(); env.data[publicationRecordPath(3)] = env.data[publicationRecordPath(2)]!; delete env.data[publicationRecordPath(2)];
     const files = new Files(env.data), loaded = await readPublicationChain(files);
-    expect(loaded).toMatchObject({ ok: true, chain: { publication_seq: 1 }, publication: { manifest: env.manifests[1] } });
+    expect(loaded).toMatchObject({ ok: true, chain: { publication_seq: 1 }, publication: { manifest: env.manifests[1] }, provenance: {
+      tip: { publication_seq: 1 }, generation_ids: env.manifests.slice(0, 2).map(manifest => manifest.generation_id.toLowerCase()),
+      generation_paths: env.manifests.slice(0, 2).map(manifest => manifest.generation_path.toLowerCase()),
+      publication_bytes: env.rootBytes.length + env.data[publicationRecordPath(1)]!.length,
+      generation_bytes: env.manifests.slice(0, 2).reduce((total, manifest) => total + env.data[manifest.generation_path]!.length, 0) } });
     expect(files.opened).not.toContain(publicationRecordPath(3)); expect(files.handles.size).toBe(0);
   });
   it("同一不存在状态码的后端失效及关闭失败均保留诊断", async () => {

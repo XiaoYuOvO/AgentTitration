@@ -106,7 +106,7 @@ class TailIsolationAttempt {
     const replacement = prefix ? { path: prefix.path, segment_id: evidence.segment_id, first_record_seq: evidence.first_record_seq,
       prev_record_hash: evidence.prev_record_hash, byte_length: prefix.byte_length, sha256: prefix.sha256,
       last_record_seq: evidence.last_record_seq, last_record_hash: evidence.last_record_hash, source_evidence_id: evidence.evidence_id } : null;
-    return { status: CandidatePreparationStatus.Prepared, publication: context.publication, evidence, replacement };
+    return { status: CandidatePreparationStatus.Prepared, publication: context.publication, provenance: context.provenance, evidence, replacement };
   }
   private async perform<T>(phase: CandidatePhase, path: string, operation: () => Promise<FileResult<T>>): Promise<T> {
     this.phase = phase; this.path = path;

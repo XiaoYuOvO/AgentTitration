@@ -5,6 +5,8 @@ import { PUBLICATION_CHAIN_LIMITS, publicationRecordPath, readPublicationRecord,
 
 export type PublicationChainLimits = Readonly<{ max_records: number; max_bytes: number }>;
 export type PublicationChainSnapshot = Readonly<{ publication_seq: number; publication_hash: string; manifest: PublicationManifest }>;
+export type PublicationChainProvenance = Readonly<{ tip: PublicationChainSnapshot; generation_ids: readonly string[];
+  generation_paths: readonly string[]; publication_bytes: number; generation_bytes: number }>;
 export function checkPublicationChainLimits(limits: PublicationChainLimits): PublicationChainLimits {
   if (!Number.isSafeInteger(limits.max_records) || limits.max_records < 1 || limits.max_records > PUBLICATION_CHAIN_LIMITS.max_records
     || !Number.isSafeInteger(limits.max_bytes) || limits.max_bytes < 1 || limits.max_bytes > PUBLICATION_CHAIN_LIMITS.max_bytes) {

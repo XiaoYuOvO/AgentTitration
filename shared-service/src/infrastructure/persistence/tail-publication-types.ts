@@ -4,17 +4,19 @@ import { Uuid } from "../../../../contracts/src/common.js";
 import { CandidatePreparationStatus } from "./candidate-file.js";
 import type { CandidateError, FileReference } from "./file-verification.js";
 import type { JournalReadError } from "./journal-segment-types.js";
-import type { PublicationView } from "./publication-types.js";
+import type { PublicationReadError, PublicationView } from "./publication-types.js";
+import type { PublicationChainSnapshot } from "./publication-chain.js";
 import type { TailIsolationCandidate } from "./tail-isolation-types.js";
 
 const path = Type.String({ minLength: 1 });
 export const TailPublicationTargetsSchema = Type.Object({ generation_id: Uuid, generation_path: path,
-  active_segment_id: Uuid, active_segment_path: path, manifest_candidate_path: path }, { additionalProperties: false });
+  active_segment_id: Uuid, active_segment_path: path, publication_candidate_path: path }, { additionalProperties: false });
 export type TailPublicationTargets = Static<typeof TailPublicationTargetsSchema>;
 export type TailPublicationPlan = Readonly<{ publication: PublicationView; targets: TailPublicationTargets;
-  generation_bytes: Buffer; manifest_bytes: Buffer; expected_manifest_bytes: Buffer }>;
+  generation_bytes: Buffer; publication_bytes: Buffer; next_chain: PublicationChainSnapshot; publication_path: string }>;
 export type TailPublicationPreparation =
   | Readonly<{ status: CandidatePreparationStatus.Prepared; source_publication: PublicationView; publication: PublicationView;
-    active_segment_file: FileReference; generation_file: FileReference; manifest_candidate: FileReference }>
+    source_chain: PublicationChainSnapshot; next_chain: PublicationChainSnapshot; publication_path: string;
+    active_segment_file: FileReference; generation_file: FileReference; publication_candidate: FileReference }>
   | Readonly<{ status: CandidatePreparationStatus.Failed; path: string | null; error: CandidateError;
-    read_error: JournalReadError | null; message: string; candidates: readonly TailIsolationCandidate[] }>;
+    read_error: JournalReadError | null; publication_error: PublicationReadError | null; message: string; candidates: readonly TailIsolationCandidate[] }>;

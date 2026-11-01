@@ -14,6 +14,11 @@ import type { TailIsolationFiles } from "../../src/infrastructure/persistence/ta
 import { fixtureId } from "../fixtures/action-context.js";
 import { createJournalPublication, fileHash, missingPublicationFileFault } from "../fixtures/journal-publication.js";
 import { prepareTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
+import { createTailPublicationPlan } from "../../src/infrastructure/persistence/tail-publication-plan.js";
+import { readPublicationChain, PUBLICATION_CHAIN_READ_LIMITS } from "../../src/infrastructure/persistence/read-publication-chain.js";
+import { encodePublicationRecord, publicationRecordPath, readPublicationRecord, PUBLICATION_CHAIN_LIMITS } from "../../src/infrastructure/persistence/publication-record.js";
+import { PublicationReadCode } from "../../src/infrastructure/persistence/publication-types.js";
+import { jsonLine } from "../fixtures/journal-publication.js";
 
 const sourcePath = "journal/torn.jsonl", prefixPath = "journal/prefix.jsonl", tailPath = "recovery/tail.bin";
 const targets = { evidence_id: fixtureId(1004), replacement_path: prefixPath, tail_path: tailPath };
@@ -197,9 +202,24 @@ describe("尾隔离候选准备", () => {
 });
 
 const publicationTargets = { generation_id: fixtureId(6001), generation_path: "journal/generations/isolated.json",
-  active_segment_id: fixtureId(6002), active_segment_path: "journal/next.jsonl", manifest_candidate_path: "journal/.manifest-isolated.json" };
-async function preparedFixture(empty = false) {
-  const env = fixture(empty); await env.reader.read();
+  active_segment_id: fixtureId(6002), active_segment_path: "journal/next.jsonl", publication_candidate_path: `journal/publications/.candidate-${fixtureId(6003)}.json` };
+async function advanceFixture(env: ReturnType<typeof fixture>, generation_id: string) {
+  const selected = await readPublicationChain(env.files);
+  if (!selected.ok) throw new Error(JSON.stringify(selected.error));
+  const generation = structuredClone(selected.publication.generation);
+  generation.previous_generation_id = generation.generation_id; generation.generation_id = generation_id;
+  const bytes = jsonLine(generation), manifest = { schema_version: 1 as const, generation_id,
+    generation_path: `journal/generations/${generation_id}.json`, generation_hash: fileHash(bytes) };
+  const publication_path = publicationRecordPath(selected.chain.publication_seq + 1);
+  env.files.data.set(manifest.generation_path, bytes);
+  env.files.data.set(publication_path, encodePublicationRecord({ schema_version: 1, publication_seq: selected.chain.publication_seq + 1,
+    previous_publication_hash: selected.chain.publication_hash, previous_generation_id: selected.chain.manifest.generation_id, manifest }));
+  return { manifest, publication_path };
+}
+async function preparedFixture(empty = false, published = false) {
+  const env = fixture(empty);
+  if (published) await advanceFixture(env, fixtureId(6010));
+  await env.reader.read();
   const prepared = await prepareTailIsolation(env.reader, env.files, { ...targets, replacement_path: empty ? null : prefixPath });
   if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
   return { ...env, prepared };
@@ -218,10 +238,59 @@ describe("隔离后发布候选准备", () => {
     expect(fileHash(env.files.data.get(result.generation_file.path)!)).toBe(result.publication.manifest.generation_hash);
     expect(env.files.data.get("journal/manifest.json")).toEqual(manifest);
     expect(env.files.handles.size).toBe(0);
-    env.files.data.set("journal/manifest.json", env.files.data.get(result.manifest_candidate.path)!);
+    env.files.data.set(result.publication_path, env.files.data.get(result.publication_candidate.path)!);
     const replay = new PublishedJournalReader(env.files, 3);
     expect((await replay.read()).status).toBe("verified_prefix");
     expect(replay.status().last_verified_boundary?.record_seq ?? 0).toBe(empty ? 0 : 1);
+  });
+  it("从后续代次准备下一记录，公开谱系和预算修改不影响凭据", async () => {
+    const env = await preparedFixture(false, true), root = Buffer.from(env.files.data.get("journal/manifest.json")!);
+    const expectedHash = env.prepared.provenance.tip.publication_hash;
+    Object.assign(env.prepared.provenance.tip, { publication_seq: 888, publication_hash: "f".repeat(64) });
+    Object.assign(env.prepared.provenance, { generation_ids: [], generation_paths: [], publication_bytes: PUBLICATION_CHAIN_LIMITS.max_bytes,
+      generation_bytes: PUBLICATION_CHAIN_READ_LIMITS.max_generation_bytes });
+    const result = await prepareTailPublication(env.prepared, env.files, publicationTargets);
+    if (result.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(result));
+    expect(result.source_chain).toMatchObject({ publication_seq: 1, publication_hash: expectedHash });
+    expect(result.next_chain.publication_seq).toBe(2); expect(result.publication_path).toBe(publicationRecordPath(2));
+    expect(readPublicationRecord(env.files.data.get(result.publication_candidate.path)!)).toMatchObject({ publication_seq: 2,
+      previous_publication_hash: expectedHash, previous_generation_id: fixtureId(6010), manifest: result.publication.manifest });
+    expect(env.files.data.has(result.publication_path)).toBe(false); expect(env.files.data.get("journal/manifest.json")).toEqual(root);
+  });
+  it("拒绝历史代次复用、历史路径及正式记录槽，且不消耗来源", async () => {
+    const env = await preparedFixture(false, true), calls = env.files.calls.length;
+    for (const invalid of [{ generation_id: env.publication.generation.generation_id.toUpperCase() },
+      { generation_path: env.publication.manifest.generation_path.toUpperCase() }, { active_segment_path: publicationRecordPath(2) },
+      { publication_candidate_path: publicationRecordPath(2) },
+      { publication_candidate_path: publicationTargets.publication_candidate_path.replace("journal/publications", "JOURNAL/PUBLICATIONS") }]) {
+      expect(await prepareTailPublication(env.prepared, env.files, { ...publicationTargets, ...invalid })).toMatchObject({ status: "failed", candidates: [] });
+    }
+    expect(env.files.calls).toHaveLength(calls);
+    expect((await prepareTailPublication(env.prepared, env.files, publicationTargets)).status).toBe(CandidatePreparationStatus.Prepared);
+  });
+  it("隔离目标拒绝发布命名空间，失败后仍可认领", async () => {
+    const env = fixture(); await env.reader.read();
+    expect(await prepareTailIsolation(env.reader, env.files, { ...targets, tail_path: publicationRecordPath(1) }))
+      .toMatchObject({ status: "failed", error: { code: "invalid_publication_target" }, candidates: [] });
+    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe(CandidatePreparationStatus.Prepared);
+  });
+  it("链尾前进后停止准备，复核失败不消耗凭据", async () => {
+    const env = await preparedFixture(false, true), changed = await advanceFixture(env, fixtureId(6020));
+    expect(await prepareTailPublication(env.prepared, env.files, publicationTargets))
+      .toMatchObject({ status: "failed", error: { code: "hash_mismatch", write_outcome: "not_started" }, candidates: [] });
+    env.files.data.delete(changed.publication_path); env.files.data.delete(changed.manifest.generation_path);
+    expect((await prepareTailPublication(env.prepared, env.files, publicationTargets)).status).toBe(CandidatePreparationStatus.Prepared);
+  });
+  it("纯组合核对数量及两类累计预算，修改副本不能扩充真实来源", async () => {
+    const env = await preparedFixture(), calls = env.files.calls.length;
+    for (const changed of [{ publication_bytes: PUBLICATION_CHAIN_LIMITS.max_bytes },
+      { generation_bytes: PUBLICATION_CHAIN_READ_LIMITS.max_generation_bytes },
+      { tip: { ...env.prepared.provenance.tip, publication_seq: PUBLICATION_CHAIN_LIMITS.max_records } }]) {
+      const copy = structuredClone(env.prepared); Object.assign(copy.provenance, changed);
+      expect(() => createTailPublicationPlan(copy, publicationTargets)).toThrowError(expect.objectContaining({ code: PublicationReadCode.PublicationLimit }));
+    }
+    expect(env.files.calls).toHaveLength(calls);
+    expect((await prepareTailPublication(env.prepared, env.files, publicationTargets)).status).toBe(CandidatePreparationStatus.Prepared);
   });
   it("公开准备结果修改不影响凭据，成功后不能再次认领", async () => {
     const env = await preparedFixture();
@@ -248,9 +317,18 @@ describe("隔离后发布候选准备", () => {
     const env = await preparedFixture(), manifest = Buffer.from(env.files.data.get("journal/manifest.json")!);
     env.files.data.set("journal/manifest.json", Buffer.from("changed\n"));
     expect(await prepareTailPublication(env.prepared, env.files, publicationTargets)).toMatchObject({ status: "failed",
-      path: "journal/manifest.json", error: { code: "hash_mismatch", write_outcome: "not_started" }, candidates: [] });
+      path: "journal/manifest.json", error: { code: "invalid_json", write_outcome: "not_started" },
+      publication_error: { code: "invalid_json", path: "journal/manifest.json" }, candidates: [] });
     env.files.data.set("journal/manifest.json", manifest);
     expect((await prepareTailPublication(env.prepared, env.files, publicationTargets)).status).toBe("prepared");
+  });
+  it("整链复核同时读取和关闭失败时保留两项原始故障", async () => {
+    const env = await preparedFixture(), path = "journal/manifest.json", readFault = fault(CandidatePhase.Read), closeFault = fault(CandidatePhase.Close);
+    env.files.faults.set(`${CandidatePhase.Read}:${path}`, readFault); env.files.faults.set(`${CandidatePhase.Close}:${path}`, closeFault);
+    expect(await prepareTailPublication(env.prepared, env.files, publicationTargets)).toMatchObject({ status: "failed", path,
+      error: { code: PublicationReadCode.FileFailed, platform_fault: readFault, close_fault: closeFault, write_outcome: "not_started" },
+      read_error: { platform_fault: readFault, close_fault: closeFault },
+      publication_error: { code: PublicationReadCode.FileFailed, detail: { platform_fault: readFault, close_fault: closeFault } }, candidates: [] });
   });
   it("准备后尾证据损坏时拒绝生成新代次", async () => {
     const env = await preparedFixture(); env.files.data.get(tailPath)![0] = 33;
