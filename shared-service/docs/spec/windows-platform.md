@@ -117,17 +117,19 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 ### 真实 Worker 首次发布
 
-CreateOnlyPublicationPort 定义 publishCreateOnly({source_path,target_path})。结果复用 PublicationResult。RuntimeAppendSession 提供该方法，只读会话保持原接口。此入口用于新目录初始化，不开放已有入口替换。
+CreateOnlyPublicationPort 定义 publishCreateOnly({source_path,target_path,expected_source?})。结果复用 PublicationResult。RuntimeAppendSession 提供该方法，只读会话保持原接口。此入口用于首次发布和原实例发现入口撤销，不开放已有目标替换。expected_source 包含 byte_length 与 sha256，长度范围为 0 至 1048576 字节。省略时保持原发布行为。
 
 源和目标先通过 RuntimePath 校验。规范父路径必须逐字相同，源和目标名称必须不同。调用方先完成候选同步与重读验证，并关闭原候选句柄。发布成功后，调用方重新读取入口，验证内容和全部引用。
 
 Worker 将源作为 publication_file 沿原根句柄逐段打开，并保留父链。源句柄拒绝 WRITE 与 DELETE 共享。目标使用同一父句柄和单段名称。临时源凭据计入 32 个文件额度，目标检查另预留 1 个句柄额度。目标父目录由初始化装配预建。
 
+提供 expected_source 时，Worker 在目标检查前通过原 publication_file 源句柄分块读取。每次最多读取 65536 字节，并核对长度、EOF 和 SHA-256。核对与改名使用同一个源句柄，父链保持打开。内容不符返回 SOURCE_CONTENT_MISMATCH，目标检查和改名均不执行。已知读取故障保留原错误，按 not_started 返回；异常读取结果冻结会话并保留现场。正常拒绝先关闭本次句柄。
+
 发布前相对打开目标。存在目标时，关闭本次句柄并返回 unchanged。只有明确的 STATUS_OBJECT_NAME_NOT_FOUND 才允许继续。其他打开故障保留原错误并按未开始返回。调用 renameNoReplace 后，即使并发创建目标，也由不覆盖语义保护已有条目。
 
 正常完成后关闭全部临时句柄，再返回 published。明确的名称冲突关闭句柄后返回 unchanged，候选保持原值。其他原生改名错误、未决或异常结果按 uncertain 冻结会话。改名成功后的关闭失败同样冻结，不返回已确认成功。失效时保留源凭据、父链与调用现场。原生故障保存 NTSTATUS 和补充 DOS 码。
 
-协议 version=1 增加 publish_create_only 操作，输入为两个路径。成功响应为 published。请求按变更操作沿用总截止时间与队列额度。已派发后超时、协议失败或 Worker 异常退出返回 uncertain；未派发请求返回 not_started。客户端以这两类故障分别映射 uncertain 与 unchanged。
+协议 version=1 的 publish_create_only 输入包含两个路径和可选 expected_source。客户端在入队前复制源期望，Worker 保留完整字段。成功响应为 published。请求按变更操作沿用总截止时间与队列额度。已派发后超时、协议失败或 Worker 异常退出返回 uncertain；未派发请求返回 not_started。客户端以这两类故障分别映射 uncertain 与 unchanged。
 
 Worker 请求与客户端回执分别使用静态完整处理器表。后端排空状态同时统计相对打开与发布原语的保留调用。只有全部句柄关闭且 Worker 正常退出后，才解除目录持有。
 
