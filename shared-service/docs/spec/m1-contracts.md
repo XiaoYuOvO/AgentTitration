@@ -271,7 +271,7 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 ### 设备事实写入策略
 
-JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。完整文件发布仍由 AtomicFilePort 承担。
+JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。权威代次切换使用 CreateOnlyPublicationPort 与[连续不可变发布记录](<publication-chain.md>)。AtomicFilePort 的完整替换能力不作为可写恢复的前提。
 
 createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态首片覆盖 PMOVE、PING、STATE、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
 

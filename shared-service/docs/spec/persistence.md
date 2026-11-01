@@ -83,7 +83,7 @@ SimulationJournalReader 持有只读文件端口和独立重放对象，从序�
 
 ## 发布入口只读装配
 
-PublishedJournalReader 只读取运行目录内的 journal/manifest.json。入口缺失或损坏时返回失败，不扫描候选文件。装配依次校验 manifest、代次描述、初始基线，再将 closed_segments 和 active_segment 交给 SimulationJournalReader。
+PublishedJournalReader 按[连续不可变发布记录](<publication-chain.md>)解析当前发布状态。journal/manifest.json 是固定初始入口，后续记录从确定的下一序号依次读取。入口缺失、记录损坏或前驱不符时返回失败，不扫描候选文件。装配验证发布链与代次描述，再只读取链尾代次的基线和必要记录，最后将 closed_segments 与 active_segment 交给 SimulationJournalReader。
 
 manifest、代次描述和初始基线均以 UTF-8 编码。JSON 文件为 RFC 8785 规范对象加一个 LF。基线的每行分别采用相同规范编码。读取时比较原字节与重新规范编码的字节，拒绝重复键、BOM、未知字段与不支持的版本。
 
@@ -93,7 +93,7 @@ manifest、代次描述和初始基线均以 UTF-8 编码。JSON 文件为 RFC 8
 
 首批支持边界为序号 0、哈希为 64 个 0 的空基线。基线恰有 header 与 footer 两行。header 保存 kind=header、schema_version=1、generation_id、through_record_seq、through_record_hash。footer 保存 kind=footer、entity_count=0、index_count=0、content_sha256。内容哈希覆盖完整 header 行，引用哈希覆盖两行全部字节。基线头的 generation_id 标识创建该基线的代次，后续代次可复用原基线。非零边界返回 unsupported_baseline，等待实体与索引装载。
 
-JSON 文件和初始基线各自上限为 1048576 字节，每次读取最多 65536 字节。读取失败后仍尝试关闭，原错误和关闭错误分别保留。成功关闭文件后才解析内容。文件上限失败使用 JournalReadCode.FileLimit。
+初始入口、代次描述和初始基线各自上限为 1048576 字节，每次读取最多 65536 字节。连续发布记录的单项、总量与数量上限遵守[发布链读取预算](<publication-chain.md#读取与上限>)。读取失败后仍尝试关闭，原错误和关闭错误分别保留。成功关闭文件后才解析内容。单文件上限使用 JournalReadCode.FileLimit，发布链预算使用 publication_limit。
 
 read 只执行一次。并发调用返回 busy，完成后再次调用返回 stopped 或原失败。结果区分 verified_prefix、incomplete_tail 和 rejected，保存代次描述、各段报告及最后已验证边界。失败结果标明阶段、路径和文件或段错误。实体查询委托只读重放对象，失败后保留已验证前缀。该装配只重建原已提交状态；恢复提交与可写状态装载仍由启动协调器负责。
 
@@ -107,7 +107,7 @@ read 只执行一次。并发调用返回 busy，完成后再次调用返回 sto
 
 ## 首次模拟日志初始化
 
-initializeSimulationPublication 为新运行目录装配权威日志。调用方持有目录独占权，已确认目录待初始化，并预建 journal、journal/baselines 与 journal/generations。输入为同一追加文件会话、本次 service_instance_id 和 SimulationInitializationDraft。该内部入口供 init 装配使用；配置、凭据和发现信息由运行目录装配负责。
+initializeSimulationPublication 为新运行目录装配权威日志。调用方持有目录独占权，已确认目录待初始化，并预建 journal、journal/baselines、journal/generations 与 journal/publications。输入为同一追加文件会话、本次 service_instance_id 和 SimulationInitializationDraft。该内部入口供 init 装配使用；配置、凭据和发现信息由运行目录装配负责。
 
 初始化在首次文件调用前复制并校验草稿。结构校验仅接受 simulation_initialized。业务校验复用空 BusinessCommitState，设备与库存遵守[模拟初始化契约](<m1-contracts.md#模拟实体初始化与设备提交>)。快照和声明校验沿用现有业务规则。无效草稿不得创建文件。
 
@@ -193,15 +193,15 @@ prepareTailPublication 接收真实的尾隔离准备成功结果、同一文件
 
 - generation_id 与 generation_path。
 - active_segment_id 与 active_segment_path。
-- manifest_candidate_path。
+- publication_candidate_path。
 
-generation_id 与原代次不同。新活动段 ID 与原发布段和原始证据段 ID 分开。全部新路径彼此不同，并与原发布引用、替代段和尾证据路径分开。manifest 候选位于 journal 目录内，以供后续同目录替换。
+generation_id 与全部已发布代次不同。新活动段 ID 与原发布段和原始证据段 ID 分开。全部新路径彼此不同，并与原发布引用、替代段和尾证据路径分开。新 manifest 是不可变发布记录的内容，不替换初始入口。发布候选位于 journal/publications，与准确的下一序号目标同目录。
 
 新代次保留原基线与已封闭段。有效前缀非空时追加原准备结果的替代段。source_evidence 追加本次证据。previous_generation_id 指向原代次。新活动段从证据末边界的下一序号开始，文件内容为空。
 
-代次描述与 manifest 候选使用原规范 JSON 加 LF。内存组合结果复用 readManifest 与 readGeneration 校验。两个元数据文件分别遵守 1048576 字节上限。
+代次描述与发布记录候选使用规范 JSON 加 LF。内存组合复用 manifest、generation 与发布记录校验。代次描述上限为 1048576 字节，发布记录上限与链前驱字段遵守[发布链格式](<publication-chain.md#格式与哈希>)。
 
-创建文件前重新读取当前 manifest，并与源发布描述的规范字节比较。准备器同时重读原文件、尾证据和替代段，核对已声明长度与哈希。输入或预核对失败时不消耗尾隔离准备凭据。预核对全部成功后认领凭据，再依次准备空活动段、代次描述和 manifest 候选。
+创建文件前通过统一发布链解析器重读当前链尾，核对序号、发布摘要和源发布描述。准备器同时重读原文件、尾证据和替代段，核对已声明长度与哈希。输入或预核对失败时不消耗尾隔离准备凭据。预核对全部成功后认领凭据，再依次准备空活动段、代次描述和下一发布记录候选。
 
 每个文件都采用独占创建、追加、同步、关闭和重读验证。CandidatePreparations 只要求实际准备操作；CandidateFiles 作为发布子类复用同一候选状态表。原候选文件算法与发布前后核对保持原行为。
 
@@ -209,11 +209,11 @@ generation_id 与原代次不同。新活动段 ID 与原发布段和原始证�
 
 - 新活动段。
 - 不可变代次描述。
-- manifest 候选。
+- 下一发布记录候选。
 
-失败结果保存阶段、路径、原始错误和各新候选的创建状态。存在已创建或创建结果未知的文件时，失败结果为 uncertain。全部候选保持原样。失败后重新读取原发布入口，再以新名称准备。当前 manifest 保持原值。
+失败结果保存阶段、路径、原始错误和各新候选的创建状态。存在已创建或创建结果未知的文件时，失败结果为 uncertain。全部候选保持原样。失败后重新解析发布链，再以新候选名称准备。初始入口与已有发布记录保持原位。
 
-此入口只准备候选文件。维护协调器发布前仍须核对旧入口与全部必要引用。原子替换、发布后重读、tail_isolated 记录及服务就绪由后续装配接入。尚未支持的日志类型继续拒绝。
+此入口只准备候选文件。维护协调器发布前仍须核对链尾与全部必要引用。不覆盖发布下一记录、发布后重读、tail_isolated 记录及服务就绪按依赖接入。尚未支持的日志类型继续拒绝。
 
 关键验证覆盖非空与空前缀组合、准备凭据隔离及单次认领。故障验证覆盖入口变化、准备后证据损坏、文件创建或同步失败。真实 Worker 验证直接使用准备器生成的代次和活动段，再由夹具切换入口并重建原状态。类型、构建、lint 与对应关键 Vitest 文件遵守功能交付约定。
 
@@ -243,7 +243,7 @@ TailIsolationJournalState 保存证据引用和按 evidence_id 索引的回执�
 
 JournalWriter.status 提供 pending_tail_isolations 数量。存在未记录证据时，首次 recovery_committed 被拒绝。已提交业务的幂等查询保持原顺序。全部隔离记录刷盘后，恢复候选绑定最新前驱，再按原规则提交。追加或同步失败时，恢复门禁、实体及未发布的维护回执保持原值。
 
-关键验证覆盖维护写入与并发重试、证据绑定、重放拒绝及同步故障。真实 Worker 从已发布新代次依次保存隔离记录和恢复记录，再次读取后验证原实体与证据。生产入口的原子替换仍由维护发布装配接入。
+关键验证覆盖维护写入与并发重试、证据绑定、重放拒绝及同步故障。真实 Worker 从已发布新代次依次保存隔离记录和恢复记录，再次读取后验证原实体与证据。生产入口的连续发布由维护发布装配接入。
 
 ## 已验证状态交接
 
@@ -332,7 +332,7 @@ JournalWriterOptions 增加内部 recovery_source，类型为封存的 Simulatio
 
 ## 段目录与权威基线
 
-段目录 manifest.json 是唯一发布入口，引用不可变的代次描述。代次描述保存格式版本、generation_id、前代标识、基线引用、封闭段与当前段。
+段目录由固定初始 manifest 与连续不可变发布记录共同确定，规则见[权威选择](<publication-chain.md#权威选择>)。每个 manifest 引用不可变代次描述。代次描述保存格式版本、generation_id、前代标识、基线引用、封闭段与当前段。历史描述保留谱系，只有链尾引用决定当前恢复数据。
 
 每个封闭段保存文件相对路径、段标识、起止序号、前驱和尾哈希、长度及文件 SHA-256。基线引用保存路径、文件哈希与覆盖边界。当前段记录固定起点，启动时逐行验证其有效前缀。
 
@@ -373,16 +373,16 @@ baseline 引用包含 path、sha256、through_record_seq、through_record_hash�
 2. 写入并同步新基线或替代段，重新读取校验。
 3. 写入并同步不可变代次描述。
 4. 准备新活动段并完成同步。
-5. 原子替换 manifest.json，发布新代次引用。
-6. 重新读取并验证发布入口和全部必要引用。
+5. 通过不覆盖改名发布准确的下一序号记录，初始入口和旧记录保持原位。
+6. 重新读取并验证连续发布链、链尾代次和全部必要引用。
 7. 解除写入屏障，在新活动段记录发布结果。
-8. 删除新发布状态不再引用的过期文件。
+8. 按链尾代次和受保护依据删除过期业务文件，保留发布谱系元数据。
 
 新段发布成功前不能作为发送意图的权威承载。新旧引用均保留到切换验证完成，日志写入不能落在两个代次之外。
 
 启动只使用已发布入口，不扫描并选择文件名最新的基线。未发布文件保留为候选残留，确认无权威引用后再清理。
 
-发布入口不可验证时保持只读。Windows 同步与替换边界验证失败时，暂停自动清理并保留旧依据。文件发布适配需要先修订再开放清理。
+发布链不可验证或预算耗尽时保持只读。Windows 同步与不覆盖发布边界验证失败时，暂停自动清理并保留旧依据。初始入口、发布记录和全部代次描述不由 90 天业务清理删除；旧描述中的历史引用不阻止已被新权威基线替代的业务详情清理。
 
 ## 90 天保留
 

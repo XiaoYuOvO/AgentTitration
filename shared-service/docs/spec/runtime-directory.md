@@ -31,7 +31,8 @@ HTTP 与 WebSocket 共用由系统分配的空闲端口。服务取得独占权�
   locks/
     service.lock           服务独占锁的承载位置
   journal/
-    manifest.json          当前已发布代次的入口
+    manifest.json          固定初始发布描述
+    publications/          按连续序号发布的不可变记录
     generations/           不可变段目录描述
     baselines/             权威 JSONL 恢复基线
     YYYY-MM-DD/
@@ -94,7 +95,7 @@ service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。�
 
 本片仅提供认证 service 状态。plan_preview、task_submit、task_read、request_read 均为 false。supported_plans 保留已实现的 all_wait 和 single_uv 类型，是否可调用由对应能力位决定。只读应用拒绝业务查询和提交，返回 STORAGE_UNAVAILABLE；任务提交不登记请求。HTTP 工厂继续验证用途和请求结构。只读应用拒绝提交前核对当前实例与认证主体。装配不构造写入器、任务驱动或设备连接，不自动执行旧任务。
 
-认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，装配先按[旧发现退役](<#持锁启动的旧发现退役>)验证并撤销旧入口，再由 DiscoveryPublication 首次发布本实例入口。旧入口无效、目录身份不符、内容变化或退役失败时，装配停止发布并关闭本次 HTTP 服务。失败结果保留退役诊断与独立清理故障。权威日志入口切换仍等待完整替换能力。
+认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，装配先按[旧发现退役](<#持锁启动的旧发现退役>)验证并撤销旧入口，再由 DiscoveryPublication 首次发布本实例入口。旧入口无效、目录身份不符、内容变化或退役失败时，装配停止发布并关闭本次 HTTP 服务。失败结果保留退役诊断与独立清理故障。权威日志代次切换按[连续发布链](<publication-chain.md>)接入；当前可写恢复继续关闭。
 
 Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭 HTTP 服务，再撤销本实例发现入口，随后排空文件会话，最后释放目录独占权。重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件；会话未正常排空时拒绝释放目录独占权。启动失败也按已取得资源执行清理，保留首个启动错误和独立清理错误。
 
