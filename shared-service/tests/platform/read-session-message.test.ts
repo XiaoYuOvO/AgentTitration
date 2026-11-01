@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeLease, FileResult } from "../../src/ports/platform.js";
 import { FileStatus } from "../../src/ports/platform.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
@@ -47,6 +47,7 @@ async function shutdown(session: Awaited<ReturnType<typeof ready>>["session"]): 
 }
 
 beforeEach(() => { transport.listeners.clear(); transport.send.mockClear(); });
+afterEach(() => { vi.restoreAllMocks(); });
 describe("文件客户端消息状态机", () => {
   it("普通失败与成功完成后继续队列，并接受宽 Schema 的多余已知字段", async () => {
     const { ownership, session } = await ready();
@@ -90,6 +91,59 @@ describe("文件客户端消息状态机", () => {
     reply(1, ReadSessionReplyKind.Synced);
     expect(await active).toMatchObject({ status: "uncertain", error: { write_outcome: "uncertain" } });
     expect(await queued).toMatchObject({ status: "unchanged", error: { write_outcome: "not_started" } });
+    expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
+    expect(ownership.closeFileSession).not.toHaveBeenCalled();
+  });
+
+  it("超时回调尚未执行时也不派发过期的排队发布", async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { ownership, session } = await ready();
+    const active = session.open("busy"), queued = session.publishCreateOnly({ source_path: "journal/.first", target_path: "journal/manifest.json" });
+    now = 30001;
+    clock.mockReturnValueOnce(29999);
+    reply(1, ReadSessionReplyKind.Opened, { file_id: 7 });
+    expect((await active).status).toBe(FileStatus.Ok);
+    expect(await queued).toMatchObject({ status: "unchanged", error: { code: "DEADLINE_EXCEEDED", write_outcome: "not_started" } });
+    expect(transport.send).toHaveBeenCalledTimes(1);
+    await shutdown(session);
+    expect(ownership.invalidateFileSession).not.toHaveBeenCalled();
+  });
+
+  it("超时回调尚未执行时，迟到发布成功仍冻结在途变更", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { ownership, session } = await ready();
+    const active = session.publishCreateOnly({ source_path: "journal/.first", target_path: "journal/manifest.json" });
+    const queued = session.publishCreateOnly({ source_path: "journal/.second", target_path: "journal/next.json" });
+    now = 30001;
+    reply(1, ReadSessionReplyKind.Published);
+    expect(await active).toMatchObject({ status: "uncertain", error: { code: "DEADLINE_EXCEEDED", write_outcome: "uncertain" } });
+    expect(await queued).toMatchObject({ status: "unchanged", error: { write_outcome: "not_started" } });
+    expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
+    expect(ownership.closeFileSession).not.toHaveBeenCalled();
+  });
+
+  it("迟到启动回执保留目录登记", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const ownership = new SessionOwnership(), started = startRuntimeAppendSession({ ownership, lease });
+    now = 30001;
+    reply(0, ReadSessionReplyKind.Ready);
+    expect(await started).toMatchObject({ status: "fault", error: { code: "DEADLINE_EXCEEDED" } });
+    expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
+    expect(ownership.closeFileSession).not.toHaveBeenCalled();
+  });
+
+  it("排空后迟到的进程退出不能解除目录登记", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { ownership, session } = await ready(), done = session.shutdown();
+    now = 29999;
+    reply(1, ReadSessionReplyKind.Drained, { held_handles: 0, retained_attempts: 0 });
+    now = 30001;
+    exit();
+    expect(await done).toMatchObject({ status: "fault", error: { code: "DEADLINE_EXCEEDED" } });
     expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
     expect(ownership.closeFileSession).not.toHaveBeenCalled();
   });

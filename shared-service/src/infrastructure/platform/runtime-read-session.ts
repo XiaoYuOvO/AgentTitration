@@ -22,7 +22,7 @@ import type { RuntimeFileSession, WindowsRuntimeOwnership } from "./runtime-owne
 import { normalizeRuntimePath } from "./runtime-path.js";
 import { normalizeCreateOnlyPaths } from "./create-only-publication.js";
 import { READ_SESSION_LIMITS, isMutatingFileOperation, readSessionFault, validateReadSessionReply } from "./read-session-protocol.js";
-import type { ReadSessionReply, ReadSessionRequest } from "./read-session-protocol.js";
+import type { ReadSessionFault, ReadSessionReply, ReadSessionRequest } from "./read-session-protocol.js";
 import { readReceiptHandlers } from "./read-session-receipts.js";
 import type { OwnedReadOperation, OwnedReadRequest, ReadReceiptByOp, ReadReceiptHandler } from "./read-session-receipts.js";
 
@@ -35,12 +35,12 @@ export interface RuntimeReadSession {
 export interface RuntimeAppendSession extends RuntimeReadSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
 type SessionInput = Readonly<{ ownership: WindowsRuntimeOwnership; lease: RuntimeLease; worker_entry?: URL }>;
 type Pending = {
-  request: OwnedReadRequest; budget: number; timer: ReturnType<typeof setTimeout> | undefined;
+  request: OwnedReadRequest; budget: number; deadline_ms: number; timer: ReturnType<typeof setTimeout> | undefined;
   path: string | null; input_hash: string | null; resolve: (result: FileResult<never>) => void;
   accept: (reply: ReadSessionReply) => (() => void) | null;
 };
 type FileEntry = { file_id: number; path: string; writable: boolean };
-type Evidence = { request: ReadSessionRequest; path: string | null; input_hash: string | null; phase: ReadEvidencePhase; fault: PlatformFault };
+type Evidence = { request: ReadSessionRequest; path: string | null; input_hash: string | null; deadline_ms: number; phase: ReadEvidencePhase; fault: PlatformFault };
 const liveSessions = new Set<object>();
 const failed = (error: PlatformFault): FileResult<never> => ({ status: FileStatus.Fault, error });
 
@@ -59,6 +59,7 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
   const registered = ownership.registerFileSession(lease);
   if (registered.status !== FileSessionStatus.Registered) return failed(readSessionFault(ReadSessionTechnicalOperation.Startup, ReadSessionErrorCode.FileSessionUnavailable, registered.message));
   const credential: RuntimeFileSession = registered.session;
+  const startup_deadline_ms = performance.now() + READ_SESSION_LIMITS.deadline_ms;
   const generation = randomUUID();
   let worker: Worker;
   try {
@@ -77,10 +78,11 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
   let resolveShutdown: ((result: FileResult<void>) => void) | undefined;
   let shuttingDown: Promise<FileResult<void>> | undefined;
   let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
+  let shutdown_deadline_ms: number | undefined;
   const queue: Pending[] = [], files = new Map<FileHandle, FileEntry>(), evidence: Evidence[] = [];
   const held = { worker, ownership, lease, credential, evidence, files };
   liveSessions.add(held);
-  const startupTimer = setTimeout(() => invalidate(readSessionFault(ReadSessionTechnicalOperation.Startup, ReadSessionErrorCode.DeadlineExceeded, "文件会话启动超时。")), READ_SESSION_LIMITS.deadline_ms);
+  const startupTimer = setTimeout(() => invalidate(readSessionFault(ReadSessionTechnicalOperation.Startup, ReadSessionErrorCode.DeadlineExceeded, "文件会话启动超时。")), Math.max(0, startup_deadline_ms - performance.now()));
 
   function invalidate(error: PlatformFault): void {
     if (phase === ReadSessionPhase.Closed || phase === ReadSessionPhase.Invalidated) return;
@@ -93,14 +95,23 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       const dispatched = item === active;
       const fault: PlatformFault = { ...error, operation: item.request.op,
         write_outcome: dispatched && isMutatingFileOperation(item.request.op) ? WriteOutcome.Uncertain : WriteOutcome.NotStarted };
-      evidence.push({ request: item.request, path: item.path, input_hash: item.input_hash, phase: dispatched ? ReadEvidencePhase.Dispatched : ReadEvidencePhase.Queued, fault });
+      evidence.push({ request: item.request, path: item.path, input_hash: item.input_hash, deadline_ms: item.deadline_ms,
+        phase: dispatched ? ReadEvidencePhase.Dispatched : ReadEvidencePhase.Queued, fault });
       clearTimeout(item.timer); item.resolve(failed(fault));
     }
     active = undefined; queue.length = 0; budget = 0;
     resolveStart(failed(lastError)); resolveShutdown?.(failed(lastError));
   }
+  function lifecycleExpired(): boolean {
+    const startup = phase === ReadSessionPhase.Starting, deadline = startup ? startup_deadline_ms : shutdown_deadline_ms;
+    if (deadline === undefined || performance.now() < deadline) return false;
+    invalidate(readSessionFault(startup ? ReadSessionTechnicalOperation.Startup : ReadSessionOp.Shutdown,
+      ReadSessionErrorCode.DeadlineExceeded, "文件会话已超过截止时间。"));
+    return true;
+  }
   function finish(): void {
     if (!drained || !exited || phase === ReadSessionPhase.Invalidated || phase === ReadSessionPhase.Closed) return;
+    if (lifecycleExpired()) return;
     const closed = ownership.closeFileSession(lease, credential);
     if (closed.status !== FileSessionStatus.Closed) { invalidate(readSessionFault(ReadSessionOp.Shutdown, ReadSessionErrorCode.FileSessionInvalidated, closed.message ?? "文件会话无法解除登记。")); return; }
     phase = ReadSessionPhase.Closed;
@@ -113,9 +124,22 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
     try { worker.postMessage(request); }
     catch (cause) { invalidate(readSessionFault(request.op, ReadSessionErrorCode.WorkerSendFailed, cause instanceof Error ? cause.message : String(cause))); }
   }
+  function rejectExpiredQueued(item: Pending, error: ReadSessionFault<ReadSessionOp>): void {
+    clearTimeout(item.timer);
+    budget -= item.budget;
+    item.resolve(failed(error));
+  }
+  function nextPending(): Pending | undefined {
+    while (queue.length > 0) {
+      const item = queue.shift()!;
+      if (performance.now() < item.deadline_ms) return item;
+      rejectExpiredQueued(item, readSessionFault(item.request.op, ReadSessionErrorCode.DeadlineExceeded, "文件调用在派发前已过期。"));
+    }
+    return undefined;
+  }
   function pump(): void {
     if (active || phase === ReadSessionPhase.Starting || phase === ReadSessionPhase.Closed || phase === ReadSessionPhase.Invalidated) return;
-    active = queue.shift();
+    active = nextPending();
     if (active) send(active.request);
     else if (phase === ReadSessionPhase.Closing && shutdownId === undefined) {
       shutdownId = ++serial;
@@ -126,7 +150,7 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
     const error = readSessionFault(item.request.op, ReadSessionErrorCode.DeadlineExceeded, "文件调用超时。");
     if (active === item) { invalidate(error); return; }
     const index = queue.indexOf(item);
-    if (index >= 0) { queue.splice(index, 1); budget -= item.budget; item.resolve(failed(error)); pump(); }
+    if (index >= 0) { queue.splice(index, 1); rejectExpiredQueued(item, error); pump(); }
   }
   function call<O extends ReadSessionOp>(operation: OwnedReadOperation & { op: O }, path: string | null): Promise<FileResult<ReadReceiptByOp[O]>> {
     if (phase !== ReadSessionPhase.Ready) return Promise.resolve(failed({ ...(lastError ?? readSessionFault(operation.op, ReadSessionErrorCode.FileSessionUnavailable, "文件会话未开放调用。")), operation: operation.op, write_outcome: WriteOutcome.NotStarted }));
@@ -136,6 +160,7 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       return Promise.resolve(failed(readSessionFault(operation.op, ReadSessionErrorCode.ResourceLimit, "文件请求超过会话额度。")));
     }
     return new Promise((resolve) => {
+      const deadline_ms = performance.now() + READ_SESSION_LIMITS.deadline_ms;
       const owned = candidate.op === ReadSessionOp.Append ? { ...candidate, bytes: new Uint8Array(candidate.bytes) } : candidate;
       const input_hash = owned.op === ReadSessionOp.Append ? createHash("sha256").update(owned.bytes).digest("hex") : null;
       const request: OwnedReadRequest = { ...owned, version: 1, generation, request_id: ++serial };
@@ -144,8 +169,8 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
         const receipt = handler.accept(reply, request);
         return receipt === null ? null : () => resolve({ status: FileStatus.Ok, value: receipt });
       };
-      const item: Pending = { request, budget: bytes, path, input_hash, timer: undefined, resolve, accept };
-      item.timer = setTimeout(() => expire(item), READ_SESSION_LIMITS.deadline_ms);
+      const item: Pending = { request, budget: bytes, deadline_ms, path, input_hash, timer: undefined, resolve, accept };
+      item.timer = setTimeout(() => expire(item), Math.max(0, deadline_ms - performance.now()));
       budget += bytes; queue.push(item); pump();
     });
   }
@@ -219,20 +244,23 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       if (phase === ReadSessionPhase.Invalidated) return Promise.resolve(failed(lastError ?? readSessionFault(ReadSessionOp.Shutdown, ReadSessionErrorCode.FileSessionInvalidated, "文件会话已失效。")));
       if (phase === ReadSessionPhase.Closed) return Promise.resolve({ status: FileStatus.Ok, value: undefined });
       phase = ReadSessionPhase.Closing;
+      shutdown_deadline_ms = performance.now() + READ_SESSION_LIMITS.deadline_ms;
       shuttingDown = new Promise((resolve) => { resolveShutdown = resolve; });
-      shutdownTimer = setTimeout(() => invalidate(readSessionFault(ReadSessionOp.Shutdown, ReadSessionErrorCode.DeadlineExceeded, "文件会话排空超时。")), READ_SESSION_LIMITS.deadline_ms);
+      shutdownTimer = setTimeout(() => invalidate(readSessionFault(ReadSessionOp.Shutdown, ReadSessionErrorCode.DeadlineExceeded, "文件会话排空超时。")), Math.max(0, shutdown_deadline_ms - performance.now()));
       pump();
       return shuttingDown;
     },
   };
   function acceptDrain(reply: ReadSessionReply): boolean {
     if (reply.kind !== ReadSessionReplyKind.Drained || reply.held_handles !== 0 || reply.retained_attempts !== 0) return false;
+    if (lifecycleExpired()) return true;
     drained = true;
     finish();
     return true;
   }
   function acceptStartup(reply: ReadSessionReply): boolean {
     if (reply.request_id !== 0 || phase !== ReadSessionPhase.Starting) return false;
+    if (lifecycleExpired()) return true;
     if (reply.kind === ReadSessionReplyKind.Ready) {
       clearTimeout(startupTimer); phase = ReadSessionPhase.Ready;
       resolveStart({ status: FileStatus.Ok, value: api });
@@ -251,6 +279,7 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
   function acceptActive(reply: ReadSessionReply): void {
     const item = active;
     if (!item || reply.request_id !== item.request.request_id) { invalidate(readSessionFault(ReadSessionTechnicalOperation.Protocol, ReadSessionErrorCode.ProtocolError, "文件回执不匹配当前调用。")); return; }
+    if (performance.now() >= item.deadline_ms) { invalidate(readSessionFault(item.request.op, ReadSessionErrorCode.DeadlineExceeded, "文件回执已超过截止时间。")); return; }
     if (reply.kind === ReadSessionReplyKind.Fault && reply.error) {
       const error = reply.error;
       if (error.write_outcome === WriteOutcome.Uncertain) { invalidate(error); return; }
