@@ -8,7 +8,7 @@ CLI 的 service run 以前台进程持有运行目录，提供认证状态诊断
 
 配置、引用、模拟快照和已发布日志通过校验后，状态原因采用 writable_recovery_unavailable。校验失败时，状态原因采用 runtime_validation_failed。凭据不可用时，服务拒绝监听和发布。
 
-[HTTP 工厂](<../../src/service/m1-http-service.ts>)绑定 127.0.0.1 与系统分配端口。[发现生命周期](<discovery-publication.md>)随后发布实际地址。已有入口导致本次启动失败，原文件保持原值。
+[HTTP 工厂](<../../src/service/m1-http-service.ts>)绑定 127.0.0.1 与系统分配端口。装配先验证并[退役旧发现](<stale-discovery-retirement.md>)，再由[发现生命周期](<discovery-publication.md>)发布实际地址。无效或目录身份不符的旧入口保持原值，本次启动失败。
 
 ## 状态与操作
 

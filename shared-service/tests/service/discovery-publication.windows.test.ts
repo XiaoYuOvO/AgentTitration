@@ -4,17 +4,19 @@ import { createServer } from "node:net";
 import type { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReadSessionErrorCode, ReadSessionOp, readSessionFault } from "../../src/infrastructure/platform/read-session-protocol.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StartupStatus } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
-import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { DiscoveryPublication } from "../../src/infrastructure/runtime/discovery-publication.js";
+import { retireStaleDiscovery } from "../../src/infrastructure/runtime/stale-discovery-retirement.js";
 
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
@@ -81,6 +83,44 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await publication.retire()).toMatchObject({ status: "unchanged", error: { code: "publication_failed", platform_fault: { code: "SOURCE_CONTENT_MISMATCH" } } });
     expect(await readFile(join(root, "discovery", "service.json"))).toEqual(replacement);
     await expect(readFile(join(root, "discovery", `.retired-${discovery.service_instance_id}.json`))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+  it("持锁启动忽略缺失入口，拒绝坏格式和外目录，合法旧字节退役后保持原值", async () => {
+    expect(await retireStaleDiscovery(session, lease.identity)).toEqual({ status: "unchanged", error: null, retired_path: null });
+    const path = join(root, "discovery", "service.json"), invalid = Buffer.from("invalid discovery\n");
+    await writeFile(path, invalid, { flag: "wx", flush: true });
+    expect(await retireStaleDiscovery(session, lease.identity)).toMatchObject({ status: "unchanged", error: { code: "invalid_discovery" } });
+    expect(await readFile(path)).toEqual(invalid);
+    const foreign = jsonLine({ ...discovery, runtime_identity: { ...discovery.runtime_identity, directory_file_id: "other-directory" } });
+    await writeFile(path, foreign, { flag: "w", flush: true });
+    expect(await retireStaleDiscovery(session, lease.identity)).toMatchObject({ status: "unchanged", error: { code: "directory_mismatch" } });
+    expect(await readFile(path)).toEqual(foreign);
+    const original = Buffer.from(`${JSON.stringify({ ...discovery, runtime_identity: { ...discovery.runtime_identity,
+      canonical_path: discovery.runtime_identity.canonical_path.toLowerCase() } }, null, 2)}\r\n`);
+    await writeFile(path, original, { flag: "w", flush: true });
+    const retired = await retireStaleDiscovery(session, lease.identity);
+    if (retired.status !== PublicationStatus.Published) throw new Error("Stale discovery was not retired.");
+    expect(retired.retired_path).toMatch(/^discovery\/\.stale-/u);
+    expect(await readFile(join(root, retired.retired_path))).toEqual(original);
+    await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+  it("相同名称缺失状态码的后端失效不作为入口缺失，保留原读取故障", async () => {
+    const error = readSessionFault(ReadSessionOp.Open, ReadSessionErrorCode.BackendInvalidated, "Native allocation release failed.", -1073741772);
+    const publishCreateOnly = vi.fn(session.publishCreateOnly);
+    const result = await retireStaleDiscovery({ ...session, open: async () => ({ status: FileStatus.Fault, error }), publishCreateOnly }, lease.identity);
+    expect(result).toMatchObject({ status: "unchanged", error: { code: "read_failed", read_error: { platform_fault: error } } });
+    expect(publishCreateOnly).not.toHaveBeenCalled();
+  });
+  it("旧入口读取后被替换时拒绝退役，保留替换字节", async () => {
+    const original = jsonLine(discovery), replacement = jsonLine({ ...discovery, service_instance_id: randomUUID() });
+    const path = join(root, "discovery", "service.json");
+    await writeFile(path, original, { flag: "wx", flush: true });
+    const result = await retireStaleDiscovery({ ...session, publishCreateOnly: async input => {
+      await writeFile(path, replacement, { flag: "w", flush: true });
+      return session.publishCreateOnly(input);
+    } }, lease.identity);
+    expect(result).toMatchObject({ status: "unchanged", error: { code: "publication_failed", platform_fault: { code: "SOURCE_CONTENT_MISMATCH" } } });
+    expect(await readFile(path)).toEqual(replacement);
+    expect((await readdir(join(root, "discovery"))).filter(name => name.startsWith(".stale-"))).toHaveLength(0);
   });
   it("发布后的重读失败保留入口，后续撤销拒绝执行", async () => {
     const publication = new DiscoveryPublication({ ...session, open: async path => path === "discovery/service.json"

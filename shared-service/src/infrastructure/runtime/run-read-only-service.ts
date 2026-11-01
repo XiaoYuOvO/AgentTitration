@@ -21,9 +21,12 @@ import { DiscoveryPublication, DiscoveryPublicationState } from "./discovery-pub
 import type { DiscoveryPublicationResult } from "./discovery-publication.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
+import { retireStaleDiscovery } from "./stale-discovery-retirement.js";
+import type { StaleDiscoveryResult } from "./stale-discovery-retirement.js";
 
 export type RuntimeServiceDiagnostic = Readonly<{ acquire_error?: Exclude<AcquireRuntimeResult, { status: RuntimeAcquireStatus.Owned }>;
   credential_read_error?: JournalReadError; platform_fault?: PlatformFault; publication_error?: DiscoveryPublicationResult;
+  stale_discovery_error?: StaleDiscoveryResult; stale_retired_path?: string;
   retirement_error?: DiscoveryPublicationResult; shutdown_fault?: PlatformFault;
   release_error?: Awaited<ReturnType<WindowsRuntimeOwnership["release"]>>; cleanup_failed?: true }>;
 export type RuntimeServiceAttempt = Readonly<{ result: RuntimeServiceResult; diagnostic: RuntimeServiceDiagnostic }>;
@@ -96,9 +99,15 @@ class ReadOnlyRuntime {
     this.publication = new DiscoveryPublication(this.files!, { schema_version: 1, service_instance_id: this.service_instance_id,
       host: "127.0.0.1", port: address.port, pid: process.pid, started_at: new Date().toISOString(), runtime_identity: this.lease!.identity,
       api_version: "v1", protocol_version: "AT1", startup_status: StartupStatus.ReadOnly });
+    const stale = await retireStaleDiscovery(this.files!, this.lease!.identity);
+    if (stale.status === PublicationStatus.Uncertain || stale.error) {
+      this.diagnostic = { ...this.diagnostic, stale_discovery_error: stale };
+      throw new RuntimeServiceFailure(RuntimeServiceCode.PublicationFailed);
+    }
+    if (stale.status === PublicationStatus.Published) this.diagnostic = { ...this.diagnostic, stale_retired_path: stale.retired_path };
     const result = await this.publication.publish();
     if (result.status !== PublicationStatus.Published) {
-      this.diagnostic = { publication_error: result };
+      this.diagnostic = { ...this.diagnostic, publication_error: result };
       throw new RuntimeServiceFailure(RuntimeServiceCode.PublicationFailed);
     }
   }

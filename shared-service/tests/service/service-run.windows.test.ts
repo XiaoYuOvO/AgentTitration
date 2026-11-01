@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { watch } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -41,7 +41,7 @@ function cli(args: string[], controlled = false, preload?: string) {
   });
   return { child, result };
 }
-function discovery(runtime: string, running: ReturnType<typeof cli>): Promise<Discovery> {
+function discovery(runtime: string, running: ReturnType<typeof cli>, previous_instance_id?: string): Promise<Discovery> {
   return new Promise((done, reject) => {
     let finished = false;
     const watcher = watch(join(runtime, "discovery"), () => { void load(); });
@@ -54,7 +54,7 @@ function discovery(runtime: string, running: ReturnType<typeof cli>): Promise<Di
     async function load() {
       try {
         const checked = validateDiscovery(JSON.parse(await readFile(join(runtime, "discovery", "service.json"), "utf8")));
-        if (checked.valid) finish(null, checked.value);
+        if (checked.valid && checked.value.service_instance_id !== previous_instance_id) finish(null, checked.value);
       } catch {}
     }
     void running.result.then(() => finish(new Error("Service exited before discovery.")), cause => finish(cause instanceof Error ? cause : new Error("Service failed.")));
@@ -122,6 +122,28 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("只读�
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
   }, 120000);
+  it("真实服务被终止后，新持有者退役旧发现并启动新实例，旧运行文件保持原值", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
+    if (!credentials.valid) throw new Error("Invalid credentials fixture.");
+    const running = cli(["service", "run", "--runtime", runtime], true), original = await discovery(runtime, running);
+    const old = await readFile(join(runtime, "discovery", "service.json"));
+    const terminated = running.result.catch(() => undefined);
+    expect(running.child.kill()).toBe(true);
+    await terminated;
+    expect(await readFile(join(runtime, "discovery", "service.json"))).toEqual(old);
+    await available(runtime);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, original.service_instance_id);
+    expect(next.pid).toBe(restarted.child.pid);
+    expect(next.service_instance_id).not.toBe(original.service_instance_id);
+    expect((await status(next, credentials.value.entries.management.token!)).value.service_instance_id).toBe(next.service_instance_id);
+    const retired = (await readdir(join(runtime, "discovery"))).filter(name => name.startsWith(`.stale-${original.service_instance_id}-`));
+    expect(retired).toHaveLength(1);
+    expect(await readFile(join(runtime, "discovery", retired[0]!))).toEqual(old);
+    await stopped(restarted);
+    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+  }, 90000);
   it("文件会话排空失败时，真实入口输出原失败并退出，目录由进程退出释放", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const preload = new URL("../fixtures/service-run-failure.mjs", import.meta.url).href;

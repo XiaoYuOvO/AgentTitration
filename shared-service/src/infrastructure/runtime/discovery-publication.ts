@@ -21,6 +21,7 @@ export enum DiscoveryPublicationState {
 export enum DiscoveryPublicationErrorCode {
   InvalidDiscovery = "invalid_discovery", StateConflict = "state_conflict", PrepareFailed = "prepare_failed",
   PublicationFailed = "publication_failed", ReadbackFailed = "readback_failed", FilePortThrew = "file_port_threw",
+  ReadFailed = "read_failed", DirectoryMismatch = "directory_mismatch",
 }
 export type DiscoveryPublicationError = Readonly<{ code: DiscoveryPublicationErrorCode; candidate_error?: CandidateError;
   platform_fault?: PlatformFault; read_error?: JournalReadError }>;

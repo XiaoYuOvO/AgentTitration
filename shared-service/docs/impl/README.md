@@ -73,7 +73,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [Win32 写入原语](<../../src/infrastructure/platform/win32-file-write.ts>)先核对追加偏移，再循环写入并显式同步。偏移拒绝允许继续调用；写入结果不确定或同步失败使会话失效。
 - [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)共用只读与追加会话队列。写入字节入队时复制并计算哈希，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
-- [发现生命周期](<discovery-publication.md>)私存实例内容，经同一源句柄核对后发布或撤销。内容变化时保留入口，结果不明时冻结对象。
+- [发现生命周期](<discovery-publication.md>)私存实例内容，经同一源句柄核对后发布或撤销。[旧发现退役](<stale-discovery-retirement.md>)在新持有者验证身份后保留旧字节，再允许新实例发布。内容变化时保留入口，结果不明时停止启动。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 - [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 5 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
 - [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、只读服务启动、服务状态、计划预览、提交、任务状态和请求状态命令。
