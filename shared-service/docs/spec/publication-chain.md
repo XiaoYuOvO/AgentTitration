@@ -54,7 +54,7 @@ readPublicationFile 接受可选的单文件字节上限，默认保持原值。
 
 发布方持有原目录独占权和绑定文件会话，从真实已验证读取器取得当前链尾。维护屏障固定刷盘边界，准备并同步新基线或替代段、新空活动段及不可变代次描述。准备器统一复核解析后的当前链尾，不能只比较初始 manifest。
 
-新发布记录在 publications 内使用唯一候选名称。prepareTailPublication 与 prepareCompletePublication 私存成功结果、原来源和同一文件会话。公开结果及复制结果不能伪造发布凭据。统一入口 publishRecoveryPublication(prepared,files,storage_epoch) 只接受真实准备结果及同一会话。新尝试受理前验证 storage_epoch 为安全正整数。
+新发布记录在 publications 内使用唯一候选名称。prepareTailPublication 与 prepareCompletePublication 私存成功结果、原来源和同一文件会话。公开结果及复制结果不能伪造发布凭据。统一入口 publishRecoveryPublication(prepared,files,storage_epoch) 只接受真实准备结果及同一会话。新尝试受理前验证 storage_epoch 为安全正整数，并小于 Number.MAX_SAFE_INTEGER。该范围与日志读取器一致，输入无效时保留待受理凭据。
 
 每份凭据只允许一次发布尝试，受理后先标记 publishing，阻止并发或重复调用。发布前使用真实 PublishedJournalReader 重读原业务，要求仍为相同来源状态。尾隔离来源核对链尾、描述和完整隔离证据。完整前缀来源核对链尾、描述、活动段全部字节摘要与末记录边界。随后重读三个新候选及来源的附加文件。原基线与全部原业务引用也必须通过原读取器验证。
 
