@@ -54,7 +54,15 @@ readPublicationFile 接受可选的单文件字节上限，默认保持原值。
 
 发布方持有原目录独占权和绑定文件会话，从真实已验证读取器取得当前链尾。维护屏障固定刷盘边界，准备并同步新基线或替代段、新空活动段及不可变代次描述。准备器统一复核解析后的当前链尾，不能只比较初始 manifest。
 
-新发布记录在 publications 内使用唯一候选名称。候选同步、关闭、重读后，不覆盖改名到准确的下一序号。原记录和初始入口保持原位。发布后重新验证初始入口、连续链、链尾代次及全部必要引用，再向新活动段保存隔离与恢复记录。恢复门禁和设备许可仍按原规则分别开放。
+新发布记录在 publications 内使用唯一候选名称。prepareTailPublication 私存成功结果、原尾隔离依据和同一文件会话，公开结果及复制结果不能伪造发布凭据。publishTailPublication(prepared,files,storage_epoch) 只接受真实准备结果及同一会话。storage_epoch 在受理前验证为安全正整数。
+
+每份凭据只允许一次发布尝试，受理后先标记 publishing，阻止并发或重复调用。发布前使用真实 PublishedJournalReader 重读原业务，要求仍为相同 incomplete_tail 来源。核对私存链尾、发布描述及完整尾隔离证据，再重读三个新候选、替代段和尾证据。原基线与全部原业务引用也必须通过原读取器验证。
+
+全部预核对通过后，协调器携带私存候选长度与 SHA-256，通过 publishCreateOnly 不覆盖改名到准确的下一序号。原记录和初始入口保持原位。明确未发布返回 unchanged；调用异常、结果不明或成功回执附带故障返回 uncertain。调用前的校验失败返回 unchanged，保留全部文件并停止该凭据。
+
+发布后重新解析整链，核对私存 next_chain，再由真实读取器重建新代次。新发布描述及最后记录边界必须匹配私存依据。通过后返回 published 和真实读取器，供后续隔离与恢复提交使用。重读或比较失败返回 uncertain；凭据的后续调用继续返回 uncertain。已结束的其他凭据再次调用返回 unchanged/candidate_not_ready。
+
+结果使用 PublicationStatus 闭合判别。只有 published 结果携带 reader，error 与 publication_error 为空。其他结果的 reader 为空；error 保存候选阶段、原始平台故障和独立关闭故障，publication_error 保存原日志或整链读取诊断。成功发布仍不开放设备许可，隔离与恢复提交继续遵守原门禁。
 
 失败保留所有文件。结果不明时冻结写入；下一次启动只按完整、可验证的连续链确定状态。未发布候选不参与权威选择。新目录由初始化装配预建 publications；旧运行数据不自动迁移或补写。
 
