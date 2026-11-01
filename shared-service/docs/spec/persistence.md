@@ -187,7 +187,7 @@ PublishedJournalReader 在 incomplete_tail 完成后私存发布描述和末段�
 
 ## 隔离后发布候选准备
 
-prepareTailPublication 接收真实的尾隔离准备成功结果、同一文件会话及新代次目标。尾隔离准备器在私有 WeakMap 保存成功结果的副本。snapshotPreparedTail 返回副本用于校验。claimPreparedTail 只允许同一文件会话认领一次。公开结果的修改和复制不能伪造准备凭据。
+prepareTailPublication 接收真实的尾隔离准备成功结果、同一文件会话及新代次目标。发布读取器私存链尾、全部历史代次 ID 与路径，以及发布和代次累计字节数。尾隔离准备结果携带该 provenance，准备器在私有 WeakMap 保存完整副本。snapshotPreparedTail 返回副本用于校验。claimPreparedTail 只允许同一文件会话认领一次。公开结果的修改和复制不能伪造准备凭据。
 
 输入使用闭合 Schema，包含以下字段：
 
@@ -195,23 +195,23 @@ prepareTailPublication 接收真实的尾隔离准备成功结果、同一文件
 - active_segment_id 与 active_segment_path。
 - publication_candidate_path。
 
-generation_id 与全部已发布代次不同。新活动段 ID 与原发布段和原始证据段 ID 分开。全部新路径彼此不同，并与原发布引用、替代段和尾证据路径分开。新 manifest 是不可变发布记录的内容，不替换初始入口。发布候选位于 journal/publications，与准确的下一序号目标同目录。
+generation_id 与全部已发布代次不同。新活动段 ID 与原发布段和原始证据段 ID 分开。新路径按规范化后的小写值比较，彼此不同，并避开全部历史代次路径、当前引用、替代段和尾证据。业务候选拒绝发布记录命名空间。新 manifest 是不可变发布记录的内容，不替换初始入口。publication_candidate_path 使用 journal/publications/.candidate-<UUID>.json，正式发布路径由原链序号加 1 确定。尾证据与替代段目标采用相同的历史路径和命名空间保护。
 
 新代次保留原基线与已封闭段。有效前缀非空时追加原准备结果的替代段。source_evidence 追加本次证据。previous_generation_id 指向原代次。新活动段从证据末边界的下一序号开始，文件内容为空。
 
-代次描述与发布记录候选使用规范 JSON 加 LF。内存组合复用 manifest、generation 与发布记录校验。代次描述上限为 1048576 字节，发布记录上限与链前驱字段遵守[发布链格式](<publication-chain.md#格式与哈希>)。
+代次描述与发布记录候选使用规范 JSON 加 LF。内存组合复用 manifest、generation 与发布记录校验。代次描述上限为 1048576 字节，发布记录上限与链前驱字段遵守[发布链格式](<publication-chain.md#格式与哈希>)。创建前核对下一序号和两类累计预算，超限返回 publication_limit。新记录必须引用私存的原链摘要和代次。
 
 创建文件前通过统一发布链解析器重读当前链尾，核对序号、发布摘要和源发布描述。准备器同时重读原文件、尾证据和替代段，核对已声明长度与哈希。输入或预核对失败时不消耗尾隔离准备凭据。预核对全部成功后认领凭据，再依次准备空活动段、代次描述和下一发布记录候选。
 
 每个文件都采用独占创建、追加、同步、关闭和重读验证。CandidatePreparations 只要求实际准备操作；CandidateFiles 作为发布子类复用同一候选状态表。原候选文件算法与发布前后核对保持原行为。
 
-成功结果包含源发布描述、新发布描述及以下文件引用：
+成功结果包含 source_publication、publication、source_chain、next_chain 和正式 publication_path，以及以下文件引用：
 
 - 新活动段。
 - 不可变代次描述。
 - 下一发布记录候选。
 
-失败结果保存阶段、路径、原始错误和各新候选的创建状态。存在已创建或创建结果未知的文件时，失败结果为 uncertain。全部候选保持原样。失败后重新解析发布链，再以新候选名称准备。初始入口与已有发布记录保持原位。
+失败结果保存阶段、路径、原始错误和各新候选的创建状态。publication_error 单独保存整链复核故障，read_error 保留原读取与关闭详情。链尾已变化时返回 hash_mismatch。存在已创建或创建结果未知的文件时，失败结果为 uncertain。全部候选保持原样。失败后重新解析发布链，再以新候选名称准备。初始入口与已有发布记录保持原位。
 
 此入口只准备候选文件。维护协调器发布前仍须核对链尾与全部必要引用。不覆盖发布下一记录、发布后重读、tail_isolated 记录及服务就绪按依赖接入。尚未支持的日志类型继续拒绝。
 
