@@ -7,12 +7,11 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
-import { PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
-import { prepareTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
+import { prepareTailPublication, publishTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -55,17 +54,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       generation_path: "journal/generations/isolated.json", active_segment_id: randomUUID(), active_segment_path: emptyPath,
       publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` });
     if (bundle.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(bundle));
-    expect(await env.journal_files.publishCreateOnly({ source_path: bundle.publication_candidate.path, target_path: bundle.publication_path,
-      expected_source: { byte_length: bundle.publication_candidate.byte_length, sha256: bundle.publication_candidate.sha256 } }))
-      .toMatchObject({ status: PublicationStatus.Published, error: null });
+    const committed = await publishTailPublication(bundle, env.journal_files, 2);
+    if (committed.status !== PublicationStatus.Published) throw new Error(JSON.stringify(committed));
     expect(await readFile(join(env.runtime_directory, "journal/manifest.json"))).toEqual(originalManifest);
-    const replay = new PublishedJournalReader(env.journal_files, 2);
-    const result = await replay.read();
-    if (result.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(JSON.stringify(result.error));
-    const summary = result.segments[0];
-    expect(summary?.observed_bytes).toBeGreaterThan(4096);
-    expect(summary?.valid_prefix_bytes).toBe(summary?.observed_bytes);
-    expect(summary?.file_sha256).toMatch(/^[0-9a-f]{64}$/);
+    const replay = committed.reader;
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));
     expect(replay.readTask(task_id)?.value).toMatchObject({ status: "succeeded", progress: { confirmed_steps: "500" },
       budgets: [{ used_steps: "500", reserved_steps: "0" }] });

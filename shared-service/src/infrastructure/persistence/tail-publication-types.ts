@@ -6,7 +6,18 @@ import type { CandidateError, FileReference } from "./file-verification.js";
 import type { JournalReadError } from "./journal-segment-types.js";
 import type { PublicationReadError, PublicationView } from "./publication-types.js";
 import type { PublicationChainSnapshot } from "./publication-chain.js";
-import type { TailIsolationCandidate } from "./tail-isolation-types.js";
+import type { TailIsolationCandidate, TailIsolationFiles } from "./tail-isolation-types.js";
+import { PublicationStatus } from "../../ports/platform.js";
+import type { CreateOnlyPublicationPort } from "../../ports/platform.js";
+import type { PublishedJournalReader } from "./published-journal-reader.js";
+
+export type PreparedTailPublication = Extract<TailPublicationPreparation, { status: CandidatePreparationStatus.Prepared }>;
+export type TailPublicationFiles = TailIsolationFiles & CreateOnlyPublicationPort;
+type CommitFailure = Readonly<{ path: string | null; reader: null; error: CandidateError; publication_error: PublicationReadError | null }>;
+export type TailPublicationCommitResult =
+  | Readonly<{ status: PublicationStatus.Published; publication_path: string; reader: PublishedJournalReader; error: null; publication_error: null }>
+  | (Readonly<{ status: PublicationStatus.Unchanged }> & CommitFailure)
+  | (Readonly<{ status: PublicationStatus.Uncertain }> & CommitFailure);
 
 const path = Type.String({ minLength: 1 });
 export const TailPublicationTargetsSchema = Type.Object({ generation_id: Uuid, generation_path: path,
