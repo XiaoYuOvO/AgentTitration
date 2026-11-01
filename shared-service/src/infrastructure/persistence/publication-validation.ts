@@ -25,7 +25,7 @@ function parseCanonical(bytes: Buffer): unknown {
     throw new PublicationReadFailure(PublicationReadCode.InvalidJson, cause instanceof Error ? cause.message : "Invalid publication JSON.");
   }
 }
-function checked<T>(bytes: Buffer, validate: (input: unknown) => ValidationResult<T>): T {
+export function checked<T>(bytes: Buffer, validate: (input: unknown) => ValidationResult<T>): T {
   const result = validate(parseCanonical(bytes));
   if (!result.valid) throw new PublicationReadFailure(PublicationReadCode.InvalidSchema, `Invalid publication fields: ${result.issues.map(issue => issue.path).join(", ")}`);
   return result.value;

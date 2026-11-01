@@ -7,13 +7,13 @@ import { SourceEvidenceSchema } from "./source-evidence-types.js";
 import type { JournalReadError, JournalSegmentSummary } from "./journal-segment-types.js";
 
 export enum BaselineLineKind { Header = "header", Footer = "footer" }
-export enum PublicationReadPhase { Manifest = "manifest", Generation = "generation", Baseline = "baseline", SourceEvidence = "source_evidence", Segments = "segments" }
+export enum PublicationReadPhase { Manifest = "manifest", PublicationChain = "publication_chain", Generation = "generation", Baseline = "baseline", SourceEvidence = "source_evidence", Segments = "segments" }
 export enum PublicationReadStatus { VerifiedPrefix = "verified_prefix", IncompleteTail = "incomplete_tail", Rejected = "rejected" }
 export enum PublicationReadCode {
   Busy = "busy", Stopped = "stopped", FileFailed = "file_failed", InvalidJson = "invalid_json", InvalidSchema = "invalid_schema",
   HashMismatch = "hash_mismatch", GenerationMismatch = "generation_mismatch", InvalidReferences = "invalid_references",
   InvalidBaseline = "invalid_baseline", UnsupportedBaseline = "unsupported_baseline", SegmentFailed = "segment_failed",
-  InvalidEvidence = "invalid_evidence",
+  InvalidEvidence = "invalid_evidence", InvalidPublicationChain = "invalid_publication_chain", PublicationLimit = "publication_limit",
 }
 export const PUBLICATION_MANIFEST_PATH = "journal/manifest.json";
 export const PUBLICATION_FILE_LIMIT = 1048576;

@@ -1,6 +1,6 @@
 # 已发布日志的只读装配
 
-[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)从固定发布入口重建已提交状态。装配支持初始空基线和连续日志段，返回原任务、设备及库存。接口遵守[发布入口规格](<../spec/persistence.md#发布入口只读装配>)。
+[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)当前从固定 manifest 重建已提交状态。装配支持初始空基线和连续日志段，返回原任务、设备及库存。该模块已完成[发布入口规格](<../spec/persistence.md#发布入口只读装配>)中的基线和段读取。[连续发布格式与游标](<publication-chain.md>)已完成，文件链解析仍待接入。
 
 ## 文件读取顺序
 
@@ -27,7 +27,7 @@
 
 read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 rejected。失败结果保存阶段、路径和文件或段错误。查询继续返回已验证前缀，尾片段沿用段读取器的报告。
 
-当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。存在尾片段时，可认领私存来源并[准备候选文件](<tail-isolation.md>)。[首次日志初始化](<initial-publication.md>)通过真实 Worker 提交设备与库存，再使用[首次发布](<first-publication.md>)保存入口。已有入口替换和目录恢复启动仍待接入。
+当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。存在尾片段时，可认领私存来源并[准备候选文件](<tail-isolation.md>)。[首次日志初始化](<initial-publication.md>)通过真实 Worker 提交设备与库存，再使用[首次发布](<first-publication.md>)保存入口。目录恢复启动仍待接入。
 
 ## 验证
 

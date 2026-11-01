@@ -20,7 +20,7 @@
 
 ## 新代次与发布候选
 
-[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)接收尾隔离准备成功结果，生成新活动段、代次描述和 manifest 候选。入口遵守[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
+[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)当前为固定 manifest 来源准备新活动段、代次描述和 manifest 候选。候选尚未用于生产代次发布。[连续发布链](<publication-chain.md>)的来源核对与记录候选仍待接入，目标契约见[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
 
 尾隔离准备器用私有 WeakMap 保存成功结果的副本。snapshotPreparedTail 提供校验副本。claimPreparedTail 在复制成功后标记已认领。调用方修改公开结果或复制结果，都不能改变私存凭据。
 
