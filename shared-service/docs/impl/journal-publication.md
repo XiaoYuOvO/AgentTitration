@@ -27,7 +27,7 @@
 
 read 只执行一次。读取结果区分 verified_prefix、incomplete_tail 和 rejected。失败结果保存阶段、路径和文件或段错误。查询继续返回已验证前缀，尾片段沿用段读取器的报告。
 
-当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。存在尾片段时，可认领私存来源并[准备候选文件](<tail-isolation.md>)。生产发布和目录恢复启动仍待接入。
+当前装配支持序号 0 的空基线。非零基线返回 unsupported_baseline。完整读取后，recoverySource 开放[受控状态交接](<recovery-handoff.md>)。存在尾片段时，可认领私存来源并[准备候选文件](<tail-isolation.md>)。[首次发布](<first-publication.md>)已通过真实 Worker 接入。已有入口替换和目录恢复启动仍待接入。
 
 ## 验证
 

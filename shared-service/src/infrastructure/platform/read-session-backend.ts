@@ -12,24 +12,32 @@ export enum ReadBackendPhase {
   Invalidated = "invalidated",
 }
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
-import type { FileResult, PlatformFault } from "../../ports/platform.js";
+import type { CreateOnlyPublicationInput, FileResult, PlatformFault } from "../../ports/platform.js";
 import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
 import type { Win32Handle } from "./win32-runtime.js";
 import { createFileReadWin32Api } from "./win32-file-read.js";
 import { createFileWriteWin32Api } from "./win32-file-write.js";
 import { createNtRelativeFileApi } from "./nt-relative-file.js";
+import { createNtPublicationApi, NtPublicationStatus } from "./nt-publication-file.js";
+import type { NtPublicationResult } from "./nt-publication-file.js";
+import { normalizeCreateOnlyPaths } from "./create-only-publication.js";
 import { NtChildKind } from "./nt-relative-native.js";
 import { normalizeRuntimePath, RuntimePathError } from "./runtime-path.js";
 import { READ_SESSION_LIMITS, readSessionFault } from "./read-session-protocol.js";
 
 type AppendInput = Readonly<{ expected_offset: number; bytes: Uint8Array }>;
 type FileEntry = { chain: Win32Handle[]; writable: boolean };
+type BackendMutation =
+  | Readonly<{ operation: FileBackendOperation.CreateExclusive; path: string }>
+  | Readonly<{ operation: FileBackendOperation.AppendFull; file_id: number; input: AppendInput }>
+  | Readonly<{ operation: ReadSessionOp.Sync; file_id: number }>
+  | Readonly<{ operation: ReadSessionOp.PublishCreateOnly; file_id: number; source_path: string; target_path: string }>;
 type BackendState = {
   phase: ReadBackendPhase;
   root: Win32Handle | null;
   chains: Map<number, FileEntry>;
   opening: Win32Handle[] | null;
-  mutation: Readonly<{ operation: FileBackendOperation.CreateExclusive | FileBackendOperation.AppendFull | ReadSessionOp.Sync; path?: string; file_id?: number; input?: AppendInput }> | null;
+  mutation: BackendMutation | null;
   failure: PlatformFault | null;
 };
 const retainedBackends = new Set<object>();
@@ -44,6 +52,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   let relative: ReturnType<typeof createNtRelativeFileApi> | undefined;
   let files: ReturnType<typeof createFileReadWin32Api> | undefined;
   let writes: ReturnType<typeof createFileWriteWin32Api> | undefined;
+  let publications: ReturnType<typeof createNtPublicationApi> | undefined;
   let nextId = 1;
   const unavailable = (operation: ReadSessionFaultOperation): FileResult<never> => fault(state.failure
     ?? readSessionFault(operation, ReadSessionErrorCode.SessionNotReady, "文件后端尚未就绪或已经关闭。"));
@@ -51,7 +60,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     state.phase = ReadBackendPhase.Invalidated;
     state.failure = error;
     // Worker 失效时仍需保留根、所有目录链和原生调用现场。
-    retainedBackends.add({ state, runtime, relative, files, writes });
+    retainedBackends.add({ state, runtime, relative, files, writes, publications });
     return fault(error);
   };
   const invalidate = (
@@ -69,7 +78,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   const nativeFault = (operation: ReadSessionFaultOperation, cause: unknown): FileResult<never> => cause instanceof Win32CallError
     ? fault(readSessionFault(operation, ReadSessionErrorCode.PlatformError, cause.message, cause.code))
     : invalidate(operation, errorMessage(cause));
-  const closeChain = (chain: Win32Handle[], context: string): FileResult<void> => {
+  const closeChain = (chain: Win32Handle[], context: string, write_outcome = WriteOutcome.NotStarted): FileResult<void> => {
     try {
       while (chain.length > 0) {
         relative!.close(chain[chain.length - 1]!);
@@ -77,22 +86,24 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       }
       return ok(undefined);
     } catch (cause) {
-      return invalidate(ReadSessionOp.Close, `${context}；句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null);
+      return invalidate(ReadSessionOp.Close, `${context}；句柄关闭失败：${errorMessage(cause)}`, cause instanceof Win32CallError ? cause.code : null, write_outcome);
     }
   };
   const status = () => {
-    const native = relative?.status();
+    const native = relative?.status() ?? { invalidated: false, held_handles: 0, retained_attempts: 0 };
+    const publication = publications?.status() ?? { invalidated: false, retained_attempts: 0 };
     return {
-      invalidated: state.phase === ReadBackendPhase.Invalidated || native?.invalidated === true,
-      held_handles: (state.root === null ? 0 : 1) + (native?.held_handles ?? 0),
-      retained_attempts: native?.retained_attempts ?? 0,
+      invalidated: state.phase === ReadBackendPhase.Invalidated || native.invalidated || publication.invalidated,
+      held_handles: (state.root === null ? 0 : 1) + native.held_handles,
+      retained_attempts: native.retained_attempts + publication.retained_attempts,
     };
   };
-  type FileKind = NtChildKind.ReadFile | NtChildKind.CreateFile | NtChildKind.AppendFile;
+  type FileKind = NtChildKind.ReadFile | NtChildKind.CreateFile | NtChildKind.AppendFile | NtChildKind.PublicationFile;
   const openOperations = {
     [NtChildKind.ReadFile]: ReadSessionOp.Open,
     [NtChildKind.CreateFile]: FileBackendOperation.CreateExclusive,
     [NtChildKind.AppendFile]: FileBackendOperation.OpenExisting,
+    [NtChildKind.PublicationFile]: ReadSessionOp.PublishCreateOnly,
   } satisfies Record<FileKind, ReadSessionFaultOperation>;
   const clearOpening = (): void => {
     state.opening = null;
@@ -112,9 +123,9 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       return invalidate(operation, errorMessage(cause));
     }
   };
-  const checkOpenQuota = (segments: string[], operation: ReadSessionFaultOperation): FileResult<void> => {
+  const checkOpenQuota = (segments: string[], operation: ReadSessionFaultOperation, reserved_handles = 0): FileResult<void> => {
     if (segments.length > READ_SESSION_LIMITS.path_segments || state.chains.size >= READ_SESSION_LIMITS.files
-      || status().held_handles + segments.length > READ_SESSION_LIMITS.handles || !Number.isSafeInteger(nextId)) {
+      || status().held_handles + segments.length + reserved_handles > READ_SESSION_LIMITS.handles || !Number.isSafeInteger(nextId)) {
       return fault(readSessionFault(operation, ReadSessionErrorCode.ResourceExhausted, "文件会话资源已达上限。"));
     }
     return ok(undefined);
@@ -155,7 +166,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   };
   const registerOpened = (chain: Win32Handle[], kind: FileKind): FileResult<number> => {
     const id = nextId++;
-    state.chains.set(id, { chain, writable: kind !== NtChildKind.ReadFile });
+    state.chains.set(id, { chain, writable: kind === NtChildKind.AppendFile || kind === NtChildKind.CreateFile });
     clearOpening();
     return ok(id);
   };
@@ -165,7 +176,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     if (kind !== NtChildKind.ReadFile && !writable) return denied(operation);
     const prepared = preparePath(path, operation);
     if (prepared.status === FileStatus.Fault) return prepared;
-    const quota = checkOpenQuota(prepared.value, operation);
+    const quota = checkOpenQuota(prepared.value, operation, kind === NtChildKind.PublicationFile ? 1 : 0);
     if (quota.status === FileStatus.Fault) return quota;
     const chain: Win32Handle[] = [];
     state.opening = chain;
@@ -174,6 +185,51 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     if (walked.status === FileStatus.Fault) return walked;
     return registerOpened(chain, kind);
   };
+  const checkPublicationTarget = (parent: Win32Handle, name: string): FileResult<void> => {
+    const probe: Win32Handle[] = [];
+    state.opening = probe;
+    const result = relative!.openChild(parent, name, NtChildKind.PublicationTarget);
+    if (result.status === NtRelativeOpenStatus.BackendInvalidated) return invalidate(ReadSessionOp.PublishCreateOnly, result.reason, result.ntstatus);
+    if (result.status === NtRelativeOpenStatus.Opened) {
+      probe.push(result.handle);
+      const closed = closeChain(probe, "检查首次发布目标");
+      if (closed.status === FileStatus.Fault) return closed;
+      state.opening = null;
+      return fault(readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.TargetExists, "首次发布目标已经存在。"));
+    }
+    state.opening = null;
+    if (result.ntstatus === -1073741772) return ok(undefined);
+    return fault(readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.PlatformError,
+      `目标检查失败；NTSTATUS：${result.ntstatus ?? "未知"}；DOS：${result.dos_code ?? "未知"}。`, result.ntstatus));
+  };
+  const publicationOutcome = (result: NtPublicationResult): FileResult<void> => {
+    if (result.status === NtPublicationStatus.Completed) return ok(undefined);
+    if (result.status === NtPublicationStatus.BackendInvalidated) return invalidate(ReadSessionOp.PublishCreateOnly, result.reason, result.ntstatus, WriteOutcome.Uncertain);
+    const error = readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.PlatformError,
+      `首次发布失败；NTSTATUS：${result.ntstatus ?? "未知"}；DOS：${result.dos_code ?? "未知"}。`, result.ntstatus);
+    return result.ntstatus === -1073741771 ? fault(error) : isolate({ ...error, write_outcome: WriteOutcome.Uncertain });
+  };
+  const finishPublication = (file_id: number, result: FileResult<void>): FileResult<void> => {
+    if (state.phase === ReadBackendPhase.Invalidated) return result;
+    const outcome = result.status === FileStatus.Ok ? WriteOutcome.Uncertain : result.error.write_outcome;
+    const context = result.status === FileStatus.Ok ? "完成首次发布" : result.error.message;
+    const closed = closeChain(state.chains.get(file_id)!.chain, context, outcome);
+    if (closed.status === FileStatus.Fault) return closed;
+    state.chains.delete(file_id);
+    state.mutation = null;
+    return result;
+  };
+  const publishOpened = (file_id: number, paths: ReturnType<typeof normalizeCreateOnlyPaths>): FileResult<void> => {
+    const chain = state.chains.get(file_id)!.chain, parent = chain.at(-2) ?? state.root!;
+    try {
+      const target = checkPublicationTarget(parent, paths.target_name);
+      if (target.status === FileStatus.Fault) return finishPublication(file_id, target);
+      state.mutation = { operation: ReadSessionOp.PublishCreateOnly, file_id, source_path: paths.source_path, target_path: paths.target_path };
+      return finishPublication(file_id, publicationOutcome(publications!.renameNoReplace(chain.at(-1)!, parent, paths.target_name)));
+    } catch (cause) {
+      return invalidate(ReadSessionOp.PublishCreateOnly, errorMessage(cause), null, WriteOutcome.Uncertain);
+    }
+  };
   return {
     start(): FileResult<void> {
       if (state.phase !== ReadBackendPhase.New) return unavailable(FileBackendOperation.Start);
@@ -181,7 +237,10 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
         runtime = createRuntimeWin32Api();
         relative = createNtRelativeFileApi();
         files = createFileReadWin32Api();
-        if (writable) writes = createFileWriteWin32Api();
+        if (writable) {
+          writes = createFileWriteWin32Api();
+          publications = createNtPublicationApi();
+        }
         state.root = runtime.openDirectory(expected.canonical_path);
         const actual = runtime.inspectDirectory(state.root);
         let error: PlatformFault | null = null;
@@ -250,6 +309,15 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       } catch (cause) {
         return invalidate(ReadSessionOp.Sync, errorMessage(cause), null, WriteOutcome.Uncertain);
       }
+    },
+    publishCreateOnly(input: CreateOnlyPublicationInput): FileResult<void> {
+      if (state.phase !== ReadBackendPhase.Ready) return unavailable(ReadSessionOp.PublishCreateOnly);
+      if (!writable) return denied(ReadSessionOp.PublishCreateOnly);
+      let paths: ReturnType<typeof normalizeCreateOnlyPaths>;
+      try { paths = normalizeCreateOnlyPaths(input); }
+      catch { return fault(readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.InvalidPublicationPaths, "首次发布需要同目录中的两个不同名称。")); }
+      const opened = openFile(paths.source_path, NtChildKind.PublicationFile);
+      return opened.status === FileStatus.Fault ? opened : publishOpened(opened.value, paths);
     },
     read(file_id: number, input: Readonly<{ offset: number; max_bytes: number }>): FileResult<Readonly<{ bytes: Uint8Array; eof: boolean }>> {
       if (state.phase !== ReadBackendPhase.Ready) return unavailable(ReadSessionOp.Read);

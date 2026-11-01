@@ -26,6 +26,8 @@ export enum ReadSessionErrorCode {
   InvalidWriteHandle = "INVALID_WRITE_HANDLE",
   WorkerError = "WORKER_ERROR",
   WorkerExit = "WORKER_EXIT",
+  InvalidPublicationPaths = "INVALID_PUBLICATION_PATHS",
+  TargetExists = "TARGET_EXISTS",
 }
 export enum ReadSessionReplyKind {
   Ready = "ready",
@@ -33,6 +35,7 @@ export enum ReadSessionReplyKind {
   Read = "read",
   Appended = "appended",
   Synced = "synced",
+  Published = "published",
   Closed = "closed",
   Drained = "drained",
   Fault = "fault",
@@ -43,6 +46,7 @@ export enum ReadSessionOp {
   Create = "create",
   Append = "append",
   Sync = "sync",
+  PublishCreateOnly = "publish_create_only",
   Read = "read",
   Close = "close",
   Shutdown = "shutdown",
@@ -83,6 +87,8 @@ const RequestSchema = Type.Union([
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Append), file_id: PositiveInteger, expected_offset: NonNegativeInteger,
     bytes: Type.Unknown() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Sync), file_id: PositiveInteger }, { additionalProperties: false }),
+  Type.Object({ ...header, op: Type.Literal(ReadSessionOp.PublishCreateOnly), source_path: Type.String({ minLength: 1 }),
+    target_path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Read), file_id: PositiveInteger, offset: NonNegativeInteger,
     max_bytes: Type.Integer({ minimum: 0, maximum: READ_SESSION_LIMITS.read_bytes }) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Close), file_id: PositiveInteger }, { additionalProperties: false }),
@@ -111,7 +117,7 @@ export const validateReadSessionRequest = createValidator(RequestSchema);
 export const validateReadSessionReply = createValidator(ReplySchema);
 
 export function isMutatingFileOperation(op: ReadSessionRequest["op"]): boolean {
-  return op === ReadSessionOp.Create || op === ReadSessionOp.Append || op === ReadSessionOp.Sync;
+  return op === ReadSessionOp.Create || op === ReadSessionOp.Append || op === ReadSessionOp.Sync || op === ReadSessionOp.PublishCreateOnly;
 }
 
 export function readSessionFault<O extends ReadSessionFaultOperation>(

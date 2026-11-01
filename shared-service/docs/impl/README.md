@@ -67,7 +67,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [运行路径校验](<../../src/infrastructure/platform/runtime-path.ts>)先校验原始路径段，再统一分隔符。路径保留大小写和 Unicode 文本。
 - [Win32 只读文件原语](<../../src/infrastructure/platform/win32-file-read.ts>)提供 nofollow 打开、属性与有界偏移读取。
 - [父句柄相对打开](<../../src/infrastructure/platform/nt-relative-file.ts>)逐段打开并登记子句柄，再检查属性。[NT 绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)使用稳定原生内存。未决调用使适配器失效，现场保留至进程退出。
-- [相对发布原语](<../../src/infrastructure/platform/nt-publication-file.ts>)提供不覆盖改名、硬链接与 POSIX 替换。[发布 NT 绑定](<../../src/infrastructure/platform/nt-publication-native.ts>)使用独立 ULONG Flags=3 结构。旧目标以只读句柄允许 DELETE 共享，替换期间继续持有。未决或异常调用保留全部借入句柄与参数。原语不比较旧 FileID，完整替换和 Worker 发布尚待接入。
+- [相对发布原语](<../../src/infrastructure/platform/nt-publication-file.ts>)提供不覆盖改名、硬链接与 POSIX 替换。[发布 NT 绑定](<../../src/infrastructure/platform/nt-publication-native.ts>)使用独立 ULONG Flags=3 结构。旧目标以只读句柄允许 DELETE 共享，替换期间继续持有。未决或异常调用保留全部借入句柄与参数。原语不比较旧 FileID，完整替换仍待接入。[真实 Worker 首次发布](<first-publication.md>)已提供不覆盖入口。
 - [文件会话后端](<../../src/infrastructure/platform/read-session-backend.ts>)核对根身份，再逐段打开文件并保留父链。文件凭据保存写权限。普通缺失文件允许继续调用。关闭顺序为文件、父链、根目录。
 - [Win32 写入原语](<../../src/infrastructure/platform/win32-file-write.ts>)先核对追加偏移，再循环写入并显式同步。偏移拒绝允许继续调用；写入结果不确定或同步失败使会话失效。
 - [文件 Worker 客户端](<../../src/infrastructure/platform/runtime-read-session.ts>)共用只读与追加会话队列。写入字节入队时复制并计算哈希，文件句柄按原对象关联。[Worker 入口](<../../src/infrastructure/platform/read-session-worker.ts>)同步调用后端。排空回执与正常退出均确认后，客户端解除会话登记。失效会话保留 Worker 和目录凭据。

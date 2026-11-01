@@ -51,6 +51,10 @@ export type PublicationResult = Readonly<{
   status: PublicationStatus;
   error: PlatformFault | null;
 }>;
+export type CreateOnlyPublicationInput = Readonly<{ source_path: RuntimePath; target_path: RuntimePath }>;
+export interface CreateOnlyPublicationPort {
+  publishCreateOnly(input: CreateOnlyPublicationInput): Promise<PublicationResult>;
+}
 export interface AtomicFilePort {
   createExclusive(path: RuntimePath): Promise<FileResult<FileHandle>>;
   openExisting(path: RuntimePath, mode: FileOpenMode): Promise<FileResult<FileHandle>>;

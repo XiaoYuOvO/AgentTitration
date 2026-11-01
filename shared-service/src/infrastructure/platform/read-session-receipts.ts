@@ -14,6 +14,7 @@ export type ReadReceiptByOp = {
   [ReadSessionOp.Read]: ReadReceipt;
   [ReadSessionOp.Append]: AppendedReceipt;
   [ReadSessionOp.Sync]: Readonly<{ kind: ReadSessionReplyKind.Synced }>;
+  [ReadSessionOp.PublishCreateOnly]: Readonly<{ kind: ReadSessionReplyKind.Published }>;
   [ReadSessionOp.Close]: Readonly<{ kind: ReadSessionReplyKind.Closed }>;
   [ReadSessionOp.Shutdown]: Readonly<{ kind: ReadSessionReplyKind.Drained }>;
 };
@@ -48,6 +49,11 @@ class SyncReceiptHandler implements ReadReceiptHandler<ReadReceiptByOp[ReadSessi
     return reply.kind === ReadSessionReplyKind.Synced ? { kind: reply.kind } : null;
   }
 }
+class PublicationReceiptHandler implements ReadReceiptHandler<ReadReceiptByOp[ReadSessionOp.PublishCreateOnly]> {
+  accept(reply: ReadSessionReply): ReadReceiptByOp[ReadSessionOp.PublishCreateOnly] | null {
+    return reply.kind === ReadSessionReplyKind.Published ? { kind: reply.kind } : null;
+  }
+}
 class CloseReceiptHandler implements ReadReceiptHandler<ReadReceiptByOp[ReadSessionOp.Close]> {
   accept(reply: ReadSessionReply): ReadReceiptByOp[ReadSessionOp.Close] | null {
     return reply.kind === ReadSessionReplyKind.Closed ? { kind: reply.kind } : null;
@@ -64,6 +70,7 @@ export const readReceiptHandlers: { readonly [O in ReadSessionOp]: ReadReceiptHa
   [ReadSessionOp.Read]: new ReadContentHandler(),
   [ReadSessionOp.Append]: new AppendReceiptHandler(),
   [ReadSessionOp.Sync]: new SyncReceiptHandler(),
+  [ReadSessionOp.PublishCreateOnly]: new PublicationReceiptHandler(),
   [ReadSessionOp.Close]: new CloseReceiptHandler(),
   [ReadSessionOp.Shutdown]: new DrainReceiptHandler(),
 };

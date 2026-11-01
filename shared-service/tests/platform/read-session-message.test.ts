@@ -69,6 +69,31 @@ describe("文件客户端消息状态机", () => {
     expect(ownership.invalidateFileSession).not.toHaveBeenCalled();
   });
 
+  it("首次发布映射既有目标与成功回执，保留顺序队列", async () => {
+    const { ownership, session } = await ready();
+    const input = { source_path: "journal\\.first", target_path: "journal\\manifest.json" };
+    const first = session.publishCreateOnly(input), next = session.publishCreateOnly({ source_path: "journal/.second", target_path: "journal/next.json" });
+    input.source_path = "changed";
+    expect(transport.send.mock.lastCall?.[0]).toMatchObject({ op: "publish_create_only", source_path: "journal/.first", target_path: "journal/manifest.json" });
+    reply(1, ReadSessionReplyKind.Fault, { error: readSessionFault(ReadSessionOp.PublishCreateOnly, ReadSessionErrorCode.TargetExists, "exists") });
+    expect(await first).toMatchObject({ status: "unchanged", error: { write_outcome: "not_started" } });
+    reply(2, ReadSessionReplyKind.Published);
+    expect(await next).toEqual({ status: "published", error: null });
+    await shutdown(session);
+    expect(ownership.invalidateFileSession).not.toHaveBeenCalled();
+  });
+
+  it("首次发布回执失配时区分在途与排队变更并保留目录登记", async () => {
+    const { ownership, session } = await ready();
+    const active = session.publishCreateOnly({ source_path: "journal/.first", target_path: "journal/manifest.json" });
+    const queued = session.publishCreateOnly({ source_path: "journal/.second", target_path: "journal/next.json" });
+    reply(1, ReadSessionReplyKind.Synced);
+    expect(await active).toMatchObject({ status: "uncertain", error: { write_outcome: "uncertain" } });
+    expect(await queued).toMatchObject({ status: "unchanged", error: { write_outcome: "not_started" } });
+    expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
+    expect(ownership.closeFileSession).not.toHaveBeenCalled();
+  });
+
   it("启动失败仅在零句柄排空且退出后解除登记", async () => {
     const ownership = new SessionOwnership();
     const started = startRuntimeAppendSession({ ownership, lease });

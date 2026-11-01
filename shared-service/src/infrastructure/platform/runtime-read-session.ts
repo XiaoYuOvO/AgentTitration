@@ -1,7 +1,7 @@
 import { ReadSessionErrorCode, ReadSessionTechnicalOperation } from "./read-session-protocol.js";
 import { FileOpenMode } from "../../ports/platform.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
-import { FileStatus } from "../../ports/platform.js";
+import { FileStatus, PublicationStatus } from "../../ports/platform.js";
 import { ReadSessionReplyKind, ReadSessionOp } from "./read-session-protocol.js";
 import { FileSessionStatus } from "./runtime-ownership.js";
 export enum ReadEvidencePhase {
@@ -17,9 +17,10 @@ export enum ReadSessionPhase {
 }
 import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
-import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, RuntimeLease } from "../../ports/platform.js";
+import type { AtomicFilePort, CreateOnlyPublicationPort, FileHandle, FileResult, PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import type { RuntimeFileSession, WindowsRuntimeOwnership } from "./runtime-ownership.js";
 import { normalizeRuntimePath } from "./runtime-path.js";
+import { normalizeCreateOnlyPaths } from "./create-only-publication.js";
 import { READ_SESSION_LIMITS, isMutatingFileOperation, readSessionFault, validateReadSessionReply } from "./read-session-protocol.js";
 import type { ReadSessionReply, ReadSessionRequest } from "./read-session-protocol.js";
 import { readReceiptHandlers } from "./read-session-receipts.js";
@@ -31,7 +32,7 @@ export interface RuntimeReadSession {
   close(handle: FileHandle): Promise<FileResult<void>>;
   shutdown(): Promise<FileResult<void>>;
 }
-export interface RuntimeAppendSession extends RuntimeReadSession, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
+export interface RuntimeAppendSession extends RuntimeReadSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
 type SessionInput = Readonly<{ ownership: WindowsRuntimeOwnership; lease: RuntimeLease; worker_entry?: URL }>;
 type Pending = {
   request: OwnedReadRequest; budget: number; timer: ReturnType<typeof setTimeout> | undefined;
@@ -194,6 +195,16 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       if (!file?.writable || !writable) return failed(readSessionFault(ReadSessionOp.Sync, ReadSessionErrorCode.InvalidWriteHandle, "文件凭据没有写权限。"));
       const reply = await call({ op: ReadSessionOp.Sync, file_id: file.file_id }, file.path);
       return reply.status === FileStatus.Fault ? reply : { status: FileStatus.Ok, value: undefined };
+    },
+    async publishCreateOnly(input) {
+      let paths: ReturnType<typeof normalizeCreateOnlyPaths>;
+      try { paths = normalizeCreateOnlyPaths(input); }
+      catch { return { status: PublicationStatus.Unchanged, error: readSessionFault(ReadSessionOp.PublishCreateOnly,
+        ReadSessionErrorCode.InvalidPublicationPaths, "首次发布需要同目录中的两个不同名称。") }; }
+      const result = await call({ op: ReadSessionOp.PublishCreateOnly, source_path: paths.source_path, target_path: paths.target_path }, paths.target_path);
+      if (result.status === FileStatus.Fault) return { status: result.error.write_outcome === WriteOutcome.Uncertain
+        ? PublicationStatus.Uncertain : PublicationStatus.Unchanged, error: result.error };
+      return { status: PublicationStatus.Published, error: null };
     },
     async close(handle) {
       const file = files.get(handle);

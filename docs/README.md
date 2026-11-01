@@ -60,7 +60,7 @@
 - [恢复状态与提交](<../shared-service/docs/spec/recovery-state.md>)：任务中断、旧物理依据失效与预留保留。代码入口见[恢复候选](<../shared-service/docs/impl/recovery-state.md>)、[恢复记录提交](<../shared-service/docs/impl/recovery-commit.md>)和[状态交接](<../shared-service/docs/impl/recovery-handoff.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
-- [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)。
+- [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 
