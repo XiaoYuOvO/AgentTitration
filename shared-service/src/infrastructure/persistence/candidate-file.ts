@@ -50,11 +50,12 @@ function validPath(path: RuntimePath): boolean {
   return typeof path === "string" && path.length > 0 && !path.includes("\0");
 }
 
-export class CandidateFiles {
-  private readonly limits: CandidateLimits;
-  private readonly candidates = new WeakMap<FileReference, CandidateState>();
+export type CandidatePreparationFiles = Pick<AtomicFilePort, "createExclusive" | "openExisting" | "read" | "appendFull" | "sync" | "close">;
+export class CandidatePreparations {
+  protected readonly limits: CandidateLimits;
+  protected readonly candidates = new WeakMap<FileReference, CandidateState>();
 
-  constructor(private readonly files: AtomicFilePort, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
+  constructor(protected readonly files: CandidatePreparationFiles, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
     validateCandidateLimits(limits);
     this.limits = { ...limits };
   }
@@ -105,6 +106,11 @@ export class CandidateFiles {
     return { status: CandidatePreparationStatus.Prepared, reference };
   }
 
+}
+export class CandidateFiles extends CandidatePreparations {
+  constructor(private readonly atomic: AtomicFilePort, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
+    super(atomic, limits);
+  }
   async publish(reference: FileReference, target_path: RuntimePath, mode: PublicationMode): Promise<CandidatePublication> {
     const result = (status: CandidatePublication["status"], error: CandidateError | null): CandidatePublication => ({ status, reference, target_path, error });
     const state = this.candidates.get(reference);
@@ -124,7 +130,7 @@ export class CandidateFiles {
     }
     let publication: PublicationResult;
     try {
-      publication = await this.files.publishPrepared({ source_path: reference.path, target_path, mode });
+      publication = await this.atomic.publishPrepared({ source_path: reference.path, target_path, mode });
     } catch {
       this.candidates.set(reference, CandidateState.Uncertain);
       return result(PublicationStatus.Uncertain, candidateError(CandidatePhase.Publish, CandidateErrorCode.FilePortThrew, WriteOutcome.Uncertain));
