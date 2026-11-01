@@ -149,7 +149,9 @@ M1 的 ServiceConfig 使用本规格的分组名称，包含 schema_version、da
 
 CLI 的 init 在无服务连接时初始化运行目录。M1 初始化默认为模拟模式，mock=false 返回 UNSUPPORTED_MODE。调用形式为 init --runtime <目录>，可显式传 --mock。初始化输出 RuntimeInitializationResult，状态与固定代码均为闭合枚举。成功只返回运行目录、配置位置、凭据位置和用途，退出码为 0。失败退出码为 1，输出不包含令牌或候选内容。
 
-service status、task preview、task submit、task status、request status 按[M1 调用映射](<m1-contracts.md#http-与-cli-调用切片>)连接已有服务，不自动启动或重启。结果沿用 ClientResult JSON。提交需 --confirm 和原 --service-instance-id，可传 --request-id。计划路径用 --plan，查询分别用 --task-id、--purpose 与 --request-id。凭据从受限适配器读取。service run 与发现发布在独立启动装配验证后开放。
+service status、task preview、task submit、task status、request status 按[M1 调用映射](<m1-contracts.md#http-与-cli-调用切片>)连接已有服务，不自动启动或重启。结果沿用 ClientResult JSON。提交需 --confirm 和原 --service-instance-id，可传 --request-id。计划路径用 --plan，查询分别用 --task-id、--purpose 与 --request-id。凭据从受限适配器读取。
+
+service run --runtime <目录> 提供[M1 只读独立启动](<runtime-directory.md#m1-只读独立启动>)。可显式传 --mock，mock=false 返回 UNSUPPORTED_MODE。前台进程持续运行，Ctrl+C 请求正常清理。该命令退出时输出 RuntimeServiceResult；管理 service stop 与可写恢复继续按对应门禁接入。
 
 ### M1 初始化文件
 

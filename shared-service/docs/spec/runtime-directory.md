@@ -84,6 +84,24 @@ Windows 通过 Koffi 使用独占文件句柄获取目录独占权，目录身�
 
 未取得目录锁的候选进程不写日志，不发布自己的地址，也不打开串口。客户端在有限等待后重新读取发现信息；等待与重试上限在配置规格中定义。
 
+## M1 只读独立启动
+
+service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。显式 mock=false 在取得目录独占权前拒绝。运行目录必须已存在；启动不执行 init，也不补建配置、凭据和权威日志。
+
+本片复用 WindowsRuntimeOwnership、真实追加文件会话和认证 HTTP 工厂。追加会话只用于发现候选与入口生命周期，启动不打开日志追加句柄。装配先持有目录，再经受控文件端口读取并验证凭据。凭据缺失或无效时，启动失败且不监听、不发布。
+
+有效凭据建立后，装配复用 inspectInitializedRuntime 校验配置、引用、模拟快照和已发布日志。全部通过时，startup_blocked 为 writable_recovery_unavailable；校验失败时为 runtime_validation_failed。两者均发布 startup_status=read_only、storage_status=read_only、device_ready=false、hardware_verified=false，storage_epoch=1 表示本次只读校验上下文。查询结果不表示已完成可写恢复。ServiceSnapshot 的可选 startup_blocked 使用闭合枚举，既有调用方可省略。
+
+本片仅提供认证 service 状态。plan_preview、task_submit、task_read、request_read 均为 false。supported_plans 保留已实现的 all_wait 和 single_uv 类型，是否可调用由对应能力位决定。只读应用拒绝业务查询和提交，返回 STORAGE_UNAVAILABLE；任务提交不登记请求。HTTP 工厂继续验证用途和请求结构。只读应用拒绝提交前核对当前实例与认证主体。装配不构造写入器、任务驱动或设备连接，不自动执行旧任务。
+
+认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，DiscoveryPublication 发布本实例入口。既有入口保持原值，发布失败则关闭本次 HTTP 服务。异常退出遗留入口的替换继续等待平台名称绑定保证；新启动不会删除旧入口后重试。
+
+Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭 HTTP 服务，再撤销本实例发现入口，随后排空文件会话，最后释放目录独占权。重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件；会话未正常排空时拒绝释放目录独占权。启动失败也按已取得资源执行清理，保留首个启动错误和独立清理错误。
+
+CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字段包含 schema_version、status、code、runtime_directory、service_instance_id；status 为 stopped 或 failed，code 为闭合枚举。正常退出返回 stopped/ok，退出码为 0；启动或清理失败退出码为 1。失败代码固定为 unsupported_platform、occupied、directory_unavailable、credentials_unavailable、file_session_failed、listen_failed、publication_failed、startup_failed、cleanup_failed。内部诊断保留平台与发现故障，CLI 不输出凭据或原始异常。终端正常退出不实现管理用途的 service stop，也不替代其请求一致性门禁。
+
+关键验证覆盖真实 CLI 前台启动与认证状态、同目录竞争、只读任务拒绝、终端退出处理与发现撤销、释放后重启，以及无效凭据和配置/日志损坏的诊断分流。测试仅创建新目录。Windows 测试在独立子进程内触发 Node 信号事件，验证 CLI 清理处理；操作系统控制台信号的传递另由终端运行环境负责。
+
 ## 发现信息发布
 
 发现字段、原子发布、客户端身份验证和不可达处置统一遵守[服务发现契约](<../../../docs/spec/service-discovery.md>)。
