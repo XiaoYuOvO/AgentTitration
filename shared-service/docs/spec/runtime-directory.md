@@ -110,7 +110,7 @@ CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字�
 
 本服务取得独占权、完成恢复判定并建立认证查询后发布地址。恢复受阻或格式不兼容时，发现地址可用于只读诊断，service 状态明确设备操作关闭。发现信息的更新和退出撤销都需核对当前实例。写请求继续遵守[请求一致性](<../../../docs/spec/request-consistency.md>)。
 
-DiscoveryPublication 管理单次实例的发现入口。构造时复制并验证 DiscoverySchema，并私存规范 JSON 加 LF 的字节。调用方已持有目录独占权，已绑定实际环回端口，且预建 discovery 目录。发布先在 discovery 内以随机 UUID 名称准备候选，再携带该候选长度与 SHA-256 调用 create_only。入口固定为 discovery/service.json。已有入口保持原值，旧入口替换仍等待平台名称绑定保证。
+DiscoveryPublication 管理单次实例的发现入口。构造时复制并验证 DiscoverySchema，并私存规范 JSON 加 LF 的字节。调用方已持有目录独占权，已绑定实际环回端口，且预建 discovery 目录。发布先在 discovery 内以随机 UUID 名称准备候选，再携带该候选长度与 SHA-256 调用 create_only。入口固定为 discovery/service.json。DiscoveryPublication 遇到已有入口时保持原值。持锁启动通过下述退役流程先处理旧发现，本类不直接替换入口。
 
 发布成功后，协调器重读固定入口并逐字节核对私存内容，全部通过才进入 published。公开发现值返回副本。输入和公开副本的修改不能改变发布与撤销依据。重复发布返回状态拒绝，不创建新文件。
 
