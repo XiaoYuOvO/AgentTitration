@@ -105,6 +105,34 @@ read 只执行一次。并发调用返回 busy，完成后再次调用返回 sto
 
 验证轮数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
 
+## 首次模拟日志初始化
+
+initializeSimulationPublication 为新运行目录装配权威日志。调用方持有目录独占权，已确认目录待初始化，并预建 journal、journal/baselines 与 journal/generations。输入为同一追加文件会话、本次 service_instance_id 和 SimulationInitializationDraft。该内部入口供 init 装配使用；配置、凭据和发现信息由运行目录装配负责。
+
+初始化在首次文件调用前复制并校验草稿。结构校验仅接受 simulation_initialized。业务校验复用空 BusinessCommitState，设备与库存遵守[模拟初始化契约](<m1-contracts.md#模拟实体初始化与设备提交>)。快照和声明校验沿用现有业务规则。无效草稿不得创建文件。
+
+初始化按以下顺序执行：
+
+1. 为初始代次和活动段分配 UUID。
+2. 独占创建 journal/initial.jsonl。
+3. 通过 JournalWriter 提交初始化草稿并同步。
+4. 关闭活动段句柄。
+5. 准备 journal/baselines/initial.jsonl。
+6. 准备 journal/generations/initial.json。
+7. 准备 journal/.manifest-initial.json。
+8. 通过同目录 create_only 发布 journal/manifest.json。
+9. 从已发布入口重读并重建设备和库存。
+
+活动段起始序号为 1，前驱为创世哈希。初始基线覆盖序号 0，采用上述两行格式。代次无前代、封闭段或尾隔离证据，活动段引用指向初始化日志。基线、代次和入口候选复用 CandidatePreparations，同步后关闭并分块重读核对。元数据采用规范 JSON 加 LF，大小上限为 1048576 字节。
+
+初始化仅在入口及全部引用重读成功、最后边界等于初始化回执时返回 initialized。成功结果包含发布描述和初始化回执，不提供业务写入器或设备发送许可。后续启动仍须执行恢复门禁。
+
+失败结果包含当前阶段、路径、具名错误、原始故障、独立关闭错误和文件创建状态。首次创建前失败返回 not_started。只要文件已创建或创建结果未知，整体结果为 uncertain。发布后重读失败也保持 uncertain。调用方停止本次初始化并保留文件，不能将失败结果用作就绪依据。
+
+全部文件均独占创建，入口仅允许不覆盖发布。已有初始活动段阻止再次写入；已有 manifest 的真实竞争由 create_only 拒绝。失败不删除候选或改写旧文件。入口缺失的既有目录须交恢复判断，不能仅凭缺失入口自动调用初始化。
+
+关键验证覆盖真实 Worker 的首次初始化、发布后实体重建、重复调用与旧入口保留。故障验证覆盖同步失败、发布冲突和发布后重读失败。每轮计数遵守[功能交付约定](<../../../AGENTS.md#功能交付与验证>)。
+
 ## 已发布尾隔离证据验证
 
 代次 source_evidence 中每项包含以下字段。
