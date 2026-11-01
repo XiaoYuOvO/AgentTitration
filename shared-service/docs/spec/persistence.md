@@ -157,6 +157,38 @@ PublishedJournalReader 在 incomplete_tail 完成后私存发布描述和末段�
 
 关键验证覆盖非空与空前缀、私存报告隔离和单次认领。故障验证覆盖源文件变化、追加或同步失败、候选重读损坏及关闭错误。真实 Worker 验证从尾片段报告准备文件，再通过测试发布引用重建原状态。命令使用 npm run typecheck、npm run lint、npm run build 和对应 persistence Vitest 文件。每轮关键验证计数遵守功能交付约定。
 
+## 隔离后发布候选准备
+
+prepareTailPublication 接收真实的尾隔离准备成功结果、同一文件会话及新代次目标。尾隔离准备器在私有 WeakMap 保存成功结果的副本。snapshotPreparedTail 返回副本用于校验。claimPreparedTail 只允许同一文件会话认领一次。公开结果的修改和复制不能伪造准备凭据。
+
+输入使用闭合 Schema，包含以下字段：
+
+- generation_id 与 generation_path。
+- active_segment_id 与 active_segment_path。
+- manifest_candidate_path。
+
+generation_id 与原代次不同。新活动段 ID 与原发布段和原始证据段 ID 分开。全部新路径彼此不同，并与原发布引用、替代段和尾证据路径分开。manifest 候选位于 journal 目录内，以供后续同目录替换。
+
+新代次保留原基线与已封闭段。有效前缀非空时追加原准备结果的替代段。source_evidence 追加本次证据。previous_generation_id 指向原代次。新活动段从证据末边界的下一序号开始，文件内容为空。
+
+代次描述与 manifest 候选使用原规范 JSON 加 LF。内存组合结果复用 readManifest 与 readGeneration 校验。两个元数据文件分别遵守 1048576 字节上限。
+
+创建文件前重新读取当前 manifest，并与源发布描述的规范字节比较。准备器同时重读原文件、尾证据和替代段，核对已声明长度与哈希。输入或预核对失败时不消耗尾隔离准备凭据。预核对全部成功后认领凭据，再依次准备空活动段、代次描述和 manifest 候选。
+
+每个文件都采用独占创建、追加、同步、关闭和重读验证。CandidatePreparations 只要求实际准备操作；CandidateFiles 作为发布子类复用同一候选状态表。原候选文件算法与发布前后核对保持原行为。
+
+成功结果包含源发布描述、新发布描述及以下文件引用：
+
+- 新活动段。
+- 不可变代次描述。
+- manifest 候选。
+
+失败结果保存阶段、路径、原始错误和各新候选的创建状态。存在已创建或创建结果未知的文件时，失败结果为 uncertain。全部候选保持原样。失败后重新读取原发布入口，再以新名称准备。当前 manifest 保持原值。
+
+此入口只准备候选文件。维护协调器发布前仍须核对旧入口与全部必要引用。原子替换、发布后重读、tail_isolated 记录及服务就绪由后续装配接入。尚未支持的日志类型继续拒绝。
+
+关键验证覆盖非空与空前缀组合、准备凭据隔离及单次认领。故障验证覆盖入口变化、准备后证据损坏、文件创建或同步失败。真实 Worker 验证直接使用准备器生成的代次和活动段，再由夹具切换入口并重建原状态。类型、构建、lint 与对应关键 Vitest 文件遵守功能交付约定。
+
 ## 已验证状态交接
 
 PublishedJournalReader.recoverySource 只在本次读取完成且结果为 verified_prefix 时返回封存的 SimulationJournalReplay。读取中、未读取、失败或存在尾片段时拒绝交接。SimulationJournalReader 同样要求活动段完整读取且关闭成功。两层读取器继续保留原实体查询。
