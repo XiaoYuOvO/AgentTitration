@@ -101,7 +101,7 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 ### 文件追加会话
 
-`startRuntimeAppendSession({ownership,lease,worker_entry?})` 返回 FileResult 包装的 RuntimeAppendSession。会话保留只读 open、read、close、shutdown，另提供 createExclusive、openExisting(path,mode)、appendFull 和 sync。签名复用 AtomicFilePort 的对应方法。publishPrepared 待发布原语接入后提供，当前会话不作为完整 AtomicFilePort。
+`startRuntimeAppendSession({ownership,lease,worker_entry?})` 返回 FileResult 包装的 RuntimeAppendSession。会话保留只读 open、read、close、shutdown，另提供 createExclusive、openExisting(path,mode)、appendFull 和 sync。签名复用 AtomicFilePort 的对应方法。会话通过下述 publishCreateOnly 提供首次发布。完整 publishPrepared 仍待替换能力接入，当前会话不作为完整 AtomicFilePort。
 
 只读与追加会话共用一个 Worker 客户端和队列。Worker 启动参数新增可选 writable，缺省为 false；追加入口显式设置 true。只读入口仅返回只读方法。后端 createReadSessionBackend(identity,writable=false) 增加 createExclusive、openExisting、appendFull、sync，写方法同时检查会话权限和文件模式。文件编号关联父链与写权限。
 
@@ -112,6 +112,24 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 写入前发现偏移不符时返回 not_started，允许继续使用会话。调用 WriteFile 后无法确认完整结果，或同步失败时返回 uncertain，并使后端和客户端失效。输入与原句柄继续保留。主线程已派发 create、append 或 sync 的超时、发送失败及异常退出按 uncertain 返回；未派发请求仍为 not_started。正常关闭仍要求排空零计数与 Worker 正常退出。
 
 关键功能验证只覆盖真实创建、追加、同步和重读，以及偏移拒绝后按正确偏移继续。Worker 验证输入副本和既有文件追加，保留只读会话主路径回归。验证轮数沿用功能交付约定。
+
+### 真实 Worker 首次发布
+
+CreateOnlyPublicationPort 定义 publishCreateOnly({source_path,target_path})。结果复用 PublicationResult。RuntimeAppendSession 提供该方法，只读会话保持原接口。此入口用于新目录初始化，不开放已有入口替换。
+
+源和目标先通过 RuntimePath 校验。规范父路径必须逐字相同，源和目标名称必须不同。调用方先完成候选同步与重读验证，并关闭原候选句柄。发布成功后，调用方重新读取入口，验证内容和全部引用。
+
+Worker 将源作为 publication_file 沿原根句柄逐段打开，并保留父链。源句柄拒绝 WRITE 与 DELETE 共享。目标使用同一父句柄和单段名称。临时源凭据计入 32 个文件额度，目标检查另预留 1 个句柄额度。目标父目录由初始化装配预建。
+
+发布前相对打开目标。存在目标时，关闭本次句柄并返回 unchanged。只有明确的 STATUS_OBJECT_NAME_NOT_FOUND 才允许继续。其他打开故障保留原错误并按未开始返回。调用 renameNoReplace 后，即使并发创建目标，也由不覆盖语义保护已有条目。
+
+正常完成后关闭全部临时句柄，再返回 published。明确的名称冲突关闭句柄后返回 unchanged，候选保持原值。其他原生改名错误、未决或异常结果按 uncertain 冻结会话。改名成功后的关闭失败同样冻结，不返回已确认成功。失效时保留源凭据、父链与调用现场。原生故障保存 NTSTATUS 和补充 DOS 码。
+
+协议 version=1 增加 publish_create_only 操作，输入为两个路径。成功响应为 published。请求按变更操作沿用总截止时间与队列额度。已派发后超时、协议失败或 Worker 异常退出返回 uncertain；未派发请求返回 not_started。客户端以这两类故障分别映射 uncertain 与 unchanged。
+
+Worker 请求与客户端回执分别使用静态完整处理器表。后端排空状态同时统计相对打开与发布原语的保留调用。只有全部句柄关闭且 Worker 正常退出后，才解除目录持有。
+
+关键验证覆盖真实 Worker 的 Unicode 不覆盖发布、既有目标保护及同父目录要求。初始化引用经候选准备后首次发布，再用 PublishedJournalReader 重建。原追加与只读主路径保留回归。验证计数遵守功能交付约定。
 
 ### 原生文件原语
 
