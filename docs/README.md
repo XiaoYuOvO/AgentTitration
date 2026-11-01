@@ -61,7 +61,7 @@
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
-- [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)。
+- [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 
 ## 固件依据与工具

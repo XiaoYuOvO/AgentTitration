@@ -27,7 +27,14 @@ import { createValidator } from "../dist/contracts/src/validation.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
 
+import { ServiceConfigSchema } from "../dist/contracts/src/service-config.js";
+import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationResultSchema } from "../dist/contracts/src/runtime-initialization.js";
+
 const schemas = {
+  ServiceConfig: ServiceConfigSchema,
+  SourceCatalog: SourceCatalogSchema,
+  InitialInventoryView: InitialInventoryViewSchema,
+  RuntimeInitializationResult: RuntimeInitializationResultSchema,
   Action: ActionSchema,
   ActionProgress: ActionProgressSchema,
   ExecutionUnit: ExecutionUnitSchema,

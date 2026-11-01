@@ -196,7 +196,7 @@ plan.preview 复用固定计划与资源分析，只读取已验证快照，不�
 
 ### HTTP 与 CLI 调用切片
 
-Fastify 工厂接收已完成初始化的应用、凭据权限对象、实例与目录身份。工厂只监听 127.0.0.1，端口可为 0。当前提供 GET /v1/service、POST /v1/plans/preview、POST /v1/tasks、GET /v1/tasks/{task_id}、GET /v1/requests/{purpose}/{request_id}。本片是可组合服务入口；运行目录初始化、发现发布、service run 与恢复启动由后续装配提供。
+Fastify 工厂接收已完成初始化的应用、凭据权限对象、实例与目录身份。工厂只监听 127.0.0.1，端口可为 0。当前提供 GET /v1/service、POST /v1/plans/preview、POST /v1/tasks、GET /v1/tasks/{task_id}、GET /v1/requests/{purpose}/{request_id}。工厂提供可组合服务入口。运行目录初始化遵守[配置与初始化契约](<configuration.md#初始化与-cli>)。发现发布、service run 与恢复启动由启动装配提供。
 
 请求与响应使用公共闭合 Schema。POST /tasks 的业务字段直接位于请求对象，不嵌套 plan。普通消息上限为 1 MiB，关闭类型转换、自动缺省和字段删除。认证从 Bearer 和可选 X-AT-Session-Id 取得 Principal。认证失败返回固定错误，不回显令牌或框架异常。路由复用同一 ServiceApplicationPort，不另建请求表或实验名额。
 

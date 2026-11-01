@@ -75,15 +75,16 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
 - [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 5 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
-- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供服务状态、计划预览、提交、任务状态和请求状态命令。
+- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、服务状态、计划预览、提交、任务状态和请求状态命令。
 
 ## HTTP 与 CLI 装配
 
-HTTP 工厂接收已初始化的应用和当前凭据权限对象。装配方负责设备连接与保活，并在就绪后发布发现信息。当前入口可供装配调用，独立的 `init`、`service run` 和恢复启动尚未开放。
+HTTP 工厂接收已初始化的应用和当前凭据权限对象。装配方负责设备连接与保活，并在就绪后发布发现信息。[CLI 初始化](<runtime-initialization.md>)已接入配置、数据、凭据和首次日志入口。独立的 service run 与恢复启动尚未开放。
 
-CLI 连接已启动且发布发现信息的服务。所有命令显式提供运行目录，写命令提供原服务实例。提交默认为模拟模式，结果采用 ClientResult JSON。
+CLI 的 init 在无服务连接时初始化目录，结果采用 RuntimeInitializationResult。查询与任务命令连接已发布发现信息的服务，结果采用 ClientResult JSON。所有命令显式提供运行目录，任务提交提供原服务实例。提交默认为模拟模式。
 
 ```powershell
+node dist/shared-service/src/cli.js init --runtime "<运行目录>"
 node dist/shared-service/src/cli.js --runtime "<运行目录>" service status
 node dist/shared-service/src/cli.js --runtime "<运行目录>" task preview --plan "<计划文件>"
 node dist/shared-service/src/cli.js --runtime "<运行目录>" task submit --plan "<计划文件>" --confirm --service-instance-id "<原实例UUID>" --request-id "<请求UUID>"

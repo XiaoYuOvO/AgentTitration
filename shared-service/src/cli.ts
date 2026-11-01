@@ -21,9 +21,12 @@ import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
 import { decodeUtf8Json } from "./infrastructure/client/utf8-json.js";
+import { RuntimeInitializationCode } from "../../contracts/src/runtime-initialization.js";
+import type { RuntimeInitializationResult } from "../../contracts/src/runtime-initialization.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 export enum CliCommandKind {
+  Init = "init",
   ServiceStatus = "service status",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
@@ -31,6 +34,7 @@ export enum CliCommandKind {
   RequestStatus = "request status",
 }
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
+  [CliCommandKind.Init]: ["mock"],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
@@ -103,29 +107,44 @@ async function readPlan(path: string) {
 
 type CliContext = Awaited<ReturnType<typeof createLocalServiceClient>>;
 const timeout_ms = 30_000;
+type CliCommandResult = Readonly<{ value: ClientResult<unknown> | RuntimeInitializationResult; exit_code: 0 | 1 }>;
 abstract class CliCommand {
   validate(options: Map<string, string>): void {
     if (options.get("mock") === "false") fail(CliErrorCode.UnsupportedMode);
   }
-  abstract execute(context: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>>;
+  abstract execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult>;
 }
-class ServiceStatusCommand extends CliCommand {
-  override execute({ client }: CliContext): Promise<ClientResult<unknown>> {
+class InitCommand extends CliCommand {
+  override async execute(runtime: string): Promise<CliCommandResult> {
+    const { initializeRuntime } = await import("./infrastructure/runtime/initialize-runtime.js");
+    const attempt = await initializeRuntime(runtime);
+    return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
+  }
+}
+abstract class ConnectedCliCommand extends CliCommand {
+  override async execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult> {
+    const value = await this.request(await createLocalServiceClient(runtime), options);
+    return { value, exit_code: value.kind === ClientResultKind.Response && value.status >= 200 && value.status < 300 ? 0 : 1 };
+  }
+  abstract request(context: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>>;
+}
+class ServiceStatusCommand extends ConnectedCliCommand {
+  override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms });
   }
 }
-class TaskPreviewCommand extends CliCommand {
-  override async execute({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+class TaskPreviewCommand extends ConnectedCliCommand {
+  override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const plan = await readPlan(required(options, "plan"));
     return client.request({ method: HttpMethod.Post, path: "/plans/preview", body: { ...plan }, response_schema: PlanPreviewResponseSchema, timeout_ms });
   }
 }
-class TaskSubmitCommand extends CliCommand {
+class TaskSubmitCommand extends ConnectedCliCommand {
   override validate(options: Map<string, string>): void {
     if (options.get("confirm") !== "true") fail(CliErrorCode.ConfirmationRequired);
     super.validate(options);
   }
-  override async execute({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const expected = uuid(required(options, "service-instance-id"));
     if (expected !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
     const request_id = uuid(options.get("request-id") ?? randomUUID());
@@ -134,14 +153,14 @@ class TaskSubmitCommand extends CliCommand {
       request_id, response_schema: TaskSubmitResponseSchema, timeout_ms });
   }
 }
-class TaskStatusCommand extends CliCommand {
-  override execute({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+class TaskStatusCommand extends ConnectedCliCommand {
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: `/tasks/${uuid(required(options, "task-id"))}`,
       response_schema: TaskResponseSchema, timeout_ms });
   }
 }
-class RequestStatusCommand extends CliCommand {
-  override execute({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+class RequestStatusCommand extends ConnectedCliCommand {
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const purpose = validatePurpose(required(options, "purpose"));
     if (!purpose.valid) fail(CliErrorCode.InvalidArguments);
     const request_id = uuid(required(options, "request-id"));
@@ -149,24 +168,25 @@ class RequestStatusCommand extends CliCommand {
   }
 }
 const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
+  [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
   [CliCommandKind.RequestStatus]: new RequestStatusCommand(),
 });
-async function execute(argv: readonly string[]): Promise<ClientResult<unknown>> {
+async function execute(argv: readonly string[]): Promise<CliCommandResult> {
   const { command, options } = parse(argv);
   const runtime = required(options, "runtime"), handler = commands[command];
   handler.validate(options);
-  return handler.execute(await createLocalServiceClient(runtime), options);
+  return handler.execute(runtime, options);
 }
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
   try {
     const result = await execute(argv);
-    console.log(JSON.stringify(result));
-    return result.kind === ClientResultKind.Response && result.status >= 200 && result.status < 300 ? 0 : 1;
+    console.log(JSON.stringify(result.value));
+    return result.exit_code;
   } catch (error) {
     console.log(JSON.stringify({ kind: ClientResultKind.Failure, code: error instanceof LocalServiceClientError || error instanceof CliError ? error.code : CliErrorCode.ClientError }));
     return 1;

@@ -1,0 +1,57 @@
+import { Type } from "@sinclair/typebox";
+import type { Static } from "@sinclair/typebox";
+import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
+import { Board, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { CalibrationSchema } from "./simulation.js";
+import { AxisDirection } from "./simulation-snapshot.js";
+
+export enum ConfigurationBasis { HistoricalCandidate = "historical_candidate" }
+export const INITIAL_RUNTIME_PATHS = Object.freeze({ config: "config/service.json", layout: "config/layout.json",
+  catalog: "data/catalog.json", inventory: "data/inventory.json", simulation: "config/simulation.json", credentials: "credentials/access.json", artifacts: "artifacts/tasks" });
+const nullableInteger = Type.Union([NonNegativeInteger, Type.Null()]);
+const nullablePath = Type.Union([Type.String({ minLength: 1 }), Type.Null()]);
+const args = Type.Array(Type.String());
+const disabled = Type.Literal(false);
+export const CandidateResourceConfigurationSchema = Type.Object({
+  board: Type.Enum(Board), channels: Type.Array(Type.Integer({ minimum: 0, maximum: 4 }), { minItems: 1, maxItems: 2, uniqueItems: true }),
+  direction: Type.Enum(AxisDirection), logic_to_steps: Type.Object({ numerator: PositiveDecimalInteger, denominator: PositiveDecimalInteger }, { additionalProperties: false }),
+  min_position: Type.Union([Steps, Type.Null()]), max_position: Type.Union([Steps, Type.Null()]),
+  min_speed: nullableInteger, max_speed: nullableInteger, max_delta: Type.Union([PositiveInteger, Type.Null()]),
+  operation_timeout_ms: Type.Union([PositiveInteger, Type.Null()]),
+  capabilities: Type.Object({ motion: disabled, manual_reference: disabled, home: disabled, abort: disabled,
+    stop_feedback: disabled, counter: disabled }, { additionalProperties: false }),
+}, { additionalProperties: false });
+const pumpStep = Type.Object({ delta_steps: Steps, speed_raw: NonNegativeInteger }, { additionalProperties: false });
+const cleanFields = { waste_id: Type.String({ format: "uuid" }), intake_duty_u16: Type.Integer({ minimum: 0, maximum: 65535 }),
+  dispense_duty_u16: Type.Integer({ minimum: 0, maximum: 65535 }), period_us: PositiveInteger,
+  valve_settle_ms: NonNegativeInteger, before_dispense_wait_ms: NonNegativeInteger,
+  aspirate: pumpStep, syringe_dispense: pumpStep, water_dispense: pumpStep };
+const clean = Type.Object(cleanFields, { additionalProperties: false });
+export const ServiceConfigSchema = Type.Object({
+  schema_version: SchemaVersion,
+  data: Type.Object({ layout_path: Type.Literal(INITIAL_RUNTIME_PATHS.layout), catalog_path: Type.Literal(INITIAL_RUNTIME_PATHS.catalog),
+    inventory_path: Type.Literal(INITIAL_RUNTIME_PATHS.inventory), simulation_snapshot_path: Type.Literal(INITIAL_RUNTIME_PATHS.simulation), simulation_device_id: Uuid, format_version: SchemaVersion }, { additionalProperties: false }),
+  serial: Type.Object({ device_instance_id: nullablePath, baud_rate: Type.Literal(115200) }, { additionalProperties: false }),
+  devices: Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
+    resources: Type.Record(ReferenceResourceSchema, CandidateResourceConfigurationSchema, { additionalProperties: false }) }, { additionalProperties: false }),
+  calibration: Type.Record(PumpSchema, Type.Object({ ...CalibrationSchema.properties,
+    basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }), { additionalProperties: false }),
+  actions: Type.Object({ syringe_capacity_nl: PositiveDecimalInteger, dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
+    pre_clean: Type.Object({ ...cleanFields, cycles: PositiveInteger }, { additionalProperties: false }), post_clean: clean, standalone_clean: clean,
+    shake: Type.Object({ half_stroke_steps: PositiveInteger, speed_raw: NonNegativeInteger, dwell_ms: NonNegativeInteger }, { additionalProperties: false }) }, { additionalProperties: false }),
+  vision: Type.Object({ executable: nullablePath, working_directory: nullablePath, model_directory: nullablePath, args }, { additionalProperties: false }),
+  media: Type.Object({ artifacts_path: Type.Literal(INITIAL_RUNTIME_PATHS.artifacts), video_encoder: nullablePath, image_sampling: Type.Null() }, { additionalProperties: false }),
+  timeouts: Type.Object({ service_connect_timeout_ms: PositiveInteger, vision_ready_timeout_ms: PositiveInteger,
+    vision_heartbeat_interval_ms: PositiveInteger, vision_heartbeat_timeout_ms: PositiveInteger, vision_final_review_timeout_ms: PositiveInteger,
+    mcp_wait_timeout_ms: PositiveInteger, max_client_wait_timeout_ms: PositiveInteger }, { additionalProperties: false }),
+  limits: Type.Object({ max_actions: PositiveInteger, max_count: PositiveInteger, max_wait_ms: PositiveInteger, message_bytes: PositiveInteger,
+    import_bytes: PositiveInteger, import_records: PositiveInteger, page_default: PositiveInteger, page_max: PositiveInteger,
+    ws_frames: PositiveInteger, ws_bytes: PositiveInteger, device_queue: PositiveInteger, request_records: PositiveInteger,
+    emergency_records: PositiveInteger, clients: PositiveInteger }, { additionalProperties: false }),
+  persistence: Type.Object({ detail_retention_days: PositiveInteger, maintenance_interval_ms: PositiveInteger,
+    snapshot_record_count: PositiveInteger, snapshot_interval_ms: PositiveInteger }, { additionalProperties: false }),
+  access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled }, { additionalProperties: false }),
+  editors: Type.Object({ xlsx_executable: nullablePath, xlsx_args: args }, { additionalProperties: false }),
+}, { additionalProperties: false });
+export type CandidateResourceConfiguration = Static<typeof CandidateResourceConfigurationSchema>;
+export type ServiceConfig = Static<typeof ServiceConfigSchema>;

@@ -6,6 +6,8 @@ export * from "./sources.js";
 export * from "./device.js";
 export * from "./device-results.js";
 export * from "./runtime.js";
+export * from "./service-config.js";
+export * from "./runtime-initialization.js";
 export * from "./service-requests.js";
 export * from "./service-http.js";
 export * from "./journal.js";
