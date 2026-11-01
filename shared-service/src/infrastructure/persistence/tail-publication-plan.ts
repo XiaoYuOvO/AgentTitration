@@ -12,10 +12,14 @@ import { rejectTailIsolation } from "./tail-isolation-types.js";
 import type { PreparedTailIsolation } from "./tail-isolation-types.js";
 import { TailPublicationTargetsSchema } from "./tail-publication-types.js";
 import type { TailPublicationPlan, TailPublicationTargets } from "./tail-publication-types.js";
+import { completePublicationBoundary } from "./complete-publication-types.js";
+import type { CompletePublicationSource } from "./complete-publication-types.js";
+
+type PlanSource = Pick<PreparedTailIsolation, "publication" | "provenance">;
 
 const validate = createValidator(TailPublicationTargetsSchema), validateId = createValidator(Uuid);
 const jsonLine = (value: unknown): Buffer => Buffer.from(`${canonicalJson(value)}\n`);
-function targetsFor(source: PreparedTailIsolation, input: unknown): TailPublicationTargets {
+function targetsFor(source: PlanSource, input: unknown, extra_paths: readonly string[]): TailPublicationTargets {
   const checked = validate(input);
   if (!checked.valid) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
   const value = checked.value, generation = source.publication.generation;
@@ -37,8 +41,8 @@ function targetsFor(source: PreparedTailIsolation, input: unknown): TailPublicat
   }
   const paths = new Set([PUBLICATION_MANIFEST_PATH, ...source.provenance.generation_paths, generation.baseline.path,
     ...generation.closed_segments.map(segment => segment.path), generation.active_segment.path,
-    ...generation.source_evidence.flatMap(evidence => [evidence.source_path, evidence.tail_path]), source.evidence.tail_path,
-    ...(source.replacement ? [source.replacement.path] : [])].map(path => publicationPath(path).toLowerCase()));
+    ...generation.source_evidence.flatMap(evidence => [evidence.source_path, evidence.tail_path]),
+    ...extra_paths].map(path => publicationPath(path).toLowerCase()));
   for (const target of [targets.generation_path, targets.active_segment_path, targets.publication_candidate_path]) {
     const key = target.toLowerCase();
     if (paths.has(key)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget, target);
@@ -51,14 +55,36 @@ export function createTailPublicationPlan(source: PreparedTailIsolation, input: 
   if (provenance.tip.publication_seq >= PUBLICATION_CHAIN_LIMITS.max_records) {
     throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record count exhausted.");
   }
-  const targets = targetsFor(source, input), original = source.publication.generation, evidence = source.evidence;
+  const targets = targetsFor(source, input, [source.evidence.tail_path, ...(source.replacement ? [source.replacement.path] : [])]);
+  const original = source.publication.generation, evidence = source.evidence;
   const generation: PublicationGeneration = { schema_version: 1, generation_id: targets.generation_id,
     previous_generation_id: original.generation_id, baseline: structuredClone(original.baseline),
     closed_segments: structuredClone([...original.closed_segments, ...(source.replacement ? [source.replacement] : [])]),
     source_evidence: structuredClone([...original.source_evidence, evidence]),
     active_segment: { segment_id: targets.active_segment_id, path: targets.active_segment_path,
       first_record_seq: evidence.last_record_seq + 1, prev_record_hash: evidence.last_record_hash } };
-  const generation_bytes = jsonLine(generation);
+  return encodePlan(source, targets, generation);
+}
+export function createCompletePublicationPlan(source: CompletePublicationSource, input: unknown): TailPublicationPlan {
+  if (source.provenance.tip.publication_seq >= PUBLICATION_CHAIN_LIMITS.max_records) {
+    throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record count exhausted.");
+  }
+  const targets = targetsFor(source, input, []), original = source.publication.generation, summary = source.summary;
+  const boundary = completePublicationBoundary(source);
+  if (summary.file_sha256 === null || summary.tail !== null || summary.observed_bytes !== summary.valid_prefix_bytes) {
+    rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+  }
+  const closed = summary.observed_bytes === 0 ? [] : [{ ...original.active_segment, byte_length: summary.observed_bytes,
+    sha256: summary.file_sha256, last_record_seq: boundary.record_seq, last_record_hash: boundary.record_hash }];
+  const generation: PublicationGeneration = { schema_version: 1, generation_id: targets.generation_id,
+    previous_generation_id: original.generation_id, baseline: structuredClone(original.baseline),
+    closed_segments: structuredClone([...original.closed_segments, ...closed]), source_evidence: structuredClone(original.source_evidence),
+    active_segment: { segment_id: targets.active_segment_id, path: targets.active_segment_path,
+      first_record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash } };
+  return encodePlan(source, targets, generation);
+}
+function encodePlan(source: PlanSource, targets: TailPublicationTargets, generation: PublicationGeneration): TailPublicationPlan {
+  const provenance = source.provenance, generation_bytes = jsonLine(generation);
   const manifest: PublicationManifest = { schema_version: 1, generation_id: targets.generation_id,
     generation_path: targets.generation_path, generation_hash: publicationHash(generation_bytes) };
   if (generation_bytes.length > PUBLICATION_FILE_LIMIT) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);

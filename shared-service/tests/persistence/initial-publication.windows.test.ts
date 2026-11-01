@@ -7,7 +7,11 @@ import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
-import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import { prepareCompletePublication, publishRecoveryPublication } from "../../src/infrastructure/persistence/tail-publication.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
+import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import type { FileResult, PlatformFault, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
@@ -68,6 +72,35 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     try { return Buffer.from(value(await session.read(handle, { offset: 0, max_bytes: 1048576 })).bytes); }
     finally { value(await session.close(handle)); }
   }
+  it("完整日志换代后在新段提交恢复并再次重建", async () => {
+    const { base, draft } = initialization(), initialized = await initializeSimulationPublication(session, randomUUID(), draft);
+    if (initialized.status !== InitializationStatus.Initialized) throw new Error(JSON.stringify(initialized));
+    const original = await read("journal/initial.jsonl"), manifest = await read(PUBLICATION_MANIFEST_PATH);
+    const source = new PublishedJournalReader(session, 2);
+    expect((await source.read()).status).toBe(PublicationReadStatus.VerifiedPrefix);
+    const prepared = await prepareCompletePublication(source, session, { generation_id: randomUUID(), generation_path: "journal/generations/complete.json",
+      active_segment_id: randomUUID(), active_segment_path: "journal/recovered.jsonl", publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` });
+    if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
+    const result = await publishRecoveryPublication(prepared, session, 2);
+    if (result.status !== PublicationStatus.Published) throw new Error(JSON.stringify(result));
+    const previous = result.reader.status().last_verified_boundary!, handle = value(await session.openExisting("journal/recovered.jsonl", FileOpenMode.Append));
+    try {
+      const writer = new JournalWriter({ files: session, handle, codec: createSimulationJournalCodec(), service_instance_id: randomUUID(),
+        segment_id: prepared.publication.generation.active_segment.segment_id, initial_offset: 0, last_durable_boundary: previous,
+        storage_epoch: 2, enable_simulation_commits: true, recovery_source: result.reader.recoverySource() });
+      expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 0 });
+      const { candidate, draft: recovery } = recoveryCommitFixture({ recovery_event_id: randomUUID(), now_ms: Date.now(),
+        device: result.reader.readDevice(base.device.entity_id)!, tasks: [], inventories: base.inventories }, previous, randomUUID(), randomUUID());
+      expect(await writer.commit(recovery)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id, record_seq: previous.record_seq + 1 } });
+      expect(writer.status().recovery_pending).toBe(false);
+      const replay = new PublishedJournalReader(session, 3);
+      expect((await replay.read()).status).toBe(PublicationReadStatus.VerifiedPrefix);
+      expect(replay.readDevice(base.device.entity_id)).toEqual(writer.readDevice(base.device.entity_id));
+      expect(replay.status().last_verified_boundary?.record_seq).toBe(previous.record_seq + 1);
+      expect(await read("journal/initial.jsonl")).toEqual(original);
+      expect(await read(PUBLICATION_MANIFEST_PATH)).toEqual(manifest);
+    } finally { expect((await session.close(handle)).status).toBe(FileStatus.Ok); }
+  }, 30000);
   it("首次初始化重建设备与库存，复制输入且重复调用保留已发布文件", async () => {
     const { base, draft } = initialization(), originalEvidence = draft.payload.initialization_evidence_id;
     const running = initializeSimulationPublication(session, randomUUID(), draft);

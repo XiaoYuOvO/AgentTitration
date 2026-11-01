@@ -13,8 +13,8 @@ import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-
 import type { TailPublicationFiles } from "../../src/infrastructure/persistence/tail-publication-types.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createJournalPublication, fileHash, missingPublicationFileFault } from "../fixtures/journal-publication.js";
-import { prepareTailPublication, publishTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
-import { createTailPublicationPlan } from "../../src/infrastructure/persistence/tail-publication-plan.js";
+import { prepareTailPublication, prepareCompletePublication, publishRecoveryPublication } from "../../src/infrastructure/persistence/tail-publication.js";
+import { createTailPublicationPlan, createCompletePublicationPlan } from "../../src/infrastructure/persistence/tail-publication-plan.js";
 import { readPublicationChain, PUBLICATION_CHAIN_READ_LIMITS } from "../../src/infrastructure/persistence/read-publication-chain.js";
 import { encodePublicationRecord, publicationRecordPath, readPublicationRecord, PUBLICATION_CHAIN_LIMITS } from "../../src/infrastructure/persistence/publication-record.js";
 import { PublicationReadCode } from "../../src/infrastructure/persistence/publication-types.js";
@@ -238,6 +238,134 @@ async function preparedFixture(empty = false, published = false) {
   if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
   return { ...env, prepared };
 }
+function nextRegistration(segment_id: string, prev_record_hash: string): Buffer {
+  const instance = fixtureId(1002);
+  return Buffer.from(createSimulationJournalCodec().encode({ event_type: JournalEventType.ProtocolRegistered, correlation: {}, payload: {
+    fact_key: "next-registration", operation_id: fixtureId(7200), originating_service_instance_id: instance,
+    originating_communication_generation: instance, observed_communication_generation: instance, pico_request_id: 2,
+    observed_at: "2026-01-01T00:00:00Z", evidence_id: fixtureId(7201) } }, { segment_id, record_seq: 2,
+    event_id: fixtureId(7202), service_instance_id: instance, prev_record_hash, recorded_at: "2026-01-01T00:00:00Z" }).bytes);
+}
+async function completeFixture(empty = false) {
+  const env = fixture(empty);
+  env.files.data.set(sourcePath, Buffer.from(env.prefix));
+  const report = await env.reader.read();
+  expect(report.status).toBe(PublicationReadStatus.VerifiedPrefix);
+  return { ...env, report };
+}
+describe("完整前缀换代", () => {
+  it.each([false, true])("保留原段并发布新空活动段，原活动段为空=%s", async empty => {
+    const env = await completeFixture(empty);
+    Object.assign(env.report.segments.at(-1)!, { observed_bytes: 999 });
+    if (env.report.publication) env.report.publication.generation.active_segment.path = "modified-public-copy";
+    const prepared = await prepareCompletePublication(env.reader, env.files, publicationTargets);
+    if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
+    expect(prepared.publication.generation.closed_segments).toHaveLength(empty ? 0 : 1);
+    expect(prepared.publication.generation.source_evidence).toEqual([]);
+    expect(prepared.publication.generation.active_segment.first_record_seq).toBe(empty ? 1 : 2);
+    if (!empty) expect(prepared.publication.generation.closed_segments[0]).toMatchObject({ path: sourcePath,
+      segment_id: env.publication.generation.active_segment.segment_id, byte_length: env.prefix.length, sha256: fileHash(env.prefix), last_record_seq: 1 });
+    expect(await publishRecoveryPublication(prepared, env.files, Number.MAX_SAFE_INTEGER)).toMatchObject({ status: "unchanged", error: { code: "invalid_candidate_input" } });
+    expect(env.files.publications).toHaveLength(0);
+    const result = await publishRecoveryPublication(prepared, env.files, 4);
+    if (result.status !== PublicationStatus.Published) throw new Error(JSON.stringify(result));
+    expect(result.reader.status().last_verified_boundary?.record_seq ?? 0).toBe(empty ? 0 : 1);
+    expect(() => result.reader.recoverySource()).not.toThrow();
+    expect(env.files.data.get(sourcePath)).toEqual(env.prefix);
+    expect(await prepareCompletePublication(env.reader, env.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" } });
+  });
+  it("连续换代时空活动段继承旧末边界且不增加封闭段", async () => {
+    const env = await completeFixture(), first = await prepareCompletePublication(env.reader, env.files, publicationTargets);
+    if (first.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(first));
+    const published = await publishRecoveryPublication(first, env.files, 3);
+    if (published.status !== PublicationStatus.Published) throw new Error(JSON.stringify(published));
+    const next = await prepareCompletePublication(published.reader, env.files, { generation_id: fixtureId(6800), generation_path: "journal/generations/next.json",
+      active_segment_id: fixtureId(6801), active_segment_path: "journal/final.jsonl", publication_candidate_path: `journal/publications/.candidate-${fixtureId(6802)}.json` });
+    if (next.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(next));
+    expect(next.publication.generation.closed_segments).toHaveLength(1);
+    expect(next.publication.generation.active_segment).toMatchObject({ first_record_seq: 2, prev_record_hash: first.publication.generation.active_segment.prev_record_hash });
+    expect(await publishRecoveryPublication(next, env.files, 4)).toMatchObject({ status: "published", publication_path: publicationRecordPath(2) });
+  });
+  it("拒绝未完成、复制、错误会话和尾片段来源", async () => {
+    const pending = fixture();
+    expect(await prepareCompletePublication(pending.reader, pending.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" } });
+    await pending.reader.read();
+    expect(await prepareCompletePublication(pending.reader, pending.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" } });
+    const env = await completeFixture(), copy = Object.assign(Object.create(PublishedJournalReader.prototype) as PublishedJournalReader, env.reader);
+    expect(await prepareCompletePublication(copy, env.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" } });
+    expect(await prepareCompletePublication(env.reader, new Files({}), publicationTargets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" } });
+    expect((await prepareCompletePublication(env.reader, env.files, publicationTargets)).status).toBe(CandidatePreparationStatus.Prepared);
+  });
+  it.each([false, true])("来源变化后停止准备或发布，已准备=%s", async afterPrepare => {
+    const env = await completeFixture();
+    const prepared = afterPrepare ? await prepareCompletePublication(env.reader, env.files, publicationTargets) : null;
+    env.files.data.set(sourcePath, Buffer.concat([env.prefix, env.tail]));
+    if (prepared?.status === CandidatePreparationStatus.Prepared) {
+      expect(await publishRecoveryPublication(prepared, env.files, 3)).toMatchObject({ status: "unchanged", reader: null, error: { code: "hash_mismatch" } });
+    } else {
+      expect(await prepareCompletePublication(env.reader, env.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "hash_mismatch" }, candidates: [] });
+    }
+    expect(env.files.publications).toHaveLength(0);
+  });
+  it.each([false, true])("业务仍合法但来源边界前进时拒绝准备或发布，已准备=%s", async afterPrepare => {
+    const env = await completeFixture();
+    const prepared = afterPrepare ? await prepareCompletePublication(env.reader, env.files, publicationTargets) : null;
+    const bytes = nextRegistration(env.publication.generation.active_segment.segment_id, env.reader.status().last_verified_boundary!.record_hash);
+    env.files.data.set(sourcePath, Buffer.concat([env.prefix, bytes]));
+    expect(await new PublishedJournalReader(env.files, 3).read()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 2 } });
+    if (prepared?.status === CandidatePreparationStatus.Prepared) {
+      expect(await publishRecoveryPublication(prepared, env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "hash_mismatch" } });
+    } else {
+      expect(await prepareCompletePublication(env.reader, env.files, publicationTargets)).toMatchObject({ status: "failed", error: { code: "hash_mismatch" }, candidates: [] });
+    }
+    expect(env.files.publications).toHaveLength(0);
+  });
+  it.each(["generation_id", "active_segment_id", "generation_path"])("拒绝复用已保护的%s", async field => {
+    const env = await completeFixture(), generation = env.publication.generation;
+    const old: Record<string, string> = { generation_id: generation.generation_id,
+      active_segment_id: generation.active_segment.segment_id, generation_path: generation.baseline.path };
+    expect(await prepareCompletePublication(env.reader, env.files, { ...publicationTargets, [field]: old[field] })).toMatchObject({ status: "failed", candidates: [] });
+    expect(env.files.calls.some(call => call.phase === CandidatePhase.Create)).toBe(false);
+  });
+  it.each(["candidate", "close", "advanced"])("完整来源的候选或发布后校验拒绝%s", async kind => {
+    const env = await completeFixture(), prepared = await prepareCompletePublication(env.reader, env.files, publicationTargets);
+    if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
+    if (kind === "candidate") env.files.data.set(prepared.publication_candidate.path, Buffer.from("corrupt"));
+    else if (kind === "close") env.files.faults.set(`${CandidatePhase.Close}:${prepared.publication_candidate.path}`, fault(CandidatePhase.Close));
+    else env.files.onPublish = input => {
+      const result = env.files.move(input);
+      env.files.data.set(prepared.active_segment_file.path, nextRegistration(prepared.publication.generation.active_segment.segment_id,
+        prepared.publication.generation.active_segment.prev_record_hash));
+      return result;
+    };
+    const result = await publishRecoveryPublication(prepared, env.files, 3);
+    if (kind === "advanced") {
+      expect(result).toMatchObject({ status: "uncertain", reader: null, error: { phase: "post_publish_verify", code: "hash_mismatch" } });
+      expect(await new PublishedJournalReader(env.files, 3).read()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 2 } });
+    } else {
+      expect(result).toMatchObject({ status: "unchanged", reader: null });
+      if (kind === "close") expect(result.error?.close_fault).toEqual(fault(CandidatePhase.Close));
+      expect(env.files.publications).toHaveLength(0);
+    }
+  });
+  it.each(["publication_bytes", "generation_bytes", "publication_seq"])("完整组合复用%s预算且无文件写入", async key => {
+    const env = await completeFixture(), source = PublishedJournalReader.claimCompletePublication(env.reader, env.files);
+    if (key === "publication_seq") Object.assign(source.provenance.tip, { publication_seq: PUBLICATION_CHAIN_LIMITS.max_records });
+    else Object.assign(source.provenance, { [key]: key === "publication_bytes" ? PUBLICATION_CHAIN_LIMITS.max_bytes : PUBLICATION_CHAIN_READ_LIMITS.max_generation_bytes });
+    const calls = env.files.calls.length;
+    expect(() => createCompletePublicationPlan(source, publicationTargets)).toThrowError(expect.objectContaining({ code: PublicationReadCode.PublicationLimit }));
+    expect(env.files.calls).toHaveLength(calls);
+  });
+  it("正常换代的不确定结果仍优先返回私存诊断", async () => {
+    const env = await completeFixture(), prepared = await prepareCompletePublication(env.reader, env.files, publicationTargets);
+    if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
+    env.files.onPublish = () => ({ status: PublicationStatus.Uncertain, error: fault(CandidatePhase.Publish) });
+    const result = await publishRecoveryPublication(prepared, env.files, 3);
+    expect(result).toMatchObject({ status: "uncertain", reader: null });
+    expect(await publishRecoveryPublication(prepared, env.files, NaN)).toEqual(result);
+    expect(env.files.publications).toHaveLength(1);
+  });
+});
 async function commitFixture(empty = false, published = false) {
   const env = await preparedFixture(empty, published);
   const bundle = await prepareTailPublication(env.prepared, env.files, publicationTargets);
@@ -246,7 +374,7 @@ async function commitFixture(empty = false, published = false) {
 }
 async function secondCommitFixture() {
   const env = await commitFixture();
-  const first = await publishTailPublication(env.bundle, env.files, 3);
+  const first = await publishRecoveryPublication(env.bundle, env.files, 3);
   if (first.status !== PublicationStatus.Published) throw new Error(JSON.stringify(first));
   const first_bytes = Buffer.from(env.files.data.get(env.bundle.publication_path)!);
   env.files.data.set(env.bundle.active_segment_file.path, Buffer.from('{"second_tail":'));
@@ -264,7 +392,7 @@ async function secondCommitFixture() {
 describe("尾隔离发布协调器", () => {
   it("完成两次连续隔离发布并保留首项字节", async () => {
     const env = await secondCommitFixture(), root = Buffer.from(env.files.data.get("journal/manifest.json")!);
-    expect(await publishTailPublication(env.bundle, env.files, 4)).toMatchObject({ status: "published", publication_path: publicationRecordPath(2) });
+    expect(await publishRecoveryPublication(env.bundle, env.files, 4)).toMatchObject({ status: "published", publication_path: publicationRecordPath(2) });
     expect(env.files.publications).toHaveLength(2);
     expect(env.files.data.get(publicationRecordPath(1))).toEqual(env.first_bytes);
     expect(env.files.data.get("journal/manifest.json")).toEqual(root);
@@ -274,7 +402,7 @@ describe("尾隔离发布协调器", () => {
   it.each([prefixPath, sourcePath, tailPath])("第二次发布前验证旧业务引用%s", async path => {
     const env = await secondCommitFixture();
     env.files.data.set(path, Buffer.from("corrupt"));
-    expect(await publishTailPublication(env.bundle, env.files, 4)).toMatchObject({ status: "unchanged", reader: null,
+    expect(await publishRecoveryPublication(env.bundle, env.files, 4)).toMatchObject({ status: "unchanged", reader: null,
       publication_error: { code: expect.any(String) } });
     expect(env.files.publications).toHaveLength(1);
     expect(env.files.data.has(publicationRecordPath(2))).toBe(false);
@@ -282,7 +410,7 @@ describe("尾隔离发布协调器", () => {
   });
   it.each([[false, false], [true, false], [false, true]])("发布并返回真实读取器，空前缀=%s，已有后续代次=%s", async (empty, published) => {
     const env = await commitFixture(empty, published), root = Buffer.from(env.files.data.get("journal/manifest.json")!);
-    const result = await publishTailPublication(env.bundle, env.files, 3);
+    const result = await publishRecoveryPublication(env.bundle, env.files, 3);
     if (result.status !== PublicationStatus.Published) throw new Error(JSON.stringify(result));
     expect(result).toMatchObject({ publication_path: publicationRecordPath(published ? 2 : 1), error: null, publication_error: null });
     expect(result.reader.status().last_verified_boundary?.record_seq ?? 0).toBe(empty ? 0 : 1);
@@ -292,20 +420,20 @@ describe("尾隔离发布协调器", () => {
     expect(env.files.data.get(env.bundle.publication_candidate.path)).toBeUndefined();
     expect(env.files.publications).toEqual([{ source_path: env.bundle.publication_candidate.path, target_path: env.bundle.publication_path,
       expected_source: { byte_length: env.bundle.publication_candidate.byte_length, sha256: env.bundle.publication_candidate.sha256 } }]);
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toMatchObject({ status: PublicationStatus.Unchanged, reader: null, error: { code: "candidate_not_ready" } });
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toMatchObject({ status: PublicationStatus.Unchanged, reader: null, error: { code: "candidate_not_ready" } });
     expect(env.files.publications).toHaveLength(1);
   });
   it("拒绝复制、错误会话和重复调用，公开修改不影响私存依据", async () => {
     const env = await commitFixture(), expected = structuredClone(env.bundle);
-    expect(await publishTailPublication(structuredClone(env.bundle), env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
+    expect(await publishRecoveryPublication(structuredClone(env.bundle), env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
     const other = new Files({});
-    expect(await publishTailPublication(env.bundle, other, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
+    expect(await publishRecoveryPublication(env.bundle, other, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
     expect(other.calls).toHaveLength(0);
-    expect(await publishTailPublication(env.bundle, env.files, 0)).toMatchObject({ status: "unchanged", error: { code: "invalid_candidate_input" } });
+    expect(await publishRecoveryPublication(env.bundle, env.files, 0)).toMatchObject({ status: "unchanged", error: { code: "invalid_candidate_input" } });
     Object.assign(env.bundle, { publication_path: "evil.json", publication_candidate: { path: "evil.json", byte_length: 1, sha256: GENESIS_HASH } });
     env.bundle.publication.generation.active_segment.path = "evil.json"; Object.assign(env.bundle.next_chain, { publication_seq: 99 });
-    const first = publishTailPublication(env.bundle, env.files, 3);
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
+    const first = publishRecoveryPublication(env.bundle, env.files, 3);
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
     expect(await first).toMatchObject({ status: "published", publication_path: expected.publication_path });
     expect(env.files.publications).toEqual([{ source_path: expected.publication_candidate.path, target_path: expected.publication_path,
       expected_source: { byte_length: expected.publication_candidate.byte_length, sha256: expected.publication_candidate.sha256 } }]);
@@ -317,7 +445,7 @@ describe("尾隔离发布协调器", () => {
       active: env.bundle.active_segment_file.path, replacement: prefixPath, tail: tailPath };
     const path = paths[kind]!, old = env.files.data.get(path)!;
     env.files.data.set(path, Buffer.concat([old, Buffer.from("changed")]));
-    const result = await publishTailPublication(env.bundle, env.files, 3);
+    const result = await publishRecoveryPublication(env.bundle, env.files, 3);
     expect(result).toMatchObject({ status: "unchanged", reader: null, error: { write_outcome: "not_started" } });
     expect(env.files.publications).toHaveLength(0);
     expect(env.files.data.has(env.bundle.publication_path)).toBe(false);
@@ -325,13 +453,13 @@ describe("尾隔离发布协调器", () => {
   });
   it("发布前拒绝链尾前进", async () => {
     const env = await commitFixture(); await advanceFixture(env, fixtureId(6050));
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "hash_mismatch" } });
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", error: { code: "hash_mismatch" } });
     expect(env.files.publications).toHaveLength(0);
   });
   it("目标竞争返回明确未发布并保留双方文件", async () => {
     const env = await commitFixture(), competitor = Buffer.from("competitor");
     env.files.onPublish = input => { env.files.data.set(input.target_path, competitor); return env.files.move(input); };
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", reader: null,
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", reader: null,
       error: { phase: "publish", platform_fault: { write_outcome: "not_started" } } });
     expect(env.files.data.get(env.bundle.publication_path)).toEqual(competitor);
     expect(env.files.data.has(env.bundle.publication_candidate.path)).toBe(true);
@@ -343,15 +471,15 @@ describe("尾隔离发布协调器", () => {
       if (status === null) throw new Error("Lost publication reply.");
       return { status, error: fault(CandidatePhase.Publish) };
     };
-    const result = await publishTailPublication(env.bundle, env.files, 3);
+    const result = await publishRecoveryPublication(env.bundle, env.files, 3);
     expect(result).toMatchObject({ status: "uncertain", reader: null, error: { write_outcome: "uncertain" } });
     if (status !== null) expect(result.error?.platform_fault).toEqual(fault(CandidatePhase.Publish));
     const original = structuredClone(result);
     if (result.error) Object.assign(result.error, { code: "mutated" });
-    const repeated = await publishTailPublication(env.bundle, env.files, 0);
+    const repeated = await publishRecoveryPublication(env.bundle, env.files, 0);
     expect(repeated).toEqual(original);
     if (repeated.error) Object.assign(repeated.error, { code: "mutated_again" });
-    expect(await publishTailPublication(env.bundle, env.files, NaN)).toEqual(original);
+    expect(await publishRecoveryPublication(env.bundle, env.files, NaN)).toEqual(original);
     expect(env.files.publications).toHaveLength(1);
     expect(env.files.data.has(env.bundle.publication_path)).toBe(true);
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
@@ -364,11 +492,11 @@ describe("尾隔离发布协调器", () => {
       else env.files.data.set(kind === "metadata" ? input.target_path : prefixPath, Buffer.from("corrupt"));
       return result;
     };
-    const result = await publishTailPublication(env.bundle, env.files, 3);
+    const result = await publishRecoveryPublication(env.bundle, env.files, 3);
     expect(result).toMatchObject({ status: "uncertain", reader: null, error: { write_outcome: "uncertain" }, publication_error: { code: expect.any(String) } });
     if (kind === "close") expect(result).toMatchObject({ error: { close_fault: fault(CandidatePhase.Close) },
       publication_error: { detail: { close_fault: fault(CandidatePhase.Close) } } });
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toEqual(result);
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toEqual(result);
     expect(env.files.publications).toHaveLength(1);
   });
   it("发布后业务合法但边界前进时拒绝交接", async () => {
@@ -384,19 +512,19 @@ describe("尾隔离发布协调器", () => {
       env.files.data.set(env.bundle.active_segment_file.path, Buffer.from(encoded.bytes));
       return result;
     };
-    const result = await publishTailPublication(env.bundle, env.files, 3);
+    const result = await publishRecoveryPublication(env.bundle, env.files, 3);
     expect(result).toMatchObject({ status: "uncertain", reader: null,
       error: { phase: "post_publish_verify", code: "hash_mismatch" }, publication_error: null });
     const verified = await new PublishedJournalReader(env.files, 3).read();
     expect(verified).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 2 } });
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toEqual(result);
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toEqual(result);
     expect(env.files.publications).toHaveLength(1);
   });
   it("发布前读取和关闭故障同时保留", async () => {
     const env = await commitFixture(), path = env.publication.generation.baseline.path;
     env.files.faults.set(`${CandidatePhase.Read}:${path}`, fault(CandidatePhase.Read));
     env.files.faults.set(`${CandidatePhase.Close}:${path}`, fault(CandidatePhase.Close));
-    expect(await publishTailPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", reader: null,
+    expect(await publishRecoveryPublication(env.bundle, env.files, 3)).toMatchObject({ status: "unchanged", reader: null,
       error: { platform_fault: fault(CandidatePhase.Read), close_fault: fault(CandidatePhase.Close) },
       publication_error: { path, detail: { platform_fault: fault(CandidatePhase.Read), close_fault: fault(CandidatePhase.Close) } } });
     expect(env.files.publications).toHaveLength(0);

@@ -11,7 +11,7 @@ import { PublishedJournalReader } from "../../src/infrastructure/persistence/pub
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
-import { prepareTailPublication, publishTailPublication } from "../../src/infrastructure/persistence/tail-publication.js";
+import { prepareTailPublication, prepareCompletePublication, publishRecoveryPublication } from "../../src/infrastructure/persistence/tail-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { createHttpCliRuntime } from "../fixtures/http-cli-runtime.js";
@@ -54,10 +54,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       generation_path: "journal/generations/isolated.json", active_segment_id: randomUUID(), active_segment_path: emptyPath,
       publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` });
     if (bundle.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(bundle));
-    const committed = await publishTailPublication(bundle, env.journal_files, 2);
+    const committed = await publishRecoveryPublication(bundle, env.journal_files, 2);
     if (committed.status !== PublicationStatus.Published) throw new Error(JSON.stringify(committed));
     expect(await readFile(join(env.runtime_directory, "journal/manifest.json"))).toEqual(originalManifest);
-    const replay = committed.reader;
+    const activePath = "数据/complete-next.jsonl";
+    const rotated = await prepareCompletePublication(committed.reader, env.journal_files, { generation_id: randomUUID(),
+      generation_path: "journal/generations/complete-after-tail.json", active_segment_id: randomUUID(), active_segment_path: activePath,
+      publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` });
+    if (rotated.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(rotated));
+    expect(rotated.publication.generation.source_evidence).toEqual(bundle.publication.generation.source_evidence);
+    const confirmed = await publishRecoveryPublication(rotated, env.journal_files, 2);
+    if (confirmed.status !== PublicationStatus.Published) throw new Error(JSON.stringify(confirmed));
+    const replay = confirmed.reader;
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));
     expect(replay.readTask(task_id)?.value).toMatchObject({ status: "succeeded", progress: { confirmed_steps: "500" },
       budgets: [{ used_steps: "500", reserved_steps: "0" }] });
@@ -76,8 +84,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     if (!previous) throw new Error("恢复查询缺少日志边界。");
     expect(replay.readDevice(device.entity_id)).toEqual(device);
     expect(await env.records()).toEqual(records);
-    const targetSegment = bundle.publication.generation.active_segment.segment_id;
-    const created = await env.journal_files.openExisting(emptyPath, FileOpenMode.Append);
+    const targetSegment = rotated.publication.generation.active_segment.segment_id;
+    const created = await env.journal_files.openExisting(activePath, FileOpenMode.Append);
     if (created.status === FileStatus.Fault) throw new Error(created.error.message);
     try {
       const writer = new JournalWriter({ files: env.journal_files, handle: created.value, codec: createSimulationJournalCodec(),

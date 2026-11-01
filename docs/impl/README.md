@@ -6,7 +6,7 @@ M1-G0 已通过，M1-G1 尚未通过。全等待与单 UV 已接入应用准入�
 
 完整资源候选已装入 5 类液体预算，保留请求纳升和标定身份。文件 Worker 支持创建、追加和同步。文件会话排空并正常退出后，运行目录才可释放。
 
-[只读日志重放](<../../shared-service/docs/impl/journal-replay.md>)和[有界段读取](<../../shared-service/docs/impl/journal-reader.md>)重建已确认业务状态。[发布入口装配](<../../shared-service/docs/impl/journal-publication.md>)已验证初始空基线与连续段。[恢复候选](<../../shared-service/docs/impl/recovery-state.md>)保存任务中断、旧物理状态与未知预留的转换。[恢复提交](<../../shared-service/docs/impl/recovery-commit.md>)已接入身份、前驱与业务匹配。[状态交接](<../../shared-service/docs/impl/recovery-handoff.md>)已将实体和完整索引装入新段写入器，并通过真实 Worker 恢复与重建。[连续发布链读取](<../../shared-service/docs/impl/publication-chain.md>)已接入日志装配。[下一记录候选](<../../shared-service/docs/impl/tail-isolation.md#新代次与发布候选>)已接入真实来源与整链预核对。[发布协调器](<../../shared-service/docs/impl/tail-isolation.md#发布与重读交接>)已通过真实 Worker 的发布与恢复交接。非零基线装载和目录恢复启动仍待接入。
+[只读日志重放](<../../shared-service/docs/impl/journal-replay.md>)和[有界段读取](<../../shared-service/docs/impl/journal-reader.md>)重建已确认业务状态。[发布入口装配](<../../shared-service/docs/impl/journal-publication.md>)已验证初始空基线与连续段。[恢复候选](<../../shared-service/docs/impl/recovery-state.md>)保存任务中断、旧物理状态与未知预留的转换。[恢复提交](<../../shared-service/docs/impl/recovery-commit.md>)已接入身份、前驱与业务匹配。[状态交接](<../../shared-service/docs/impl/recovery-handoff.md>)已将实体和完整索引装入新段写入器，并通过真实 Worker 恢复与重建。[连续发布链读取](<../../shared-service/docs/impl/publication-chain.md>)已接入日志装配。[下一记录候选](<../../shared-service/docs/impl/tail-isolation.md#新代次与发布候选>)已接入真实来源与整链预核对。[统一发布协调器](<../../shared-service/docs/impl/complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。非零基线装载和目录恢复启动仍待接入。
 
 AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志的刷盘回执控制发送许可。UV 有限运动期间可查询，登记和观测保存到日志。2 项真实日志集成测试通过。同步失败注入后，普通请求保持未提交，受限 PING 继续。
 

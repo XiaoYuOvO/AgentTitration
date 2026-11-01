@@ -15,6 +15,7 @@ import { checkTailIsolationTargets } from "./tail-isolation-targets.js";
 import { rejectTailIsolation } from "./tail-isolation-types.js";
 import type { TailIsolationContext } from "./tail-isolation-types.js";
 import type { PublicationChainProvenance } from "./publication-chain.js";
+import type { CompletePublicationSource } from "./complete-publication-types.js";
 
 function closedReference(segment: PublicationGeneration["closed_segments"][number]) {
   return { kind: JournalSegmentKind.Closed as const, path: segment.path, segment_id: segment.segment_id,
@@ -27,6 +28,8 @@ export class PublishedJournalReader {
   private readonly journal: SimulationJournalReader;
   #tailSource: { files: JournalReadPort; publication: PublicationView; provenance: PublicationChainProvenance; summary: JournalSegmentSummary } | null = null;
   #tailClaimed = false;
+  #completeSource: { files: JournalReadPort; value: CompletePublicationSource } | null = null;
+  #completeClaimed = false;
   private reading = false;
   private finished = false;
   private complete = false;
@@ -34,7 +37,7 @@ export class PublishedJournalReader {
   private phase = PublicationReadPhase.Manifest;
   private path = PUBLICATION_MANIFEST_PATH;
 
-  constructor(private readonly files: JournalReadPort, storage_epoch: number) {
+  constructor(private readonly files: JournalReadPort, private readonly storage_epoch: number) {
     this.journal = new SimulationJournalReader(files, storage_epoch);
   }
   async read(): Promise<PublicationReadResult> {
@@ -78,6 +81,16 @@ export class PublishedJournalReader {
     source.#tailClaimed = true;
     return context;
   }
+  static claimCompletePublication(source: PublishedJournalReader, files: JournalReadPort): CompletePublicationSource {
+    if (!(#completeSource in source)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    const stored = source.#completeSource;
+    if (source.reading || !source.finished || !source.complete || source.failure || !stored || source.#completeClaimed || stored.files !== files) {
+      rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    }
+    const value = structuredClone(stored.value);
+    source.#completeClaimed = true;
+    return value;
+  }
   readTask(task_id: string) { return this.journal.readTask(task_id); }
   readDevice(device_id: string) { return this.journal.readDevice(device_id); }
   readInventory(source_id: string) { return this.journal.readInventory(source_id); }
@@ -109,6 +122,8 @@ export class PublishedJournalReader {
           publication, segments, last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
       }
     }
+    this.#completeSource = { files: this.files, value: { publication: structuredClone(publication), provenance: structuredClone(selected.provenance),
+      summary: structuredClone(segments.at(-1)!), storage_epoch: this.storage_epoch } };
     this.complete = true;
     return { status: PublicationReadStatus.VerifiedPrefix, publication, segments,
       last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
