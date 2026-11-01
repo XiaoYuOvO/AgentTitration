@@ -98,7 +98,9 @@ service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。�
 
 Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭 HTTP 服务，再撤销本实例发现入口，随后排空文件会话，最后释放目录独占权。重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件；会话未正常排空时拒绝释放目录独占权。启动失败也按已取得资源执行清理，保留首个启动错误和独立清理错误。
 
-CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字段包含 schema_version、status、code、runtime_directory、service_instance_id；status 为 stopped 或 failed，code 为闭合枚举。正常退出返回 stopped/ok，退出码为 0；启动或清理失败退出码为 1。失败代码固定为 unsupported_platform、occupied、directory_unavailable、credentials_unavailable、file_session_failed、listen_failed、publication_failed、startup_failed、cleanup_failed。内部诊断保留平台与发现故障，CLI 不输出凭据或原始异常。终端正常退出不实现管理用途的 service stop，也不替代其请求一致性门禁。
+CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字段包含 schema_version、status、code、runtime_directory、service_instance_id；status 为 stopped 或 failed，code 为闭合枚举。正常退出返回 stopped/ok，退出码为 0；启动或清理失败退出码为 1。失败代码固定为 unsupported_platform、occupied、directory_unavailable、credentials_unavailable、file_session_failed、listen_failed、publication_failed、startup_failed、cleanup_failed。内部诊断保留平台与发现故障，CLI 不输出凭据或原始异常。
+
+可执行 CLI 在失败结果写入完成后结束整个进程。失效 Worker 和保留句柄由进程退出释放，不能只设置 process.exitCode 后继续挂起。可复用的 runCli 与 runReadOnlyService 返回结果，由调用方管理进程；内部不单独终止失效 Worker。终端正常退出不实现管理用途的 service stop，也不替代其请求一致性门禁。
 
 关键验证覆盖真实 CLI 前台启动与认证状态、同目录竞争、只读任务拒绝、终端退出处理与发现撤销、释放后重启，以及无效凭据和配置/日志损坏的诊断分流。测试仅创建新目录。Windows 测试在独立子进程内触发 Node 信号事件，验证 CLI 清理处理；操作系统控制台信号的传递另由终端运行环境负责。
 
