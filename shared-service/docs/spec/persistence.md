@@ -50,7 +50,7 @@ readTask 返回独立副本，协调器从已提交受理实体装配。写入�
 
 SimulationJournalReplay 从序号 0 开始重建只读状态。输入为完整 LF 日志行及调用方从已发布段目录取得的 expected_segment_id。每行使用与写入相同的模拟日志校验器验证结构、序号、前驱和内容哈希，再核对所属段。当前片不读取 manifest、不选择候选段，也不隔离尾片段。
 
-重放按现有支持的 8 种事件静态分派。设备事实重建原事件 ID、原实例及事实索引。业务记录将日志 payload 中的提交字段还原为端口草稿，复用 BusinessCommitState 的身份、引用、因果、版本与结算检查。恢复事件同时验证[候选与前驱绑定](<recovery-state.md#恢复记录与业务提交>)。提交只有校验通过后才发布到重放状态。已提交的同内容 commit_id 保留原索引，不重复应用实体。
+重放按现有支持的 9 种事件静态分派。设备事实重建原事件 ID、原实例及事实索引。业务记录将日志 payload 中的提交字段还原为端口草稿，复用 BusinessCommitState 的身份、引用、因果、版本与结算检查。恢复事件同时验证[候选与前驱绑定](<recovery-state.md#恢复记录与业务提交>)。提交只有校验通过后才发布到重放状态。已提交的同内容 commit_id 保留原索引，不重复应用实体。tail_isolated 按下述[维护记录契约](<#尾隔离维护记录>)重建独立回执索引。
 
 重放回执沿用原 event_id、record_seq、record_hash 和 segment_id。storage_epoch 由当前恢复调用方提供，仅标识这次重建批次。该回执不能代替当前服务的刷盘与设备发送许可。重放对象提供实体查询及最后已验证边界。完整读取后可按下述规则封存并交接状态，不开放 commit 或 recordFact。
 
@@ -189,6 +189,32 @@ generation_id 与原代次不同。新活动段 ID 与原发布段和原始证�
 
 关键验证覆盖非空与空前缀组合、准备凭据隔离及单次认领。故障验证覆盖入口变化、准备后证据损坏、文件创建或同步失败。真实 Worker 验证直接使用准备器生成的代次和活动段，再由夹具切换入口并重建原状态。类型、构建、lint 与对应关键 Vitest 文件遵守功能交付约定。
 
+## 尾隔离维护记录
+
+新代次发布并重新验证后，JournalWriter.recordTailIsolation(evidence_id) 为已声明证据保存 tail_isolated。维护入口与业务写入共用有界队列、序号和故障冻结。普通事实入口仍只接受设备事实。
+
+contracts 定义闭合的 TailIsolationEvidenceSchema。字段与 SourceEvidence 中的同名字段共用定义：
+
+- evidence_id 与原 segment_id。
+- source_byte_length 与 source_sha256。
+- first_record_seq、prev_record_hash 与 valid_prefix_bytes。
+- last_record_seq 与 last_record_hash。
+- tail_byte_length 与 tail_sha256。
+
+SourceEvidence 另保存路径和原因。日志 payload 包含 evidence 及 previous_boundary。correlation 为空对象。前驱由写入器在出队时生成，绑定当前序号和哈希。记录不包含实体变更或业务提交身份。
+
+PublishedJournalReader 验证全部证据文件后，向重放器配置证据引用副本。配置只能发生在消费首行前，且只能配置一次。直接使用日志段或逐行重放器时，调用方负责先配置已验证引用。引用核对源长度、尾长度与有效前缀的关系，并核对前缀边界。
+
+TailIsolationJournalState 保存证据引用和按 evidence_id 索引的回执。写入器只从该状态生成草稿。恢复源交接时，维护状态与业务状态一起复制，保留已记录证据的原回执。
+
+首次维护写入要求恢复门禁仍关闭。未知证据 ID 被拒绝。记录序号必须晚于证据末边界；相邻记录还须匹配证据末哈希。追加与同步成功后才发布回执。维护记录不改变实体和 recovery_pending。同一证据 ID 重试返回原 durable 回执，且不再次追加。
+
+重放使用静态具体处理器。处理器核对闭合 payload、前驱绑定及已配置证据。未声明、内容不符或重复记录的证据使重放停止。tail_isolated 成功时只发布维护回执和已验证边界。
+
+JournalWriter.status 提供 pending_tail_isolations 数量。存在未记录证据时，首次 recovery_committed 被拒绝。已提交业务的幂等查询保持原顺序。全部隔离记录刷盘后，恢复候选绑定最新前驱，再按原规则提交。追加或同步失败时，恢复门禁、实体及未发布的维护回执保持原值。
+
+关键验证覆盖维护写入与并发重试、证据绑定、重放拒绝及同步故障。真实 Worker 从已发布新代次依次保存隔离记录和恢复记录，再次读取后验证原实体与证据。生产入口的原子替换仍由维护发布装配接入。
+
 ## 已验证状态交接
 
 PublishedJournalReader.recoverySource 只在本次读取完成且结果为 verified_prefix 时返回封存的 SimulationJournalReplay。读取中、未读取、失败或存在尾片段时拒绝交接。SimulationJournalReader 同样要求活动段完整读取且关闭成功。两层读取器继续保留原实体查询。
@@ -201,7 +227,7 @@ SimulationJournalReplay.sealForRecovery 封存当前已验证前缀，之后不�
 - last_durable_boundary 的全部回执字段等于重放边界。
 - 目标段 ID 未出现在已消费记录中。
 
-核对失败不消耗源状态。成功时复制实体、提交、结算与事实四类索引，保留原事件、原实例及回执；副本中的回执冻结。原重放状态继续只读，后续提交不改变原查询。
+核对失败不消耗源状态。成功时复制业务状态与维护状态。业务状态包含实体、提交、结算与事实索引。维护状态包含已验证证据和隔离回执索引。副本保留原事件、原实例及回执；副本中的回执冻结。原重放状态继续只读，后续提交不改变原查询。
 
 JournalWriterOptions 增加内部 recovery_source，类型为封存的 SimulationJournalReplay。恢复源只用于 enable_simulation_commits=true、未启用本地任务模式且 initial_offset=0 的目标段。原鲜日志构造规则保持有效。文件创建、目录独占和新段发布由启动装配负责。
 
