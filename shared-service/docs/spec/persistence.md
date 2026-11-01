@@ -107,7 +107,14 @@ read 只执行一次。并发调用返回 busy，完成后再次调用返回 sto
 
 ## 已发布尾隔离证据验证
 
-代次 source_evidence 中每项包含 evidence_id、segment_id、source_path、source_byte_length、source_sha256、first_record_seq、prev_record_hash、valid_prefix_bytes、last_record_seq、last_record_hash、tail_path、tail_byte_length、tail_sha256、reason。reason 为 incomplete_tail。长度均为安全整数，原文件和尾片段长度为正数，前缀长度可为 0。
+代次 source_evidence 中每项包含以下字段。
+
+- 身份与原因：evidence_id、segment_id、reason。
+- 原文件：source_path、source_byte_length、source_sha256。
+- 有效前缀：first_record_seq、prev_record_hash、valid_prefix_bytes、last_record_seq、last_record_hash。
+- 尾证据：tail_path、tail_byte_length、tail_sha256。
+
+reason 为 incomplete_tail。长度均为安全整数。原文件和尾片段长度为正数，前缀长度可为 0。
 
 有前缀时，closed_segments 中恰有一个替代段通过可选 source_evidence_id 关联证据。替代段的段 ID、起止边界和长度必须匹配证据。原文件的前缀哈希必须等于替代段 sha256。无前缀时不创建封闭段；证据末边界等于起点前驱，且必须是当前基线或某个封闭段的结束边界。无前缀证据的段 ID 与所有已发布段 ID 分开。
 
