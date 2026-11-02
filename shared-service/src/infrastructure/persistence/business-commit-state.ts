@@ -21,6 +21,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
+import { deviceStateMatches } from "./business-device-state-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
 import { createRecoveryCommit, recoveryMatches } from "./business-recovery-matching.js";
 import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
@@ -157,6 +158,9 @@ export class BusinessCommitState {
     return null;
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.facts, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Device state does not match the current durable query.");
+    }
     if (draft.event_type === JournalEventType.RecoveryCommitted && !recoveryMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Recovery changes do not match the committed state.");
     }

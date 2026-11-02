@@ -85,7 +85,7 @@ export type BusinessEventType =
   | JournalEventType.SimulationInitialized | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted
   | JournalEventType.VisionContextCommitted | JournalEventType.VisionConclusionCommitted | JournalEventType.BudgetRevisionCommitted
   | JournalEventType.VisionProjectCommitted | JournalEventType.VisionResultCommitted | JournalEventType.ReconciliationCommitted
-  | JournalEventType.RecoveryCommitted;
+  | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted;
 export type BusinessCommitDraft<E extends { entity_kind: string; entity_id: string; version: number }, P extends JsonObject> = Readonly<{
   event_type: BusinessEventType; correlation: Correlation;
   commit_id: string; input_event_ids: readonly string[]; settlement_keys: readonly string[];

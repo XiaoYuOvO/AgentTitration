@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
@@ -28,6 +29,20 @@ class SimulationInitializedEventValidator extends JournalEventValidator<JournalE
   override readonly event_type = JournalEventType.SimulationInitialized;
   private readonly validator = createValidator(SimulationInitializationRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
+}
+enum DeviceStateIssueCode { BindingMismatch = "device_state_binding_mismatch" }
+class DeviceStateCommittedEventValidator extends JournalEventValidator<JournalEventType.DeviceStateCommitted> {
+  override readonly event_type = JournalEventType.DeviceStateCommitted;
+  private readonly validator = createValidator(DeviceStateRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input);
+    if (!checked.valid) return checked;
+    if (checked.value.service_instance_id !== checked.value.payload.service_instance_id) {
+      return { valid: false as const, issues: [{ path: "/payload/service_instance_id", code: DeviceStateIssueCode.BindingMismatch,
+        message: "Device state belongs to another service instance." }] };
+    }
+    return checked;
+  }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {
@@ -61,7 +76,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
   }
 }
 type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -70,6 +85,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
     [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
     [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
+    [JournalEventType.DeviceStateCommitted]: new DeviceStateCommittedEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));

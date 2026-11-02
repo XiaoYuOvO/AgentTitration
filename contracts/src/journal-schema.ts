@@ -88,6 +88,7 @@ export enum JournalEventType {
   SendIntent = "send_intent",
   ProtocolRegistered = "protocol_registered",
   DeviceObservation = "device_observation",
+  DeviceStateCommitted = "device_state_committed",
   EffectCommitted = "effect_committed",
   VisionContextCommitted = "vision_context_committed",
   VisionConclusionCommitted = "vision_conclusion_committed",

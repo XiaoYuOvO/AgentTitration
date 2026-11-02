@@ -22,6 +22,7 @@ import { SimulationDeviceEntitySchema } from "./simulation-device.js";
 import { SimulationSnapshotSchema } from "./simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "./simulation-task.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, TaskCommitOperation } from "./task-commit.js";
+import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "./device-state-commit.js";
 
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const deviceChange = closed({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid,
@@ -76,10 +77,10 @@ export const RecoveryCommitSchema = closed({ event_type: Type.Literal(JournalEve
 const recoveryEnvelope = createJournalRecordSchema(JournalEventType.RecoveryCommitted, closed({ ...RecoveryPayloadSchema.properties, ...recoveryFields }));
 export const RecoveryRecordSchema = closed({ ...recoveryEnvelope.properties, correlation: initialCorrelation });
 export type RecoveryCommit = DeepReadonly<Static<typeof RecoveryCommitSchema>>;
-export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema]>
-  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema]);
-export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema]>
-  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema]);
+export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema]>
+  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema]);
+export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema]>
+  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema]);
 export type SimulationBusinessEntity = DeepReadonly<Static<typeof SimulationBusinessEntitySchema>>;
 export type SimulationEntityChange = DeepReadonly<Static<typeof SimulationEntityChangeSchema>>;
 export type SimulationInitializationDraft = DeepReadonly<Static<typeof SimulationInitializationDraftSchema>>;

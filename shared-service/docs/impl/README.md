@@ -53,8 +53,9 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [快照语义校验](<../../src/domain/simulation-snapshot-validation.ts>)汇总布局与资源错误。[布局与来源校验](<../../src/domain/simulation-snapshot-layout.ts>)使用整数微逻辑单位合成网格位置。[资源校验](<../../src/domain/simulation-snapshot-resources.ts>)检查拓扑、针筒容量和固定动作参数。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
 - [首次日志初始化](<initial-publication.md>)校验模拟草稿，提交设备与库存，再准备初始基线和代次。入口经真实不覆盖发布并重读验证后，才返回初始化回执。
-- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立等待服务](<wait-service-run.md>)已接入恢复，设备状态更新仍待装配。
+- [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立等待服务](<wait-service-run.md>)已接入恢复，独立服务的设备状态更新仍待装配。
 - [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
+- [新鲜设备状态提交](<device-state-commit.md>)从本次 SYSTEM 或 UV 事实重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
@@ -149,4 +150,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。[连续发布链读取](<publication-chain.md>)已接入日志装配。[下一记录候选](<tail-isolation.md#新代次与发布候选>)已使用真实来源和整链预核对。[统一发布协调器](<complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[独立等待服务](<wait-service-run.md>)已接入可写恢复。设备状态更新与独立 UV 启动仍待装配，包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。[连续发布链读取](<publication-chain.md>)已接入日志装配。[下一记录候选](<tail-isolation.md#新代次与发布候选>)已使用真实来源和整链预核对。[统一发布协调器](<complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[独立等待服务](<wait-service-run.md>)已接入可写恢复。独立服务的设备状态更新与 UV 启动仍待装配，包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。

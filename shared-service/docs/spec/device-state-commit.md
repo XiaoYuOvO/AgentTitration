@@ -40,7 +40,7 @@ busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留
 
 ## 代码与验证
 
-契约放在 contracts/src/device-state-commit.ts。应用层的受控 DeviceStateContext 校验并冻结输入。SYSTEM 与 UV 投影使用具体类和静态表。持久化层只从已刷盘索引构造输入并核对结果。
+[公共契约](<../../../contracts/src/device-state-commit.ts>)定义提交与输入。应用层的受控 DeviceStateContext 校验并冻结输入。SYSTEM 与 UV 投影使用具体类和静态表。持久化层只从已刷盘索引构造输入并核对结果。
 
 关键验证覆盖恢复后的新鲜 SYSTEM/UV 提交和事实绑定。同步前不可见、同步失败保留旧值及整链重放均需验证。真实文件 Worker 与模拟 Pico 验证查询事实进入恢复写入器。旧初始化、恢复与 UV 路径继续回归。
 
