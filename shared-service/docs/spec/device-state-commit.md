@@ -1,0 +1,47 @@
+# 新鲜设备状态提交
+
+## 目的与范围
+
+恢复后的设备状态为 unknown。新连接的 STATE 观测先作为事实刷盘，再通过 device_state_committed 更新设备实体。该路径为独立模拟设备启动提供状态基础。
+
+首片支持 SYSTEM 和 UV 的状态观测。当前独立服务仍按[软件等待服务](<runtime-wait-service.md>)运行。能力、明确停止依据和独立 UV 启动按依赖接入。
+
+## 契约
+
+JournalEventType 增加 DeviceStateCommitted，值为 device_state_committed。DeviceStateOperation.Observe 的值为 observe。
+
+DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 包含 operation=observe、mock=true、resource、service_instance_id 和 communication_generation。resource 为 SYSTEM 或 UV。correlation 使用该查询的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
+
+设备存储 version 和 device_state_version 均增加 1。当前版本达到安全整数上限时拒绝构造。声明不能创建实体。记录的 service_instance_id 必须等于 payload 中的实例，入队和重放均验证该绑定。
+
+## 事实与当前状态
+
+提交必须引用已刷盘的 SystemState 或 UV ResourceState。原实例、原通信代次、观察代次及查询身份必须一致。关联的 STATE 意图和 protocol_registered 均须已刷盘，顺序为意图、登记、状态观测。意图的资源必须等于提交资源。
+
+SYSTEM 观测必须报告通信已同步。设备尚无通信代次时，可绑定本次代次；已有代次时必须相同。UV 提交要求设备已绑定相同代次。协议状态版本不得退后，UV 资源版本也不得退后。已有在途任务单元时，事实仍可保存，设备状态提交被拒绝。
+
+入队只复制和校验固定输入。出队时从私存实体与事实重算完整替换值。调用方给出的替换值必须逐项一致，不能夹带能力、库存或任务变更。旧实例或旧代次的事实不能恢复当前物理依据。
+
+## 状态投影
+
+SYSTEM 更新通信代次、通信状态、协议状态版本、mode 和 armed。armed 使用本次事件作为 board_reported 依据。资源、能力、液路和未决影响保持原值。
+
+UV 更新协议状态版本和 UV 资源版本。reference 的已知值采用 board_reported。estimated_steps 采用 command_derived。board_steps 在 COMMAND 来源下采用 command_derived，在 ENCODER 来源下采用 board_reported。UNKNOWN 来源的板计数保持 unknown。模拟观测不建立 measured 或实机能力依据。
+
+新观测缺少位置或参考值时，该项转为 unknown。旧已知值作为 candidate 保留，原未知候选保持原值。unknown_reason 使用 evidence_invalidated。新状态引用当前日志事件和新主机版本。
+
+busy=true 可以确认 stopped=false。busy=false 保留原停止依据，不能单独确认 stopped=true。其余资源、能力、液路、库存、未决影响和旧任务均保持原值。该提交不解除人工核对或运动门禁。
+
+## 原子性与重放
+
+状态提交复用 JournalWriter 的队列、版本检查、提交去重、append 和 sync。同步成功后才发布新设备实体。写入失败保留原状态，并沿用存储冻结规则。
+
+提交校验器、日志校验器和重放器增加静态完整处理器。重放使用同一事实匹配与状态构造。状态记录不能经 recordFact 写入。生成命令发布新提交与记录 Schema。
+
+## 代码与验证
+
+契约放在 contracts/src/device-state-commit.ts。应用层的受控 DeviceStateContext 校验并冻结输入。SYSTEM 与 UV 投影使用具体类和静态表。持久化层只从已刷盘索引构造输入并核对结果。
+
+关键验证覆盖恢复后的新鲜 SYSTEM/UV 提交和事实绑定。同步前不可见、同步失败保留旧值及整链重放均需验证。真实文件 Worker 与模拟 Pico 验证查询事实进入恢复写入器。旧初始化、恢复与 UV 路径继续回归。
+
+验证命令为 npm run typecheck、npm run lint 和 npm run generate。关键测试按文件使用 Vitest forks、单 Worker 和 8 GiB 堆上限。方案先单独提交，代码通过验证后再提交。

@@ -376,7 +376,7 @@ payload 中的 action_result 复用完整 ActionResult。跨动作推进保存�
 
 task_accepted 是本片唯一创建入口，使用 expected_version=0 且不能覆盖已有实体。task_control_committed 和 effect_committed 只更新已有任务，expected_version 至少为 1。受理记录的替换实体中，存储 version、task_version 和 plan_revision 均为 1。任务状态为 accepted，action_index 和 progress_seq 为 0。progress、pause、inflight_unit、started_at 和 finished_at 均为空，cancel_intent 为 false。初始预算的 used_steps 和 reserved_steps 均为 0。其他字段复用完整 SimulationTaskEntity。
 
-上述 Schema 校验结构与受理初值。实体身份、动作及预算引用、存储版本增量和提交去重由写入器校验。模拟初始化与单 UV 设备结算按下述闭合分支接入。恢复事件使用[恢复提交契约](<recovery-state.md#恢复记录与业务提交>)。视觉事件等待对应 Schema。
+上述 Schema 校验结构与受理初值。实体身份、动作及预算引用、存储版本增量和提交去重由写入器校验。模拟初始化与单 UV 设备结算按下述闭合分支接入。恢复事件使用[恢复提交契约](<recovery-state.md#恢复记录与业务提交>)。当前设备更新使用[新鲜设备状态提交](<device-state-commit.md>)，只更新有本次事实支持的已有设备。视觉事件等待对应 Schema。
 
 ### 模拟实体初始化与设备提交
 

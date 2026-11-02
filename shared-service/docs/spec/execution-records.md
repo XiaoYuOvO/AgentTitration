@@ -51,6 +51,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |
 | protocol_registered | 当前代次下已验证的 Pico 登记事实 |
 | device_observation | 成员事件、终态、状态、计数及证据来源 |
+| device_state_committed | 已刷盘 STATE 事实支持的当前模拟设备状态，见[状态提交](<device-state-commit.md>) |
 | effect_committed | 设备影响或纯任务进度的完整业务状态更新；phase 区分 reserve、settle、release、mark_unknown、progress |
 | vision_context_committed | 绑定、窗口和最终判断上下文 |
 | vision_conclusion_committed | 视觉结论与有效范围 |
