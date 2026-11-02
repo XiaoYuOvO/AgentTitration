@@ -85,25 +85,27 @@ Windows 通过 Koffi 使用独占文件句柄获取目录独占权，目录身�
 
 未取得目录锁的候选进程不写日志，不发布自己的地址，也不打开串口。客户端在有限等待后重新读取发现信息；等待与重试上限在配置规格中定义。
 
-## M1 只读独立启动
+## M1 独立启动
 
-service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。显式 mock=false 在取得目录独占权前拒绝。运行目录必须已存在；启动不执行 init，也不补建配置、凭据和权威日志。
+service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。显式 mock=false 在取得目录独占权前拒绝。运行目录必须已存在。启动不执行 init，配置、凭据和权威入口必须可验证。
 
-本片复用 WindowsRuntimeOwnership、真实追加文件会话和认证 HTTP 工厂。追加会话只用于发现候选与入口生命周期，启动不打开日志追加句柄。装配先持有目录，再经受控文件端口读取并验证凭据。凭据缺失或无效时，启动失败且不监听、不发布。
+装配复用 WindowsRuntimeOwnership、真实追加文件会话和认证 HTTP 工厂。装配先持有目录，再验证凭据。凭据缺失或无效时，启动失败且不监听、不发布。
 
-有效凭据建立后，装配复用 inspectInitializedRuntime 校验配置、引用、模拟快照和已发布日志。全部通过时，startup_blocked 为 writable_recovery_unavailable；校验失败时为 runtime_validation_failed。两者均发布 startup_status=read_only、storage_status=read_only、device_ready=false、hardware_verified=false，storage_epoch=1 表示本次只读校验上下文。查询结果不表示已完成可写恢复。ServiceSnapshot 的可选 startup_blocked 使用闭合枚举，既有调用方可省略。
+有效凭据建立后，装配调用[模拟日志恢复](<runtime-recovery.md>)。恢复成功的实例提供[软件等待服务](<runtime-wait-service.md>)。存储经验证且恢复记录已确认后，startup_status 为 ready，storage_status 为 verified。supported_plans 当前为 all_wait。设备连接仍关闭，device_ready 与 hardware_verified 均为 false。
 
-本片仅提供认证 service 状态。plan_preview、task_submit、task_read、request_read 均为 false。supported_plans 保留已实现的 all_wait 和 single_uv 类型，是否可调用由对应能力位决定。只读应用拒绝业务查询和提交，返回 STORAGE_UNAVAILABLE；任务提交不登记请求。HTTP 工厂继续验证用途和请求结构。只读应用拒绝提交前核对当前实例与认证主体。装配不构造写入器、任务驱动或设备连接，不自动执行旧任务。
+配置或日志数据验证失败时，服务按软件等待规格的诊断门禁提供只读状态。startup_blocked 为 runtime_validation_failed，业务能力位全部关闭。恢复写入或平台操作失败时停止启动，内部保存原恢复结果。显式 runReadOnlyService API 保留原只读校验，不执行恢复。
 
-认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，装配先按[旧发现退役](<#持锁启动的旧发现退役>)验证并撤销旧入口。DiscoveryPublication 随后首次发布本实例入口。旧入口无效、目录身份不符、内容变化或退役失败时，装配停止发布并关闭本次 HTTP 服务。失败结果保留退役诊断与独立清理故障。权威日志代次切换遵守[连续发布链](<publication-chain.md>)。[模拟日志恢复装配](<runtime-recovery.md>)为后续可写启动准备写入器，当前 service run 的可写恢复继续关闭。
+认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，装配先按[旧发现退役](<#持锁启动的旧发现退役>)验证并撤销旧入口。DiscoveryPublication 随后首次发布本实例入口。旧入口无效、目录身份不符、内容变化或退役失败时，装配停止发布并关闭本次 HTTP 服务。发现发布确认后，实例才开放新提交。
 
-Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭 HTTP 服务，再撤销本实例发现入口，随后排空文件会话，最后释放目录独占权。重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件；会话未正常排空时拒绝释放目录独占权。启动失败也按已取得资源执行清理，保留首个启动错误和独立清理错误。
+Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭提交门禁并中止软件等待，再关闭 HTTP 和排空应用。随后撤销本实例发现入口，排空文件会话，最后释放目录独占权。任务保持最后已刷盘状态，下次恢复时转为 interrupted。
 
-CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字段包含 schema_version、status、code、runtime_directory、service_instance_id；status 为 stopped 或 failed，code 为闭合枚举。正常退出返回 stopped/ok，退出码为 0；启动或清理失败退出码为 1。失败代码固定为 unsupported_platform、occupied、directory_unavailable、credentials_unavailable、file_session_failed、listen_failed、publication_failed、startup_failed、cleanup_failed。内部诊断保留平台与发现故障，CLI 不输出凭据或原始异常。
+重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件。会话未正常排空时拒绝释放目录独占权。启动失败按已取得资源清理，保留首个启动错误和独立清理错误。
 
-可执行 CLI 在失败结果写入完成后结束整个进程。失效 Worker 和保留句柄由进程退出释放，不能只设置 process.exitCode 后继续挂起。可复用的 runCli 与 runReadOnlyService 返回结果，由调用方管理进程；内部不单独终止失效 Worker。终端正常退出不实现管理用途的 service stop，也不替代其请求一致性门禁。
+CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字段包含 schema_version、status、code、runtime_directory、service_instance_id。status 为 stopped 或 failed，code 使用闭合枚举。正常退出返回 stopped/ok，退出码为 0。启动或清理失败退出码为 1。失败代码保持原 RuntimeServiceCode，内部诊断不输出到 CLI。
 
-关键验证覆盖真实 CLI 前台启动与认证状态、同目录竞争、只读任务拒绝、终端退出处理与发现撤销、释放后重启，以及无效凭据和配置/日志损坏的诊断分流。测试仅创建新目录。Windows 测试在独立子进程内触发 Node 信号事件，验证 CLI 清理处理；操作系统控制台信号的传递另由终端运行环境负责。
+可执行 CLI 在失败 JSON 写完后结束整个进程。失效 Worker 和保留句柄由进程退出释放。可复用的 runCli、runService 与 runReadOnlyService 返回结果，由调用方管理进程。管理 service stop 仍遵守独立请求一致性门禁。
+
+关键验证覆盖真实 CLI 等待提交、任务与请求查询、重启中断及名额保留。目录竞争、发现退役与撤销继续回归。配置和日志损坏验证诊断分流，平台故障验证停止启动。测试只创建新目录。Windows 测试在独立子进程触发 Node 信号事件，终端负责操作系统控制台信号的传递。
 
 ## 发现信息发布
 

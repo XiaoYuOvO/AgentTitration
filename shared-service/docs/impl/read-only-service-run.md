@@ -1,6 +1,6 @@
 # 只读独立服务启动
 
-CLI 的 service run 以前台进程持有运行目录，提供认证状态诊断。入口遵守[只读启动规格](<../spec/runtime-directory.md#m1-只读独立启动>)。
+runReadOnlyService 提供显式只读诊断入口。该 API 与 CLI 的恢复启动共享生命周期，遵守[独立启动规格](<../spec/runtime-directory.md#m1-独立启动>)。
 
 ## 启动装配
 
