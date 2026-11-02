@@ -6,6 +6,8 @@ CLI service run 调用 runService。入口复用原目录持有、认证 HTTP、
 
 恢复成功后，实例提供计划预览、任务提交、任务查询和请求查询。当前可提交范围为 all_wait。device_ready 和 hardware_verified 均为 false，实例不连接模拟设备。单 UV 的设备状态更新与新鲜许可由后续装配接入。
 
+ServiceSnapshot.capabilities.supported_plans 使用 SupportedPlan 枚举的唯一元素数组，替代固定的双元素元组。空数组表示没有已装配计划。客户端与服务使用同一生成 Schema。
+
 ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时沿用已实现的全部驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。已有 HTTP/CLI 模拟 UV 装配保持原行为。
 
 ## 启动与状态
