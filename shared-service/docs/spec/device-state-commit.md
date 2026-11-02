@@ -2,9 +2,9 @@
 
 ## 目的与范围
 
-恢复后的设备状态为 unknown。新连接的 STATE 观测先作为事实刷盘，再通过 device_state_committed 更新设备实体。该路径为独立模拟设备启动提供状态基础。
+恢复后的设备状态为 unknown。新连接的 STATE 与 CAPS 观测先作为事实刷盘，再通过 device_state_committed 更新设备实体。该路径为独立模拟设备启动提供状态基础。
 
-首片支持 SYSTEM 和 UV 的状态观测。当前独立服务仍按[软件等待服务](<runtime-wait-service.md>)运行。能力、明确停止依据和独立 UV 启动按依赖接入。
+当前支持 SYSTEM、UV 状态及[UV 能力观测](<simulated-capabilities.md>)。独立服务仍按[软件等待服务](<runtime-wait-service.md>)运行。明确停止依据和独立 UV 启动按依赖接入。
 
 ## 契约
 
@@ -16,11 +16,11 @@ DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 包含 ope
 
 ## 事实与当前状态
 
-提交必须引用已刷盘的 SystemState 或 UV ResourceState。原实例、原通信代次、观察代次及查询身份必须一致。关联的 STATE 意图和 protocol_registered 均须已刷盘，顺序为意图、登记、状态观测。意图的资源必须等于提交资源。
+提交引用已刷盘的 SystemState、UV ResourceState 或成功 UV CAPS 终态。原实例、原通信代次、观察代次及查询身份必须一致。查询意图和 protocol_registered 均须已刷盘，顺序为意图、登记、观测。STATE 核对资源，CAPS 核对请求页。具体规则由投影类提供。
 
 SYSTEM 观测必须报告通信已同步。设备尚无通信代次时，可绑定本次代次；已有代次时必须相同。UV 提交要求设备已绑定相同代次。协议状态版本不得退后，UV 资源版本也不得退后。已有在途任务单元时，事实仍可保存，设备状态提交被拒绝。
 
-入队只复制和校验固定输入。出队时从私存实体与事实重算完整替换值。调用方给出的替换值必须逐项一致，不能夹带能力、库存或任务变更。旧实例或旧代次的事实不能恢复当前物理依据。
+入队只复制和校验固定输入。出队时从私存实体与事实重算完整替换值。调用方给出的替换值必须逐项一致，只有对应观测支持的状态可变更。库存和任务保持原值。旧实例或旧代次的事实不能恢复当前物理依据。
 
 ## 状态投影
 
@@ -31,6 +31,8 @@ UV 更新协议状态版本和 UV 资源版本。reference 的已知值采用 bo
 新观测缺少位置或参考值时，该项转为 unknown。旧已知值作为 candidate 保留，原未知候选保持原值。unknown_reason 使用 evidence_invalidated。新状态引用当前日志事件和新主机版本。
 
 busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留原停止依据。资源版本变化时，stopped 转为 unknown 并保留旧候选。busy=false 不能单独确认 stopped=true。其余资源、能力、液路、库存、未决影响和旧任务均保持原值。该提交不解除人工核对或运动门禁。
+
+UV CAPS 只更新本次已验证的能力或其未知候选，规则见[模拟能力投影](<simulated-capabilities.md#uv-能力投影>)。停止与参考依据保持原值。
 
 ## 原子性与重放
 
