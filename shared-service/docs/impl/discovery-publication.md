@@ -32,4 +32,4 @@ retire 以固定入口为源，携带相同内容依据，改名到本实例的�
 
 类型检查与构建通过。lint 为 0 条错误、40 条存量警告。
 
-[只读 service run](<read-only-service-run.md>)已接入发现发布与正常撤销。异常退出遗留的合法入口先由[旧发现退役](<stale-discovery-retirement.md>)保留原字节，再发布新实例。现有[恢复写入器](<recovery-handoff.md#写入门禁>)要求新的空活动段。后续代次按[连续发布链](<publication-chain.md>)推进。[记录候选](<tail-isolation.md#新代次与发布候选>)和[发布协调器](<tail-isolation.md#发布与重读交接>)已通过真实 Worker 验证。独立恢复启动仍待装配。可写恢复门禁保持关闭。
+[独立等待服务](<wait-service-run.md>)与[显式只读 API](<read-only-service-run.md>)共用发现发布和正常撤销。异常退出遗留的合法入口先由[旧发现退役](<stale-discovery-retirement.md>)保留原字节，再发布新实例。[恢复写入器](<recovery-handoff.md#写入门禁>)要求新的空活动段。后续代次按[连续发布链](<publication-chain.md>)推进。[记录候选](<tail-isolation.md#新代次与发布候选>)和[发布协调器](<tail-isolation.md#发布与重读交接>)已通过真实 Worker 验证。等待服务只在恢复提交和发现发布确认后开放新提交。

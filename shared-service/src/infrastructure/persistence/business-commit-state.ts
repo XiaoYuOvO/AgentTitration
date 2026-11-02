@@ -1,4 +1,5 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 export enum BusinessCommitPreparationStatus {
   Ready = "ready",
 }
@@ -72,6 +73,11 @@ export class BusinessCommitState {
   private settlements = new Map<string, PublishedSettlement>();
   private facts = new Map<string, DurableFact>();
 
+  unfinishedTaskIds(): string[] {
+    return [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Task
+      && entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled)
+      .map(entity => entity.entity_id).sort();
+  }
   readTask(task_id: string): SimulationTaskEntity | null {
     const entity = this.entities.get(`task/${task_id}`);
     return entity?.entity_kind === EntityKind.Task ? structuredClone(entity) : null;

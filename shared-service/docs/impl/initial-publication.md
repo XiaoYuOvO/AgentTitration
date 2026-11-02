@@ -16,7 +16,7 @@
 
 [真实 Worker 首次发布](<first-publication.md>)把入口候选移动到固定入口。[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)再重建全部实体。实际发布描述和最后边界分别与本次计划、初始化回执比较，全部一致才返回 initialized。
 
-成功结果只提供发布描述和回执。[CLI 初始化](<runtime-initialization.md>)调用该入口保存模拟实体。[只读 service run](<read-only-service-run.md>)读取已发布日志。可写恢复门禁和设备许可仍待接入启动装配。
+成功结果只提供发布描述和回执。[CLI 初始化](<runtime-initialization.md>)调用该入口保存模拟实体。[恢复后的等待服务](<wait-service-run.md>)从已发布日志恢复，并在新段保存恢复提交。设备状态更新与许可仍待装配。
 
 ## 故障与旧文件
 

@@ -8,7 +8,7 @@ CLI service run 调用 runService。入口复用原目录持有、认证 HTTP、
 
 ServiceSnapshot.capabilities.supported_plans 使用 SupportedPlan 枚举的唯一元素数组，替代固定的双元素元组。空数组表示没有已装配计划。客户端与服务使用同一生成 Schema。
 
-ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时沿用已实现的全部驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。已有 HTTP/CLI 模拟 UV 装配保持原行为。
+ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时使用全等待和单 UV 驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。已有 HTTP/CLI 模拟 UV 装配保持原行为。
 
 ## 启动与状态
 
@@ -22,7 +22,7 @@ HTTP 监听和发现入口确认发布后，实例才开放新提交。存储故
 
 ## 诊断与启动失败
 
-配置或原日志的数据验证失败，且没有平台读取或关闭故障时，服务使用原只读应用提供认证诊断。状态原因为 runtime_validation_failed。全部业务操作能力位关闭。
+配置或日志内容无效，且文件读取与关闭均正常时，服务提供只读认证诊断。状态原因为 runtime_validation_failed。全部业务操作能力位关闭。
 
 凭据缺失或无效仍拒绝监听和发布。恢复进入目录、候选、发布、维护或提交阶段后失败时，停止本次启动。文件读取或关闭故障同样停止启动。内部诊断保存原恢复结果和独立清理故障。CLI 沿用 RuntimeServiceResult，不输出凭据或内部原始故障。
 

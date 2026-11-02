@@ -130,8 +130,8 @@ class ServiceRunCommand extends CliCommand {
     const control = new AbortController(), stop = () => control.abort();
     process.on("SIGINT", stop); process.on("SIGTERM", stop);
     try {
-      const { runReadOnlyService } = await import("./infrastructure/runtime/run-read-only-service.js");
-      const attempt = await runReadOnlyService(runtime, control.signal);
+      const { runService } = await import("./infrastructure/runtime/run-read-only-service.js");
+      const attempt = await runService(runtime, control.signal);
       return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1 };
     } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }

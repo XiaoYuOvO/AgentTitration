@@ -1,5 +1,5 @@
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
-import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
+import { QueryStatus, ServiceCapability, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -33,7 +33,8 @@ export type ServiceApplicationOptions = Readonly<{
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
-  uv_factory: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
+  supported_plans?: readonly SupportedPlan[];
+  uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const validateTaskGet = createValidator(TaskGetInputSchema), validateRequestGet = createValidator(RequestGetInputSchema);
@@ -121,7 +122,8 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
-    this.options = { ...options }; this.active = options.initial_active_task_id;
+    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? Object.values(SupportedPlan))]) };
+    this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task) => this.view(task)),
@@ -150,9 +152,9 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (checked.value.mock === false) return rejected(error(ApiErrorCode.UnsupportedMode, "当前入口只执行模拟任务。"));
     const submitted_plan: Plan = { move_list: checked.value.move_list,
       ...(checked.value.initial_volumes_ml === undefined ? {} : { initial_volumes_ml: checked.value.initial_volumes_ml }) };
-    const fixed_plan = fillPlanDefaults(submitted_plan), driver = resolveServiceTaskDriver(fixed_plan);
+    const fixed_plan = fillPlanDefaults(submitted_plan), driver = resolveServiceTaskDriver(fixed_plan, this.options.supported_plans);
     if (driver === undefined) {
-      return rejected(error(ApiErrorCode.UnsupportedAction, "当前入口支持全等待计划或单UV。"));
+      return rejected(error(ApiErrorCode.UnsupportedAction, "当前计划不在本实例支持范围内。"));
     }
     let prepared: PreparedServiceTask | null = null, launch: PreparedServiceTask | null = null;
     const result = await this.serial.run(() => this.options.admission.admit<TaskAcceptedView>({ context, operation: ServiceOperation.TaskSubmit,

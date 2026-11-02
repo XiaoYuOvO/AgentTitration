@@ -1,6 +1,7 @@
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { UvExecutionStatus } from "./tasks/uv-task-executor.js";
+import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
 import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -64,6 +65,8 @@ class WaitServiceTaskDriver extends ServiceTaskDriver {
 class UvServiceTaskDriver extends ServiceTaskDriver {
   override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Uv; }
   override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.uv_factory;
+    if (!factory) throw new UvTransitionError(UvTransitionErrorCode.PreconditionFailed);
     const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const execution_identity = { unit_id: options.uuid(), operation_id: options.uuid(), pause_id: options.uuid() };
     const identity = { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! };
@@ -71,7 +74,7 @@ class UvServiceTaskDriver extends ServiceTaskDriver {
     const request = { task_id: task.entity_id, identity, execution_identity, reserve_commit_id: options.uuid(),
       settle_commit_id: options.uuid(), correlation: prepared.draft.correlation };
     return { ...prepared, drive: async (store) => {
-      const result = await options.uv_factory({ store, snapshot: task.value.snapshot }).execute(request);
+      const result = await factory({ store, snapshot: task.value.snapshot }).execute(request);
       return result.status === UvExecutionStatus.Succeeded ? null : result.code;
     } };
   }
@@ -80,6 +83,6 @@ const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freez
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
 });
-export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>): ServiceTaskDriver | undefined {
-  return Object.values(drivers).find((driver) => driver.supports(plan));
+export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = Object.values(SupportedPlan)): ServiceTaskDriver | undefined {
+  return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
 }

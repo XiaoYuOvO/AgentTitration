@@ -3,7 +3,7 @@ import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "../../../contracts/src/device-results.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { ServiceOperation } from "../../../contracts/src/service-requests.js";
+import { ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { UvExecutionStatus, UvExecutionCode } from "../../src/application/tasks/uv-task-executor.js";
 import type { UvExecutionResult } from "../../src/application/tasks/uv-task-executor.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
@@ -28,7 +28,7 @@ const principal = (purpose: Principal["purpose"]): Principal => ({ purpose, sess
 const request = (id: number, purpose: Principal["purpose"] = ClientPurpose.Management): RequestContext => ({
   service_instance_id: instance, request_id: fixtureId(id), principal: principal(purpose),
 });
-function scenario() {
+function scenario(supported_plans: readonly SupportedPlan[] = Object.values(SupportedPlan)) {
   const base = createActionContext(), files = new MemoryJournalFiles();
   const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     service_instance_id: instance, segment_id: fixtureId(803), initial_offset: 0, last_durable_boundary: null,
@@ -48,7 +48,7 @@ function scenario() {
   const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
   const execute = vi.fn(() => terminal.promise), uv_factory = vi.fn(() => ({ execute }));
   const app = new ServiceApplication({ service_instance_id: instance, initial_active_task_id: null,
-    admission: new RequestAdmission(instance), store: writer, uuid, resources, uv_factory,
+    admission: new RequestAdmission(instance), store: writer, uuid, resources, uv_factory, supported_plans,
     authorize: (actor, capability) => authority.authorize(actor, capability),
     validateCurrentIdentity: (actor) => authority.validateCurrentIdentity(actor),
     storage: () => ({ writable: writer.status().fault === null, storage_epoch: writer.status().storage_epoch }),
@@ -61,6 +61,13 @@ function scenario() {
 }
 
 describe("服务应用准入与后台驱动", () => {
+  it("实例计划子集在受理前拒绝UV，外部数组修改不改变门禁", async () => {
+    const supported = [SupportedPlan.AllWait], env = scenario(supported);
+    supported.push(SupportedPlan.SingleUv);
+    expect(await env.app.submit(ServiceOperation.TaskSubmit, request(830), { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true }))
+      .toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
+    expect(env.uuid).not.toHaveBeenCalled(); expect(env.resources).not.toHaveBeenCalled(); expect(env.uv_factory).not.toHaveBeenCalled();
+  });
   it("同请求只创建一次且受理先于UV驱动结束，未知终态保留名额及原请求结果", async () => {
     const env = scenario(), input = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true } as const;
     const first = await env.app.submit(ServiceOperation.TaskSubmit, request(810), input);

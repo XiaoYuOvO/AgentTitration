@@ -58,7 +58,7 @@ export const ServiceSnapshotSchema = Type.Object({ schema_version: SchemaVersion
   storage_status: Type.Union([Type.Literal(StorageStatus.Verified), Type.Literal(StorageStatus.ReadOnly)]), storage_epoch: PositiveInteger,
   device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   capabilities: Type.Object({ plan_preview: Type.Boolean(), task_submit: Type.Boolean(), task_read: Type.Boolean(), request_read: Type.Boolean(),
-    supported_plans: Type.Tuple([Type.Literal(SupportedPlan.AllWait), Type.Literal(SupportedPlan.SingleUv)]) }, { additionalProperties: false }),
+    supported_plans: Type.Array(Type.Enum(SupportedPlan), { uniqueItems: true }) }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export const PlanPreviewViewSchema = PlanAnalysisSchema;
 export type TaskSubmitInput = DeepReadonly<Static<typeof TaskSubmitInputSchema>>;

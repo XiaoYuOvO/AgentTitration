@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
-import { StartupStatus } from "../../../../contracts/src/runtime.js";
-import { RuntimeServiceCode, RuntimeServiceStatus, RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
+import { RuntimeServiceCode, RuntimeServiceStatus } from "../../../../contracts/src/runtime-service.js";
 import type { RuntimeServiceResult } from "../../../../contracts/src/runtime-service.js";
-import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
-import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
-import { DeviceMode } from "../../../../contracts/src/simulation.js";
-import { ReadOnlyServiceApplication } from "../../application/read-only-service-application.js";
 import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../ports/platform.js";
 import type { AcquireRuntimeResult, PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import { JournalReadFailure } from "../persistence/journal-segment-types.js";
@@ -20,14 +15,16 @@ import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
 import { DiscoveryPublication, DiscoveryPublicationState } from "./discovery-publication.js";
 import type { DiscoveryPublicationResult } from "./discovery-publication.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
-import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
+import { ReadOnlyApplicationStartup, RuntimeApplicationStartupError } from "./runtime-service-application.js";
+import type { FailedRuntimeRecovery, RuntimeApplicationHost, RuntimeApplicationStartup } from "./runtime-service-application.js";
+import { RecoveredWaitApplicationStartup } from "./recovered-wait-application.js";
 import { retireStaleDiscovery } from "./stale-discovery-retirement.js";
 import type { StaleDiscoveryResult } from "./stale-discovery-retirement.js";
 
 export type RuntimeServiceDiagnostic = Readonly<{ acquire_error?: Exclude<AcquireRuntimeResult, { status: RuntimeAcquireStatus.Owned }>;
   credential_read_error?: JournalReadError; platform_fault?: PlatformFault; publication_error?: DiscoveryPublicationResult;
   stale_discovery_error?: StaleDiscoveryResult; stale_retired_path?: string;
-  retirement_error?: DiscoveryPublicationResult; shutdown_fault?: PlatformFault;
+  retirement_error?: DiscoveryPublicationResult; shutdown_fault?: PlatformFault; recovery_error?: FailedRuntimeRecovery;
   release_error?: Awaited<ReturnType<WindowsRuntimeOwnership["release"]>>; cleanup_failed?: true }>;
 export type RuntimeServiceAttempt = Readonly<{ result: RuntimeServiceResult; diagnostic: RuntimeServiceDiagnostic }>;
 class RuntimeServiceFailure extends Error {
@@ -39,22 +36,26 @@ function waitForStop(signal: AbortSignal): Promise<void> {
     else signal.addEventListener("abort", () => resolve(), { once: true });
   });
 }
-class ReadOnlyRuntime {
+class RuntimeService {
   private readonly ownership = new WindowsRuntimeOwnership();
   private lease: RuntimeLease | undefined;
   private files: RuntimeAppendSession | undefined;
   private server: FastifyInstance | undefined;
   private publication: DiscoveryPublication | undefined;
+  private application: RuntimeApplicationHost | undefined;
   private service_instance_id: string | null = null;
   private code = RuntimeServiceCode.Ok;
   private diagnostic: RuntimeServiceDiagnostic = {};
-  constructor(private readonly runtime: string) {}
+  constructor(private readonly runtime: string, private readonly startup: RuntimeApplicationStartup) {}
   async run(signal: AbortSignal): Promise<RuntimeServiceAttempt> {
     try {
       if (process.platform !== "win32" || process.arch !== "x64") throw new RuntimeServiceFailure(RuntimeServiceCode.UnsupportedPlatform);
       await this.start();
       await waitForStop(signal);
-    } catch (cause) { this.code = cause instanceof RuntimeServiceFailure ? cause.code : RuntimeServiceCode.StartupFailed; }
+    } catch (cause) {
+      if (cause instanceof RuntimeApplicationStartupError) this.diagnostic = { ...this.diagnostic, recovery_error: cause.recovery };
+      this.code = cause instanceof RuntimeServiceFailure ? cause.code : RuntimeServiceCode.StartupFailed;
+    }
     finally { await this.cleanup(); }
     return { result: { schema_version: 1, status: this.code === RuntimeServiceCode.Ok ? RuntimeServiceStatus.Stopped : RuntimeServiceStatus.Failed,
       code: this.code, runtime_directory: this.runtime, service_instance_id: this.service_instance_id }, diagnostic: this.diagnostic };
@@ -79,26 +80,22 @@ class ReadOnlyRuntime {
       if (cause instanceof JournalReadFailure) this.diagnostic = { credential_read_error: cause.detail };
       throw new RuntimeServiceFailure(RuntimeServiceCode.CredentialsUnavailable);
     }
-    const valid = await inspectInitializedRuntime(this.files);
-    const snapshot = this.snapshot(valid ? RuntimeStartupBlockReason.WritableRecoveryUnavailable : RuntimeStartupBlockReason.RuntimeValidationFailed);
+    this.application = await this.startup.start({ files: this.files, authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity });
+    if (this.application.recovery_error) this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
+    const host = this.application;
     try {
-      this.server = await createM1HttpService({ application: new ReadOnlyServiceApplication(this.service_instance_id, principal => authority.validateCurrentIdentity(principal)),
-        authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => snapshot });
+      this.server = await createM1HttpService({ application: host.application, authority: host.authority,
+        service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot() });
     } catch { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed); }
     await this.publish();
-  }
-  private snapshot(startup_blocked: RuntimeStartupBlockReason): ServiceSnapshot {
-    return { schema_version: 1, runtime_identity: this.lease!.identity, startup_status: StartupStatus.ReadOnly, startup_blocked,
-      storage_status: StorageStatus.ReadOnly, storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
-      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false,
-        supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } };
+    this.application.activate();
   }
   private async publish(): Promise<void> {
     const address = this.server!.server.address();
     if (!address || typeof address === "string") throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed);
     this.publication = new DiscoveryPublication(this.files!, { schema_version: 1, service_instance_id: this.service_instance_id,
       host: "127.0.0.1", port: address.port, pid: process.pid, started_at: new Date().toISOString(), runtime_identity: this.lease!.identity,
-      api_version: "v1", protocol_version: "AT1", startup_status: StartupStatus.ReadOnly });
+      api_version: "v1", protocol_version: "AT1", startup_status: this.application!.startup_status });
     const stale = await retireStaleDiscovery(this.files!, this.lease!.identity);
     if (stale.status === PublicationStatus.Uncertain || stale.error) {
       this.diagnostic = { ...this.diagnostic, stale_discovery_error: stale };
@@ -116,7 +113,9 @@ class ReadOnlyRuntime {
     if (this.code === RuntimeServiceCode.Ok) this.code = RuntimeServiceCode.CleanupFailed;
   }
   private async cleanup(): Promise<void> {
+    this.application?.stop();
     try { await this.server?.close(); } catch { this.cleanupFailed(); }
+    try { await this.application?.drain(); } catch { this.cleanupFailed(); }
     if (this.publication?.state === DiscoveryPublicationState.Published) {
       const retired = await this.publication.retire();
       if (retired.status !== PublicationStatus.Published) {
@@ -145,5 +144,8 @@ class ReadOnlyRuntime {
   }
 }
 export function runReadOnlyService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
-  return new ReadOnlyRuntime(resolve(runtime)).run(signal);
+  return new RuntimeService(resolve(runtime), new ReadOnlyApplicationStartup()).run(signal);
+}
+export function runService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
+  return new RuntimeService(resolve(runtime), new RecoveredWaitApplicationStartup()).run(signal);
 }

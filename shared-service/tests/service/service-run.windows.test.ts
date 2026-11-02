@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CredentialsSchema, DiscoverySchema } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { ActionType } from "../../../contracts/src/plan.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
-import { ServiceResponseSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -75,6 +76,27 @@ async function status(found: Discovery, token?: string) {
   if (!checked.valid) throw new Error("Invalid service response.");
   return { status: response.status, value: checked.value };
 }
+async function ready(found: Discovery, token: string): Promise<void> {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if ((await status(found, token)).value.data?.capabilities.task_submit) return;
+    await new Promise(done => setTimeout(done, 20));
+  }
+  throw new Error("Service did not open task admission.");
+}
+async function task(found: Discovery, token: string, task_id: string, expected: TaskStatus) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+    const checked = createValidator(TaskResponseSchema)(await response.json());
+    if (!checked.valid) throw new Error("Invalid task response.");
+    const current = checked.value.data;
+    if (current?.status === expected && (expected !== TaskStatus.Running
+      || (current.progress?.action === ActionType.Wait && current.progress.deadline_at !== null))) return current;
+    await new Promise(done => setTimeout(done, 20));
+  }
+  throw new Error("Task did not reach expected state.");
+}
 async function available(runtime: string) {
   const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
@@ -82,7 +104,7 @@ async function available(runtime: string) {
 }
 const dataPaths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json", "credentials/access.json",
   "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
-describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("只读独立服务真实CLI", () => {
+describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后独立等待服务真实CLI", () => {
   let root: string, runtime: string;
   beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "at-service-run-")); runtime = join(root, "runtime"); });
   afterEach(async () => {
@@ -91,25 +113,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("只读�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-service-run-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   });
-  it("前台启动、认证诊断、独占与只读门禁，退出撤销后可重启且原数据不变", async () => {
+  it("恢复启动后真实CLI完成等待，UV拒绝，退出可重启且原数据不变", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
     if (!credentials.valid) throw new Error("Invalid credentials fixture.");
     const token = credentials.value.entries.management.token!;
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
-    expect(found).toMatchObject({ startup_status: "read_only", host: "127.0.0.1" });
+    expect(found).toMatchObject({ startup_status: "ready", host: "127.0.0.1" });
     expect((await status(found)).status).toBe(401);
-    expect((await status(found, token)).value.data).toMatchObject({ startup_status: "read_only", startup_blocked: "writable_recovery_unavailable",
-      storage_status: "read_only", device_ready: false, hardware_verified: false,
-      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false } });
+    await ready(found, token);
+    expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
+      storage_status: "verified", device_ready: false, hardware_verified: false,
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
-    const submitted = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true, move_list: [{ action: ActionType.Wait, seconds: 0.001 }] }), signal: AbortSignal.timeout(10000) });
-    const refused = createValidator(TaskSubmitResponseSchema)(await submitted.json());
+    const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }));
+    const submitted = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", request_id]).result;
+    expect(submitted.code).toBe(0);
+    if (!submitted.value || typeof submitted.value !== "object" || !("value" in submitted.value)) throw new Error("Invalid CLI submission.");
+    const accepted = createValidator(TaskSubmitResponseSchema)(submitted.value.value);
+    if (!accepted.valid || !accepted.value.data || accepted.value.data.task_id === null) throw new Error("Missing accepted task.");
+    expect(accepted.value.request_registered).toBe(true);
+    const task_id = accepted.value.data.task_id;
+    expect((await task(found, token, task_id, TaskStatus.Succeeded)).status).toBe(TaskStatus.Succeeded);
+    const queried = await cli(["task", "status", "--runtime", runtime, "--task-id", task_id]).result;
+    expect(queried.code).toBe(0); expect(queried.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
+    const registered = await cli(["request", "status", "--runtime", runtime, "--purpose", "management", "--request-id", request_id]).result;
+    expect(registered.code).toBe(0); expect(registered.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
+    const uv = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true, move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }), signal: AbortSignal.timeout(10000) });
+    const refused = createValidator(TaskSubmitResponseSchema)(await uv.json());
     if (!refused.valid) throw new Error("Invalid task rejection.");
-    expect(submitted.status).toBe(503); expect(refused.value).toMatchObject({ request_registered: false, error: { code: "STORAGE_UNAVAILABLE" } });
+    expect(refused.value).toMatchObject({ request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
     const competing = await cli(["service", "run", "--runtime", runtime]).result;
     expect(competing.code).toBe(1); expect(competing.value).toMatchObject({ status: "failed", code: "occupied" });
     await stopped(running);
@@ -121,6 +159,36 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("只读�
     await stopped(restarted, "SIGTERM");
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
+  }, 120000);
+  it("长等待退出后重启为中断，旧任务保留且继续占用名额", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
+    if (!credentials.valid) throw new Error("Invalid credentials fixture.");
+    const token = credentials.value.entries.management.token!;
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
+    await ready(found, token);
+    const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
+        move_list: [{ action: ActionType.Wait, seconds: 3600 }] }), signal: AbortSignal.timeout(10000) });
+    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    if (!accepted.valid || !accepted.value.data || accepted.value.data.task_id === null) throw new Error("Missing accepted task.");
+    const task_id = accepted.value.data.task_id, before = await task(found, token, task_id, TaskStatus.Running);
+    const stopped_at = Date.now(); await stopped(running);
+    expect(Date.now() - stopped_at).toBeLessThan(10000);
+    await available(runtime);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted);
+    await ready(next, token);
+    const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
+    expect(recovered.progress).toEqual(before.progress);
+    expect(recovered.execution_blocked).toBe("RECOVERY_REQUIRED");
+    const fresh = await fetch(`http://127.0.0.1:${next.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
+        move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }), signal: AbortSignal.timeout(10000) });
+    const busy = createValidator(TaskSubmitResponseSchema)(await fresh.json());
+    if (!busy.valid) throw new Error("Invalid busy response.");
+    expect(busy.value).toMatchObject({ request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
+    expect((await task(next, token, task_id, TaskStatus.Interrupted)).progress).toEqual(before.progress);
+    await stopped(restarted, "SIGTERM");
   }, 120000);
   it("真实服务被终止后，新持有者退役旧发现并启动新实例，旧运行文件保持原值", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

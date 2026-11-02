@@ -1,6 +1,6 @@
 # 模拟日志恢复装配
 
-[恢复入口](<../../src/infrastructure/runtime/recover-runtime-journal.ts>)在原文件会话上准备新代次和恢复写入器。调用遵守[恢复装配规格](<../spec/runtime-recovery.md>)。CLI 可写启动仍待服务装配接入。
+[恢复入口](<../../src/infrastructure/runtime/recover-runtime-journal.ts>)在原文件会话上准备新代次和恢复写入器。调用遵守[恢复装配规格](<../spec/runtime-recovery.md>)。[独立等待服务](<wait-service-run.md>)已使用恢复后的写入器，设备状态更新仍待装配。
 
 ## 验证与来源
 

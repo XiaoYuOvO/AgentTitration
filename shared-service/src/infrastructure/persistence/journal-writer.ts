@@ -105,6 +105,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       recovery_pending: this.recoveryPending, pending_tail_isolations: this.isolation.pending };
   }
 
+  unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
+
   readTask(task_id: string): SimulationTaskEntity | null {
     return this.business.readTask(task_id);
   }

@@ -1,0 +1,51 @@
+import { StartupStatus } from "../../../../contracts/src/runtime.js";
+import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
+import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
+import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
+import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
+import { DeviceMode } from "../../../../contracts/src/simulation.js";
+import { ReadOnlyServiceApplication } from "../../application/read-only-service-application.js";
+import type { ServiceApplicationPort } from "../../ports/requests.js";
+import type { CredentialAuthority } from "../../service/credentials.js";
+import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
+import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
+import { RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
+import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
+
+export type FailedRuntimeRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Failed }>;
+export type RuntimeApplicationContext = Readonly<{ files: RuntimeAppendSession; authority: CredentialAuthority;
+  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity }>;
+export abstract class RuntimeApplicationHost {
+  abstract readonly application: ServiceApplicationPort;
+  abstract readonly startup_status: StartupStatus;
+  constructor(readonly authority: CredentialAuthority, readonly recovery_error: FailedRuntimeRecovery | null = null) {}
+  abstract snapshot(): ServiceSnapshot;
+  activate(): void {}
+  stop(): void {}
+  async drain(): Promise<void> {}
+}
+export abstract class RuntimeApplicationStartup {
+  abstract start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost>;
+}
+export class RuntimeApplicationStartupError extends Error {
+  constructor(readonly recovery: FailedRuntimeRecovery) { super("Runtime recovery failed."); this.name = "RuntimeApplicationStartupError"; }
+}
+export class ReadOnlyApplicationHost extends RuntimeApplicationHost {
+  override readonly startup_status = StartupStatus.ReadOnly;
+  override readonly application: ReadOnlyServiceApplication;
+  constructor(private readonly context: RuntimeApplicationContext, private readonly reason: RuntimeStartupBlockReason, recovery_error: FailedRuntimeRecovery | null = null) {
+    super(context.authority, recovery_error);
+    this.application = new ReadOnlyServiceApplication(context.service_instance_id, principal => this.authority.validateCurrentIdentity(principal));
+  }
+  override snapshot(): ServiceSnapshot {
+    return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: this.startup_status, startup_blocked: this.reason,
+      storage_status: StorageStatus.ReadOnly, storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
+      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } };
+  }
+}
+export class ReadOnlyApplicationStartup extends RuntimeApplicationStartup {
+  override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
+    const valid = await inspectInitializedRuntime(context.files);
+    return new ReadOnlyApplicationHost(context, valid ? RuntimeStartupBlockReason.WritableRecoveryUnavailable : RuntimeStartupBlockReason.RuntimeValidationFailed);
+  }
+}
