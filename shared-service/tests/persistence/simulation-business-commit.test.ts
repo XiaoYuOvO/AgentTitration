@@ -414,13 +414,18 @@ describe("recovery business commit", () => {
     expect(restored.files.bytes.length).toBe(0);
     const entered = gate(), release = gate();
     restored.files.beforeSync = async () => { entered.release(); await release.promise; };
-    const draft = recovery({ ...state, writer }), pending = writer.commit(draft);
+    const draft = recovery({ ...state, writer }), pending = writer.commitRecovery({ recovery_event_id: draft.payload.recovery_event_id,
+      commit_id: draft.commit_id, operation_id: draft.correlation.operation_id!, now_ms: draft.payload.now_ms });
     await entered.promise;
     expect(writer.status().recovery_pending).toBe(true);
     expect(views(writer)).toEqual(before);
     release.release();
     expect(await pending).toMatchObject({ status: "durable", receipt: { record_seq: 6, segment_id: fixtureId(856), event_id: draft.payload.recovery_event_id } });
     expect(writer.status().recovery_pending).toBe(false);
+    expect(writer.readTask(fixtureId(203))?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ reserved_steps: "500" }] });
+    expect(writer.readInventory(fixtureId(44))?.value).toMatchObject({ reserved: { numerator: "8750", denominator: "1" } });
+    expect(await writer.commitRecovery({ recovery_event_id: fixtureId(861), commit_id: fixtureId(862), operation_id: fixtureId(863), now_ms: 4000 }))
+      .toMatchObject({ status: WriteStatus.Rejected });
     expect((await writer.recordFact(state.observation)).status).toBe("durable");
     expect(views(state.writer)).toEqual(before);
     expect(state.files.bytes).toEqual(original);

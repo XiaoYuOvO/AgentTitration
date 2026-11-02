@@ -1,0 +1,128 @@
+import { randomUUID } from "node:crypto";
+import { appendFile, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { RuntimeInitializationStatus } from "../../../contracts/src/runtime-initialization.js";
+import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
+import type { FileHandle, FileResult, PlatformFault, RuntimeLease } from "../../src/ports/platform.js";
+import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
+import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { initializeRuntime } from "../../src/infrastructure/runtime/initialize-runtime.js";
+import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-runtime-journal.js";
+import { RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
+import type { RuntimeRecoveryFiles, RuntimeRecoveryResult } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
+import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
+
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const injected: PlatformFault = { operation: "test", phase: "test", code: "INJECTED_FAILURE", platform_code: null,
+  message: "Injected recovery failure.", write_outcome: WriteOutcome.Uncertain };
+function value<T>(result: FileResult<T>): T {
+  if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
+  return result.value;
+}
+function ready(result: RuntimeRecoveryResult) {
+  if (result.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(result));
+  return result;
+}
+describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实运行目录日志恢复装配", () => {
+  let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeAppendSession;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "at-runtime-recovery-")); runtime = join(root, "runtime");
+    const initialized = await initializeRuntime(runtime, worker_entry);
+    expect(initialized.result.status).toBe(RuntimeInitializationStatus.Initialized);
+    ownership = new WindowsRuntimeOwnership();
+    const acquired = await ownership.acquire(runtime);
+    if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
+    lease = acquired.lease; session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+  }, 60000);
+  afterEach(async () => {
+    expect((await session.shutdown()).status).toBe(FileStatus.Ok);
+    expect((await ownership.release(lease)).status).toBe(RuntimeReleaseStatus.Released);
+    const target = resolve(root);
+    if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-runtime-recovery-")) throw new Error("测试目录超出预期范围。");
+    await rm(target, { recursive: true, force: true });
+  }, 30000);
+  const input = () => ({ service_instance_id: randomUUID(), storage_epoch: 2 });
+  function files(overrides: Partial<RuntimeRecoveryFiles>): RuntimeRecoveryFiles { return { ...session, ...overrides }; }
+  it("缺少发布子目录的旧目录恢复并交接新段，原文件保持原字节", async () => {
+    const path = join(runtime, "journal", "publications");
+    expect(resolve(path)).toBe(join(resolve(root), "runtime", "journal", "publications"));
+    await rmdir(path);
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), manifest = await readFile(join(runtime, "journal", "manifest.json"));
+    const recovered = ready(await recoverRuntimeJournal(session, input()));
+    expect(recovered.receipt.record_seq).toBe(2);
+    expect(recovered.writer.status()).toMatchObject({ recovery_pending: false, pending_tail_isolations: 0, fault: null });
+    expect(recovered.writer.readDevice(recovered.configuration.config.data.simulation_device_id)?.value.communication_generation).toBeNull();
+    const reader = new PublishedJournalReader(session, 3);
+    expect((await reader.read()).status).toBe("verified_prefix");
+    expect(reader.status().last_verified_boundary?.record_hash).toBe(recovered.receipt.record_hash);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    expect(await readFile(join(runtime, "journal", "manifest.json"))).toEqual(manifest);
+    expect((await readdir(path)).filter(name => !name.startsWith("."))).toHaveLength(1);
+    value(await session.close(recovered.handle));
+  }, 30000);
+  it("尾隔离先保存维护记录，第二次恢复保留旧证据且不重复维护记录", async () => {
+    const tail = Buffer.from('{"未完成":"内容');
+    await appendFile(join(runtime, "journal", "initial.jsonl"), tail);
+    const torn = await readFile(join(runtime, "journal", "initial.jsonl"));
+    const first = ready(await recoverRuntimeJournal(session, input())), evidence = first.publication.generation.source_evidence[0]!;
+    expect(first.receipt.record_seq).toBe(3);
+    expect(await readFile(join(runtime, evidence.tail_path))).toEqual(tail);
+    const records = (await readFile(join(runtime, first.publication.generation.active_segment.path), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    expect(records.map(record => record.event_type)).toEqual(["tail_isolated", "recovery_committed"]);
+    expect(first.writer.status()).toMatchObject({ recovery_pending: false, pending_tail_isolations: 0 });
+    value(await session.close(first.handle));
+    const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
+    expect(second.receipt.record_seq).toBe(4);
+    expect(second.publication.generation.source_evidence).toEqual(first.publication.generation.source_evidence);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(torn);
+    expect(await readFile(join(runtime, evidence.tail_path))).toEqual(tail);
+    value(await session.close(second.handle));
+  }, 30000);
+  it.each(["configuration", "journal"])("%s 拒绝时不准备目录或候选", async kind => {
+    await writeFile(join(runtime, kind === "configuration" ? "config/service.json" : "journal/initial.jsonl"), "{}\n");
+    let writes = 0;
+    const forbidden = async (): Promise<FileResult<void>> => { writes++; throw new Error("Unexpected directory write."); };
+    const result = await recoverRuntimeJournal(files({ ensureDirectory: forbidden }), input());
+    expect(result).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: kind === "configuration" ? RuntimeRecoveryPhase.Configuration : RuntimeRecoveryPhase.Read });
+    expect("writer" in result).toBe(false); expect(writes).toBe(0);
+    expect(await readdir(join(runtime, "journal", "publications"))).toEqual([]);
+  });
+  it("发布结果不确定时不打开新段，并保留候选", async () => {
+    let opens = 0;
+    const result = await recoverRuntimeJournal(files({ publishCreateOnly: async () => ({ status: PublicationStatus.Uncertain, error: injected }),
+      openExisting: async (path, mode) => {
+        if (mode === FileOpenMode.Append) { opens++; throw new Error("Unexpected append open."); }
+        return session.openExisting(path, mode);
+      } }), input());
+    expect(result).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Publish,
+      detail: { publication: { status: PublicationStatus.Uncertain } } });
+    expect("writer" in result).toBe(false); expect(opens).toBe(0);
+    expect((await readdir(join(runtime, "journal", "publications"))).filter(name => name.startsWith(".candidate-"))).toHaveLength(1);
+  });
+  it.each([false, true])("恢复或维护同步失败时停止交接，尾隔离=%s", async torn => {
+    if (torn) await appendFile(join(runtime, "journal", "initial.jsonl"), '{"unfinished":');
+    let active: FileHandle | null = null;
+    const result = await recoverRuntimeJournal(files({ openExisting: async (path, mode) => {
+      const opened = await session.openExisting(path, mode); if (mode === FileOpenMode.Append && opened.status === FileStatus.Ok) active = opened.value; return opened;
+    }, sync: async handle => handle === active ? { status: FileStatus.Fault, error: injected } : session.sync(handle) }), input());
+    expect(result).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: torn ? RuntimeRecoveryPhase.Maintenance : RuntimeRecoveryPhase.Commit,
+      detail: { write_result: { status: WriteStatus.StorageFault, write_outcome: WriteOutcome.Uncertain } }, close_fault: null });
+    expect("writer" in result).toBe(false);
+  });
+  it("最终重读失败时保留首个错误和独立关闭故障", async () => {
+    let active: FileHandle | null = null, committed = false;
+    const result = await recoverRuntimeJournal(files({ openExisting: async (path, mode) => {
+      const opened = await session.openExisting(path, mode); if (mode === FileOpenMode.Append && opened.status === FileStatus.Ok) active = opened.value; return opened;
+    }, sync: async handle => {
+      const synced = await session.sync(handle); if (handle === active && synced.status === FileStatus.Ok) committed = true; return synced;
+    }, open: async path => committed && path === "journal/manifest.json" ? { status: FileStatus.Fault, error: injected } : session.open(path),
+    close: async handle => { const closed = await session.close(handle); return handle === active ? { status: FileStatus.Fault, error: injected } : closed; } }), input());
+    expect(result).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Verify,
+      detail: { read_error: { code: "file_failed" } }, close_fault: injected });
+    expect("writer" in result).toBe(false);
+  });
+});

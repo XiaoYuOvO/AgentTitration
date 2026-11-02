@@ -28,7 +28,7 @@
 
 [重放器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)使用静态恢复处理器。记录先通过同一身份绑定校验，再复用完整业务匹配。失败时保留此前已验证边界和实体。
 
-[发布入口读取器](<journal-publication.md>)可以从空基线和日志重建已提交的恢复状态。[状态交接](<recovery-handoff.md>)将完整实体和索引复制给新段写入器。新段发布和启动装配仍待接入。
+[发布入口读取器](<journal-publication.md>)可以从空基线和日志重建已提交的恢复状态。[状态交接](<recovery-handoff.md>)将完整实体和索引复制给新段写入器。[恢复装配](<runtime-recovery.md>)已协调新段发布和 commitRecovery。独立服务的可写启动仍待接入。
 
 ## 验证
 

@@ -28,6 +28,7 @@ import type { JournalBoundary } from "./journal-codec.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 import { SimulationJournalReplay } from "./simulation-journal-replay.js";
 import { TailIsolationJournalState } from "./tail-isolation-journal.js";
+import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
 
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
@@ -159,6 +160,15 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (result.status === WriteStatus.Durable && fact) this.business.rememberDurableFact(fact, result.receipt, this.options.service_instance_id);
       return result;
     });
+  }
+
+  commitRecovery(input: RecoveryCommitRequest): Promise<CommitResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    if (!this.recoveryPending) return Promise.resolve(this.rejected("A recovery session is required."));
+    try {
+      return this.commit(this.business.recoveryCommit(input, this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH }));
+    } catch (cause) { return Promise.resolve(this.rejected(cause instanceof Error ? cause.message : "Invalid recovery request.")); }
   }
 
   commit(draft: BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>): Promise<CommitResult> {

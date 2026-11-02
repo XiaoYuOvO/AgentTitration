@@ -21,7 +21,9 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
-import { recoveryMatches } from "./business-recovery-matching.js";
+import { createRecoveryCommit, recoveryMatches } from "./business-recovery-matching.js";
+import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
+import type { JournalBoundary } from "./journal-codec.js";
 
 import { validateBusinessCommit } from "./business-commit-validation.js";
 export const validateSimulationFact = createValidator(M1FactDraftSchema);
@@ -81,6 +83,9 @@ export class BusinessCommitState {
   readInventory(source_id: string): SimulationInventoryEntity | null {
     const entity = this.entities.get(`inventory/${source_id}`);
     return entity?.entity_kind === EntityKind.Inventory ? structuredClone(entity) : null;
+  }
+  recoveryCommit(input: RecoveryCommitRequest, previous: JournalBoundary) {
+    return createRecoveryCommit(this.entities, input, previous);
   }
   fork(): BusinessCommitState {
     const copy = new BusinessCommitState();

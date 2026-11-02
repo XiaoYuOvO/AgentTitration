@@ -1,0 +1,116 @@
+import { randomUUID } from "node:crypto";
+import { Uuid } from "../../../../contracts/src/common.js";
+import { WriteOutcome, WriteStatus } from "../../../../contracts/src/journal.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { sameValue } from "../../domain/collections.js";
+import { FileOpenMode, FileStatus, PublicationStatus } from "../../ports/platform.js";
+import type { FileHandle, PlatformFault } from "../../ports/platform.js";
+import { ReadSessionOp } from "../platform/read-session-protocol.js";
+import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
+import { JournalReadFailure } from "../persistence/journal-segment-types.js";
+import { JournalWriter } from "../persistence/journal-writer.js";
+import { PublicationReadStatus } from "../persistence/publication-types.js";
+import type { PublicationView } from "../persistence/publication-types.js";
+import { PublishedJournalReader } from "../persistence/published-journal-reader.js";
+import { createSimulationJournalCodec } from "../persistence/simulation-journal-codec.js";
+import { publishRecoveryPublication } from "../persistence/tail-publication.js";
+import type { PreparedTailPublication } from "../persistence/tail-publication-types.js";
+import { verifyRuntimeCredentials } from "./initial-credentials.js";
+import { loadRuntimeConfiguration } from "./runtime-configuration.js";
+import type { RuntimeConfiguration } from "./runtime-configuration.js";
+import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
+import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
+import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
+
+const validateUuid = createValidator(Uuid);
+class RuntimeJournalRecovery {
+  private phase = RuntimeRecoveryPhase.Validate;
+  private handle: FileHandle | null = null;
+  private readonly input: RuntimeRecoveryInput;
+  constructor(private readonly files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput) { this.input = { ...input }; }
+  async run(): Promise<RuntimeRecoveryResult> {
+    try {
+      const { service_instance_id, storage_epoch } = this.input;
+      if (!validateUuid(service_instance_id).valid || !Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch >= Number.MAX_SAFE_INTEGER) {
+        throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.InvalidInput);
+      }
+      this.phase = RuntimeRecoveryPhase.Credentials;
+      const authority = await verifyRuntimeCredentials(this.files);
+      this.phase = RuntimeRecoveryPhase.Configuration;
+      const configuration = await loadRuntimeConfiguration(this.files);
+      const prepared = await this.prepare(configuration);
+      this.phase = RuntimeRecoveryPhase.Publish;
+      const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
+      if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
+      const writer = await this.openWriter(prepared.publication, published.reader);
+      const receipt = await this.commit(writer, prepared.publication);
+      await this.verify(prepared.publication, receipt);
+      const handle = this.handle!; this.handle = null;
+      return { status: RuntimeRecoveryStatus.Ready, configuration, authority, publication: structuredClone(prepared.publication), receipt, writer, handle };
+    } catch (cause) { return this.failed(cause); }
+  }
+  private async prepare(configuration: RuntimeConfiguration): Promise<PreparedTailPublication> {
+    this.phase = RuntimeRecoveryPhase.Read;
+    const reader = new PublishedJournalReader(this.files, this.input.storage_epoch), loaded = await reader.read();
+    if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ReadFailed, { read_error: loaded.error });
+    if (!reader.readDevice(configuration.config.data.simulation_device_id)
+      || !configuration.snapshot.sources.every(source => reader.readInventory(source.source_id)?.value.batch_id === source.batch_id)) {
+      throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
+    }
+    this.phase = RuntimeRecoveryPhase.Directories;
+    for (const path of ["journal/publications", "journal/generations"]) {
+      const directory = await this.files.ensureDirectory(path);
+      if (directory.status === FileStatus.Fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.FileFailed, { platform_fault: directory.error });
+    }
+    this.phase = RuntimeRecoveryPhase.Prepare;
+    const generation_id = randomUUID();
+    const result = await prepareRuntimeRecoverySource(loaded.status, { files: this.files, reader, loaded, targets: { generation_id,
+      generation_path: `journal/generations/${generation_id}.json`, active_segment_id: randomUUID(),
+      active_segment_path: `journal/recovered-${generation_id}.jsonl`, publication_candidate_path: `journal/publications/.candidate-${randomUUID()}.json` } });
+    if (result.status !== CandidatePreparationStatus.Prepared) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.CandidateFailed, { preparation: result });
+    return result;
+  }
+  private async openWriter(publication: PublicationView, reader: PublishedJournalReader): Promise<JournalWriter> {
+    this.phase = RuntimeRecoveryPhase.Open;
+    const segment = publication.generation.active_segment, opened = await this.files.openExisting(segment.path, FileOpenMode.Append);
+    if (opened.status === FileStatus.Fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.FileFailed, { platform_fault: opened.error });
+    this.handle = opened.value;
+    return new JournalWriter({ files: this.files, handle: opened.value, codec: createSimulationJournalCodec(),
+      service_instance_id: this.input.service_instance_id, segment_id: segment.segment_id, storage_epoch: this.input.storage_epoch,
+      initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true, recovery_source: reader.recoverySource() });
+  }
+  private async commit(writer: JournalWriter, publication: PublicationView): Promise<DurableReceipt> {
+    this.phase = RuntimeRecoveryPhase.Maintenance;
+    for (const evidence of publication.generation.source_evidence) {
+      const saved = await writer.recordTailIsolation(evidence.evidence_id);
+      if (saved.status !== WriteStatus.Durable) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.WriteFailed, { write_result: saved });
+    }
+    this.phase = RuntimeRecoveryPhase.Commit;
+    const recovered = await writer.commitRecovery({ recovery_event_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() });
+    if (recovered.status !== WriteStatus.Durable) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.WriteFailed, { write_result: recovered });
+    return recovered.receipt;
+  }
+  private async verify(publication: PublicationView, receipt: DurableReceipt): Promise<void> {
+    this.phase = RuntimeRecoveryPhase.Verify;
+    const reader = new PublishedJournalReader(this.files, this.input.storage_epoch), loaded = await reader.read();
+    if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.VerificationFailed, { read_error: loaded.error });
+    if (loaded.status !== PublicationReadStatus.VerifiedPrefix || !sameValue(loaded.publication, publication)
+      || !sameValue(loaded.last_verified_boundary, receipt)) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.VerificationFailed);
+  }
+  private async failed(cause: unknown): Promise<Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Failed }>> {
+    let close_fault: PlatformFault | null = null;
+    if (this.handle) {
+      try { const closed = await this.files.close(this.handle); if (closed.status === FileStatus.Fault) close_fault = closed.error; }
+      catch { close_fault = { operation: ReadSessionOp.Close, phase: ReadSessionOp.Close, code: RuntimeRecoveryCode.UnexpectedFailure,
+        message: "Recovery file close threw.", platform_code: null, write_outcome: WriteOutcome.Uncertain }; }
+    }
+    return { status: RuntimeRecoveryStatus.Failed, phase: this.phase,
+      code: cause instanceof RuntimeRecoveryFailure ? cause.code : this.phase === RuntimeRecoveryPhase.Credentials || this.phase === RuntimeRecoveryPhase.Configuration
+        ? RuntimeRecoveryCode.ValidationFailed : RuntimeRecoveryCode.UnexpectedFailure,
+      detail: cause instanceof RuntimeRecoveryFailure ? cause.detail : cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}, close_fault };
+  }
+}
+export function recoverRuntimeJournal(files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput): Promise<RuntimeRecoveryResult> {
+  return new RuntimeJournalRecovery(files, input).run();
+}
