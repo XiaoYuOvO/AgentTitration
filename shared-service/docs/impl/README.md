@@ -55,12 +55,12 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [首次日志初始化](<initial-publication.md>)校验模拟草稿，提交设备与库存，再准备初始基线和代次。入口经真实不覆盖发布并重读验证后，才返回初始化回执。
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立等待服务](<wait-service-run.md>)已接入恢复，独立服务的设备状态更新仍待装配。
 - [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
-- [新鲜设备状态提交](<device-state-commit.md>)从本次 SYSTEM 或 UV 事实重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。
+- [新鲜设备状态提交](<device-state-commit.md>)从本次 SYSTEM 或 UV 事实重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。[模拟能力查询](<simulated-capabilities.md>)提供固定 CAPS 页，并将成功 UV 能力纳入同一提交路径。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
 - [管理结果解析](<../../src/infrastructure/device/management-results.ts>)接入许可、参考、使能与板查询结果。PROBE 分开保存 5 个计数，B1 缺失通道保持未知。
-- [能力结果解析](<../../src/infrastructure/device/capability-results.ts>)读取 CAPS 全部 16 个字段，保留独立能力位与验证标记。请求页匹配、分页和能力准入仍由后续模块校验。
+- [能力结果解析](<../../src/infrastructure/device/capability-results.ts>)读取 CAPS 全部 16 个字段，保留独立能力位与验证标记。[UV 能力投影](<simulated-capabilities.md>)已检查请求页、页链与边界。完整分页收集和独立设备准入仍待装配。
 - [状态结果解析](<../../src/infrastructure/device/state-results.ts>)按原请求资源解析 SYSTEM、PLATFORM 和单资源结果。完整命令入口传入资源上下文，操作名入口保持已有行为。
 - [SYNC 结果校验](<../../src/infrastructure/device/sync-result.ts>)核对本次 challenge 与完整同步字段。SYSTEM 快照仍由状态查询建立。
 - [唯一发送器](<../../src/infrastructure/device/at1-device-port.ts>)在发送意图刷盘后重查许可与存储代次。登记确认推进连续编号，终态独立分派。[ticket 状态](<../../src/infrastructure/device/device-ticket-state.ts>)分别结算登记与终态。受限 PING 可越过未完成的旧刷盘等待。HALT 等控制成功结果解析仍待接入。

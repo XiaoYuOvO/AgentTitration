@@ -1,4 +1,4 @@
-import { EnableStatus } from "./device-results.js";
+import { CapabilityUnit, EnableStatus } from "./device-results.js";
 import { MotionMode, ReferenceKind, ResultPresence, Effect, EvidenceBasis, CommunicationState, CounterSource, TerminalCode } from "./device-results.js";
 import { DeviceResource } from "./device.js";
 import { ObservationKind, TransportPhase } from "./journal.js";
@@ -6,7 +6,7 @@ import { JournalEventType } from "./journal-schema.js";
 import { Type } from "@sinclair/typebox";
 import type { TProperties, TSchema } from "@sinclair/typebox";
 import { NonNegativeInteger } from "./common.js";
-import { BoardSchema, Identifier, NativeCommandSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
+import { BoardSchema, CapabilityResourceSchema, Identifier, NativeCommandSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
 import { NativeOperation } from "./device.js";
 import { CorrelationSchema, FactIdentitySchema, SendIntentPayloadSchema, createJournalRecordSchema } from "./journal-schema.js";
 
@@ -34,11 +34,17 @@ const platform = closed({ state_version: ProtocolVersion, platform_version: Prot
 function terminal<const O extends NativeOperation, P extends TSchema>(operation: O, payload: P) {
   return closed({ operation: Type.Literal(operation), result_code: enumeration([TerminalCode.Ok, TerminalCode.Failed, TerminalCode.Halted, TerminalCode.Aborted, TerminalCode.Unknown]), ...head, payload });
 }
+export const M1CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next_page: Type.Integer({ minimum: -1, maximum: Number.MAX_SAFE_INTEGER }),
+  resource: CapabilityResourceSchema, unit: Type.Enum(CapabilityUnit), can_move: Type.Boolean(), can_home: Type.Boolean(), can_abort: Type.Boolean(),
+  can_halt: Type.Boolean(), can_report_executed_steps: Type.Boolean(), ref_required: Type.Boolean(), min_position: nullable(Steps), max_position: nullable(Steps),
+  max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
+export const M1CapabilityResultSchema = terminal(NativeOperation.Capabilities, M1CapabilityPayloadSchema);
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
   terminal(NativeOperation.PumpMove, closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) })),
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
+  M1CapabilityResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
   terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode })),

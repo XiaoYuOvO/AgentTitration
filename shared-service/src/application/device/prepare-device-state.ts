@@ -1,6 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { CommunicationState, CounterSource, ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { DeviceResource } from "../../../../contracts/src/device.js";
+import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { DeviceStateOperation, DeviceStatePreparationSchema } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateCommit, DeviceStateObservation, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
@@ -27,9 +28,10 @@ export class DeviceStateContext {
     requireState(device.version < Number.MAX_SAFE_INTEGER && device.value.device_state_version < Number.MAX_SAFE_INTEGER);
     requireState(fact.originating_communication_generation === fact.observed_communication_generation);
     requireState(device.value.communication_generation === null || device.value.communication_generation === fact.observed_communication_generation);
-    requireState(fact.observation.state.state_version >= (device.value.protocol_state_version ?? 0));
     return new DeviceStateContext(copy, device.value.device_state_version + 1);
   }
+  protocol(version: number): void { requireState(version >= (this.input.device.value.protocol_state_version ?? 0)); }
+  connected(): void { requireState(this.input.device.value.comm_state === CommunicationState.Synced && this.input.device.value.communication_generation !== null); }
   known<T>(value: T, basis: PhysicalBasis): Known<T> {
     return { knowledge: PhysicalKnowledge.Known, value, basis, evidence_ids: [this.input.evidence.event_id],
       device_state_version: this.version, candidate: null, unknown_reason: null };
@@ -47,10 +49,13 @@ type StateMap = { readonly [K in StateKind]: Extract<DeviceStateObservation, { k
 abstract class StateProjector<K extends StateKind> {
   abstract readonly resource: DeviceResource.System | DeviceResource.Uv;
   abstract project(context: DeviceStateContext, observation: StateMap[K]): SimulationDevice;
+  abstract matches(command: NativeCommandDescription, observation: StateMap[K]): boolean;
 }
 class SystemStateProjector extends StateProjector<ObservationKind.SystemState> {
   override readonly resource = DeviceResource.System;
+  override matches(command: NativeCommandDescription): boolean { return command.operation === NativeOperation.State && command.params.resource === this.resource; }
   override project(context: DeviceStateContext, { state }: StateMap[ObservationKind.SystemState]): SimulationDevice {
+    context.protocol(state.state_version);
     requireState(state.comm_state === CommunicationState.Synced);
     return { ...context.input.device.value, device_state_version: context.version, protocol_state_version: state.state_version,
       communication_generation: context.input.evidence.fact.observed_communication_generation, comm_state: state.comm_state,
@@ -59,9 +64,10 @@ class SystemStateProjector extends StateProjector<ObservationKind.SystemState> {
 }
 class UvStateProjector extends StateProjector<ObservationKind.ResourceState> {
   override readonly resource = DeviceResource.Uv;
+  override matches(command: NativeCommandDescription): boolean { return command.operation === NativeOperation.State && command.params.resource === this.resource; }
   override project(context: DeviceStateContext, { state }: StateMap[ObservationKind.ResourceState]): SimulationDevice {
     const current = context.input.device.value, previous = current.resources.UV;
-    requireState(current.comm_state === CommunicationState.Synced && current.communication_generation !== null);
+    context.protocol(state.state_version); context.connected();
     requireState(state.resource_version >= (previous.resource_version ?? 0));
     const uv: ResourcePhysicalState = { resource_version: state.resource_version,
       reference: context.reported<Exclude<ReferenceKind, ReferenceKind.Unknown>>(state.ref_kind === ReferenceKind.Unknown ? null : state.ref_kind, previous.reference, PhysicalBasis.BoardReported),
@@ -77,10 +83,39 @@ class UvStateProjector extends StateProjector<ObservationKind.ResourceState> {
     return context.reported<boolean>(null, previous.stopped, PhysicalBasis.BoardReported);
   }
 }
+class UvCapabilityProjector extends StateProjector<ObservationKind.Terminal> {
+  override readonly resource = DeviceResource.Uv;
+  override matches(command: NativeCommandDescription, observation: StateMap[ObservationKind.Terminal]): boolean {
+    return command.operation === NativeOperation.Capabilities && command.params.page === observation.result.payload.page;
+  }
+  override project(context: DeviceStateContext, { result }: StateMap[ObservationKind.Terminal]): SimulationDevice {
+    context.connected();
+    requireState(result.effect === Effect.None && result.basis === EvidenceBasis.Software);
+    const capability = result.payload, current = context.input.device.value;
+    this.validate(capability);
+    const value = capability.verified ? context.known(capability.can_move, PhysicalBasis.BoardReported)
+      : context.reported<boolean>(null, current.capabilities.UV, PhysicalBasis.BoardReported);
+    return { ...current, device_state_version: context.version, capabilities: { ...current.capabilities, UV: value } };
+  }
+  private validate(capability: StateMap[ObservationKind.Terminal]["result"]["payload"]): void {
+    requireState(capability.next_page === -1 || capability.next_page > capability.page);
+    const { min_position, max_position, min_speed, max_speed, max_delta } = capability;
+    if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
+    if (min_speed !== null && max_speed !== null) requireState(min_speed <= max_speed);
+    if (!capability.verified) return;
+    requireState(capability.unit === CapabilityUnit.Step && min_position !== null && max_position !== null
+      && max_delta !== null && max_delta > 0 && min_speed !== null && min_speed > 0 && max_speed !== null && max_speed > 0);
+  }
+}
 const projectors: { readonly [K in StateKind]: StateProjector<K> } = Object.freeze({
   [ObservationKind.SystemState]: new SystemStateProjector(), [ObservationKind.ResourceState]: new UvStateProjector(),
+  [ObservationKind.Terminal]: new UvCapabilityProjector(),
 });
 function project<K extends StateKind>(kind: K, observation: StateMap[K], context: DeviceStateContext) { return projectors[kind].project(context, observation); }
+function matches<K extends StateKind>(kind: K, command: NativeCommandDescription, observation: StateMap[K]): boolean { return projectors[kind].matches(command, observation); }
+export function deviceStateCommandMatches(command: NativeCommandDescription, observation: DeviceStateObservation): boolean {
+  return matches(observation.kind, command, observation);
+}
 export function prepareDeviceStateCommit(input: DeviceStatePreparation): DeviceStateCommit {
   const context = DeviceStateContext.create(input), { device, evidence, commit_id } = context.input, fact = evidence.fact;
   const replacement = { ...device, version: device.version + 1, value: project(fact.observation.kind, fact.observation, context) };

@@ -13,6 +13,7 @@ import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
+import { simulatedCapabilityPage } from "./simulated-capabilities.js";
 
 export enum PicoRejectionReason {
   Busy = "BUSY",
@@ -54,7 +55,7 @@ const MAX_VERSION = 2_147_483_647;
 const isPump = (resource: string): resource is Pump => resource === DeviceResource.Syringe || resource === DeviceResource.Water || resource === DeviceResource.Uv;
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | Pump;
 
@@ -117,6 +118,15 @@ class PingHandler extends PicoCommandHandler<NativeOperation.Ping> {
   protected override execute(_command: SimulatedCommand<NativeOperation.Ping>, request: RegisteredRequest, context: PicoContext, now: number): void {
     context.heartbeat = now + 3000;
     context.result(request, TerminalCode.Ok, `NONE,N,SW,${context.version},3000`);
+  }
+}
+class CapabilitiesHandler extends PicoCommandHandler<NativeOperation.Capabilities> {
+  protected override execute(command: SimulatedCommand<NativeOperation.Capabilities>, request: RegisteredRequest, context: PicoContext): void {
+    const page = simulatedCapabilityPage(command.params.page);
+    if (!page) { context.reject(request, ParameterError.BadArgument); return; }
+    context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, page.page, page.next_page, page.resource, page.unit,
+      Number(page.can_move), Number(page.can_home), Number(page.can_abort), Number(page.can_halt), Number(page.can_report_executed_steps), Number(page.ref_required),
+      page.min_position ?? "?", page.max_position ?? "?", page.max_delta ?? "?", page.min_speed ?? "?", page.max_speed ?? "?", Number(page.verified)].join(","));
   }
 }
 class StateHandler extends PicoCommandHandler<NativeOperation.State> {
@@ -184,6 +194,7 @@ class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
 }
 const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<O> } = Object.freeze({
   [NativeOperation.Ping]: new PingHandler(),
+  [NativeOperation.Capabilities]: new CapabilitiesHandler(),
   [NativeOperation.State]: new StateHandler(),
   [NativeOperation.Reference]: new ReferenceHandler(),
   [NativeOperation.Enable]: new EnableHandler(),

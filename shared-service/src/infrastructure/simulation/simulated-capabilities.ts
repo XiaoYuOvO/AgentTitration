@@ -1,0 +1,23 @@
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import type { CapabilityResource } from "../../../../contracts/src/device.js";
+import { CapabilityUnit } from "../../../../contracts/src/device-results.js";
+import type { CapabilityPayload } from "../../../../contracts/src/device-results.js";
+
+type Definition = Omit<CapabilityPayload, "page" | "next_page" | "resource">;
+const unsupported: Definition = Object.freeze({ unit: CapabilityUnit.None, can_move: false, can_home: false, can_abort: false, can_halt: false,
+  can_report_executed_steps: false, ref_required: false, min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null, verified: false });
+const pumping: Definition = Object.freeze({ unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false, can_halt: false,
+  can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
+  max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true });
+const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.freeze({
+  [DeviceResource.Platform]: unsupported, [DeviceResource.X]: unsupported, [DeviceResource.Y]: unsupported, [DeviceResource.Z]: unsupported,
+  [DeviceResource.Syringe]: unsupported, [DeviceResource.Water]: pumping, [DeviceResource.Uv]: pumping, [DeviceResource.Camera]: unsupported,
+  [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: unsupported, [DeviceResource.ParMoveWater]: unsupported, [DeviceResource.ParSyringeWater]: unsupported,
+});
+const order: readonly CapabilityResource[] = Object.freeze([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z,
+  DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,
+  DeviceResource.ParMoveWater, DeviceResource.ParSyringeWater]);
+export function simulatedCapabilityPage(page: number): CapabilityPayload | null {
+  const resource = order[page];
+  return resource === undefined ? null : { ...definitions[resource], page, next_page: page + 1 === order.length ? -1 : page + 1, resource };
+}

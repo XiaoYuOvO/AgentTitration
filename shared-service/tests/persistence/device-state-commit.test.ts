@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CommunicationState, CounterSource, MotionMode, ReferenceKind, ResultPresence } from "../../../contracts/src/device-results.js";
+import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, ResultPresence, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import type { DeviceStateObservation } from "../../../contracts/src/device-state-commit.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
@@ -23,6 +24,11 @@ const system: DeviceStateObservation = { kind: ObservationKind.SystemState, stat
 const uv: DeviceStateObservation = { kind: ObservationKind.ResourceState, resource: DeviceResource.Uv, state: {
   state_version: 2, resource_version: 2, ref_kind: ReferenceKind.Manual, estimated_steps: 12, board_steps: 12,
   board_source: CounterSource.Command, output_us: null, busy: false, age_ms: 0, fault_code: "NONE" } };
+const caps: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> = { kind: ObservationKind.Terminal,
+  result: { operation: NativeOperation.Capabilities, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.None, basis: EvidenceBasis.Software,
+    payload: { page: 6, next_page: 7, resource: DeviceResource.Uv, unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false,
+      can_halt: false, can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
+      max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true } } };
 async function setup() {
   const base = createActionContext(), files = new MemoryJournalFiles();
   const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(), service_instance_id: instance,
@@ -41,14 +47,17 @@ async function setup() {
   return { writer, files, base };
 }
 async function query(env: Awaited<ReturnType<typeof setup>>, observation: DeviceStateObservation, id: number,
-  registered = true, origin_instance = instance) {
+  registered = true, origin_instance = instance, requested_page?: number) {
   const operation_id = fixtureId(1000 + id), correlation = { operation_id, communication_generation: generation, pico_request_id: id };
   const resource = observation.kind === ObservationKind.SystemState ? DeviceResource.System : DeviceResource.Uv;
   const identity = { operation_id, originating_service_instance_id: origin_instance, originating_communication_generation: generation,
     observed_communication_generation: generation, pico_request_id: id, observed_at: "2026-01-01T00:00:00.000Z" };
+  const command: NativeCommandDescription = observation.kind === ObservationKind.Terminal
+    ? { operation: NativeOperation.Capabilities, params: { page: requested_page ?? observation.result.payload.page } }
+    : { operation: NativeOperation.State, params: { resource } };
   const intent: FactDraft = { event_type: JournalEventType.SendIntent, correlation, payload: { operation_id, unit_id: null,
-    command: { operation: NativeOperation.State, params: { resource } }, communication_generation: generation, pico_request_id: id,
-    frame: `${id} STATE ${resource}`, resources: [], member_effects: [], reservation_commit_ids: [], target_operation_id: null,
+    command, communication_generation: generation, pico_request_id: id,
+    frame: command.operation === NativeOperation.Capabilities ? `${id} CAPS ${command.params.page}` : `${id} STATE ${resource}`, resources: [], member_effects: [], reservation_commit_ids: [], target_operation_id: null,
     snapshot_refs: { config_hash: "0".repeat(64), layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } } };
   expect((await env.writer.recordFact(intent)).status).toBe(WriteStatus.Durable);
   if (registered) expect((await env.writer.recordFact({ event_type: JournalEventType.ProtocolRegistered, correlation,
@@ -101,6 +110,23 @@ describe("新鲜设备状态原子提交", () => {
     expect((await env.writer.commit(await query(env, system, 3, false))).status).toBe(WriteStatus.Rejected);
     expect(env.writer.readDevice(device_id)).toEqual(before);
     expect(env.writer.status().fault).toBeNull();
+  });
+  it("UV能力来自已登记的CAPS页，未验证结果使旧能力退为候选并可重放", async () => {
+    const env = await setup();
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, input = await query(env, caps, 2);
+    expect((await env.writer.commit(input)).status).toBe(WriteStatus.Durable);
+    const supported = env.writer.readDevice(device_id)!;
+    expect(supported.value.capabilities.UV).toMatchObject({ knowledge: "known", value: true, basis: "board_reported", evidence_ids: input.input_event_ids });
+    expect(supported.value.resources).toEqual(before.value.resources); expect(supported.value.liquid_path).toEqual(before.value.liquid_path);
+    expect((await env.writer.commit(await query(env, caps, 3, true, instance, 5))).status).toBe(WriteStatus.Rejected);
+    expect(env.writer.readDevice(device_id)).toEqual(supported);
+    const unsupported = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, verified: false } } };
+    expect((await env.writer.commit(await query(env, unsupported, 4))).status).toBe(WriteStatus.Durable);
+    expect(env.writer.readDevice(device_id)?.value.capabilities.UV).toMatchObject({ knowledge: "unknown", candidate: { value: true } });
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
   });
   it("资源版本变化时旧停止值只作候选，未变化时保留原依据", async () => {
     const env = await setup();

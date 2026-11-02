@@ -17,6 +17,7 @@ export const openErrorBoundaries = {
     "system.fault_code": "系统观测接收设备扩展故障。",
     "resource.fault_code": "资源观测接收设备扩展故障。",
     "terminalResult.reason": "拒绝结果保留协议原始原因。",
+    "M1CapabilityResultSchema.reason": "CAPS 结果头接收 AT1 协议扩展原因，沿用 ResultHead 边界。",
     "M1DeviceObservationSchema.code": "保存传输原始诊断。",
   },
   "contracts/src/validation.ts": {

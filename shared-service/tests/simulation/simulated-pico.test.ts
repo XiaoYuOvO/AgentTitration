@@ -37,6 +37,35 @@ describe("模拟 Pico 错误边界", () => {
     ]);
   });
 
+  it("CAPS按12页报告能力，未支持资源保持未验证，末页结束且无效页拒绝", () => {
+    const { query, take } = simulation();
+    query(0, "SYNC", challenge); take();
+    const resources = ["PLATFORM", "X", "Y", "Z", "SYRINGE", "WATER", "UV", "CAMERA", "RACK", "VALVE", "PAR_MOVE_WATER", "PAR_SYRINGE_WATER"];
+    for (const [page, resource] of resources.entries()) {
+      query(page + 1, "CAPS", String(page));
+      const pumping = resource === "WATER" || resource === "UV", next = page === 11 ? -1 : page + 1;
+      const fields = pumping ? "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1" : "NONE,0,0,0,0,0,0,?,?,?,?,?,0";
+      expect(take()).toEqual([wire({ kind: FrameKind.A, id: page + 1, code: "REGISTERED", data: "-" }),
+        wire({ kind: FrameKind.R, id: page + 1, code: "OK", data: `NONE,N,SW,${page},${next},${resource},${fields}` })]);
+    }
+    query(13, "CAPS", "12");
+    const refused = take();
+    expect(refused[1]).toBe(wire({ kind: FrameKind.R, id: 13, code: "REJECTED", data: "BAD_ARGUMENT,N,SW" }));
+    query(13, "CAPS", "12"); expect(take()).toEqual(refused);
+    query(14, "STATE", "SYSTEM");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 14, code: "OK", data: "NONE,N,SW,2,UNARMED,0,SYNCED,14,0,NONE,0,0,0,NONE,3000,NONE" }));
+  });
+
+  it("运行中CAPS不改变普通运动，查询后原段仍完成", () => {
+    const { pico, query, take } = simulation(500);
+    query(0, "SYNC", challenge); take(); query(1, "REF", "UV,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "PMOVE", "UV,10,1000,2,0,1000"); take();
+    query(4, "CAPS", "6");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,N,SW,6,7,UV,STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1" }));
+    pico.tick(500);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 3, code: "OK", data: "NONE,F,SW,4,10,10,10" })]);
+  });
+
   it("失步事件保持原原因，失步后要求重新同步", () => {
     const { query, take } = simulation();
     query(1, "PING");
