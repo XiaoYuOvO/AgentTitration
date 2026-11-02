@@ -30,7 +30,7 @@ UV 更新协议状态版本和 UV 资源版本。reference 的已知值采用 bo
 
 新观测缺少位置或参考值时，该项转为 unknown。旧已知值作为 candidate 保留，原未知候选保持原值。unknown_reason 使用 evidence_invalidated。新状态引用当前日志事件和新主机版本。
 
-busy=true 可以确认 stopped=false。busy=false 保留原停止依据，不能单独确认 stopped=true。其余资源、能力、液路、库存、未决影响和旧任务均保持原值。该提交不解除人工核对或运动门禁。
+busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留原停止依据。资源版本变化时，stopped 转为 unknown 并保留旧候选。busy=false 不能单独确认 stopped=true。其余资源、能力、液路、库存、未决影响和旧任务均保持原值。该提交不解除人工核对或运动门禁。
 
 ## 原子性与重放
 
