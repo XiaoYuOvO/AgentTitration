@@ -49,6 +49,30 @@ async function shutdown(session: Awaited<ReturnType<typeof ready>>["session"]): 
 beforeEach(() => { transport.listeners.clear(); transport.send.mockClear(); });
 afterEach(() => { vi.restoreAllMocks(); });
 describe("文件客户端消息状态机", () => {
+  it("目录准备接收专用回执，规范化路径且不登记文件句柄", async () => {
+    const { ownership, session } = await ready();
+    const prepared = session.ensureDirectory("journal\\publications");
+    expect(transport.send.mock.lastCall?.[0]).toMatchObject({ op: ReadSessionOp.EnsureDirectory, path: "journal/publications" });
+    reply(1, ReadSessionReplyKind.DirectoryReady);
+    expect(await prepared).toEqual({ status: FileStatus.Ok, value: undefined });
+    await shutdown(session);
+    expect(ownership.closeFileSession).toHaveBeenCalledTimes(1);
+  });
+  it.each([false, true])("目录准备的失配或迟到成功回执冻结会话，迟到=%s", async late => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { ownership, session } = await ready();
+    const active = session.ensureDirectory("journal/publications"), queued = session.ensureDirectory("journal/next");
+    if (late) now = 30001;
+    reply(1, late ? ReadSessionReplyKind.DirectoryReady : ReadSessionReplyKind.Synced);
+    expect(await active).toMatchObject({ status: FileStatus.Fault, error: { code: late ? "DEADLINE_EXCEEDED" : "PROTOCOL_ERROR", write_outcome: "uncertain" } });
+    expect(await queued).toMatchObject({ status: FileStatus.Fault, error: { write_outcome: "not_started" } });
+    reply(1, ReadSessionReplyKind.DirectoryReady);
+    expect(await session.ensureDirectory("journal/publications")).toMatchObject({ status: FileStatus.Fault, error: { write_outcome: "not_started" } });
+    expect(transport.send).toHaveBeenCalledTimes(1);
+    expect(ownership.invalidateFileSession).toHaveBeenCalledTimes(1);
+    expect(ownership.closeFileSession).not.toHaveBeenCalled();
+  });
   it("普通失败与成功完成后继续队列，并接受宽 Schema 的多余已知字段", async () => {
     const { ownership, session } = await ready();
     const missing = session.open("missing");

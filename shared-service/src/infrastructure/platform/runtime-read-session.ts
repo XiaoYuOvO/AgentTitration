@@ -32,7 +32,9 @@ export interface RuntimeReadSession {
   close(handle: FileHandle): Promise<FileResult<void>>;
   shutdown(): Promise<FileResult<void>>;
 }
-export interface RuntimeAppendSession extends RuntimeReadSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
+export interface RuntimeAppendSession extends RuntimeReadSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {
+  ensureDirectory(path: string): Promise<FileResult<void>>;
+}
 type SessionInput = Readonly<{ ownership: WindowsRuntimeOwnership; lease: RuntimeLease; worker_entry?: URL }>;
 type Pending = {
   request: OwnedReadRequest; budget: number; deadline_ms: number; timer: ReturnType<typeof setTimeout> | undefined;
@@ -190,6 +192,14 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
   const api: RuntimeAppendSession = {
     open: (path) => openFile(path, FileOpenMode.Read),
     createExclusive: (path) => openFile(path, FileOpenMode.Append, true),
+    async ensureDirectory(path) {
+      if (!writable) return failed(readSessionFault(ReadSessionOp.EnsureDirectory, ReadSessionErrorCode.ReadOnlySession, "文件会话仅允许读取。"));
+      let normalized: string;
+      try { normalized = normalizeRuntimePath(path); }
+      catch { return failed(readSessionFault(ReadSessionOp.EnsureDirectory, ReadSessionErrorCode.InvalidRuntimePath, "运行目录相对路径无效。")); }
+      const reply = await call({ op: ReadSessionOp.EnsureDirectory, path: normalized }, normalized);
+      return reply.status === FileStatus.Fault ? reply : { status: FileStatus.Ok, value: undefined };
+    },
     openExisting: (path, mode) => openFile(path, mode),
     async read(handle, { offset, max_bytes }) {
       const file = files.get(handle);

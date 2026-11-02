@@ -36,6 +36,13 @@ class CreateHandler extends ReadSessionHandler<ReadSessionOp.Create> {
     else context.reply(request.request_id, { kind: ReadSessionReplyKind.Opened, file_id: result.value });
   }
 }
+class DirectoryHandler extends ReadSessionHandler<ReadSessionOp.EnsureDirectory> {
+  override handle(request: WorkerRequest<ReadSessionOp.EnsureDirectory>, context: WorkerContext): void {
+    const result = context.api.ensureDirectory(request.path);
+    if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
+    else context.reply(request.request_id, { kind: ReadSessionReplyKind.DirectoryReady });
+  }
+}
 class AppendHandler extends ReadSessionHandler<ReadSessionOp.Append> {
   override handle(request: WorkerRequest<ReadSessionOp.Append>, context: WorkerContext): void {
     if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength > READ_SESSION_LIMITS.bytes
@@ -84,6 +91,7 @@ class ShutdownHandler extends ReadSessionHandler<ReadSessionOp.Shutdown> {
 const handlers: { readonly [O in ReadSessionOp]: ReadSessionHandler<O> } = Object.freeze({
   [ReadSessionOp.Open]: new OpenHandler(),
   [ReadSessionOp.Create]: new CreateHandler(),
+  [ReadSessionOp.EnsureDirectory]: new DirectoryHandler(),
   [ReadSessionOp.Append]: new AppendHandler(),
   [ReadSessionOp.Sync]: new SyncHandler(),
   [ReadSessionOp.PublishCreateOnly]: new PublicationHandler(),

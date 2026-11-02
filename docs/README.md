@@ -60,7 +60,7 @@
 - [恢复状态与提交](<../shared-service/docs/spec/recovery-state.md>)：任务中断、旧物理依据失效与预留保留。代码入口见[恢复候选](<../shared-service/docs/impl/recovery-state.md>)、[恢复记录提交](<../shared-service/docs/impl/recovery-commit.md>)和[状态交接](<../shared-service/docs/impl/recovery-handoff.md>)。
 - [执行记录与诊断](<../shared-service/docs/spec/execution-records.md>)。
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)。代码入口见[只读独立启动](<../shared-service/docs/impl/read-only-service-run.md>)、[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)和[异常退出后的旧发现退役](<../shared-service/docs/impl/stale-discovery-retirement.md>)。
-- [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
+- [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
 - [液路状态与前置清洗](<../shared-service/docs/spec/liquid-path-state.md>)。
 

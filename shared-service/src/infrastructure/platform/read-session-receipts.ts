@@ -11,6 +11,7 @@ type AppendedReceipt = Readonly<{ kind: ReadSessionReplyKind.Appended; start_off
 export type ReadReceiptByOp = {
   [ReadSessionOp.Open]: OpenedReceipt;
   [ReadSessionOp.Create]: OpenedReceipt;
+  [ReadSessionOp.EnsureDirectory]: Readonly<{ kind: ReadSessionReplyKind.DirectoryReady }>;
   [ReadSessionOp.Read]: ReadReceipt;
   [ReadSessionOp.Append]: AppendedReceipt;
   [ReadSessionOp.Sync]: Readonly<{ kind: ReadSessionReplyKind.Synced }>;
@@ -29,6 +30,11 @@ class OpenReceiptHandler implements ReadReceiptHandler<OpenedReceipt> {
 }
 class CreateReceiptHandler extends OpenReceiptHandler {
   override accept(reply: ReadSessionReply): OpenedReceipt | null { return super.accept(reply); }
+}
+class DirectoryReceiptHandler implements ReadReceiptHandler<ReadReceiptByOp[ReadSessionOp.EnsureDirectory]> {
+  accept(reply: ReadSessionReply): ReadReceiptByOp[ReadSessionOp.EnsureDirectory] | null {
+    return reply.kind === ReadSessionReplyKind.DirectoryReady ? { kind: reply.kind } : null;
+  }
 }
 class ReadContentHandler implements ReadReceiptHandler<ReadReceipt> {
   accept(reply: ReadSessionReply, request: OwnedReadRequest): ReadReceipt | null {
@@ -67,6 +73,7 @@ class DrainReceiptHandler implements ReadReceiptHandler<ReadReceiptByOp[ReadSess
 export const readReceiptHandlers: { readonly [O in ReadSessionOp]: ReadReceiptHandler<ReadReceiptByOp[O]> } = {
   [ReadSessionOp.Open]: new OpenReceiptHandler(),
   [ReadSessionOp.Create]: new CreateReceiptHandler(),
+  [ReadSessionOp.EnsureDirectory]: new DirectoryReceiptHandler(),
   [ReadSessionOp.Read]: new ReadContentHandler(),
   [ReadSessionOp.Append]: new AppendReceiptHandler(),
   [ReadSessionOp.Sync]: new SyncReceiptHandler(),

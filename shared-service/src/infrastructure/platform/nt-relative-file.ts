@@ -93,7 +93,7 @@ export function createNtRelativeFileApi(native: NtRelativeNative = createNtRelat
         if (attributes.reparse_point) {
           fault = { status: NtRelativeOpenStatus.Fault, operation: NtRelativeFaultOperation.RejectReparsePoint, ntstatus, dos_code: 4390 };
           evidence = "条目为重解析点";
-        } else if (attributes.directory !== (kind === NtChildKind.Directory)) {
+        } else if (attributes.directory !== (kind === NtChildKind.Directory || kind === NtChildKind.EnsureDirectory)) {
           fault = { status: NtRelativeOpenStatus.Fault, operation: NtRelativeFaultOperation.RejectEntryKind, ntstatus, dos_code: 267 };
           evidence = "条目类型不匹配";
         }

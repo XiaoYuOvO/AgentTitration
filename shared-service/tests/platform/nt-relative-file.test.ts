@@ -90,11 +90,11 @@ describe("父句柄相对打开的登记与隔离", () => {
     expect(attempt.release).toHaveBeenCalledTimes(1);
   });
 
-  it("目录种类和非零成功返回码保持原值", () => {
+  it.each([NtChildKind.Directory, NtChildKind.EnsureDirectory])("目录种类%s和非零成功返回码保持原值", kind => {
     const { api, native, parent, child, attempt } = backend();
     attempt.invoke.mockReturnValue(1);
     native.attributes.mockReturnValue({ directory: true, reparse_point: false });
-    expect(api.openChild(parent, "directory", NtChildKind.Directory)).toEqual({ status: "opened", handle: child, ntstatus: 1 });
+    expect(api.openChild(parent, "directory", kind)).toEqual({ status: "opened", handle: child, ntstatus: 1 });
     expect(native.dosError).not.toHaveBeenCalled();
     api.close(child);
   });
@@ -103,6 +103,8 @@ describe("父句柄相对打开的登记与隔离", () => {
     [{ directory: false, reparse_point: true }, NtChildKind.ReadFile, "RejectReparsePoint", 4390],
     [{ directory: true, reparse_point: false }, NtChildKind.ReadFile, "RejectEntryKind", 267],
     [{ directory: false, reparse_point: false }, NtChildKind.Directory, "RejectEntryKind", 267],
+    [{ directory: false, reparse_point: false }, NtChildKind.EnsureDirectory, "RejectEntryKind", 267],
+    [{ directory: true, reparse_point: true }, NtChildKind.EnsureDirectory, "RejectReparsePoint", 4390],
   ] as const)("拒绝条目 %j 后清理，后端继续可用", (attributes, kind, operation, code) => {
     const { api, native, parent, child, attempt } = backend();
     native.attributes.mockReturnValue({ ...attributes });
@@ -147,12 +149,12 @@ describe("父句柄相对打开的登记与隔离", () => {
     expect(api.status().held_handles).toBe(0);
   });
 
-  it("pending 不解码句柄，迟到完成与后续调用均不能释放或复活", async () => {
+  it.each([NtChildKind.ReadFile, NtChildKind.EnsureDirectory])("%s pending 不解码句柄，迟到完成与后续调用均不能释放或复活", async kind => {
     const { api, native, parent, attempt, child } = backend();
     const memory = { released: false, status: 0x103 };
     attempt.invoke.mockImplementation(() => memory.status);
     attempt.release.mockImplementation(() => { memory.released = true; });
-    const first = api.openChild(parent, "file", NtChildKind.ReadFile);
+    const first = api.openChild(parent, "file", kind);
     expect(first).toMatchObject({ status: "backend_invalidated", ntstatus: 0x103 });
     expect(api.status()).toEqual({ invalidated: true, held_handles: 0, retained_attempts: 1 });
     await Promise.resolve().then(() => {

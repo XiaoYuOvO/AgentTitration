@@ -24,6 +24,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
       if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
       session = started.value;
+      expect("ensureDirectory" in session).toBe(false);
       expect((await ownership.release(acquired.lease)).status).toBe("platform_error");
       const opened = await session.open("样品\\结果.bin");
       if (opened.status !== FileStatus.Ok) throw new Error(JSON.stringify(opened.error));

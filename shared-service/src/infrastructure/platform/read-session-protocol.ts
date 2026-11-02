@@ -36,6 +36,7 @@ export enum ReadSessionReplyKind {
   Read = "read",
   Appended = "appended",
   Synced = "synced",
+  DirectoryReady = "directory_ready",
   Published = "published",
   Closed = "closed",
   Drained = "drained",
@@ -45,6 +46,7 @@ export enum ReadSessionReplyKind {
 export enum ReadSessionOp {
   Open = "open",
   Create = "create",
+  EnsureDirectory = "ensure_directory",
   Append = "append",
   Sync = "sync",
   PublishCreateOnly = "publish_create_only",
@@ -86,6 +88,7 @@ const RequestSchema = Type.Union([
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Open), path: Type.String({ minLength: 1 }),
     mode: Type.Optional(Type.Union([Type.Literal(FileOpenMode.Read), Type.Literal(FileOpenMode.Append)])) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Create), path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+  Type.Object({ ...header, op: Type.Literal(ReadSessionOp.EnsureDirectory), path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Append), file_id: PositiveInteger, expected_offset: NonNegativeInteger,
     bytes: Type.Unknown() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(ReadSessionOp.Sync), file_id: PositiveInteger }, { additionalProperties: false }),
@@ -119,7 +122,8 @@ export const validateReadSessionRequest = createValidator(RequestSchema);
 export const validateReadSessionReply = createValidator(ReplySchema);
 
 export function isMutatingFileOperation(op: ReadSessionRequest["op"]): boolean {
-  return op === ReadSessionOp.Create || op === ReadSessionOp.Append || op === ReadSessionOp.Sync || op === ReadSessionOp.PublishCreateOnly;
+  return op === ReadSessionOp.Create || op === ReadSessionOp.EnsureDirectory || op === ReadSessionOp.Append
+    || op === ReadSessionOp.Sync || op === ReadSessionOp.PublishCreateOnly;
 }
 
 export function readSessionFault<O extends ReadSessionFaultOperation>(

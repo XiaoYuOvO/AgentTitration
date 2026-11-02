@@ -5,14 +5,15 @@ import type { FileReadWin32Api } from "./win32-file-read.js";
 import type { Win32Handle } from "./win32-runtime.js";
 
 export enum NtChildKind {
-  Directory = "directory", ReadFile = "read_file", AppendFile = "append_file", CreateFile = "create_file",
+  Directory = "directory", EnsureDirectory = "ensure_directory", ReadFile = "read_file", AppendFile = "append_file", CreateFile = "create_file",
   PublicationFile = "publication_file", PublicationTarget = "publication_target",
 }
 
-enum NtFileDisposition { Open = 1, Create = 2 }
+enum NtFileDisposition { Open = 1, Create = 2, OpenIf = 3 }
 type OpenParameters = Readonly<{ access: number; options: number; share: number; disposition: NtFileDisposition }>;
 const openParameters: Readonly<Record<NtChildKind, OpenParameters>> = Object.freeze({
   [NtChildKind.Directory]: { access: 0x001000a0, options: 0x00200021, share: 0x3, disposition: NtFileDisposition.Open },
+  [NtChildKind.EnsureDirectory]: { access: 0x001000a0, options: 0x00200021, share: 0x3, disposition: NtFileDisposition.OpenIf },
   [NtChildKind.ReadFile]: { access: 0x00100081, options: 0x00200060, share: 0x3, disposition: NtFileDisposition.Open },
   [NtChildKind.AppendFile]: { access: 0x00100083, options: 0x00200060, share: 0x1, disposition: NtFileDisposition.Open },
   [NtChildKind.CreateFile]: { access: 0x00100083, options: 0x00200060, share: 0x1, disposition: NtFileDisposition.Create },

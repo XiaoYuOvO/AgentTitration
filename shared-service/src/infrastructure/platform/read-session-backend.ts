@@ -30,6 +30,7 @@ type AppendInput = Readonly<{ expected_offset: number; bytes: Uint8Array }>;
 type FileEntry = { chain: Win32Handle[]; writable: boolean };
 type BackendMutation =
   | Readonly<{ operation: FileBackendOperation.CreateExclusive; path: string }>
+  | Readonly<{ operation: ReadSessionOp.EnsureDirectory; path: string }>
   | Readonly<{ operation: FileBackendOperation.AppendFull; file_id: number; input: AppendInput }>
   | Readonly<{ operation: ReadSessionOp.Sync; file_id: number }>
   | Readonly<{ operation: ReadSessionOp.PublishCreateOnly; file_id: number; source_path: string; target_path: string }>;
@@ -100,10 +101,11 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
       retained_attempts: native.retained_attempts + publication.retained_attempts,
     };
   };
-  type FileKind = NtChildKind.ReadFile | NtChildKind.CreateFile | NtChildKind.AppendFile | NtChildKind.PublicationFile;
+  type FileKind = NtChildKind.ReadFile | NtChildKind.CreateFile | NtChildKind.AppendFile | NtChildKind.PublicationFile | NtChildKind.EnsureDirectory;
   const openOperations = {
     [NtChildKind.ReadFile]: ReadSessionOp.Open,
     [NtChildKind.CreateFile]: FileBackendOperation.CreateExclusive,
+    [NtChildKind.EnsureDirectory]: ReadSessionOp.EnsureDirectory,
     [NtChildKind.AppendFile]: FileBackendOperation.OpenExisting,
     [NtChildKind.PublicationFile]: ReadSessionOp.PublishCreateOnly,
   } satisfies Record<FileKind, ReadSessionFaultOperation>;
@@ -143,7 +145,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
   const openSegment = (
     parent: Win32Handle, name: string, kind: NtChildKind, chain: Win32Handle[], operation: ReadSessionFaultOperation,
   ): FileResult<Win32Handle> => {
-    const creating = kind === NtChildKind.CreateFile;
+    const creating = kind === NtChildKind.CreateFile || kind === NtChildKind.EnsureDirectory;
     try {
       const result = relative!.openChild(parent, name, kind);
       if (result.status === NtRelativeOpenStatus.BackendInvalidated) {
@@ -183,6 +185,7 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     const chain: Win32Handle[] = [];
     state.opening = chain;
     if (kind === NtChildKind.CreateFile) state.mutation = { operation: FileBackendOperation.CreateExclusive, path };
+    if (kind === NtChildKind.EnsureDirectory) state.mutation = { operation: ReadSessionOp.EnsureDirectory, path };
     const walked = walkPath(prepared.value, kind, operation, chain);
     if (walked.status === FileStatus.Fault) return walked;
     return registerOpened(chain, kind);
@@ -295,6 +298,16 @@ export function createReadSessionBackend(identity: RuntimeDirectoryIdentity, wri
     },
     createExclusive(path: string): FileResult<number> {
       return openFile(path, NtChildKind.CreateFile);
+    },
+    ensureDirectory(path: string): FileResult<void> {
+      const opened = openFile(path, NtChildKind.EnsureDirectory);
+      if (opened.status === FileStatus.Fault) return opened;
+      state.mutation = { operation: ReadSessionOp.EnsureDirectory, path };
+      const closed = closeChain(state.chains.get(opened.value)!.chain, "准备目录", WriteOutcome.Uncertain);
+      if (closed.status === FileStatus.Fault) return closed;
+      state.chains.delete(opened.value);
+      state.mutation = null;
+      return ok(undefined);
     },
     openExisting(path: string, mode: FileOpenMode): FileResult<number> {
       return openFile(path, mode === FileOpenMode.Append ? NtChildKind.AppendFile : NtChildKind.ReadFile);

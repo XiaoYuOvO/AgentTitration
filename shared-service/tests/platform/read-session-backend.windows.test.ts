@@ -39,6 +39,11 @@ describe.skipIf(!windowsX64)("同步只读文件会话后端", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it("只读后端在原生调用前拒绝目录准备", () => {
+    value(backend.start());
+    expect(backend.ensureDirectory("child")).toMatchObject({ status: "fault", error: { code: "WRITE_NOT_ALLOWED", write_outcome: "not_started" } });
+    expect(backend.status()).toEqual({ invalidated: false, held_handles: 1, retained_attempts: 0 });
+  });
   it("多段 Unicode 文件按偏移读取并关闭排空", async () => {
     await mkdir(join(root, "实验", "结果"), { recursive: true });
     await writeFile(join(root, "实验", "结果", "记录😀.bin"), Buffer.from([0, 128, 255, 10, 20, 30]));
