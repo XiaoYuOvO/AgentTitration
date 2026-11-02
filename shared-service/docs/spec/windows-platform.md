@@ -115,6 +115,18 @@ shutdown 停止受理并排空已有请求，再关闭全部文件、父目录�
 
 关键功能验证只覆盖真实创建、追加、同步和重读，以及偏移拒绝后按正确偏移继续。Worker 验证输入副本和既有文件追加，保留只读会话主路径回归。验证轮数沿用功能交付约定。
 
+### 受控子目录准备
+
+RuntimeAppendSession 新增 ensureDirectory(path): Promise<FileResult<void>>。调用绑定原 lease 与追加会话，只读会话保持原接口。路径使用 RuntimePath 规则，只准备最后一级，全部父目录须已存在。恢复装配在验证旧运行目录后准备 journal/publications，init 和只读启动仍不补写旧目录。
+
+Worker 沿已核对根句柄逐段打开父目录，拒绝重解析项。最后一级使用 ensure_directory 原语，通过 FILE_OPEN_IF 创建或打开目录。既有普通目录保持内容原值；普通文件和重解析项拒绝。原语的目录访问权、同步及重解析打开选项与 directory 相同，创建处置为 FILE_OPEN_IF=3。
+
+成功路径取得本次目录与父链，关闭叶到根全部临时句柄后才返回。目录句柄不向调用方登记。目录准备遵守文件数、原生句柄数及路径段额度。原生成功后无法验证属性或关闭句柄时，结果为 uncertain，后端保留现场并停止调用。明确的原生打开失败先清理本次父链，再返回 not_started。既有文件与目录不删除或替换。
+
+协议 version=1 增加 ensure_directory 请求和 directory_ready 成功回执。请求仅携带路径。Worker 与客户端回执均接入静态完整处理器表。该请求属于变更，沿用队列、截止时间和失效规则：已派发但无法确认的调用返回 uncertain，排队未派发返回 not_started。正常结束仍须确认零句柄与 Worker 正常退出，才解除原 lease 登记。
+
+关键验证覆盖真实 Worker 的 Unicode 目录创建、重复调用、既有内容保留及后续候选创建。失败验证覆盖既有文件、缺失父目录、重解析祖先与非法路径。只读后端拒绝目录准备；消息状态机验证成功回执、失配及已派发超时。原相对打开与追加主路径继续回归。
+
 ### 真实 Worker 首次发布
 
 CreateOnlyPublicationPort 定义 publishCreateOnly({source_path,target_path,expected_source?})。结果复用 PublicationResult。RuntimeAppendSession 提供该方法，只读会话保持原接口。此入口用于首次发布和原实例发现入口撤销，不开放已有目标替换。expected_source 包含 byte_length 与 sha256，长度范围为 0 至 1048576 字节。省略时保持原发布行为。
@@ -141,7 +153,7 @@ Worker 请求与客户端回执分别使用静态完整处理器表。后端排�
 
 `createNtRelativeFileApi(native?)` 返回同步适配器。native 省略时使用真实 NT 绑定；测试可注入同一绑定接口。绑定分配调用对象，提供 invoke、handle、release，并提供属性查询、关闭和 NT 错误转换。invoke 返回 NTSTATUS，handle 只在同步成功后读取，release 释放整次调用的稳定内存。
 
-适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、read_file、append_file、create_file、publication_file 或 publication_target。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
+适配器的 `openChild(parent, single_name, kind)` 接收进程内 Win32Handle，kind 为 directory、ensure_directory、read_file、append_file、create_file、publication_file 或 publication_target。single_name 必须通过 RuntimePath 检查，且只能包含一段。名称 UTF-16 字节数加 2 字节终止符不得超过 USHORT 上限。非法或超长名称在任何原生分配前抛出 RuntimePathError。父句柄由调用方持有，子句柄归当前适配器登记。
 
 openChild 返回以下联合结果。fault 的 operation 区分原生打开、属性检查和条目拒绝。ntstatus 保留 NtCreateFile 返回值；非 NT 失败可为 null。dos_code 为补充的 Windows 错误码，可为 null。
 
@@ -158,6 +170,7 @@ openChild 返回以下联合结果。fault 的 operation 区分原生打开、�
 | kind | CreateDisposition | 额外访问权 | ShareAccess |
 |---|---|---|---|
 | directory | FILE_OPEN | FILE_TRAVERSE | 读写 |
+| ensure_directory | FILE_OPEN_IF | FILE_TRAVERSE | 读写 |
 | read_file | FILE_OPEN | FILE_READ_DATA | 读写 |
 | append_file | FILE_OPEN | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
 | create_file | FILE_CREATE | FILE_READ_DATA、FILE_WRITE_DATA | 只读 |
