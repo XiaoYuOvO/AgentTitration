@@ -55,6 +55,7 @@
 - [命令模型](<../shared-service/docs/spec/command-model.md>)。
 - [M1 类型、端口与状态映射](<../shared-service/docs/spec/m1-contracts.md>)。
 - [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。设备依赖见[模拟针筒运动](<../shared-service/docs/spec/simulated-syringe.md>)，代码入口见[针筒与阀依赖实现](<../shared-service/docs/impl/simulated-syringe.md>)。
+- [模拟双泵 PAR](<../shared-service/docs/spec/simulated-pump-parallel.md>)提供清洗的同板双泵执行与成员事实。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
 - [三泵停止确认](<../shared-service/docs/spec/pump-stop-commit.md>)使用两板确认建立停止依据。代码入口见[停止确认实现](<../shared-service/docs/impl/pump-stop-commit.md>)。
