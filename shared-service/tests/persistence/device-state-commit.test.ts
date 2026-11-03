@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { Type } from "@sinclair/typebox";
+import { SimulationDeviceEntitySchema } from "../../../contracts/src/simulation-device.js";
 import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, ResultPresence, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
@@ -60,7 +63,7 @@ async function setup(initialDevice?: ReturnType<typeof createActionContext>["dev
 async function query(env: Awaited<ReturnType<typeof setup>>, observation: DeviceStateObservation, id: number,
   registered = true, origin_instance = instance, requested_page?: number, requested_version?: number, requested_command?: NativeCommandDescription, query_generation = generation) {
   const operation_id = fixtureId(1000 + id), correlation = { operation_id, communication_generation: query_generation, pico_request_id: id };
-  const resource = observation.kind === ObservationKind.SystemState ? DeviceResource.System : DeviceResource.Uv;
+  const resource = observation.kind === ObservationKind.ResourceState ? observation.resource : DeviceResource.System;
   const identity = { operation_id, originating_service_instance_id: origin_instance, originating_communication_generation: query_generation,
     observed_communication_generation: query_generation, pico_request_id: id, observed_at: "2026-01-01T00:00:00.000Z" };
   const result = observation.kind === ObservationKind.Terminal ? observation.result : null;
@@ -85,6 +88,16 @@ function gate() {
   return { promise, release };
 }
 describe("新鲜设备状态原子提交", () => {
+  it("固定旧版UV状态、能力和HALT日志按原替换值完整重放", async () => {
+    const input: unknown = JSON.parse(await readFile(new URL("../fixtures/uv-state-909b013.json", import.meta.url), "utf8"));
+    const checked = createValidator(Type.Object({ source_commit: Type.String({ pattern: "^[0-9a-f]{7,40}$" }), journal: Type.String({ minLength: 1 }),
+      device: SimulationDeviceEntitySchema }, { additionalProperties: false }))(input);
+    if (!checked.valid) throw new Error("Invalid fixed UV journal fixture.");
+    expect(checked.value.source_commit).toBe("909b013");
+    const replay = new SimulationJournalReplay(4);
+    for (const line of checked.value.journal.trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(checked.value.device.entity_id)).toEqual(checked.value.device);
+  });
   it("恢复后按事实发布SYSTEM与UV，刷盘前不可见，整链重放保留相同状态", async () => {
     const env = await setup(), before = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
     const draft = await query(env, system, 1), syncing = gate(), proceed = gate();
@@ -139,6 +152,52 @@ describe("新鲜设备状态原子提交", () => {
     const replay = new SimulationJournalReplay(4);
     for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
+  });
+  it.each([
+    [DeviceResource.Syringe, 4, CounterSource.Encoder, PhysicalBasis.BoardReported, 0, 200000, 200000],
+    [DeviceResource.Water, 5, CounterSource.Command, PhysicalBasis.CommandDerived, -1000000000, 1000000000, 1000000],
+  ] as const)("%s状态与能力只更新本泵，拒绝失配且整链重放相同", async (resource, page, board_source, board_basis, min_position, max_position, max_delta) => {
+    const env = await setup();
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
+    const state: Extract<DeviceStateObservation, { kind: ObservationKind.ResourceState }> = { ...uv, resource, state: { ...uv.state, board_source } };
+    const draft = await query(env, state, 2), syncing = gate(), proceed = gate();
+    expect(draft.payload.resource).toBe(resource);
+    env.files.beforeSync = async () => { syncing.release(); await proceed.promise; };
+    const pending = env.writer.commit(draft); await syncing.promise;
+    expect(env.writer.readDevice(device_id)).toEqual(before);
+    proceed.release(); expect((await pending).status).toBe(WriteStatus.Durable); env.files.beforeSync = null;
+    const positioned = env.writer.readDevice(device_id)!;
+    expect(positioned.value.resources[resource]).toMatchObject({ resource_version: 2, reference: { value: "MANUAL", basis: "board_reported" },
+      position: { value: 12, basis: "command_derived" }, board_position: { value: 12, basis: board_basis }, stopped: { knowledge: "unknown" } });
+    expect({ ...positioned.value.resources, [resource]: before.value.resources[resource] }).toEqual(before.value.resources);
+    expect(positioned.value.liquid_path).toEqual(before.value.liquid_path);
+    const capability: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> = { ...caps,
+      result: { ...caps.result, payload: { ...caps.result.payload, resource, page, next_page: page + 1, min_position, max_position, max_delta } } };
+    const supported = await query(env, capability, 3);
+    expect(supported.payload.resource).toBe(resource); expect((await env.writer.commit(supported)).status).toBe(WriteStatus.Durable);
+    const capable = env.writer.readDevice(device_id)!;
+    expect(capable.value.capabilities[resource]).toMatchObject({ knowledge: "known", value: true, basis: "board_reported", evidence_ids: supported.input_event_ids });
+    expect({ ...capable.value.capabilities, [resource]: before.value.capabilities[resource] }).toEqual(before.value.capabilities);
+    expect(capable.value.resources).toEqual(positioned.value.resources);
+    const unsupported = { ...capability, result: { ...capability.result, payload: { ...capability.result.payload, verified: false } } };
+    expect((await env.writer.commit(await query(env, unsupported, 4))).status).toBe(WriteStatus.Durable);
+    expect(env.writer.readDevice(device_id)!.value.capabilities[resource]).toMatchObject({ knowledge: "unknown", candidate: { value: true } });
+    const missing = { ...state, state: { ...state.state, resource_version: 3, ref_kind: ReferenceKind.Unknown, estimated_steps: null,
+      board_steps: null, board_source: CounterSource.Unknown, busy: true } };
+    expect((await env.writer.commit(await query(env, missing, 5))).status).toBe(WriteStatus.Durable);
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.resources[resource]).toMatchObject({ position: { knowledge: "unknown", candidate: { value: 12 } },
+      board_position: { knowledge: "unknown", candidate: { value: 12 } }, stopped: { knowledge: "known", value: false } });
+    const mismatch = await query(env, { ...state, state: { ...state.state, resource_version: 4 } }, 6, true, instance, undefined, undefined,
+      { operation: NativeOperation.State, params: { resource: DeviceResource.Uv } });
+    expect((await env.writer.commit(mismatch)).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, capability, 7, true, instance, page + 1))).status).toBe(WriteStatus.Rejected);
+    expect(env.writer.readDevice(device_id)).toEqual(current); expect(env.writer.readInventory(fixtureId(44))).toEqual(inventory);
+    expect(current.value.liquid_path).toEqual(before.value.liquid_path);
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(current);
   });
   it("无活动停止刷盘后发布UV停止依据，拒绝未确认及意图版本不符并可重放", async () => {
     const env = await setup();

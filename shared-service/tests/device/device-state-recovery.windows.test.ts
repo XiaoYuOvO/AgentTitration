@@ -120,12 +120,24 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } });
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } });
     expect(writer.readDevice(device_id)).toEqual(current);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true);
+    await raw.execute({ operation: NativeOperation.Capabilities, params: { page: 4 } }, true);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Water } }, true);
+    await raw.execute({ operation: NativeOperation.Capabilities, params: { page: 5 } }, true);
+    const pumps = writer.readDevice(device_id)!;
+    expect(pumps.value.resources.SYRINGE).toMatchObject({ resource_version: 6, reference: { value: "MANUAL" },
+      position: { knowledge: "known", value: 0, basis: "command_derived" }, stopped: { knowledge: "unknown" } });
+    expect(pumps.value.resources.WATER).toMatchObject({ resource_version: 1, reference: { value: "NONE" }, stopped: { knowledge: "unknown" } });
+    expect(pumps.value.capabilities.SYRINGE).toMatchObject({ knowledge: "known", value: true });
+    expect(pumps.value.capabilities.WATER).toMatchObject({ knowledge: "known", value: true });
+    expect(pumps.value.liquid_path).toEqual(current.value.liquid_path);
+    expect(pumps.value.resources.UV).toEqual(current.value.resources.UV);
     await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 5 } }, true);
     const projected = writer.readDevice(device_id)!;
     expect(projected.value.liquid_path).toMatchObject({ version: current.value.liquid_path.version + 1, knowledge: "unknown",
       valve: { valve_version: 7, output_us: { knowledge: "known", value: 1500, basis: "command_derived" } }, skip_basis: null });
     expect(projected.value.liquid_path.syringe_contents).toEqual(current.value.liquid_path.syringe_contents);
-    expect({ ...projected.value, device_state_version: current.value.device_state_version, liquid_path: current.value.liquid_path }).toEqual(current.value);
+    expect({ ...projected.value, device_state_version: pumps.value.device_state_version, liquid_path: pumps.value.liquid_path }).toEqual(pumps.value);
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");

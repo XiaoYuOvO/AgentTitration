@@ -1,6 +1,6 @@
 # 新鲜设备状态的持久化
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)把已保存的 SYSTEM、UV 观测及成功 VALVE 终态转为设备更新。契约见[新鲜设备状态提交](<../spec/device-state-commit.md>)。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)把已保存的 SYSTEM、三泵观测及成功 VALVE 终态转为设备更新。契约见[新鲜设备状态提交](<../spec/device-state-commit.md>)。
 
 ## 构造与事实绑定
 
@@ -8,7 +8,7 @@
 
 [事实匹配](<../../src/infrastructure/persistence/business-device-state-matching.ts>)从私存实体和刷盘索引重算提交。匹配要求同一实例、同一代次及完整查询身份。发送意图、登记和观测按日志序号排序。STATE 核对资源，CAPS 核对请求页。HALT 核对无活动目标和版本关系。VALVE 核对输出、稳定时长和阀版本。已有在途任务单元时，状态提交被拒绝。
 
-构造只更新有事实支持的字段。估计位置和 COMMAND 板计数保持 command_derived。缺失值使旧已知值退为候选。busy=false 且资源版本变化时，旧停止依据同样退为候选。STATE 保持能力原值。[CAPS 投影](<simulated-capabilities.md>)只更新 UV 能力。[无活动 HALT](<idle-halt.md>)更新确认停止、关闭许可及当前控制模式。[管理阀投影](<valve-state-commit.md>)更新液路输出及版本，并清除旧跳过依据。库存和历史任务保持原值。
+构造只更新有事实支持的字段。估计位置和 COMMAND 板计数保持 command_derived。缺失值使旧已知值退为候选。busy=false 且资源版本变化时，旧停止依据同样退为候选。STATE 保持能力原值。[三泵投影](<pump-state-commit.md>)分别更新目标资源及能力。[无活动 HALT](<idle-halt.md>)更新确认停止、关闭许可及当前控制模式。[管理阀投影](<valve-state-commit.md>)更新液路输出及版本，并清除旧跳过依据。库存和历史任务保持原值。
 
 ## 写入与重放
 

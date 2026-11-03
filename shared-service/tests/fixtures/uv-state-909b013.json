@@ -1,0 +1,506 @@
+{
+  "source_commit": "909b013",
+  "journal": "{\"correlation\":{\"operation_id\":\"00000000-0000-4000-8000-000000000904\"},\"event_id\":\"9dab5194-ff4c-4c8b-b47a-6bd0ed253110\",\"event_type\":\"simulation_initialized\",\"payload\":{\"changes\":[{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"expected_version\":0,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"value\":{\"armed\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"capabilities\":{\"CAMERA\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_MOVE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_SYRINGE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PLATFORM\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"RACK\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"SYRINGE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"UV\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"VALVE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"X\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Y\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Z\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"comm_state\":\"UNSYNCED\",\"communication_generation\":null,\"device_id\":\"00000000-0000-4000-8000-000000000204\",\"device_mode\":\"simulated\",\"device_state_version\":1,\"hardware_verified\":false,\"liquid_path\":{\"evidence_ids\":[],\"invalidated_by\":null,\"knowledge\":\"unknown\",\"last_completed_action\":null,\"last_source\":null,\"skip_basis\":null,\"syringe_contents\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve\":{\"output_us\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve_version\":null},\"version\":1},\"mock\":true,\"mode\":null,\"platform_version\":null,\"protocol_state_version\":null,\"resources\":{\"CAMERA\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"RACK\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"SYRINGE\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"UV\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"WATER\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"X\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Y\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Z\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}}},\"schema_version\":1,\"unresolved_effects\":[]},\"version\":1}},{\"entity_id\":\"00000000-0000-4000-8000-000000000041\",\"entity_kind\":\"inventory\",\"expected_version\":0,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000041\",\"entity_kind\":\"inventory\",\"value\":{\"basis\":\"operator_declared\",\"batch_id\":\"00000000-0000-4000-8000-000000000051\",\"candidate\":null,\"device_state_version\":null,\"evidence_ids\":[\"00000000-0000-4000-8000-000000000205\"],\"knowledge\":\"known\",\"mock\":true,\"remaining\":{\"denominator\":\"1\",\"numerator\":\"10000000\"},\"reserved\":{\"denominator\":\"1\",\"numerator\":\"0\"},\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000041\",\"unknown_reason\":null,\"unresolved_effects\":[]},\"version\":1}},{\"entity_id\":\"00000000-0000-4000-8000-000000000042\",\"entity_kind\":\"inventory\",\"expected_version\":0,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000042\",\"entity_kind\":\"inventory\",\"value\":{\"basis\":\"operator_declared\",\"batch_id\":\"00000000-0000-4000-8000-000000000052\",\"candidate\":null,\"device_state_version\":null,\"evidence_ids\":[\"00000000-0000-4000-8000-000000000205\"],\"knowledge\":\"known\",\"mock\":true,\"remaining\":{\"denominator\":\"1\",\"numerator\":\"10000000\"},\"reserved\":{\"denominator\":\"1\",\"numerator\":\"0\"},\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000042\",\"unknown_reason\":null,\"unresolved_effects\":[]},\"version\":1}},{\"entity_id\":\"00000000-0000-4000-8000-000000000043\",\"entity_kind\":\"inventory\",\"expected_version\":0,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000043\",\"entity_kind\":\"inventory\",\"value\":{\"basis\":\"operator_declared\",\"batch_id\":null,\"candidate\":null,\"device_state_version\":null,\"evidence_ids\":[\"00000000-0000-4000-8000-000000000205\"],\"knowledge\":\"known\",\"mock\":true,\"remaining\":{\"denominator\":\"1\",\"numerator\":\"100000000\"},\"reserved\":{\"denominator\":\"1\",\"numerator\":\"0\"},\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000043\",\"unknown_reason\":null,\"unresolved_effects\":[]},\"version\":1}},{\"entity_id\":\"00000000-0000-4000-8000-000000000044\",\"entity_kind\":\"inventory\",\"expected_version\":0,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000044\",\"entity_kind\":\"inventory\",\"value\":{\"basis\":\"operator_declared\",\"batch_id\":null,\"candidate\":null,\"device_state_version\":null,\"evidence_ids\":[\"00000000-0000-4000-8000-000000000205\"],\"knowledge\":\"known\",\"mock\":true,\"remaining\":{\"denominator\":\"1\",\"numerator\":\"100000000\"},\"reserved\":{\"denominator\":\"1\",\"numerator\":\"0\"},\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000044\",\"unknown_reason\":null,\"unresolved_effects\":[]},\"version\":1}}],\"commit_id\":\"00000000-0000-4000-8000-000000000903\",\"initialization_evidence_id\":\"00000000-0000-4000-8000-000000000205\",\"input_event_ids\":[],\"mock\":true,\"operation\":\"initialize\",\"settlement_keys\":[],\"snapshot\":{\"actions\":{\"dropwise_interval_ms\":1000,\"dropwise_portions\":10,\"post_clean\":{\"aspirate\":{\"delta_steps\":200000,\"speed_raw\":1500},\"before_dispense_wait_ms\":500,\"dispense_us\":1500,\"intake_us\":500,\"syringe_dispense\":{\"delta_steps\":-200000,\"speed_raw\":1080},\"valve_settle_ms\":500,\"waste_id\":\"00000000-0000-4000-8000-000000000032\",\"water_dispense\":{\"delta_steps\":100000,\"speed_raw\":1080}},\"pre_clean\":{\"aspirate\":{\"delta_steps\":200000,\"speed_raw\":1500},\"before_dispense_wait_ms\":500,\"cycles\":1,\"dispense_us\":1500,\"intake_us\":500,\"syringe_dispense\":{\"delta_steps\":-200000,\"speed_raw\":1080},\"valve_settle_ms\":500,\"waste_id\":\"00000000-0000-4000-8000-000000000032\",\"water_dispense\":{\"delta_steps\":100000,\"speed_raw\":1080}},\"shake\":{\"dwell_ms\":0,\"half_stroke_steps\":100,\"speed_raw\":4000},\"standalone_clean\":{\"aspirate\":{\"delta_steps\":200000,\"speed_raw\":1500},\"before_dispense_wait_ms\":500,\"dispense_us\":1500,\"intake_us\":500,\"syringe_dispense\":{\"delta_steps\":-200000,\"speed_raw\":1080},\"valve_settle_ms\":500,\"waste_id\":\"00000000-0000-4000-8000-000000000032\",\"water_dispense\":{\"delta_steps\":100000,\"speed_raw\":1080}},\"syringe_capacity_nl\":\"5000000\",\"vision_final_review_timeout_ms\":10000},\"bindings\":{\"syringe_clean\":\"00000000-0000-4000-8000-000000000043\",\"uv_pump\":\"00000000-0000-4000-8000-000000000044\",\"valve_water\":\"00000000-0000-4000-8000-000000000043\",\"water_pump\":\"00000000-0000-4000-8000-000000000043\"},\"calibrations\":{\"SYRINGE\":{\"basis\":\"simulation_fixture\",\"calibration_id\":\"00000000-0000-4000-8000-000000000071\",\"reference_nl\":\"5000000\",\"reference_steps\":\"200000\",\"version\":1},\"UV\":{\"basis\":\"simulation_fixture\",\"calibration_id\":\"00000000-0000-4000-8000-000000000073\",\"reference_nl\":\"3500000\",\"reference_steps\":\"200000\",\"version\":1},\"WATER\":{\"basis\":\"simulation_fixture\",\"calibration_id\":\"00000000-0000-4000-8000-000000000072\",\"reference_nl\":\"3500000\",\"reference_steps\":\"200000\",\"version\":1}},\"config_id\":\"00000000-0000-4000-8000-000000000012\",\"config_version\":1,\"content_hash\":\"d5379eba18099c23d48109afd1ec01192425e2a8884619c426ec9b1a8f79f627\",\"device_mode\":\"simulated\",\"hardware_verified\":false,\"layout\":{\"camera_positions\":[{\"camera_position_id\":\"00000000-0000-4000-8000-000000000031\",\"position\":0}],\"coordinate_unit\":\"legacy_logic\",\"layout_id\":\"00000000-0000-4000-8000-000000000021\",\"schema_version\":1,\"source_grid\":{\"origin\":{\"x\":0,\"y\":0.05},\"x_vector\":{\"x\":1,\"y\":0},\"y_vector\":{\"x\":0,\"y\":1}},\"targets\":[{\"camera_position_id\":\"00000000-0000-4000-8000-000000000031\",\"capacity_ml\":3,\"depth_z\":1,\"tube_id\":0,\"x\":7.9,\"y\":0.2}],\"version\":1,\"waste_positions\":[{\"depth_z\":2,\"waste_id\":\"00000000-0000-4000-8000-000000000032\",\"x\":7.3,\"y\":0.2}]},\"profile_id\":\"00000000-0000-4000-8000-000000000011\",\"profile_version\":1,\"resource_profiles\":{\"CAMERA\":{\"board\":\"B2\",\"capabilities\":{\"abort\":false,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[2],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"1\"},\"max_delta\":1000000,\"max_position\":1000000,\"max_speed\":10000,\"min_position\":-1000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"RACK\":{\"board\":\"B2\",\"capabilities\":{\"abort\":false,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[3],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"1\"},\"max_delta\":1000000,\"max_position\":1000000,\"max_speed\":10000,\"min_position\":-1000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"SYRINGE\":{\"board\":\"B2\",\"capabilities\":{\"abort\":true,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[0],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"1\"},\"max_delta\":200000,\"max_position\":200000,\"max_speed\":10000,\"min_position\":0,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"UV\":{\"board\":\"B2\",\"capabilities\":{\"abort\":true,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[4],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"1\"},\"max_delta\":1000000,\"max_position\":1000000000,\"max_speed\":10000,\"min_position\":-1000000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"WATER\":{\"board\":\"B2\",\"capabilities\":{\"abort\":true,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[1],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"1\"},\"max_delta\":1000000,\"max_position\":1000000000,\"max_speed\":10000,\"min_position\":-1000000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"X\":{\"board\":\"B1\",\"capabilities\":{\"abort\":false,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[0,1],\"direction\":-1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"8\",\"numerator\":\"39729\"},\"max_delta\":1000000,\"max_position\":1000000,\"max_speed\":10000,\"min_position\":-1000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"Y\":{\"board\":\"B1\",\"capabilities\":{\"abort\":false,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[2],\"direction\":-1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"5\",\"numerator\":\"25092\"},\"max_delta\":1000000,\"max_position\":1000000,\"max_speed\":10000,\"min_position\":-1000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500},\"Z\":{\"board\":\"B1\",\"capabilities\":{\"abort\":false,\"counter\":true,\"home\":false,\"manual_reference\":true,\"motion\":true,\"stop_feedback\":true},\"channels\":[3],\"direction\":1,\"home_group\":null,\"logic_to_steps\":{\"denominator\":\"1\",\"numerator\":\"104550\"},\"max_delta\":1000000,\"max_position\":1000000,\"max_speed\":10000,\"min_position\":-1000000,\"min_speed\":1,\"operation_timeout_ms\":60000,\"ref_kind\":\"MANUAL\",\"speed_raw\":500}},\"schema_version\":1,\"sources\":[{\"active\":true,\"batch_id\":\"00000000-0000-4000-8000-000000000051\",\"capacity_ml\":10,\"grid\":{\"x\":0,\"y\":0},\"kind\":\"grid\",\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000041\",\"version\":1},{\"active\":true,\"batch_id\":\"00000000-0000-4000-8000-000000000052\",\"capacity_ml\":10,\"grid\":{\"x\":1,\"y\":0},\"kind\":\"grid\",\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000042\",\"version\":1},{\"active\":true,\"batch_id\":null,\"capacity_ml\":100,\"grid\":null,\"kind\":\"fixed\",\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000043\",\"version\":1},{\"active\":true,\"batch_id\":null,\"capacity_ml\":100,\"grid\":null,\"kind\":\"fixed\",\"schema_version\":1,\"source_id\":\"00000000-0000-4000-8000-000000000044\",\"version\":1}]}},\"prev_record_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"record_hash\":\"61560235e460b2e8be8a1d298d03dcd0cf46b71a9a575c23604cd6bdf7f30d99\",\"record_seq\":1,\"recorded_at\":\"2026-11-03T14:48:38.537Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"pico_request_id\":1},\"event_id\":\"3b13d4cf-db57-449e-bc47-00e1b51c1e11\",\"event_type\":\"send_intent\",\"payload\":{\"command\":{\"operation\":\"STATE\",\"params\":{\"resource\":\"SYSTEM\"}},\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"frame\":\"{\\\"operation\\\":\\\"STATE\\\",\\\"params\\\":{\\\"resource\\\":\\\"SYSTEM\\\"}}\",\"member_effects\":[],\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"pico_request_id\":1,\"reservation_commit_ids\":[],\"resources\":[],\"snapshot_refs\":{\"calibration_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"config_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"target_operation_id\":null,\"unit_id\":null},\"prev_record_hash\":\"61560235e460b2e8be8a1d298d03dcd0cf46b71a9a575c23604cd6bdf7f30d99\",\"record_hash\":\"f28e2c09903d29412adf0c23aeff9b2c8abe196773e72cea84e1065306407b6f\",\"record_seq\":2,\"recorded_at\":\"2026-11-03T14:48:38.565Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"pico_request_id\":1},\"event_id\":\"92d75ee3-9167-448d-bc66-8e266a5d7dc0\",\"event_type\":\"protocol_registered\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000002001\",\"fact_key\":\"00000000-0000-4000-8000-000000001001/registered\",\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":1},\"prev_record_hash\":\"f28e2c09903d29412adf0c23aeff9b2c8abe196773e72cea84e1065306407b6f\",\"record_hash\":\"997a3bdf480d19983a09f32d75b25afdf07a31d56ef83e18da19479cd3e0ff20\",\"record_seq\":3,\"recorded_at\":\"2026-11-03T14:48:38.567Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"pico_request_id\":1},\"event_id\":\"0b75106f-cbbb-418e-8cf3-34ec0eccf5d7\",\"event_type\":\"device_observation\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000003001\",\"fact_key\":\"00000000-0000-4000-8000-000000001001/observed\",\"observation\":{\"kind\":\"system_state\",\"state\":{\"active_control_id\":0,\"active_control_operation\":\"NONE\",\"active_count\":0,\"active_id\":0,\"active_operation\":\"NONE\",\"armed\":true,\"comm_state\":\"SYNCED\",\"fault_code\":\"NONE\",\"heartbeat_remaining_ms\":1000,\"last_received_id\":1,\"last_terminal_id\":1,\"mode\":\"IDLE\",\"state_version\":2}},\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":1},\"prev_record_hash\":\"997a3bdf480d19983a09f32d75b25afdf07a31d56ef83e18da19479cd3e0ff20\",\"record_hash\":\"d65e0145f0917dd98c5448cc6324058ba88effadbbaf49921520ef6acfdf3441\",\"record_seq\":4,\"recorded_at\":\"2026-11-03T14:48:38.577Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001001\",\"pico_request_id\":1},\"event_id\":\"80b3e235-68b3-4d1f-b92c-795bfc593a62\",\"event_type\":\"device_state_committed\",\"payload\":{\"changes\":[{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"expected_version\":1,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"value\":{\"armed\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":2,\"evidence_ids\":[\"0b75106f-cbbb-418e-8cf3-34ec0eccf5d7\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true},\"capabilities\":{\"CAMERA\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_MOVE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_SYRINGE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PLATFORM\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"RACK\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"SYRINGE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"UV\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"VALVE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"X\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Y\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Z\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"comm_state\":\"SYNCED\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"device_id\":\"00000000-0000-4000-8000-000000000204\",\"device_mode\":\"simulated\",\"device_state_version\":2,\"hardware_verified\":false,\"liquid_path\":{\"evidence_ids\":[],\"invalidated_by\":null,\"knowledge\":\"unknown\",\"last_completed_action\":null,\"last_source\":null,\"skip_basis\":null,\"syringe_contents\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve\":{\"output_us\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve_version\":null},\"version\":1},\"mock\":true,\"mode\":\"IDLE\",\"platform_version\":null,\"protocol_state_version\":2,\"resources\":{\"CAMERA\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"RACK\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"SYRINGE\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"UV\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"WATER\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"X\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Y\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Z\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}}},\"schema_version\":1,\"unresolved_effects\":[]},\"version\":2}}],\"commit_id\":\"00000000-0000-4000-8000-000000004001\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"input_event_ids\":[\"0b75106f-cbbb-418e-8cf3-34ec0eccf5d7\"],\"mock\":true,\"operation\":\"observe\",\"resource\":\"SYSTEM\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"settlement_keys\":[]},\"prev_record_hash\":\"d65e0145f0917dd98c5448cc6324058ba88effadbbaf49921520ef6acfdf3441\",\"record_hash\":\"e9dd30d611a0fb15647dab9160e4fcde2024dba08b7afdfc290dfdd16d1b8851\",\"record_seq\":5,\"recorded_at\":\"2026-11-03T14:48:38.768Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"pico_request_id\":2},\"event_id\":\"e437bcb9-77ea-41d9-95be-fe603b29e6d3\",\"event_type\":\"send_intent\",\"payload\":{\"command\":{\"operation\":\"STATE\",\"params\":{\"resource\":\"UV\"}},\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"frame\":\"{\\\"operation\\\":\\\"STATE\\\",\\\"params\\\":{\\\"resource\\\":\\\"UV\\\"}}\",\"member_effects\":[],\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"pico_request_id\":2,\"reservation_commit_ids\":[],\"resources\":[],\"snapshot_refs\":{\"calibration_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"config_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"target_operation_id\":null,\"unit_id\":null},\"prev_record_hash\":\"e9dd30d611a0fb15647dab9160e4fcde2024dba08b7afdfc290dfdd16d1b8851\",\"record_hash\":\"3795db22e4ccc6b091fc52a6a65984fe9d9c574da04748a88797a07aae2b699b\",\"record_seq\":6,\"recorded_at\":\"2026-11-03T14:48:38.771Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"pico_request_id\":2},\"event_id\":\"a5fb87db-5f98-4c56-9a06-381e182ea035\",\"event_type\":\"protocol_registered\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000002002\",\"fact_key\":\"00000000-0000-4000-8000-000000001002/registered\",\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":2},\"prev_record_hash\":\"3795db22e4ccc6b091fc52a6a65984fe9d9c574da04748a88797a07aae2b699b\",\"record_hash\":\"6334fd1283ea188151411dfa999b2a1035b41802c3c99ad924f1920f42d7f55f\",\"record_seq\":7,\"recorded_at\":\"2026-11-03T14:48:38.771Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"pico_request_id\":2},\"event_id\":\"b0f19128-193b-4c25-aa2c-14b55646f10f\",\"event_type\":\"device_observation\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000003002\",\"fact_key\":\"00000000-0000-4000-8000-000000001002/observed\",\"observation\":{\"kind\":\"resource_state\",\"resource\":\"UV\",\"state\":{\"age_ms\":0,\"board_source\":\"COMMAND\",\"board_steps\":12,\"busy\":false,\"estimated_steps\":12,\"fault_code\":\"NONE\",\"output_us\":null,\"ref_kind\":\"MANUAL\",\"resource_version\":2,\"state_version\":2}},\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":2},\"prev_record_hash\":\"6334fd1283ea188151411dfa999b2a1035b41802c3c99ad924f1920f42d7f55f\",\"record_hash\":\"0a3096e24e18438b736bc89d4d8ededf17f5e7e0eca65f8541d24f85e13e63ea\",\"record_seq\":8,\"recorded_at\":\"2026-11-03T14:48:38.772Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001002\",\"pico_request_id\":2},\"event_id\":\"7eee22cd-923a-4d95-9222-27c69e43ac5a\",\"event_type\":\"device_state_committed\",\"payload\":{\"changes\":[{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"expected_version\":2,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"value\":{\"armed\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":2,\"evidence_ids\":[\"0b75106f-cbbb-418e-8cf3-34ec0eccf5d7\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true},\"capabilities\":{\"CAMERA\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_MOVE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_SYRINGE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PLATFORM\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"RACK\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"SYRINGE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"UV\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"VALVE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"X\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Y\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Z\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"comm_state\":\"SYNCED\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"device_id\":\"00000000-0000-4000-8000-000000000204\",\"device_mode\":\"simulated\",\"device_state_version\":3,\"hardware_verified\":false,\"liquid_path\":{\"evidence_ids\":[],\"invalidated_by\":null,\"knowledge\":\"unknown\",\"last_completed_action\":null,\"last_source\":null,\"skip_basis\":null,\"syringe_contents\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve\":{\"output_us\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve_version\":null},\"version\":1},\"mock\":true,\"mode\":\"IDLE\",\"platform_version\":null,\"protocol_state_version\":2,\"resources\":{\"CAMERA\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"RACK\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"SYRINGE\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"UV\":{\"board_position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"counter_source\":\"COMMAND\",\"position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"reference\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":\"MANUAL\"},\"resource_version\":2,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"unknown\",\"unknown_reason\":\"evidence_invalidated\",\"value\":null}},\"WATER\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"X\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Y\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Z\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}}},\"schema_version\":1,\"unresolved_effects\":[]},\"version\":3}}],\"commit_id\":\"00000000-0000-4000-8000-000000004002\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"input_event_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"mock\":true,\"operation\":\"observe\",\"resource\":\"UV\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"settlement_keys\":[]},\"prev_record_hash\":\"0a3096e24e18438b736bc89d4d8ededf17f5e7e0eca65f8541d24f85e13e63ea\",\"record_hash\":\"b20186bc021fa5124146b48207898cf0c806cc51e6f8ee1bc9419571940b3608\",\"record_seq\":9,\"recorded_at\":\"2026-11-03T14:48:38.779Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"pico_request_id\":3},\"event_id\":\"953f5d08-d83f-420d-9c55-9155a02d6599\",\"event_type\":\"send_intent\",\"payload\":{\"command\":{\"operation\":\"CAPS\",\"params\":{\"page\":6}},\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"frame\":\"{\\\"operation\\\":\\\"CAPS\\\",\\\"params\\\":{\\\"page\\\":6}}\",\"member_effects\":[],\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"pico_request_id\":3,\"reservation_commit_ids\":[],\"resources\":[],\"snapshot_refs\":{\"calibration_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"config_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"target_operation_id\":null,\"unit_id\":null},\"prev_record_hash\":\"b20186bc021fa5124146b48207898cf0c806cc51e6f8ee1bc9419571940b3608\",\"record_hash\":\"5b5ba4380cf7a51f3b89db182e1386202b7ae49bcd3b06487fcd597e8e66c2e0\",\"record_seq\":10,\"recorded_at\":\"2026-11-03T14:48:38.781Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"pico_request_id\":3},\"event_id\":\"ff80352d-fb32-46f2-81fe-3928fbad5985\",\"event_type\":\"protocol_registered\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000002003\",\"fact_key\":\"00000000-0000-4000-8000-000000001003/registered\",\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":3},\"prev_record_hash\":\"5b5ba4380cf7a51f3b89db182e1386202b7ae49bcd3b06487fcd597e8e66c2e0\",\"record_hash\":\"2833dec1b69e3ad54adecb90f2405907c9c2ee4855cf60d2f3554d7277f42538\",\"record_seq\":11,\"recorded_at\":\"2026-11-03T14:48:38.782Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"pico_request_id\":3},\"event_id\":\"180b9463-54ba-4089-873f-7f6988e23480\",\"event_type\":\"device_observation\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000003003\",\"fact_key\":\"00000000-0000-4000-8000-000000001003/observed\",\"observation\":{\"kind\":\"terminal\",\"result\":{\"basis\":\"SW\",\"effect\":\"N\",\"operation\":\"CAPS\",\"payload\":{\"can_abort\":false,\"can_halt\":false,\"can_home\":false,\"can_move\":true,\"can_report_executed_steps\":true,\"max_delta\":1000000,\"max_position\":1000000000,\"max_speed\":10000,\"min_position\":-1000000000,\"min_speed\":1,\"next_page\":7,\"page\":6,\"ref_required\":true,\"resource\":\"UV\",\"unit\":\"STEP\",\"verified\":true},\"reason\":\"NONE\",\"result_code\":\"OK\"}},\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":3},\"prev_record_hash\":\"2833dec1b69e3ad54adecb90f2405907c9c2ee4855cf60d2f3554d7277f42538\",\"record_hash\":\"e1e90d00fb15d6294ee837ccf18dad5088dcf1873864e2f1cec8e4eebd08190a\",\"record_seq\":12,\"recorded_at\":\"2026-11-03T14:48:38.782Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001003\",\"pico_request_id\":3},\"event_id\":\"55145e37-d97e-4fa1-91c2-2e9112c7d6f5\",\"event_type\":\"device_state_committed\",\"payload\":{\"changes\":[{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"expected_version\":3,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"value\":{\"armed\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":2,\"evidence_ids\":[\"0b75106f-cbbb-418e-8cf3-34ec0eccf5d7\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true},\"capabilities\":{\"CAMERA\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_MOVE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_SYRINGE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PLATFORM\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"RACK\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"SYRINGE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"UV\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":4,\"evidence_ids\":[\"180b9463-54ba-4089-873f-7f6988e23480\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true},\"VALVE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"X\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Y\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Z\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"comm_state\":\"SYNCED\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"device_id\":\"00000000-0000-4000-8000-000000000204\",\"device_mode\":\"simulated\",\"device_state_version\":4,\"hardware_verified\":false,\"liquid_path\":{\"evidence_ids\":[],\"invalidated_by\":null,\"knowledge\":\"unknown\",\"last_completed_action\":null,\"last_source\":null,\"skip_basis\":null,\"syringe_contents\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve\":{\"output_us\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve_version\":null},\"version\":1},\"mock\":true,\"mode\":\"IDLE\",\"platform_version\":null,\"protocol_state_version\":2,\"resources\":{\"CAMERA\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"RACK\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"SYRINGE\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"UV\":{\"board_position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"counter_source\":\"COMMAND\",\"position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"reference\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":\"MANUAL\"},\"resource_version\":2,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"unknown\",\"unknown_reason\":\"evidence_invalidated\",\"value\":null}},\"WATER\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"X\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Y\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Z\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}}},\"schema_version\":1,\"unresolved_effects\":[]},\"version\":4}}],\"commit_id\":\"00000000-0000-4000-8000-000000004003\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"input_event_ids\":[\"180b9463-54ba-4089-873f-7f6988e23480\"],\"mock\":true,\"operation\":\"observe\",\"resource\":\"UV\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"settlement_keys\":[]},\"prev_record_hash\":\"e1e90d00fb15d6294ee837ccf18dad5088dcf1873864e2f1cec8e4eebd08190a\",\"record_hash\":\"82620431b6f8d6091250fb06c7874bdf52f92f7baa64d2ae293658f6b43d909c\",\"record_seq\":13,\"recorded_at\":\"2026-11-03T14:48:38.789Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"pico_request_id\":4},\"event_id\":\"3d6e9350-5d14-493f-a6e0-9a20c28de72e\",\"event_type\":\"send_intent\",\"payload\":{\"command\":{\"operation\":\"HALT\",\"params\":{\"state_version\":2,\"target_id\":0}},\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"frame\":\"{\\\"operation\\\":\\\"HALT\\\",\\\"params\\\":{\\\"target_id\\\":0,\\\"state_version\\\":2}}\",\"member_effects\":[],\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"pico_request_id\":4,\"reservation_commit_ids\":[],\"resources\":[],\"snapshot_refs\":{\"calibration_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"config_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"target_operation_id\":null,\"unit_id\":null},\"prev_record_hash\":\"82620431b6f8d6091250fb06c7874bdf52f92f7baa64d2ae293658f6b43d909c\",\"record_hash\":\"4906cd51c2dbb3fe34af6da4ae22ee93efd0d6cd9643ddae88554b150368423b\",\"record_seq\":14,\"recorded_at\":\"2026-11-03T14:48:38.791Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"pico_request_id\":4},\"event_id\":\"0d62fc25-6473-4cc9-b665-e2e2eba7deeb\",\"event_type\":\"protocol_registered\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000002004\",\"fact_key\":\"00000000-0000-4000-8000-000000001004/registered\",\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":4},\"prev_record_hash\":\"4906cd51c2dbb3fe34af6da4ae22ee93efd0d6cd9643ddae88554b150368423b\",\"record_hash\":\"b92a08b0330b4df3d59f8322c0193146606bacb8bad0e4eccebe06b753eda020\",\"record_seq\":15,\"recorded_at\":\"2026-11-03T14:48:38.792Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"pico_request_id\":4},\"event_id\":\"35d3a9a8-7dfd-4f2c-ade8-c2d77758d710\",\"event_type\":\"device_observation\",\"payload\":{\"evidence_id\":\"00000000-0000-4000-8000-000000003004\",\"fact_key\":\"00000000-0000-4000-8000-000000001004/observed\",\"observation\":{\"kind\":\"terminal\",\"result\":{\"basis\":\"BOARD\",\"effect\":\"F\",\"operation\":\"HALT\",\"payload\":{\"b1_stop_state\":\"CONFIRMED\",\"b2_stop_state\":\"CONFIRMED\",\"mode\":\"HOLD\",\"state_version\":3,\"target_data\":null,\"target_id\":0,\"target_operation\":\"NONE\",\"target_phase\":\"NONE\",\"target_result_code\":\"NONE\"},\"reason\":\"NONE\",\"result_code\":\"OK\"}},\"observed_at\":\"2026-01-01T00:00:00.000Z\",\"observed_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"originating_communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"originating_service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"pico_request_id\":4},\"prev_record_hash\":\"b92a08b0330b4df3d59f8322c0193146606bacb8bad0e4eccebe06b753eda020\",\"record_hash\":\"f7441dfae6c707cff667b12b0af0602502ca227e4a030e9be251aacc15188894\",\"record_seq\":16,\"recorded_at\":\"2026-11-03T14:48:38.792Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n{\"correlation\":{\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"operation_id\":\"00000000-0000-4000-8000-000000001004\",\"pico_request_id\":4},\"event_id\":\"7c498555-a53a-444f-b5bf-bf12c97451a0\",\"event_type\":\"device_state_committed\",\"payload\":{\"changes\":[{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"expected_version\":4,\"replacement\":{\"entity_id\":\"00000000-0000-4000-8000-000000000204\",\"entity_kind\":\"device\",\"value\":{\"armed\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":5,\"evidence_ids\":[\"35d3a9a8-7dfd-4f2c-ade8-c2d77758d710\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":false},\"capabilities\":{\"CAMERA\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_MOVE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PAR_SYRINGE_WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"PLATFORM\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"RACK\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"SYRINGE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"UV\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":4,\"evidence_ids\":[\"180b9463-54ba-4089-873f-7f6988e23480\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true},\"VALVE\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"WATER\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"X\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Y\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"Z\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"comm_state\":\"SYNCED\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"device_id\":\"00000000-0000-4000-8000-000000000204\",\"device_mode\":\"simulated\",\"device_state_version\":5,\"hardware_verified\":false,\"liquid_path\":{\"evidence_ids\":[],\"invalidated_by\":null,\"knowledge\":\"unknown\",\"last_completed_action\":null,\"last_source\":null,\"skip_basis\":null,\"syringe_contents\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve\":{\"output_us\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"valve_version\":null},\"version\":1},\"mock\":true,\"mode\":\"HOLD\",\"platform_version\":null,\"protocol_state_version\":3,\"resources\":{\"CAMERA\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"RACK\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"SYRINGE\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"UV\":{\"board_position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"counter_source\":\"COMMAND\",\"position\":{\"basis\":\"command_derived\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":12},\"reference\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":3,\"evidence_ids\":[\"b0f19128-193b-4c25-aa2c-14b55646f10f\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":\"MANUAL\"},\"resource_version\":2,\"stopped\":{\"basis\":\"board_reported\",\"candidate\":null,\"device_state_version\":5,\"evidence_ids\":[\"35d3a9a8-7dfd-4f2c-ade8-c2d77758d710\"],\"knowledge\":\"known\",\"unknown_reason\":null,\"value\":true}},\"WATER\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"X\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Y\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}},\"Z\":{\"board_position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"counter_source\":\"UNKNOWN\",\"position\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"reference\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null},\"resource_version\":null,\"stopped\":{\"basis\":null,\"candidate\":null,\"device_state_version\":1,\"evidence_ids\":[],\"knowledge\":\"unknown\",\"unknown_reason\":\"uninitialized\",\"value\":null}}},\"schema_version\":1,\"unresolved_effects\":[]},\"version\":5}}],\"commit_id\":\"00000000-0000-4000-8000-000000004004\",\"communication_generation\":\"00000000-0000-4000-8000-000000000901\",\"input_event_ids\":[\"35d3a9a8-7dfd-4f2c-ade8-c2d77758d710\"],\"mock\":true,\"operation\":\"observe\",\"resource\":\"UV\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\",\"settlement_keys\":[]},\"prev_record_hash\":\"f7441dfae6c707cff667b12b0af0602502ca227e4a030e9be251aacc15188894\",\"record_hash\":\"f3b7eb14e673c9493423e1dbe3a466d83d57be49e4e58f937bf5ae5260947a56\",\"record_seq\":17,\"recorded_at\":\"2026-11-03T14:48:38.801Z\",\"schema_version\":1,\"segment_id\":\"00000000-0000-4000-8000-000000000902\",\"service_instance_id\":\"00000000-0000-4000-8000-000000000900\"}\n",
+  "device": {
+    "entity_id": "00000000-0000-4000-8000-000000000204",
+    "entity_kind": "device",
+    "value": {
+      "armed": {
+        "basis": "board_reported",
+        "candidate": null,
+        "device_state_version": 5,
+        "evidence_ids": [
+          "35d3a9a8-7dfd-4f2c-ade8-c2d77758d710"
+        ],
+        "knowledge": "known",
+        "unknown_reason": null,
+        "value": false
+      },
+      "capabilities": {
+        "CAMERA": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "PAR_MOVE_WATER": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "PAR_SYRINGE_WATER": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "PLATFORM": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "RACK": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "SYRINGE": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "UV": {
+          "basis": "board_reported",
+          "candidate": null,
+          "device_state_version": 4,
+          "evidence_ids": [
+            "180b9463-54ba-4089-873f-7f6988e23480"
+          ],
+          "knowledge": "known",
+          "unknown_reason": null,
+          "value": true
+        },
+        "VALVE": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "WATER": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "X": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "Y": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "Z": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        }
+      },
+      "comm_state": "SYNCED",
+      "communication_generation": "00000000-0000-4000-8000-000000000901",
+      "device_id": "00000000-0000-4000-8000-000000000204",
+      "device_mode": "simulated",
+      "device_state_version": 5,
+      "hardware_verified": false,
+      "liquid_path": {
+        "evidence_ids": [],
+        "invalidated_by": null,
+        "knowledge": "unknown",
+        "last_completed_action": null,
+        "last_source": null,
+        "skip_basis": null,
+        "syringe_contents": {
+          "basis": null,
+          "candidate": null,
+          "device_state_version": 1,
+          "evidence_ids": [],
+          "knowledge": "unknown",
+          "unknown_reason": "uninitialized",
+          "value": null
+        },
+        "valve": {
+          "output_us": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "valve_version": null
+        },
+        "version": 1
+      },
+      "mock": true,
+      "mode": "HOLD",
+      "platform_version": null,
+      "protocol_state_version": 3,
+      "resources": {
+        "CAMERA": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "RACK": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "SYRINGE": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "UV": {
+          "board_position": {
+            "basis": "command_derived",
+            "candidate": null,
+            "device_state_version": 3,
+            "evidence_ids": [
+              "b0f19128-193b-4c25-aa2c-14b55646f10f"
+            ],
+            "knowledge": "known",
+            "unknown_reason": null,
+            "value": 12
+          },
+          "counter_source": "COMMAND",
+          "position": {
+            "basis": "command_derived",
+            "candidate": null,
+            "device_state_version": 3,
+            "evidence_ids": [
+              "b0f19128-193b-4c25-aa2c-14b55646f10f"
+            ],
+            "knowledge": "known",
+            "unknown_reason": null,
+            "value": 12
+          },
+          "reference": {
+            "basis": "board_reported",
+            "candidate": null,
+            "device_state_version": 3,
+            "evidence_ids": [
+              "b0f19128-193b-4c25-aa2c-14b55646f10f"
+            ],
+            "knowledge": "known",
+            "unknown_reason": null,
+            "value": "MANUAL"
+          },
+          "resource_version": 2,
+          "stopped": {
+            "basis": "board_reported",
+            "candidate": null,
+            "device_state_version": 5,
+            "evidence_ids": [
+              "35d3a9a8-7dfd-4f2c-ade8-c2d77758d710"
+            ],
+            "knowledge": "known",
+            "unknown_reason": null,
+            "value": true
+          }
+        },
+        "WATER": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "X": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "Y": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        },
+        "Z": {
+          "board_position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "counter_source": "UNKNOWN",
+          "position": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "reference": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          },
+          "resource_version": null,
+          "stopped": {
+            "basis": null,
+            "candidate": null,
+            "device_state_version": 1,
+            "evidence_ids": [],
+            "knowledge": "unknown",
+            "unknown_reason": "uninitialized",
+            "value": null
+          }
+        }
+      },
+      "schema_version": 1,
+      "unresolved_effects": []
+    },
+    "version": 5
+  }
+}

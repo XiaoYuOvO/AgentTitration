@@ -6,10 +6,10 @@
 
 [观测契约](<../../../contracts/src/device-observation.ts>)接收完整 CAPS 终态。结果头的 reason 沿用 AT1 扩展标识。[开放边界清单](<../../../scripts/open-error-boundaries.mjs>)记录该外部来源，模拟 Pico 的内部结果原因仍使用原枚举。
 
-[设备状态构造](<../../src/application/device/prepare-device-state.ts>)增加 UV 能力投影类。投影类核对命令页、同步连接、页链与数值边界。verified=true 保存 can_move，verified=false 保留旧能力候选。只有 capabilities.UV 与主机设备版本变化。
+[设备状态构造](<../../src/application/device/prepare-device-state.ts>)使用[三泵能力投影](<pump-state-commit.md>)核对命令页、同步连接与数值边界。verified=true 保存 can_move，verified=false 保留旧能力候选。只有本次泵能力与主机设备版本变化。
 
 [事实匹配](<../../src/infrastructure/persistence/business-device-state-matching.ts>)复用私存刷盘索引，并调用具体投影类匹配 STATE 资源或 CAPS 页。状态发布与重放沿用[设备状态提交](<device-state-commit.md>)。
 
-[字节验证](<../../tests/simulation/simulated-pico.test.ts>)覆盖 12 页、页结束、无效页和运动期间查询。[持久化验证](<../../tests/persistence/device-state-commit.test.ts>)覆盖能力成立、未验证失效、页不匹配及重放。[真实恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)使用文件 Worker 与模拟 Pico 保存恢复后的 UV 能力。
+[字节验证](<../../tests/simulation/simulated-pico.test.ts>)覆盖 12 页、页结束、无效页和运动期间查询。[持久化验证](<../../tests/persistence/device-state-commit.test.ts>)覆盖能力成立、未验证失效、页不匹配及重放。[真实恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)使用文件 Worker 与模拟 Pico 保存恢复后的三泵能力。
 
 能力查询及状态提交已与[无活动停止](<idle-halt.md>)共同验证。[独立模拟 UV 服务](<runtime-uv-service.md>)使用能力与停止依据准备本次连接，恢复阻塞时保留[等待分支](<wait-service-run.md>)。
