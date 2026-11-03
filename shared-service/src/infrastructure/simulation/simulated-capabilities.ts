@@ -21,7 +21,8 @@ const valve: Definition = Object.freeze({ unit: CapabilityUnit.Us, can_move: tru
 const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.freeze({
   [DeviceResource.Platform]: unsupported, [DeviceResource.X]: unsupported, [DeviceResource.Y]: unsupported, [DeviceResource.Z]: unsupported,
   [DeviceResource.Syringe]: pumps[DeviceResource.Syringe], [DeviceResource.Water]: pumps[DeviceResource.Water], [DeviceResource.Uv]: pumps[DeviceResource.Uv], [DeviceResource.Camera]: unsupported,
-  [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: valve, [DeviceResource.ParMoveWater]: unsupported, [DeviceResource.ParSyringeWater]: unsupported,
+  [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: valve, [DeviceResource.ParMoveWater]: unsupported,
+  [DeviceResource.ParSyringeWater]: Object.freeze({ ...unsupported, can_move: true, can_report_executed_steps: true, ref_required: true, verified: true }),
 });
 const order: readonly CapabilityResource[] = Object.freeze([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z,
   DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,

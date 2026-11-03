@@ -1,5 +1,5 @@
 import { CapabilityUnit, EnableStatus, StopState } from "./device-results.js";
-import { MotionMode, ReferenceKind, ResultPresence, Effect, EvidenceBasis, CommunicationState, CounterSource, TerminalCode } from "./device-results.js";
+import { MotionMode, OperationPhase, ReferenceKind, ResultPresence, Effect, EvidenceBasis, CommunicationState, CounterSource, TerminalCode } from "./device-results.js";
 import { DeviceResource } from "./device.js";
 import { ObservationKind, TransportPhase } from "./journal.js";
 import { JournalEventType } from "./journal-schema.js";
@@ -46,10 +46,16 @@ export const M1IdleHaltResultSchema = closed({ ...terminal(NativeOperation.Halt,
   result_code: enumeration([TerminalCode.Ok, TerminalCode.Failed, TerminalCode.Unknown]) });
 export const M1ValvePayloadSchema = closed({ valve_version: ProtocolVersion, applied_us: nullable(NonNegativeInteger), settle_elapsed_ms: NonNegativeInteger });
 export const M1ValveResultSchema = terminal(NativeOperation.Valve, M1ValvePayloadSchema);
+const pumpPayload = closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) });
+const pumpMember = closed({ index: Type.Union([Type.Literal(0), Type.Literal(1)]), operation: Type.Literal(NativeOperation.PumpMove),
+  phase: Type.Literal(OperationPhase.Terminal), result_code: enumeration([TerminalCode.Ok, TerminalCode.Unknown]), ...head, payload: pumpPayload });
+const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple([
+  closed({ ...pumpMember.properties, index: Type.Literal(0) }), closed({ ...pumpMember.properties, index: Type.Literal(1) }),
+]) });
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
-  terminal(NativeOperation.PumpMove, closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) })),
+  terminal(NativeOperation.PumpMove, pumpPayload), terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,
@@ -65,6 +71,7 @@ export const M1DeviceObservationSchema = Type.Union([
   closed({ kind: Type.Literal(ObservationKind.SystemState), state: system }),
   closed({ kind: Type.Literal(ObservationKind.ResourceState), resource: Type.Union([ReferenceResourceSchema, Type.Literal(DeviceResource.Valve)]), state: resource }),
   closed({ kind: Type.Literal(ObservationKind.Transport), phase: enumeration([TransportPhase.WriteStarted, TransportPhase.WriteCompleted, TransportPhase.WriteFault]), code: nullable(Type.String()) }),
+  closed({ kind: Type.Literal(ObservationKind.Member), member: pumpMember }),
 ]);
 export const M1DeviceObservationRecordSchema = createJournalRecordSchema(JournalEventType.DeviceObservation,
   closed({ ...FactIdentitySchema.properties, observation: M1DeviceObservationSchema }));

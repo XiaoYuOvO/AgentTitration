@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FrameKind } from "../../src/ports/device.js";
-import type { WireFrame } from "../../src/ports/device.js";
 import { encodeFrame } from "../../src/infrastructure/device/framing.js";
-import { SimulatedPico } from "../../src/infrastructure/simulation/simulated-pico.js";
-
-const challenge = "1234567890abcdef1234567890abcdef";
-function simulation(operationDelayMs = 100) {
-  const output: Uint8Array[] = [];
-  const pico = new SimulatedPico((bytes) => { output.push(bytes); }, operationDelayMs);
-  function query(id: number, code: string, data = "-", now = 0) {
-    pico.receive(encodeFrame({ kind: FrameKind.Q, id, code, data }, 4096), now);
-  }
-  function take(): string[] { return output.splice(0).map((bytes) => Buffer.from(bytes).toString("ascii")); }
-  return { pico, query, take };
-}
-function wire(frame: WireFrame): string { return Buffer.from(encodeFrame(frame, 4096)).toString("ascii"); }
+import { challenge, simulation, wire } from "../fixtures/simulated-pico.js";
 
 describe("模拟 Pico 错误边界", () => {
   it("同步、登记及拒绝结果保持协议字节，重复请求重放原结果", () => {
@@ -48,6 +35,7 @@ describe("模拟 Pico 错误边界", () => {
       if (pumping) fields = "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1";
       if (resource === "SYRINGE") fields = "STEP,1,0,0,0,1,1,0,200000,200000,1,10000,1";
       if (resource === "VALVE") fields = "US,1,0,0,0,0,0,500,2500,?,?,?,1";
+      if (resource === "PAR_SYRINGE_WATER") fields = "NONE,1,0,0,0,1,1,?,?,?,?,?,1";
       expect(take()).toEqual([wire({ kind: FrameKind.A, id: page + 1, code: "REGISTERED", data: "-" }),
         wire({ kind: FrameKind.R, id: page + 1, code: "OK", data: `NONE,N,SW,${page},${next},${resource},${fields}` })]);
     }

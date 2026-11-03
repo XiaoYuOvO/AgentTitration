@@ -14,7 +14,7 @@ import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage, simulatedPumpLimits } from "./simulated-capabilities.js";
-import { PicoFaultCode, SimulatedPumpUnit, SimulatedValveUnit } from "./simulated-pico-unit.js";
+import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit } from "./simulated-pico-unit.js";
 import type { PumpState, ValveState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
@@ -53,7 +53,7 @@ const MAX_VERSION = 2_147_483_647;
 const isPump = (resource: string): resource is Pump => resource === DeviceResource.Syringe || resource === DeviceResource.Water || resource === DeviceResource.Uv;
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | Pump | DeviceResource.Valve;
 
@@ -64,7 +64,7 @@ class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
   override handle(_resource: DeviceResource.System, request: RegisteredRequest, context: PicoContext, now: number): void {
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.mode,
       Number(context.armed), CommunicationState.Synced, context.lastReceived, context.active?.request.id ?? 0, context.active?.operation ?? ResultPresence.None,
-      context.active ? 1 : 0, context.lastTerminal, context.stop?.request.id ?? 0, context.stop ? NativeOperation.Halt : ResultPresence.None, Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
+      context.active?.count ?? 0, context.lastTerminal, context.stop?.request.id ?? 0, context.stop ? NativeOperation.Halt : ResultPresence.None, Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
   }
 }
 function pumpState(resource: Pump, request: RegisteredRequest, context: PicoContext, now: number): void {
@@ -216,23 +216,42 @@ class UvPumpGuard extends PicoPumpGuard {}
 const pumpGuards: Readonly<Record<Pump, PicoPumpGuard>> = Object.freeze({
   [DeviceResource.Syringe]: new SyringePumpGuard(), [DeviceResource.Water]: new WaterPumpGuard(), [DeviceResource.Uv]: new UvPumpGuard(),
 });
+function pumpRejection(command: NativeCommandOf<NativeOperation.PumpMove>, context: PicoContext): ParameterError | PicoRejectionReason | null {
+  const params = command.params, pump = context.pumps[params.pump];
+  if (!context.armed || context.mode !== MotionMode.Idle) return PicoRejectionReason.NotArmed;
+  if (pump.version !== params.pump_version) return PicoRejectionReason.VersionMismatch;
+  if (pump.version >= MAX_VERSION - 1) return PicoRejectionReason.VersionExhausted;
+  if (pump.reference !== ReferenceKind.Manual || pump.position === null) return PicoRejectionReason.ReferenceRequired;
+  const valveRejection = pumpGuards[params.pump].validateValve(params.valve_version, context.valve), limits = simulatedPumpLimits(params.pump);
+  if (valveRejection !== null) return valveRejection;
+  if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
+    || Math.abs(params.delta_steps) > limits.max_delta || !context.inRange(params.pump, pump.position + params.delta_steps)
+    || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) return PicoRejectionReason.OutOfRange;
+  return null;
+}
+function beginPumps(commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], context: PicoContext, now: number): void {
+  for (const command of commands) { const pump = context.pumps[command.params.pump]; pump.version++; pump.updated_at = now; }
+  context.mode = MotionMode.Running; context.boardsStopped = false; context.bump();
+}
 class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
   protected override readonly requiresIdle = true;
   protected override execute(command: SimulatedCommand<NativeOperation.PumpMove>, request: RegisteredRequest, context: PicoContext, now: number): void {
-    const params = command.params, pump = context.pumps[params.pump];
-    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
-    if (pump.version !== params.pump_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (pump.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
-    if (pump.reference !== ReferenceKind.Manual || pump.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
-    const valveRejection = pumpGuards[params.pump].validateValve(params.valve_version, context.valve), limits = simulatedPumpLimits(params.pump);
-    if (valveRejection !== null) { context.reject(request, valveRejection); return; }
-    if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
-      || Math.abs(params.delta_steps) > limits.max_delta || !context.inRange(params.pump, pump.position + params.delta_steps)
-      || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) {
-      context.reject(request, PicoRejectionReason.OutOfRange); return;
-    }
-    pump.version++; pump.updated_at = now; context.mode = MotionMode.Running; context.boardsStopped = false; context.bump();
+    const rejected = pumpRejection(command, context);
+    if (rejected !== null) { context.reject(request, rejected); return; }
+    beginPumps([command], context, now);
     context.active = new SimulatedPumpUnit(request, command, now, context.operationDelayMs);
+  }
+}
+class ParallelPumpHandler extends PicoCommandHandler<NativeOperation.Parallel> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Parallel>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const [syringe, water] = command.params.members;
+    if (syringe.operation !== NativeOperation.PumpMove) { context.reject(request, ParameterError.Unsupported); return; }
+    const rejected = pumpRejection(syringe, context) ?? pumpRejection(water, context);
+    if (rejected !== null) { context.reject(request, rejected); return; }
+    const members = [syringe, water] as const;
+    beginPumps(members, context, now);
+    context.active = new SimulatedParallelPumpUnit(request, members, now, context.operationDelayMs);
   }
 }
 class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
@@ -255,7 +274,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Enable]: new EnableHandler(),
   [NativeOperation.Arm]: new ArmHandler(),
   [NativeOperation.Disarm]: new DisarmHandler(),
-  [NativeOperation.PumpMove]: new PumpMoveHandler(),
+  [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(),
   [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
 });
 function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
@@ -322,7 +341,7 @@ class PicoContext {
     this.revoke(); this.synced = true; this.heartbeat = now + 3000; this.bump();
     this.send(FrameKind.R, 0, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, challenge, "simulated-1", 1, this.lastReceived,
       CommunicationState.Synced, this.mode, this.version, this.active?.request.id ?? 0, this.active?.operation ?? ResultPresence.None,
-      this.active ? 1 : 0, this.lastTerminal, this.stop?.request.id ?? 0, this.stop ? NativeOperation.Halt : ResultPresence.None, 4096, 2, 3000, 60000].join(","));
+      this.active?.count ?? 0, this.lastTerminal, this.stop?.request.id ?? 0, this.stop ? NativeOperation.Halt : ResultPresence.None, 4096, 2, 3000, 60000].join(","));
   }
   tick(now: number): void {
     if (this.synced && now >= this.heartbeat) this.protocolError(PicoProtocolReason.HeartbeatTimeout, null);

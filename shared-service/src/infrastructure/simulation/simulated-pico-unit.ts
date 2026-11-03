@@ -1,6 +1,6 @@
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf, Pump, StateResource } from "../../../../contracts/src/device.js";
-import { Effect, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
+import { Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { WireFrame } from "../../ports/device.js";
 
 export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT" }
@@ -18,11 +18,30 @@ export interface SimulatedUnitContext {
   result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown, data: string): void;
 }
 export abstract class SimulatedPicoUnit {
-  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve;
+  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel;
+  readonly count: number = 1;
   protected constructor(readonly request: RegisteredRequest, readonly finish_at: number, readonly deadline: number) {}
   abstract busy(resource: StateResource): boolean;
   abstract finish(context: SimulatedUnitContext, now: number): void;
 }
+function finishPumps(context: SimulatedUnitContext, commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], now: number, timedOut: boolean): string[] {
+  const results = commands.map(({ params }) => {
+    const { pump: resource, delta_steps: delta } = params, pump = context.pumps[resource];
+    pump.version++; pump.updated_at = now;
+    if (timedOut) {
+      pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
+      return `OPERATION_TIMEOUT,U,UNKNOWN,${pump.version},${delta},${delta},?`;
+    }
+    if (pump.position !== null) pump.position += delta;
+    if (pump.counter !== null) pump.counter += delta;
+    return `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${pump.version},${delta},${delta},${delta}`;
+  });
+  if (timedOut) { context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout; }
+  else { context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold; }
+  return results;
+}
+export type SimulatedPumpPair = Extract<NativeCommandOf<NativeOperation.Parallel>["params"]["members"],
+  readonly [{ operation: NativeOperation.PumpMove }, { operation: NativeOperation.PumpMove }]>;
 export class SimulatedPumpUnit extends SimulatedPicoUnit {
   override readonly operation = NativeOperation.PumpMove;
   constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.PumpMove>, now: number, delay: number) {
@@ -30,18 +49,24 @@ export class SimulatedPumpUnit extends SimulatedPicoUnit {
   }
   override busy(resource: StateResource): boolean { return this.command.params.pump === resource; }
   override finish(context: SimulatedUnitContext, now: number): void {
-    const { pump: resource, delta_steps: delta } = this.command.params, pump = context.pumps[resource];
-    pump.version++; pump.updated_at = now;
-    if (this.deadline < this.finish_at) {
-      pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
-      context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout;
-      context.result(this.request, TerminalCode.Unknown, `OPERATION_TIMEOUT,U,UNKNOWN,${pump.version},${delta},${delta},?`);
-    } else {
-      if (pump.position !== null) pump.position += delta;
-      if (pump.counter !== null) pump.counter += delta;
-      context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
-      context.result(this.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${pump.version},${delta},${delta},${delta}`);
-    }
+    const timedOut = this.deadline < this.finish_at;
+    context.result(this.request, timedOut ? TerminalCode.Unknown : TerminalCode.Ok, finishPumps(context, [this.command], now, timedOut)[0]!);
+  }
+}
+export class SimulatedParallelPumpUnit extends SimulatedPicoUnit {
+  override readonly operation = NativeOperation.Parallel;
+  override readonly count = 2;
+  constructor(request: RegisteredRequest, private readonly members: SimulatedPumpPair, now: number, delay: number) {
+    super(request, now + delay, now + Math.min(...members.map(member => member.params.timeout_ms)));
+  }
+  override busy(resource: StateResource): boolean { return this.members.some(member => member.params.pump === resource); }
+  override finish(context: SimulatedUnitContext, now: number): void {
+    const timedOut = this.deadline < this.finish_at, code = timedOut ? TerminalCode.Unknown : TerminalCode.Ok;
+    const effect = timedOut ? Effect.Unknown : this.members.every(member => member.params.delta_steps === 0) ? Effect.None : Effect.Full;
+    const head = timedOut ? `${PicoFaultCode.OperationTimeout},${effect},${EvidenceBasis.Unknown}` : `NONE,${effect},${EvidenceBasis.Software}`;
+    const members = finishPumps(context, this.members, now, timedOut).map((data, index) =>
+      `${index},${NativeOperation.PumpMove},${OperationPhase.Terminal},${code},${data}`);
+    context.result(this.request, code, `${head};2;${members.join(";")}`);
   }
 }
 export class SimulatedValveUnit extends SimulatedPicoUnit {

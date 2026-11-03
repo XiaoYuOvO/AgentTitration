@@ -21,7 +21,7 @@ import { startRuntimeAppendSession } from "../../src/infrastructure/platform/run
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { initializeRuntime } from "../../src/infrastructure/runtime/initialize-runtime.js";
 import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-runtime-journal.js";
-import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
+import { RuntimeDeviceCommands, RuntimeDeviceCode } from "../../src/infrastructure/runtime/runtime-device-commands.js";
 import { RuntimeRecoveryStatus } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { DeviceTicketStatus, SynchronizationStatus } from "../../src/ports/device.js";
@@ -150,6 +150,30 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await raw.execute({ operation: NativeOperation.Recover, params: { state_version: stopped.value.protocol_state_version!, profile_version: 1 } });
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
     const final = writer.readDevice(device_id)!; expect(final.value.mode).toBe("UNARMED");
+    await raw.execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe, position_steps: 200000, resource_version: 6 } });
+    await raw.execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Water, position_steps: 0, resource_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: device.snapshot().system!.state_version, profile_version: 1 } });
+    await raw.execute({ operation: NativeOperation.Parallel, params: { count: 2, members: [
+      { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -200000, speed_raw: 1080, pump_version: 7, valve_version: 7, timeout_ms: 1000 } },
+      { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Water, delta_steps: 100000, speed_raw: 1080, pump_version: 2, valve_version: 0, timeout_ms: 1000 } },
+    ] } });
+    expect(writer.readDevice(device_id)).toEqual(final);
+    await expect(raw.execute({ operation: NativeOperation.Parallel, params: { count: 2, members: [
+      { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 10, speed_raw: 1080, pump_version: 9, valve_version: 7, timeout_ms: 1 } },
+      { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Water, delta_steps: 10, speed_raw: 1080, pump_version: 4, valve_version: 0, timeout_ms: 1000 } },
+    ] } })).rejects.toMatchObject({ code: RuntimeDeviceCode.CommandFailed });
+    expect(writer.readDevice(device_id)).toEqual(final);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Water } }, true);
+    const afterFault = writer.readDevice(device_id)!;
+    expect(afterFault.value.mode).toBe("FAULT"); expect(afterFault.value.armed.value).toBe(false);
+    for (const resource of [DeviceResource.Syringe, DeviceResource.Water] as const) {
+      expect(afterFault.value.resources[resource]).toMatchObject({ reference: { knowledge: "unknown" }, position: { knowledge: "unknown" },
+        board_position: { knowledge: "unknown" }, stopped: { knowledge: "unknown", candidate: { value: true } } });
+    }
+    expect(afterFault.value.liquid_path).toEqual(final.value.liquid_path);
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
@@ -176,6 +200,33 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       }
       return facts;
     }
+    const groups = intents.filter(record => record.payload.command.operation === NativeOperation.Parallel);
+    expect(groups).toHaveLength(2);
+    const groupFacts = linkedFacts(groups[0]!), members = groupFacts.filter(record => record.payload.observation.kind === ObservationKind.Member);
+    expect(members).toHaveLength(2);
+    const expectedMembers = [
+      { index: 0, operation: NativeOperation.PumpMove, phase: "TERMINAL", result_code: "OK", reason: "NONE", effect: "F", basis: "SW",
+        payload: { resource_version: 9, requested_steps: -200000, sent_steps: -200000, board_delta: -200000 } },
+      { index: 1, operation: NativeOperation.PumpMove, phase: "TERMINAL", result_code: "OK", reason: "NONE", effect: "F", basis: "SW",
+        payload: { resource_version: 4, requested_steps: 100000, sent_steps: 100000, board_delta: 100000 } },
+    ];
+    expect(members.map(record => record.payload.observation)).toEqual(expectedMembers.map(member => ({ kind: ObservationKind.Member, member })));
+    const groupTerminal = groupFacts.filter(record => record.payload.observation.kind === ObservationKind.Terminal);
+    expect(groupTerminal.map(record => record.payload.observation)).toEqual([{ kind: ObservationKind.Terminal, result: {
+      operation: NativeOperation.Parallel, result_code: "OK", reason: "NONE", effect: "F", basis: "SW", payload: { count: 2, members: expectedMembers } } }]);
+    expect(members[0]!.record_seq).toBeLessThan(members[1]!.record_seq);
+    expect(groupTerminal[0]!.record_seq).toBeLessThan(members[0]!.record_seq);
+    const unknownFacts = linkedFacts(groups[1]!), unknownMembers = unknownFacts.filter(record => record.payload.observation.kind === ObservationKind.Member);
+    const unknownPayloads = [11, 6].map(resource_version => ({ resource_version, requested_steps: 10, sent_steps: 10, board_delta: null }));
+    const expectedUnknown = unknownPayloads.map((payload, index) => ({ index, operation: NativeOperation.PumpMove, phase: "TERMINAL",
+      result_code: "UNKNOWN", reason: "OPERATION_TIMEOUT", effect: "U", basis: "UNKNOWN", payload }));
+    expect(unknownMembers.map(record => record.payload.observation)).toEqual(expectedUnknown.map(member => ({ kind: ObservationKind.Member, member })));
+    const unknownTerminal = unknownFacts.filter(record => record.payload.observation.kind === ObservationKind.Terminal);
+    expect(unknownTerminal.map(record => record.payload.observation)).toEqual([{ kind: ObservationKind.Terminal, result: {
+      operation: NativeOperation.Parallel, result_code: "UNKNOWN", reason: "OPERATION_TIMEOUT", effect: "U", basis: "UNKNOWN",
+      payload: { count: 2, members: expectedUnknown } } }]);
+    expect(unknownMembers[0]!.record_seq).toBeLessThan(unknownMembers[1]!.record_seq);
+    expect(unknownTerminal[0]!.record_seq).toBeLessThan(unknownMembers[0]!.record_seq);
     const pumpIntents = intents.filter(record => record.payload.command.operation === NativeOperation.PumpMove
       && record.payload.command.params.pump === DeviceResource.Syringe);
     expect(pumpIntents).toHaveLength(2);
@@ -191,7 +242,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(pumpIntents.map(record => record.payload.command.params)).toEqual([
       expect.objectContaining({ delta_steps: 100, valve_version: 3 }), expect.objectContaining({ delta_steps: -100, valve_version: 5 })]);
     const stateIntent = intents.findLast(record => record.payload.command.operation === NativeOperation.State
-      && record.payload.command.params.resource === DeviceResource.Syringe);
+      && record.payload.command.params.resource === DeviceResource.Syringe && record.record_seq < groups[0]!.record_seq);
     if (!stateIntent) throw new Error("Final syringe state unavailable.");
     expect(linkedFacts(stateIntent).map(record => record.payload.observation)).toContainEqual({
       kind: ObservationKind.ResourceState, resource: DeviceResource.Syringe,
@@ -208,7 +259,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     for (const resource of [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv] as const) {
       expect(stopRecord.payload.changes[0].replacement.value.resources[resource].stopped.evidence_ids).toEqual(stopRecord.payload.input_event_ids);
     }
-    expect(reader.readDevice(device_id)).toEqual(final);
+    expect(reader.readDevice(device_id)).toEqual(afterFault);
     expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
     value(await files.close(recovery.handle));
   }, 30000);
