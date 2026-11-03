@@ -13,7 +13,7 @@ import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
-import { simulatedCapabilityPage } from "./simulated-capabilities.js";
+import { simulatedCapabilityPage, simulatedPumpLimits } from "./simulated-capabilities.js";
 import { PicoFaultCode, SimulatedPumpUnit, SimulatedValveUnit } from "./simulated-pico-unit.js";
 import type { PumpState, ValveState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
@@ -199,6 +199,23 @@ class RecoverHandler extends PicoCommandHandler<NativeOperation.Recover> {
     context.result(request, TerminalCode.Ok, `NONE,F,SW,${context.version},${context.mode}`);
   }
 }
+type PumpValveRejection = ParameterError.BadArgument | PicoRejectionReason.VersionMismatch | PicoRejectionReason.InvalidState;
+abstract class PicoPumpGuard {
+  validateValve(version: number, _valve: Readonly<ValveState>): PumpValveRejection | null {
+    return version === 0 ? null : ParameterError.BadArgument;
+  }
+}
+class SyringePumpGuard extends PicoPumpGuard {
+  override validateValve(version: number, valve: Readonly<ValveState>): PumpValveRejection | null {
+    if (version !== valve.version) return PicoRejectionReason.VersionMismatch;
+    return valve.output_us === null ? PicoRejectionReason.InvalidState : null;
+  }
+}
+class WaterPumpGuard extends PicoPumpGuard {}
+class UvPumpGuard extends PicoPumpGuard {}
+const pumpGuards: Readonly<Record<Pump, PicoPumpGuard>> = Object.freeze({
+  [DeviceResource.Syringe]: new SyringePumpGuard(), [DeviceResource.Water]: new WaterPumpGuard(), [DeviceResource.Uv]: new UvPumpGuard(),
+});
 class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
   protected override readonly requiresIdle = true;
   protected override execute(command: SimulatedCommand<NativeOperation.PumpMove>, request: RegisteredRequest, context: PicoContext, now: number): void {
@@ -207,10 +224,10 @@ class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
     if (pump.version !== params.pump_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
     if (pump.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (pump.reference !== ReferenceKind.Manual || pump.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
-    if (params.pump === DeviceResource.Syringe) { context.reject(request, ParameterError.Unsupported); return; }
-    if (params.valve_version !== 0) { context.reject(request, ParameterError.BadArgument); return; }
-    if (params.timeout_ms > 60000 || params.speed_raw < 1 || params.speed_raw > 10000
-      || Math.abs(params.delta_steps) > 1000000 || !context.inRange(params.pump, pump.position + params.delta_steps)
+    const valveRejection = pumpGuards[params.pump].validateValve(params.valve_version, context.valve), limits = simulatedPumpLimits(params.pump);
+    if (valveRejection !== null) { context.reject(request, valveRejection); return; }
+    if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
+      || Math.abs(params.delta_steps) > limits.max_delta || !context.inRange(params.pump, pump.position + params.delta_steps)
       || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) {
       context.reject(request, PicoRejectionReason.OutOfRange); return;
     }
@@ -334,7 +351,8 @@ class PicoContext {
   }
 
   inRange(pump: Pump, position: number): boolean {
-    return pump === DeviceResource.Syringe ? position >= 0 && position <= 200000 : position >= -1000000000 && position <= 1000000000;
+    const limits = simulatedPumpLimits(pump);
+    return position >= limits.min_position && position <= limits.max_position;
   }
   bump(): void { this.version = Math.min(MAX_VERSION, this.version + 1); }
   revoke(): void { this.armed = false; if (this.mode === MotionMode.Idle) this.mode = MotionMode.Unarmed; }

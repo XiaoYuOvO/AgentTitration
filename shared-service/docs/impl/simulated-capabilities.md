@@ -2,7 +2,7 @@
 
 [能力表](<../../src/infrastructure/simulation/simulated-capabilities.ts>)提供固定 12 页。页面顺序遵守[能力查询规格](<../spec/simulated-capabilities.md>)。每次读取返回独立对象，固定定义保持冻结。
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)使用具体 CAPS 处理器读取能力页。WATER、UV 声明当前模拟泵运动支持，[阀控制](<simulated-valve.md>)声明 US 输出支持。其余资源保持未验证。CAPS 只登记并返回查询结果，原运动与许可保持原值。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)使用具体 CAPS 处理器读取能力页。SYRINGE、WATER、UV 声明当前模拟泵运动支持。[针筒运动](<simulated-syringe.md>)按独立范围检查阀版本，[阀控制](<simulated-valve.md>)声明 US 输出支持。其余资源保持未验证。CAPS 只登记并返回查询结果，原运动与许可保持原值。
 
 [观测契约](<../../../contracts/src/device-observation.ts>)接收完整 CAPS 终态。结果头的 reason 沿用 AT1 扩展标识。[开放边界清单](<../../../scripts/open-error-boundaries.mjs>)记录该外部来源，模拟 Pico 的内部结果原因仍使用原枚举。
 

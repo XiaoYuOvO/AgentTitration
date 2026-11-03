@@ -46,6 +46,7 @@ describe("模拟 Pico 错误边界", () => {
       const pumping = resource === "WATER" || resource === "UV", next = page === 11 ? -1 : page + 1;
       let fields = "NONE,0,0,0,0,0,0,?,?,?,?,?,0";
       if (pumping) fields = "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1";
+      if (resource === "SYRINGE") fields = "STEP,1,0,0,0,1,1,0,200000,200000,1,10000,1";
       if (resource === "VALVE") fields = "US,1,0,0,0,0,0,500,2500,?,?,?,1";
       expect(take()).toEqual([wire({ kind: FrameKind.A, id: page + 1, code: "REGISTERED", data: "-" }),
         wire({ kind: FrameKind.R, id: page + 1, code: "OK", data: `NONE,N,SW,${page},${next},${resource},${fields}` })]);
@@ -114,6 +115,66 @@ describe("模拟 Pico 错误边界", () => {
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,N,SW,7,3,NONE,?,?,UNKNOWN,500,0,1,NONE" }));
     query(5, "STATE", "SYSTEM", 4001);
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW,7,HOLD,0,SYNCED,5,0,NONE,0,3,0,NONE,3000,NONE" }));
+  });
+
+  it("针筒复核阀稳定版本，两个方向运动可查询保活且重复结果不累计", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", "SYRINGE,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "PMOVE", "SYRINGE,200000,500,2,1,1000");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 3, code: "REJECTED", data: "INVALID_STATE,N,SW" }));
+    query(4, "VALVE", "500,10,1"); take(); query(5, "PMOVE", "SYRINGE,200000,500,2,2,1000", 5);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "REJECTED", data: "BUSY,N,SW" }));
+    pico.tick(10); take(); query(6, "PMOVE", "SYRINGE,200000,500,2,2,1000", 10);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "VERSION_MISMATCH,N,SW" }));
+    query(7, "PMOVE", "SYRINGE,200000,500,2,3,1000", 10);
+    const acknowledged = wire({ kind: FrameKind.A, id: 7, code: "REGISTERED", data: "-" });
+    expect(take()).toEqual([acknowledged]); query(8, "STATE", "SYRINGE", 15);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 8, code: "OK", data: "NONE,N,SW,7,3,MANUAL,0,0,COMMAND,?,1,5,NONE" }));
+    query(9, "PING", "-", 20); expect(take()).toHaveLength(2); pico.tick(109); expect(take()).toEqual([]); pico.tick(110);
+    const terminal = wire({ kind: FrameKind.R, id: 7, code: "OK", data: "NONE,F,SW,4,200000,200000,200000" });
+    expect(take()).toEqual([terminal]); query(7, "PMOVE", "SYRINGE,200000,500,2,3,1000", 110);
+    expect(take()).toEqual([acknowledged, terminal]); query(10, "STATE", "SYRINGE", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 10, code: "OK", data: "NONE,N,SW,8,4,MANUAL,200000,200000,COMMAND,?,0,0,NONE" }));
+    query(11, "PMOVE", "SYRINGE,1,500,4,3,1000", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 11, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(12, "PMOVE", "SYRINGE,-200001,500,4,3,1000", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 12, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(13, "STATE", "SYRINGE", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 13, code: "OK", data: "NONE,N,SW,8,4,MANUAL,200000,200000,COMMAND,?,0,0,NONE" }));
+    query(14, "VALVE", "1500,0,3", 110); take(); pico.tick(110); take();
+    query(15, "PMOVE", "SYRINGE,-200000,500,4,3,1000", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 15, code: "REJECTED", data: "VERSION_MISMATCH,N,SW" }));
+    query(16, "PMOVE", "SYRINGE,-200000,500,4,5,1000", 110); take(); pico.tick(210);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 16, code: "OK", data: "NONE,F,SW,6,-200000,-200000,-200000" })]);
+    query(17, "STATE", "SYRINGE", 210);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 17, code: "OK", data: "NONE,N,SW,12,6,MANUAL,0,0,COMMAND,?,0,0,NONE" }));
+    query(18, "PMOVE", "SYRINGE,-1,500,6,5,1000", 210);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 18, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(19, "STATE", "SYRINGE", 210);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 19, code: "OK", data: "NONE,N,SW,12,6,MANUAL,0,0,COMMAND,?,0,0,NONE" }));
+  });
+
+  it("针筒参考拒绝越界值，缺少参考时拒绝运动", () => {
+    const { query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", "SYRINGE,-1,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 1, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(2, "REF", "SYRINGE,200001,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 2, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(3, "ARM", "2,1"); take(); query(4, "PMOVE", "SYRINGE,100,500,1,1,1000");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 4, code: "REJECTED", data: "REFERENCE_REQUIRED,N,SW" }));
+    query(5, "DISARM", "3"); take(); query(6, "REF", "SYRINGE,200000,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "OK", data: "NONE,F,OPERATOR,2,MANUAL,200000" }));
+    query(7, "STATE", "SYRINGE");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "OK", data: "NONE,N,SW,5,2,MANUAL,200000,0,COMMAND,?,0,0,NONE" }));
+  });
+
+  it.each(["WATER", "UV"])("%s继续要求零阀版本并独立运动", resource => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", `${resource},0,1`); take(); query(2, "ARM", "3,1"); take();
+    query(3, "PMOVE", `${resource},100,500,2,1,1000`);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 3, code: "REJECTED", data: "BAD_ARGUMENT,N,SW" }));
+    query(4, "PMOVE", `${resource},100,500,2,0,1000`); take(); pico.tick(100);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,F,SW,4,100,100,100" })]);
   });
 
   it("无活动停止先登记后等两板确认，查询保活继续且SYNC后可重放并显式RECOVER", () => {

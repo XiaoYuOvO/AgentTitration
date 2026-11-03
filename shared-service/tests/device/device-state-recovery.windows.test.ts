@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema } from "../../../contracts/src/device-state-commit.js";
+import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
+import { SendIntentRecordSchema, RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../contracts/src/journal.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeInitializationStatus } from "../../../contracts/src/runtime-initialization.js";
@@ -31,6 +33,8 @@ const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/pl
 const pico_entry = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T { if (result.status === FileStatus.Fault) throw new Error(result.error.code); return result.value; }
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
+const validateIntent = createValidator(SendIntentRecordSchema), validateRegistered = createValidator(RegisteredRecordSchema);
+const validateObservation = createValidator(M1DeviceObservationRecordSchema);
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后真实文件与模拟Pico的设备状态", () => {
   let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, files: RuntimeAppendSession, port: DevicePort | undefined;
   beforeEach(async () => {
@@ -49,7 +53,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
-  it("恢复后建立UV停止依据，阀事实刷盘后整链重读相同且保留初始日志", async () => {
+  it("恢复后建立UV停止依据，阀与针筒事实刷盘后整链重读相同", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
     if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
@@ -102,15 +106,66 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(current.value.liquid_path).toEqual(before.value.liquid_path);
     const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id,
       snapshot_refs: { config_hash: configuration.snapshot.content_hash, layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
-    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: current.value.protocol_state_version!, profile_version: 1 } });
-    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 1 } });
+    await raw.execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe, position_steps: 0, resource_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    await raw.execute({ operation: NativeOperation.Capabilities, params: { page: 4 } });
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: device.snapshot().system!.state_version, profile_version: 1 } });
+    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 500, settle_ms: 5, valve_version: 1 } });
+    await raw.execute({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 100, speed_raw: 500,
+      pump_version: 2, valve_version: 3, timeout_ms: 1000 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } });
+    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 3 } });
+    await raw.execute({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -100, speed_raw: 500,
+      pump_version: 4, valve_version: 5, timeout_ms: 1000 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } });
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } });
     expect(writer.readDevice(device_id)).toEqual(current);
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
-    const lines = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).split("\n")
-      .filter(line => line.includes('"event_type":"device_observation"'));
+    const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).split("\n");
+    const lines = records.filter(line => line.includes('"event_type":"device_observation"'));
+    const parsed = records.filter(Boolean).map(line => JSON.parse(line) as unknown);
+    const intents = parsed.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
+    const registered = parsed.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
+    const observed = parsed.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });
+    function linkedFacts(intent: typeof intents[number]) {
+      const identity = { operation_id: intent.payload.operation_id, originating_service_instance_id: service_instance_id,
+        originating_communication_generation: intent.payload.communication_generation,
+        observed_communication_generation: intent.payload.communication_generation, pico_request_id: intent.payload.pico_request_id };
+      const receipts = registered.filter(record => record.payload.operation_id === intent.payload.operation_id);
+      expect(receipts).toHaveLength(1); expect(receipts[0]!.payload).toMatchObject(identity);
+      expect(receipts[0]!.record_seq).toBeGreaterThan(intent.record_seq);
+      const facts = observed.filter(record => record.payload.operation_id === intent.payload.operation_id);
+      expect(facts.length).toBeGreaterThan(0);
+      for (const fact of facts) {
+        expect(fact.service_instance_id).toBe(service_instance_id); expect(fact.payload).toMatchObject(identity);
+        expect(fact.correlation).toMatchObject({ operation_id: identity.operation_id,
+          communication_generation: identity.originating_communication_generation, pico_request_id: identity.pico_request_id });
+        expect(fact.record_seq).toBeGreaterThan(receipts[0]!.record_seq);
+      }
+      return facts;
+    }
+    const pumpIntents = intents.filter(record => record.payload.command.operation === NativeOperation.PumpMove
+      && record.payload.command.params.pump === DeviceResource.Syringe);
+    expect(pumpIntents).toHaveLength(2);
+    for (const intent of pumpIntents) {
+      const command = intent.payload.command;
+      if (command.operation !== NativeOperation.PumpMove) throw new Error("Pump intent unavailable.");
+      const delta = command.params.delta_steps;
+      expect(linkedFacts(intent).filter(record => record.payload.observation.kind === ObservationKind.Terminal)
+        .map(record => record.payload.observation)).toEqual([{ kind: ObservationKind.Terminal,
+          result: { operation: NativeOperation.PumpMove, result_code: "OK", reason: "NONE", effect: "F", basis: "SW",
+            payload: { resource_version: command.params.pump_version + 2, requested_steps: delta, sent_steps: delta, board_delta: delta } } }]);
+    }
+    expect(pumpIntents.map(record => record.payload.command.params)).toEqual([
+      expect.objectContaining({ delta_steps: 100, valve_version: 3 }), expect.objectContaining({ delta_steps: -100, valve_version: 5 })]);
+    const stateIntent = intents.findLast(record => record.payload.command.operation === NativeOperation.State
+      && record.payload.command.params.resource === DeviceResource.Syringe);
+    if (!stateIntent) throw new Error("Final syringe state unavailable.");
+    expect(linkedFacts(stateIntent).map(record => record.payload.observation)).toContainEqual({
+      kind: ObservationKind.ResourceState, resource: DeviceResource.Syringe,
+      state: expect.objectContaining({ resource_version: 6, estimated_steps: 0, board_steps: 0, busy: false }) });
     expect(lines.some(line => line.includes('"operation":"VALVE"') && line.includes('"applied_us":1500'))).toBe(true);
     expect(lines.some(line => line.includes('"resource":"VALVE"') && line.includes('"output_us":1500'))).toBe(true);
     expect(reader.readDevice(device_id)).toEqual(current);
