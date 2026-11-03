@@ -12,7 +12,7 @@ CAPS 按[AT1 能力资源顺序](<../../../docs/spec/at1-engineering.md#资源�
 
 WATER 与 UV 报告已验证的模拟 PMOVE 能力。unit 为 STEP，can_move、can_report_executed_steps、ref_required 和 verified 为 true。can_home、can_abort 和 can_halt 为 false。位置范围为 -1000000000 至 1000000000 步，max_delta 为 1000000 步，速度范围为 1 至 10000 raw。
 
-[阀能力页](<simulated-valve.md#模型与能力>)报告 US 输出范围和当前阀控制支持。其余 9 项的能力位和 verified 为 false，unit 为 NONE，数值边界为未知。SYRINGE 的 PMOVE 尚未接入，不能因存在参考查询而声明可运动。模拟能力表为固定数据，查询不动态注册处理器。
+[针筒能力页](<simulated-syringe.md#模型与能力>)报告有限 PMOVE 与 0 至 200000 步位置范围。[阀能力页](<simulated-valve.md#模型与能力>)报告 US 输出范围。其余 8 项的能力位和 verified 为 false，unit 为 NONE，数值边界为未知。模拟能力表为固定数据，查询不动态注册处理器。
 
 ## 事实契约
 
