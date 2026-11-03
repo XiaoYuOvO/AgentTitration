@@ -53,6 +53,53 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
+  it("管理针筒往返、零步及UNKNOWN显式投影后可整链重读", async () => {
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
+    const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
+    if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
+    const { writer, configuration } = recovery, device_id = configuration.config.data.simulation_device_id;
+    const policy = new JournalDevicePolicy({ writer, service_instance_id });
+    const device = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport: createSimulatedByteTransport({ worker_entry: pico_entry }) });
+    port = device;
+    expect((await device.synchronize()).status).toBe(SynchronizationStatus.Synchronized);
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id, snapshot_refs: { config_hash: configuration.snapshot.content_hash,
+      layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    await raw.execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe, position_steps: 0, resource_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: writer.readDevice(device_id)!.value.protocol_state_version!, profile_version: 1 } });
+    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 1 } }, true);
+    const before = writer.readDevice(device_id)!, inventory = writer.readInventory(configuration.snapshot.sources[0]!.source_id);
+    const move = (delta_steps: number, pump_version: number, timeout_ms = 1000): NativeCommandDescription => ({ operation: NativeOperation.PumpMove,
+      params: { pump: DeviceResource.Syringe, delta_steps, speed_raw: 500, timeout_ms, pump_version, valve_version: 3 } });
+    await raw.execute(move(100, 2), true);
+    const advanced = writer.readDevice(device_id)!;
+    expect(advanced.value.resources.SYRINGE).toMatchObject({ resource_version: 4, position: { value: 100, basis: "command_derived" },
+      board_position: { value: 100 }, stopped: { value: true } });
+    expect(advanced.value.liquid_path).toMatchObject({ knowledge: "unknown", skip_basis: null, invalidated_by: { reason: "external_operation" } });
+    expect(advanced.value.liquid_path.version).toBe(before.value.liquid_path.version + 1);
+    await raw.execute(move(-100, 4), true);
+    const returned = writer.readDevice(device_id)!;
+    expect(returned.value.resources.SYRINGE.position).toMatchObject({ value: 0 });
+    expect(returned.value.liquid_path.syringe_contents).toMatchObject({ knowledge: "unknown", value: null });
+    await raw.execute(move(0, 6), true);
+    expect(writer.readDevice(device_id)!.value.liquid_path).toEqual(returned.value.liquid_path);
+    await expect(raw.execute(move(10, 8, 1), true)).rejects.toMatchObject({ code: RuntimeDeviceCode.CommandFailed });
+    const unknown = writer.readDevice(device_id)!;
+    expect(unknown.value.resources.SYRINGE).toMatchObject({ resource_version: 10, position: { knowledge: "unknown", candidate: { value: 0 } },
+      reference: { knowledge: "unknown", candidate: { value: "MANUAL" } }, stopped: { knowledge: "unknown" } });
+    expect(unknown.value).toMatchObject({ mode: "FAULT", armed: { value: false } });
+    expect(unknown.value.unresolved_effects).toHaveLength(1);
+    expect(unknown.value.liquid_path).toMatchObject({ knowledge: "unknown", invalidated_by: { reason: "operation_unknown" } });
+    expect(writer.readInventory(configuration.snapshot.sources[0]!.source_id)).toEqual(inventory);
+    const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
+    expect(loaded.status).toBe("verified_prefix");
+    expect(reader.readDevice(device_id)).toEqual(unknown);
+    expect(reader.readInventory(configuration.snapshot.sources[0]!.source_id)).toEqual(inventory);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    value(await files.close(recovery.handle));
+  }, 120000);
   it("恢复后建立UV停止依据，阀与针筒事实刷盘后整链重读相同", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });

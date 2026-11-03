@@ -47,6 +47,7 @@ export const M1IdleHaltResultSchema = closed({ ...terminal(NativeOperation.Halt,
 export const M1ValvePayloadSchema = closed({ valve_version: ProtocolVersion, applied_us: nullable(NonNegativeInteger), settle_elapsed_ms: NonNegativeInteger });
 export const M1ValveResultSchema = terminal(NativeOperation.Valve, M1ValvePayloadSchema);
 const pumpPayload = closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) });
+export const M1PumpResultSchema = terminal(NativeOperation.PumpMove, pumpPayload);
 const pumpMember = closed({ index: Type.Union([Type.Literal(0), Type.Literal(1)]), operation: Type.Literal(NativeOperation.PumpMove),
   phase: Type.Literal(OperationPhase.Terminal), result_code: enumeration([TerminalCode.Ok, TerminalCode.Unknown]), ...head, payload: pumpPayload });
 const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple([
@@ -55,7 +56,7 @@ const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
-  terminal(NativeOperation.PumpMove, pumpPayload), terminal(NativeOperation.Parallel, pumpParallelPayload),
+  M1PumpResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,

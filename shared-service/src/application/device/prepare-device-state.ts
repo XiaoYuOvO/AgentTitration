@@ -1,5 +1,5 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandDescription, Pump } from "../../../../contracts/src/device.js";
 import { DeviceStateOperation, DeviceStatePreparationSchema } from "../../../../contracts/src/device-state-commit.js";
@@ -39,10 +39,13 @@ export class DeviceStateContext {
   }
   reported<T extends NonNullable<unknown>>(value: T | null, previous: Physical<T>, basis: PhysicalBasis): Physical<T> {
     if (value !== null) return this.known(value, basis);
+    return this.unknown(previous);
+  }
+  unknown<T>(previous: Physical<T>, reason = PhysicalUnknownReason.EvidenceInvalidated): Extract<Physical<T>, { knowledge: PhysicalKnowledge.Unknown }> {
     const candidate = previous.knowledge === PhysicalKnowledge.Known ? { value: previous.value, basis: previous.basis,
       evidence_ids: previous.evidence_ids, device_state_version: previous.device_state_version } : previous.candidate;
     return { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [this.input.evidence.event_id],
-      device_state_version: this.version, candidate, unknown_reason: PhysicalUnknownReason.EvidenceInvalidated };
+      device_state_version: this.version, candidate, unknown_reason: reason };
   }
 }
 type ProjectedResource = DeviceStateCommit["payload"]["resource"];
@@ -51,7 +54,7 @@ type StateMap = { readonly [K in StateKind]: Extract<DeviceStateObservation, { k
 abstract class StateProjector<K extends StateKind> {
   abstract resource(observation: StateMap[K]): ProjectedResource;
   abstract project(context: DeviceStateContext, observation: StateMap[K]): SimulationDevice;
-  abstract matches(command: NativeCommandDescription, observation: StateMap[K]): boolean;
+  abstract matches(command: NativeCommandDescription, observation: StateMap[K], current: SimulationDevice): boolean;
 }
 class SystemStateProjector extends StateProjector<ObservationKind.SystemState> {
   override resource(): DeviceResource.System { return DeviceResource.System; }
@@ -103,7 +106,7 @@ type TerminalOperation = StateMap[ObservationKind.Terminal]["result"]["operation
 type TerminalMap = { readonly [O in TerminalOperation]: Extract<StateMap[ObservationKind.Terminal]["result"], { operation: O }> };
 abstract class TerminalProjector<O extends TerminalOperation> {
   abstract resource(result: TerminalMap[O]): ProjectedResource;
-  abstract matches(command: NativeCommandDescription, result: TerminalMap[O]): boolean;
+  abstract matches(command: NativeCommandDescription, result: TerminalMap[O], current: SimulationDevice): boolean;
   abstract project(context: DeviceStateContext, result: TerminalMap[O]): SimulationDevice;
 }
 abstract class PumpCapabilityProjector<P extends Pump> {
@@ -176,15 +179,57 @@ class ValveOutputProjector extends TerminalProjector<NativeOperation.Valve> {
     return { ...current, device_state_version: context.version, liquid_path };
   }
 }
+class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove> {
+  override resource(): DeviceResource.Syringe { return DeviceResource.Syringe; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.PumpMove], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.PumpMove && command.params.pump === DeviceResource.Syringe
+      && command.params.delta_steps === result.payload.requested_steps && command.params.pump_version === current.resources.SYRINGE.resource_version
+      && command.params.valve_version === current.liquid_path.valve.valve_version && current.liquid_path.valve.output_us.knowledge === PhysicalKnowledge.Known
+      && result.payload.resource_version > command.params.pump_version;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.PumpMove]): SimulationDevice {
+    context.connected();
+    const current = context.input.device.value, previous = current.resources.SYRINGE, unknown = result.result_code === TerminalCode.Unknown;
+    const delta = result.payload.requested_steps;
+    requireState(result.payload.resource_version > (previous.resource_version ?? 0));
+    if (unknown) requireState(result.effect === Effect.Unknown);
+    else requireState((result.basis === EvidenceBasis.Software || result.basis === EvidenceBasis.Board)
+      && result.effect === (delta === 0 ? Effect.None : Effect.Full) && result.payload.sent_steps === delta && result.payload.board_delta === delta);
+    const reason = PhysicalUnknownReason.OperationUnknown;
+    const boardBasis = result.basis === EvidenceBasis.Board && previous.counter_source === CounterSource.Encoder ? PhysicalBasis.BoardReported : PhysicalBasis.CommandDerived;
+    const pump: ResourcePhysicalState = { ...previous, resource_version: result.payload.resource_version,
+      reference: unknown ? context.unknown<Exclude<ReferenceKind, ReferenceKind.Unknown>>(previous.reference, reason) : previous.reference,
+      position: unknown ? context.unknown<number>(previous.position, reason) : this.moved(context, previous.position, delta, PhysicalBasis.CommandDerived),
+      board_position: unknown ? context.unknown<number>(previous.board_position, reason) : this.moved(context, previous.board_position, delta, boardBasis),
+      stopped: unknown ? context.unknown<boolean>(previous.stopped, reason) : context.known(true, PhysicalBasis.CommandDerived) };
+    return { ...current, device_state_version: context.version, resources: { ...current.resources, SYRINGE: pump },
+      liquid_path: this.liquid(context, delta, unknown),
+      ...(unknown ? { mode: MotionMode.Fault, armed: context.known(false, PhysicalBasis.CommandDerived),
+        unresolved_effects: [...new Set([...current.unresolved_effects, context.input.evidence.fact.operation_id])] } : {}) };
+  }
+  private moved(context: DeviceStateContext, previous: ResourcePhysicalState["position"], delta: number, basis: PhysicalBasis): ResourcePhysicalState["position"] {
+    return context.reported<number>(previous.knowledge === PhysicalKnowledge.Known ? previous.value + delta : null, previous, basis);
+  }
+  private liquid(context: DeviceStateContext, delta: number, unknown: boolean): SimulationDevice["liquid_path"] {
+    const previous = context.input.device.value.liquid_path;
+    if (!unknown && delta === 0) return previous;
+    requireState(previous.version < Number.MAX_SAFE_INTEGER);
+    return { ...previous, version: previous.version + 1, knowledge: PhysicalKnowledge.Unknown,
+      syringe_contents: context.unknown<NonNullable<SimulationDevice["liquid_path"]["syringe_contents"]["value"]>>(previous.syringe_contents, unknown ? PhysicalUnknownReason.OperationUnknown : PhysicalUnknownReason.EvidenceInvalidated),
+      skip_basis: null, invalidated_by: { operation_id: context.input.evidence.fact.operation_id, event_id: context.input.evidence.event_id,
+        reason: unknown ? LiquidPathInvalidationReason.OperationUnknown : LiquidPathInvalidationReason.ExternalOperation },
+      evidence_ids: [...new Set([...previous.evidence_ids, context.input.evidence.event_id])] };
+  }
+}
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
-  [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(),
+  [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });
 function terminalResource<O extends TerminalOperation>(operation: O, result: TerminalMap[O]): ProjectedResource { return terminalProjectors[operation].resource(result); }
 function projectTerminal<O extends TerminalOperation>(operation: O, context: DeviceStateContext, result: TerminalMap[O]) { return terminalProjectors[operation].project(context, result); }
-function matchesTerminal<O extends TerminalOperation>(operation: O, command: NativeCommandDescription, result: TerminalMap[O]) { return terminalProjectors[operation].matches(command, result); }
+function matchesTerminal<O extends TerminalOperation>(operation: O, command: NativeCommandDescription, result: TerminalMap[O], current: SimulationDevice) { return terminalProjectors[operation].matches(command, result, current); }
 class TerminalStateProjector extends StateProjector<ObservationKind.Terminal> {
   override resource({ result }: StateMap[ObservationKind.Terminal]): ProjectedResource { return terminalResource(result.operation, result); }
-  override matches(command: NativeCommandDescription, { result }: StateMap[ObservationKind.Terminal]): boolean { return matchesTerminal(result.operation, command, result); }
+  override matches(command: NativeCommandDescription, { result }: StateMap[ObservationKind.Terminal], current: SimulationDevice): boolean { return matchesTerminal(result.operation, command, result, current); }
   override project(context: DeviceStateContext, { result }: StateMap[ObservationKind.Terminal]): SimulationDevice { return projectTerminal(result.operation, context, result); }
 }
 const projectors: { readonly [K in StateKind]: StateProjector<K> } = Object.freeze({
@@ -193,9 +238,9 @@ const projectors: { readonly [K in StateKind]: StateProjector<K> } = Object.free
 });
 function project<K extends StateKind>(kind: K, observation: StateMap[K], context: DeviceStateContext) { return projectors[kind].project(context, observation); }
 function resource<K extends StateKind>(kind: K, observation: StateMap[K]): ProjectedResource { return projectors[kind].resource(observation); }
-function matches<K extends StateKind>(kind: K, command: NativeCommandDescription, observation: StateMap[K]): boolean { return projectors[kind].matches(command, observation); }
-export function deviceStateCommandMatches(command: NativeCommandDescription, observation: DeviceStateObservation): boolean {
-  return matches(observation.kind, command, observation);
+function matches<K extends StateKind>(kind: K, command: NativeCommandDescription, observation: StateMap[K], current: SimulationDevice): boolean { return projectors[kind].matches(command, observation, current); }
+export function deviceStateCommandMatches(command: NativeCommandDescription, observation: DeviceStateObservation, current: SimulationDevice): boolean {
+  return matches(observation.kind, command, observation, current);
 }
 export function prepareDeviceStateCommit(input: DeviceStatePreparation): DeviceStateCommit {
   const context = DeviceStateContext.create(input), { device, evidence, commit_id } = context.input, fact = evidence.fact;
