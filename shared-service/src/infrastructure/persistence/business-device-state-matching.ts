@@ -4,7 +4,8 @@ import type { DeviceStateCommit, DeviceStateObservation } from "../../../../cont
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../application/device/prepare-device-state.js";
+import { deviceStateCommandMatches } from "../../application/device/prepare-device-state.js";
+import { prepareDeviceStateOperation } from "../../application/device/prepare-device-state-operation.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
@@ -38,6 +39,6 @@ export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusin
   const evidence = validateEvidence({ event_id: fact.receipt.event_id, fact: fact.draft.payload });
   if (!evidence.valid || evidence.value.fact.originating_service_instance_id !== draft.payload.service_instance_id
     || !queryMatches(facts, fact, draft, evidence.value.fact.observation)) return false;
-  try { return sameValue(draft, prepareDeviceStateCommit({ device, evidence: evidence.value, commit_id: draft.commit_id })); }
+  try { return sameValue(draft, prepareDeviceStateOperation(draft.payload.operation, { device, evidence: evidence.value, commit_id: draft.commit_id })); }
   catch { return false; }
 }

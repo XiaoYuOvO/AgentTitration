@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
-import { DeviceStateEvidenceSchema } from "../../../contracts/src/device-state-commit.js";
+import { DeviceStateEvidenceSchema, DeviceStateOperation, DeviceStateRecordSchema } from "../../../contracts/src/device-state-commit.js";
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { SendIntentRecordSchema, RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../contracts/src/journal.js";
@@ -34,7 +34,7 @@ const pico_entry = new URL("../../../dist/shared-service/src/infrastructure/simu
 function value<T>(result: FileResult<T>): T { if (result.status === FileStatus.Fault) throw new Error(result.error.code); return result.value; }
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
 const validateIntent = createValidator(SendIntentRecordSchema), validateRegistered = createValidator(RegisteredRecordSchema);
-const validateObservation = createValidator(M1DeviceObservationRecordSchema);
+const validateObservation = createValidator(M1DeviceObservationRecordSchema), validateStateRecord = createValidator(DeviceStateRecordSchema);
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后真实文件与模拟Pico的设备状态", () => {
   let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, files: RuntimeAppendSession, port: DevicePort | undefined;
   beforeEach(async () => {
@@ -138,6 +138,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       valve: { valve_version: 7, output_us: { knowledge: "known", value: 1500, basis: "command_derived" } }, skip_basis: null });
     expect(projected.value.liquid_path.syringe_contents).toEqual(current.value.liquid_path.syringe_contents);
     expect({ ...projected.value, device_state_version: pumps.value.device_state_version, liquid_path: pumps.value.liquid_path }).toEqual(pumps.value);
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    await raw.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: writer.readDevice(device_id)!.value.protocol_state_version! } },
+      true, DeviceStateOperation.ConfirmPumpStop);
+    const stopped = writer.readDevice(device_id)!;
+    for (const resource of [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv] as const) {
+      expect(stopped.value.resources[resource].stopped).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
+      expect({ ...stopped.value.resources[resource], stopped: projected.value.resources[resource].stopped }).toEqual(projected.value.resources[resource]);
+    }
+    expect(stopped.value.liquid_path).toEqual(projected.value.liquid_path);
+    await raw.execute({ operation: NativeOperation.Recover, params: { state_version: stopped.value.protocol_state_version!, profile_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    const final = writer.readDevice(device_id)!; expect(final.value.mode).toBe("UNARMED");
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
@@ -186,7 +198,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       state: expect.objectContaining({ resource_version: 6, estimated_steps: 0, board_steps: 0, busy: false }) });
     expect(lines.some(line => line.includes('"operation":"VALVE"') && line.includes('"applied_us":1500'))).toBe(true);
     expect(lines.some(line => line.includes('"resource":"VALVE"') && line.includes('"output_us":1500'))).toBe(true);
-    expect(reader.readDevice(device_id)).toEqual(projected);
+    const stopRecords = parsed.flatMap(record => { const checked = validateStateRecord(record);
+      return checked.valid && checked.value.payload.operation === DeviceStateOperation.ConfirmPumpStop ? [checked.value] : []; });
+    expect(stopRecords).toHaveLength(1);
+    const stopRecord = stopRecords[0]!, stopIntent = intents.find(record => record.payload.operation_id === stopRecord.correlation.operation_id);
+    if (!stopIntent) throw new Error("Pump stop intent unavailable.");
+    expect(stopIntent.payload.command.operation).toBe(NativeOperation.Halt);
+    expect(stopRecord.payload.input_event_ids).toEqual(linkedFacts(stopIntent).filter(record => record.payload.observation.kind === ObservationKind.Terminal).map(record => record.event_id));
+    for (const resource of [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv] as const) {
+      expect(stopRecord.payload.changes[0].replacement.value.resources[resource].stopped.evidence_ids).toEqual(stopRecord.payload.input_event_ids);
+    }
+    expect(reader.readDevice(device_id)).toEqual(final);
     expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
     value(await files.close(recovery.handle));
   }, 30000);

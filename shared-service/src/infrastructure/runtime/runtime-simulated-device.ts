@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
@@ -65,7 +66,7 @@ export class RuntimeSimulatedDevice {
     await this.commands.execute({ operation: NativeOperation.Reference,
       params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: this.current().resources.UV.resource_version! } });
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, true);
-    await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: this.current().protocol_state_version! } }, true);
+    await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: this.current().protocol_state_version! } }, true, DeviceStateOperation.ConfirmPumpStop);
     await this.commands.execute({ operation: NativeOperation.Recover, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
     await this.system();
     await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });

@@ -204,6 +204,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.inventory.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(second.device.value.resources.UV.position.value).toBe(500);
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    for (const run of [first, second]) expect(run.device.value.resources).toMatchObject({
+      SYRINGE: { stopped: { knowledge: "known", value: true, basis: "board_reported" } },
+      WATER: { stopped: { knowledge: "known", value: true, basis: "board_reported" } },
+    });
+    expect(second.device.value.resources.SYRINGE.stopped.evidence_ids).not.toEqual(first.device.value.resources.SYRINGE.stopped.evidence_ids);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
   }, 180000);

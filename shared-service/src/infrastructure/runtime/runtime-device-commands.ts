@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { TerminalCode } from "../../../../contracts/src/device-results.js";
-import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
+import { DeviceStateEvidenceSchema, DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { SendIntentPayload } from "../../../../contracts/src/journal.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { prepareDeviceStateCommit } from "../../application/device/prepare-device-state.js";
+import { prepareDeviceStateOperation } from "../../application/device/prepare-device-state-operation.js";
 import { DeviceTicketStatus } from "../../ports/device.js";
 import type { DeviceEvidence, DevicePort } from "../../ports/device.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
@@ -37,7 +37,7 @@ export type RuntimeDeviceCommandsOptions = Readonly<{ device: DevicePort; policy
 export class RuntimeDeviceCommands {
   private readonly options: RuntimeDeviceCommandsOptions;
   constructor(options: RuntimeDeviceCommandsOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
-  async execute(command: NativeCommandDescription, project = false): Promise<void> {
+  async execute(command: NativeCommandDescription, project = false, operation = DeviceStateOperation.Observe): Promise<void> {
     const operation_id = randomUUID(), correlation = { purpose: ClientPurpose.Management, operation_id }, observations: DeviceEvidence[] = [];
     const { device, policy } = this.options;
     const unsubscribe = device.observe(evidence => { if (evidence.operation_id === operation_id) observations.push(evidence); });
@@ -53,17 +53,17 @@ export class RuntimeDeviceCommands {
       for (const observation of observations) {
         const saved = await policy.recordObservation(observation, correlation);
         requireRuntimeDevice(saved.status === SavedObservationStatus.Saved, RuntimeDeviceCode.ObservationNotDurable);
-        if (project) applied = (await this.publish(saved)) || applied;
+        if (project) applied = (await this.publish(saved, operation)) || applied;
       }
       requireRuntimeDevice(terminal.result.result_code === TerminalCode.Ok, RuntimeDeviceCode.CommandFailed);
       requireRuntimeDevice(!project || applied, RuntimeDeviceCode.StateEvidenceUnavailable);
     } finally { unsubscribe(); }
   }
-  private async publish(saved: Saved): Promise<boolean> {
+  private async publish(saved: Saved, operation: DeviceStateOperation): Promise<boolean> {
     const { event_id, ...fact } = saved.fact, evidence = validateEvidence({ event_id, fact });
     if (!evidence.valid) return false;
     const { writer, device_id } = this.options;
-    const draft = prepareDeviceStateCommit({ device: writer.readDevice(device_id)!, evidence: evidence.value, commit_id: randomUUID() });
+    const draft = prepareDeviceStateOperation(operation, { device: writer.readDevice(device_id)!, evidence: evidence.value, commit_id: randomUUID() });
     requireRuntimeDevice((await writer.commit(draft)).status === WriteStatus.Durable, RuntimeDeviceCode.StateNotDurable);
     return true;
   }

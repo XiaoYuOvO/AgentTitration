@@ -1,4 +1,4 @@
-# 模拟无活动 HALT 与 UV 停止依据
+# 模拟无活动 HALT 与停止依据
 
 [模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)接入无活动 HALT 和显式 RECOVER。行为见[无活动 HALT 规格](<../spec/idle-halt.md>)。
 
@@ -14,7 +14,7 @@ control 单独保留最近受理的停止请求。查询、PING 和 SYNC 沿用�
 
 [观测契约](<../../../contracts/src/device-observation.ts>)保存无活动 HALT 和 RECOVER 原始终态。[状态提交契约](<../../../contracts/src/device-state-commit.ts>)只允许已确认的成功 HALT 作为停止依据。
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)用终态静态表区分 CAPS 和 HALT。UvIdleHaltProjector 要求同步连接，并核对意图与结果的版本关系。投影更新模式、协议版本、关闭许可与 UV 停止依据。参考、位置和资源版本保持原值。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)按具体终态分派。UvIdleHaltProjector 要求同步连接，并核对意图与结果的版本关系。observe 更新控制字段与 UV 停止依据。[三泵确认](<pump-stop-commit.md>)使用独立操作扩展停止范围，参考、位置和资源版本保持原值。
 
 [事实匹配](<../../src/infrastructure/persistence/business-device-state-matching.ts>)继续核对实例、代次和日志顺序，再从私存状态重算提交。写入与重放沿用[设备状态提交](<device-state-commit.md>)。RECOVER 仅保存事实，随后由 SYSTEM 查询发布当前模式。
 
@@ -27,4 +27,4 @@ control 单独保留最近受理的停止请求。查询、PING 和 SYNC 沿用�
 
 关键验证的 5 个文件、19 项测试通过。SYNC 通信路径的 3 个文件、11 项定向复验通过。类型检查、构建及 83 份公共 Schema 生成通过。lint 为 0 条错误、51 条复杂度警告。独立静态审查未发现必改项。
 
-[独立模拟 UV 服务](<runtime-uv-service.md>)使用本次无活动停止建立 UV 准备依据。恢复阻塞时保留[等待分支](<wait-service-run.md>)。
+[独立模拟 UV 服务](<runtime-uv-service.md>)使用本次无活动停止建立三泵停止依据。恢复阻塞时保留[等待分支](<wait-service-run.md>)。
