@@ -10,7 +10,7 @@
 
 JournalEventType 增加 DeviceStateCommitted，值为 device_state_committed。DeviceStateOperation.Observe 的值为 observe。
 
-DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 包含 operation=observe、mock=true、resource、service_instance_id 和 communication_generation。resource 为 SYSTEM、SYRINGE、WATER、UV 或 VALVE。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
+DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 按 operation 保持判别关联，并包含 mock=true、resource、service_instance_id 和 communication_generation。observe 的 resource 为 SYSTEM、SYRINGE、WATER、UV 或 VALVE。[三泵停止确认](<pump-stop-commit.md>)使用 confirm_pump_stop，其 resource 为 SYSTEM。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
 
 设备存储 version 和 device_state_version 均增加 1。当前版本达到安全整数上限时拒绝构造。声明不能创建实体。记录的 service_instance_id 必须等于 payload 中的实例，入队和重放均验证该绑定。
 
@@ -34,7 +34,7 @@ busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留
 
 泵 CAPS 只更新对应泵的能力或其未知候选，规则见[三泵能力投影](<pump-state-commit.md#能力契约>)。停止与参考依据保持原值。
 
-无活动 HALT 只投影本次确认的 UV 停止、关闭许可及控制模式，规则见[停止投影](<idle-halt.md#uv-停止投影>)。终态投影按具体操作静态分派。原在途实体门禁继续保留，停止事实仍可独立保存。
+无活动 HALT 通过 observe 保留[UV 停止投影](<idle-halt.md#uv-停止投影>)。显式 confirm_pump_stop 建立[三泵停止依据](<pump-stop-commit.md>)。两种操作都关闭许可并采用终态模式。提交操作和具体终态分别使用静态表分派。在途实体门禁继续保留，停止事实仍可独立保存。
 
 管理 VALVE 终态更新液路输出和阀版本，采用 command_derived 依据。原针筒内容保留，管理切换清除清洗跳过依据。完整替换规则见[阀输出状态提交](<valve-state-commit.md#液路替换>)。
 

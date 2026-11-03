@@ -2,7 +2,7 @@
 
 ## 范围
 
-本片接入 HALT 0,state_version、其正式结果及 UV 停止投影。模拟停止完成后可显式 RECOVER 返回 UNARMED。行为遵守[HALT 契约](<../../../docs/spec/at1-control.md#halt-设备停止与控制竞争>)。
+模拟设备接入 HALT 0,state_version 及正式结果。observe 保留 UV 停止投影，[三泵停止确认](<pump-stop-commit.md>)通过显式操作扩大提交范围。模拟停止完成后可显式 RECOVER 返回 UNARMED。行为遵守[HALT 契约](<../../../docs/spec/at1-control.md#halt-设备停止与控制竞争>)。
 
 指定普通目标的 HALT、完整 RESULT 控制查询和故障处置按后续片段接入。对应请求保留未支持语义。CAPS 的 can_halt 继续为 false，避免把空槽停止能力当作运行中停止能力。[独立模拟 UV 服务](<runtime-uv-service.md>)使用无活动停止建立准备依据。
 

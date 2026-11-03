@@ -14,7 +14,7 @@ service run 在已恢复的权威状态上装配模拟设备，开放全等待�
 2. 查询并提交 SYSTEM、UV 能力页和 UV 状态。
 3. 使用当前 UV 资源版本显式发送 REF UV,0,resource_version。
 4. 重新查询并提交 UV 状态，核对本次 MANUAL 参考与零点。
-5. 使用新鲜状态版本发送无活动 HALT，提交两板确认的停止依据。
+5. 使用新鲜状态版本发送无活动 HALT，通过 confirm_pump_stop 提交[三泵停止依据](<pump-stop-commit.md>)。
 6. 显式 RECOVER，再查询并提交 SYSTEM。
 7. 按当前状态版本与 profile_version=1 发送 ARM，再查询并提交 SYSTEM。
 
