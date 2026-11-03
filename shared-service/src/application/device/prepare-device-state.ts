@@ -83,12 +83,17 @@ class UvStateProjector extends StateProjector<ObservationKind.ResourceState> {
     return context.reported<boolean>(null, previous.stopped, PhysicalBasis.BoardReported);
   }
 }
-class UvCapabilityProjector extends StateProjector<ObservationKind.Terminal> {
-  override readonly resource = DeviceResource.Uv;
-  override matches(command: NativeCommandDescription, observation: StateMap[ObservationKind.Terminal]): boolean {
-    return command.operation === NativeOperation.Capabilities && command.params.page === observation.result.payload.page;
+type TerminalOperation = StateMap[ObservationKind.Terminal]["result"]["operation"];
+type TerminalMap = { readonly [O in TerminalOperation]: Extract<StateMap[ObservationKind.Terminal]["result"], { operation: O }> };
+abstract class TerminalProjector<O extends TerminalOperation> {
+  abstract matches(command: NativeCommandDescription, result: TerminalMap[O]): boolean;
+  abstract project(context: DeviceStateContext, result: TerminalMap[O]): SimulationDevice;
+}
+class UvCapabilityProjector extends TerminalProjector<NativeOperation.Capabilities> {
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Capabilities]): boolean {
+    return command.operation === NativeOperation.Capabilities && command.params.page === result.payload.page;
   }
-  override project(context: DeviceStateContext, { result }: StateMap[ObservationKind.Terminal]): SimulationDevice {
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Capabilities]): SimulationDevice {
     context.connected();
     requireState(result.effect === Effect.None && result.basis === EvidenceBasis.Software);
     const capability = result.payload, current = context.input.device.value;
@@ -97,7 +102,7 @@ class UvCapabilityProjector extends StateProjector<ObservationKind.Terminal> {
       : context.reported<boolean>(null, current.capabilities.UV, PhysicalBasis.BoardReported);
     return { ...current, device_state_version: context.version, capabilities: { ...current.capabilities, UV: value } };
   }
-  private validate(capability: StateMap[ObservationKind.Terminal]["result"]["payload"]): void {
+  private validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
     requireState(capability.next_page === -1 || capability.next_page > capability.page);
     const { min_position, max_position, min_speed, max_speed, max_delta } = capability;
     if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
@@ -107,9 +112,31 @@ class UvCapabilityProjector extends StateProjector<ObservationKind.Terminal> {
       && max_delta !== null && max_delta > 0 && min_speed !== null && min_speed > 0 && max_speed !== null && max_speed > 0);
   }
 }
+class UvIdleHaltProjector extends TerminalProjector<NativeOperation.Halt> {
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Halt]): boolean {
+    return command.operation === NativeOperation.Halt && command.params.target_id === 0 && command.params.state_version < result.payload.state_version;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Halt]): SimulationDevice {
+    context.connected(); context.protocol(result.payload.state_version);
+    const current = context.input.device.value;
+    return { ...current, device_state_version: context.version, protocol_state_version: result.payload.state_version, mode: result.payload.mode,
+      armed: context.known(false, PhysicalBasis.BoardReported),
+      resources: { ...current.resources, UV: { ...current.resources.UV, stopped: context.known(true, PhysicalBasis.BoardReported) } } };
+  }
+}
+const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
+  [NativeOperation.Capabilities]: new UvCapabilityProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(),
+});
+function projectTerminal<O extends TerminalOperation>(operation: O, context: DeviceStateContext, result: TerminalMap[O]) { return terminalProjectors[operation].project(context, result); }
+function matchesTerminal<O extends TerminalOperation>(operation: O, command: NativeCommandDescription, result: TerminalMap[O]) { return terminalProjectors[operation].matches(command, result); }
+class TerminalStateProjector extends StateProjector<ObservationKind.Terminal> {
+  override readonly resource = DeviceResource.Uv;
+  override matches(command: NativeCommandDescription, { result }: StateMap[ObservationKind.Terminal]): boolean { return matchesTerminal(result.operation, command, result); }
+  override project(context: DeviceStateContext, { result }: StateMap[ObservationKind.Terminal]): SimulationDevice { return projectTerminal(result.operation, context, result); }
+}
 const projectors: { readonly [K in StateKind]: StateProjector<K> } = Object.freeze({
   [ObservationKind.SystemState]: new SystemStateProjector(), [ObservationKind.ResourceState]: new UvStateProjector(),
-  [ObservationKind.Terminal]: new UvCapabilityProjector(),
+  [ObservationKind.Terminal]: new TerminalStateProjector(),
 });
 function project<K extends StateKind>(kind: K, observation: StateMap[K], context: DeviceStateContext) { return projectors[kind].project(context, observation); }
 function matches<K extends StateKind>(kind: K, command: NativeCommandDescription, observation: StateMap[K]): boolean { return projectors[kind].matches(command, observation); }

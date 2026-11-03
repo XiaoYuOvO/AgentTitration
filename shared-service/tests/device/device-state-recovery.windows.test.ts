@@ -48,7 +48,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
-  it("新连接的STATE和CAPS更新恢复设备，重读发布链相同且停止保持未知", async () => {
+  it("恢复后查询与HALT形成UV停止依据，显式RECOVER后整链重读相同", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
     if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
@@ -59,9 +59,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     port = device; device.observe(item => { observations.push(item); });
     const synchronized = await device.synchronize();
     if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error(synchronized.code);
-    const commands: readonly NativeCommandDescription[] = [{ operation: NativeOperation.State, params: { resource: DeviceResource.System } },
-      { operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, { operation: NativeOperation.Capabilities, params: { page: 6 } }];
-    for (const command of commands) {
+    const commands: readonly (() => NativeCommandDescription)[] = [() => ({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }),
+      () => ({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }), () => ({ operation: NativeOperation.Capabilities, params: { page: 6 } }),
+      () => ({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: writer.readDevice(device_id)!.value.protocol_state_version! } }),
+      () => ({ operation: NativeOperation.Recover, params: { state_version: writer.readDevice(device_id)!.value.protocol_state_version!, profile_version: 1 } }),
+      () => ({ operation: NativeOperation.State, params: { resource: DeviceResource.System } })];
+    for (const createCommand of commands) {
+      const command = createCommand();
       const operation_id = randomUUID(), correlation = { operation_id };
       const ticket = device.submit({ operation_id, unit_id: null, command,
         correlation, resources: [], member_effects: [], reservation_commit_ids: [], target_operation_id: null,
@@ -75,21 +79,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
         const saved = await policy.recordObservation(observed, correlation);
         if (saved.status !== SavedObservationStatus.Saved) throw new Error("State observation was not durable.");
         if (observed.observation.kind !== ObservationKind.SystemState && observed.observation.kind !== ObservationKind.ResourceState
-          && !(observed.observation.kind === ObservationKind.Terminal && observed.observation.result.operation === NativeOperation.Capabilities)) continue;
+          && !(observed.observation.kind === ObservationKind.Terminal
+             && [NativeOperation.Capabilities, NativeOperation.Halt].includes(observed.observation.result.operation))) continue;
         const { event_id, ...fact } = saved.fact, evidence = validateEvidence({ event_id, fact });
         if (!evidence.valid) throw new Error("Invalid current state evidence.");
         expect((await writer.commit(prepareDeviceStateCommit({ device: writer.readDevice(device_id)!, evidence: evidence.value, commit_id: randomUUID() }))).status)
           .toBe(WriteStatus.Durable);
         applied = true;
       }
-      expect(applied).toBe(true);
+      expect(applied).toBe(command.operation !== NativeOperation.Recover);
     }
     const current = writer.readDevice(device_id)!;
-    expect(current.version).toBe(before.version + 3);
+    expect(current.version).toBe(before.version + 5);
+    expect(current.value.mode).toBe("UNARMED");
     expect(current.value.communication_generation).toBe(synchronized.communication_generation);
     expect(current.value.armed).toMatchObject({ knowledge: "known", value: false, basis: "board_reported" });
     expect(current.value.resources.UV.reference).toMatchObject({ knowledge: "known", value: "NONE" });
-    expect(current.value.resources.UV.stopped).toMatchObject({ knowledge: "unknown", candidate: before.value.resources.UV.stopped.candidate });
+    expect(current.value.resources.UV.stopped).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
     expect(current.value.capabilities.UV).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
     expect({ ...current.value.capabilities, UV: before.value.capabilities.UV }).toEqual(before.value.capabilities);
     expect(current.value.liquid_path).toEqual(before.value.liquid_path);

@@ -56,6 +56,49 @@ describe("模拟 Pico 错误边界", () => {
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 14, code: "OK", data: "NONE,N,SW,2,UNARMED,0,SYNCED,14,0,NONE,0,0,0,NONE,3000,NONE" }));
   });
 
+  it("无活动停止先登记后等两板确认，查询保活继续且SYNC后可重放并显式RECOVER", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "ARM", "2,1"); take();
+    query(2, "HALT", "0,3");
+    const acknowledged = wire({ kind: FrameKind.A, id: 2, code: "REGISTERED", data: "-" });
+    expect(take()).toEqual([acknowledged]);
+    query(3, "STATE", "SYSTEM", 1);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 3, code: "OK", data: "NONE,N,SW,4,HALTING,0,SYNCED,3,0,NONE,0,0,2,HALT,2999,NONE" }));
+    query(4, "CAPS", "6", 2); expect(take()).toHaveLength(2);
+    query(5, "PING", "-", 3); expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW,4,3000" }));
+    query(6, "ARM", "4,1", 4); expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "BUSY,N,SW" }));
+    query(7, "RECOVER", "4,1", 4); expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "REJECTED", data: "BUSY,N,SW" }));
+    pico.tick(5); expect(take()).toEqual([]); expect(pico.nextWake()).toBe(10);
+    pico.tick(9); expect(take()).toEqual([]);
+    pico.tick(10);
+    const terminal = wire({ kind: FrameKind.R, id: 2, code: "OK", data: "NONE,F,BOARD,0,5,HOLD,CONFIRMED,CONFIRMED,NONE,NONE,NONE;-" });
+    expect(take()).toEqual([terminal]);
+    query(8, "STATE", "SYSTEM", 11);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 8, code: "OK", data: "NONE,N,SW,5,HOLD,0,SYNCED,8,0,NONE,0,0,0,NONE,2992,NONE" }));
+    query(0, "SYNC", challenge, 12); take(); query(2, "HALT", "0,3", 12);
+    expect(take()).toEqual([acknowledged, terminal]);
+    query(9, "RECOVER", "6,1", 12);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 9, code: "OK", data: "NONE,F,SW,7,UNARMED" }));
+    query(10, "STATE", "SYSTEM", 12);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 10, code: "OK", data: "NONE,N,SW,7,UNARMED,0,SYNCED,10,0,NONE,0,0,0,NONE,3000,NONE" }));
+  });
+
+  it("旧版本及非空槽停止拒绝保留原许可和运动，正目标继续未支持", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "HALT", "0,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 1, code: "REJECTED", data: "STALE_STATE,N,SW" }));
+    query(2, "REF", "UV,0,1"); take(); query(3, "ARM", "3,1"); take();
+    query(4, "PMOVE", "UV,10,1000,2,0,1000"); take();
+    query(5, "HALT", "0,5");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "REJECTED", data: "TARGET_MISMATCH,N,SW" }));
+    query(6, "HALT", "4,0");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "UNSUPPORTED,N,SW" }));
+    query(7, "STATE", "SYSTEM");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "OK", data: "NONE,N,SW,5,RUNNING,1,SYNCED,7,4,PMOVE,1,0,0,NONE,3000,NONE" }));
+    pico.tick(100);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,F,SW,4,10,10,10" })]);
+  });
+
   it("运行中CAPS不改变普通运动，查询后原段仍完成", () => {
     const { pico, query, take } = simulation(500);
     query(0, "SYNC", challenge); take(); query(1, "REF", "UV,0,1"); take(); query(2, "ARM", "3,1"); take();
@@ -88,7 +131,7 @@ describe("模拟 Pico 错误边界", () => {
     expect(take()).toEqual([wire({ kind: FrameKind.E, id: 0, code: "ERROR", data: "HEARTBEAT_TIMEOUT,?,1,5" })]);
   });
 
-  it("运动超时保持未知终态和故障状态字段", () => {
+  it("运动超时保持未知终态，停止确认后保留故障并拒绝RECOVER", () => {
     const { pico, query, take } = simulation(500);
     query(0, "SYNC", challenge); take();
     query(1, "REF", "UV,0,1"); take();
@@ -102,5 +145,9 @@ describe("模拟 Pico 错误边界", () => {
       wire({ kind: FrameKind.A, id: 4, code: "REGISTERED", data: "-" }),
       wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,N,SW,6,FAULT,0,SYNCED,4,0,NONE,0,3,0,NONE,2900,OPERATION_TIMEOUT" }),
     ]);
+    query(5, "HALT", "0,6", 100); take(); pico.tick(110);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,F,BOARD,0,8,FAULT,CONFIRMED,CONFIRMED,NONE,NONE,NONE;-" })]);
+    query(6, "RECOVER", "8,1", 110);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "INVALID_STATE,N,SW" }));
   });
 });

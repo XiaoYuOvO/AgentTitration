@@ -12,6 +12,4 @@
 
 [字节验证](<../../tests/simulation/simulated-pico.test.ts>)覆盖 12 页、页结束、无效页和运动期间查询。[持久化验证](<../../tests/persistence/device-state-commit.test.ts>)覆盖能力成立、未验证失效、页不匹配及重放。[真实恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)使用文件 Worker 与模拟 Pico 保存恢复后的 UV 能力。
 
-首轮关键验证共 4 个文件、14 项测试通过。类型检查、构建及 83 份公共 Schema 生成通过。lint 为 0 条错误、49 条复杂度警告。独立静态审查未发现必改项。
-
-当前[独立服务](<wait-service-run.md>)继续只开放等待。新鲜停止依据与独立 UV 装配仍待接入。
+能力查询及状态提交已与[无活动停止](<idle-halt.md>)共同验证。当前[独立服务](<wait-service-run.md>)继续只开放等待。能力与新鲜停止依据已接入，独立 UV 启动仍待装配。
