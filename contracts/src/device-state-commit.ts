@@ -1,9 +1,9 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
-import { EntityKind, PositiveInteger, Uuid } from "./common.js";
+import { EntityKind, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { DeviceResource, RequestId } from "./device.js";
-import { M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema } from "./device-observation.js";
+import { M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema, M1ValvePayloadSchema, M1ValveResultSchema } from "./device-observation.js";
 import { Effect, EvidenceBasis, MotionMode, StopState, TerminalCode } from "./device-results.js";
 import { ObservationKind } from "./journal.js";
 import { CorrelationSchema, FactIdentitySchema, JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
@@ -17,13 +17,16 @@ const idleHalt = closed({ kind: Type.Literal(ObservationKind.Terminal), result: 
   result_code: Type.Literal(TerminalCode.Ok), effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Board),
   payload: closed({ ...M1IdleHaltPayloadSchema.properties, mode: Type.Union([Type.Literal(MotionMode.Hold), Type.Literal(MotionMode.Fault)]),
     b1_stop_state: Type.Literal(StopState.Confirmed), b2_stop_state: Type.Literal(StopState.Confirmed) }) }) });
+const valve = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1ValveResultSchema.properties,
+  result_code: Type.Literal(TerminalCode.Ok), effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Output),
+  payload: closed({ ...M1ValvePayloadSchema.properties, applied_us: NonNegativeInteger }) }) });
 export const DeviceStateObservationSchema = Type.Union([M1DeviceObservationSchema.anyOf[1],
-  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: Type.Literal(DeviceResource.Uv) }), uvCapability, idleHalt]);
+  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: Type.Literal(DeviceResource.Uv) }), uvCapability, idleHalt, valve]);
 export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: DeviceStateObservationSchema }) });
 export const DeviceStatePreparationSchema = closed({ device: SimulationDeviceEntitySchema, evidence: DeviceStateEvidenceSchema, commit_id: Uuid });
 export const DeviceStatePayloadSchema = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Literal(true),
-  resource: Type.Union([Type.Literal(DeviceResource.System), Type.Literal(DeviceResource.Uv)]), service_instance_id: Uuid, communication_generation: Uuid });
+  resource: Type.Union([Type.Literal(DeviceResource.System), Type.Literal(DeviceResource.Uv), Type.Literal(DeviceResource.Valve)]), service_instance_id: Uuid, communication_generation: Uuid });
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Array(Type.String(), { maxItems: 0 }),
   changes: Type.Tuple([closed({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid,
     expected_version: PositiveInteger, replacement: SimulationDeviceEntitySchema })]) };

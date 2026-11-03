@@ -6,6 +6,9 @@ import { DeviceStateObservationSchema } from "../../../contracts/src/device-stat
 import type { DeviceStateObservation } from "../../../contracts/src/device-state-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { EntityKind } from "../../../contracts/src/common.js";
+import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
 import type { FactDraft } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -31,35 +34,41 @@ const caps: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> 
     payload: { page: 6, next_page: 7, resource: DeviceResource.Uv, unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false,
       can_halt: false, can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
       max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true } } };
-async function setup() {
+const valve: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> = { kind: ObservationKind.Terminal,
+  result: { operation: NativeOperation.Valve, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.Full, basis: EvidenceBasis.Output,
+    payload: { valve_version: 3, applied_us: 1500, settle_elapsed_ms: 500 } } };
+const valveCommand: NativeCommandDescription = { operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 500, valve_version: 1 } };
+async function setup(initialDevice?: ReturnType<typeof createActionContext>["device"], recover = true) {
   const base = createActionContext(), files = new MemoryJournalFiles();
   const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(), service_instance_id: instance,
     segment_id: segment, storage_epoch: 1, initial_offset: 0, last_durable_boundary: null, enable_simulation_commits: true });
   expect((await writer.commit({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(903), correlation: { operation_id: fixtureId(904) },
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: true,
       initialization_evidence_id: fixtureId(205), snapshot: base.task.value.snapshot }, changes: [
-      { entity_kind: EntityKind.Device, entity_id: device_id, expected_version: 0, replacement: { ...base.device, version: 1 } },
+      { entity_kind: EntityKind.Device, entity_id: device_id, expected_version: 0, replacement: { ...(initialDevice ?? base.device), version: 1 } },
       ...base.inventories.map(inventory => ({ entity_kind: EntityKind.Inventory as const, entity_id: inventory.entity_id, expected_version: 0,
         replacement: { ...inventory, version: 1 } })),
     ] })).status).toBe(WriteStatus.Durable);
-  const previous = writer.status().last_durable_boundary!;
-  const recovered = recoveryCommitFixture({ device: base.device, tasks: [], inventories: base.inventories, recovery_event_id: fixtureId(905), now_ms: 1000 },
-    previous, fixtureId(906), fixtureId(907));
-  expect((await writer.commit(recovered.draft)).status).toBe(WriteStatus.Durable);
+  if (recover) {
+    const previous = writer.status().last_durable_boundary!;
+    const recovered = recoveryCommitFixture({ device: base.device, tasks: [], inventories: base.inventories, recovery_event_id: fixtureId(905), now_ms: 1000 },
+      previous, fixtureId(906), fixtureId(907));
+    expect((await writer.commit(recovered.draft)).status).toBe(WriteStatus.Durable);
+  }
   return { writer, files, base };
 }
 async function query(env: Awaited<ReturnType<typeof setup>>, observation: DeviceStateObservation, id: number,
-  registered = true, origin_instance = instance, requested_page?: number, requested_version?: number) {
-  const operation_id = fixtureId(1000 + id), correlation = { operation_id, communication_generation: generation, pico_request_id: id };
+  registered = true, origin_instance = instance, requested_page?: number, requested_version?: number, requested_command?: NativeCommandDescription, query_generation = generation) {
+  const operation_id = fixtureId(1000 + id), correlation = { operation_id, communication_generation: query_generation, pico_request_id: id };
   const resource = observation.kind === ObservationKind.SystemState ? DeviceResource.System : DeviceResource.Uv;
-  const identity = { operation_id, originating_service_instance_id: origin_instance, originating_communication_generation: generation,
-    observed_communication_generation: generation, pico_request_id: id, observed_at: "2026-01-01T00:00:00.000Z" };
+  const identity = { operation_id, originating_service_instance_id: origin_instance, originating_communication_generation: query_generation,
+    observed_communication_generation: query_generation, pico_request_id: id, observed_at: "2026-01-01T00:00:00.000Z" };
   const result = observation.kind === ObservationKind.Terminal ? observation.result : null;
-  const command: NativeCommandDescription = result === null ? { operation: NativeOperation.State, params: { resource } }
+  const command: NativeCommandDescription = requested_command ?? (result === null ? { operation: NativeOperation.State, params: { resource } }
     : result.operation === NativeOperation.Capabilities ? { operation: NativeOperation.Capabilities, params: { page: requested_page ?? result.payload.page } }
-    : { operation: NativeOperation.Halt, params: { target_id: 0, state_version: requested_version ?? 2 } };
+    : { operation: NativeOperation.Halt, params: { target_id: 0, state_version: requested_version ?? 2 } });
   const intent: FactDraft = { event_type: JournalEventType.SendIntent, correlation, payload: { operation_id, unit_id: null,
-    command, communication_generation: generation, pico_request_id: id,
+    command, communication_generation: query_generation, pico_request_id: id,
     frame: JSON.stringify(command), resources: [], member_effects: [], reservation_commit_ids: [], target_operation_id: null,
     snapshot_refs: { config_hash: "0".repeat(64), layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } } };
   expect((await env.writer.recordFact(intent)).status).toBe(WriteStatus.Durable);
@@ -176,6 +185,91 @@ describe("新鲜设备状态原子提交", () => {
     const changed = prepareDeviceStateCommit({ device, evidence: { ...evidence, fact: { ...evidence.fact,
       observation: { ...uv, state: { ...uv.state, resource_version: 3 } } } }, commit_id: fixtureId(5004) });
     expect(changed.changes[0].replacement.value.resources.UV.stopped).toMatchObject({ knowledge: "unknown", candidate: { value: true } });
+  });
+  it("阀输出刷盘后发布，针筒内容保持未知，旧阀事实拒绝且整链可重放", async () => {
+    const env = await setup();
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
+    const draft = await query(env, valve, 2, true, instance, undefined, undefined, valveCommand), syncing = gate(), proceed = gate();
+    expect(draft.payload.resource).toBe(DeviceResource.Valve);
+    env.files.beforeSync = async () => { syncing.release(); await proceed.promise; };
+    const pending = env.writer.commit(draft); await syncing.promise;
+    expect(env.writer.readDevice(device_id)).toEqual(before);
+    proceed.release(); expect((await pending).status).toBe(WriteStatus.Durable); env.files.beforeSync = null;
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.liquid_path).toMatchObject({ version: before.value.liquid_path.version + 1, knowledge: "unknown",
+      valve: { valve_version: 3, output_us: { knowledge: "known", value: 1500, basis: "command_derived", evidence_ids: draft.input_event_ids } },
+      skip_basis: null, invalidated_by: { operation_id: draft.correlation.operation_id, event_id: draft.input_event_ids[0], reason: "external_operation" } });
+    expect(current.value.liquid_path.syringe_contents).toEqual(before.value.liquid_path.syringe_contents);
+    expect({ ...current.value, device_state_version: before.value.device_state_version, liquid_path: before.value.liquid_path }).toEqual(before.value);
+    expect(env.writer.readInventory(fixtureId(44))).toEqual(inventory);
+    await expect(query(env, valve, 3, true, instance, undefined, undefined, valveCommand)).rejects.toThrow();
+    expect(env.writer.readDevice(device_id)).toEqual(current);
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(current);
+  });
+  it("阀输出提交与重放保留已知非空内容，管理切换撤销旧跳过依据", async () => {
+    const before = createActionContext().device, output = before.value.liquid_path.valve.output_us;
+    if (output.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Expected unknown fixture output.");
+    const contents = { knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) },
+      basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
+    const device = { ...before, value: { ...before.value,
+      liquid_path: { ...before.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: contents,
+        valve: { valve_version: null, output_us: output },
+        skip_basis: { kind: CleanSkipBasisKind.WaterCompleted, liquid_path_version: 1, evidence_ids: [fixtureId(205)],
+          source_id: null, batch_id: null, action: ActionType.Water } } } } as const;
+    const env = await setup(device, false);
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const prior = env.writer.readDevice(device_id)!, draft = await query(env, valve, 2, true, instance, undefined, undefined, valveCommand);
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+    const current = env.writer.readDevice(device_id)!, liquid = current.value.liquid_path;
+    expect(liquid.knowledge).toBe(PhysicalKnowledge.Known); expect(liquid.syringe_contents).toEqual(contents);
+    expect(liquid.valve.output_us).toMatchObject({ value: 1500, basis: PhysicalBasis.CommandDerived, evidence_ids: draft.input_event_ids });
+    expect(liquid.last_source).toEqual(prior.value.liquid_path.last_source);
+    expect(liquid.last_completed_action).toEqual(prior.value.liquid_path.last_completed_action);
+    expect(liquid.skip_basis).toBeNull(); expect(prior.value.liquid_path.skip_basis).not.toBeNull();
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(current);
+  });
+  it("阀投影拒绝意图输出、等待时长、版本失配及缺少登记或旧实例", async () => {
+    const env = await setup();
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id);
+    const commands: NativeCommandDescription[] = [
+      { operation: NativeOperation.Valve, params: { pulse_width_us: 1501, settle_ms: 500, valve_version: 1 } },
+      { operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 501, valve_version: 1 } },
+      { operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 500, valve_version: 3 } }];
+    for (const [index, command] of commands.entries()) {
+      expect((await env.writer.commit(await query(env, valve, index + 2, true, instance, undefined, undefined, command))).status).toBe(WriteStatus.Rejected);
+    }
+    expect((await env.writer.commit(await query(env, valve, 5, false, instance, undefined, undefined, valveCommand))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, valve, 6, true, fixtureId(999), undefined, undefined, valveCommand))).status).toBe(WriteStatus.Rejected);
+    expect(createValidator(DeviceStateObservationSchema)({ ...valve, result: { ...valve.result, payload: { ...valve.result.payload, applied_us: null } } }).valid).toBe(false);
+    const late = await query(env, valve, 7, false, instance, undefined, undefined, valveCommand);
+    expect((await env.writer.recordFact({ event_type: JournalEventType.ProtocolRegistered, correlation: late.correlation, payload: {
+      operation_id: late.correlation.operation_id, originating_service_instance_id: instance, originating_communication_generation: generation,
+      observed_communication_generation: generation, pico_request_id: 7, observed_at: "2026-01-01T00:00:00.000Z",
+      fact_key: "late-valve-registration", evidence_id: fixtureId(5300) } })).status).toBe(WriteStatus.Durable);
+    expect((await env.writer.commit(late)).status).toBe(WriteStatus.Rejected);
+    await expect(query(env, valve, 8, true, instance, undefined, undefined, valveCommand, fixtureId(999))).rejects.toThrow();
+    const validate = createValidator(DeviceStateObservationSchema);
+    for (const result of [
+      { ...valve.result, result_code: TerminalCode.Failed }, { ...valve.result, effect: Effect.Partial },
+      { ...valve.result, basis: EvidenceBasis.Software }]) {
+      expect(validate({ kind: ObservationKind.Terminal, result }).valid).toBe(false);
+    }
+    expect(env.writer.readDevice(device_id)).toEqual(before);
+  });
+  it("阀状态提交同步失败保留原液路并冻结后续提交", async () => {
+    const env = await setup();
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const draft = await query(env, valve, 2, true, instance, undefined, undefined, valveCommand), before = env.writer.readDevice(device_id);
+    env.files.throwSync = true;
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault);
+    expect(env.writer.readDevice(device_id)).toEqual(before);
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault);
   });
   it("状态同步失败保留恢复值并冻结后续写入", async () => {
     const env = await setup(), draft = await query(env, system, 1), before = env.writer.readDevice(device_id);

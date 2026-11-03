@@ -55,7 +55,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [首次日志初始化](<initial-publication.md>)校验模拟草稿，提交设备与库存，再准备初始基线和代次。入口经真实不覆盖发布并重读验证后，才返回初始化回执。
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入恢复后的设备状态准备。
 - [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
-- [新鲜设备状态提交](<device-state-commit.md>)从本次 SYSTEM 或 UV 事实重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。[模拟能力查询](<simulated-capabilities.md>)提供固定 CAPS 页。[无活动 HALT](<idle-halt.md>)提供确认停止依据。两类终态使用具体投影类与静态表。
+- [新鲜设备状态提交](<device-state-commit.md>)从本次 SYSTEM/UV 观测或成功 VALVE 终态重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。[模拟能力查询](<simulated-capabilities.md>)提供固定 CAPS 页。[无活动 HALT](<idle-halt.md>)提供确认停止依据。[管理阀输出](<valve-state-commit.md>)更新液路输出依据。终态使用具体投影类与静态表。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。
 - [设备参数装配](<../../src/infrastructure/device/parallel-command.ts>)覆盖普通操作和获准 PAR 组合。[结果解析](<../../src/infrastructure/device/native-result.ts>)接入回零、运动与阀终态。[PAR 解析](<../../src/infrastructure/device/parallel-results.ts>)分别保存组与成员证据。未知计数与矛盾反馈按原值保留。
@@ -98,7 +98,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 ## 验证与后续接入
 
-类型检查、枚举与依赖边界检查、构建均通过。公共 Schema 已生成并验证 71 项。四项审阅改动的集中验证和定向复验覆盖 84 个文件、1423 项测试，失败项均已通过复验。UV 执行器夹具每 500 ms 发送真实 PING，运动开始后排空保活，再核对最终结算日志。
+类型检查、枚举与依赖边界检查、构建均通过。公共 Schema 已生成并验证 83 项。四项审阅改动的集中验证和定向复验覆盖 84 个文件、1423 项测试，失败项均已通过复验。UV 执行器夹具每 500 ms 发送真实 PING，运动开始后排空保活，再核对最终结算日志。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 

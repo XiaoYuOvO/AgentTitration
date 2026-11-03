@@ -120,6 +120,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } });
     await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } });
     expect(writer.readDevice(device_id)).toEqual(current);
+    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 5 } }, true);
+    const projected = writer.readDevice(device_id)!;
+    expect(projected.value.liquid_path).toMatchObject({ version: current.value.liquid_path.version + 1, knowledge: "unknown",
+      valve: { valve_version: 7, output_us: { knowledge: "known", value: 1500, basis: "command_derived" } }, skip_basis: null });
+    expect(projected.value.liquid_path.syringe_contents).toEqual(current.value.liquid_path.syringe_contents);
+    expect({ ...projected.value, device_state_version: current.value.device_state_version, liquid_path: current.value.liquid_path }).toEqual(current.value);
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
@@ -168,7 +174,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       state: expect.objectContaining({ resource_version: 6, estimated_steps: 0, board_steps: 0, busy: false }) });
     expect(lines.some(line => line.includes('"operation":"VALVE"') && line.includes('"applied_us":1500'))).toBe(true);
     expect(lines.some(line => line.includes('"resource":"VALVE"') && line.includes('"output_us":1500'))).toBe(true);
-    expect(reader.readDevice(device_id)).toEqual(current);
+    expect(reader.readDevice(device_id)).toEqual(projected);
     expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
     value(await files.close(recovery.handle));
   }, 30000);

@@ -18,7 +18,7 @@ SYNC 或心跳失效会撤销运动许可。在途阀单元继续原稳定等待
 
 [M1 观测契约](<../../../contracts/src/device-observation.ts>)接收关联完整的 VALVE 终态。[运行命令](<../../src/infrastructure/runtime/runtime-device-commands.ts>)复用唯一发送器和设备事实策略，分别保存意图、登记与观测。原始阀事实保存后，液路与库存保留原值。
 
-[针筒 PMOVE](<simulated-syringe.md>)复核当前阀版本与输出。阀物理依据与液路的业务投影尚待接入。原有 UV 状态提交和结算继续使用已刷盘依据。
+[针筒 PMOVE](<simulated-syringe.md>)复核当前阀版本与输出。[管理阀投影](<valve-state-commit.md>)已提交输出依据，针筒液量仍由后续动作结算。原有 UV 状态提交和结算继续使用已刷盘依据。
 
 ## 验证入口
 

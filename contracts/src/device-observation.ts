@@ -44,11 +44,13 @@ export const M1IdleHaltPayloadSchema = closed({ target_id: Type.Literal(0), stat
   target_phase: Type.Literal(ResultPresence.None), target_result_code: Type.Literal(ResultPresence.None), target_data: Type.Null() });
 export const M1IdleHaltResultSchema = closed({ ...terminal(NativeOperation.Halt, M1IdleHaltPayloadSchema).properties,
   result_code: enumeration([TerminalCode.Ok, TerminalCode.Failed, TerminalCode.Unknown]) });
+export const M1ValvePayloadSchema = closed({ valve_version: ProtocolVersion, applied_us: nullable(NonNegativeInteger), settle_elapsed_ms: NonNegativeInteger });
+export const M1ValveResultSchema = terminal(NativeOperation.Valve, M1ValvePayloadSchema);
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
   terminal(NativeOperation.PumpMove, closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) })),
-  terminal(NativeOperation.Valve, closed({ valve_version: ProtocolVersion, applied_us: nullable(NonNegativeInteger), settle_elapsed_ms: NonNegativeInteger })),
+  M1ValveResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
