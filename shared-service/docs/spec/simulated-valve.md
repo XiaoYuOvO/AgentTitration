@@ -32,7 +32,7 @@ CAPS 第 9 页报告 VALVE：unit=US，verified 和 can_move 为 true。min_posi
 
 M1DeviceObservationSchema 增加 VALVE 终态，载荷为 valve_version、可空 applied_us 与 settle_elapsed_ms。STATE VALVE 沿用现有资源观测。正式解析器、唯一发送器和 JournalDevicePolicy 保存关联完整的意图、登记与观测。
 
-DeviceStateObservationSchema 不增加阀投影。原始事实保存不改变设备液路、库存或旧任务。完整发布链重读验证新增终态，初始日志保留原字节。
+原始事实保存后，可显式提交[管理阀输出投影](<valve-state-commit.md>)。投影更新输出与版本，针筒内容保留原依据。完整发布链重读验证事实与状态，初始日志保留原字节。
 
 ## 验证与交付
 
