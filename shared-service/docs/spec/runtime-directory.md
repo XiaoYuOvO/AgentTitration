@@ -91,13 +91,13 @@ service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。�
 
 装配复用 WindowsRuntimeOwnership、真实追加文件会话和认证 HTTP 工厂。装配先持有目录，再验证凭据。凭据缺失或无效时，启动失败且不监听、不发布。
 
-有效凭据建立后，装配调用[模拟日志恢复](<runtime-recovery.md>)。恢复成功的实例提供[软件等待服务](<runtime-wait-service.md>)。存储经验证且恢复记录已确认后，startup_status 为 ready，storage_status 为 verified。supported_plans 当前为 all_wait。设备连接仍关闭，device_ready 与 hardware_verified 均为 false。
+有效凭据建立后，装配调用[模拟日志恢复](<runtime-recovery.md>)。恢复成功的实例提供[等待服务](<runtime-wait-service.md>)。无旧任务或设备未决影响时，按[独立模拟 UV 服务](<runtime-uv-service.md>)准备新设备，并支持 all_wait、single_uv。恢复阻塞时跳过设备准备，仅支持 all_wait。存储经验证且恢复记录已确认后，startup_status 为 ready，storage_status 为 verified。device_ready 按本次连接报告，hardware_verified 始终为 false。
 
 配置或日志数据验证失败时，服务按软件等待规格的诊断门禁提供只读状态。startup_blocked 为 runtime_validation_failed，业务能力位全部关闭。恢复写入或平台操作失败时停止启动，内部保存原恢复结果。显式 runReadOnlyService API 保留原只读校验，不执行恢复。
 
 认证 HTTP 服务绑定 127.0.0.1 与系统分配端口后，装配先按[旧发现退役](<#持锁启动的旧发现退役>)验证并撤销旧入口。DiscoveryPublication 随后首次发布本实例入口。旧入口无效、目录身份不符、内容变化或退役失败时，装配停止发布并关闭本次 HTTP 服务。发现发布确认后，实例才开放新提交。
 
-Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭提交门禁并中止软件等待，再关闭 HTTP 和排空应用。随后撤销本实例发现入口，排空文件会话，最后释放目录独占权。任务保持最后已刷盘状态，下次恢复时转为 interrupted。
+Ctrl+C 或 SIGTERM 请求退出。信号监听在启动前登记，启动期间收到信号时，装配在启动完成后立即清理。退出先关闭提交门禁并中止软件等待，再关闭 HTTP 和排空应用。已受理 UV 按原期限收取终态，随后关闭模拟设备。服务再撤销本实例发现入口，排空文件会话，最后释放目录独占权。未结束任务保持最后已刷盘状态，下次恢复时转为 interrupted。
 
 重复退出合并到同一清理流程。撤销失败返回 cleanup_failed，并保留发现文件。会话未正常排空时拒绝释放目录独占权。启动失败按已取得资源清理，保留首个启动错误和独立清理错误。
 
@@ -105,7 +105,7 @@ CLI 在退出或启动失败时只输出 1 个 RuntimeServiceResult JSON。字�
 
 可执行 CLI 在失败 JSON 写完后结束整个进程。失效 Worker 和保留句柄由进程退出释放。可复用的 runCli、runService 与 runReadOnlyService 返回结果，由调用方管理进程。管理 service stop 仍遵守独立请求一致性门禁。
 
-关键验证覆盖真实 CLI 等待提交、任务与请求查询、重启中断及名额保留。目录竞争、发现退役与撤销继续回归。配置和日志损坏验证诊断分流，平台故障验证停止启动。测试只创建新目录。Windows 测试在独立子进程触发 Node 信号事件，终端负责操作系统控制台信号的传递。
+关键验证覆盖真实 CLI 等待与单 UV 提交、任务与请求查询、重启中断及名额保留。模拟设备验证保活、停止与许可准备，以及重启后库存累计扣减。目录竞争、发现退役与撤销继续回归。配置和日志损坏验证诊断分流，平台故障验证停止启动。测试只创建新目录。Windows 测试在独立子进程触发 Node 信号事件，终端负责操作系统控制台信号的传递。
 
 ## 发现信息发布
 

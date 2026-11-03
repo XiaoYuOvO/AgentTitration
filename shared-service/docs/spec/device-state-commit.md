@@ -4,7 +4,7 @@
 
 恢复后的设备状态为 unknown。新连接的 STATE、CAPS 与无活动 HALT 观测先作为事实刷盘，再通过 device_state_committed 更新设备实体。该路径为独立模拟设备启动提供状态基础。
 
-当前支持 SYSTEM、UV 状态、[UV 能力观测](<simulated-capabilities.md>)和[无活动 HALT 停止依据](<idle-halt.md>)。独立服务仍按[软件等待服务](<runtime-wait-service.md>)运行，设备与 UV 启动按依赖接入。
+当前支持 SYSTEM、UV 状态、[UV 能力观测](<simulated-capabilities.md>)和[无活动 HALT 停止依据](<idle-halt.md>)。[独立模拟 UV 服务](<runtime-uv-service.md>)使用这些投影准备本次连接。恢复阻塞时保留[软件等待服务](<runtime-wait-service.md>)。
 
 ## 契约
 
