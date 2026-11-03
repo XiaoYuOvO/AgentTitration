@@ -19,6 +19,17 @@ describe("公共值与严格校验", () => {
     expect(validate({ count: 1 }).valid).toBe(true);
   });
 
+  it("预热后仍保留原输入，失败信息仅来自本次调用", () => {
+    const schema = Type.Object({ count: PositiveInteger }, { additionalProperties: false });
+    const warmed = createValidator(schema, true), ordinary = createValidator(schema);
+    const input = { count: "1", ignored: true }, failed = warmed(input);
+    expect(failed).toEqual(ordinary(input)); expect(input).toEqual({ count: "1", ignored: true });
+    const original = { count: 1 }, passed = warmed(original);
+    expect(passed.valid).toBe(true);
+    if (passed.valid) expect(passed.value).toBe(original);
+    expect(warmed({ count: false })).toEqual(ordinary({ count: false }));
+    expect(failed).toEqual(ordinary(input));
+  });
   it("只接收规范精确比例，区分未知量与已知零", () => {
     const validate = createValidator(Type.Union([Rational, Type.Null()]));
     expect(validate({ numerator: "0", denominator: "3" }).valid).toBe(true);

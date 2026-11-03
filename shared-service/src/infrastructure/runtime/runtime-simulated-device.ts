@@ -1,0 +1,77 @@
+import { createHash } from "node:crypto";
+import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
+import type { DevicePort } from "../../ports/device.js";
+import { createDevicePort } from "../device/at1-device-port.js";
+import { JournalDevicePolicy } from "../device/journal-device-policy.js";
+import { createNativeCommandRegistry } from "../device/parallel-command.js";
+import { canonicalJson } from "../persistence/canonical-json.js";
+import type { JournalWriter } from "../persistence/journal-writer.js";
+import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
+import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
+
+export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: JournalWriter; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
+const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
+export class RuntimeSimulatedDevice {
+  readonly port: DevicePort;
+  readonly policy: JournalDevicePolicy;
+  readonly snapshot_refs;
+  private readonly commands: RuntimeDeviceCommands;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private pending: Promise<void> | null = null;
+  private failed = false;
+  private closing = false;
+  private constructor(private readonly options: RuntimeSimulatedDeviceOptions) {
+    const { writer, service_instance_id, device_id, snapshot } = options;
+    this.policy = new JournalDevicePolicy({ writer, service_instance_id });
+    this.port = createDevicePort({ registry: createNativeCommandRegistry(), policy: this.policy, transport: createSimulatedByteTransport() });
+    this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
+    this.commands = new RuntimeDeviceCommands({ device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs });
+  }
+  static async start(options: RuntimeSimulatedDeviceOptions): Promise<RuntimeSimulatedDevice> {
+    const session = new RuntimeSimulatedDevice(options);
+    try {
+      requireRuntimeDevice((await session.port.synchronize()).status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
+      session.heartbeat = setInterval(() => session.pulse(), 500);
+      await session.prepare();
+      return session;
+    } catch (cause) { await session.close(); throw cause; }
+  }
+  healthy(): boolean {
+    return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
+  }
+  async close(): Promise<void> {
+    this.closing = true;
+    if (this.heartbeat !== null) { clearInterval(this.heartbeat); this.heartbeat = null; }
+    await this.pending;
+    await this.port.close();
+  }
+  private pulse(): void {
+    if (this.pending !== null || this.closing || this.failed) return;
+    this.pending = this.commands.execute({ operation: NativeOperation.Ping, params: {} }).catch(() => { this.failed = true; })
+      .finally(() => { this.pending = null; });
+  }
+  private current() { return this.options.writer.readDevice(this.options.device_id)!.value; }
+  private async system(): Promise<void> {
+    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+  }
+  private async prepare(): Promise<void> {
+    await this.system();
+    await this.commands.execute({ operation: NativeOperation.Capabilities, params: { page: 6 } }, true);
+    requireRuntimeDevice(this.current().capabilities.UV.value === true, RuntimeDeviceCode.DeviceNotReady);
+    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, true);
+    await this.commands.execute({ operation: NativeOperation.Reference,
+      params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: this.current().resources.UV.resource_version! } });
+    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, true);
+    await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: this.current().protocol_state_version! } }, true);
+    await this.commands.execute({ operation: NativeOperation.Recover, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
+    await this.system();
+    await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
+    await this.system();
+    const current = this.current(), uv = current.resources.UV;
+    requireRuntimeDevice(this.healthy() && current.mode === MotionMode.Idle && current.armed.value === true
+      && uv.reference.value === ReferenceKind.Manual && uv.position.value === 0 && uv.stopped.value === true, RuntimeDeviceCode.DeviceNotReady);
+  }
+}

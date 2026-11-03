@@ -32,8 +32,9 @@ function issuePath(error: ErrorObject): string {
   return `${error.instancePath}${suffix}`;
 }
 
-export function createValidator<S extends TSchema>(schema: S): (input: unknown) => ValidationResult<Static<S>> {
+export function createValidator<S extends TSchema>(schema: S, warmup = false): (input: unknown) => ValidationResult<Static<S>> {
   const validate: ValidateFunction<Static<S>> = ajv.compile<Static<S>>(schema);
+  if (warmup) validate(null);
   return (input) => {
     if (validate(input)) return { valid: true, value: input };
     return {

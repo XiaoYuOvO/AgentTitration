@@ -16,6 +16,11 @@ import { ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema } f
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
+import { FileStatus } from "../../src/ports/platform.js";
+import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
+import { startRuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { ServiceConfigSchema } from "../../../contracts/src/service-config.js";
+import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
@@ -91,6 +96,7 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
     const checked = createValidator(TaskResponseSchema)(await response.json());
     if (!checked.valid) throw new Error("Invalid task response.");
     const current = checked.value.data;
+    if (current?.execution_blocked && expected !== TaskStatus.Interrupted) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
     if (current?.status === expected && (expected !== TaskStatus.Running
       || (current.progress?.action === ActionType.Wait && current.progress.deadline_at !== null))) return current;
     await new Promise(done => setTimeout(done, 20));
@@ -102,9 +108,32 @@ async function available(runtime: string) {
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
   expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
 }
+async function state(runtime: string, device_id: string, source_id: string, task_id?: string) {
+  const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
+  if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
+  const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+  const session = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
+  if (session.status !== FileStatus.Ok) throw new Error("Read session unavailable.");
+  try {
+    const reader = new PublishedJournalReader(session.value, 3);
+    expect((await reader.read()).status).toBe("verified_prefix");
+    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, task: task_id ? reader.readTask(task_id) : null };
+  } finally {
+    expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
+    expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
+  }
+}
+function acceptedTaskId(result: Awaited<ReturnType<typeof cli>["result"]>): string {
+  expect(result.code).toBe(0);
+  if (!result.value || typeof result.value !== "object" || !("value" in result.value)) throw new Error("Invalid CLI submission.");
+  const response = createValidator(TaskSubmitResponseSchema)(result.value.value);
+  if (!response.valid || !response.value.data || response.value.data.task_id === null) throw new Error("Missing accepted task.");
+  expect(response.value.request_registered).toBe(true);
+  return response.value.data.task_id;
+}
 const dataPaths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json", "credentials/access.json",
   "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
-describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后独立等待服务真实CLI", () => {
+describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后独立模拟服务真实CLI", () => {
   let root: string, runtime: string;
   beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "at-service-run-")); runtime = join(root, "runtime"); });
   afterEach(async () => {
@@ -113,7 +142,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-service-run-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   });
-  it("恢复启动后真实CLI完成等待，UV拒绝，退出可重启且原数据不变", async () => {
+  it("恢复启动后真实CLI完成等待与UV，重启保留库存扣减且原数据不变", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
@@ -124,12 +153,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await status(found)).status).toBe(401);
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
-      storage_status: "verified", device_ready: false, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait"] } });
+      storage_status: "verified", device_ready: true, hardware_verified: false,
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
-    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }));
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 3.5 }] }));
     const submitted = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
       "--service-instance-id", found.service_instance_id, "--request-id", request_id]).result;
     expect(submitted.code).toBe(0);
@@ -143,23 +172,65 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(queried.code).toBe(0); expect(queried.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
     const registered = await cli(["request", "status", "--runtime", runtime, "--purpose", "management", "--request-id", request_id]).result;
     expect(registered.code).toBe(0); expect(registered.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
-    const uv = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true, move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }), signal: AbortSignal.timeout(10000) });
-    const refused = createValidator(TaskSubmitResponseSchema)(await uv.json());
-    if (!refused.valid) throw new Error("Invalid task rejection.");
-    expect(refused.value).toMatchObject({ request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
+    const uv_plan = join(runtime, "uv-plan.json"), uv_request = randomUUID();
+    await writeFile(uv_plan, JSON.stringify({ move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }));
+    const submitUv = (instance: string, request: string) => cli(["task", "submit", "--runtime", runtime, "--plan", uv_plan, "--confirm",
+      "--service-instance-id", instance, "--request-id", request]).result;
+    const uv_task = acceptedTaskId(await submitUv(found.service_instance_id, uv_request));
+    const completed_uv = await task(found, token, uv_task, TaskStatus.Succeeded);
+    expect(completed_uv.budgets[0]).toMatchObject({ used_steps: "500", reserved_steps: "0" });
+    expect(acceptedTaskId(await submitUv(found.service_instance_id, uv_request))).toBe(uv_task);
     const competing = await cli(["service", "run", "--runtime", runtime]).result;
     expect(competing.code).toBe(1); expect(competing.value).toMatchObject({ status: "failed", code: "occupied" });
     await stopped(running);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(JSON.parse(await readFile(join(runtime, "discovery", `.retired-${found.service_instance_id}.json`), "utf8"))).toEqual(found);
     await available(runtime);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
+    if (!config.valid || !snapshot.valid) throw new Error("Invalid runtime fixture.");
+    const device_id = config.value.data.simulation_device_id, source_id = snapshot.value.bindings.uv_pump;
+    const first = await state(runtime, device_id, source_id);
+    expect(first.inventory.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    expect(first.device.value.resources.UV.position.value).toBe(500);
     const restarted = cli(["service", "run", "--runtime", runtime, "--mock"], true), next = await discovery(runtime, restarted);
-    expect(next.service_instance_id).not.toBe(found.service_instance_id);
+    expect(next.service_instance_id).not.toBe(found.service_instance_id); await ready(next, token);
+    expect((await task(next, token, uv_task, TaskStatus.Succeeded)).budgets).toEqual(completed_uv.budgets);
+    const next_uv = acceptedTaskId(await submitUv(next.service_instance_id, randomUUID()));
+    expect(next_uv).not.toBe(uv_task);
+    expect((await task(next, token, next_uv, TaskStatus.Succeeded)).budgets[0]).toMatchObject({ used_steps: "500" });
     await stopped(restarted, "SIGTERM");
+    const second = await state(runtime, device_id, source_id);
+    expect(second.inventory.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
+    expect(second.device.value.resources.UV.position.value).toBe(500);
+    expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
-  }, 120000);
+  }, 180000);
+  it("在途UV退出期间持续保活，结算后关闭设备并释放目录", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config", "service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config", "simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], false, preload), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
+        move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }), signal: AbortSignal.timeout(10000) });
+    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    if (!accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted UV task.");
+    const result = await running.result;
+    expect(result.code).toBe(0); expect(result.value).toMatchObject({ status: "stopped", code: "ok" });
+    await available(runtime);
+    const final = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.uv_pump, accepted.value.data.task_id);
+    expect(final.task?.value.status).toBe(TaskStatus.Succeeded);
+    expect(final.task?.value.budgets[0]).toMatchObject({ used_steps: "500", reserved_steps: "0" });
+    expect(final.inventory.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    expect(final.device.value.resources.UV.position.value).toBe(500);
+    await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  }, 90000);
   it("长等待退出后重启为中断，旧任务保留且继续占用名额", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
@@ -178,6 +249,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await available(runtime);
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted);
     await ready(next, token);
+    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered.progress).toEqual(before.progress);
     expect(recovered.execution_blocked).toBe("RECOVERY_REQUIRED");

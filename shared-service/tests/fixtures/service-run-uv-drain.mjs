@@ -1,0 +1,40 @@
+import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+
+if (isMainThread) {
+  const transport = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-byte-transport.js", import.meta.url).href;
+  const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
+  registerHooks({ load(url, context, next) {
+    if (url === transport) {
+      const original = `${transport}?original`;
+      return { format: "module", shortCircuit: true, source: `
+        import { createSimulatedByteTransport as actual } from ${JSON.stringify(original)};
+        export * from ${JSON.stringify(original)};
+        export function createSimulatedByteTransport(options = {}) { return actual({ ...options, operation_delay_ms: 5000 }); }
+      ` };
+    }
+    if (url === port) {
+      const original = `${port}?original`;
+      return { format: "module", shortCircuit: true, source: `
+        import { createDevicePort as actual } from ${JSON.stringify(original)};
+        export * from ${JSON.stringify(original)};
+        export function createDevicePort(options) {
+          const device = actual(options), submit = device.submit.bind(device);
+          device.submit = input => {
+            if (input.command.operation === 'PMOVE') {
+              const unsubscribe = device.observe(evidence => {
+                if (evidence.operation_id === input.operation_id && evidence.observation.kind === 'transport'
+                  && evidence.observation.phase === 'write_started') {
+                  unsubscribe(); process.emit('SIGINT');
+                }
+              });
+            }
+            return submit(input);
+          };
+          return device;
+        }
+      ` };
+    }
+    return next(url, context);
+  } });
+}

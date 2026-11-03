@@ -22,4 +22,4 @@
 
 [状态提交验证](<../../tests/persistence/device-state-commit.test.ts>)检查同步前不可见、事实绑定、未知候选、资源版本与停止依据、同步失败及重放。[真实恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)从新建运行目录恢复写入器。真实文件 Worker 与模拟 Pico 保存查询及 HALT 停止依据，再核对显式 RECOVER 后的完整发布链。验证结果见[无活动停止](<idle-halt.md>)。
 
-[独立等待服务](<wait-service-run.md>)继续只开放 all_wait。模拟能力、状态及停止投影已接入，独立 UV 启动仍待装配。
+[独立模拟 UV 服务](<runtime-uv-service.md>)使用模拟能力、状态及停止投影准备本次连接。恢复阻塞时保留[等待分支](<wait-service-run.md>)。

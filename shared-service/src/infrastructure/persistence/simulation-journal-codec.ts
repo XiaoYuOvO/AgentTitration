@@ -16,13 +16,13 @@ class TaskAcceptedEventValidator extends JournalEventValidator<JournalEventType.
 }
 class TaskControlCommittedEventValidator extends JournalEventValidator<JournalEventType.TaskControlCommitted> {
   override readonly event_type = JournalEventType.TaskControlCommitted;
-  private readonly validator = createValidator(LocalTaskControlRecordSchema);
+  private readonly validator = createValidator(LocalTaskControlRecordSchema, true);
   override validate(input: unknown) { return this.validator(input); }
 }
 const effectRecordSchema = Type.Union([LocalTaskProgressRecordSchema, SimulationEffectRecordSchema]);
 class EffectCommittedEventValidator extends JournalEventValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createValidator(effectRecordSchema);
+  private readonly validator = createValidator(effectRecordSchema, true);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationInitializedEventValidator extends JournalEventValidator<JournalEventType.SimulationInitialized> {

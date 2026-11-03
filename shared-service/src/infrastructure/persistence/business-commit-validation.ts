@@ -19,7 +19,7 @@ class AcceptedValidator extends CommitValidator<JournalEventType.TaskAccepted> {
 }
 class ControlValidator extends CommitValidator<JournalEventType.TaskControlCommitted> {
   override readonly event_type = JournalEventType.TaskControlCommitted;
-  private readonly validator = createValidator(LocalTaskControlDraftSchema);
+  private readonly validator = createValidator(LocalTaskControlDraftSchema, true);
   override validate(input: unknown) { return this.validator(input); }
 }
 class ProgressValidator extends CommitValidator<JournalEventType.EffectCommitted> {
@@ -30,7 +30,7 @@ class ProgressValidator extends CommitValidator<JournalEventType.EffectCommitted
 const effectSchema = Type.Union([LocalTaskProgressDraftSchema, SimulationEffectDraftSchema]);
 class SimulationEffectValidator extends CommitValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createValidator(effectSchema);
+  private readonly validator = createValidator(effectSchema, true);
   override validate(input: unknown) { return this.validator(input); }
 }
 class InitializationValidator extends CommitValidator<JournalEventType.SimulationInitialized> {
