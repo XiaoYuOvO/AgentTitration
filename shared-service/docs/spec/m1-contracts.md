@@ -265,15 +265,15 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 `createSimulatedByteTransport({worker_entry?,operation_delay_ms?})` 返回 ByteTransport。Node.js Worker 独立处理 AT1 字节流，使用既有帧编码、CRC 和命令解码。写入返回值在 Worker 收到字节后结算，字节回调可先于该结算到达。默认模拟运动为 100 ms。退出只关闭软件模拟线程，不连接物理串口。
 
-模拟对端支持 SYNC、PING、[CAPS 能力页](<simulated-capabilities.md>)、STATE SYSTEM 与三个泵资源、REF、ARM、DISARM、ENABLE、PMOVE。其他有效命令先登记，再返回 UNSUPPORTED。普通编号连续，A 入队先于业务结果。SYNC 保留编号并撤销许可；泵运动检查参考、版本、方向和模拟行程，完成后才报告确认脉冲。运行中查询继续处理，第二个普通运动返回 BUSY。保活和操作期限采用 AT1 模拟配置。
+模拟对端支持 SYNC、PING、[CAPS 能力页](<simulated-capabilities.md>)、STATE SYSTEM 与三个泵资源、[无活动 HALT](<idle-halt.md>)、RECOVER、REF、ARM、DISARM、ENABLE、PMOVE。其他有效命令先登记，再返回 UNSUPPORTED。普通编号连续，A 入队先于业务结果。SYNC 保留编号并撤销许可；泵运动检查参考、版本、方向和模拟行程，完成后才报告确认脉冲。运行中查询继续处理，第二个普通运动返回 BUSY。保活和操作期限采用 AT1 模拟配置。
 
-对端以 simulated、hardware_verified=false 使用，不开放真实操作能力。软件模拟主路径验证真实 Worker 的同步、显式参考与许可、有限运动和结果解析。停止与其他原语按后续切片接入。
+对端以 simulated、hardware_verified=false 使用，不开放真实操作能力。软件模拟主路径验证真实 Worker 的同步、显式参考与许可、有限运动和结果解析。指定目标停止与其他原语按后续切片接入。
 
 ### 设备事实写入策略
 
 JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。权威代次切换使用 CreateOnlyPublicationPort 与[连续不可变发布记录](<publication-chain.md>)。AtomicFilePort 的完整替换能力不作为可写恢复的前提。
 
-createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、PING、CAPS、STATE、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
+createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、PING、CAPS、STATE、无活动 HALT、RECOVER、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
 
 JournalDevicePolicy 实现 DeviceSendPolicy。构造参数为 writer、service_instance_id 与可选 now。writer 使用 JournalWriter 的 recordFact 和 status。authorization 从当前写入器故障与 storage_epoch 生成许可。beforeSend 保存 send_intent，并补齐操作、通信代次和编号的 correlation。返回真实写入器结果。
 
