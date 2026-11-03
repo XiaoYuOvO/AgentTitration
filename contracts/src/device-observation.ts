@@ -48,6 +48,7 @@ const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
   terminal(NativeOperation.PumpMove, closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) })),
+  terminal(NativeOperation.Valve, closed({ valve_version: ProtocolVersion, applied_us: nullable(NonNegativeInteger), settle_elapsed_ms: NonNegativeInteger })),
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),

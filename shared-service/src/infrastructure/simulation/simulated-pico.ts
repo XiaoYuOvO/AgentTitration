@@ -14,6 +14,8 @@ import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage } from "./simulated-capabilities.js";
+import { PicoFaultCode, SimulatedPumpUnit, SimulatedValveUnit } from "./simulated-pico-unit.js";
+import type { PumpState, ValveState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
   Busy = "BUSY",
@@ -35,10 +37,6 @@ export enum PicoEventReason {
   NeedSync = "NEED_SYNC",
   StaleId = "STALE_ID",
 }
-export enum PicoFaultCode {
-  None = "NONE",
-  OperationTimeout = "OPERATION_TIMEOUT",
-}
 export enum PicoResultReason {
   None = "NONE",
 }
@@ -50,17 +48,14 @@ type PicoSendCode = TerminalCode.Ok | At1RegistrationCode.Registered | At1EventC
 export const SIMULATED_PICO_LIMITS = { frame: 4096, rx: 8192, tx_frames: 64, tx_bytes: 32768, budget: 512, pending: 32 } as const;
 export type PicoWrite = Readonly<{ kind: PicoMessageKind.Write; id: number; bytes: Uint8Array }>;
 export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Array }> | Readonly<{ kind: PicoMessageKind.Written; id: number; bytes_written: number }>;
-type PumpState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown; position: number | null; counter: number | null; updated_at: number };
-type RegisteredRequest = { id: number; content: string; result: WireFrame | null };
-type Motion = { request: RegisteredRequest; command: NativeCommandOf<NativeOperation.PumpMove>; finish_at: number; deadline: number };
 type IdleStop = { request: RegisteredRequest; b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
 const MAX_VERSION = 2_147_483_647;
 const isPump = (resource: string): resource is Pump => resource === DeviceResource.Syringe || resource === DeviceResource.Water || resource === DeviceResource.Uv;
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
-type SimulatedStateResource = DeviceResource.System | Pump;
+type SimulatedStateResource = DeviceResource.System | Pump | DeviceResource.Valve;
 
 abstract class PicoStateHandler<R extends SimulatedStateResource> {
   abstract handle(resource: R, request: RegisteredRequest, context: PicoContext, now: number): void;
@@ -68,14 +63,14 @@ abstract class PicoStateHandler<R extends SimulatedStateResource> {
 class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
   override handle(_resource: DeviceResource.System, request: RegisteredRequest, context: PicoContext, now: number): void {
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.mode,
-      Number(context.armed), CommunicationState.Synced, context.lastReceived, context.active?.request.id ?? 0, context.active ? NativeOperation.PumpMove : ResultPresence.None,
+      Number(context.armed), CommunicationState.Synced, context.lastReceived, context.active?.request.id ?? 0, context.active?.operation ?? ResultPresence.None,
       context.active ? 1 : 0, context.lastTerminal, context.stop?.request.id ?? 0, context.stop ? NativeOperation.Halt : ResultPresence.None, Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
   }
 }
 function pumpState(resource: Pump, request: RegisteredRequest, context: PicoContext, now: number): void {
   const pump = context.pumps[resource];
   context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, pump.version, pump.reference,
-    pump.position ?? "?", pump.counter ?? "?", CounterSource.Command, "?", Number(context.active?.command.params.pump === resource),
+    pump.position ?? "?", pump.counter ?? "?", CounterSource.Command, "?", Number(context.active?.busy(resource) ?? false),
     Math.max(0, Math.floor(now - pump.updated_at)), context.fault].join(","));
 }
 class SyringeStateHandler extends PicoStateHandler<DeviceResource.Syringe> {
@@ -93,11 +88,19 @@ class UvStateHandler extends PicoStateHandler<DeviceResource.Uv> {
     pumpState(resource, request, context, now);
   }
 }
+class ValveStateHandler extends PicoStateHandler<DeviceResource.Valve> {
+  override handle(resource: DeviceResource.Valve, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const valve = context.valve;
+    context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, valve.version,
+      ReferenceKind.None, "?", "?", CounterSource.Unknown, valve.output_us ?? "?", Number(context.active?.busy(resource) ?? false),
+      Math.max(0, Math.floor(now - valve.updated_at)), context.fault].join(","));
+  }
+}
 const stateHandlers: { readonly [R in SimulatedStateResource]: PicoStateHandler<R> } = Object.freeze({
   [DeviceResource.System]: new SystemStateHandler(),
   [DeviceResource.Syringe]: new SyringeStateHandler(),
   [DeviceResource.Water]: new WaterStateHandler(),
-  [DeviceResource.Uv]: new UvStateHandler(),
+  [DeviceResource.Uv]: new UvStateHandler(), [DeviceResource.Valve]: new ValveStateHandler(),
 });
 function supportsState(resource: string): resource is SimulatedStateResource {
   return Object.hasOwn(stateHandlers, resource);
@@ -212,7 +215,19 @@ class PumpMoveHandler extends PicoCommandHandler<NativeOperation.PumpMove> {
       context.reject(request, PicoRejectionReason.OutOfRange); return;
     }
     pump.version++; pump.updated_at = now; context.mode = MotionMode.Running; context.boardsStopped = false; context.bump();
-    context.active = { request, command, finish_at: now + context.operationDelayMs, deadline: now + params.timeout_ms };
+    context.active = new SimulatedPumpUnit(request, command, now, context.operationDelayMs);
+  }
+}
+class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.Valve>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const { params } = command, valve = context.valve;
+    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
+    if (params.valve_version !== valve.version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
+    if (valve.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+    if (params.pulse_width_us < 500 || params.pulse_width_us > 2500 || params.settle_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
+    valve.version++; valve.output_us = params.pulse_width_us; valve.updated_at = now;
+    context.mode = MotionMode.Running; context.bump(); context.active = new SimulatedValveUnit(request, command, now);
   }
 }
 const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<O> } = Object.freeze({
@@ -224,7 +239,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Arm]: new ArmHandler(),
   [NativeOperation.Disarm]: new DisarmHandler(),
   [NativeOperation.PumpMove]: new PumpMoveHandler(),
-  [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(),
+  [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
 });
 function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
   return Object.hasOwn(commandHandlers, command.operation);
@@ -249,7 +264,8 @@ class PicoContext {
   armed = false;
   mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault = MotionMode.Unarmed;
   heartbeat = 0;
-  active: Motion | null = null;
+  readonly valve: ValveState = { version: 1, output_us: null, updated_at: 0 };
+  active: SimulatedPicoUnit | null = null;
   stop: IdleStop | null = null;
   control: RegisteredRequest | null = null;
   boardsStopped = true;
@@ -288,7 +304,7 @@ class PicoContext {
     if (!decodeSync(challenge).ok) { this.protocolError(ParameterError.BadArgument, 0); return; }
     this.revoke(); this.synced = true; this.heartbeat = now + 3000; this.bump();
     this.send(FrameKind.R, 0, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, challenge, "simulated-1", 1, this.lastReceived,
-      CommunicationState.Synced, this.mode, this.version, this.active?.request.id ?? 0, this.active ? NativeOperation.PumpMove : ResultPresence.None,
+      CommunicationState.Synced, this.mode, this.version, this.active?.request.id ?? 0, this.active?.operation ?? ResultPresence.None,
       this.active ? 1 : 0, this.lastTerminal, this.stop?.request.id ?? 0, this.stop ? NativeOperation.Halt : ResultPresence.None, 4096, 2, 3000, 60000].join(","));
   }
   tick(now: number): void {
@@ -296,19 +312,8 @@ class PicoContext {
     this.advanceStop(now);
     const motion = this.active;
     if (!motion || now < Math.min(motion.finish_at, motion.deadline)) return;
-    const pump = this.pumps[motion.command.params.pump], delta = motion.command.params.delta_steps;
-    this.active = null; pump.version = Math.min(MAX_VERSION, pump.version + 1); pump.updated_at = now; this.bump();
-    this.lastTerminal = motion.request.id;
-    if (motion.deadline < motion.finish_at) {
-      pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
-      this.armed = false; this.mode = MotionMode.Fault; this.fault = PicoFaultCode.OperationTimeout;
-      this.result(motion.request, TerminalCode.Unknown, `OPERATION_TIMEOUT,U,UNKNOWN,${pump.version},${delta},${delta},?`);
-    } else {
-      if (pump.position !== null) pump.position += delta;
-      if (pump.counter !== null) pump.counter += delta;
-      this.boardsStopped = true; this.mode = this.armed ? MotionMode.Idle : MotionMode.Hold;
-      this.result(motion.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${pump.version},${delta},${delta},${delta}`);
-    }
+    this.active = null; this.bump(); this.lastTerminal = motion.request.id;
+    motion.finish(this, now);
     this.prune();
   }
 

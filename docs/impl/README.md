@@ -8,7 +8,7 @@ M1-G0 已通过，M1-G1 尚未通过。全等待与单 UV 已接入应用准入�
 
 [只读日志重放](<../../shared-service/docs/impl/journal-replay.md>)和[有界段读取](<../../shared-service/docs/impl/journal-reader.md>)重建已确认业务状态。[发布入口装配](<../../shared-service/docs/impl/journal-publication.md>)已验证初始空基线与连续段。[恢复候选](<../../shared-service/docs/impl/recovery-state.md>)保存任务中断、旧物理状态与未知预留的转换。[恢复提交](<../../shared-service/docs/impl/recovery-commit.md>)已接入身份、前驱与业务匹配。[状态交接](<../../shared-service/docs/impl/recovery-handoff.md>)已将实体和完整索引装入新段写入器，并通过真实 Worker 恢复与重建。[连续发布链读取](<../../shared-service/docs/impl/publication-chain.md>)已接入日志装配。[下一记录候选](<../../shared-service/docs/impl/tail-isolation.md#新代次与发布候选>)已接入真实来源与整链预核对。[统一发布协调器](<../../shared-service/docs/impl/complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[恢复装配](<../../shared-service/docs/impl/runtime-recovery.md>)已协调配置校验、换代、维护记录和完整状态恢复提交。[独立等待服务](<../../shared-service/docs/impl/wait-service-run.md>)已接入可写恢复。[新鲜设备状态提交](<../../shared-service/docs/impl/device-state-commit.md>)已接入原队列与重放。[独立模拟 UV 服务](<../../shared-service/docs/impl/runtime-uv-service.md>)已接入本次设备准备与 UV 驱动。非零基线装载仍待接入。
 
-AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志的刷盘回执控制发送许可。UV 有限运动期间可查询，登记和观测保存到日志。2 项真实日志集成测试通过。同步失败注入后，普通请求保持未提交，受限 PING 继续。
+AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志的刷盘回执控制发送许可。UV 有限运动期间可查询，登记和观测保存到日志。[阀控制](<../../shared-service/docs/impl/simulated-valve.md>)已接入版本、稳定等待和原始事实重读。2 项真实日志集成测试通过。同步失败注入后，普通请求保持未提交，受限 PING 继续。
 
 单 UV 任务已串联三实体预留、真实刷盘、模拟设备运动与原子结算。2 项真实文件 Worker 与模拟 Pico 集成测试通过。结算同步失败时，任务、设备和库存保持预留状态，执行器阻塞后续执行。
 

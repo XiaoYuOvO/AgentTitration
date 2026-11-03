@@ -9,10 +9,13 @@ const unsupported: Definition = Object.freeze({ unit: CapabilityUnit.None, can_m
 const pumping: Definition = Object.freeze({ unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false, can_halt: false,
   can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
   max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true });
+const valve: Definition = Object.freeze({ unit: CapabilityUnit.Us, can_move: true, can_home: false, can_abort: false, can_halt: false,
+  can_report_executed_steps: false, ref_required: false, min_position: 500, max_position: 2500,
+  max_delta: null, min_speed: null, max_speed: null, verified: true });
 const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.freeze({
   [DeviceResource.Platform]: unsupported, [DeviceResource.X]: unsupported, [DeviceResource.Y]: unsupported, [DeviceResource.Z]: unsupported,
   [DeviceResource.Syringe]: unsupported, [DeviceResource.Water]: pumping, [DeviceResource.Uv]: pumping, [DeviceResource.Camera]: unsupported,
-  [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: unsupported, [DeviceResource.ParMoveWater]: unsupported, [DeviceResource.ParSyringeWater]: unsupported,
+  [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: valve, [DeviceResource.ParMoveWater]: unsupported, [DeviceResource.ParSyringeWater]: unsupported,
 });
 const order: readonly CapabilityResource[] = Object.freeze([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z,
   DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,

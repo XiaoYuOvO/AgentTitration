@@ -44,7 +44,9 @@ describe("模拟 Pico 错误边界", () => {
     for (const [page, resource] of resources.entries()) {
       query(page + 1, "CAPS", String(page));
       const pumping = resource === "WATER" || resource === "UV", next = page === 11 ? -1 : page + 1;
-      const fields = pumping ? "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1" : "NONE,0,0,0,0,0,0,?,?,?,?,?,0";
+      let fields = "NONE,0,0,0,0,0,0,?,?,?,?,?,0";
+      if (pumping) fields = "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1";
+      if (resource === "VALVE") fields = "US,1,0,0,0,0,0,500,2500,?,?,?,1";
       expect(take()).toEqual([wire({ kind: FrameKind.A, id: page + 1, code: "REGISTERED", data: "-" }),
         wire({ kind: FrameKind.R, id: page + 1, code: "OK", data: `NONE,N,SW,${page},${next},${resource},${fields}` })]);
     }
@@ -54,6 +56,64 @@ describe("模拟 Pico 错误边界", () => {
     query(13, "CAPS", "12"); expect(take()).toEqual(refused);
     query(14, "STATE", "SYSTEM");
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 14, code: "OK", data: "NONE,N,SW,2,UNARMED,0,SYNCED,14,0,NONE,0,0,0,NONE,3000,NONE" }));
+  });
+
+  it("阀先登记和输出，稳定等待期间查询保活与普通槽互斥，重复结果保持原版本", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take();
+    query(1, "VALVE", "1500,10,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 1, code: "REJECTED", data: "NOT_ARMED,N,SW" }));
+    query(2, "ARM", "2,1"); take();
+    query(3, "VALVE", "1500,10,2");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 3, code: "REJECTED", data: "VERSION_MISMATCH,N,SW" }));
+    query(4, "VALVE", "1500,10,1");
+    const acknowledged = wire({ kind: FrameKind.A, id: 4, code: "REGISTERED", data: "-" });
+    expect(take()).toEqual([acknowledged]);
+    query(5, "STATE", "VALVE", 2);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW,4,2,NONE,?,?,UNKNOWN,1500,1,2,NONE" }));
+    query(6, "STATE", "SYSTEM", 3);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "OK", data: "NONE,N,SW,4,RUNNING,1,SYNCED,6,4,VALVE,1,0,0,NONE,2997,NONE" }));
+    query(7, "PMOVE", "UV,10,100,1,0,1000", 4);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "REJECTED", data: "BUSY,N,SW" }));
+    query(8, "PING", "-", 5); expect(take()).toHaveLength(2);
+    pico.tick(9); expect(take()).toEqual([]); pico.tick(10);
+    const terminal = wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,F,OUTPUT,3,1500,10" });
+    expect(take()).toEqual([terminal]);
+    query(9, "STATE", "VALVE", 10);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 9, code: "OK", data: "NONE,N,SW,5,3,NONE,?,?,UNKNOWN,1500,0,0,NONE" }));
+    query(4, "VALVE", "1500,10,1", 10); expect(take()).toEqual([acknowledged, terminal]);
+    query(10, "VALVE", "500,0,3", 11);
+    expect(take()).toEqual([wire({ kind: FrameKind.A, id: 10, code: "REGISTERED", data: "-" })]);
+    pico.tick(11);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 10, code: "OK", data: "NONE,F,OUTPUT,5,500,0" })]);
+  });
+
+  it("阀在SYNC撤销许可后、保活窗口内完成并进入HOLD", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "ARM", "2,1"); take();
+    query(2, "VALVE", "500,200,1"); take(); query(0, "SYNC", challenge, 100); take();
+    query(3, "STATE", "SYSTEM", 101);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 3, code: "OK", data: "NONE,N,SW,5,RUNNING,0,SYNCED,3,2,VALVE,1,0,0,NONE,2999,NONE" }));
+    pico.tick(200);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 2, code: "OK", data: "NONE,F,OUTPUT,3,500,200" })]);
+    query(4, "STATE", "SYSTEM", 200);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,N,SW,6,HOLD,0,SYNCED,4,0,NONE,0,2,0,NONE,2900,NONE" }));
+  });
+
+  it("阀范围拒绝保留原版本，心跳失效撤销许可后仍完成原稳定等待", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "ARM", "2,1"); take();
+    query(2, "VALVE", "400,10,1");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 2, code: "REJECTED", data: "OUT_OF_RANGE,N,SW" }));
+    query(3, "VALVE", "500,4000,1"); take();
+    pico.tick(3000);
+    expect(take()).toEqual([wire({ kind: FrameKind.E, id: 0, code: "ERROR", data: "HEARTBEAT_TIMEOUT,?,4,5" })]);
+    pico.tick(4000);
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 3, code: "OK", data: "NONE,F,OUTPUT,3,500,4000" })]);
+    query(0, "SYNC", challenge, 4001); take(); query(4, "STATE", "VALVE", 4001);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,N,SW,7,3,NONE,?,?,UNKNOWN,500,0,1,NONE" }));
+    query(5, "STATE", "SYSTEM", 4001);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW,7,HOLD,0,SYNCED,5,0,NONE,0,3,0,NONE,3000,NONE" }));
   });
 
   it("无活动停止先登记后等两板确认，查询保活继续且SYNC后可重放并显式RECOVER", () => {

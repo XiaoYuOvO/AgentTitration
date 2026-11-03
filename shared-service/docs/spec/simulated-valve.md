@@ -24,7 +24,7 @@ STATE VALVE 使用单资源状态：resource_version 对应阀版本，ref_kind=
 
 普通单元使用浅抽象基类和具体泵、阀单元。具体类保留单个 NativeOperation 与对应命令参数，负责 busy 判断和终态。原生处理器静态表在受理时创建具体单元，调度直接调用已创建单元的行为。泵超时、计数与原期限保持原规则。
 
-普通单元及其最小上下文放在 simulated-pico-unit.ts，避免扩大协议循环职责。PicoContext 继续负责登记、全局状态、编号缓存与调度。
+[普通单元及其最小上下文](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)独立于协议循环。PicoContext 继续负责登记、全局状态、编号缓存与调度。
 
 CAPS 第 9 页报告 VALVE：unit=US，verified 和 can_move 为 true。min_position=500、max_position=2500，其余数值边界未知。can_home、can_abort、can_halt、can_report_executed_steps、ref_required 为 false。UV 能力投影范围保持原值。
 
@@ -44,6 +44,12 @@ DeviceStateObservationSchema 不增加阀投影。原始事实保存不改变设
 
 CAPS 验证同步更新阀页。真实文件 Worker 与模拟 Pico 验证阀终态和状态事实进入恢复日志，再验证完整发布链。
 
-代码位于 shared-service/src/infrastructure/simulation，观测契约位于 contracts/src/device-observation.ts。验证使用 npm run typecheck、npm run lint 和 npm run generate。关键测试按文件执行 node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/simulation/simulated-pico.test.ts --pool=forks --maxWorkers=1。设备恢复与原 UV 执行路径继续回归。
+代码入口为[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)与[M1 观测契约](<../../../contracts/src/device-observation.ts>)。验证使用 npm run typecheck、npm run lint 和 npm run generate。关键测试按文件执行：
+
+```powershell
+node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/simulation/simulated-pico.test.ts --pool=forks --maxWorkers=1
+```
+
+设备恢复与原 UV 执行路径继续回归。
 
 方案与代码分开提交，每个功能最多 3 轮关键验证。测试仅使用内存和新临时运行目录。

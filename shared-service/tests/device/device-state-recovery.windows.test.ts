@@ -19,6 +19,7 @@ import { startRuntimeAppendSession } from "../../src/infrastructure/platform/run
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { initializeRuntime } from "../../src/infrastructure/runtime/initialize-runtime.js";
 import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-runtime-journal.js";
+import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
 import { RuntimeRecoveryStatus } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { DeviceTicketStatus, SynchronizationStatus } from "../../src/ports/device.js";
@@ -48,7 +49,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
-  it("恢复后查询与HALT形成UV停止依据，显式RECOVER后整链重读相同", async () => {
+  it("恢复后建立UV停止依据，阀事实刷盘后整链重读相同且保留初始日志", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
     if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
@@ -99,8 +100,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(current.value.capabilities.UV).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
     expect({ ...current.value.capabilities, UV: before.value.capabilities.UV }).toEqual(before.value.capabilities);
     expect(current.value.liquid_path).toEqual(before.value.liquid_path);
-    const reader = new PublishedJournalReader(files, 3);
-    expect((await reader.read()).status).toBe("verified_prefix");
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id,
+      snapshot_refs: { config_hash: configuration.snapshot.content_hash, layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: current.value.protocol_state_version!, profile_version: 1 } });
+    await raw.execute({ operation: NativeOperation.Valve, params: { pulse_width_us: 1500, settle_ms: 5, valve_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } });
+    expect(writer.readDevice(device_id)).toEqual(current);
+    const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
+    expect(loaded.status).toBe("verified_prefix");
+    if (!loaded.publication) throw new Error("Publication unavailable.");
+    const lines = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).split("\n")
+      .filter(line => line.includes('"event_type":"device_observation"'));
+    expect(lines.some(line => line.includes('"operation":"VALVE"') && line.includes('"applied_us":1500'))).toBe(true);
+    expect(lines.some(line => line.includes('"resource":"VALVE"') && line.includes('"output_us":1500'))).toBe(true);
     expect(reader.readDevice(device_id)).toEqual(current);
     expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
     value(await files.close(recovery.handle));
