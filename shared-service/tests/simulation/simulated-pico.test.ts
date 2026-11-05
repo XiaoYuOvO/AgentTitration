@@ -34,6 +34,7 @@ describe("模拟 Pico 错误边界", () => {
       let fields = "NONE,0,0,0,0,0,0,?,?,?,?,?,0";
       if (pumping) fields = "STEP,1,0,0,0,1,1,-1000000000,1000000000,1000000,1,10000,1";
       if (resource === "SYRINGE") fields = "STEP,1,0,0,0,1,1,0,200000,200000,1,10000,1";
+      if (resource === "Z") fields = "STEP,1,0,0,0,1,1,-1000000,1000000,1000000,1,10000,1";
       if (resource === "VALVE") fields = "US,1,0,0,0,0,0,500,2500,?,?,?,1";
       if (resource === "PAR_SYRINGE_WATER") fields = "NONE,1,0,0,0,1,1,?,?,?,?,?,1";
       expect(take()).toEqual([wire({ kind: FrameKind.A, id: page + 1, code: "REGISTERED", data: "-" }),

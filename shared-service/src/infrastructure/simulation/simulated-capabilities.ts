@@ -4,6 +4,7 @@ import { CapabilityUnit } from "../../../../contracts/src/device-results.js";
 import type { CapabilityPayload } from "../../../../contracts/src/device-results.js";
 
 type Definition = Omit<CapabilityPayload, "page" | "next_page" | "resource">;
+export type SimulatedPositionResource = Pump | DeviceResource.Z;
 type PumpLimits = Readonly<{ min_position: number; max_position: number; max_delta: number; min_speed: number; max_speed: number }>;
 const unsupported: Definition = Object.freeze({ unit: CapabilityUnit.None, can_move: false, can_home: false, can_abort: false, can_halt: false,
   can_report_executed_steps: false, ref_required: false, min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null, verified: false });
@@ -15,11 +16,14 @@ const pumps: Readonly<Record<Pump, Definition & PumpLimits>> = Object.freeze({
   [DeviceResource.Water]: pumping, [DeviceResource.Uv]: pumping,
 });
 export function simulatedPumpLimits(pump: Pump): PumpLimits { return pumps[pump]; }
+const zMotion: Definition & PumpLimits = Object.freeze({ ...pumping, min_position: -1000000, max_position: 1000000 });
+const positions: Readonly<Record<SimulatedPositionResource, Definition & PumpLimits>> = Object.freeze({ ...pumps, [DeviceResource.Z]: zMotion });
+export function simulatedPositionLimits(resource: SimulatedPositionResource): PumpLimits { return positions[resource]; }
 const valve: Definition = Object.freeze({ unit: CapabilityUnit.Us, can_move: true, can_home: false, can_abort: false, can_halt: false,
   can_report_executed_steps: false, ref_required: false, min_position: 500, max_position: 2500,
   max_delta: null, min_speed: null, max_speed: null, verified: true });
 const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.freeze({
-  [DeviceResource.Platform]: unsupported, [DeviceResource.X]: unsupported, [DeviceResource.Y]: unsupported, [DeviceResource.Z]: unsupported,
+  [DeviceResource.Platform]: unsupported, [DeviceResource.X]: unsupported, [DeviceResource.Y]: unsupported, [DeviceResource.Z]: zMotion,
   [DeviceResource.Syringe]: pumps[DeviceResource.Syringe], [DeviceResource.Water]: pumps[DeviceResource.Water], [DeviceResource.Uv]: pumps[DeviceResource.Uv], [DeviceResource.Camera]: unsupported,
   [DeviceResource.Rack]: unsupported, [DeviceResource.Valve]: valve, [DeviceResource.ParMoveWater]: unsupported,
   [DeviceResource.ParSyringeWater]: Object.freeze({ ...unsupported, can_move: true, can_report_executed_steps: true, ref_required: true, verified: true }),

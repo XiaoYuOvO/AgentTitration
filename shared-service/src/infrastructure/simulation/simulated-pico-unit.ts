@@ -10,6 +10,7 @@ export type ValveState = { version: number; output_us: number | null; updated_at
 export type RegisteredRequest = { id: number; content: string; result: WireFrame | null };
 export interface SimulatedUnitContext {
   readonly pumps: Record<Pump, PumpState>;
+  readonly z: PumpState;
   readonly valve: ValveState;
   armed: boolean;
   mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault;
@@ -18,7 +19,7 @@ export interface SimulatedUnitContext {
   result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown, data: string): void;
 }
 export abstract class SimulatedPicoUnit {
-  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel;
+  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ;
   readonly count: number = 1;
   protected constructor(readonly request: RegisteredRequest, readonly finish_at: number, readonly deadline: number) {}
   abstract busy(resource: StateResource): boolean;
@@ -67,6 +68,27 @@ export class SimulatedParallelPumpUnit extends SimulatedPicoUnit {
     const members = finishPumps(context, this.members, now, timedOut).map((data, index) =>
       `${index},${NativeOperation.PumpMove},${OperationPhase.Terminal},${code},${data}`);
     context.result(this.request, code, `${head};2;${members.join(";")}`);
+  }
+}
+export class SimulatedZUnit extends SimulatedPicoUnit {
+  override readonly operation = NativeOperation.MoveZ;
+  constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.MoveZ>, now: number, delay: number) {
+    super(request, now + delay, now + command.params.timeout_ms);
+  }
+  override busy(resource: StateResource): boolean { return resource === DeviceResource.Z; }
+  override finish(context: SimulatedUnitContext, now: number): void {
+    const z = context.z, delta = this.command.params.dz, timedOut = this.deadline < this.finish_at;
+    z.version++; z.updated_at = now;
+    if (timedOut) {
+      z.reference = ReferenceKind.Unknown; z.position = null; z.counter = null;
+      context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout;
+      context.result(this.request, TerminalCode.Unknown, `OPERATION_TIMEOUT,U,UNKNOWN,${z.version},${delta},${delta},?`);
+      return;
+    }
+    if (z.position !== null) z.position += delta;
+    if (z.counter !== null) z.counter += delta;
+    context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
+    context.result(this.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${z.version},${delta},${delta},${delta}`);
   }
 }
 export class SimulatedValveUnit extends SimulatedPicoUnit {

@@ -13,8 +13,9 @@ import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
-import { simulatedCapabilityPage, simulatedPumpLimits } from "./simulated-capabilities.js";
-import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit } from "./simulated-pico-unit.js";
+import { simulatedCapabilityPage, simulatedPumpLimits, simulatedPositionLimits } from "./simulated-capabilities.js";
+import type { SimulatedPositionResource } from "./simulated-capabilities.js";
+import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit } from "./simulated-pico-unit.js";
 import type { PumpState, ValveState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
@@ -50,12 +51,14 @@ export type PicoWrite = Readonly<{ kind: PicoMessageKind.Write; id: number; byte
 export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Array }> | Readonly<{ kind: PicoMessageKind.Written; id: number; bytes_written: number }>;
 type IdleStop = { request: RegisteredRequest; b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
 const MAX_VERSION = 2_147_483_647;
-const isPump = (resource: string): resource is Pump => resource === DeviceResource.Syringe || resource === DeviceResource.Water || resource === DeviceResource.Uv;
+function supportsPosition(resource: string, context: PicoContext): resource is SimulatedPositionResource {
+  return Object.hasOwn(context.positions, resource);
+}
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
-type SimulatedStateResource = DeviceResource.System | Pump | DeviceResource.Valve;
+type SimulatedStateResource = DeviceResource.System | SimulatedPositionResource | DeviceResource.Valve;
 
 abstract class PicoStateHandler<R extends SimulatedStateResource> {
   abstract handle(resource: R, request: RegisteredRequest, context: PicoContext, now: number): void;
@@ -67,25 +70,30 @@ class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
       context.active?.count ?? 0, context.lastTerminal, context.stop?.request.id ?? 0, context.stop ? NativeOperation.Halt : ResultPresence.None, Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
   }
 }
-function pumpState(resource: Pump, request: RegisteredRequest, context: PicoContext, now: number): void {
-  const pump = context.pumps[resource];
+function positionState(resource: SimulatedPositionResource, request: RegisteredRequest, context: PicoContext, now: number): void {
+  const pump = context.positions[resource];
   context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, pump.version, pump.reference,
     pump.position ?? "?", pump.counter ?? "?", CounterSource.Command, "?", Number(context.active?.busy(resource) ?? false),
     Math.max(0, Math.floor(now - pump.updated_at)), context.fault].join(","));
 }
 class SyringeStateHandler extends PicoStateHandler<DeviceResource.Syringe> {
   override handle(resource: DeviceResource.Syringe, request: RegisteredRequest, context: PicoContext, now: number): void {
-    pumpState(resource, request, context, now);
+    positionState(resource, request, context, now);
   }
 }
 class WaterStateHandler extends PicoStateHandler<DeviceResource.Water> {
   override handle(resource: DeviceResource.Water, request: RegisteredRequest, context: PicoContext, now: number): void {
-    pumpState(resource, request, context, now);
+    positionState(resource, request, context, now);
   }
 }
 class UvStateHandler extends PicoStateHandler<DeviceResource.Uv> {
   override handle(resource: DeviceResource.Uv, request: RegisteredRequest, context: PicoContext, now: number): void {
-    pumpState(resource, request, context, now);
+    positionState(resource, request, context, now);
+  }
+}
+class ZStateHandler extends PicoStateHandler<DeviceResource.Z> {
+  override handle(resource: DeviceResource.Z, request: RegisteredRequest, context: PicoContext, now: number): void {
+    positionState(resource, request, context, now);
   }
 }
 class ValveStateHandler extends PicoStateHandler<DeviceResource.Valve> {
@@ -100,7 +108,7 @@ const stateHandlers: { readonly [R in SimulatedStateResource]: PicoStateHandler<
   [DeviceResource.System]: new SystemStateHandler(),
   [DeviceResource.Syringe]: new SyringeStateHandler(),
   [DeviceResource.Water]: new WaterStateHandler(),
-  [DeviceResource.Uv]: new UvStateHandler(), [DeviceResource.Valve]: new ValveStateHandler(),
+  [DeviceResource.Uv]: new UvStateHandler(), [DeviceResource.Valve]: new ValveStateHandler(), [DeviceResource.Z]: new ZStateHandler(),
 });
 function supportsState(resource: string): resource is SimulatedStateResource {
   return Object.hasOwn(stateHandlers, resource);
@@ -146,8 +154,8 @@ class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
   protected override readonly requiresIdle = true;
   protected override execute(command: SimulatedCommand<NativeOperation.Reference>, request: RegisteredRequest, context: PicoContext, now: number): void {
     const params = command.params;
-    if (!isPump(params.resource)) { context.reject(request, ParameterError.Unsupported); return; }
-    const pump = context.pumps[params.resource];
+    if (!supportsPosition(params.resource, context)) { context.reject(request, ParameterError.Unsupported); return; }
+    const pump = context.positions[params.resource];
     if (context.armed || context.mode === MotionMode.Fault) { context.reject(request, PicoRejectionReason.InvalidState); return; }
     if (pump.version !== params.resource_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
     if (pump.version === MAX_VERSION) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
@@ -254,6 +262,22 @@ class ParallelPumpHandler extends PicoCommandHandler<NativeOperation.Parallel> {
     context.active = new SimulatedParallelPumpUnit(request, members, now, context.operationDelayMs);
   }
 }
+class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.MoveZ>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const params = command.params, z = context.z, limits = simulatedPositionLimits(DeviceResource.Z);
+    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
+    if (z.version !== params.z_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
+    if (z.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+    if (z.reference !== ReferenceKind.Manual || z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
+    if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
+      || Math.abs(params.dz) > limits.max_delta || !context.inRange(DeviceResource.Z, z.position + params.dz)
+      || (z.counter !== null && Math.abs(z.counter + params.dz) > 2_147_483_647)) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
+    z.version++; z.updated_at = now;
+    context.mode = MotionMode.Running; context.boardsStopped = false; context.bump();
+    context.active = new SimulatedZUnit(request, command, now, context.operationDelayMs);
+  }
+}
 class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
   protected override readonly requiresIdle = true;
   protected override execute(command: SimulatedCommand<NativeOperation.Valve>, request: RegisteredRequest, context: PicoContext, now: number): void {
@@ -274,7 +298,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Enable]: new EnableHandler(),
   [NativeOperation.Arm]: new ArmHandler(),
   [NativeOperation.Disarm]: new DisarmHandler(),
-  [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(),
+  [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(), [NativeOperation.MoveZ]: new MoveZHandler(),
   [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
 });
 function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
@@ -292,6 +316,8 @@ class PicoContext {
     [DeviceResource.Water]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
     [DeviceResource.Uv]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
   };
+  readonly z: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
+  readonly positions: Readonly<Record<SimulatedPositionResource, PumpState>> = Object.freeze({ ...this.pumps, [DeviceResource.Z]: this.z });
   private readonly retained = new Map<number, RegisteredRequest>();
   lastReceived = 0;
   lastTerminal = 0;
@@ -369,8 +395,8 @@ class PicoContext {
     const next = Math.min(...times); return Number.isFinite(next) ? next : null;
   }
 
-  inRange(pump: Pump, position: number): boolean {
-    const limits = simulatedPumpLimits(pump);
+  inRange(resource: SimulatedPositionResource, position: number): boolean {
+    const limits = simulatedPositionLimits(resource);
     return position >= limits.min_position && position <= limits.max_position;
   }
   bump(): void { this.version = Math.min(MAX_VERSION, this.version + 1); }

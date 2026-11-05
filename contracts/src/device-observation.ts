@@ -56,7 +56,7 @@ const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
-  M1PumpResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
+  M1PumpResultSchema, terminal(NativeOperation.MoveZ, pumpPayload), terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,

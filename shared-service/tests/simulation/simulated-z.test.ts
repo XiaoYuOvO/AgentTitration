@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { FrameKind } from "../../src/ports/device.js";
+import { challenge, simulation, wire } from "../fixtures/simulated-pico.js";
+
+const reply = (id: number, code: string, data: string) => wire({ kind: FrameKind.R, id, code, data });
+const accepted = (id: number) => wire({ kind: FrameKind.A, id, code: "REGISTERED", data: "-" });
+describe("模拟Z有限运动", () => {
+  it("参考后下针抬针累计独立计数，零步和重复编号保持原结果", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take();
+    query(1, "REF", "Z,10,1"); expect(take()[1]).toBe(reply(1, "OK", "NONE,F,OPERATOR,2,MANUAL,10"));
+    query(2, "ARM", "3,1"); take();
+    query(3, "MZ", "100,500,2,1000"); expect(take()).toEqual([accepted(3)]);
+    query(4, "STATE", "Z", 20);
+    expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,5,3,MANUAL,10,0,COMMAND,?,1,20,NONE"));
+    query(5, "STATE", "UV", 20);
+    expect(take()[1]).toBe(reply(5, "OK", "NONE,N,SW,5,1,NONE,?,0,COMMAND,?,0,20,NONE"));
+    query(6, "PING", "-", 20); expect(take()).toHaveLength(2);
+    query(7, "PMOVE", "UV,10,500,1,0,1000", 20);
+    expect(take()[1]).toBe(reply(7, "REJECTED", "BUSY,N,SW"));
+    pico.tick(100);
+    const completed = reply(3, "OK", "NONE,F,SW,4,100,100,100"); expect(take()).toEqual([completed]);
+    query(3, "MZ", "100,500,2,1000", 100); expect(take()).toEqual([accepted(3), completed]);
+    query(8, "STATE", "Z", 100);
+    expect(take()[1]).toBe(reply(8, "OK", "NONE,N,SW,6,4,MANUAL,110,100,COMMAND,?,0,0,NONE"));
+    query(9, "MZ", "-100,500,4,1000", 100); expect(take()).toEqual([accepted(9)]);
+    pico.tick(200); expect(take()).toEqual([reply(9, "OK", "NONE,F,SW,6,-100,-100,-100")]);
+    query(10, "MZ", "0,500,6,1000", 200); expect(take()).toEqual([accepted(10)]);
+    pico.tick(300); expect(take()).toEqual([reply(10, "OK", "NONE,N,SW,8,0,0,0")]);
+    query(11, "STATE", "Z", 300);
+    expect(take()[1]).toBe(reply(11, "OK", "NONE,N,SW,10,8,MANUAL,10,0,COMMAND,?,0,0,NONE"));
+  });
+  it("许可参考和行程门禁拒绝后保持资源位置与版本", () => {
+    const { query, take } = simulation();
+    query(0, "SYNC", challenge); take();
+    query(1, "MZ", "10,500,1,1000"); expect(take()[1]).toBe(reply(1, "REJECTED", "NOT_ARMED,N,SW"));
+    query(2, "ARM", "2,1"); take();
+    query(3, "MZ", "10,500,1,1000"); expect(take()[1]).toBe(reply(3, "REJECTED", "REFERENCE_REQUIRED,N,SW"));
+    query(4, "DISARM", "3"); take();
+    query(5, "REF", "Z,1000001,1"); expect(take()[1]).toBe(reply(5, "REJECTED", "OUT_OF_RANGE,N,SW"));
+    query(6, "REF", "Z,999950,1"); take(); query(7, "ARM", "5,1"); take();
+    query(8, "MZ", "100,500,2,1000"); expect(take()[1]).toBe(reply(8, "REJECTED", "OUT_OF_RANGE,N,SW"));
+    query(9, "MZ", "10,500,1,1000"); expect(take()[1]).toBe(reply(9, "REJECTED", "VERSION_MISMATCH,N,SW"));
+    query(10, "MZ", "10,0,2,1000"); expect(take()[1]).toBe(reply(10, "REJECTED", "OUT_OF_RANGE,N,SW"));
+    query(11, "MZ", "10,500,2,60001"); expect(take()[1]).toBe(reply(11, "REJECTED", "OUT_OF_RANGE,N,SW"));
+    query(12, "STATE", "Z"); expect(take()[1]).toBe(reply(12, "OK", "NONE,N,SW,6,2,MANUAL,999950,0,COMMAND,?,0,0,NONE"));
+  });
+  it("超时保留UNKNOWN原请求，位置计数与参考失效并关闭许可", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", "Z,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "MZ", "10,500,2,50"); take(); pico.tick(50);
+    expect(take()).toEqual([reply(3, "UNKNOWN", "OPERATION_TIMEOUT,U,UNKNOWN,4,10,10,?")]);
+    query(4, "STATE", "Z", 50);
+    expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,6,4,UNKNOWN,?,?,COMMAND,?,0,0,OPERATION_TIMEOUT"));
+    query(5, "STATE", "SYSTEM", 50);
+    expect(take()[1]).toBe(reply(5, "OK", "NONE,N,SW,6,FAULT,0,SYNCED,5,0,NONE,0,3,0,NONE,2950,OPERATION_TIMEOUT"));
+  });
+  it("SYNC后仍在原截止点返回UNKNOWN，重放不再次累计版本", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", "Z,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "MZ", "10,500,2,50"); take(); query(0, "SYNC", challenge, 20); take();
+    pico.tick(49); expect(take()).toEqual([]); pico.tick(50);
+    const unknown = reply(3, "UNKNOWN", "OPERATION_TIMEOUT,U,UNKNOWN,4,10,10,?");
+    expect(take()).toEqual([unknown]); pico.tick(100); expect(take()).toEqual([]);
+    query(3, "MZ", "10,500,2,50", 100); expect(take()).toEqual([accepted(3), unknown]);
+    query(4, "STATE", "Z", 100);
+    expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,7,4,UNKNOWN,?,?,COMMAND,?,0,50,OPERATION_TIMEOUT"));
+  });
+  it("保活失效后原Z单元继续完成，新同步只恢复查询且保持HOLD", () => {
+    const { pico, query, take } = simulation(4000);
+    query(0, "SYNC", challenge); take(); query(1, "REF", "Z,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "MZ", "100,500,2,5000"); take(); pico.tick(3000);
+    expect(take()).toEqual([wire({ kind: FrameKind.E, id: 0, code: "ERROR", data: "HEARTBEAT_TIMEOUT,?,4,6" })]);
+    pico.tick(3999); expect(take()).toEqual([]); pico.tick(4000);
+    const completed = reply(3, "OK", "NONE,F,SW,4,100,100,100"); expect(take()).toEqual([completed]);
+    query(0, "SYNC", challenge, 4001); take(); query(4, "STATE", "Z", 4001);
+    expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,8,4,MANUAL,100,100,COMMAND,?,0,1,NONE"));
+    query(5, "STATE", "SYSTEM", 4001);
+    expect(take()[1]).toBe(reply(5, "OK", "NONE,N,SW,8,HOLD,0,SYNCED,5,0,NONE,0,3,0,NONE,3000,NONE"));
+    query(3, "MZ", "100,500,2,5000", 4002); expect(take()).toEqual([accepted(3), completed]);
+    query(6, "STATE", "Z", 4002);
+    expect(take()[1]).toBe(reply(6, "OK", "NONE,N,SW,8,4,MANUAL,100,100,COMMAND,?,0,2,NONE"));
+  });
+  it("SYNC撤销许可后仍按原期限完成并进入HOLD", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take(); query(1, "REF", "Z,0,1"); take(); query(2, "ARM", "3,1"); take();
+    query(3, "MZ", "100,500,2,1000"); take(); query(0, "SYNC", challenge, 20); take();
+    pico.tick(99); expect(take()).toEqual([]); pico.tick(100);
+    expect(take()).toEqual([reply(3, "OK", "NONE,F,SW,4,100,100,100")]);
+    query(4, "STATE", "SYSTEM", 100);
+    expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,7,HOLD,0,SYNCED,4,0,NONE,0,3,0,NONE,2920,NONE"));
+  });
+});

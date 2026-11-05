@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema, DeviceStateOperation, DeviceStateRecordSchema } from "../../../contracts/src/device-state-commit.js";
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
@@ -53,6 +54,76 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
+  it("Z抬针下针、零步和UNKNOWN保存原始事实且完整发布链可重读", async () => {
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
+    const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
+    if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
+    const { writer, configuration } = recovery, device_id = configuration.config.data.simulation_device_id;
+    const before = writer.readDevice(device_id)!, inventory = writer.readInventory(configuration.snapshot.bindings.uv_pump);
+    const policy = new JournalDevicePolicy({ writer, service_instance_id });
+    const device = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport: createSimulatedByteTransport({ worker_entry: pico_entry }) });
+    port = device;
+    const synchronized = await device.synchronize();
+    if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error("Device synchronization failed.");
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id, snapshot_refs: { config_hash: configuration.snapshot.content_hash,
+      layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    await raw.execute({ operation: NativeOperation.Capabilities, params: { page: 3 } });
+    const state = () => raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Z } });
+    await state();
+    await raw.execute({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Z, position_steps: 0, resource_version: 1 } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: device.snapshot().system!.state_version, profile_version: 1 } });
+    const move = (dz: number, z_version: number, timeout_ms = 1000): NativeCommandDescription => ({ operation: NativeOperation.MoveZ,
+      params: { dz, z_version, speed_raw: 500, timeout_ms } });
+    await raw.execute(move(100, 2)); await state();
+    await raw.execute(move(-100, 4)); await raw.execute(move(0, 6)); await state();
+    await expect(raw.execute(move(10, 8, 1))).rejects.toMatchObject({ code: RuntimeDeviceCode.CommandFailed });
+    await state();
+    expect(writer.readDevice(device_id)).toEqual(before);
+    expect(writer.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
+    expect(loaded.status).toBe("verified_prefix");
+    if (!loaded.publication) throw new Error("Publication unavailable.");
+    const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trim().split("\n").map(line => JSON.parse(line) as unknown);
+    const intents = records.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
+    const registrations = records.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
+    const facts = records.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });
+    const moves = intents.filter(record => record.payload.command.operation === NativeOperation.MoveZ);
+    expect(moves).toHaveLength(4);
+    for (const intent of moves) {
+      const command = intent.payload.command;
+      if (command.operation !== NativeOperation.MoveZ) throw new Error("MZ intent unavailable.");
+      const identity = { operation_id: intent.payload.operation_id, originating_service_instance_id: service_instance_id,
+        originating_communication_generation: synchronized.communication_generation,
+        observed_communication_generation: intent.payload.communication_generation, pico_request_id: intent.payload.pico_request_id };
+      const registration = registrations.filter(record => record.payload.operation_id === intent.payload.operation_id);
+      const terminal = facts.filter(record => record.payload.operation_id === intent.payload.operation_id && record.payload.observation.kind === ObservationKind.Terminal);
+      expect(registration).toHaveLength(1); expect(terminal).toHaveLength(1);
+      expect(registration[0]!.payload).toMatchObject(identity); expect(terminal[0]!.payload).toMatchObject(identity);
+      expect(intent.record_seq).toBeLessThan(registration[0]!.record_seq); expect(registration[0]!.record_seq).toBeLessThan(terminal[0]!.record_seq);
+      const unknown = command.params.timeout_ms === 1, delta = command.params.dz;
+      expect(terminal[0]!.payload.observation).toEqual({ kind: ObservationKind.Terminal, result: { operation: NativeOperation.MoveZ,
+        result_code: unknown ? "UNKNOWN" : "OK", reason: unknown ? "OPERATION_TIMEOUT" : "NONE", effect: unknown ? "U" : delta === 0 ? "N" : "F",
+        basis: unknown ? "UNKNOWN" : "SW", payload: { resource_version: command.params.z_version + 2,
+          requested_steps: delta, sent_steps: delta, board_delta: unknown ? null : delta } } });
+    }
+    const states = facts.flatMap(record => { const observation = record.payload.observation;
+      return observation.kind === ObservationKind.ResourceState && observation.resource === DeviceResource.Z ? [observation.state] : []; });
+    expect(states).toMatchObject([
+      { resource_version: 1, ref_kind: "NONE", estimated_steps: null, board_steps: 0, busy: false },
+      { resource_version: 4, ref_kind: "MANUAL", estimated_steps: 100, board_steps: 100, busy: false },
+      { resource_version: 8, ref_kind: "MANUAL", estimated_steps: 0, board_steps: 0, busy: false },
+      { resource_version: 10, ref_kind: "UNKNOWN", estimated_steps: null, board_steps: null, busy: false },
+    ]);
+    expect(facts.some(record => record.payload.observation.kind === ObservationKind.Terminal
+      && record.payload.observation.result.operation === NativeOperation.Capabilities && record.payload.observation.result.result_code === TerminalCode.Ok
+      && record.payload.observation.result.payload.resource === DeviceResource.Z
+      && record.payload.observation.result.payload.verified)).toBe(true);
+    expect(reader.readDevice(device_id)).toEqual(before);
+    expect(reader.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    value(await files.close(recovery.handle));
+  }, 60000);
   it("管理针筒往返、零步及UNKNOWN显式投影后可整链重读", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
