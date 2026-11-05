@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-本功能承接[加水排液阀](<water-valve-transition.md>)，构造一次向目标管排液的 PMOVE SYRINGE 单元。候选只包含任务和设备两实体。库存已在取液时扣减，本阶段保持库存原值。[泵两实体提交](<pump-effect-commit.md>)负责私存重算和重放，派发由后续执行器接入。服务准入保持全等待和单 UV。
+本功能承接[加水排液阀](<water-valve-transition.md>)，构造一次向目标管排液的 PMOVE SYRINGE 单元。候选只包含任务和设备两实体。库存已在取液时扣减，本阶段保持库存原值。[泵两实体提交](<pump-effect-commit.md>)负责私存重算和重放，[泵执行器](<water-pump-executor.md>)负责派发及事实结算。服务准入保持全等待和单 UV。
 
 WaterPumpContext 以私有构造建立本次受控前提。固定任务由 ValidatedTaskDefinition 验证，任务及设备均保存冻结副本。请求提供单元和操作 UUID，时间由调用方注入。
 

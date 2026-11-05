@@ -2,7 +2,7 @@
 
 ## 范围与契约
 
-本功能将[排液泵候选](<water-pump-transition.md>)接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。单元派发由后续执行器接入，服务准入保持全等待和单 UV。
+本功能将[排液泵候选](<water-pump-transition.md>)接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。[泵执行器](<water-pump-executor.md>)负责预留、派发及事实结算。服务准入保持全等待和单 UV。
 
 SimulationEffectOperation 增加 Pump，值为 pump。该操作当前只接入加水排液。草稿和记录使用独立闭合 Schema，payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result 和 now_ms。
 
