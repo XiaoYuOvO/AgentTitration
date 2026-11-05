@@ -12,7 +12,7 @@ export enum WaterPositionExecutionCode {
   ReserveNotDurable = "reserve_not_durable", StorageEpochChanged = "storage_epoch_changed",
   ReservationInvalidated = "reservation_invalidated", DeviceNotRegistered = "device_not_registered",
   RegistrationNotDurable = "registration_not_durable", DeviceTerminalUnavailable = "device_terminal_unavailable",
-  ObservationNotDurable = "observation_not_durable", SettleNotDurable = "settle_not_durable", ExecutionFailed = "execution_failed",
+  ObservationNotDurable = "observation_not_durable", SettleNotDurable = "settle_not_durable", RefreshNotDurable = "refresh_not_durable", ExecutionFailed = "execution_failed",
 }
 export type WaterPositionExecutionRequest = Readonly<{
   task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Water>;

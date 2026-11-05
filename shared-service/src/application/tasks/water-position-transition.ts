@@ -79,7 +79,7 @@ function checkSource(snapshot: SimulationSnapshot, transfer: TransferProgress): 
   requirePosition(transfer.source_id === source.source_id && transfer.batch_id === source.batch_id
     && transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
 }
-function waterProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): Readonly<{ parent: WaterParent; transfer: TargetTransfer }> {
+export function waterPositionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): Readonly<{ parent: WaterParent; transfer: TargetTransfer }> {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   requirePosition(value.status === TaskStatus.Running && value.pause === null && value.inflight_unit === null && !value.cancel_intent);
   requirePosition(action?.action === ActionType.Water && parent?.action === ActionType.Water && !parent.completed);
@@ -114,7 +114,7 @@ function reservedDevice(device: SimulationDeviceEntity, command: WaterPositionUn
   }
   return { ...device, version: nextVersion(device.version), value: { ...device.value, device_state_version: version, resources } };
 }
-function updatedTask(task: SimulationTaskEntity, progress: WaterParent, inflight_unit: WaterPositionUnit | null, now_ms: number): SimulationTaskEntity {
+export function updatedWaterPositionTask(task: SimulationTaskEntity, progress: WaterParent, inflight_unit: WaterPositionUnit | null, now_ms: number): SimulationTaskEntity {
   return { ...task, version: nextVersion(task.version), value: { ...task.value,
     task_version: nextVersion(task.value.task_version), progress_seq: nextVersion(task.value.progress_seq), updated_at: timestamp(now_ms), progress, inflight_unit } };
 }
@@ -149,7 +149,7 @@ export class WaterPositionReservation {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task);
     requirePosition(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); requirePosition(task !== undefined);
-    const before = immutableCopy({ task, device: input.device }), { parent, transfer } = waterProgress(before.task, definition), identity = input.execution_identity;
+    const before = immutableCopy({ task, device: input.device }), { parent, transfer } = waterPositionProgress(before.task, definition), identity = input.execution_identity;
     requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity);
     const dependencies = parent.dependency_versions;
     if (dependencies.device_state_version === null) requirePosition(sameValue(dependencies, { device_state_version: null,
@@ -168,7 +168,7 @@ export class WaterPositionReservation {
     const pending: WaterParent = { ...parent, pending_unit_id: unit.unit_id, dependency_versions: decision.dependency_versions,
       transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
     return new WaterPositionReservation(before, unit, transition(EffectCommitPhase.Reserve, unit, before,
-      updatedTask(task, pending, unit, input.now_ms), reservedDevice(before.device, unit.command), []));
+      updatedWaterPositionTask(task, pending, unit, input.now_ms), reservedDevice(before.device, unit.command), []));
   }
   settle(current: Pick<ActionContext, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): WaterPositionTransition {
     const [taskChange, deviceChange] = this.reservation.changes;
@@ -181,6 +181,6 @@ export class WaterPositionReservation {
     try { device = prepareDeviceStateCommit({ device: baseline, evidence, commit_id }).changes[0].replacement; }
     catch (cause) { throw new WaterPositionError(WaterPositionErrorCode.InvalidFact, { cause }); }
     const progress: WaterParent = { ...this.unit.next_progress, dependency_versions: positionDependencyVersions(device) };
-    return transition(EffectCommitPhase.Settle, this.unit, current, updatedTask(current.task, progress, null, current.now_ms), device, [evidence.event_id]);
+    return transition(EffectCommitPhase.Settle, this.unit, current, updatedWaterPositionTask(current.task, progress, null, current.now_ms), device, [evidence.event_id]);
   }
 }

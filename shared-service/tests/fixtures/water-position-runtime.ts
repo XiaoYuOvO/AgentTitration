@@ -1,0 +1,94 @@
+import { createHash, randomUUID } from "node:crypto";
+import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../contracts/src/device.js";
+import { TerminalCode } from "../../../contracts/src/device-results.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
+import { WriteStatus } from "../../../contracts/src/journal.js";
+import { WaterPositionExecutor } from "../../src/application/tasks/water-position-executor.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import type { WaterPositionExecutorOptions } from "../../src/application/tasks/water-position-execution.js";
+import { WaterPositionQueryExecutor } from "../../src/application/tasks/water-position-query-executor.js";
+import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
+import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
+import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
+import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
+import { SimulatedPico } from "../../src/infrastructure/simulation/simulated-pico.js";
+import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
+import { ByteWriteOutcome, DeviceTicketStatus, SynchronizationStatus } from "../../src/ports/device.js";
+import type { ByteTransport } from "../../src/ports/device.js";
+import { fixtureId } from "./action-context.js";
+import { MemoryJournalFiles } from "./journal-files.js";
+import { createWaterPositionContext, waterPositionBinding as binding } from "./water-position.js";
+import { seedWaterPosition } from "./water-position-store.js";
+
+function nativeTransport() {
+  let clock = 1000, closed = false;
+  const listeners = new Set<(bytes: Uint8Array) => void>();
+  const pico = new SimulatedPico(bytes => { for (const listener of listeners) listener(bytes.slice()); }, 20);
+  const transport: ByteTransport = {
+    async write(bytes) {
+      if (closed) return { outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: "closed" };
+      const copy = bytes.slice(); queueMicrotask(() => { if (closed) return; pico.receive(copy, clock); clock += 25; pico.tick(clock); });
+      return { outcome: ByteWriteOutcome.Written, bytes_written: bytes.byteLength, code: null };
+    },
+    onBytes(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; }, onClose: () => () => {},
+    async close() { closed = true; listeners.clear(); },
+  };
+  return { transport, now: () => clock };
+}
+function referenceCounter(axis: ResourcePhysicalState): ResourcePhysicalState {
+  if (axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
+  return { ...axis, board_position: { ...axis.board_position, value: 0 } };
+}
+export async function waterPositionRuntime(worker = false) {
+  const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
+  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+    service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
+  const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id }), base = createWaterPositionContext();
+  const snapshot = base.task.value.snapshot, hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
+  const snapshot_refs = { config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) };
+  const local = nativeTransport(), now = worker ? Date.now : local.now;
+  const transport = worker ? createSimulatedByteTransport({ worker_entry: new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url), operation_delay_ms: 20 }) : local.transport;
+  const port = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport, now, ack_timeout_ms: 2000 });
+  try {
+    const synchronized = await port.synchronize(); if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error("Synchronization failed.");
+    async function command(command: NativeCommandDescription) {
+      const operation_id = randomUUID(), correlation = { operation_id }, ticket = port.submit({ operation_id, unit_id: null, command, correlation,
+        resources: [], member_effects: [], snapshot_refs, reservation_commit_ids: [], target_operation_id: null });
+      const registered = await ticket.registered;
+      if (registered.status !== DeviceTicketStatus.Registered || (await policy.recordRegistered(registered, correlation)).status !== WriteStatus.Durable) throw new Error("Registration failed.");
+      const terminal = await ticket.terminal;
+      if (terminal.status !== DeviceTicketStatus.Terminal || terminal.result.result_code !== TerminalCode.Ok) throw new Error("Preparation failed.");
+      return terminal.result;
+    }
+    for (const [resource, position_steps] of [[DeviceResource.X, 10], [DeviceResource.Y, -20], [DeviceResource.Z, 100]] as const) {
+      await command({ operation: NativeOperation.Reference, params: { resource, position_steps, resource_version: 1 } });
+    }
+    const system = await command({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    if (system.operation !== NativeOperation.State || !("state_version" in system.payload)) throw new Error("System unavailable.");
+    const armed = await command({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
+    if (armed.operation !== NativeOperation.Arm) throw new Error("ARM unavailable.");
+    const input = await seedWaterPosition(writer, { ...base, device: { ...base.device, value: { ...base.device.value,
+      communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, resources: { ...base.device.value.resources,
+        X: referenceCounter(base.device.value.resources.X), Y: referenceCounter(base.device.value.resources.Y), Z: referenceCounter(base.device.value.resources.Z) } } } });
+    const options: WaterPositionExecutorOptions = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(),
+      service_instance_id: binding.service_instance_id, device_id: input.device.entity_id, snapshot_refs, now };
+    const position = new WaterPositionExecutor(options), query = new WaterPositionQueryExecutor(options);
+    const identity = { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(210) };
+    let anchor = { position_operation_id: "", position_commit_id: "" };
+    const current = () => ({ task: writer.readTask(input.task.entity_id)!, device: writer.readDevice(input.device.entity_id)!, now_ms: now() });
+    const queryRequest = () => ({ task_id: input.task.entity_id, expected_task_version: current().task.value.task_version, identity,
+      unit_id: randomUUID(), operation_id: randomUUID(), commit_id: randomUUID(), ...anchor, correlation: {} });
+    async function motion() {
+      const execution_identity = { unit_id: randomUUID(), operation_id: randomUUID() }, settle_commit_id = randomUUID();
+      const result = await position.execute({ task_id: input.task.entity_id, expected_task_version: current().task.value.task_version, identity,
+        execution_identity, reserve_commit_id: randomUUID(), settle_commit_id, correlation: {} });
+      if (result.status !== WaterPositionExecutionStatus.Succeeded) throw new Error(`Motion failed: ${result.code}`);
+      anchor = { position_operation_id: execution_identity.operation_id, position_commit_id: settle_commit_id };
+    }
+    return { files, codec, writer, policy, port, input, options, query, position, current, queryRequest, motion, segment };
+  } catch (error) { await port.close(); throw error; }
+}

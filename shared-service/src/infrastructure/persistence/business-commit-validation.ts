@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { DeviceStateCommitSchema } from "../../../../contracts/src/device-state-commit.js";
 import { RecoveryCommitSchema, SimulationEffectDraftSchema, SimulationInitializationDraftSchema, SimulationPositionEffectDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit } from "../../../../contracts/src/simulation-commit.js";
@@ -49,6 +50,11 @@ class DeviceStateValidator extends CommitValidator<JournalEventType.DeviceStateC
   private readonly validator = createValidator(DeviceStateCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class TaskPositionRefreshValidator extends CommitValidator<JournalEventType.TaskPositionRefreshed> {
+  override readonly event_type = JournalEventType.TaskPositionRefreshed;
+  private readonly validator = createValidator(TaskPositionRefreshDraftSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
 type LocalEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const local = Object.freeze({
@@ -61,6 +67,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.SimulationInitialized]: new InitializationValidator(),
   [JournalEventType.RecoveryCommitted]: new RecoveryValidator(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),
+  [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));

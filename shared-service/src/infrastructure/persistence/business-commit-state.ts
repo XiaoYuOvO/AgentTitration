@@ -22,6 +22,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
+import { positionQueryMatches } from "./business-position-query-matching.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { deviceStateMatches } from "./business-device-state-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
@@ -167,6 +168,9 @@ export class BusinessCommitState {
     return null;
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({ entities: this.entities, facts: this.facts, settlements: this.settlements }, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Task position query does not match its prior settlement and durable facts.");
+    }
     if (draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.facts, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Device state does not match the current durable query.");
     }
