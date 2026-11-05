@@ -1,6 +1,6 @@
 # 加水排液阀候选
 
-[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水目标下针后的阀预留与成功结算候选。实现遵守[排液阀规格](<../spec/water-valve-transition.md>)。当前交付纯候选，私存重算和命令派发仍待接入，服务准入保持全等待和单 UV。
+[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水目标下针后的阀预留与成功结算候选。实现遵守[排液阀规格](<../spec/water-valve-transition.md>)。[阀两实体提交](<valve-effect-commit.md>)负责私存重算与重放，命令派发仍待接入。服务准入保持全等待和单 UV。
 
 ## 固定参数与受控前提
 
@@ -39,4 +39,4 @@
 
 关键验证共 7 个文件、107 项测试通过。回归覆盖定位候选、零位移、快照组合与资源校验，以及真实文件单 UV。类型检查、构建及 89 份 Schema 生成通过。lint 为 0 条错误、68 条复杂度警告。
 
-后续接入阀候选的私存重算、重放及派发，再衔接排液泵与完整加水驱动。
+后续接入阀单元派发，再衔接排液泵与完整加水驱动。

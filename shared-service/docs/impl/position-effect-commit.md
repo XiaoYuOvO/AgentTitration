@@ -8,7 +8,7 @@
 
 [业务契约](<../../../contracts/src/simulation-commit.ts>)保存 position 操作的 reserve、settle 分支。changes 固定为任务、设备两个替换值。结算只接受一个观测事件，动作完成结果固定为空。原 advance 三实体格式保持原样。
 
-[分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)在装配时创建完整静态表。AdvanceEffectValidator 和 PositionEffectValidator 分别编译及预热完整输入 Schema。业务操作只用于选择分支，未知操作直接拒绝。
+[分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)在装配时创建完整静态表。UV、定位、零位移和[阀提交](<valve-effect-commit.md>)分别编译及预热完整输入 Schema。业务操作只用于选择分支，未知操作直接拒绝。
 
 [草稿边界](<../../src/infrastructure/persistence/business-commit-validation.ts>)与[记录 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)复用分支校验器。分支编译避免大型 Ajv 联合函数的栈溢出。公开合并 Schema 保留完整契约。
 

@@ -7,7 +7,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { WaterPositionReservation } from "../../application/tasks/water-position-transition.js";
 import type { PositionDispatchBinding, SavedPositionObservation, WaterPositionTransition } from "../../application/tasks/water-position-transition.js";
 import { sameValue } from "../../domain/collections.js";
-import type { DurableFact, PositionBefore, PublishedEffectSettlement, PublishedPositionSettlement } from "./business-commit-state.js";
+import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPositionSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
 
 type PositionState = Readonly<{
@@ -15,7 +15,7 @@ type PositionState = Readonly<{
   settlements: ReadonlyMap<string, PublishedEffectSettlement>;
   facts: ReadonlyMap<string, DurableFact>;
 }>;
-type PublishedReservation = PublishedPositionSettlement & Readonly<{ position_before: PositionBefore }>;
+type PublishedReservation = PublishedPositionSettlement & Readonly<{ position_before: EffectBefore }>;
 export function isPositionEffect(draft: SimulationBusinessCommit): draft is SimulationPositionEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.Position;
 }
