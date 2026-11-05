@@ -50,7 +50,7 @@ export type JournalWriterOptions = Readonly<{
 export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterPhase }>;
 
 function matchesRecordBoundary(identity: BusinessRecordIdentity | null, previous: JournalBoundary): boolean {
-  return identity === null || (identity.previous.record_seq === previous.record_seq && identity.previous.record_hash === previous.record_hash);
+  return identity === null || identity.previous === null || (identity.previous.record_seq === previous.record_seq && identity.previous.record_hash === previous.record_hash);
 }
 function validateBusinessStart(options: JournalWriterOptions): void {
   const enabled = options.enable_local_task_commits === true || options.enable_simulation_commits === true;
@@ -208,7 +208,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   private validateDraft(draft: unknown, identity: BusinessRecordIdentity | null = null): void {
     this.options.codec.encode(draft, {
-      record_seq: (identity?.previous.record_seq ?? 0) + 1, prev_record_hash: identity?.previous.record_hash ?? GENESIS_HASH,
+      record_seq: (identity?.previous?.record_seq ?? 0) + 1, prev_record_hash: identity?.previous?.record_hash ?? GENESIS_HASH,
       event_id: identity?.event_id ?? this.options.service_instance_id,
       recorded_at: "1970-01-01T00:00:00Z", service_instance_id: this.options.service_instance_id,
       segment_id: this.options.segment_id,

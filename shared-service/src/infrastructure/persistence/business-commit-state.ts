@@ -25,6 +25,8 @@ import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js"
 import { isPumpEffect, pumpEffectMatches } from "./business-pump-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
+import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
+import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
 import { publishedPositionAnchor } from "./business-position-anchor.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -39,7 +41,7 @@ import { validateBusinessCommit } from "./business-commit-validation.js";
 export const validateSimulationFact = createValidator(M1FactDraftSchema);
 export type DurableFactDraft = DeepReadonly<Static<typeof M1FactDraftSchema>>;
 export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
-export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> }>;
+export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> | null }>;
 export type CommitSnapshot = Readonly<{ draft: SimulationBusinessCommit; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
@@ -72,7 +74,9 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   if (!checked.valid) throw new Error("Invalid closed business commit.");
   const draft = checked.value;
   const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
-    ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } } : null;
+    ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
+    : draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete
+      ? { event_id: draft.payload.completion_event_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
 function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: string | undefined, result: ActionResult | null): boolean {
@@ -133,7 +137,7 @@ export class BusinessCommitState {
     if (prior) return prior;
     const { draft } = snapshot;
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.domainConflict(draft) ?? this.versionConflict(draft);
+      ?? this.waterLifecycleConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
     const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft)) && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
     const entities = new Map(this.entities);
@@ -173,6 +177,12 @@ export class BusinessCommitState {
           : "Device or inventory value identity does not match.";
         return reject(WriteRejectionCode.IdentityConflict, message);
       }
+    }
+    return null;
+  }
+  private waterLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.WaterLifecycleCommitted && !waterLifecycleMatches({ entities: this.entities, anchors: this.positionAnchors }, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Water lifecycle does not match its current entities or position anchor.");
     }
     return null;
   }

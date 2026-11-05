@@ -1,6 +1,8 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
+import { WaterBatchCommitSchema, WaterCompletionCommitSchema } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateCommitSchema } from "../../../../contracts/src/device-state-commit.js";
 import { RecoveryCommitSchema, SimulationEffectDraftSchema, SimulationInitializationDraftSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit } from "../../../../contracts/src/simulation-commit.js";
@@ -55,6 +57,11 @@ class TaskPositionRefreshValidator extends CommitValidator<JournalEventType.Task
   private readonly validator = createValidator(TaskPositionRefreshDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLifecycleCommitted> {
+  override readonly event_type = JournalEventType.WaterLifecycleCommitted;
+  private readonly validator = createWaterLifecycleValidator(WaterBatchCommitSchema, WaterCompletionCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
 type LocalEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const local = Object.freeze({
@@ -68,6 +75,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.RecoveryCommitted]: new RecoveryValidator(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),
   [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshValidator(),
+  [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));

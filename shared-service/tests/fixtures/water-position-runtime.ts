@@ -45,7 +45,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -91,7 +91,9 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
       prepared = { ...prepared, value: { ...prepared.value, capabilities: { ...prepared.value.capabilities, VALVE: base.device.value.capabilities.X },
         liquid_path: { ...path, valve: { ...path.valve, valve_version: valve.payload.valve_version, output_us: { ...path.valve.output_us, value: valve.payload.applied_us } } } } };
     }
-    const input = await seedWaterPosition(writer, { ...base, device: { ...prepared, value: { ...prepared.value,
+    const entry = initial.water_entry ? { ...base, task: { ...base.task, value: { ...base.task.value, progress: null,
+      budgets: base.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } } } : base;
+    const input = await seedWaterPosition(writer, { ...entry, device: { ...prepared, value: { ...prepared.value,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
       resources: { ...prepared.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
         Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } });

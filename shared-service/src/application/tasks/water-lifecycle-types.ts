@@ -3,7 +3,8 @@ import type { ActionResult } from "../../../../contracts/src/action-decision.js"
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import type { ActionContext } from "../actions/action-command.js";
 
-export enum WaterLifecycleOperation { Prepare = "prepare", Complete = "complete" }
+import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
+export { WaterLifecycleOperation };
 export enum WaterBatchDecisionKind { Prepared = "prepared", IntakeRequired = "intake_required" }
 export enum WaterLifecycleErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
 export class WaterLifecycleError extends Error {

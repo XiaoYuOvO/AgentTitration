@@ -90,6 +90,7 @@ export enum JournalEventType {
   DeviceObservation = "device_observation",
   DeviceStateCommitted = "device_state_committed",
   TaskPositionRefreshed = "task_position_refreshed",
+  WaterLifecycleCommitted = "water_lifecycle_committed",
   EffectCommitted = "effect_committed",
   VisionContextCommitted = "vision_context_committed",
   VisionConclusionCommitted = "vision_conclusion_committed",

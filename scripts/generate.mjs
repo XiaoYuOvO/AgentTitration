@@ -25,6 +25,7 @@ import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySch
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "../dist/contracts/src/task-position-refresh.js";
 import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
+import { WaterBatchCommitSchema, WaterCompletionCommitSchema, WaterBatchRecordSchema, WaterCompletionRecordSchema, WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
@@ -35,6 +36,12 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  WaterBatchCommit: WaterBatchCommitSchema,
+  WaterCompletionCommit: WaterCompletionCommitSchema,
+  WaterBatchRecord: WaterBatchRecordSchema,
+  WaterCompletionRecord: WaterCompletionRecordSchema,
+  WaterLifecycleCommit: WaterLifecycleCommitSchema,
+  WaterLifecycleRecord: WaterLifecycleRecordSchema,
   SimulationPumpEffectDraft: SimulationPumpEffectDraftSchema,
   SimulationPumpEffectRecord: SimulationPumpEffectRecordSchema,
   SimulationValveEffectDraft: SimulationValveEffectDraftSchema,

@@ -1,0 +1,35 @@
+import { Type } from "@sinclair/typebox";
+import type { Static, TProperties } from "@sinclair/typebox";
+import { EntityKind, PositiveInteger, Uuid } from "./common.js";
+import type { DeepReadonly } from "./common.js";
+import { ActionResultSchema } from "./action-decision.js";
+import { WaterProgressSchema } from "./action-progress.js";
+import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "./journal-schema.js";
+import { RecoveryInputSchema } from "./recovery-input.js";
+import { SimulationDeviceEntitySchema } from "./simulation-device.js";
+import { TaskEntityChangeSchema } from "./task-commit.js";
+
+export enum WaterLifecycleOperation { Prepare = "prepare", Complete = "complete" }
+const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
+const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
+  task_id: Uuid, action_id: Uuid, operation_id: Uuid });
+const taskChange = closed({ ...TaskEntityChangeSchema.properties, expected_version: PositiveInteger });
+const deviceChange = closed({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid, expected_version: PositiveInteger, replacement: SimulationDeviceEntitySchema });
+const common = { device_id: Uuid, expected_device_version: PositiveInteger, now_ms: RecoveryInputSchema.properties.now_ms };
+const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([]), settlement_keys: Type.Tuple([]) };
+const preparePayload = closed({ ...common, operation: Type.Literal(WaterLifecycleOperation.Prepare), action_result: Type.Null(), parent_node_id: Uuid, transfer_node_id: Uuid });
+const completePayload = closed({ ...common, operation: Type.Literal(WaterLifecycleOperation.Complete), completion_event_id: Uuid,
+  position_operation_id: Uuid, position_commit_id: Uuid,
+  action_result: closed({ ...ActionResultSchema.properties, progress: WaterProgressSchema.anyOf[1] }) });
+const prepareFields = { ...fields, changes: Type.Tuple([taskChange]) }, completeFields = { ...fields, changes: Type.Tuple([taskChange, deviceChange]) };
+export const WaterBatchCommitSchema = closed({ event_type: Type.Literal(JournalEventType.WaterLifecycleCommitted), correlation, ...prepareFields, payload: preparePayload });
+export const WaterCompletionCommitSchema = closed({ event_type: Type.Literal(JournalEventType.WaterLifecycleCommitted), correlation, ...completeFields, payload: completePayload });
+const prepareEnvelope = createJournalRecordSchema(JournalEventType.WaterLifecycleCommitted, closed({ ...preparePayload.properties, ...prepareFields }));
+const completeEnvelope = createJournalRecordSchema(JournalEventType.WaterLifecycleCommitted, closed({ ...completePayload.properties, ...completeFields }));
+export const WaterBatchRecordSchema = closed({ ...prepareEnvelope.properties, correlation });
+export const WaterCompletionRecordSchema = closed({ ...completeEnvelope.properties, correlation });
+export const WaterLifecycleCommitSchema = Type.Union([WaterBatchCommitSchema, WaterCompletionCommitSchema]);
+export const WaterLifecycleRecordSchema = Type.Union([WaterBatchRecordSchema, WaterCompletionRecordSchema]);
+export type WaterBatchCommit = DeepReadonly<Static<typeof WaterBatchCommitSchema>>;
+export type WaterCompletionCommit = DeepReadonly<Static<typeof WaterCompletionCommitSchema>>;
+export type WaterLifecycleCommit = WaterBatchCommit | WaterCompletionCommit;
