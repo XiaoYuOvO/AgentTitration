@@ -16,7 +16,7 @@ AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志
 
 应用协调器已统一去重与跨用途实验名额。创建任务刷盘后返回固定受理结果，后台继续执行，查询读取已提交状态。2 项应用功能和 2 项真实 HTTP/CLI 功能通过，类型检查、构建与依赖边界检查通过。
 
-[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟 UV 服务](<../../shared-service/docs/impl/runtime-uv-service.md>)已提供认证查询、等待与单 UV 提交，以及恢复后名额保留。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。真实 stdio 验证包含 UV 与等待计划，见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 7 类动作、模拟视觉与包验收尚未完成。各组件当前状态分别见：
+[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟 UV 服务](<../../shared-service/docs/impl/runtime-uv-service.md>)已提供认证查询、等待与单 UV 提交，以及恢复后名额保留。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。真实 stdio 验证包含 UV 与等待计划，[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 7 类动作、模拟视觉与包验收尚未完成。各组件当前状态分别见：
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。

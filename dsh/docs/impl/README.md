@@ -10,7 +10,7 @@
 node dist/dsh/src/mcp/stdio.js --runtime "<已初始化且正在运行的服务目录>"
 ```
 
-[stdio 入口](<../../src/mcp/stdio.ts>)只传 MCP 消息。启动参数错误写入 stderr。适配器读取运行目录中的 mcp 用途凭据，通过认证 HTTP 客户端访问原服务。服务独立启动尚待接入，当前集成测试使用已初始化装配。
+[stdio 入口](<../../src/mcp/stdio.ts>)只传 MCP 消息。启动参数错误写入 stderr。适配器读取运行目录中的 mcp 用途凭据，通过认证 HTTP 客户端访问原服务。[独立模拟服务](<../../../shared-service/docs/impl/runtime-uv-service.md>)提供正式 CLI 启动入口，[MCP 独立服务验收](<mcp-runtime-acceptance.md>)覆盖客户端切换和服务重启。
 
 [服务器](<../../src/mcp/server.ts>)静态注册 4 个工具。工具名称、参数 Schema 和字段缺省值由[定义模块](<../../src/mcp/schemas.ts>)维护。
 
@@ -33,4 +33,4 @@ node dist/dsh/src/mcp/stdio.js --runtime "<已初始化且正在运行的服务�
 
 ## 后续接入
 
-任务管理、布局与数据、原生命令和视觉工具等待对应服务能力。完整文件发布、权威恢复、独立服务启动与包验收继续由[实施计划](<../../../docs/spec/implementation-plan.md>)安排。正式包和实际 DSH 安装仍需单独验收。
+任务管理、布局与数据、原生命令和视觉工具等待对应服务能力。完整文件发布与恢复的入口见[共享服务实现状态](<../../../shared-service/docs/impl/README.md>)。独立目录包验收继续由[实施计划](<../../../docs/spec/implementation-plan.md>)安排。正式包和实际 DSH 安装仍需单独验收。

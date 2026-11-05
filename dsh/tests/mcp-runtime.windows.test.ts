@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Static, TObject } from "@sinclair/typebox";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ActionType } from "../../contracts/src/plan.js";
+import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
+import { SimulationSnapshotSchema } from "../../contracts/src/simulation-snapshot.js";
+import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema } from "../../contracts/src/service-http.js";
+import { createValidator } from "../../contracts/src/validation.js";
+import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
+import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
+import { startRuntimeReadSession } from "../../shared-service/src/infrastructure/platform/runtime-read-session.js";
+import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
+import { McpToolName } from "../src/mcp/schemas.js";
+import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
+import type { McpRuntime } from "./fixtures/mcp-runtime.js";
+
+function envelope<S extends TObject>(body: Record<string, unknown>, schema: S): Static<S> {
+  const checked = createValidator(schema)(body["value"]);
+  if (!checked.valid) throw new Error("MCP response did not match its public Schema.");
+  return checked.value;
+}
+async function ready(client: Client) {
+  await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data,
+    { timeout: 15000, interval: 100 }).toMatchObject({ capabilities: { task_submit: true } });
+}
+async function persisted(runtime: string, task_id: string) {
+  const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+  const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+  if (!config.valid || !snapshot.valid) throw new Error("Invalid initialized runtime configuration.");
+  const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
+  if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Service did not release runtime ownership.");
+  const session = await startRuntimeReadSession({ ownership, lease: acquired.lease,
+    worker_entry: new URL("../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url) });
+  if (session.status !== FileStatus.Ok) throw new Error("Read session unavailable.");
+  try {
+    const reader = new PublishedJournalReader(session.value, 3);
+    expect((await reader.read()).status).toBe("verified_prefix");
+    return { task: reader.readTask(task_id), device: reader.readDevice(config.value.data.simulation_device_id),
+      inventory: reader.readInventory(snapshot.value.bindings.uv_pump) };
+  } finally {
+    expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
+    expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
+  }
+}
+function taskId(body: Record<string, unknown>) {
+  const response = envelope(body, TaskSubmitResponseSchema);
+  expect(response.request_registered).toBe(true);
+  if (!response.data?.task_id) throw new Error("Accepted task identity missing.");
+  return response.data.task_id;
+}
+const wait_plan = { move_list: [{ action: ActionType.Wait, seconds: 0.01 }] };
+const uv_plan = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] };
+
+describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通过正式独立服务执行与恢复", () => {
+  let runtime: McpRuntime | undefined;
+  beforeEach(async () => { runtime = await createMcpRuntime(); }, 60000);
+  afterEach(async () => { await runtime?.close(); }, 30000);
+  function current() { if (!runtime) throw new Error("Runtime fixture missing."); return runtime; }
+  it("MCP会话切换与正式重启保留UV结算，旧会话不重投", async () => {
+    const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
+    const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
+    expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
+      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv"] } } });
+    const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
+    expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
+    const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
+    expect(waited.body).toMatchObject({ return_reason: "terminal", fresh: true, value: { data: { status: "succeeded" } } });
+    const request_id = randomUUID(), submit = { ...uv_plan, confirm: true, async_exec: true, service_instance_id: first.found.service_instance_id, request_id };
+    const accepted = await callMcp(client, McpToolName.ExecuteMoves, submit), task_id = taskId(accepted.body);
+    expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, submit)).body)).toBe(task_id);
+    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+      { timeout: 3000, interval: 100 }).toMatchObject({ status: "running", inflight_unit: { operation_id: expect.any(String) } });
+    await env.disconnect(client);
+    const next = await env.connect();
+    const done = await callMcp(next, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 30000 });
+    expect(done.result.isError).toBe(false);
+    const completed = envelope(done.body, TaskResponseSchema);
+    expect(completed).toMatchObject({ data: { task_id, status: "succeeded", budgets: [{ used_steps: "500", reserved_steps: "0" }],
+      progress: { confirmed_steps: "500" } } });
+    expect(envelope((await callMcp(next, McpToolName.GetRequestStatus, { request_id })).body, RequestResponseSchema))
+      .toMatchObject({ data: { purpose: "mcp", request_id, task_id, status: "succeeded" } });
+    await env.stop(first);
+    const saved = await persisted(env.runtime, task_id);
+    expect(saved.task?.value.status).toBe("succeeded");
+    expect(saved.task?.value.budgets).toEqual(completed.data?.budgets);
+    expect(saved.inventory?.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 500 });
+    const restarted = await env.start(first.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
+    expect(restarted.found.service_instance_id).not.toBe(first.found.service_instance_id);
+    const old = await callMcp(next, McpToolName.ExecuteMoves, submit);
+    expect(old.result.isError).toBe(true);
+    expect(old.body).toMatchObject({ code: "DISCOVERY_CHANGED", write_outcome: "not_sent", request_id });
+    expect(envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data).toEqual(completed.data);
+    const missing = await callMcp(fresh, McpToolName.GetRequestStatus, { request_id });
+    expect(missing.body).toMatchObject({ value: { error: { code: "NOT_FOUND" } } });
+    const newWait = await callMcp(fresh, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: restarted.found.service_instance_id });
+    expect(newWait.body).toMatchObject({ return_reason: "terminal", value: { data: { status: "succeeded" } } });
+    await env.stop(restarted);
+    expect((await persisted(env.runtime, task_id)).inventory?.value.remaining).toEqual(saved.inventory?.value.remaining);
+    await env.unchanged();
+  }, 180000);
+  it("正式服务重启后MCP读到中断及原进度，实验名额继续保留", async () => {
+    const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
+    const request_id = randomUUID();
+    const accepted = await callMcp(client, McpToolName.ExecuteMoves, { move_list: [{ action: ActionType.Wait, seconds: 3600 }],
+      confirm: true, async_exec: true, service_instance_id: first.found.service_instance_id, request_id });
+    const task_id = taskId(accepted.body);
+    const readTask = async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    await expect.poll(readTask, { timeout: 10000, interval: 100 })
+      .toMatchObject({ status: "running", progress: { action: "wait", deadline_at: expect.any(String) } });
+    const progress = (await readTask())?.progress;
+    await env.disconnect(client);
+    const replacement = await env.connect();
+    const continuing = envelope((await callMcp(replacement, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    expect(continuing).toMatchObject({ status: "running" }); expect(continuing?.progress).toEqual(progress);
+    await env.stop(first);
+    const restarted = await env.start(first.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
+    expect(envelope((await callMcp(fresh, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema)).toMatchObject({ data: {
+      device_ready: false, capabilities: { supported_plans: ["all_wait"] } } });
+    const interrupted = await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 1000 });
+    expect(interrupted.result.isError).toBe(false);
+    expect(interrupted.body).toMatchObject({ return_reason: "terminal", fresh: true });
+    const recovered = envelope(interrupted.body, TaskResponseSchema).data;
+    expect(recovered).toMatchObject({ task_id, status: "interrupted", execution_blocked: "RECOVERY_REQUIRED" });
+    expect(recovered?.progress).toEqual(progress);
+    const busy = await callMcp(fresh, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: restarted.found.service_instance_id });
+    expect(busy.result.isError).toBe(true);
+    expect(busy.body).toMatchObject({ value: { request_registered: false, error: { code: "EXPERIMENT_BUSY" } } });
+    expect((await callMcp(fresh, McpToolName.GetRequestStatus, { request_id })).body).toMatchObject({ value: { error: { code: "NOT_FOUND" } } });
+    await env.stop(restarted);
+    expect((await persisted(env.runtime, task_id)).task?.value.progress).toEqual(progress);
+    await env.unchanged();
+  }, 180000);
+});
