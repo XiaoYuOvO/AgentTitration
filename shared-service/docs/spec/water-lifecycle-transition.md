@@ -2,7 +2,7 @@
 
 ## 范围与输入
 
-本功能遵守[加水行为](<action-behavior.md#加水>)及[液路状态](<liquid-path-state.md>)，为[目标管排液驱动](<water-dispense-driver.md>)补充批次入口和父动作完成候选。候选保持不可变，后续私存写入器重算并刷盘后才发布。服务准入保持全等待和单 UV。
+本功能遵守[加水行为](<action-behavior.md#加水>)及[液路状态](<liquid-path-state.md>)，为[目标管排液驱动](<water-dispense-driver.md>)补充批次入口和父动作完成候选。候选保持不可变，[生命周期提交](<water-lifecycle-commit.md>)从私存重算并刷盘后发布。服务准入保持全等待和单 UV。
 
 本轮处理可信同来源余液。余量不足 1 个可执行脉冲时返回 intake_required，保留原状态。取液流程由后续加水驱动接入。
 
@@ -37,7 +37,7 @@ prepared 候选只替换任务。预算预留增加本批选量，已用和已�
 
 设备主机版本及液路版本各加 1。last_completed_action 记录当前加水动作及完成提交事件，skip_basis 建立 water_completed。当前内容、阀输出、来源及库存保持原值，允许保留可信余液。
 
-调用方为完成候选分配提交事件 UUID。候选的液路依据和 ActionResult 引用该 UUID。后续写入器必须使用同一记录身份并核对原完成阶段，刷盘前不得发布候选。该候选尚未接入通用业务提交入口。
+调用方为完成候选分配提交事件 UUID。候选的液路依据和 ActionResult 引用该 UUID。[生命周期写入器](<water-lifecycle-commit.md>)使用同一记录身份并核对原完成阶段，刷盘后发布候选。
 
 ## 结构与验证
 
