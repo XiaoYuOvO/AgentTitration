@@ -4,7 +4,7 @@
 
 本功能承接加水目标下针后的 valve 子阶段，构造 VALVE 单元及任务、设备两实体候选。成功后进入排液泵阶段。动作遵守[加水行为](<action-behavior.md#加水>)及[液路影响](<liquid-path-state.md#原语影响分类>)。
 
-候选通过[阀两实体提交](<valve-effect-commit.md>)接入私存重算与业务提交，命令派发由后续阀执行器接入。服务准入保持全等待和单 UV。
+候选通过[阀两实体提交](<valve-effect-commit.md>)接入私存重算与业务提交，[阀执行器](<water-valve-executor.md>)负责命令派发和事实结算。服务准入保持全等待和单 UV。
 
 ## 固定阀参数
 
