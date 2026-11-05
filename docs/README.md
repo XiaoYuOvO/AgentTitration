@@ -47,7 +47,7 @@
 ## DSH 插件接口
 
 - [插件构建与交付](<../dsh/docs/spec/build-delivery.md>)：包入口、preset、skill、依赖与安装验收。
-- [MCP 工具](<../dsh/docs/spec/mcp-tools.md>)：工具参数、JSON 文本结果、等待和底层工具可见性。
+- [MCP 工具](<../dsh/docs/spec/mcp-tools.md>)：工具参数、JSON 文本结果、等待和底层工具可见性。[独立服务验收](<../dsh/docs/spec/mcp-runtime-acceptance.md>)覆盖正式启动与重启。
 - [布局与药品编辑面板](<../dsh/docs/spec/lab-data-panel.md>)：图形编辑、库存、导入导出及共享 Host 操作。
 
 ## 共享服务内部规格
