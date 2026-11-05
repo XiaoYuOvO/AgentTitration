@@ -39,7 +39,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [资源输入校验](<../../src/infrastructure/simulation/task-resource-input.ts>)检查结构、整包规范编码与各项目哈希。[受理资源组合](<../../src/infrastructure/simulation/task-acceptance-resources.ts>)先验证计划和完整快照，再调用纯门禁。重算哈希后，失效引用仍被拒绝。
 - [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。该入口保持全等待范围。
 - [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，服务准入当前限定全等待与单 UV。
-- [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。[固定任务位置解析](<transfer-location.md>)从来源、目标管和废液位得到轴步数。[定位阶段决策](<transfer-position.md>)复核当前状态，生成抬针、平移、下针及返回安全高度候选。
+- [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。[固定任务位置解析](<transfer-location.md>)从来源、目标管和废液位得到轴步数。[定位阶段决策](<transfer-position.md>)复核当前状态，生成抬针、平移、下针及返回安全高度候选。[加水定位预留与结算](<water-position-transition.md>)装配完整单元并构造任务、设备两实体候选。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)在构造时复制并冻结 Wait 与 UV 实例表，按动作成员保持参数与进度关联。当前实现为 [WaitAction](<../../src/application/actions/wait-action.ts>) 和 [UvAction](<../../src/application/actions/uv-action.ts>)，其余动作返回未实现错误。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
 - [UvAction](<../../src/application/actions/uv-action.ts>)量化固定用量，检查入口库存、预算和设备就绪。动作使用注入身份生成单段 PMOVE 候选，pump 阶段核对已刷盘终态后生成完成决策。

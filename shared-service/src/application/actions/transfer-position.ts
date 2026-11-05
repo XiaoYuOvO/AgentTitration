@@ -37,6 +37,12 @@ export type TransferPositionInput = Readonly<{ device: SimulationDeviceEntity; p
 const validateDevice = createValidator(SimulationDeviceEntitySchema), validateProgress = createValidator(TransferProgressSchema);
 const validateRequest = createValidator(TransferPositionRequestSchema), validateDependencies = createValidator(DependencyVersionsSchema);
 const axes = Object.freeze([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const);
+export function positionDependencyVersions(entity: SimulationDeviceEntity): DependencyVersions {
+  const device = entity.value, resource_versions: Partial<Record<PositionAxis, number>> = {};
+  for (const axis of axes) { const version = device.resources[axis].resource_version; if (version !== null) resource_versions[axis] = version; }
+  return { device_state_version: device.device_state_version, resource_versions, platform_version: device.platform_version,
+    valve_version: null, liquid_path_version: null, sources: [] };
+}
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function positionStage(stage: TransferStage): stage is PositionStage { return Object.hasOwn(handlers, stage); }
 function fixedPosition(definition: ValidatedTaskDefinition, request: TransferPositionRequest): ResolvedTransferPosition {
@@ -63,12 +69,7 @@ class TransferPositionContext {
     const copied = immutableCopy(input);
     return new TransferPositionContext(definition, copied, input.progress.stage, fixedPosition(definition, copied.request));
   }
-  dependencies(): DependencyVersions {
-    const device = this.input.device.value, resource_versions: Partial<Record<PositionAxis, number>> = {};
-    for (const axis of axes) { const version = device.resources[axis].resource_version; if (version !== null) resource_versions[axis] = version; }
-    return { device_state_version: device.device_state_version, resource_versions, platform_version: device.platform_version,
-      valve_version: null, liquid_path_version: null, sources: [] };
-  }
+  dependencies(): DependencyVersions { return positionDependencyVersions(this.input.device); }
   ready(resources: readonly PositionAxis[]): boolean {
     const device = this.input.device.value;
     return device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
