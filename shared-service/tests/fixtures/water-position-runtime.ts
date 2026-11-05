@@ -45,7 +45,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -73,21 +73,27 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
     for (const [resource, position_steps] of [[DeviceResource.X, x], [DeviceResource.Y, y], [DeviceResource.Z, z]] as const) {
       await command({ operation: NativeOperation.Reference, params: { resource, position_steps, resource_version: 1 } });
     }
+    let prepared = base.device;
+    if (initial.syringe_position !== undefined) {
+      const reference = await command({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe, position_steps: initial.syringe_position, resource_version: 1 } });
+      if (reference.operation !== NativeOperation.Reference || reference.payload.reference_steps !== initial.syringe_position) throw new Error("Syringe reference unavailable.");
+      prepared = { ...prepared, value: { ...prepared.value, capabilities: { ...prepared.value.capabilities, SYRINGE: base.device.value.capabilities.X },
+        resources: { ...prepared.value.resources, SYRINGE: { ...referenceCounter(base.device.value.resources.X, initial.syringe_position), resource_version: reference.payload.resource_version } } } };
+    }
     const system = await command({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
     if (system.operation !== NativeOperation.State || !("state_version" in system.payload)) throw new Error("System unavailable.");
     const armed = await command({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
     if (armed.operation !== NativeOperation.Arm) throw new Error("ARM unavailable.");
-    let prepared = base.device;
     if (initial.prepare_valve) {
       const valve = await command({ operation: NativeOperation.Valve, params: { pulse_width_us: 500, settle_ms: 0, valve_version: 1 } }), path = base.device.value.liquid_path;
       if (valve.operation !== NativeOperation.Valve || valve.payload.applied_us === null || valve.payload.valve_version === null
         || path.knowledge !== PhysicalKnowledge.Known || path.valve.output_us.knowledge !== PhysicalKnowledge.Known) throw new Error("Valve unavailable.");
-      prepared = { ...base.device, value: { ...base.device.value, capabilities: { ...base.device.value.capabilities, VALVE: base.device.value.capabilities.X },
+      prepared = { ...prepared, value: { ...prepared.value, capabilities: { ...prepared.value.capabilities, VALVE: base.device.value.capabilities.X },
         liquid_path: { ...path, valve: { ...path.valve, valve_version: valve.payload.valve_version, output_us: { ...path.valve.output_us, value: valve.payload.applied_us } } } } };
     }
     const input = await seedWaterPosition(writer, { ...base, device: { ...prepared, value: { ...prepared.value,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
-      resources: { ...base.device.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
+      resources: { ...prepared.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
         Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } });
     const options: WaterPositionExecutorOptions = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(),
       service_instance_id: binding.service_instance_id, device_id: input.device.entity_id, snapshot_refs, now };
