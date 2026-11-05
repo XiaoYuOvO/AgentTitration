@@ -45,7 +45,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -77,7 +77,15 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
     if (system.operation !== NativeOperation.State || !("state_version" in system.payload)) throw new Error("System unavailable.");
     const armed = await command({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
     if (armed.operation !== NativeOperation.Arm) throw new Error("ARM unavailable.");
-    const input = await seedWaterPosition(writer, { ...base, device: { ...base.device, value: { ...base.device.value,
+    let prepared = base.device;
+    if (initial.prepare_valve) {
+      const valve = await command({ operation: NativeOperation.Valve, params: { pulse_width_us: 500, settle_ms: 0, valve_version: 1 } }), path = base.device.value.liquid_path;
+      if (valve.operation !== NativeOperation.Valve || valve.payload.applied_us === null || valve.payload.valve_version === null
+        || path.knowledge !== PhysicalKnowledge.Known || path.valve.output_us.knowledge !== PhysicalKnowledge.Known) throw new Error("Valve unavailable.");
+      prepared = { ...base.device, value: { ...base.device.value, capabilities: { ...base.device.value.capabilities, VALVE: base.device.value.capabilities.X },
+        liquid_path: { ...path, valve: { ...path.valve, valve_version: valve.payload.valve_version, output_us: { ...path.valve.output_us, value: valve.payload.applied_us } } } } };
+    }
+    const input = await seedWaterPosition(writer, { ...base, device: { ...prepared, value: { ...prepared.value,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
       resources: { ...base.device.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
         Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } });
