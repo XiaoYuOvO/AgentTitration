@@ -96,6 +96,7 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = Si
       SYRINGE: calibration(71, "5000000"), WATER: calibration(72, "3500000"), UV: calibration(73, "3500000"),
     },
     actions: {
+      transfer_valve: { intake_us: profile.valve.intake_us, dispense_us: profile.valve.dispense_us, settle_ms: 500 },
       syringe_capacity_nl: "5000000", dropwise_portions: 10, dropwise_interval_ms: 1000,
       pre_clean: { ...clean(), cycles: 1 }, post_clean: clean(), standalone_clean: clean(),
       shake: { half_stroke_steps: 100, speed_raw: 4000, dwell_ms: 0 }, vision_final_review_timeout_ms: 10_000,

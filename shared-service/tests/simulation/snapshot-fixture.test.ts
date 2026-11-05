@@ -4,6 +4,7 @@ import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snap
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { createSimulationProfile } from "../../../contracts/src/simulation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import { validateSimulationSnapshotInput } from "../../src/infrastructure/simulation/snapshot-validation.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createSimulationSnapshot, hasValidSimulationSnapshotHash } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
@@ -100,12 +101,29 @@ describe("确定模拟快照工厂", () => {
       water_dispense: { delta_steps: 100_000, speed_raw: 1080 },
     };
     expect(snapshot.actions).toEqual({
+      transfer_valve: { intake_us: 500, dispense_us: 1500, settle_ms: 500 },
       syringe_capacity_nl: "5000000", dropwise_portions: 10, dropwise_interval_ms: 1000,
       pre_clean: { ...clean, cycles: 1 }, post_clean: clean, standalone_clean: clean,
       shake: { half_stroke_steps: 100, speed_raw: 4000, dwell_ms: 0 }, vision_final_review_timeout_ms: 10_000,
     });
   });
 
+  it("旧快照省略通用阀参数，原格式和哈希保持不变", () => {
+    const snapshot = mutableCopy(createSimulationSnapshot()); delete snapshot.actions.transfer_valve; snapshot.content_hash = expectedHash(snapshot);
+    const before = canonicalJson(snapshot), checked = validateSimulationSnapshotInput(snapshot);
+    expect(checked.valid).toBe(true); expect(canonicalJson(snapshot)).toBe(before); expect(snapshot.actions.transfer_valve).toBeUndefined();
+    expect(hasValidSimulationSnapshotHash(snapshot)).toBe(true);
+  });
+  it("固定阀参数核对输出范围、稳定时长和取排液区别", () => {
+    const snapshot = createSimulationSnapshot();
+    for (const transfer_valve of [{ intake_us: 499, dispense_us: 1500, settle_ms: 500 },
+      { intake_us: 500, dispense_us: 2501, settle_ms: 500 }, { intake_us: 500, dispense_us: 1500, settle_ms: 60001 }]) {
+      expect(validate({ ...snapshot, actions: { ...snapshot.actions, transfer_valve } }).valid).toBe(false);
+    }
+    const same = mutableCopy(snapshot); same.actions.transfer_valve = { intake_us: 500, dispense_us: 500, settle_ms: 500 }; same.content_hash = expectedHash(same);
+    const checked = validateSimulationSnapshotInput(same); expect(checked.valid).toBe(false);
+    if (!checked.valid) expect(checked.issues.some(issue => issue.path === "/actions/transfer_valve/dispense_us")).toBe(true);
+  });
   it("资源绑定、比例和能力按资源固定，模拟范围与现有设备配置一致", () => {
     const snapshot = createSimulationSnapshot();
     const profile = createSimulationProfile();

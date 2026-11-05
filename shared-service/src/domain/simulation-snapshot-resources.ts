@@ -65,7 +65,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
       speed(name, clean[step].speed_raw, `${path}/${step}/speed_raw`);
     }
   }
-  function cleanValves(clean: CleanStrategyConfiguration, path: string): void {
+  function cleanValves(clean: Pick<CleanStrategyConfiguration, "intake_us" | "dispense_us">, path: string): void {
     for (const field of ["intake_us", "dispense_us"] as const) {
       if (clean[field] < 500 || clean[field] > 2500) out(`${path}/${field}`, "阀输出超出 500 至 2500 µs。");
     }
@@ -90,6 +90,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     cleanSegments(clean, path);
     cleanValves(clean, path);
   }
+  if (snapshot.actions.transfer_valve !== undefined) cleanValves(snapshot.actions.transfer_valve, "/actions/transfer_valve");
   shakeAndCounts();
   return issues;
 }
