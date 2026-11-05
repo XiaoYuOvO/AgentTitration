@@ -16,7 +16,7 @@ export async function seedWaterPosition(store: SimulationBusinessPort, input: Ac
     changes: [{ entity_kind: EntityKind.Device, entity_id: input.device.entity_id, expected_version: 0, replacement: input.device },
       ...input.inventories.map(replacement => ({ entity_kind: EntityKind.Inventory as const, entity_id: replacement.entity_id, expected_version: 0, replacement }))] });
   const accepted = { ...input.task, value: { ...input.task.value, status: TaskStatus.Accepted, started_at: null, progress: null,
-    budgets: input.task.value.budgets.map(budget => ({ ...budget, reserved_steps: "0" })) } };
+    budgets: input.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } };
   await save({ event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(1203), correlation: { operation_id: fixtureId(1204), task_id: input.task.entity_id },
     input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: input.task.entity_id, expected_version: 0, replacement: accepted }],
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: input.task.value.plan } });

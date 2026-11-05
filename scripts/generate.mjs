@@ -21,7 +21,7 @@ import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcce
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema, TailIsolationRecordSchema } from "../dist/contracts/src/tail-isolation.js";
 import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
-import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema } from "../dist/contracts/src/simulation-commit.js";
+import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectDraftSchema, SimulationPumpEffectRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "../dist/contracts/src/task-position-refresh.js";
 import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
@@ -35,6 +35,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  SimulationPumpEffectDraft: SimulationPumpEffectDraftSchema,
+  SimulationPumpEffectRecord: SimulationPumpEffectRecordSchema,
   SimulationValveEffectDraft: SimulationValveEffectDraftSchema,
   SimulationValveEffectRecord: SimulationValveEffectRecordSchema,
   SimulationPositionAdvanceDraft: SimulationPositionAdvanceDraftSchema,

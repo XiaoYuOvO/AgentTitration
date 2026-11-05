@@ -18,7 +18,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [受理资源](<../../../contracts/src/task-acceptance-resources.ts>)固定项目版本、模型标签与批次浓度。未知浓度和原单位保留。
 - [模拟任务](<../../../contracts/src/simulation-task.ts>)保存固定计划、动作身份、预算与在途单元。资源包字段可省略，旧记录保持原样。
 - [本地任务提交](<../../../contracts/src/task-commit.ts>)定义任务受理、管理和纯进度的闭合草稿与记录。任务创建仅由受理完成，分别保存原计划和固定任务。
-- [模拟业务提交](<../../../contracts/src/simulation-commit.ts>)统一任务、设备和库存。初始化保存声明及完整快照。UV 的 advance 分支使用三实体替换；[定位 position 分支](<position-effect-commit.md>)使用任务、设备两实体替换。reserve、settle 分别保存事实输入与单成员结算键。[position_advance](<water-position-advance.md>)只替换零位移任务，私存重算当前设备前提。[阀提交](<valve-effect-commit.md>)使用任务、设备两实体替换，并保存原液路基值。
+- [模拟业务提交](<../../../contracts/src/simulation-commit.ts>)统一任务、设备和库存。初始化保存声明及完整快照。UV 的 advance 分支使用三实体替换；[定位 position 分支](<position-effect-commit.md>)使用任务、设备两实体替换。reserve、settle 分别保存事实输入与单成员结算键。[position_advance](<water-position-advance.md>)只替换零位移任务，私存重算当前设备前提。[阀提交](<valve-effect-commit.md>)使用任务、设备两实体替换，并保存原液路基值。[泵提交](<pump-effect-commit.md>)保存排液前基值，重算预算和针筒余量后发布两实体。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
@@ -49,7 +49,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [定位后的新鲜查询](<water-position-query.md>)绑定最近定位提交，查询平台或 Z 后原子更新设备和任务依赖。写入器及重放核对原终态和派生观测同值，查询保留阶段、预算及液路。独立模拟 Pico 已验证抬针、平台查询、平移、Z 查询和下针。
 - [零位移推进](<water-position-advance.md>)只发布任务，缺少运动版本时仍可跳过已到位阶段。最近定位提交索引在同步成功后更新，查询从该索引核对任务和设备。独立模拟 Pico 已验证零位移抬针、零位移平移、Z 查询和下针。
 - [加水排液阀候选](<water-valve-transition.md>)从固定通用阀参数准备 VALVE 单元。预留将输出退为未知候选，成功后进入排液泵阶段。内部切换保留针筒内容及来源依据，预算与库存保持原值。[阀两实体提交](<valve-effect-commit.md>)负责私存重算、因果事实及重放。[阀执行器](<water-valve-executor.md>)在预留刷盘后派发命令，保存登记及原终态，再提交结算。独立模拟 Pico 已验证非零和零位移定位后切阀，完整加水驱动仍待接入。
-- [加水排液泵候选](<water-pump-transition.md>)在阀成功后构造 PMOVE SYRINGE 单元。成功终态确认本批预算并精确扣减余量，累计进度后进入抬针阶段。私存重算、重放和派发仍待接入。
+- [加水排液泵候选](<water-pump-transition.md>)在阀成功后构造 PMOVE SYRINGE 单元。成功终态确认本批预算并精确扣减余量，累计进度后进入抬针阶段。[泵两实体提交](<pump-effect-commit.md>)复核原预留及完整事实链，重放和恢复沿用同一私存匹配。单元派发仍待接入。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [服务应用](<../../src/application/service-application.ts>)统一规范内容去重与跨用途实验名额。受理刷盘并读回任务后，请求保存固定创建结果，后台继续执行。未知结果保留名额，查询显示进程内阻塞代码。

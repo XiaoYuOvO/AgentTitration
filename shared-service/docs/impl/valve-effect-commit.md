@@ -6,7 +6,7 @@
 
 [阀草稿装配](<../../src/application/tasks/valve-effect-draft.ts>)组合候选、提交 UUID、关联和时间。公开[业务契约](<../../../contracts/src/simulation-commit.ts>)保存独立 valve 操作，变更固定为任务、设备两个已有实体。预留无事实输入，结算恰好引用一个原终态。
 
-[静态分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)分别编译及预热 UV、定位、零位移和阀 Schema。[草稿校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)及[记录 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)复用该分派。
+[静态分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)按业务操作分别编译及预热 Schema。[草稿校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)及[记录 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)复用该分派。
 
 [阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)从私存实体复核任务与动作身份。预留、结算由具体阶段处理器和静态完整表负责。新预留要求全部任务均无在途单元，并从当前状态重算完整替换值。
 

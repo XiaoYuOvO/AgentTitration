@@ -10,7 +10,7 @@ export enum EffectCommitPhase {
   Reserve = "reserve",
   Settle = "settle",
 }
-export enum SimulationEffectOperation { Position = "position", PositionAdvance = "position_advance", Valve = "valve" }
+export enum SimulationEffectOperation { Position = "position", PositionAdvance = "position_advance", Valve = "valve", Pump = "pump" }
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties, TUnion } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
@@ -69,7 +69,7 @@ const reserve = effect(EffectCommitPhase.Reserve), settle = effect(EffectCommitP
 export const SimulationEffectDraftSchema = Type.Union([reserve.draft, settle.draft]);
 export const SimulationEffectRecordSchema = Type.Union([reserve.record, settle.record]);
 const twoEntityChanges = Type.Tuple([updatedChanges.items[0], updatedChanges.items[1]]);
-function twoEntityEffect<const O extends SimulationEffectOperation.Position | SimulationEffectOperation.Valve, const P extends EffectCommitPhase>(operation: O, phase: P) {
+function twoEntityEffect<const O extends SimulationEffectOperation.Position | SimulationEffectOperation.Valve | SimulationEffectOperation.Pump, const P extends EffectCommitPhase>(operation: O, phase: P) {
   const payload = closed({ operation: Type.Literal(operation), phase: Type.Literal(phase),
     action_result: Type.Null(), now_ms: RecoveryInputSchema.properties.now_ms });
   const fields = { ...effectFields, changes: twoEntityChanges,
@@ -80,6 +80,9 @@ function twoEntityEffect<const O extends SimulationEffectOperation.Position | Si
 }
 const positionReserve = twoEntityEffect(SimulationEffectOperation.Position, EffectCommitPhase.Reserve), positionSettle = twoEntityEffect(SimulationEffectOperation.Position, EffectCommitPhase.Settle);
 const valveReserve = twoEntityEffect(SimulationEffectOperation.Valve, EffectCommitPhase.Reserve), valveSettle = twoEntityEffect(SimulationEffectOperation.Valve, EffectCommitPhase.Settle);
+const pumpReserve = twoEntityEffect(SimulationEffectOperation.Pump, EffectCommitPhase.Reserve), pumpSettle = twoEntityEffect(SimulationEffectOperation.Pump, EffectCommitPhase.Settle);
+export const SimulationPumpEffectDraftSchema = Type.Union([pumpReserve.draft, pumpSettle.draft]);
+export const SimulationPumpEffectRecordSchema = Type.Union([pumpReserve.record, pumpSettle.record]);
 export const SimulationValveEffectDraftSchema = Type.Union([valveReserve.draft, valveSettle.draft]);
 export const SimulationValveEffectRecordSchema = Type.Union([valveReserve.record, valveSettle.record]);
 export const SimulationPositionEffectDraftSchema = Type.Union([positionReserve.draft, positionSettle.draft]);
@@ -104,16 +107,17 @@ export const RecoveryCommitSchema = closed({ event_type: Type.Literal(JournalEve
 const recoveryEnvelope = createJournalRecordSchema(JournalEventType.RecoveryCommitted, closed({ ...RecoveryPayloadSchema.properties, ...recoveryFields }));
 export const RecoveryRecordSchema = closed({ ...recoveryEnvelope.properties, correlation: initialCorrelation });
 export type RecoveryCommit = DeepReadonly<Static<typeof RecoveryCommitSchema>>;
-export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema, typeof SimulationPositionAdvanceDraftSchema, typeof SimulationValveEffectDraftSchema]>
-  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema]);
-export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema, typeof SimulationPositionEffectRecordSchema, typeof TaskPositionRefreshRecordSchema, typeof SimulationPositionAdvanceRecordSchema, typeof SimulationValveEffectRecordSchema]>
-  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema, SimulationPositionEffectRecordSchema, TaskPositionRefreshRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema]);
+export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema, typeof SimulationPositionAdvanceDraftSchema, typeof SimulationValveEffectDraftSchema, typeof SimulationPumpEffectDraftSchema]>
+  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema]);
+export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema, typeof SimulationPositionEffectRecordSchema, typeof TaskPositionRefreshRecordSchema, typeof SimulationPositionAdvanceRecordSchema, typeof SimulationValveEffectRecordSchema, typeof SimulationPumpEffectRecordSchema]>
+  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema, SimulationPositionEffectRecordSchema, TaskPositionRefreshRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema]);
 export type SimulationBusinessEntity = DeepReadonly<Static<typeof SimulationBusinessEntitySchema>>;
 export type SimulationEntityChange = DeepReadonly<Static<typeof SimulationEntityChangeSchema>>;
 export type SimulationInitializationDraft = DeepReadonly<Static<typeof SimulationInitializationDraftSchema>>;
 export type SimulationEffectDraft = DeepReadonly<Static<typeof SimulationEffectDraftSchema>>;
 export type SimulationPositionEffectDraft = DeepReadonly<Static<typeof SimulationPositionEffectDraftSchema>>;
 export type SimulationValveEffectDraft = DeepReadonly<Static<typeof SimulationValveEffectDraftSchema>>;
+export type SimulationPumpEffectDraft = DeepReadonly<Static<typeof SimulationPumpEffectDraftSchema>>;
 export type SimulationPositionAdvanceDraft = DeepReadonly<Static<typeof SimulationPositionAdvanceDraftSchema>>;
 export type SimulationBusinessCommit = DeepReadonly<Static<typeof SimulationBusinessCommitSchema>>;
 export type SimulationBusinessPayload = SimulationBusinessCommit["payload"];
