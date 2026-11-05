@@ -1,9 +1,9 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import type { NativeCommandDescription, Pump } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { DeviceStateOperation, DeviceStatePreparationSchema } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit, DeviceStateObservation, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
+import type { DeviceStateCommit, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
@@ -67,7 +67,7 @@ class SystemStateProjector extends StateProjector<ObservationKind.SystemState> {
       mode: state.mode, armed: context.known(state.armed, PhysicalBasis.BoardReported) };
   }
 }
-abstract class PumpResourceProjector<P extends Pump> {
+abstract class PositionResourceProjector<P extends DeviceStatePositionResource> {
   abstract readonly resource: P;
   project(context: DeviceStateContext, state: StateMap[ObservationKind.ResourceState]["state"]): SimulationDevice {
     const current = context.input.device.value, previous = current.resources[this.resource];
@@ -87,19 +87,23 @@ abstract class PumpResourceProjector<P extends Pump> {
     return context.reported<boolean>(null, previous.stopped, PhysicalBasis.BoardReported);
   }
 }
-class SyringeResourceProjector extends PumpResourceProjector<DeviceResource.Syringe> { override readonly resource = DeviceResource.Syringe; }
-class WaterResourceProjector extends PumpResourceProjector<DeviceResource.Water> { override readonly resource = DeviceResource.Water; }
-class UvResourceProjector extends PumpResourceProjector<DeviceResource.Uv> { override readonly resource = DeviceResource.Uv; }
-const pumpResources: { readonly [P in Pump]: PumpResourceProjector<P> } = Object.freeze({
+class SyringeResourceProjector extends PositionResourceProjector<DeviceResource.Syringe> { override readonly resource = DeviceResource.Syringe; }
+class WaterResourceProjector extends PositionResourceProjector<DeviceResource.Water> { override readonly resource = DeviceResource.Water; }
+class UvResourceProjector extends PositionResourceProjector<DeviceResource.Uv> { override readonly resource = DeviceResource.Uv; }
+class XResourceProjector extends PositionResourceProjector<DeviceResource.X> { override readonly resource = DeviceResource.X; }
+class YResourceProjector extends PositionResourceProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
+class ZResourceProjector extends PositionResourceProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
+const positionResources: { readonly [P in DeviceStatePositionResource]: PositionResourceProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeResourceProjector(), [DeviceResource.Water]: new WaterResourceProjector(), [DeviceResource.Uv]: new UvResourceProjector(),
+  [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(),
 });
 class ResourceStateProjector extends StateProjector<ObservationKind.ResourceState> {
-  override resource(observation: StateMap[ObservationKind.ResourceState]): Pump { return observation.resource; }
+  override resource(observation: StateMap[ObservationKind.ResourceState]): DeviceStatePositionResource { return observation.resource; }
   override matches(command: NativeCommandDescription, observation: StateMap[ObservationKind.ResourceState]): boolean {
     return command.operation === NativeOperation.State && command.params.resource === observation.resource;
   }
   override project(context: DeviceStateContext, observation: StateMap[ObservationKind.ResourceState]): SimulationDevice {
-    return pumpResources[observation.resource].project(context, observation.state);
+    return positionResources[observation.resource].project(context, observation.state);
   }
 }
 type TerminalOperation = StateMap[ObservationKind.Terminal]["result"]["operation"];
@@ -109,7 +113,7 @@ abstract class TerminalProjector<O extends TerminalOperation> {
   abstract matches(command: NativeCommandDescription, result: TerminalMap[O], current: SimulationDevice): boolean;
   abstract project(context: DeviceStateContext, result: TerminalMap[O]): SimulationDevice;
 }
-abstract class PumpCapabilityProjector<P extends Pump> {
+abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> {
   abstract readonly resource: P;
   project(context: DeviceStateContext, capability: TerminalMap[NativeOperation.Capabilities]["payload"]): SimulationDevice {
     const current = context.input.device.value;
@@ -128,21 +132,53 @@ abstract class PumpCapabilityProjector<P extends Pump> {
       && max_delta !== null && max_delta > 0 && min_speed !== null && min_speed > 0 && max_speed !== null && max_speed > 0);
   }
 }
-class SyringeCapabilityProjector extends PumpCapabilityProjector<DeviceResource.Syringe> { override readonly resource = DeviceResource.Syringe; }
-class WaterCapabilityProjector extends PumpCapabilityProjector<DeviceResource.Water> { override readonly resource = DeviceResource.Water; }
-class UvCapabilityProjector extends PumpCapabilityProjector<DeviceResource.Uv> { override readonly resource = DeviceResource.Uv; }
-const pumpCapabilities: { readonly [P in Pump]: PumpCapabilityProjector<P> } = Object.freeze({
+class SyringeCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Syringe> { override readonly resource = DeviceResource.Syringe; }
+class WaterCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Water> { override readonly resource = DeviceResource.Water; }
+class UvCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Uv> { override readonly resource = DeviceResource.Uv; }
+class XCapabilityProjector extends MotionCapabilityProjector<DeviceResource.X> { override readonly resource = DeviceResource.X; }
+class YCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
+class ZCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
+class PlatformCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Platform> { override readonly resource = DeviceResource.Platform; }
+const motionCapabilities: { readonly [P in DeviceStateMotionResource]: MotionCapabilityProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeCapabilityProjector(), [DeviceResource.Water]: new WaterCapabilityProjector(), [DeviceResource.Uv]: new UvCapabilityProjector(),
+  [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(),
+  [DeviceResource.Platform]: new PlatformCapabilityProjector(),
 });
 class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabilities> {
-  override resource(result: TerminalMap[NativeOperation.Capabilities]): Pump { return result.payload.resource; }
+  override resource(result: TerminalMap[NativeOperation.Capabilities]): DeviceStateMotionResource { return result.payload.resource; }
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Capabilities]): boolean {
     return command.operation === NativeOperation.Capabilities && command.params.page === result.payload.page;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Capabilities]): SimulationDevice {
     context.connected();
     requireState(result.effect === Effect.None && result.basis === EvidenceBasis.Software);
-    return pumpCapabilities[result.payload.resource].project(context, result.payload);
+    return motionCapabilities[result.payload.resource].project(context, result.payload);
+  }
+}
+class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
+  override resource(): DeviceResource.Platform { return DeviceResource.Platform; }
+  override matches(command: NativeCommandDescription): boolean {
+    return command.operation === NativeOperation.State && command.params.resource === DeviceResource.Platform;
+  }
+  override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.State]): SimulationDevice {
+    context.connected(); context.protocol(payload.state_version);
+    const current = context.input.device.value;
+    requireState(payload.platform_version >= (current.platform_version ?? 0));
+    const changed = payload.platform_version !== current.platform_version;
+    return { ...current, device_state_version: context.version, protocol_state_version: payload.state_version, platform_version: payload.platform_version,
+      resources: { ...current.resources,
+        X: this.axis(context, DeviceResource.X, payload.x_ref, payload.x_est, changed),
+        Y: this.axis(context, DeviceResource.Y, payload.y_ref, payload.y_est, changed),
+        Z: this.axis(context, DeviceResource.Z, payload.z_ref, payload.z_est, changed) } };
+  }
+  private axis(context: DeviceStateContext, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z,
+    reference: ReferenceKind, position: number | null, changed: boolean): ResourcePhysicalState {
+    const previous = context.input.device.value.resources[resource];
+    return { ...previous,
+      reference: context.reported<Exclude<ReferenceKind, ReferenceKind.Unknown>>(reference === ReferenceKind.Unknown ? null : reference, previous.reference, PhysicalBasis.BoardReported),
+      position: context.reported<number>(position, previous.position, PhysicalBasis.CommandDerived),
+      ...(changed ? { resource_version: null, board_position: context.unknown<number>(previous.board_position),
+        counter_source: CounterSource.Unknown, stopped: context.unknown<boolean>(previous.stopped) } : {}) };
   }
 }
 class UvIdleHaltProjector extends TerminalProjector<NativeOperation.Halt> {
@@ -222,7 +258,7 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
   }
 }
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
-  [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
+  [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });
 function terminalResource<O extends TerminalOperation>(operation: O, result: TerminalMap[O]): ProjectedResource { return terminalProjectors[operation].resource(result); }
 function projectTerminal<O extends TerminalOperation>(operation: O, context: DeviceStateContext, result: TerminalMap[O]) { return terminalProjectors[operation].project(context, result); }

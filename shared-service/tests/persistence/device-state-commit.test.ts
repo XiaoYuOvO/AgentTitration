@@ -112,12 +112,155 @@ function syringeCommand(delta_steps: number, pump_version: number, valve_version
 function moveQuery(env: Awaited<ReturnType<typeof setup>>, id: number, delta: number, version: number, unknown = false, command: NativeCommandDescription = syringeCommand(delta, version)) {
   return query(env, syringeResult(delta, version + 2, unknown), id, true, instance, undefined, undefined, command);
 }
+const platformCommand = { operation: NativeOperation.State, params: { resource: DeviceResource.Platform } } as const;
+function platformObservation(platform_version = 4, state_version = platform_version + 8) {
+  return { kind: ObservationKind.Terminal, result: { operation: NativeOperation.State, result_code: TerminalCode.Ok,
+    reason: "NONE", effect: Effect.None, basis: EvidenceBasis.Software,
+    payload: { state_version, platform_version, x_ref: ReferenceKind.Manual, x_est: 20,
+      y_ref: ReferenceKind.Manual, y_est: 30, z_ref: ReferenceKind.Manual, z_est: 0, z_safe: true } } } as const;
+}
+function queryPlatform(env: Awaited<ReturnType<typeof setup>>, id: number, observation: DeviceStateObservation = platformObservation(),
+  registered = true, origin = instance, command: NativeCommandDescription = platformCommand) {
+  return query(env, observation, id, registered, origin, undefined, undefined, command);
+}
+function declaredPlatformDevice() {
+  const initial = declaredSyringeDevice(), metadata = { knowledge: PhysicalKnowledge.Known, basis: PhysicalBasis.OperatorDeclared,
+    evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
+  const axis = { resource_version: 2, reference: { ...metadata, value: ReferenceKind.Manual }, position: { ...metadata, value: 12 },
+    board_position: { ...metadata, value: 12 }, counter_source: CounterSource.Command, stopped: { ...metadata, value: true } } as const;
+  return { ...initial, value: { ...initial.value, platform_version: 3, resources: { ...initial.value.resources, X: axis, Y: axis, Z: axis } } } as const;
+}
 function gate() {
   let release = () => {};
   const promise = new Promise<void>(resolve => { release = resolve; });
   return { promise, release };
 }
 describe("新鲜设备状态原子提交", () => {
+  it.each([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)("%s明细与能力只更新目标资源，未知反馈保留候选并可重放", async resource => {
+    const env = await setup(declaredSyringeDevice(), false);
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
+    const state = { ...uv, resource, state: { ...uv.state, busy: true } } as const;
+    expect((await env.writer.commit(await query(env, state, 2))).status).toBe(WriteStatus.Durable);
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.resources[resource]).toMatchObject({ resource_version: 2, reference: { value: "MANUAL", basis: "board_reported" },
+      position: { value: 12, basis: "command_derived" }, board_position: { value: 12, basis: "command_derived" }, stopped: { value: false } });
+    expect({ ...current.value.resources, [resource]: before.value.resources[resource] }).toEqual(before.value.resources);
+    const capability = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, resource } } } as const;
+    expect((await env.writer.commit(await query(env, capability, 3))).status).toBe(WriteStatus.Durable);
+    const capable = env.writer.readDevice(device_id)!;
+    expect(capable.value.capabilities[resource]).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
+    expect({ ...capable.value.capabilities, [resource]: current.value.capabilities[resource] }).toEqual(current.value.capabilities);
+    expect(capable.value.resources).toEqual(current.value.resources);
+    expect((await env.writer.commit(await query(env, { ...state, state: { ...state.state, resource_version: 3, busy: false,
+      ref_kind: ReferenceKind.Unknown, estimated_steps: null, board_steps: null, board_source: CounterSource.Unknown } }, 4))).status).toBe(WriteStatus.Durable);
+    const unknown = env.writer.readDevice(device_id)!;
+    expect(unknown.value.resources[resource]).toMatchObject({ resource_version: 3, reference: { knowledge: "unknown", candidate: { value: "MANUAL" } },
+      position: { knowledge: "unknown", candidate: { value: 12 } }, board_position: { knowledge: "unknown", candidate: { value: 12 } },
+      stopped: { knowledge: "unknown", candidate: { value: false } } });
+    expect((await env.writer.commit(await query(env, { ...capability, result: { ...capability.result,
+      payload: { ...capability.result.payload, verified: false } } }, 5))).status).toBe(WriteStatus.Durable);
+    const final = env.writer.readDevice(device_id)!;
+    expect(final.value.capabilities[resource]).toMatchObject({ knowledge: "unknown", candidate: { value: true } });
+    expect(final.value.resources).toEqual(unknown.value.resources); expect(final.value.liquid_path).toEqual(before.value.liquid_path);
+    expect(final.value.platform_version).toBeNull(); expect(env.writer.readInventory(fixtureId(44))).toEqual(inventory);
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(final);
+  });
+  it("平台同版保留明细，变版刷盘后撤销旧明细且未知汇总保留候选", async () => {
+    const env = await setup(declaredPlatformDevice(), false);
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const initial = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
+    const same = platformObservation(3);
+    expect((await env.writer.commit(await queryPlatform(env, 2, { ...same, result: { ...same.result,
+      payload: { ...same.result.payload, x_est: 12, y_est: 12, z_est: 12, z_safe: false } } }))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!;
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      expect(before.value.resources[resource].resource_version).toBe(2);
+      expect(before.value.resources[resource].board_position).toEqual(initial.value.resources[resource].board_position);
+      expect(before.value.resources[resource].stopped).toEqual(initial.value.resources[resource].stopped);
+    }
+    const draft = await queryPlatform(env, 3), syncing = gate(), proceed = gate();
+    env.files.beforeSync = async () => { syncing.release(); await proceed.promise; };
+    const pending = env.writer.commit(draft); await syncing.promise; expect(env.writer.readDevice(device_id)).toEqual(before);
+    proceed.release(); expect((await pending).status).toBe(WriteStatus.Durable); env.files.beforeSync = null;
+    const changed = env.writer.readDevice(device_id)!;
+    expect(draft.payload.resource).toBe(DeviceResource.Platform);
+    expect(changed.value).toMatchObject({ platform_version: 4, protocol_state_version: 12,
+      resources: { X: { position: { value: 20 } }, Y: { position: { value: 30 } }, Z: { position: { value: 0 } } } });
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      expect(changed.value.resources[resource]).toMatchObject({ resource_version: null, counter_source: "UNKNOWN",
+        reference: { value: "MANUAL", basis: "board_reported", evidence_ids: draft.input_event_ids },
+        position: { basis: "command_derived", evidence_ids: draft.input_event_ids },
+        board_position: { knowledge: "unknown", candidate: { value: 12 }, unknown_reason: "evidence_invalidated" },
+        stopped: { knowledge: "unknown", candidate: { value: true } } });
+    }
+    expect({ ...changed.value, device_state_version: before.value.device_state_version, protocol_state_version: before.value.protocol_state_version,
+      platform_version: before.value.platform_version, resources: { ...changed.value.resources, X: before.value.resources.X,
+        Y: before.value.resources.Y, Z: before.value.resources.Z } }).toEqual(before.value);
+    for (const [index, resource] of ([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).entries()) {
+      const steps = [20, 30, 0][index]!;
+      expect((await env.writer.commit(await query(env, { ...uv, resource,
+        state: { ...uv.state, state_version: 12, resource_version: 3, estimated_steps: steps, board_steps: steps } }, index + 4))).status).toBe(WriteStatus.Durable);
+    }
+    const details = env.writer.readDevice(device_id)!;
+    expect((await env.writer.commit(await queryPlatform(env, 7))).status).toBe(WriteStatus.Durable);
+    const retained = env.writer.readDevice(device_id)!;
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      expect(retained.value.resources[resource].resource_version).toBe(3);
+      expect(retained.value.resources[resource].board_position).toEqual(details.value.resources[resource].board_position);
+      expect(retained.value.resources[resource].stopped).toEqual(details.value.resources[resource].stopped);
+    }
+    const unknown = platformObservation(5), observation = { ...unknown, result: { ...unknown.result,
+      payload: { ...unknown.result.payload, x_ref: ReferenceKind.Unknown, x_est: null } } };
+    for (const id of [8, 9]) expect((await env.writer.commit(await queryPlatform(env, id, observation))).status).toBe(WriteStatus.Durable);
+    const final = env.writer.readDevice(device_id)!;
+    expect(final.value.resources.X).toMatchObject({ resource_version: null, reference: { knowledge: "unknown", candidate: { value: "MANUAL" } },
+      position: { knowledge: "unknown", candidate: { value: 20 } }, board_position: { knowledge: "unknown", candidate: { value: 20 } },
+      stopped: { knowledge: "unknown", candidate: { value: true } } });
+    expect(final.value.resources.Z.position).toMatchObject({ knowledge: "known", value: 0 });
+    expect(final.value.liquid_path).toEqual(initial.value.liquid_path); expect(env.writer.readInventory(fixtureId(44))).toEqual(inventory);
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(final); expect(replay.readInventory(fixtureId(44))).toEqual(inventory);
+  });
+  it("首次建立平台版本也撤销既有三轴明细并保留候选", async () => {
+    const initial = declaredPlatformDevice(), env = await setup({ ...initial, value: { ...initial.value, platform_version: null } }, false);
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    expect((await env.writer.commit(await queryPlatform(env, 2))).status).toBe(WriteStatus.Durable);
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.platform_version).toBe(4);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      expect(current.value.resources[resource]).toMatchObject({ resource_version: null, counter_source: "UNKNOWN",
+        board_position: { knowledge: "unknown", candidate: { value: 12 } }, stopped: { knowledge: "unknown", candidate: { value: true } } });
+    }
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(current);
+  });
+  it("平台查询绑定资源与身份，拒绝版本回退及错误能力页，同步失败保留原设备", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!;
+    expect((await env.writer.commit(await queryPlatform(env, 2, platformObservation(), false))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await queryPlatform(env, 3, platformObservation(), true, fixtureId(999)))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await queryPlatform(env, 4, platformObservation(), true, instance,
+      { operation: NativeOperation.State, params: { resource: DeviceResource.Z } }))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, { ...uv, resource: DeviceResource.Z }, 5, true, instance, undefined, undefined,
+      { operation: NativeOperation.State, params: { resource: DeviceResource.X } }))).status).toBe(WriteStatus.Rejected);
+    const capability = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, page: 0, next_page: 1, resource: DeviceResource.Platform } } } as const;
+    expect((await env.writer.commit(await query(env, capability, 6, true, instance, 1))).status).toBe(WriteStatus.Rejected);
+    expect(env.writer.readDevice(device_id)).toEqual(before);
+    expect((await env.writer.commit(await queryPlatform(env, 7))).status).toBe(WriteStatus.Durable);
+    expect((await env.writer.commit(await query(env, capability, 8))).status).toBe(WriteStatus.Durable);
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.capabilities.PLATFORM).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
+    await expect(queryPlatform(env, 9, platformObservation(3, 12))).rejects.toThrow();
+    await expect(queryPlatform(env, 10, platformObservation(4, 11))).rejects.toThrow();
+    const draft = await queryPlatform(env, 11, platformObservation(5)); env.files.throwSync = true;
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault);
+    expect(env.writer.readDevice(device_id)).toEqual(current);
+  });
   it("管理针筒往返撤销内容及跳过依据，零步保留液路并可重放", async () => {
     const env = await setup(declaredSyringeDevice(), false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);

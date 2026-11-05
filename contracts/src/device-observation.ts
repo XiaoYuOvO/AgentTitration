@@ -39,6 +39,7 @@ export const M1CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next
   can_halt: Type.Boolean(), can_report_executed_steps: Type.Boolean(), ref_required: Type.Boolean(), min_position: nullable(Steps), max_position: nullable(Steps),
   max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
 export const M1CapabilityResultSchema = terminal(NativeOperation.Capabilities, M1CapabilityPayloadSchema);
+export const M1PlatformStateResultSchema = terminal(NativeOperation.State, platform);
 export const M1IdleHaltPayloadSchema = closed({ target_id: Type.Literal(0), state_version: ProtocolVersion, mode,
   b1_stop_state: Type.Enum(StopState), b2_stop_state: Type.Enum(StopState), target_operation: Type.Literal(ResultPresence.None),
   target_phase: Type.Literal(ResultPresence.None), target_result_code: Type.Literal(ResultPresence.None), target_data: Type.Null() });
