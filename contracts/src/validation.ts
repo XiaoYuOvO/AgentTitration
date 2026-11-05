@@ -3,6 +3,7 @@ import addFormats from "ajv-formats";
 import type { Static, TSchema } from "@sinclair/typebox";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import { JsonValueSchema } from "./runtime.js";
+import { ReferencedSchemaCompiler } from "./schema-compilation.js";
 
 const ajv = new Ajv({
   strict: true,
@@ -10,9 +11,11 @@ const ajv = new Ajv({
   coerceTypes: false,
   removeAdditional: false,
   useDefaults: false,
+  inlineRefs: false,
 });
 addFormats.default(ajv);
 ajv.addSchema(JsonValueSchema);
+const compiler = new ReferencedSchemaCompiler(ajv);
 
 export type SchemaIssue = Readonly<{
   path: string;
@@ -33,7 +36,7 @@ function issuePath(error: ErrorObject): string {
 }
 
 export function createValidator<S extends TSchema>(schema: S, warmup = false): (input: unknown) => ValidationResult<Static<S>> {
-  const validate: ValidateFunction<Static<S>> = ajv.compile<Static<S>>(schema);
+  const validate: ValidateFunction<Static<S>> = ajv.compile<Static<S>>(compiler.schema(schema));
   if (warmup) validate(null);
   return (input) => {
     if (validate(input)) return { valid: true, value: input };
