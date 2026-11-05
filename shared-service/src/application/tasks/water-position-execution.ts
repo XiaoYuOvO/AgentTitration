@@ -9,7 +9,7 @@ export enum WaterPositionExecutionStatus { Succeeded = "succeeded", Rejected = "
 export enum WaterPositionExecutionCode {
   ExecutorBusy = "executor_busy", ExecutorBlocked = "executor_blocked", InvalidState = "invalid_state",
   CommunicationGenerationChanged = "communication_generation_changed", StorageUnavailable = "storage_unavailable",
-  ReserveNotDurable = "reserve_not_durable", StorageEpochChanged = "storage_epoch_changed",
+  ReserveNotDurable = "reserve_not_durable", AdvanceNotDurable = "advance_not_durable", StorageEpochChanged = "storage_epoch_changed",
   ReservationInvalidated = "reservation_invalidated", DeviceNotRegistered = "device_not_registered",
   RegistrationNotDurable = "registration_not_durable", DeviceTerminalUnavailable = "device_terminal_unavailable",
   ObservationNotDurable = "observation_not_durable", SettleNotDurable = "settle_not_durable", RefreshNotDurable = "refresh_not_durable", ExecutionFailed = "execution_failed",
@@ -19,6 +19,8 @@ export type WaterPositionExecutionRequest = Readonly<{
   execution_identity: NonNullable<WaterPositionInput["execution_identity"]>;
   reserve_commit_id: string; settle_commit_id: string; correlation: Correlation;
 }>;
+export type WaterPositionAdvanceRequest = Pick<WaterPositionExecutionRequest, "task_id" | "expected_task_version" | "identity" | "correlation">
+  & Readonly<{ operation_id: string; commit_id: string }>;
 export type WaterPositionRejectedCode = WaterPositionExecutionCode.ExecutorBusy | WaterPositionExecutionCode.InvalidState
   | WaterPositionExecutionCode.CommunicationGenerationChanged | WaterPositionErrorCode;
 export type WaterPositionBlockedCode = Exclude<WaterPositionExecutionCode, WaterPositionExecutionCode.ExecutorBusy | WaterPositionExecutionCode.InvalidState> | WaterPositionErrorCode;

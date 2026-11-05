@@ -23,6 +23,9 @@ import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
+import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
+import { publishedPositionAnchor } from "./business-position-anchor.js";
+import type { PositionAnchor } from "./business-position-anchor.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { deviceStateMatches } from "./business-device-state-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
@@ -82,6 +85,7 @@ export class BusinessCommitState {
   private commits = new Map<string, CommitEntry>();
   private settlements = new Map<string, PublishedEffectSettlement>();
   private facts = new Map<string, DurableFact>();
+  private positionAnchors = new Map<string, PositionAnchor>();
 
   unfinishedTaskIds(): string[] {
     return [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Task
@@ -105,12 +109,13 @@ export class BusinessCommitState {
   }
   fork(): BusinessCommitState {
     const copy = new BusinessCommitState();
-    const snapshot = structuredClone({ entities: this.entities, commits: this.commits, settlements: this.settlements, facts: this.facts });
+    const snapshot = structuredClone({ entities: this.entities, commits: this.commits, settlements: this.settlements, facts: this.facts, positionAnchors: this.positionAnchors });
     copy.entities = snapshot.entities;
     copy.commits = snapshot.commits;
     copy.settlements = snapshot.settlements;
     copy.facts = snapshot.facts;
-    for (const index of [copy.commits, copy.settlements, copy.facts]) {
+    copy.positionAnchors = snapshot.positionAnchors;
+    for (const index of [copy.commits, copy.settlements, copy.facts, copy.positionAnchors]) {
       for (const entry of index.values()) Object.freeze(entry.receipt);
     }
     return copy;
@@ -168,7 +173,10 @@ export class BusinessCommitState {
     return null;
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({ entities: this.entities, facts: this.facts, settlements: this.settlements }, draft)) {
+    if (isPositionAdvance(draft) && !positionAdvanceMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Zero position advance does not match current task and device.");
+    }
+    if (draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({ entities: this.entities, facts: this.facts, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Task position query does not match its prior settlement and durable facts.");
     }
     if (draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.facts, draft)) {
@@ -213,9 +221,12 @@ export class BusinessCommitState {
     if (isPositionEffect(draft)) {
       for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, position_before });
     }
+    const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
+    if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.entities = entities;
     this.commits = commits;
     this.settlements = settlements;
+    this.positionAnchors = positionAnchors;
   }
 
   private initializationMatches(draft: SimulationInitializationDraft): boolean {

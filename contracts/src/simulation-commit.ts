@@ -10,7 +10,7 @@ export enum EffectCommitPhase {
   Reserve = "reserve",
   Settle = "settle",
 }
-export enum SimulationEffectOperation { Position = "position" }
+export enum SimulationEffectOperation { Position = "position", PositionAdvance = "position_advance" }
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties, TUnion } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
@@ -81,6 +81,15 @@ function positionEffect<const P extends EffectCommitPhase>(phase: P) {
 const positionReserve = positionEffect(EffectCommitPhase.Reserve), positionSettle = positionEffect(EffectCommitPhase.Settle);
 export const SimulationPositionEffectDraftSchema = Type.Union([positionReserve.draft, positionSettle.draft]);
 export const SimulationPositionEffectRecordSchema = Type.Union([positionReserve.record, positionSettle.record]);
+const positionAdvanceCorrelation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id"]).properties,
+  task_id: Uuid, action_id: Uuid, operation_id: Uuid });
+const positionAdvancePayload = closed({ operation: Type.Literal(SimulationEffectOperation.PositionAdvance), phase: Type.Null(), action_result: Type.Null(),
+  device_id: Uuid, expected_device_version: PositiveInteger, now_ms: RecoveryInputSchema.properties.now_ms });
+const positionAdvanceFields = { commit_id: Uuid, input_event_ids: Type.Tuple([]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([updatedChanges.items[0]]) };
+export const SimulationPositionAdvanceDraftSchema = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: positionAdvanceCorrelation,
+  ...positionAdvanceFields, payload: positionAdvancePayload });
+const positionAdvanceEnvelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...positionAdvancePayload.properties, ...positionAdvanceFields }));
+export const SimulationPositionAdvanceRecordSchema = closed({ ...positionAdvanceEnvelope.properties, correlation: positionAdvanceCorrelation });
 export const RecoveryPayloadSchema = closed({ operation: Type.Literal(RecoveryOperation.Recover), mock: Type.Literal(true),
   recovery_event_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms, recovered_at: Timestamp,
   previous_boundary: closed({ record_seq: NonNegativeInteger, record_hash: Sha256 }),
@@ -92,15 +101,16 @@ export const RecoveryCommitSchema = closed({ event_type: Type.Literal(JournalEve
 const recoveryEnvelope = createJournalRecordSchema(JournalEventType.RecoveryCommitted, closed({ ...RecoveryPayloadSchema.properties, ...recoveryFields }));
 export const RecoveryRecordSchema = closed({ ...recoveryEnvelope.properties, correlation: initialCorrelation });
 export type RecoveryCommit = DeepReadonly<Static<typeof RecoveryCommitSchema>>;
-export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema]>
-  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema]);
-export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema, typeof SimulationPositionEffectRecordSchema, typeof TaskPositionRefreshRecordSchema]>
-  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema, SimulationPositionEffectRecordSchema, TaskPositionRefreshRecordSchema]);
+export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema, typeof SimulationPositionAdvanceDraftSchema]>
+  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema, SimulationPositionAdvanceDraftSchema]);
+export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema, typeof SimulationPositionEffectRecordSchema, typeof TaskPositionRefreshRecordSchema, typeof SimulationPositionAdvanceRecordSchema]>
+  = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema, SimulationPositionEffectRecordSchema, TaskPositionRefreshRecordSchema, SimulationPositionAdvanceRecordSchema]);
 export type SimulationBusinessEntity = DeepReadonly<Static<typeof SimulationBusinessEntitySchema>>;
 export type SimulationEntityChange = DeepReadonly<Static<typeof SimulationEntityChangeSchema>>;
 export type SimulationInitializationDraft = DeepReadonly<Static<typeof SimulationInitializationDraftSchema>>;
 export type SimulationEffectDraft = DeepReadonly<Static<typeof SimulationEffectDraftSchema>>;
 export type SimulationPositionEffectDraft = DeepReadonly<Static<typeof SimulationPositionEffectDraftSchema>>;
+export type SimulationPositionAdvanceDraft = DeepReadonly<Static<typeof SimulationPositionAdvanceDraftSchema>>;
 export type SimulationBusinessCommit = DeepReadonly<Static<typeof SimulationBusinessCommitSchema>>;
 export type SimulationBusinessPayload = SimulationBusinessCommit["payload"];
 

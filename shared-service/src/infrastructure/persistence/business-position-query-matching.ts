@@ -5,16 +5,16 @@ import type { DeviceStateCommit } from "../../../../contracts/src/device-state-c
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterPositionQueryContext } from "../../application/tasks/water-position-query.js";
 import { sameValue } from "../../domain/collections.js";
-import type { DurableFact, PublishedEffectSettlement } from "./business-commit-state.js";
+import type { DurableFact } from "./business-commit-state.js";
+import type { PositionAnchor } from "./business-position-anchor.js";
 import { deviceStateMatches } from "./business-device-state-matching.js";
 import { canonicalJson } from "./canonical-json.js";
 
-type State = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>; facts: ReadonlyMap<string, DurableFact>; settlements: ReadonlyMap<string, PublishedEffectSettlement> }>;
+type State = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>; facts: ReadonlyMap<string, DurableFact>; anchors: ReadonlyMap<string, PositionAnchor> }>;
 const hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 function owner(fact: DurableFact, draft: TaskPositionRefreshDraft): boolean {
   const source = fact.draft.correlation, identity = draft.correlation;
@@ -39,10 +39,9 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
   try {
     const task = state.entities.get(`task/${draft.changes[0].entity_id}`), device = state.entities.get(`device/${draft.changes[1].entity_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-    const anchor = state.settlements.get(singleMemberSettlementKey(draft.payload.position_operation_id, EffectCommitPhase.Settle));
-    if (!anchor || !("position_before" in anchor) || anchor.draft.payload.phase !== EffectCommitPhase.Settle
-      || anchor.draft.commit_id !== draft.payload.position_commit_id || !sameValue(task, anchor.draft.changes[0].replacement)
-      || !sameValue(device, anchor.draft.changes[1].replacement)) return false;
+    const anchor = state.anchors.get(task.entity_id);
+    if (!anchor || anchor.operation_id !== draft.payload.position_operation_id || anchor.commit_id !== draft.payload.position_commit_id
+      || !sameValue(task, anchor.task) || !sameValue(device, anchor.device)) return false;
     const observed = state.facts.get(draft.input_event_ids[0]);
     if (!observed || observed.draft.event_type !== JournalEventType.DeviceObservation || !owner(observed, draft)) return false;
     const snapshot = task.value.snapshot;
@@ -53,7 +52,7 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
         && payload.operation_id === draft.correlation.operation_id && payload.communication_generation === draft.correlation.communication_generation
         && payload.pico_request_id === draft.correlation.pico_request_id && payload.unit_id === draft.correlation.unit_id && payload.command.operation === NativeOperation.State && payload.command.params.resource === draft.payload.resource
         && sameValue(payload.resources, [draft.payload.resource]) && payload.member_effects.length === 0
-        && sameValue(payload.reservation_commit_ids, [anchor.draft.commit_id]) && payload.target_operation_id === null
+        && sameValue(payload.reservation_commit_ids, [anchor.commit_id]) && payload.target_operation_id === null
         && sameValue(payload.snapshot_refs, { config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
     });
     if (!intent) return false;

@@ -1,3 +1,5 @@
+import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
+import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
@@ -39,15 +41,19 @@ function nativeTransport() {
   };
   return { transport, now: () => clock };
 }
-function referenceCounter(axis: ResourcePhysicalState): ResourcePhysicalState {
-  if (axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
-  return { ...axis, board_position: { ...axis.board_position, value: 0 } };
+function referenceCounter(axis: ResourcePhysicalState, position: number): ResourcePhysicalState {
+  if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
+  return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id }), base = createWaterPositionContext();
+  const definition = ValidatedTaskDefinition.create(base.task);
+  if (!definition) throw new Error("Fixture task unavailable.");
+  const target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 });
+  const x = initial.target_xy ? target.x_steps : 10, y = initial.target_xy ? target.y_steps : -20, z = initial.z ?? 100;
   const snapshot = base.task.value.snapshot, hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
   const snapshot_refs = { config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) };
   const local = nativeTransport(), now = worker ? Date.now : local.now;
@@ -64,7 +70,7 @@ export async function waterPositionRuntime(worker = false) {
       if (terminal.status !== DeviceTicketStatus.Terminal || terminal.result.result_code !== TerminalCode.Ok) throw new Error("Preparation failed.");
       return terminal.result;
     }
-    for (const [resource, position_steps] of [[DeviceResource.X, 10], [DeviceResource.Y, -20], [DeviceResource.Z, 100]] as const) {
+    for (const [resource, position_steps] of [[DeviceResource.X, x], [DeviceResource.Y, y], [DeviceResource.Z, z]] as const) {
       await command({ operation: NativeOperation.Reference, params: { resource, position_steps, resource_version: 1 } });
     }
     const system = await command({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
@@ -72,8 +78,9 @@ export async function waterPositionRuntime(worker = false) {
     const armed = await command({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
     if (armed.operation !== NativeOperation.Arm) throw new Error("ARM unavailable.");
     const input = await seedWaterPosition(writer, { ...base, device: { ...base.device, value: { ...base.device.value,
-      communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, resources: { ...base.device.value.resources,
-        X: referenceCounter(base.device.value.resources.X), Y: referenceCounter(base.device.value.resources.Y), Z: referenceCounter(base.device.value.resources.Z) } } } });
+      communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
+      resources: { ...base.device.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
+        Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } });
     const options: WaterPositionExecutorOptions = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(),
       service_instance_id: binding.service_instance_id, device_id: input.device.entity_id, snapshot_refs, now };
     const position = new WaterPositionExecutor(options), query = new WaterPositionQueryExecutor(options);
