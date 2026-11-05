@@ -32,7 +32,7 @@ STATE PLATFORM 保存全局状态版本、平台版本及 X、Y、Z 的参考和
 
 CAPS 第 0、1、2 页分别报告 PLATFORM、X、Y 已验证的软件定位能力。unit 为 STEP，范围沿用同一轴边界。can_move、can_report_executed_steps、ref_required、verified 为 true。can_home、can_abort、can_halt 保持 false。hardware_verified 保持 false。
 
-M1 观测接收 MXY 非拒绝终态，保存 AT1 的完整 8 字段载荷。平台查询使用既有 STATE 终态载荷。X、Y 单资源查询继续产生资源状态观测。发送意图、登记和观测通过原事实策略刷盘。原始事实不直接替换业务设备、液路或库存。
+M1 观测接收 MXY 非拒绝终态，保存 AT1 的完整 8 字段载荷。平台查询使用既有 STATE 终态载荷。X、Y 单资源查询继续产生资源状态观测。发送意图、登记和观测通过原事实策略刷盘。[查询投影](<platform-state-commit.md>)和[管理运动投影](<platform-motion-commit.md>)随后显式提交设备替换，液路和库存保持原值。
 
 ## 代码与验证
 

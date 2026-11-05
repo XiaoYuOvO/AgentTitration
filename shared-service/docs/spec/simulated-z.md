@@ -28,7 +28,7 @@ SYNC 和保活失效撤销运动许可，已受理 Z 单元仍按原期限完成
 
 CAPS 第 3 页报告 Z 的 STEP 能力。can_move、can_report_executed_steps、ref_required 和 verified 为 true。can_home、can_abort 和 can_halt 保持 false。模拟验证继续保持 hardware_verified=false。
 
-M1 观测增加 MZ 非拒绝终态，载荷复用有限单轴运动字段。STATE Z 沿用资源状态观测。发送意图、登记、终态和查询通过正式设备端口及事实策略保存。当前设备状态提交仍限定原有资源，MZ 事实不直接替换设备业务实体。
+M1 观测接收 MZ 非拒绝终态，载荷复用有限单轴运动字段。STATE Z 沿用资源状态观测。发送意图、登记、终态和查询通过正式设备端口及事实策略保存。[查询投影](<platform-state-commit.md>)和[管理运动投影](<platform-motion-commit.md>)在事实刷盘后显式提交设备替换。
 
 ## 代码与验证
 

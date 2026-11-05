@@ -16,7 +16,7 @@ DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 按 operat
 
 ## 事实与当前状态
 
-提交引用已刷盘的 SYSTEM/泵/三轴状态、平台 STATE、泵/三轴/平台 CAPS、无活动 HALT、成功 VALVE 或管理针筒终态。原实例、原通信代次、观察代次及操作身份必须一致。意图和 protocol_registered 均须已刷盘，顺序为意图、登记、观测。STATE 核对资源，CAPS 核对请求页，HALT 核对无活动目标及版本关系。VALVE 核对输出、稳定时长与阀版本。管理针筒核对当前泵、阀版本及请求位移。具体规则由投影类提供。
+提交引用已刷盘的查询、无活动 HALT、成功 VALVE 或管理运动终态。查询覆盖 SYSTEM、泵、三轴、平台及对应 CAPS。管理运动接入针筒、MXY 与 MZ。原实例、原通信代次、观察代次及操作身份必须一致。意图和 protocol_registered 均须已刷盘，顺序为意图、登记、观测。STATE 核对资源，CAPS 核对请求页，HALT 核对无活动目标及版本关系。VALVE 核对输出、稳定时长与阀版本。管理运动核对本次私存依赖版本及请求位移。具体规则由投影类提供。
 
 SYSTEM 观测必须报告通信已同步。设备尚无通信代次时，可绑定本次代次；已有代次时必须相同。资源和平台提交要求设备已绑定相同代次。协议状态版本、本次资源版本及平台汇总版本均不得退后。已有在途任务单元时，事实仍可保存，设备状态提交被拒绝。
 
@@ -38,7 +38,7 @@ busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留
 
 管理 VALVE 终态更新液路输出和阀版本，采用 command_derived 依据。原针筒内容保留，管理切换清除清洗跳过依据。完整替换规则见[阀输出状态提交](<valve-state-commit.md#液路替换>)。
 
-管理 PMOVE SYRINGE 更新针筒运动状态。非零运动撤销旧内容依据，UNKNOWN 保留候选并建立未知影响。具体规则见[针筒结果投影](<syringe-state-commit.md>)。
+管理 PMOVE SYRINGE 更新针筒运动状态。非零运动撤销旧内容依据，UNKNOWN 保留候选并建立未知影响。具体规则见[针筒结果投影](<syringe-state-commit.md>)。[管理 XY/Z 结果](<platform-motion-commit.md>)更新对应运动依据及版本，保留整个液路。
 
 ## 原子性与重放
 
