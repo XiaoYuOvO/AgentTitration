@@ -8,7 +8,7 @@
 
 ## 状态契约
 
-DeviceStateObservation 的 ResourceState 资源扩展为 3 类泵。成功 CAPS 的 payload.resource 同样限定 3 类泵。DeviceStatePayload.resource 增加 SYRINGE 和 WATER，其余字段、单设备替换及单事实引用保持原规则。
+三泵投影使用 SYRINGE、WATER、UV 的 ResourceState 和成功 CAPS 终态。DeviceStatePayload.resource 使用本次观测资源。单设备替换及单事实引用保持原规则。三轴和平台采用[平台状态投影](<platform-state-commit.md>)，共用查询与能力的闭合契约。
 
 STATE 提交要求同一同步连接。发送意图必须查询本次资源。协议状态版本及该泵资源版本不得退后。3 类泵按同一规则更新：
 
