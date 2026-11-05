@@ -4,6 +4,8 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import { TaskRuntimeEntitySchema } from "../../../contracts/src/task-runtime-schema.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "./collections.js";
+import { resolveTransferPosition } from "./transfer-location.js";
+import type { ResolvedTransferPosition } from "./transfer-location.js";
 
 const validateTask = createValidator(SimulationTaskEntitySchema);
 const validateCurrent = createValidator(TaskRuntimeEntitySchema);
@@ -27,6 +29,8 @@ export class ValidatedTaskDefinition {
   get plan(): FixedPlan { return this.fixed.plan; }
   get snapshot(): SimulationSnapshot { return this.fixed.snapshot; }
   get action_ids(): readonly string[] { return this.fixed.action_ids; }
+
+  resolvePosition(request: unknown): ResolvedTransferPosition { return resolveTransferPosition(this.snapshot, request); }
 
   current(entity: unknown): SimulationTaskEntity | undefined {
     const checked = validateCurrent(entity);

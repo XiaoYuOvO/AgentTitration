@@ -54,7 +54,7 @@
 
 - [命令模型](<../shared-service/docs/spec/command-model.md>)。
 - [M1 类型、端口与状态映射](<../shared-service/docs/spec/m1-contracts.md>)。
-- [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。[取排液位置解析](<../shared-service/docs/spec/transfer-location.md>)从固定任务解析来源、目标和废液轴步数。设备依赖见[模拟针筒运动](<../shared-service/docs/spec/simulated-syringe.md>)，代码入口见[针筒与阀依赖实现](<../shared-service/docs/impl/simulated-syringe.md>)。
+- [首版动作行为](<../shared-service/docs/spec/action-behavior.md>)。[取排液位置解析](<../shared-service/docs/spec/transfer-location.md>)从固定任务解析来源、目标和废液轴步数，代码见[位置解析实现](<../shared-service/docs/impl/transfer-location.md>)。设备依赖见[模拟针筒运动](<../shared-service/docs/spec/simulated-syringe.md>)，代码入口见[针筒与阀依赖实现](<../shared-service/docs/impl/simulated-syringe.md>)。
 - [模拟 Z 运动](<../shared-service/docs/spec/simulated-z.md>)提供抬针与下针的有限运动及原始事实，代码见[Z 运动实现](<../shared-service/docs/impl/simulated-z.md>)。
 - [模拟 XY 定位](<../shared-service/docs/spec/simulated-xy.md>)检查平台版本与 Z 安全高度，并保存平台查询，代码见[XY 定位实现](<../shared-service/docs/impl/simulated-xy.md>)。
 - [模拟双泵 PAR](<../shared-service/docs/spec/simulated-pump-parallel.md>)提供清洗的同板双泵执行与成员事实。代码入口见[双泵 PAR 实现](<../shared-service/docs/impl/simulated-pump-parallel.md>)。
