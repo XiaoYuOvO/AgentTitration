@@ -38,7 +38,7 @@ unit.next_progress 的父阶段为 dispense，子阶段为 pump，父 node_index
 
 终态 applied_us 须等于命令输出，阀版本须大于原请求版本，settle_elapsed_ms 不少于规定稳定时长。输出及版本投影复用既有管理阀结果校验，内部结算按任务液路规则保留来源依据。
 
-成功后清空在途和父子 pending_unit_id，采用 unit.next_progress，并刷新包含阀和液路版本的依赖。任务与设备版本再次增加，液路版本再次增加。输出保存为 command_derived，引用本终态事件。针筒内容已知时液路为 known，否则保留 unknown。
+成功后清空在途和父子 pending_unit_id，采用 unit.next_progress，并刷新包含阀和液路版本的依赖。任务与设备版本再次增加，液路版本再次增加。输出保存为 command_derived，引用本终态事件。针筒内容已知时液路为 known，否则保留 unknown。后续[排液泵候选](<water-pump-transition.md>)复核液路和资源前提，成功后进入抬针阶段。
 
 内部阀切换保留 last_source、last_completed_action 和原 invalidated_by。原有效 skip_basis 随液路版本更新，已有失效依据保持失效。预算、库存、针筒内容、确认脉冲及资源位置保持原值，不确认排液或完成动作。
 
