@@ -45,6 +45,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [UvAction](<../../src/application/actions/uv-action.ts>)量化固定用量，检查入口库存、预算和设备就绪。动作使用注入身份生成单段 PMOVE 候选，pump 阶段核对已刷盘终态后生成完成决策。
 - [UV 预留](<../../src/application/tasks/uv-task-reserve.ts>)把任务启动、预算与库存预留装入三实体候选。UV 位置与停止状态保留旧候选，不提前确认运动。[UV 结算](<../../src/application/tasks/uv-task-settle.ts>)匹配原实例、代次、编号与完整成功量，精确结算后在内部计算 pump 与 done。
 - [UV 执行器](<../../src/application/tasks/uv-task-executor.ts>)先提交预留，再派发原单元。登记与终态分别处理，保存事实后提交三实体结算。存储故障、未知提交结果或失配事实使实例阻塞。状态查询读取写入器的已发布值，运动期间保持可用。
+- [加水定位执行器](<water-position-executor.md>)绑定任务版本和取排液子节点，预留刷盘后复核授权及通信代次，再派发 MXY/MZ。登记失败时仍尝试保存原终态，成功时提交两实体结算。通信失步及存储故障保留原预留并阻塞后续执行。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [服务应用](<../../src/application/service-application.ts>)统一规范内容去重与跨用途实验名额。受理刷盘并读回任务后，请求保存固定创建结果，后台继续执行。未知结果保留名额，查询显示进程内阻塞代码。

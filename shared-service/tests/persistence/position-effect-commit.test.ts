@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { EntityKind } from "../../../contracts/src/common.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { EffectCommitPhase, SimulationOperation } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
-import { TaskCommitOperation, TaskCommitPhase } from "../../../contracts/src/task-commit.js";
+import { seedWaterPosition } from "../fixtures/water-position-store.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
 import { WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
@@ -27,21 +26,8 @@ async function setup(stage = TransferStage.Lift) {
   const input = createWaterPositionContext(stage), files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
-  expect((await writer.commit({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(1201), correlation: { operation_id: fixtureId(1202) },
-    input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: fixtureId(205), snapshot: input.task.value.snapshot },
-    changes: [{ entity_kind: EntityKind.Device, entity_id: input.device.entity_id, expected_version: 0, replacement: input.device },
-      ...input.inventories.map(replacement => ({ entity_kind: EntityKind.Inventory as const, entity_id: replacement.entity_id, expected_version: 0, replacement }))] })).status).toBe(WriteStatus.Durable);
-  const accepted = { ...input.task, value: { ...input.task.value, status: TaskStatus.Accepted, started_at: null, progress: null,
-    budgets: input.task.value.budgets.map(budget => ({ ...budget, reserved_steps: "0" })) } };
-  expect((await writer.commit({ event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(1203), correlation: { operation_id: fixtureId(1204), task_id: input.task.entity_id },
-    input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: input.task.entity_id, expected_version: 0, replacement: accepted }],
-    payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: input.task.value.plan } })).status).toBe(WriteStatus.Durable);
-  const task = { ...input.task, version: 2, value: { ...input.task.value, task_version: 2, progress_seq: 1 } };
-  expect((await writer.commit({ event_type: JournalEventType.EffectCommitted, commit_id: fixtureId(1205), correlation: { operation_id: fixtureId(1206), task_id: task.entity_id },
-    input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: 1, replacement: task }],
-    payload: { operation: TaskCommitOperation.Advance, phase: TaskCommitPhase.Progress, action_result: null } })).status).toBe(WriteStatus.Durable);
-  const context = { ...input, task }, reservation = WaterPositionReservation.create(context), unit = reservation.unit;
-  const correlation = { task_id: task.entity_id, action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id };
+  const context = await seedWaterPosition(writer, input), reservation = WaterPositionReservation.create(context), unit = reservation.unit;
+  const correlation = { task_id: context.task.entity_id, action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id };
   const reserve = positionEffectDraft(reservation.reservation, fixtureId(1207), correlation, input.now_ms);
   return { input: context, files, writer, codec, reservation, correlation, reserve };
 }
