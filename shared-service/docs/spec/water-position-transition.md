@@ -2,7 +2,7 @@
 
 ## 范围
 
-加水目标定位复用[定位阶段决策](<transfer-position.md>)，把子进度装入完整 DeviceUnit，并构造任务与设备的两实体候选。本片仅提供纯构造器；现有设备影响提交固定包含库存，写入器的两实体契约和派发由后续接入。候选不能当作持久化成功。
+加水目标定位复用[定位阶段决策](<transfer-position.md>)，把子进度装入完整 DeviceUnit，并构造任务与设备的两实体候选。候选通过[定位两实体提交](<position-effect-commit.md>)接入写入器。候选构造和持久化成功分别确认，命令派发由后续编排接入。
 
 当前支持 WaterStage.Target 中的 lift、move、lower，以及 WaterStage.Dispense 中的 lift_after。父动作和任务均保持进行中。取消、暂停中的在途结算及未知影响提交由后续专用路径处理。
 
@@ -12,7 +12,7 @@ WaterPositionReservation.create 接收 ActionContext 与可选固定任务定义
 
 子进度方向为 dispense，位置须为固定动作的 target_tube。来源为快照 bindings.valve_water 对应的唯一活跃容器，批次及针筒标定身份匹配。来源、确认量、预算和液路不因定位而变化。lift_after 还要求本次选定脉冲已全部确认。
 
-本次执行身份包含 unit_id、operation_id、pause_id，均为有效 UUID。初次父依赖为空时可建立定位依赖；已有定位依赖时继续严格复核。定位结果必须为非零 Device 候选，advance 和 pause 均不创建在途单元。
+定位构造器消费 unit_id 和 operation_id，两个身份均为有效 UUID。共享动作上下文可继续传入，暂停身份由动作入口使用。初次父依赖为空时可建立定位依赖；已有定位依赖时继续严格复核。定位结果必须为非零 Device 候选，advance 和 pause 均不创建在途单元。
 
 ## 预留候选
 
@@ -30,7 +30,7 @@ DeviceUnit 保存实际 MXY/MZ、原子进度节点、计划修订及本次依�
 
 成功后清空在途和两级 pending_unit_id，采用 unit.next_progress，并按结算设备刷新定位依赖。任务和设备版本再次增加，时间使用当前输入。预算、液路、库存、父动作阶段及已确认脉冲保持原值，不自动完成加水动作。
 
-UNKNOWN、拒绝、不完整结果、错误身份或已变化预留均拒绝结算。预留候选保持原值，不能继续下一阶段。调用方仍须刷盘预留、发送意图、登记和观测；后续写入器负责从私存事实核对顺序及重算。
+UNKNOWN、拒绝、不完整结果、错误身份或已变化预留均拒绝结算。预留候选保持原值，不能继续下一阶段。调用方须刷盘预留、发送意图、登记和观测。写入器按[定位提交规格](<position-effect-commit.md>)从私存事实核对顺序及重算。
 
 ## 代码与验证
 
