@@ -584,7 +584,7 @@ resource_profiles 按运动资源保存。channels 为板内通道数组；direc
 
 清洗策略保存 waste_id、intake_us、dispense_us、valve_settle_ms、before_dispense_wait_ms。aspirate、syringe_dispense、water_dispense 各自保存有符号 delta_steps 与 speed_raw。前置策略另保存 cycles；后置次数由 post_clean_count 决定，独立次数由动作 cycles 决定。次数只在对应入口计算，不与另一配置次数相乘。
 
-shake 保存 half_stroke_steps、speed_raw、dwell_ms。夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
+shake 保存 half_stroke_steps、speed_raw、dwell_ms。actions 可选 transfer_valve 保存通用取排液的 intake_us、dispense_us 和 settle_ms。输出为 500 至 2500 µs，取液与排液输出须不同，稳定时长为 0 至 60000 ms。新夹具固定为 500 µs、1500 µs 和 500 ms，参数参与哈希。旧快照可省略该对象并保持原哈希，使用阀阶段时要求对象已固定，见[加水排液阀](<water-valve-transition.md>)。其余夹具数值采用[已规定候选值](<configuration.md#候选设备参数>)，阀输出采用独立[模拟值](<../../../docs/spec/at1-engineering.md#模拟配置>)。
 
 模拟夹具布局至少包含 2 个网格来源、1 根目标管、1 个相机位和 1 个废液位。夹具数量用于覆盖验收场景，通用快照校验按实际实体和引用检查。3 类清洗可共用废液位。来源保存稳定容器、批次和格位身份。固定水源的批次可为 null。模拟库存初始量为明确已知夹具，并与真实库存分开。
 
