@@ -21,7 +21,7 @@ import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcce
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema, TailIsolationRecordSchema } from "../dist/contracts/src/tail-isolation.js";
 import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
-import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema } from "../dist/contracts/src/simulation-commit.js";
+import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
@@ -34,6 +34,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  SimulationPositionEffectDraft: SimulationPositionEffectDraftSchema,
+  SimulationPositionEffectRecord: SimulationPositionEffectRecordSchema,
   DeviceStateCommit: DeviceStateCommitSchema,
   DeviceStateRecord: DeviceStateRecordSchema,
   RuntimeServiceResult: RuntimeServiceResultSchema,

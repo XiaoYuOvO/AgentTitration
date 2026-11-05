@@ -1,6 +1,6 @@
 # 加水目标定位单元候选
 
-[加水定位构造器](<../../src/application/tasks/water-position-transition.ts>)提供 WaterPositionReservation。入口遵守[预留与成功结算规格](<../spec/water-position-transition.md>)，生成任务与设备的两实体候选。加水整体执行和两实体持久化仍待接入。
+[加水定位构造器](<../../src/application/tasks/water-position-transition.ts>)提供 WaterPositionReservation。入口遵守[预留与成功结算规格](<../spec/water-position-transition.md>)，生成任务与设备的两实体候选。候选通过[定位日志提交](<position-effect-commit.md>)写入与重放，加水整体执行仍待接入。
 
 ## 父进度与单元
 
@@ -8,7 +8,7 @@ create 从[固定任务定义](<../../src/domain/validated-task.ts>)核对当前
 
 [定位决策](<../../src/application/actions/transfer-position.ts>)负责实时许可、轴参考和运动限制。非零候选装入完整 DeviceUnit。unit.next_progress 保存加水父进度，保留阶段和已确认脉冲。成员影响为 none，液路为 preserve。
 
-预留候选在两级进度保存 pending_unit_id，并保存 inflight_unit。参与轴的位置、板计数和停止依据保留为未知候选。任务及设备版本随候选递增，查询发布仍由后续写入器负责。
+预留候选在两级进度保存 pending_unit_id，并保存 inflight_unit。参与轴的位置、板计数和停止依据保留为未知候选。任务及设备版本随候选递增，写入器同步成功后发布查询状态。
 
 MXY、MZ 分别由具体类选择参与轴，分派采用静态完整表。固定输入、预留及输出均独立只读。
 
@@ -24,7 +24,7 @@ settle 要求当前任务和设备仍等于预留替换值。派发身份和已�
 
 ## 接入边界
 
-构造器仅返回候选。当前业务 Schema 的设备影响分支仍要求三实体替换。两实体提交、私存事实匹配及重放是下一项依赖，随后接入发送器。当前服务准入继续支持全等待和单 UV。
+构造器只消费任务、设备、时间和单元与操作身份，resources 返回同一轴选择器的结果。两实体提交、私存事实匹配及重放已接入，详见[定位日志提交](<position-effect-commit.md>)。命令派发及完整加水编排仍待接入。当前服务准入继续支持全等待和单 UV。
 
 ## 验证入口
 
@@ -32,4 +32,4 @@ settle 要求当前任务和设备仍等于预留替换值。派发身份和已�
 
 拒绝路径覆盖零位移、许可关闭和旧依赖。来源、目标、父动作及派发身份分别核对。UNKNOWN、不完整结果或预留变化均保留在途状态。修改原输入不会改变命令、位置基值或成功进度。
 
-关键验证共 4 个文件、81 项测试通过，包含定位决策、UV 任务转换及设备状态提交。类型检查、构建及 83 份 Schema 生成通过。lint 为 0 条错误、57 条复杂度警告，其中 waterProgress 为 14。只读审查未发现确定的代码缺陷或主要路径漏项。
+候选及定位提交的关键验证共 4 个文件、86 项测试通过，包含 UV 三实体及设备状态提交。类型检查、构建及 85 份 Schema 生成通过。候选构造及分支校验已通过只读审查，结果见[定位提交验证](<position-effect-commit.md#验证入口>)。

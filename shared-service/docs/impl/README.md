@@ -18,7 +18,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [受理资源](<../../../contracts/src/task-acceptance-resources.ts>)固定项目版本、模型标签与批次浓度。未知浓度和原单位保留。
 - [模拟任务](<../../../contracts/src/simulation-task.ts>)保存固定计划、动作身份、预算与在途单元。资源包字段可省略，旧记录保持原样。
 - [本地任务提交](<../../../contracts/src/task-commit.ts>)定义任务受理、管理和纯进度的闭合草稿与记录。任务创建仅由受理完成，分别保存原计划和固定任务。
-- [模拟业务提交](<../../../contracts/src/simulation-commit.ts>)统一任务、设备和库存。初始化保存声明及完整快照；reserve、settle 分别保存三实体替换、事实输入与单成员结算键。
+- [模拟业务提交](<../../../contracts/src/simulation-commit.ts>)统一任务、设备和库存。初始化保存声明及完整快照。UV 的 advance 分支使用三实体替换；[定位 position 分支](<position-effect-commit.md>)使用任务、设备两实体替换。reserve、settle 分别保存事实输入与单成员结算键。
 - [模拟库存](<../../../contracts/src/inventory.ts>)分开保存余额、预留和未知影响。未知余额为 null，旧余额与原批次保留为候选。
 - [物理已知性](<../../../contracts/src/physical-state.ts>)逐项保存当前值、证据和旧候选。[液路模型](<../../../contracts/src/liquid-path.ts>)分开保存针筒内容、阀输出、来源及跳过依据。
 - [模拟设备](<../../../contracts/src/simulation-device.ts>)包含 8 类资源、12 类能力和完整液路。主机状态版本与协议版本分别维护。
@@ -54,7 +54,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
 - [首次日志初始化](<initial-publication.md>)校验模拟草稿，提交设备与库存，再准备初始基线和代次。入口经真实不覆盖发布并重读验证后，才返回初始化回执。
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入恢复后的设备状态准备。
-- [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)合并当前设备事实、任务和模拟业务 Schema。事实同步成功后才登记索引；结算核对预留、发送意图和终态的原身份及日志顺序。
+- [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)组合当前设备事实、任务和模拟业务 Schema。影响提交按 operation 分支编译并校验完整输入。事实同步成功后才登记索引；[定位结算](<position-effect-commit.md>)核对预留、意图、登记及观测的身份和日志顺序。
 - [新鲜设备状态提交](<device-state-commit.md>)从本次查询及管理终态重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。[模拟能力查询](<simulated-capabilities.md>)提供固定 CAPS 页。[无活动 HALT](<idle-halt.md>)提供原始停止事实，[三泵确认](<pump-stop-commit.md>)建立显式停止依据。[三泵状态与能力](<pump-state-commit.md>)更新对应资源，[平台与三轴投影](<platform-state-commit.md>)保存汇总、明细及未知候选。[管理阀输出](<valve-state-commit.md>)更新液路输出依据，[管理针筒结果](<syringe-state-commit.md>)保存运动状态与内容失效。[管理 XY/Z 结果](<platform-motion-commit.md>)更新位置及停止依据，保留未报告版本的未知性。终态使用具体投影类与静态表。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
 - [候选文件协调](<../../src/infrastructure/persistence/candidate-file.ts>)完成同步、分块重读、哈希和发布后核对。不确定结果保留证据并冻结引用；真实 AtomicFilePort 适配尚待接入。

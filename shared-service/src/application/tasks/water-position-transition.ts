@@ -47,6 +47,9 @@ export type PositionDispatchBinding = Readonly<{
   operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number;
 }>;
 export type SavedPositionObservation = Readonly<{ fact: SavedActionFact; receipt: DurableReceipt }>;
+export type WaterPositionInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{
+  execution_identity?: Readonly<{ unit_id: string; operation_id: string }>;
+}>;
 type WaterParent = Extract<WaterProgress, { completed: false }>;
 type PositionOperation = NativeOperation.MoveXy | NativeOperation.MoveZ;
 type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z;
@@ -141,12 +144,13 @@ function checkedEvidence(unit: WaterPositionUnit, device: SimulationDeviceEntity
 export class WaterPositionReservation {
   private constructor(private readonly before: Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>,
     readonly unit: WaterPositionUnit, readonly reservation: WaterPositionTransition) { Object.freeze(this); }
-  static create(input: ActionContext, fixed?: ValidatedTaskDefinition): WaterPositionReservation {
+  get resources(): readonly PositionAxis[] { return axisSelectors[this.unit.command.operation].axes; }
+  static create(input: WaterPositionInput, fixed?: ValidatedTaskDefinition): WaterPositionReservation {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task);
     requirePosition(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); requirePosition(task !== undefined);
     const before = immutableCopy({ task, device: input.device }), { parent, transfer } = waterProgress(before.task, definition), identity = input.execution_identity;
-    requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id, identity.pause_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity);
+    requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity);
     const dependencies = parent.dependency_versions;
     if (dependencies.device_state_version === null) requirePosition(sameValue(dependencies, { device_state_version: null,
       resource_versions: {}, platform_version: null, valve_version: null, liquid_path_version: null, sources: [] }));
@@ -166,7 +170,7 @@ export class WaterPositionReservation {
     return new WaterPositionReservation(before, unit, transition(EffectCommitPhase.Reserve, unit, before,
       updatedTask(task, pending, unit, input.now_ms), reservedDevice(before.device, unit.command), []));
   }
-  settle(current: ActionContext, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): WaterPositionTransition {
+  settle(current: Pick<ActionContext, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): WaterPositionTransition {
     const [taskChange, deviceChange] = this.reservation.changes;
     requirePosition(sameValue(current.task, taskChange.replacement) && sameValue(current.device, deviceChange.replacement));
     requirePosition(validId(commit_id).valid, WaterPositionErrorCode.InvalidIdentity);

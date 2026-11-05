@@ -8,7 +8,7 @@ import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contra
 import type { SimulationBusinessEntity, SimulationEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { DurableFact, PublishedSettlement } from "./business-commit-state.js";
+import type { DurableFact, PublishedEffectSettlement, PublishedSettlement } from "./business-commit-state.js";
 import { canonicalJson } from "./canonical-json.js";
 
 type ObservationDraft = Extract<DurableFact["draft"], { event_type: JournalEventType.DeviceObservation }>;
@@ -16,7 +16,7 @@ type IntentDraft = Extract<DurableFact["draft"], { event_type: JournalEventType.
 type EffectIdentity = SimulationEffectDraft["correlation"];
 type EffectState = Readonly<{
   entities: ReadonlyMap<string, SimulationBusinessEntity>;
-  settlements: ReadonlyMap<string, PublishedSettlement>;
+  settlements: ReadonlyMap<string, PublishedEffectSettlement>;
   facts: ReadonlyMap<string, DurableFact>;
 }>;
 
@@ -79,7 +79,7 @@ function evidenceMatches(state: EffectState, draft: SimulationEffectDraft, unit:
 }
 function settlementMatches(state: EffectState, draft: SimulationEffectDraft, unit: DeviceUnit): boolean {
   const reservation = state.settlements.get(singleMemberSettlementKey(draft.correlation.operation_id, EffectCommitPhase.Reserve));
-  if (!reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
+  if (!reservation || "position_before" in reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
   const device = state.entities.get(`device/${draft.changes[1].entity_id}`);
   return device?.entity_kind === EntityKind.Device && evidenceMatches(state, draft, unit, device, reservation);
 }

@@ -1,13 +1,14 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
-import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
+import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { deviceJournalValidators } from "./device-journal-codec.js";
 import { JournalCodec, JournalEventValidator } from "./journal-codec.js";
 import type { JournalEventValidators } from "./journal-codec.js";
+import { createEffectOperationValidator } from "./effect-operation-validation.js";
 
 class TaskAcceptedEventValidator extends JournalEventValidator<JournalEventType.TaskAccepted> {
   override readonly event_type = JournalEventType.TaskAccepted;
@@ -22,7 +23,7 @@ class TaskControlCommittedEventValidator extends JournalEventValidator<JournalEv
 const effectRecordSchema = Type.Union([LocalTaskProgressRecordSchema, SimulationEffectRecordSchema]);
 class EffectCommittedEventValidator extends JournalEventValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createValidator(effectRecordSchema, true);
+  private readonly validator = createEffectOperationValidator(effectRecordSchema, SimulationPositionEffectRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationInitializedEventValidator extends JournalEventValidator<JournalEventType.SimulationInitialized> {

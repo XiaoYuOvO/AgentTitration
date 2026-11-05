@@ -15,12 +15,14 @@ import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { M1FactDraftSchema } from "../../../../contracts/src/device-observation.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
+import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
+import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { deviceStateMatches } from "./business-device-state-matching.js";
 import { taskReferencesMatch } from "./business-task-references.js";
 import { createRecoveryCommit, recoveryMatches } from "./business-recovery-matching.js";
@@ -35,6 +37,11 @@ export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Read
 export type CommitSnapshot = Readonly<{ draft: SimulationBusinessCommit; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
+export type PositionBefore = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
+export type PublishedPositionSettlement = Readonly<{
+  draft: SimulationPositionEffectDraft; receipt: DurableReceipt; position_before: PositionBefore | null;
+}>;
+export type PublishedEffectSettlement = PublishedSettlement | PublishedPositionSettlement;
 export type DurableFact = Readonly<{ draft: DurableFactDraft; receipt: DurableReceipt; service_instance_id: string }>;
 type AlreadyCommitted = Extract<CommitResult, { status: "already_committed" }>;
 export type PreparedBusinessCommit = Readonly<{
@@ -65,13 +72,14 @@ function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: s
   return entity.entity_id === (entity.entity_kind === EntityKind.Device ? entity.value.device_id : entity.value.source_id);
 }
 function isDeviceEffect(draft: SimulationBusinessCommit): draft is SimulationEffectDraft {
-  return draft.event_type === JournalEventType.EffectCommitted && (draft.payload.phase === EffectCommitPhase.Reserve || draft.payload.phase === EffectCommitPhase.Settle);
+  return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === TaskCommitOperation.Advance
+    && (draft.payload.phase === EffectCommitPhase.Reserve || draft.payload.phase === EffectCommitPhase.Settle);
 }
 
 export class BusinessCommitState {
   private entities = new Map<string, SimulationBusinessEntity>();
   private commits = new Map<string, CommitEntry>();
-  private settlements = new Map<string, PublishedSettlement>();
+  private settlements = new Map<string, PublishedEffectSettlement>();
   private facts = new Map<string, DurableFact>();
 
   unfinishedTaskIds(): string[] {
@@ -117,13 +125,14 @@ export class BusinessCommitState {
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
       ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
+    const position_before = isPositionEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve ? this.positionBefore(draft) : null;
     const entities = new Map(this.entities);
     for (const change of draft.changes) entities.set(entityKey(change), structuredClone(change.replacement));
     const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = draft;
     return {
       status: BusinessCommitPreparationStatus.Ready, record_identity: snapshot.record_identity,
       record_draft: { event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } },
-      publish: (receipt) => this.publish(snapshot, entities, receipt),
+      publish: (receipt) => this.publish(snapshot, entities, receipt, position_before),
     };
   }
 
@@ -167,6 +176,9 @@ export class BusinessCommitState {
     if (draft.event_type === JournalEventType.SimulationInitialized && !this.initializationMatches(draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Simulation initialization identities or evidence do not match.");
     }
+    if (isPositionEffect(draft) && !positionEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Position effect does not match its durable reservation and facts.");
+    }
     if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Effect reservation or durable fact identities do not match.");
     }
@@ -184,11 +196,18 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private publish({ draft, content_hash }: CommitSnapshot, entities: Map<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {
+  private positionBefore(draft: SimulationPositionEffectDraft): PositionBefore | null {
+    const task = this.entities.get(`task/${draft.changes[0].entity_id}`), device = this.entities.get(`device/${draft.changes[1].entity_id}`);
+    return task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device ? { task, device } : null;
+  }
+  private publish({ draft, content_hash }: CommitSnapshot, entities: Map<string, SimulationBusinessEntity>, receipt: DurableReceipt, position_before: PositionBefore | null): void {
     const commits = new Map(this.commits), settlements = new Map(this.settlements);
     commits.set(draft.commit_id, { content_hash, receipt });
     if (isDeviceEffect(draft)) {
       for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt });
+    }
+    if (isPositionEffect(draft)) {
+      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, position_before });
     }
     this.entities = entities;
     this.commits = commits;

@@ -27,9 +27,9 @@
 
 ## 校验器装配
 
-[模拟日志 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)在装配时构造完整静态校验器表。模块导入不实例化全部模拟业务记录校验器。Effect 的联合 Schema 使用固定对象，公共 AJV 缓存复用编译结果。
+[模拟日志 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)在装配时构造完整静态校验器表。模块导入不实例化全部模拟业务记录校验器。Effect 按 operation 选择 advance 或 position 分支，分别编译及预热完整 Schema。分支使用固定 Schema 对象，公共 AJV 缓存复用编译结果。定位基值及事实核对见[两实体提交](<position-effect-commit.md>)。
 
-[草稿边界校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)按事件类型选择原闭合 Schema。本地和模拟模式分别使用完整静态表。公共联合契约保持原样，内部避免执行全集合的大型生成函数，修复普通主线程校验时的栈溢出。
+[草稿边界校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)按事件类型分派，再选择完整影响分支。本地和模拟模式分别使用完整静态表。公共联合契约保持完整，内部避免执行全集合的大型生成函数。
 
 ## 验证
 
