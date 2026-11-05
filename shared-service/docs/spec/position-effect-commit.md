@@ -2,7 +2,7 @@
 
 ## 范围与契约
 
-定位提交把[加水定位候选](<water-position-transition.md>)接入模拟日志写入器。提交只更新任务和设备。服务准入、命令派发及未知影响处置由后续编排接入。
+定位提交把[加水定位候选](<water-position-transition.md>)接入模拟日志写入器。提交只更新任务和设备。[定位执行器](<water-position-executor.md>)负责预留、派发及结算。服务准入、完整编排及未知影响处置由后续动作驱动接入。
 
 SimulationPositionEffectDraftSchema 与记录 Schema 使用 effect_committed。payload.operation 使用原生枚举 SimulationEffectOperation.Position，值为 position。phase 使用既有 reserve 或 settle，action_result 固定为 null。payload.now_ms 保存候选使用的时间，范围复用恢复输入的时间边界。
 
