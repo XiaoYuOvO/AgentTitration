@@ -6,11 +6,13 @@ import type { WireFrame } from "../../ports/device.js";
 export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT" }
 export type PumpState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown;
   position: number | null; counter: number | null; updated_at: number };
+export type PlatformMotionState = { version: number; x: PumpState; y: PumpState };
 export type ValveState = { version: number; output_us: number | null; updated_at: number };
 export type RegisteredRequest = { id: number; content: string; result: WireFrame | null };
 export interface SimulatedUnitContext {
   readonly pumps: Record<Pump, PumpState>;
   readonly z: PumpState;
+  readonly platform: PlatformMotionState;
   readonly valve: ValveState;
   armed: boolean;
   mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault;
@@ -19,7 +21,7 @@ export interface SimulatedUnitContext {
   result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown, data: string): void;
 }
 export abstract class SimulatedPicoUnit {
-  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ;
+  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy;
   readonly count: number = 1;
   protected constructor(readonly request: RegisteredRequest, readonly finish_at: number, readonly deadline: number) {}
   abstract busy(resource: StateResource): boolean;
@@ -78,7 +80,7 @@ export class SimulatedZUnit extends SimulatedPicoUnit {
   override busy(resource: StateResource): boolean { return resource === DeviceResource.Z; }
   override finish(context: SimulatedUnitContext, now: number): void {
     const z = context.z, delta = this.command.params.dz, timedOut = this.deadline < this.finish_at;
-    z.version++; z.updated_at = now;
+    z.version++; z.updated_at = now; context.platform.version++;
     if (timedOut) {
       z.reference = ReferenceKind.Unknown; z.position = null; z.counter = null;
       context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout;
@@ -89,6 +91,30 @@ export class SimulatedZUnit extends SimulatedPicoUnit {
     if (z.counter !== null) z.counter += delta;
     context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
     context.result(this.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${z.version},${delta},${delta},${delta}`);
+  }
+}
+export class SimulatedXyUnit extends SimulatedPicoUnit {
+  override readonly operation = NativeOperation.MoveXy;
+  constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.MoveXy>, now: number, delay: number) {
+    super(request, now + delay, now + command.params.timeout_ms);
+  }
+  override busy(resource: StateResource): boolean { return resource === DeviceResource.X || resource === DeviceResource.Y; }
+  override finish(context: SimulatedUnitContext, now: number): void {
+    const { dx, dy } = this.command.params, platform = context.platform, timedOut = this.deadline < this.finish_at;
+    for (const { state, delta } of [{ state: platform.x, delta: dx }, { state: platform.y, delta: dy }]) {
+      state.version++; state.updated_at = now;
+      if (timedOut) { state.reference = ReferenceKind.Unknown; state.position = null; state.counter = null; }
+      else {
+        if (state.position !== null) state.position += delta;
+        if (state.counter !== null) state.counter += delta;
+      }
+    }
+    platform.version++;
+    if (timedOut) { context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout; }
+    else { context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold; }
+    const head = timedOut ? `OPERATION_TIMEOUT,U,UNKNOWN` : `NONE,${dx === 0 && dy === 0 ? Effect.None : Effect.Full},SW`;
+    const counts = timedOut ? "?,?,?" : `${dx},${dx},${dy}`;
+    context.result(this.request, timedOut ? TerminalCode.Unknown : TerminalCode.Ok, `${head},${platform.version},${dx},${dy},${dx},${dy},${counts}`);
   }
 }
 export class SimulatedValveUnit extends SimulatedPicoUnit {

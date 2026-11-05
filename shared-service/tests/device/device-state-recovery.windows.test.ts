@@ -54,6 +54,84 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
+  it("XY往返、零步及UNKNOWN保存完整双X计量与平台查询", async () => {
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
+    const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
+    if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
+    const { writer, configuration } = recovery, device_id = configuration.config.data.simulation_device_id;
+    const before = writer.readDevice(device_id)!, inventory = writer.readInventory(configuration.snapshot.bindings.uv_pump);
+    const policy = new JournalDevicePolicy({ writer, service_instance_id });
+    const device = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport: createSimulatedByteTransport({ worker_entry: pico_entry }) });
+    port = device;
+    const synchronized = await device.synchronize();
+    if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error("Device synchronization failed.");
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id, snapshot_refs: { config_hash: configuration.snapshot.content_hash,
+      layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    const state = () => raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } });
+    await state();
+    for (const page of [0, 1, 2]) await raw.execute({ operation: NativeOperation.Capabilities, params: { page } });
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      await raw.execute({ operation: NativeOperation.Reference, params: { resource, position_steps: 0, resource_version: 1 } });
+    }
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: device.snapshot().system!.state_version, profile_version: 1 } });
+    await state();
+    const move = (dx: number, dy: number, platform_version: number, timeout_ms = 1000): NativeCommandDescription => ({ operation: NativeOperation.MoveXy,
+      params: { dx, dy, sx: 500, sy: 500, platform_version, timeout_ms } });
+    await raw.execute(move(100, -200, 4)); await state();
+    await raw.execute(move(-100, 200, 6)); await raw.execute(move(0, 0, 8)); await state();
+    await expect(raw.execute(move(10, 20, 10, 1))).rejects.toMatchObject({ code: RuntimeDeviceCode.CommandFailed });
+    await state();
+    expect(writer.readDevice(device_id)).toEqual(before);
+    expect(writer.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
+    expect(loaded.status).toBe("verified_prefix");
+    if (!loaded.publication) throw new Error("Publication unavailable.");
+    const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trim().split("\n").map(line => JSON.parse(line) as unknown);
+    const intents = records.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
+    const registrations = records.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
+    const facts = records.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });
+    const moves = intents.filter(record => record.payload.command.operation === NativeOperation.MoveXy);
+    expect(moves).toHaveLength(4);
+    for (const intent of moves) {
+      const command = intent.payload.command;
+      if (command.operation !== NativeOperation.MoveXy) throw new Error("MXY intent unavailable.");
+      const identity = { operation_id: intent.payload.operation_id, originating_service_instance_id: service_instance_id,
+        originating_communication_generation: synchronized.communication_generation,
+        observed_communication_generation: synchronized.communication_generation, pico_request_id: intent.payload.pico_request_id };
+      const registration = registrations.filter(record => record.payload.operation_id === intent.payload.operation_id);
+      const terminal = facts.filter(record => record.payload.operation_id === intent.payload.operation_id && record.payload.observation.kind === ObservationKind.Terminal);
+      expect(registration).toHaveLength(1); expect(terminal).toHaveLength(1);
+      expect(registration[0]!.payload).toMatchObject(identity); expect(terminal[0]!.payload).toMatchObject(identity);
+      expect(intent.record_seq).toBeLessThan(registration[0]!.record_seq); expect(registration[0]!.record_seq).toBeLessThan(terminal[0]!.record_seq);
+      const { dx, dy } = command.params, unknown = command.params.timeout_ms === 1;
+      expect(terminal[0]!.payload.observation).toEqual({ kind: ObservationKind.Terminal, result: { operation: NativeOperation.MoveXy,
+        result_code: unknown ? "UNKNOWN" : "OK", reason: unknown ? "OPERATION_TIMEOUT" : "NONE", effect: unknown ? "U" : dx === 0 && dy === 0 ? "N" : "F",
+        basis: unknown ? "UNKNOWN" : "SW", payload: { platform_version: command.params.platform_version + 2,
+          dx_requested: dx, dy_requested: dy, dx_sent: dx, dy_sent: dy,
+          xl_board_delta: unknown ? null : dx, xr_board_delta: unknown ? null : dx, y_board_delta: unknown ? null : dy } } });
+    }
+    const queries = intents.filter(record => record.payload.command.operation === NativeOperation.State && record.payload.command.params.resource === DeviceResource.Platform);
+    const platforms = queries.map(intent => {
+      const saved = facts.filter(record => record.payload.operation_id === intent.payload.operation_id && record.payload.observation.kind === ObservationKind.Terminal);
+      expect(saved).toHaveLength(1); expect(saved[0]!.record_seq).toBeGreaterThan(intent.record_seq);
+      const observation = saved[0]!.payload.observation;
+      if (observation.kind !== ObservationKind.Terminal || observation.result.operation !== NativeOperation.State
+        || observation.result.result_code !== TerminalCode.Ok || !("platform_version" in observation.result.payload)) throw new Error("Platform query unavailable.");
+      return observation.result.payload;
+    });
+    expect(platforms).toMatchObject([
+      { platform_version: 1, x_ref: "NONE", x_est: null, y_ref: "NONE", y_est: null, z_ref: "NONE", z_est: null, z_safe: false },
+      { platform_version: 4, x_ref: "MANUAL", x_est: 0, y_ref: "MANUAL", y_est: 0, z_ref: "MANUAL", z_est: 0, z_safe: true },
+      { platform_version: 6, x_est: 100, y_est: -200, z_est: 0, z_safe: true },
+      { platform_version: 10, x_est: 0, y_est: 0, z_est: 0, z_safe: true },
+      { platform_version: 12, x_ref: "UNKNOWN", x_est: null, y_ref: "UNKNOWN", y_est: null, z_ref: "MANUAL", z_est: 0, z_safe: true },
+    ]);
+    expect(reader.readDevice(device_id)).toEqual(before);
+    expect(reader.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    value(await files.close(recovery.handle));
+  }, 60000);
   it("Z抬针下针、零步和UNKNOWN保存原始事实且完整发布链可重读", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });

@@ -4,7 +4,7 @@
 
 [能力定义](<../../src/infrastructure/simulation/simulated-capabilities.ts>)为 Z 提供独立行程。CAPS、REF 和 MZ 共用数值边界。第 3 页报告已验证的软件运动，停止与回零能力保持原值。
 
-[SimulatedZUnit](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)沿用普通槽与绝对期限。完整结果累计软件位置与计数，UNKNOWN 使 Z 参考和位置失效，并关闭运动许可。SYNC 后，原运动继续推进到原定终点或期限。
+[SimulatedZUnit](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)沿用普通槽与绝对期限。完整结果累计软件位置与计数，UNKNOWN 使 Z 参考和位置失效，并关闭运动许可。SYNC 后，原运动继续推进到原定终点或期限。Z 的参考及运动起止同时推进[平台版本](<simulated-xy.md>)，供 XY 定位复核。
 
 [M1 观测](<../../../contracts/src/device-observation.ts>)接收 MZ 终态。正式解析器复用已有单轴结果规则。[运行命令](<../../src/infrastructure/runtime/runtime-device-commands.ts>)保存发送意图、登记、终态和资源查询，原始事实保持与设备业务替换分开。
 

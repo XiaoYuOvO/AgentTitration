@@ -15,8 +15,8 @@ import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage, simulatedPumpLimits, simulatedPositionLimits } from "./simulated-capabilities.js";
 import type { SimulatedPositionResource } from "./simulated-capabilities.js";
-import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit } from "./simulated-pico-unit.js";
-import type { PumpState, ValveState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
+import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit, SimulatedXyUnit } from "./simulated-pico-unit.js";
+import type { PumpState, ValveState, PlatformMotionState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
   Busy = "BUSY",
@@ -51,14 +51,15 @@ export type PicoWrite = Readonly<{ kind: PicoMessageKind.Write; id: number; byte
 export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Array }> | Readonly<{ kind: PicoMessageKind.Written; id: number; bytes_written: number }>;
 type IdleStop = { request: RegisteredRequest; b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
 const MAX_VERSION = 2_147_483_647;
+const platformResources = Object.freeze({ [DeviceResource.X]: true, [DeviceResource.Y]: true, [DeviceResource.Z]: true });
 function supportsPosition(resource: string, context: PicoContext): resource is SimulatedPositionResource {
   return Object.hasOwn(context.positions, resource);
 }
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
-type SimulatedStateResource = DeviceResource.System | SimulatedPositionResource | DeviceResource.Valve;
+type SimulatedStateResource = DeviceResource.System | DeviceResource.Platform | SimulatedPositionResource | DeviceResource.Valve;
 
 abstract class PicoStateHandler<R extends SimulatedStateResource> {
   abstract handle(resource: R, request: RegisteredRequest, context: PicoContext, now: number): void;
@@ -91,6 +92,19 @@ class UvStateHandler extends PicoStateHandler<DeviceResource.Uv> {
     positionState(resource, request, context, now);
   }
 }
+class XStateHandler extends PicoStateHandler<DeviceResource.X> {
+  override handle(resource: DeviceResource.X, request: RegisteredRequest, context: PicoContext, now: number): void { positionState(resource, request, context, now); }
+}
+class YStateHandler extends PicoStateHandler<DeviceResource.Y> {
+  override handle(resource: DeviceResource.Y, request: RegisteredRequest, context: PicoContext, now: number): void { positionState(resource, request, context, now); }
+}
+class PlatformStateHandler extends PicoStateHandler<DeviceResource.Platform> {
+  override handle(_resource: DeviceResource.Platform, request: RegisteredRequest, context: PicoContext): void {
+    const { x, y } = context.platform, z = context.z;
+    context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.platform.version,
+      x.reference, x.position ?? "?", y.reference, y.position ?? "?", z.reference, z.position ?? "?", Number(context.zSafe())].join(","));
+  }
+}
 class ZStateHandler extends PicoStateHandler<DeviceResource.Z> {
   override handle(resource: DeviceResource.Z, request: RegisteredRequest, context: PicoContext, now: number): void {
     positionState(resource, request, context, now);
@@ -105,7 +119,8 @@ class ValveStateHandler extends PicoStateHandler<DeviceResource.Valve> {
   }
 }
 const stateHandlers: { readonly [R in SimulatedStateResource]: PicoStateHandler<R> } = Object.freeze({
-  [DeviceResource.System]: new SystemStateHandler(),
+  [DeviceResource.System]: new SystemStateHandler(), [DeviceResource.Platform]: new PlatformStateHandler(),
+  [DeviceResource.X]: new XStateHandler(), [DeviceResource.Y]: new YStateHandler(),
   [DeviceResource.Syringe]: new SyringeStateHandler(),
   [DeviceResource.Water]: new WaterStateHandler(),
   [DeviceResource.Uv]: new UvStateHandler(), [DeviceResource.Valve]: new ValveStateHandler(), [DeviceResource.Z]: new ZStateHandler(),
@@ -158,9 +173,9 @@ class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
     const pump = context.positions[params.resource];
     if (context.armed || context.mode === MotionMode.Fault) { context.reject(request, PicoRejectionReason.InvalidState); return; }
     if (pump.version !== params.resource_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (pump.version === MAX_VERSION) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+    if (pump.version === MAX_VERSION || !context.platformAvailable(params.resource, 1)) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (!context.inRange(params.resource, params.position_steps)) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
-    pump.position = params.position_steps; pump.reference = ReferenceKind.Manual; pump.version++; pump.updated_at = now; context.bump();
+    pump.position = params.position_steps; pump.reference = ReferenceKind.Manual; pump.version++; pump.updated_at = now; context.advancePlatform(params.resource); context.bump();
     context.result(request, TerminalCode.Ok, `NONE,F,OPERATOR,${pump.version},MANUAL,${pump.position}`);
   }
 }
@@ -268,14 +283,41 @@ class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
     const params = command.params, z = context.z, limits = simulatedPositionLimits(DeviceResource.Z);
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (z.version !== params.z_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (z.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+    if (z.version >= MAX_VERSION - 1 || !context.platformAvailable(DeviceResource.Z, 2)) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (z.reference !== ReferenceKind.Manual || z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
     if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
       || Math.abs(params.dz) > limits.max_delta || !context.inRange(DeviceResource.Z, z.position + params.dz)
       || (z.counter !== null && Math.abs(z.counter + params.dz) > 2_147_483_647)) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
-    z.version++; z.updated_at = now;
+    z.version++; z.updated_at = now; context.platform.version++;
     context.mode = MotionMode.Running; context.boardsStopped = false; context.bump();
     context.active = new SimulatedZUnit(request, command, now, context.operationDelayMs);
+  }
+}
+function xyAxisRejection(state: PumpState, resource: DeviceResource.X | DeviceResource.Y, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
+  if (state.reference !== ReferenceKind.Manual || state.position === null) return PicoRejectionReason.ReferenceRequired;
+  const limits = simulatedPositionLimits(resource);
+  if (speed < limits.min_speed || speed > limits.max_speed || Math.abs(delta) > limits.max_delta
+    || !context.inRange(resource, state.position + delta) || (state.counter !== null && Math.abs(state.counter + delta) > 2_147_483_647)) return PicoRejectionReason.OutOfRange;
+  return null;
+}
+class MoveXyHandler extends PicoCommandHandler<NativeOperation.MoveXy> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.MoveXy>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const params = command.params, platform = context.platform;
+    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
+    if (params.platform_version !== platform.version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
+    if ([context.version, platform.version, platform.x.version, platform.y.version].some(version => version >= MAX_VERSION - 1)) {
+      context.reject(request, PicoRejectionReason.VersionExhausted); return;
+    }
+    const rejected = xyAxisRejection(platform.x, DeviceResource.X, params.dx, params.sx, context)
+      ?? xyAxisRejection(platform.y, DeviceResource.Y, params.dy, params.sy, context);
+    if (rejected !== null) { context.reject(request, rejected); return; }
+    if (context.z.reference !== ReferenceKind.Manual || context.z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
+    if (!context.zSafe()) { context.reject(request, PicoRejectionReason.InvalidState); return; }
+    if (params.timeout_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
+    for (const state of [platform.x, platform.y]) { state.version++; state.updated_at = now; }
+    platform.version++; context.bump(); context.mode = MotionMode.Running; context.boardsStopped = false;
+    context.active = new SimulatedXyUnit(request, command, now, context.operationDelayMs);
   }
 }
 class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
@@ -298,7 +340,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Enable]: new EnableHandler(),
   [NativeOperation.Arm]: new ArmHandler(),
   [NativeOperation.Disarm]: new DisarmHandler(),
-  [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(), [NativeOperation.MoveZ]: new MoveZHandler(),
+  [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(), [NativeOperation.MoveZ]: new MoveZHandler(), [NativeOperation.MoveXy]: new MoveXyHandler(),
   [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
 });
 function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
@@ -317,7 +359,11 @@ class PicoContext {
     [DeviceResource.Uv]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
   };
   readonly z: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
-  readonly positions: Readonly<Record<SimulatedPositionResource, PumpState>> = Object.freeze({ ...this.pumps, [DeviceResource.Z]: this.z });
+  readonly platform: PlatformMotionState = { version: 1,
+    x: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
+    y: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 } };
+  readonly positions: Readonly<Record<SimulatedPositionResource, PumpState>> = Object.freeze({ ...this.pumps,
+    [DeviceResource.X]: this.platform.x, [DeviceResource.Y]: this.platform.y, [DeviceResource.Z]: this.z });
   private readonly retained = new Map<number, RegisteredRequest>();
   lastReceived = 0;
   lastTerminal = 0;
@@ -395,6 +441,11 @@ class PicoContext {
     const next = Math.min(...times); return Number.isFinite(next) ? next : null;
   }
 
+  zSafe(): boolean { return this.z.reference === ReferenceKind.Manual && this.z.position === 0 && !(this.active?.busy(DeviceResource.Z) ?? false); }
+  platformAvailable(resource: SimulatedPositionResource, increments: number): boolean {
+    return !Object.hasOwn(platformResources, resource) || this.platform.version <= MAX_VERSION - increments;
+  }
+  advancePlatform(resource: SimulatedPositionResource): void { if (Object.hasOwn(platformResources, resource)) this.platform.version++; }
   inRange(resource: SimulatedPositionResource, position: number): boolean {
     const limits = simulatedPositionLimits(resource);
     return position >= limits.min_position && position <= limits.max_position;

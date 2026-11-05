@@ -58,6 +58,8 @@ const terminalResult = Type.Union([
     result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
   M1PumpResultSchema, terminal(NativeOperation.MoveZ, pumpPayload), terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema,
+  terminal(NativeOperation.MoveXy, closed({ platform_version: ProtocolVersion, dx_requested: Steps, dy_requested: Steps,
+    dx_sent: nullable(Steps), dy_sent: nullable(Steps), xl_board_delta: nullable(Steps), xr_board_delta: nullable(Steps), y_board_delta: nullable(Steps) })),
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   M1CapabilityResultSchema, M1IdleHaltResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
