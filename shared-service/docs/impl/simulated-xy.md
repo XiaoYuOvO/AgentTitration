@@ -8,7 +8,7 @@ PlatformStateHandler 编码 STATE PLATFORM。zSafe 核对 Z 参考、位置和�
 
 [SimulatedXyUnit](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)沿用普通槽和原截止点。成功累计两轴位置与软件计数；UNKNOWN 清除两轴当前依据，保留 Z。终态分别保存双 X 与 Y 的计量字段。
 
-[M1 观测](<../../../contracts/src/device-observation.ts>)接收完整 MXY 终态。平台查询沿用既有 STATE 终态，正式结果解析器负责平台载荷。原始事实经日志策略保存，业务设备和库存继续由各自提交路径维护。
+[M1 观测](<../../../contracts/src/device-observation.ts>)接收完整 MXY 终态。平台查询沿用既有 STATE 终态，正式结果解析器负责平台载荷。原始事实经日志策略保存，[管理运动投影](<platform-motion-commit.md>)显式更新设备运动依据，库存保持原值。
 
 [XY 字节测试](<../../tests/simulation/simulated-xy.test.ts>)覆盖往返、零步、安全抬针和整条拒绝。参数化用例分别验证重新 REF X、Y、Z 后旧平台版本被拒绝。Z 缺参考覆盖非零及全零请求。原期限用例分别核对 SYNC 后 UNKNOWN 和保活失效后完成。
 

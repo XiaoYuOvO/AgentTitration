@@ -3,7 +3,7 @@ import type { Static, TProperties } from "@sinclair/typebox";
 import { EntityKind, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { DeviceResource, PumpSchema, RequestId } from "./device.js";
-import { M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema, M1ValvePayloadSchema, M1ValveResultSchema, M1PumpResultSchema, M1PlatformStateResultSchema } from "./device-observation.js";
+import { M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema, M1ValvePayloadSchema, M1ValveResultSchema, M1PumpResultSchema, M1PlatformStateResultSchema, M1XyResultSchema, M1ZResultSchema } from "./device-observation.js";
 import { Effect, EvidenceBasis, MotionMode, StopState, TerminalCode } from "./device-results.js";
 import { ObservationKind } from "./journal.js";
 import { CorrelationSchema, FactIdentitySchema, JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
@@ -28,8 +28,12 @@ const valve = closed({ kind: Type.Literal(ObservationKind.Terminal), result: clo
   payload: closed({ ...M1ValvePayloadSchema.properties, applied_us: NonNegativeInteger }) }) });
 const syringeMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1PumpResultSchema.properties,
   result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
+const xyMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1XyResultSchema.properties,
+  result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
+const zMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1ZResultSchema.properties,
+  result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
 export const DeviceStateObservationSchema = Type.Union([M1DeviceObservationSchema.anyOf[1],
-  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), motionCapability, idleHalt, valve, syringeMotion, platformState]);
+  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), motionCapability, idleHalt, valve, syringeMotion, platformState, xyMotion, zMotion]);
 export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: DeviceStateObservationSchema }) });
 export const DeviceStatePreparationSchema = closed({ device: SimulationDeviceEntitySchema, evidence: DeviceStateEvidenceSchema, commit_id: Uuid });

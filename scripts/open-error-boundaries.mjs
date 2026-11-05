@@ -21,6 +21,8 @@ export const openErrorBoundaries = {
     "M1PlatformStateResultSchema.reason": "平台 STATE 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1IdleHaltResultSchema.reason": "无活动 HALT 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1PumpResultSchema.reason": "PMOVE 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
+    "M1XyResultSchema.reason": "MXY 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
+    "M1ZResultSchema.reason": "MZ 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1ValveResultSchema.reason": "VALVE 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "pumpMember.reason": "双泵成员事实保留 AT1 扩展原因，沿用 MemberResult 边界。",
     "M1DeviceObservationSchema.code": "保存传输原始诊断。",

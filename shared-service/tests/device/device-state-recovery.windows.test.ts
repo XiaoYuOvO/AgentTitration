@@ -54,6 +54,74 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
+  it.each([
+    { name: "MXY", command: { operation: NativeOperation.MoveXy, params: { dx: 10, dy: 20, sx: 500, sy: 500, platform_version: 16, timeout_ms: 1 } } as const,
+      resources: [DeviceResource.X, DeviceResource.Y] as const, platform: 18 },
+    { name: "MZ", command: { operation: NativeOperation.MoveZ, params: { dz: 10, z_version: 8, speed_raw: 500, timeout_ms: 1 } } as const,
+      resources: [DeviceResource.Z] as const, platform: null },
+  ])("管理XY/Z往返及零步结果显式发布，$name UNKNOWN与停止后未知影响整链可重读", async ({ command, resources, platform }) => {
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
+    const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
+    if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
+    const { writer, configuration } = recovery, device_id = configuration.config.data.simulation_device_id;
+    const before = writer.readDevice(device_id)!, inventory = writer.readInventory(configuration.snapshot.bindings.uv_pump);
+    const policy = new JournalDevicePolicy({ writer, service_instance_id });
+    const device = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport: createSimulatedByteTransport({ worker_entry: pico_entry }) });
+    port = device;
+    expect((await device.synchronize()).status).toBe(SynchronizationStatus.Synchronized);
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id, snapshot_refs: { config_hash: configuration.snapshot.content_hash,
+      layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    const state = (resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Platform | DeviceResource.System) =>
+      raw.execute({ operation: NativeOperation.State, params: { resource } }, true);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      await raw.execute({ operation: NativeOperation.Reference, params: { resource, position_steps: 0, resource_version: 1 } });
+    }
+    await state(DeviceResource.System);
+    await raw.execute({ operation: NativeOperation.Arm, params: { state_version: device.snapshot().system!.state_version, profile_version: 1 } });
+    await state(DeviceResource.System); await state(DeviceResource.Platform);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) await state(resource);
+    await raw.execute({ operation: NativeOperation.MoveXy, params: { dx: 100, dy: -200, sx: 500, sy: 500, platform_version: 4, timeout_ms: 1000 } }, true);
+    const moved = writer.readDevice(device_id)!;
+    expect(moved.value).toMatchObject({ platform_version: 6, resources: {
+      X: { resource_version: null, position: { value: 100 }, board_position: { value: 100 }, stopped: { value: true } },
+      Y: { resource_version: null, position: { value: -200 }, board_position: { value: -200 }, stopped: { value: true } } } });
+    await raw.execute({ operation: NativeOperation.MoveXy, params: { dx: -100, dy: 200, sx: 500, sy: 500, platform_version: 6, timeout_ms: 1000 } }, true);
+    await raw.execute({ operation: NativeOperation.MoveXy, params: { dx: 0, dy: 0, sx: 500, sy: 500, platform_version: 8, timeout_ms: 1000 } }, true);
+    await raw.execute({ operation: NativeOperation.MoveZ, params: { dz: 100, z_version: 2, speed_raw: 500, timeout_ms: 1000 } }, true);
+    expect(writer.readDevice(device_id)!.value).toMatchObject({ platform_version: null,
+      resources: { Z: { resource_version: 4, position: { value: 100 }, board_position: { value: 100 }, stopped: { value: true } } } });
+    await state(DeviceResource.Platform); await state(DeviceResource.Z);
+    await raw.execute({ operation: NativeOperation.MoveZ, params: { dz: -100, z_version: 4, speed_raw: 500, timeout_ms: 1000 } }, true);
+    await raw.execute({ operation: NativeOperation.MoveZ, params: { dz: 0, z_version: 6, speed_raw: 500, timeout_ms: 1000 } }, true);
+    await state(DeviceResource.Platform);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) await state(resource);
+    const returned = writer.readDevice(device_id)!;
+    expect(returned.value.platform_version).toBe(16);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+      expect(returned.value.resources[resource]).toMatchObject({ resource_version: 8, position: { value: 0 }, board_position: { value: 0 } });
+    }
+    await expect(raw.execute(command, true)).rejects.toMatchObject({ code: RuntimeDeviceCode.CommandFailed });
+    const unknown = writer.readDevice(device_id)!;
+    expect(unknown.value).toMatchObject({ platform_version: platform, mode: "FAULT", armed: { value: false } });
+    expect(unknown.value.unresolved_effects).toHaveLength(1);
+    for (const resource of resources) expect(unknown.value.resources[resource]).toMatchObject({ counter_source: "UNKNOWN",
+      reference: { knowledge: "unknown", candidate: { value: "MANUAL" } }, position: { knowledge: "unknown", candidate: { value: 0 } },
+      board_position: { knowledge: "unknown", candidate: { value: 0 } }, stopped: { knowledge: "unknown" } });
+    expect(unknown.value.liquid_path).toEqual(before.value.liquid_path);
+    for (const resource of [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv] as const) expect(unknown.value.resources[resource]).toEqual(before.value.resources[resource]);
+    await state(DeviceResource.System);
+    await raw.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: device.snapshot().system!.state_version } }, true, DeviceStateOperation.ConfirmPumpStop);
+    const final = writer.readDevice(device_id)!;
+    expect(final.value.unresolved_effects).toEqual(unknown.value.unresolved_effects);
+    expect(final.value.liquid_path).toEqual(before.value.liquid_path);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) expect(final.value.resources[resource]).toEqual(unknown.value.resources[resource]);
+    expect(writer.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
+    expect(loaded.status).toBe("verified_prefix"); expect(reader.readDevice(device_id)).toEqual(final);
+    expect(reader.readInventory(configuration.snapshot.bindings.uv_pump)).toEqual(inventory);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    value(await files.close(recovery.handle));
+  }, 60000);
   it("平台与三轴查询在XY和Z运动后发布状态，UNKNOWN候选与完整链可重读", async () => {
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
     const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });

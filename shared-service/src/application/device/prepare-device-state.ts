@@ -257,7 +257,65 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
       evidence_ids: [...new Set([...previous.evidence_ids, context.input.evidence.event_id])] };
   }
 }
+function motionUnknown(result: TerminalMap[NativeOperation.MoveXy | NativeOperation.MoveZ], zero: boolean, complete: boolean): boolean {
+  const unknown = result.result_code === TerminalCode.Unknown;
+  if (unknown) requireState(result.effect === Effect.Unknown);
+  else requireState((result.basis === EvidenceBasis.Software || result.basis === EvidenceBasis.Board)
+    && result.effect === (zero ? Effect.None : Effect.Full) && complete);
+  return unknown;
+}
+function movedAxis(context: DeviceStateContext, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z,
+  resource_version: number | null, delta: number, unknown: boolean, basis: EvidenceBasis): ResourcePhysicalState {
+  const previous = context.input.device.value.resources[resource], reason = PhysicalUnknownReason.OperationUnknown;
+  const moved = (physical: ResourcePhysicalState["position"], source: PhysicalBasis) => unknown ? context.unknown<number>(physical, reason)
+    : context.reported<number>(physical.knowledge === PhysicalKnowledge.Known ? physical.value + delta : null, physical, source);
+  return { ...previous, resource_version,
+    reference: unknown ? context.unknown<Exclude<ReferenceKind, ReferenceKind.Unknown>>(previous.reference, reason) : previous.reference,
+    position: moved(previous.position, PhysicalBasis.CommandDerived),
+    board_position: moved(previous.board_position, basis === EvidenceBasis.Board && previous.counter_source === CounterSource.Encoder
+      ? PhysicalBasis.BoardReported : PhysicalBasis.CommandDerived),
+    counter_source: unknown ? CounterSource.Unknown : previous.counter_source,
+    stopped: unknown ? context.unknown<boolean>(previous.stopped, reason) : context.known(true, PhysicalBasis.CommandDerived) };
+}
+function motionFault(context: DeviceStateContext): Pick<SimulationDevice, "mode" | "armed" | "unresolved_effects"> {
+  return { mode: MotionMode.Fault, armed: context.known(false, PhysicalBasis.CommandDerived),
+    unresolved_effects: [...new Set([...context.input.device.value.unresolved_effects, context.input.evidence.fact.operation_id])] };
+}
+class XyMotionProjector extends TerminalProjector<NativeOperation.MoveXy> {
+  override resource(): DeviceResource.Platform { return DeviceResource.Platform; }
+  override matches(command: NativeCommandDescription, { payload }: TerminalMap[NativeOperation.MoveXy], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.MoveXy && command.params.platform_version === current.platform_version
+      && payload.platform_version > command.params.platform_version && command.params.dx === payload.dx_requested && command.params.dy === payload.dy_requested;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.MoveXy]): SimulationDevice {
+    context.connected();
+    const current = context.input.device.value, payload = result.payload, dx = payload.dx_requested, dy = payload.dy_requested;
+    requireState(current.platform_version !== null && payload.platform_version > current.platform_version);
+    const unknown = motionUnknown(result, dx === 0 && dy === 0,
+      payload.dx_sent === dx && payload.dy_sent === dy && payload.xl_board_delta === dx && payload.xr_board_delta === dx && payload.y_board_delta === dy);
+    return { ...current, device_state_version: context.version, platform_version: payload.platform_version,
+      resources: { ...current.resources, X: movedAxis(context, DeviceResource.X, null, dx, unknown, result.basis),
+        Y: movedAxis(context, DeviceResource.Y, null, dy, unknown, result.basis) }, ...(unknown ? motionFault(context) : {}) };
+  }
+}
+class ZMotionProjector extends TerminalProjector<NativeOperation.MoveZ> {
+  override resource(): DeviceResource.Z { return DeviceResource.Z; }
+  override matches(command: NativeCommandDescription, { payload }: TerminalMap[NativeOperation.MoveZ], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.MoveZ && command.params.z_version === current.resources.Z.resource_version
+      && payload.resource_version > command.params.z_version && command.params.dz === payload.requested_steps;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.MoveZ]): SimulationDevice {
+    context.connected();
+    const current = context.input.device.value, payload = result.payload, delta = payload.requested_steps;
+    requireState(payload.resource_version > (current.resources.Z.resource_version ?? 0));
+    const unknown = motionUnknown(result, delta === 0, payload.sent_steps === delta && payload.board_delta === delta);
+    return { ...current, device_state_version: context.version, platform_version: null,
+      resources: { ...current.resources, Z: movedAxis(context, DeviceResource.Z, payload.resource_version, delta, unknown, result.basis) },
+      ...(unknown ? motionFault(context) : {}) };
+  }
+}
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
+  [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(),
   [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });
 function terminalResource<O extends TerminalOperation>(operation: O, result: TerminalMap[O]): ProjectedResource { return terminalProjectors[operation].resource(result); }

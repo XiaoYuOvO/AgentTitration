@@ -60,7 +60,7 @@
 - [模拟双泵 PAR](<../shared-service/docs/spec/simulated-pump-parallel.md>)提供清洗的同板双泵执行与成员事实。代码入口见[双泵 PAR 实现](<../shared-service/docs/impl/simulated-pump-parallel.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
-- [平台与三轴状态投影](<../shared-service/docs/spec/platform-state-commit.md>)发布汇总与单轴明细，保存版本及未知候选。代码与验证见[平台投影实现](<../shared-service/docs/impl/platform-state-commit.md>)。[管理 XY/Z 结果投影](<../shared-service/docs/spec/platform-motion-commit.md>)建立运动依据，并保留未报告版本的未知性。
+- [平台与三轴状态投影](<../shared-service/docs/spec/platform-state-commit.md>)发布汇总与单轴明细，保存版本及未知候选。代码与验证见[平台投影实现](<../shared-service/docs/impl/platform-state-commit.md>)。[管理 XY/Z 结果投影](<../shared-service/docs/spec/platform-motion-commit.md>)建立运动依据，并保留未报告版本的未知性。代码见[运动投影实现](<../shared-service/docs/impl/platform-motion-commit.md>)。
 - [三泵停止确认](<../shared-service/docs/spec/pump-stop-commit.md>)使用两板确认建立停止依据。代码入口见[停止确认实现](<../shared-service/docs/impl/pump-stop-commit.md>)。
 - [管理针筒结果投影](<../shared-service/docs/spec/syringe-state-commit.md>)保存运动依据及液路内容失效，代码见[投影实现](<../shared-service/docs/impl/syringe-state-commit.md>)。
 - [管理阀输出状态提交](<../shared-service/docs/spec/valve-state-commit.md>)建立液路输出依据，代码入口见[阀输出提交实现](<../shared-service/docs/impl/valve-state-commit.md>)。

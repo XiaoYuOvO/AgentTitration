@@ -6,7 +6,7 @@
 
 [SimulatedZUnit](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)沿用普通槽与绝对期限。完整结果累计软件位置与计数，UNKNOWN 使 Z 参考和位置失效，并关闭运动许可。SYNC 后，原运动继续推进到原定终点或期限。Z 的参考及运动起止同时推进[平台版本](<simulated-xy.md>)，供 XY 定位复核。
 
-[M1 观测](<../../../contracts/src/device-observation.ts>)接收 MZ 终态。正式解析器复用已有单轴结果规则。[运行命令](<../../src/infrastructure/runtime/runtime-device-commands.ts>)保存发送意图、登记、终态和资源查询，原始事实保持与设备业务替换分开。
+[M1 观测](<../../../contracts/src/device-observation.ts>)接收 MZ 终态。正式解析器复用已有单轴结果规则。[运行命令](<../../src/infrastructure/runtime/runtime-device-commands.ts>)保存发送意图、登记、终态和资源查询，[管理运动投影](<platform-motion-commit.md>)在事实刷盘后显式提交设备替换。
 
 [字节测试](<../../tests/simulation/simulated-z.test.ts>)覆盖下针、抬针、零步和重复请求。测试同时核对忙状态、软件计数、拒绝保持及 UNKNOWN 失效。SYNC 测试分别核对成功原期限和 UNKNOWN 原截止点。保活失效测试核对原单元完成后的位置、计数及 HOLD。
 
