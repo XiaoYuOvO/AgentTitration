@@ -16,7 +16,7 @@ import { findUnique, immutableCopy, sameValue } from "../../domain/collections.j
 import { positionDependencyVersions } from "../actions/transfer-position.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { requireWaterLifecycle as check, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
+import { requireWaterLifecycle as check, nextWaterLifecycleVersion as next, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
 import type { WaterLifecycleInput } from "./water-lifecycle-types.js";
 
 type Parent = Extract<WaterProgress, { completed: false }>;
@@ -62,6 +62,13 @@ export class WaterLifecycleContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Parent, readonly action: ReturnType<typeof parentState>["action"], readonly source: ReturnType<typeof sourceBudget>["source"], readonly budget_index: number,
     readonly path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>, readonly position: number, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
+  nextBatchIndex(): number {
+    const parent = this.parent;
+    if (parent.stage === WaterStage.Inspect) {
+      check(parent.transfer_progress === null && parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0); return 0;
+    }
+    this.completedBatch(); return next(parent.batch_index);
+  }
   completedBatch() {
     const transfer = this.parent.transfer_progress, calibration = this.definition.snapshot.calibrations.SYRINGE;
     check(this.parent.stage === WaterStage.Dispense && transfer !== null && transfer.stage === TransferStage.Done && transfer.pending_unit_id === null);

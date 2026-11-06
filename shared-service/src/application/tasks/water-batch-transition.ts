@@ -13,18 +13,10 @@ import { WaterBatchDecisionKind, WaterLifecycleOperation, WaterLifecycleErrorCod
 import type { WaterBatchDecision, WaterLifecycleInput } from "./water-lifecycle-types.js";
 
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
-function batchIndex(context: WaterLifecycleContext): number {
-  const { parent } = context, transfer = parent.transfer_progress;
-  if (parent.stage === WaterStage.Inspect) {
-    check(transfer === null && parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0); return 0;
-  }
-  context.completedBatch();
-  return next(parent.batch_index);
-}
 export function prepareWaterBatch(input: WaterLifecycleInput, node_id: string): WaterBatchDecision {
   const context = WaterLifecycleContext.create(input), { task, parent, device, definition, path } = context;
   check(validId(node_id).valid && node_id !== parent.node_id && node_id !== parent.transfer_progress?.node_id, Code.InvalidIdentity);
-  const batch_index = batchIndex(context), remaining = BigInt(parent.total_steps) - BigInt(parent.delivered_steps); check(remaining > 0n);
+  const batch_index = context.nextBatchIndex(), remaining = BigInt(parent.total_steps) - BigInt(parent.delivered_steps); check(remaining > 0n);
   const calibration = definition.snapshot.calibrations.SYRINGE, one = nominalVolumeNl(1n, calibration), volume = path.syringe_contents.value.volume_nl;
   const available = BigInt(volume.numerator) * BigInt(one.denominator) / (BigInt(volume.denominator) * BigInt(one.numerator));
   if (available === 0n) return Object.freeze({ kind: WaterBatchDecisionKind.IntakeRequired });
