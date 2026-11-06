@@ -2,11 +2,13 @@
 
 ## 目标与契约
 
-本功能将[余液批次与父完成候选](<water-lifecycle-transition.md>)接入模拟写入器和重放，衔接[目标管排液驱动](<water-dispense-driver.md>)。任务和设备仍在刷盘后发布，库存保持原值。完整加水驱动、取液分支及服务准入由后续接入；当前服务准入保持全等待和单 UV。
+本功能将[余液批次与父完成候选](<water-lifecycle-transition.md>)及[取液准备候选](<water-intake-preparation.md>)接入模拟写入器和重放。任务和设备在刷盘后发布，库存保持原值。实际取液执行及完整加水驱动由后续接入，当前服务准入保持全等待和单 UV。
 
-新增 water_lifecycle_committed 业务事件，包含 prepare 和 complete 两个闭合变体。操作枚举在 contracts 维护，应用候选复用同一枚举。两种草稿均固定任务、动作及本次操作关联，input_event_ids 和 settlement_keys 为空。
+water_lifecycle_committed 业务事件包含以下闭合变体。操作枚举在 contracts 维护。草稿均固定任务、动作及本次操作关联，input_event_ids 和 settlement_keys 为空。
 
-prepare 保存一个已有任务替换，action_result 为 null。payload 保存 device_id、expected_device_version、parent_node_id、transfer_node_id 和 now_ms。complete 保存任务、设备两个已有实体替换，以及加水完成结果；payload 另保存 completion_event_id、最近定位操作和提交 UUID。完成结果进度限定为已完成加水。
+- prepare 保存一个已有任务替换，action_result 为 null。payload 保存 device_id、expected_device_version、parent_node_id、transfer_node_id 和 now_ms。
+- prepare_intake 保存一个已有任务替换，action_result 为 null。payload 在 prepare 字段外保存 inventory_id 和 expected_inventory_version。
+- complete 保存任务、设备两个已有实体替换及加水完成结果。payload 保存设备、时间、completion_event_id 和最近定位操作及提交 UUID。完成结果进度限定为已完成加水。
 
 ## 批次准备
 
@@ -15,6 +17,14 @@ prepare 保存一个已有任务替换，action_result 为 null。payload 保存
 入口调用原 prepareWaterBatch。intake_required 返回原要求，不构造提交。prepared 按当前实体版本装配闭合草稿。关联中的任务及动作由原当前任务固定，原生单元、代次和 Pico 编号字段不进入生命周期关联。
 
 私存匹配从当前任务和设备重新构造完整草稿。设备版本须与 payload 一致，父子节点、时间、预算、进度和全部替换须同值。其他客户端改变设备后，旧准备候选被拒绝。
+
+## 取液准备
+
+prepare_intake 入口接收当前任务、设备和库存。初始进度为空时，在候选内部构造 inspect。父节点检查与余液入口共用。入口调用 prepareWaterIntake，生成 source/lift 任务替换，不占用预算或库存。
+
+私存匹配从当前实体读取设备及指定库存，先核对两者版本。随后以私存中的全部库存重算完整草稿，核对来源、批次、可用量、选量、依赖与替换同值。库存变化后，旧候选即使任务版本未变也须拒绝。
+
+写入器只在同步成功后发布任务。设备、库存及预算保持原值，同内容重试沿用原回执。重放复用同一私存匹配，合法哈希的伪造库存依赖或选量不能生效。正式恢复中断任务后，旧取液准备草稿不能继续推进。
 
 ## 父动作完成
 
@@ -38,7 +48,7 @@ Codec 对完成记录复核记录头与 completion_event_id。同内容重试使
 
 contracts 保存独立生命周期契约。应用层装配草稿，持久化层按操作使用完整静态匹配表。
 
-草稿和记录校验器按 prepare、complete 装配完整静态表，分别编译闭合分支 Schema。应用入口与私存校验复用分支 Schema 的编译缓存，装配时预热。公开 Schema 保留整体联合。
+草稿和记录校验器按 prepare、prepare_intake、complete 装配完整静态表，分别编译闭合分支 Schema。应用入口与私存校验复用分支 Schema 的编译缓存，装配时预热。公开 Schema 保留整体联合。
 
 编译器按[Schema 编译规则](<../../../docs/spec/typescript-domain-model.md>)复用子结构。验证比较原校验器与共享引用校验器的结果及错误字段，并测量生成代码和内存。生命周期、恢复与原 UV 路径沿用原业务断言。
 
@@ -47,6 +57,8 @@ contracts 保存独立生命周期契约。应用层装配草稿，持久化层�
 真实独立模拟 Pico 验证初始空进度、预算准备、连续排液和父完成，完整重放后实体同值。测试复核完成记录实际 UUID、液路依据及 ActionResult 一致。
 
 故障验证覆盖准备及完成同步前不可见、同步失败保留旧值、旧候选排队和错误定位关联。预算、余量或完成依据篡改及合法哈希伪造重放须拒绝。正式恢复验证预留保留及旧候选拒绝，原恢复前驱门禁继续回归。
+
+取液准备验证初始空进度一次发布、预算及库存原值、同步前不可见和失败保留。测试通过已发布的其他用量改变库存，再验证旧候选拒绝。选量、库存依赖和版本篡改须在写入器及合法哈希重放中拒绝，恢复后旧候选同样拒绝。
 
 关键测试按文件串行运行 Vitest forks，使用单 Worker。运行参数须向测试 Worker 显式传入 8 GiB 堆上限。
 
