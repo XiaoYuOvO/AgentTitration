@@ -12,6 +12,9 @@ abstract class LifecycleOperationValidator<S extends TSchema> {
 class PrepareValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
   override readonly operation = WaterLifecycleOperation.Prepare;
 }
+class PrepareIntakeValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
+  override readonly operation = WaterLifecycleOperation.PrepareIntake;
+}
 class CompleteValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
   override readonly operation = WaterLifecycleOperation.Complete;
 }
@@ -22,14 +25,15 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createWaterLifecycleValidator<P extends TSchema, C extends TSchema>(prepare: P, complete: C) {
+export function createWaterLifecycleValidator<P extends TSchema, I extends TSchema, C extends TSchema>(prepare: P, intake: I, complete: C) {
   const branches = Object.freeze({
     [WaterLifecycleOperation.Prepare]: new PrepareValidator(prepare),
+    [WaterLifecycleOperation.PrepareIntake]: new PrepareIntakeValidator(intake),
     [WaterLifecycleOperation.Complete]: new CompleteValidator(complete),
-  } satisfies Record<WaterLifecycleOperation, LifecycleOperationValidator<P> | LifecycleOperationValidator<C>>);
-  const validators: ReadonlyMap<string, LifecycleOperationValidator<P> | LifecycleOperationValidator<C>> = new Map(
+  } satisfies Record<WaterLifecycleOperation, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C>>);
+  const validators: ReadonlyMap<string, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C>> = new Map(
     Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<P> | Static<C>> => {
+  return (input: unknown): ValidationResult<Static<P> | Static<I> | Static<C>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: LifecycleValidationIssue.UnsupportedOperation, message: "Unsupported water lifecycle operation." }] };

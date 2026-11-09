@@ -1,6 +1,6 @@
 # 固定水源取液批次准备
 
-[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/water-intake-preparation.md>)生成 source/lift 进度。候选只替换任务，持久化与实际设备执行仍待接入。
+[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/water-intake-preparation.md>)生成 source/lift 进度。候选只替换任务，[生命周期提交](<water-lifecycle-commit.md>)从私存重算后发布。实际设备执行仍待接入。
 
 ## 受控输入与选量
 
@@ -22,4 +22,4 @@
 
 [取液准备测试](<../../tests/application/water-intake-preparation.test.ts>)覆盖首次与后续批次，核对剩余量、容量、库存和双方向行程选量。测试使用非整数库存与余量，核对向下取整、输入保持原值及候选冻结。未知库存、错误批次及重复来源库存均拒绝。后续批次还验证原定位依赖失效及前批确认量不足的拒绝路径。
 
-关键验证覆盖 5 个文件、54 项测试。取液准备的 11 项测试在第二轮通过，其余 43 项回归在首轮通过。类型检查、构建及 99 份 Schema 生成通过，lint 为 0 条错误、79 条复杂度警告。服务准入保持全等待和单 UV。
+取液准备的 11 项测试通过，并随取液提交继续回归。提交、重放及 UV 兼容验证结果见[生命周期提交说明](<water-lifecycle-commit.md#验证入口>)。服务准入保持全等待和单 UV。

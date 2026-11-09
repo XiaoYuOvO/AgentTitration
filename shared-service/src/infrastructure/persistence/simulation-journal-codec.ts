@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-position-refresh.js";
-import { WaterBatchRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema } from "../../../../contracts/src/simulation-commit.js";
@@ -64,7 +64,7 @@ class TaskPositionRefreshedEventValidator extends JournalEventValidator<JournalE
 enum WaterLifecycleRecordIssueCode { BindingMismatch = "water_completion_binding_mismatch" }
 class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventType.WaterLifecycleCommitted> {
   override readonly event_type = JournalEventType.WaterLifecycleCommitted;
-  private readonly validator = createWaterLifecycleValidator(WaterBatchRecordSchema, WaterCompletionRecordSchema);
+  private readonly validator = createWaterLifecycleValidator(WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;

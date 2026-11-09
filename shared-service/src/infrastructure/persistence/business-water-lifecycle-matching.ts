@@ -3,7 +3,7 @@ import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecyc
 import type { WaterLifecycleCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { WaterBatchDecisionKind } from "../../application/tasks/water-lifecycle-types.js";
-import { prepareWaterBatchCommit, completeWaterTaskCommit } from "../../application/tasks/water-lifecycle-draft.js";
+import { prepareWaterBatchCommit, prepareWaterIntakeCommit, completeWaterTaskCommit } from "../../application/tasks/water-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
 
@@ -23,6 +23,17 @@ class PrepareMatcher extends LifecycleMatcher {
     return expected.kind === WaterBatchDecisionKind.Prepared && sameValue(expected.draft, draft);
   }
 }
+class PrepareIntakeMatcher extends LifecycleMatcher {
+  override matches(state: State, draft: WaterLifecycleCommit): boolean {
+    if (draft.payload.operation !== WaterLifecycleOperation.PrepareIntake) return false;
+    const input = current(state, draft), inventory = state.entities.get(`inventory/${draft.payload.inventory_id}`);
+    if (!input || inventory?.entity_kind !== EntityKind.Inventory || inventory.version !== draft.payload.expected_inventory_version) return false;
+    const inventories = [...state.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
+    const expected = prepareWaterIntakeCommit({ ...input, inventories }, { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, correlation: draft.correlation,
+      parent_node_id: draft.payload.parent_node_id, transfer_node_id: draft.payload.transfer_node_id });
+    return sameValue(expected, draft);
+  }
+}
 class CompleteMatcher extends LifecycleMatcher {
   override matches(state: State, draft: WaterLifecycleCommit): boolean {
     if (draft.payload.operation !== WaterLifecycleOperation.Complete) return false;
@@ -36,7 +47,8 @@ class CompleteMatcher extends LifecycleMatcher {
   }
 }
 const matchers: Readonly<Record<WaterLifecycleOperation, LifecycleMatcher>> = Object.freeze({
-  [WaterLifecycleOperation.Prepare]: new PrepareMatcher(), [WaterLifecycleOperation.Complete]: new CompleteMatcher(),
+  [WaterLifecycleOperation.Prepare]: new PrepareMatcher(), [WaterLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher(),
+  [WaterLifecycleOperation.Complete]: new CompleteMatcher(),
 });
 export function waterLifecycleMatches(state: State, draft: WaterLifecycleCommit): boolean {
   try { return matchers[draft.payload.operation].matches(state, draft); } catch { return false; }

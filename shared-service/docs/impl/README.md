@@ -51,7 +51,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [加水排液阀候选](<water-valve-transition.md>)从固定通用阀参数准备 VALVE 单元。预留将输出退为未知候选，成功后进入排液泵阶段。内部切换保留针筒内容及来源依据，预算与库存保持原值。[阀两实体提交](<valve-effect-commit.md>)负责私存重算、因果事实及重放。[阀执行器](<water-valve-executor.md>)在预留刷盘后派发命令，保存登记及原终态，再提交结算。独立模拟 Pico 已验证非零和零位移定位后切阀，完整加水驱动仍待接入。
 - [加水排液泵候选](<water-pump-transition.md>)在阀成功后构造 PMOVE SYRINGE 单元。成功终态确认本批预算并精确扣减余量，累计进度后进入抬针阶段。[泵两实体提交](<pump-effect-commit.md>)复核原预留及完整事实链，重放和恢复沿用同一私存匹配。[泵执行器](<water-pump-executor.md>)在预留刷盘后派发原命令，保存登记和终态，再提交结算。独立模拟 Pico 已衔接排液后的抬针，完整加水驱动仍待接入。
 - [加水目标管排液驱动](<water-dispense-driver.md>)从已准备批次的 target/lift 连续执行定位、查询、切阀、排液和抬针。驱动检查每步发布版本，失败后保留原码并停止。子阶段 done 时父动作仍未完成，取液、分批选择及父完成仍待接入。
-- [加水余液批次与父完成候选](<water-lifecycle-transition.md>)按精确余量、剩余量和运动范围选择批次，仅预留预算。完整排液并抬针后，父完成候选建立加水完成依据并保留可信余液。[生命周期提交](<water-lifecycle-commit.md>)从私存重算准备和完成，核对原定位快照及实际完成事件 UUID。[取液准备候选](<water-intake-preparation.md>)已按容量、库存和行程生成 source/lift 进度，保存来源和库存版本。取液执行及完整加水驱动仍待接入。
+- [加水余液批次与父完成候选](<water-lifecycle-transition.md>)按精确余量、剩余量和运动范围选择批次，仅预留预算。完整排液并抬针后，父完成候选建立加水完成依据并保留可信余液。[生命周期提交](<water-lifecycle-commit.md>)从私存重算准备和完成，核对原定位快照及实际完成事件 UUID。[取液准备候选](<water-intake-preparation.md>)按容量、库存和行程生成 source/lift 进度。[取液准备提交](<water-lifecycle-commit.md>)核对当前设备及库存版本，以私存重算选量后发布任务。取液执行及完整加水驱动仍待接入。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [服务应用](<../../src/application/service-application.ts>)统一规范内容去重与跨用途实验名额。受理刷盘并读回任务后，请求保存固定创建结果，后台继续执行。未知结果保留名额，查询显示进程内阻塞代码。
