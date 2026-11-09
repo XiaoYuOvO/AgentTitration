@@ -45,7 +45,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean; empty_syringe?: boolean }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -90,6 +90,12 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
         || path.knowledge !== PhysicalKnowledge.Known || path.valve.output_us.knowledge !== PhysicalKnowledge.Known) throw new Error("Valve unavailable.");
       prepared = { ...prepared, value: { ...prepared.value, capabilities: { ...prepared.value.capabilities, VALVE: base.device.value.capabilities.X },
         liquid_path: { ...path, valve: { ...path.valve, valve_version: valve.payload.valve_version, output_us: { ...path.valve.output_us, value: valve.payload.applied_us } } } } };
+    }
+    if (initial.empty_syringe) {
+      const path = prepared.value.liquid_path;
+      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe contents required.");
+      prepared = { ...prepared, value: { ...prepared.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
+        value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } } } };
     }
     const entry = initial.water_entry ? { ...base, task: { ...base.task, value: { ...base.task.value, progress: null,
       budgets: base.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } } } : base;

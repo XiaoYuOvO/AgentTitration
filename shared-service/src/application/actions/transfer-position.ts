@@ -57,17 +57,26 @@ function withinMotion(current: number, target: number, delta: number, profile: S
   return current >= profile.min_position && current <= profile.max_position && target >= profile.min_position && target <= profile.max_position
     && delta >= -2147483648 && delta <= 2147483647 && Math.abs(delta) <= profile.max_delta;
 }
+type PositionStateInput = Omit<TransferPositionInput, "request">;
 class TransferPositionContext {
-  private constructor(readonly definition: ValidatedTaskDefinition, readonly input: TransferPositionInput,
-    readonly stage: PositionStage, readonly target: ResolvedTransferPosition) { Object.freeze(this); }
-  static create(definition: ValidatedTaskDefinition, input: TransferPositionInput): TransferPositionContext {
-    check(definition instanceof ValidatedTaskDefinition && validateDevice(input.device).valid && validateProgress(input.progress).valid
-      && validateRequest(input.request).valid);
+  private constructor(readonly definition: ValidatedTaskDefinition, readonly input: PositionStateInput,
+    readonly stage: PositionStage, private readonly fixed_target: ResolvedTransferPosition | null) { Object.freeze(this); }
+  get target(): ResolvedTransferPosition { check(this.fixed_target !== null); return this.fixed_target; }
+  private static checked(definition: ValidatedTaskDefinition, input: PositionStateInput): Readonly<{ copied: PositionStateInput; stage: PositionStage }> {
+    check(definition instanceof ValidatedTaskDefinition && validateDevice(input.device).valid && validateProgress(input.progress).valid);
     check(input.expected_dependencies === null || validateDependencies(input.expected_dependencies).valid);
     check(input.device.entity_id === input.device.value.device_id && input.progress.pending_unit_id === null && positionStage(input.progress.stage));
-    check(Object.entries(input.progress.location).every(([key, value]) => Object.hasOwn(input.request, key) && Reflect.get(input.request, key) === value));
-    const copied = immutableCopy(input);
-    return new TransferPositionContext(definition, copied, input.progress.stage, fixedPosition(definition, copied.request));
+    return { copied: immutableCopy(input), stage: input.progress.stage };
+  }
+  static create(definition: ValidatedTaskDefinition, input: TransferPositionInput): TransferPositionContext {
+    const { copied, stage } = this.checked(definition, input);
+    check(validateRequest(input.request).valid);
+    check(Object.entries(copied.progress.location).every(([key, value]) => Object.hasOwn(input.request, key) && Reflect.get(input.request, key) === value));
+    return new TransferPositionContext(definition, copied, stage, fixedPosition(definition, input.request));
+  }
+  static safetyLift(definition: ValidatedTaskDefinition, input: PositionStateInput): TransferPositionContext {
+    const { copied, stage } = this.checked(definition, input); check(stage === TransferStage.Lift);
+    return new TransferPositionContext(definition, copied, TransferStage.Lift, null);
   }
   dependencies(): DependencyVersions { return positionDependencyVersions(this.input.device); }
   ready(resources: readonly PositionAxis[]): boolean {
@@ -120,6 +129,10 @@ class LiftHandler extends ZPositionHandler {
   protected override readonly nextStage = TransferStage.Move;
   protected override target(): number { return 0; }
 }
+class SafetyLiftHandler extends ZPositionHandler {
+  protected override readonly nextStage = TransferStage.Valve;
+  protected override target(): number { return 0; }
+}
 class LowerHandler extends ZPositionHandler {
   protected override readonly nextStage = TransferStage.Valve;
   protected override target(context: TransferPositionContext): number { return context.target.z_steps; }
@@ -145,11 +158,17 @@ const handlers: { readonly [S in PositionStage]: PositionStageHandler } = Object
   [TransferStage.Lift]: new LiftHandler(), [TransferStage.Move]: new MoveHandler(),
   [TransferStage.Lower]: new LowerHandler(), [TransferStage.LiftAfter]: new LiftAfterHandler(),
 });
-export function nextTransferPosition(definition: ValidatedTaskDefinition, input: TransferPositionInput): TransferPositionDecision {
-  const context = TransferPositionContext.create(definition, input);
+const safetyLiftHandler = new SafetyLiftHandler();
+function decidePosition(context: TransferPositionContext, handler: PositionStageHandler): TransferPositionDecision {
   if (context.input.device.value.unresolved_effects.length !== 0) return immutableCopy(context.pause(PauseReason.DeviceUnknown));
   if (context.input.expected_dependencies !== null && !sameValue(context.input.expected_dependencies, context.dependencies())) {
     return immutableCopy(context.pause(PauseReason.PreconditionFailed));
   }
-  return immutableCopy(handlers[context.stage].next(context));
+  return immutableCopy(handler.next(context));
+}
+export function nextTransferPosition(definition: ValidatedTaskDefinition, input: TransferPositionInput): TransferPositionDecision {
+  const context = TransferPositionContext.create(definition, input); return decidePosition(context, handlers[context.stage]);
+}
+export function nextTransferSafetyLift(definition: ValidatedTaskDefinition, input: PositionStateInput): TransferPositionDecision {
+  return decidePosition(TransferPositionContext.safetyLift(definition, input), safetyLiftHandler);
 }

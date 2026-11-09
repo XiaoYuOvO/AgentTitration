@@ -1,4 +1,4 @@
-import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { TransferDirection, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { NativeResult } from "../../../../contracts/src/device-results.js";
 import type { DeviceObservation } from "../../../../contracts/src/journal.js";
@@ -64,7 +64,7 @@ export class WaterPositionQueryContext {
     const copied = immutableCopy({ ...input, task }), { parent, transfer } = waterPositionProgress(copied.task, definition), device = copied.device.value;
     check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
       && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value && device.unresolved_effects.length === 0, WaterPositionErrorCode.PreconditionFailed);
-    check(sameValue(parent.dependency_versions, positionDependencyVersions(copied.device)));
+    check(transfer.direction === TransferDirection.Dispense && sameValue(parent.dependency_versions, positionDependencyVersions(copied.device)));
     check(queryStage(transfer.stage)); const selector = selectors[transfer.stage];
     check(selector.missing(copied), WaterPositionErrorCode.PreconditionFailed);
     return new WaterPositionQueryContext(copied, parent, selector);

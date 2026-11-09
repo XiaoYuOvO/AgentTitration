@@ -1,10 +1,10 @@
-# 加水目标定位单元候选
+# 加水定位单元候选
 
 [加水定位构造器](<../../src/application/tasks/water-position-transition.ts>)提供 WaterPositionReservation。入口遵守[预留与成功结算规格](<../spec/water-position-transition.md>)，生成任务与设备的两实体候选。候选通过[定位日志提交](<position-effect-commit.md>)写入与重放，加水整体执行仍待接入。
 
 ## 父进度与单元
 
-create 从[固定任务定义](<../../src/domain/validated-task.ts>)核对当前任务。加水父进度限定目标定位及排液后的抬针阶段。子进度须指向计划目标，并保持加水来源和针筒标定身份。
+create 从[固定任务定义](<../../src/domain/validated-task.ts>)核对当前任务。[定位状态](<../../src/application/tasks/water-position-state.ts>)按取排液方向分派父子进度校验。排液支持目标定位及排液后抬针，子进度指向计划目标。取液只支持绑定固定水源的安全抬针，成功后直接进入 valve。两种方向均保持加水来源和针筒标定身份。
 
 [定位决策](<../../src/application/actions/transfer-position.ts>)负责实时许可、轴参考和运动限制。非零候选装入完整 DeviceUnit。unit.next_progress 保存加水父进度，保留阶段和已确认脉冲。成员影响为 none，液路为 preserve。
 
@@ -18,7 +18,7 @@ settle 要求当前任务和设备仍等于预留替换值。派发身份和已�
 
 结算从预留对象保存的运动前基值调用[运动投影](<../../src/application/device/prepare-device-state.ts>)。主机版本以当前预留版本为基准递增。运动计量、停止依据和未报告版本继续采用公共投影规则。旧候选本身不会成为成功依据。
 
-成功候选清空在途标记，并采用单元的下一父进度。positionDependencyVersions 从结算设备采集依赖。预算、库存和整个液路保持原值。父动作仍处于 running，后续阶段由加水编排推进。
+成功候选清空在途标记，并采用单元的下一父进度。waterPositionDependencies 按取排液方向采集依赖。排液使用当前位置依赖；取液另保存针筒、阀及液路版本，并保留原来源库存依赖。预算、库存和整个液路保持原值。父动作仍处于 running，后续阶段由加水编排推进。
 
 错误身份、陈旧预留及非完整 OK 结果均拒绝结算。预留保持原值，仍需后续未知影响或控制路径处置。
 

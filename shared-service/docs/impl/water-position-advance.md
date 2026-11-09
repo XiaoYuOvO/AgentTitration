@@ -1,12 +1,12 @@
 # 加水定位零位移推进
 
-[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标时，任务继续下一子阶段。实现遵守[零位移规格](<../spec/water-position-advance.md>)，服务准入仍为全等待和单 UV。
+[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标时，任务继续下一子阶段。候选遵守[零位移规格](<../spec/water-position-advance.md>)，服务准入仍为全等待和单 UV。
 
 ## 候选与执行入口
 
 准备函数复用固定任务、父子进度和来源校验。初始空依赖采用规定的空结构，后续依赖须与当前设备匹配。定位决策返回 advance 时，候选更新任务及父子进度。
 
-4 个阶段分别推进至 move、lower、valve 和 done。任务存储版本、task_version、progress_seq 及父 node_index 各增加 1。动作阶段、预算和确认脉冲保持原值。
+排液的 4 个定位阶段分别推进至 move、lower、valve 和 done。[取液安全抬针](<water-intake-lift.md>)在安全高度直接推进至 valve，并保留来源库存依赖。任务存储版本、task_version、progress_seq 及父 node_index 各增加 1。动作阶段、预算和确认脉冲保持原值。
 
 [执行器](<../../src/application/tasks/water-position-executor.ts>)的 advance 与设备执行入口共用活动和阻塞状态。请求绑定任务版本、动作及取排液子节点，并携带操作和提交 UUID。入口复制请求，核对授权及通信代次后提交候选。
 
@@ -42,4 +42,4 @@
 
 关键验证共 5 个文件、58 项测试通过。验证包含新鲜查询、既有定位执行与结算，以及真实文件单 UV 回归。类型检查、构建及 89 份 Schema 生成通过。lint 为 0 条错误、67 条复杂度警告。
 
-完整加水驱动、阀及取排液仍待接入。
+目标管排液已接入[阶段驱动](<water-dispense-driver.md>)。取液切阀、针筒取液及完整加水驱动仍待接入。
