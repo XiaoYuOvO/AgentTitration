@@ -8,7 +8,7 @@ CLI service run 调用 runService。入口复用原目录持有、认证 HTTP、
 
 ServiceSnapshot.capabilities.supported_plans 使用 SupportedPlan 枚举的唯一元素数组，替代固定的双元素元组。空数组表示没有已装配计划。客户端与服务使用同一生成 Schema。
 
-ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时使用全等待和单 UV 驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。已有 HTTP/CLI 模拟 UV 装配保持原行为。
+ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时使用全等待和单 UV 驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。[单加水受理](<service-water.md>)须显式声明 single_water 并提供工厂。正式 HTTP/CLI 模拟 UV 装配保持原范围。
 
 ## 启动与状态
 
