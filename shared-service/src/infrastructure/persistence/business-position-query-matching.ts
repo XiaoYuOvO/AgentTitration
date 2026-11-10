@@ -7,7 +7,8 @@ import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
-import { WaterPositionQueryContext } from "../../application/tasks/water-position-query.js";
+import { createPositionQueryContext } from "../../application/tasks/position-reservation.js";
+import type { PositionQueryContext } from "../../application/tasks/position-query-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -22,7 +23,7 @@ function owner(fact: DurableFact, draft: TaskPositionRefreshDraft): boolean {
     && source.unit_id === identity.unit_id && source.operation_id === identity.operation_id
     && source.communication_generation === identity.communication_generation && source.pico_request_id === identity.pico_request_id;
 }
-function terminalMatches(state: State, draft: TaskPositionRefreshDraft, observed: DurableFact, registered: DurableFact, context: WaterPositionQueryContext): boolean {
+function terminalMatches(state: State, draft: TaskPositionRefreshDraft, observed: DurableFact, registered: DurableFact, context: PositionQueryContext): boolean {
   if (observed.draft.event_type !== JournalEventType.DeviceObservation) return false;
   const target = observed.draft.payload;
   return [...state.facts.values()].some(candidate => {
@@ -67,7 +68,7 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
       input_event_ids: draft.input_event_ids, settlement_keys: [], changes: [draft.changes[1]], payload: { operation: DeviceStateOperation.Observe,
         mock: true, resource: draft.payload.resource, service_instance_id: draft.payload.service_instance_id, communication_generation: draft.payload.communication_generation } };
     if (!deviceStateMatches(state.entities, state.facts, deviceDraft)) return false;
-    const context = WaterPositionQueryContext.create({ task, device, now_ms: draft.payload.now_ms });
+    const context = createPositionQueryContext({ task, device, now_ms: draft.payload.now_ms });
     if (!terminalMatches(state, draft, observed, registration, context)) return false;
     const expected = context.prepare({ fact: { ...observed.draft.payload, event_id: observed.receipt.event_id }, receipt: observed.receipt },
       { unit_id: draft.correlation.unit_id, commit_id: draft.commit_id, position_operation_id: draft.payload.position_operation_id, position_commit_id: draft.payload.position_commit_id }, draft.correlation);

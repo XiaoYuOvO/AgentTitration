@@ -4,7 +4,7 @@
 
 ## 候选与执行
 
-[加水查询上下文](<../../src/application/tasks/water-position-query.ts>)复用目标定位的父子进度及来源校验。上下文核对当前定位依赖，复制并冻结任务和设备。[共同查询上下文](<../../src/application/tasks/position-query-support.ts>)复用具体资源选择器、事实匹配和草稿装配，各动作负责阶段准入及投影后的依赖计算。
+[加水查询上下文](<../../src/application/tasks/water-position-query.ts>)复用目标定位的父子进度及来源校验。上下文核对当前定位依赖，复制并冻结任务和设备。[共同查询上下文](<../../src/application/tasks/position-query-support.ts>)复用具体资源选择器、事实匹配和草稿装配。各动作负责阶段准入及投影后的依赖计算。
 
 move 缺少平台版本时查询 PLATFORM。其他定位阶段缺少 Z 版本时查询 Z。查询保留定位阶段和节点，任务只刷新依赖及版本、进度序号和更新时间。设备采用既有状态投影，预算、库存及液路保持原值。
 

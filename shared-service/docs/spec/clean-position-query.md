@@ -28,6 +28,6 @@ WaterPositionQueryContext 保留原入口及行为，依赖仍采用 positionDep
 
 ## 验证
 
-先验证共同上下文保留加水查询及零位移后的查询行为，再验证清洗 PLATFORM 和 Z 的两实体刷新。测试覆盖阶段与完整依赖保持、错误锚点和篡改拒绝、同步前后可见性、完整重放及状态交接后的锚点可用性。
+先验证共同上下文保留加水查询及零位移后的查询行为，再验证清洗 PLATFORM 和 Z 的两实体刷新。测试覆盖阶段及完整依赖保持，并验证错误锚点和篡改拒绝。同步前后可见性、完整重放及交接后的锚点可用性分别验证。
 
 运行类型检查、构建、Schema 生成和 lint。关键测试按文件运行 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。每项功能最多 3 轮关键验证，方案和代码分别提交。
