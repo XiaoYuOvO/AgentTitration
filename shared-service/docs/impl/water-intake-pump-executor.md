@@ -4,9 +4,9 @@
 
 ## 请求与派发门禁
 
-执行器复用[泵请求和结果](<../../src/application/tasks/water-pump-execution.ts>)。入口保存冻结请求，构造时复制快照引用。活动请求串行处理，忙碌返回 executor_busy，阻塞实例保留原代码。
+[共同取液核心](<../../src/application/tasks/intake-pump-executor.ts>)复用[泵结果及选项](<../../src/application/tasks/water-pump-execution.ts>)。[请求身份](<../../src/application/tasks/intake-pump-execution.ts>)保持具体动作关联，并与原加水请求结构兼容。入口保存冻结请求，构造时复制快照引用。活动请求串行处理，忙碌返回 executor_busy，阻塞实例保留原代码。
 
-准备按当前任务快照的 valve_water 读取来源库存，再构造 WaterIntakePumpReservation。任务版本、动作及子节点须匹配请求。普通授权、通信代次和两次提交 UUID 在派发前核对。
+WaterIntakePumpExecutor 浅继承共同核心，固定[加水范围](<../../src/application/tasks/intake-pump-executor-scope.ts>)。准备按当前任务快照的 valve_water 读取来源库存，再由[静态工厂](<../../src/application/tasks/intake-pump-reservation.ts>)构造 WaterIntakePumpReservation。任务版本、动作及子节点须匹配请求。普通授权、通信代次和两次提交 UUID 在派发前核对。
 
 [三实体预留](<intake-pump-effect-commit.md>)刷盘后，currentReservation 比较当前任务、设备和库存与完整预留替换值。库存身份取原预留第三项。授权、存储代次和通信代次保持有效后才派发。
 
@@ -32,6 +32,6 @@
 
 测试覆盖刷盘前旧状态可见、请求复制、忙碌和旧请求拒绝。三实体逐项注入同版本内容变化，核对派发前拒绝。故障测试覆盖预留、登记、观测、结算及通信和存储代次变化。UNKNOWN 验证原预留保留及订阅释放。
 
-第二轮关键验证共 7 个文件、87 项测试通过，其中取液执行器 18 项。首轮的两条独立 Worker 成功路径通过，其余用例因内存夹具未推进切阀时钟而超时。夹具默认改为独立 Worker 后全部通过。
+共同核心第 1 轮通过 2 个文件、38 项测试。其中取液执行器 18 项，完整加水驱动 20 项。
 
-类型检查、构建及 103 份 Schema 生成通过。lint 为 0 条错误、86 条复杂度警告。完整动作编排见[加水驱动说明](<water-driver.md>)。服务准入保持全等待和单 UV。
+类型检查及构建通过。lint 为 0 条错误、94 条复杂度警告。完整动作编排见[加水驱动说明](<water-driver.md>)。服务准入见[单加水受理](<service-water.md>)。
