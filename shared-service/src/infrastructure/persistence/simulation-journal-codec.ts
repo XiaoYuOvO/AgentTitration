@@ -4,6 +4,7 @@ import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-
 import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
+import { SimulationLiquidResetRecordSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
@@ -33,6 +34,19 @@ class SimulationInitializedEventValidator extends JournalEventValidator<JournalE
   override readonly event_type = JournalEventType.SimulationInitialized;
   private readonly validator = createValidator(SimulationInitializationRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
+}
+enum SimulationLiquidRecordIssueCode { BindingMismatch = "simulation_liquid_binding_mismatch" }
+class SimulationLiquidResetEventValidator extends JournalEventValidator<JournalEventType.SimulationLiquidReset> {
+  override readonly event_type = JournalEventType.SimulationLiquidReset;
+  private readonly validator = createValidator(SimulationLiquidResetRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    const record = checked.value, payload = record.payload;
+    if (record.event_id !== payload.reset_event_id || record.service_instance_id !== payload.service_instance_id || record.correlation.communication_generation !== payload.communication_generation) {
+      return { valid: false as const, issues: [{ path: "/payload", code: SimulationLiquidRecordIssueCode.BindingMismatch, message: "Simulation liquid declaration identity does not match its record." }] };
+    }
+    return checked;
+  }
 }
 enum DeviceStateIssueCode { BindingMismatch = "device_state_binding_mismatch" }
 class DeviceStateCommittedEventValidator extends JournalEventValidator<JournalEventType.DeviceStateCommitted> {
@@ -107,7 +121,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
   }
 }
 type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -115,6 +129,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
     [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
+    [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetEventValidator(),
     [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
     [JournalEventType.DeviceStateCommitted]: new DeviceStateCommittedEventValidator(),
     [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshedEventValidator(),

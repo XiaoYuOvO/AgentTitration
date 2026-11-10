@@ -4,6 +4,7 @@ import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-p
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateCommitSchema } from "../../../../contracts/src/device-state-commit.js";
+import { SimulationLiquidResetDraftSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
 import { RecoveryCommitSchema, SimulationEffectDraftSchema, SimulationInitializationDraftSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit } from "../../../../contracts/src/simulation-commit.js";
 import { LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema, TaskAcceptedDraftSchema } from "../../../../contracts/src/task-commit.js";
@@ -62,6 +63,11 @@ class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLife
   private readonly validator = createWaterLifecycleValidator(WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {
+  override readonly event_type = JournalEventType.SimulationLiquidReset;
+  private readonly validator = createValidator(SimulationLiquidResetDraftSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
 type LocalEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const local = Object.freeze({
@@ -72,6 +78,7 @@ const local = Object.freeze({
 const simulation = Object.freeze({ ...local,
   [JournalEventType.EffectCommitted]: new SimulationEffectValidator(),
   [JournalEventType.SimulationInitialized]: new InitializationValidator(),
+  [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetValidator(),
   [JournalEventType.RecoveryCommitted]: new RecoveryValidator(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),
   [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshValidator(),

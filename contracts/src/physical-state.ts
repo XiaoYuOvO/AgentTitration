@@ -10,6 +10,7 @@ export enum PhysicalBasis {
   BoardReported = "board_reported",
   OperatorDeclared = "operator_declared",
   Measured = "measured",
+  SimulationDeclared = "simulation_declared",
 }
 export const PhysicalBasisSchema = Type.Enum(PhysicalBasis);
 

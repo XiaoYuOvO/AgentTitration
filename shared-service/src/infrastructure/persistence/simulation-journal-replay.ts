@@ -21,7 +21,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted;
+type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -53,6 +53,7 @@ class TaskAcceptedReplayHandler extends BusinessReplayHandler<JournalEventType.T
 class TaskControlReplayHandler extends BusinessReplayHandler<JournalEventType.TaskControlCommitted> { override readonly event_type = JournalEventType.TaskControlCommitted; }
 class EffectReplayHandler extends BusinessReplayHandler<JournalEventType.EffectCommitted> { override readonly event_type = JournalEventType.EffectCommitted; }
 class InitializationReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationInitialized> { override readonly event_type = JournalEventType.SimulationInitialized; }
+class SimulationLiquidResetReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationLiquidReset> { override readonly event_type = JournalEventType.SimulationLiquidReset; }
 class DeviceStateReplayHandler extends BusinessReplayHandler<JournalEventType.DeviceStateCommitted> { override readonly event_type = JournalEventType.DeviceStateCommitted; }
 class TaskPositionRefreshReplayHandler extends BusinessReplayHandler<JournalEventType.TaskPositionRefreshed> { override readonly event_type = JournalEventType.TaskPositionRefreshed; }
 class WaterLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.WaterLifecycleCommitted> { override readonly event_type = JournalEventType.WaterLifecycleCommitted; }
@@ -81,6 +82,7 @@ const handlers = Object.freeze({
   [JournalEventType.TaskControlCommitted]: new TaskControlReplayHandler(),
   [JournalEventType.EffectCommitted]: new EffectReplayHandler(),
   [JournalEventType.SimulationInitialized]: new InitializationReplayHandler(),
+  [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetReplayHandler(),
   [JournalEventType.RecoveryCommitted]: new RecoveryReplayHandler(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateReplayHandler(),
   [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshReplayHandler(),

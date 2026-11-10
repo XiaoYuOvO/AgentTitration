@@ -83,6 +83,7 @@ export const SendIntentPayloadSchema = Type.Object({
 
 export enum JournalEventType {
   SimulationInitialized = "simulation_initialized",
+  SimulationLiquidReset = "simulation_liquid_reset",
   TaskAccepted = "task_accepted",
   TaskControlCommitted = "task_control_committed",
   SendIntent = "send_intent",
