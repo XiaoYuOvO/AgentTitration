@@ -47,4 +47,4 @@ inspectAdd 返回 advance 或 pause 判别结果，next_progress 使用原 AddPr
 
 上下文与决策分别位于 application/actions/add-inspection-context.ts 和 add-inspection.ts。主要测试覆盖精确空值、2 种跳过依据、失效后清洗及未知余量锁定。保留来源缺失、输入冻结和原计划后置次数的关键检查。
 
-运行 `npm run typecheck`、`npm run build` 和 `npm run lint`。关键测试使用 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/application/add-inspection.test.ts shared-service/tests/application/water-lifecycle-transition.test.ts shared-service/tests/application/transfer-location.test.ts --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。每轮计数遵守[项目约定](<../../../AGENTS.md#功能交付与验证>)。
+运行 `npm run typecheck`、`npm run build` 和 `npm run lint`。关键测试使用 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/application/add-inspection.test.ts shared-service/tests/application/water-lifecycle-transition.test.ts shared-service/tests/domain/transfer-location.test.ts --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。每轮计数遵守[项目约定](<../../../AGENTS.md#功能交付与验证>)。
