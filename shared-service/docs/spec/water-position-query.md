@@ -4,7 +4,7 @@
 
 加水定位成功后，MZ 不报告平台版本，MXY 后的下针也可能缺少 Z 明细版本。任务所属查询刷新定位依赖，使下一单元使用新鲜状态。平台和 Z 投影复用[设备状态提交](<device-state-commit.md>)，单元执行复用[定位执行器](<water-position-executor.md>)。
 
-本功能接入查询及其原子发布。[零位移推进](<water-position-advance.md>)与查询共用最近定位提交。阀和取排液仍由后续加水驱动接入，服务准入继续为全等待和单 UV。
+查询及其原子发布与[零位移推进](<water-position-advance.md>)共用最近定位提交。[完整驱动](<water-driver.md>)与[单加水受理](<service-water.md>)规定当前加水装配。[前置清洗查询](<clean-position-query.md>)复用共同上下文及事实匹配。
 
 ## 查询前提
 
