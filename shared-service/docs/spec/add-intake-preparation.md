@@ -2,7 +2,7 @@
 
 ## 范围
 
-添加经过[检查跳过清洗](<add-inspection.md>)或[清洗完成交接](<clean-parent-advance.md>)进入 Source 后，准备首次网格来源取液批次。本功能提供单任务纯候选，持久化重算、来源定位和实际取液分别接入。
+添加经过[检查跳过清洗](<add-inspection.md>)或[清洗完成交接](<clean-parent-advance.md>)进入 Source 后，准备首次网格来源取液批次。本功能提供单任务纯候选，[准备提交](<add-intake-commit.md>)负责私存重算及重放。来源定位和实际取液分别接入。
 
 prepareAddIntake 接收当前任务、设备、库存、本次时间及传输子节点 UUID。结果包含设备和来源库存的身份与存储版本，以及任务替换。候选不派发命令，预算、库存和设备保持原值。
 

@@ -48,6 +48,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | simulation_initialized | 模拟设备、库存初始替换值、声明证据 UUID 与固定快照 |
 | task_accepted | 原计划、初始液量及固定配置、布局、标定快照 |
 | task_control_committed | 暂停、取消、恢复或终态的状态提交 |
+| add_lifecycle_committed | 添加生命周期的单任务准备，首个操作为[首次来源取液准备](<add-intake-commit.md>) |
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |
 | protocol_registered | 当前代次下已验证的 Pico 登记事实 |
 | device_observation | 成员事件、终态、状态、计数及证据来源 |

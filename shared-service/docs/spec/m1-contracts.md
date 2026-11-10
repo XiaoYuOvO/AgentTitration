@@ -392,6 +392,8 @@ recordFact 仍只接受 3 类设备事实。新增 M1FactDraftSchema 提供闭�
 
 createSimulationJournalCodec 装配全部当前事实与业务记录。createDeviceJournalCodec 保持只装配事实。初始化与设备结算均通过原写入队列，不设置内存种子或旁路实体发布。
 
+添加首次来源准备采用[添加生命周期提交](<add-intake-commit.md>)。add_lifecycle_committed 的当前操作为 prepare_intake，只替换任务，记录设备和来源库存的预期版本。闭合契约、私存完整重算及恢复拒绝由该规格规定。
+
 ### 单 UV 预留与结算
 
 reserveUvTask(context,identity) 接收已受理的单 UV 任务与稳定执行身份。函数以内部 running 候选调用 UvAction。通过前置检查后，返回 reserve 三实体候选。任务开始与预留同次提交：task_version 与 progress_seq 各加 1。任务保存 inspect、pending_unit_id 和完整 inflight_unit。预算预留绝对脉冲 T，库存预留固定标定下的精确名义量 M。余额和确认量保持原值。
