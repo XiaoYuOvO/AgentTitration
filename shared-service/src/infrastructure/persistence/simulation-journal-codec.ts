@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { AddIntakeRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -89,6 +90,11 @@ class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventTyp
     return checked;
   }
 }
+class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.AddLifecycleCommitted> {
+  override readonly event_type = JournalEventType.AddLifecycleCommitted;
+  private readonly validator = createValidator(AddIntakeRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {
   override readonly event_type = JournalEventType.RecoveryCommitted;
@@ -121,7 +127,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
   }
 }
 type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -134,6 +140,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.DeviceStateCommitted]: new DeviceStateCommittedEventValidator(),
     [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshedEventValidator(),
     [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleEventValidator(),
+    [JournalEventType.AddLifecycleCommitted]: new AddLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));

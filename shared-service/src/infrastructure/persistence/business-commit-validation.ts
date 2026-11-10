@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { AddIntakeCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -63,6 +64,11 @@ class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLife
   private readonly validator = createWaterLifecycleValidator(WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycleCommitted> {
+  override readonly event_type = JournalEventType.AddLifecycleCommitted;
+  private readonly validator = createValidator(AddIntakeCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {
   override readonly event_type = JournalEventType.SimulationLiquidReset;
   private readonly validator = createValidator(SimulationLiquidResetDraftSchema);
@@ -83,6 +89,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),
   [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshValidator(),
   [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleValidator(),
+  [JournalEventType.AddLifecycleCommitted]: new AddLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));

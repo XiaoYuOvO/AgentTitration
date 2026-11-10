@@ -28,6 +28,7 @@ import { isPumpEffect, pumpEffectMatches } from "./business-pump-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
+import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
@@ -148,7 +149,7 @@ export class BusinessCommitState {
     if (prior) return prior;
     const { draft } = snapshot;
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
+      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
     const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft) || isCleanParallelEffect(draft))
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
@@ -202,6 +203,12 @@ export class BusinessCommitState {
   private waterLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (draft.event_type === JournalEventType.WaterLifecycleCommitted && !waterLifecycleMatches({ entities: this.entities, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Water lifecycle does not match its current entities or position anchor.");
+    }
+    return null;
+  }
+  private addLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.AddLifecycleCommitted && !addLifecycleMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Add lifecycle does not match its current task, device and source inventory.");
     }
     return null;
   }
