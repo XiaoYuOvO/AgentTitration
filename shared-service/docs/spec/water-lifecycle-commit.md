@@ -2,7 +2,7 @@
 
 ## 目标与契约
 
-本功能将[余液批次与父完成候选](<water-lifecycle-transition.md>)及[取液准备候选](<water-intake-preparation.md>)接入模拟写入器和重放。任务和设备在刷盘后发布，库存保持原值。实际取液执行及完整加水驱动由后续接入，当前服务准入保持全等待和单 UV。
+本功能将[余液批次与父完成候选](<water-lifecycle-transition.md>)及[取液准备候选](<water-intake-preparation.md>)接入模拟写入器和重放。任务和设备在刷盘后发布，库存保持原值。[完整加水驱动](<water-driver.md>)串联取液、目标排液和父完成，当前服务准入保持全等待和单 UV。
 
 water_lifecycle_committed 业务事件包含以下闭合变体。操作枚举在 contracts 维护。草稿均固定任务、动作及本次操作关联，input_event_ids 和 settlement_keys 为空。
 

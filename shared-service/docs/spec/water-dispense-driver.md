@@ -4,7 +4,7 @@
 
 WaterDispenseDriver 连续组织已准备批次的目标管定位、切阀、排液和抬针，遵守[加水行为](<action-behavior.md#加水>)。驱动复用[定位执行器](<water-position-executor.md>)、[定位查询](<water-position-query.md>)、[阀执行器](<water-valve-executor.md>)和[泵执行器](<water-pump-executor.md>)。
 
-本轮入口为运行中的 WaterStage.Target，取排液子阶段为 lift。调用方已准备本批来源、可信内容和预算占用。驱动在子阶段 done 返回，父动作保持未完成。取液、分批选择及父动作完成结算由完整加水驱动接入，服务准入保持全等待和单 UV。
+入口为运行中的 WaterStage.Target，取排液子阶段为 lift。调用方已准备本批来源、可信内容和预算占用。驱动在子阶段 done 返回任务及末次安全抬针的操作、提交 UUID，父动作保持未完成。[完整加水驱动](<water-driver.md>)使用该关联提交父完成，并负责取液及分批选择。服务准入保持全等待和单 UV。
 
 请求绑定任务、当前任务版本、动作及取排液子节点。驱动复制并冻结请求，复用已验证固定任务定义。构造参数注入 UUID 工厂和现有执行器依赖，固定快照引用在构造时复制。驱动结果和错误码使用闭合枚举及有限联合。
 
