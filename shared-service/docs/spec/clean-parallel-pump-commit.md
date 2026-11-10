@@ -2,7 +2,7 @@
 
 ## 范围与闭合草稿
 
-[双泵候选](<clean-parallel-pump.md>)接入模拟业务提交和重放。完整成功发布空针筒、两泵物理依据及 WATER 精确库存。设备发送和单成员独立业务结算另行接入。
+[双泵候选](<clean-parallel-pump.md>)接入模拟业务提交和重放。完整成功发布空针筒、两泵物理依据及 WATER 精确库存。设备发送遵守[双泵执行器](<clean-parallel-pump-executor.md>)，单成员独立业务结算另行接入。
 
 SimulationEffectOperation 新增 CleanParallelPump，值为 clean_parallel_pump。SimulationCleanParallelDraft 和对应记录固定任务、设备、WATER 库存三实体替换。预留输入事件为空，成功结算输入固定为成员 0、成员 1、组终态三个事件。
 
