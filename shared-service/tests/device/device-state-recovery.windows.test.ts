@@ -54,6 +54,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-device-state-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
+  it("真实阀能力查询发布当前输出支持，液路与库存保留且完整链可重读", async () => {
+    const original = await readFile(join(runtime, "journal", "initial.jsonl")), service_instance_id = randomUUID();
+    const recovery = await recoverRuntimeJournal(files, { service_instance_id, storage_epoch: 2 });
+    if (recovery.status !== RuntimeRecoveryStatus.Ready) throw new Error(JSON.stringify(recovery));
+    const { writer, configuration } = recovery, device_id = configuration.config.data.simulation_device_id;
+    const inventories = configuration.snapshot.sources.map(source => writer.readInventory(source.source_id));
+    const policy = new JournalDevicePolicy({ writer, service_instance_id });
+    const device = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport: createSimulatedByteTransport({ worker_entry: pico_entry }) }); port = device;
+    expect((await device.synchronize()).status).toBe(SynchronizationStatus.Synchronized);
+    const raw = new RuntimeDeviceCommands({ device, policy, writer, device_id, snapshot_refs: { config_hash: configuration.snapshot.content_hash,
+      layout_hash: "0".repeat(64), calibration_hash: "0".repeat(64) } });
+    await raw.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    const before = writer.readDevice(device_id)!;
+    await raw.execute({ operation: NativeOperation.Capabilities, params: { page: 9 } }, true);
+    const current = writer.readDevice(device_id)!;
+    expect(current.value.capabilities.VALVE).toMatchObject({ knowledge: "known", value: true, basis: "board_reported" });
+    expect(current.value.capabilities.VALVE.evidence_ids).toHaveLength(1);
+    expect({ ...current.value, device_state_version: before.value.device_state_version, capabilities: before.value.capabilities }).toEqual(before.value);
+    expect({ ...current.value.capabilities, VALVE: before.value.capabilities.VALVE }).toEqual(before.value.capabilities);
+    expect(current.value.hardware_verified).toBe(false);
+    const reader = new PublishedJournalReader(files, 3); expect((await reader.read()).status).toBe("verified_prefix");
+    expect(reader.readDevice(device_id)).toEqual(current);
+    expect(configuration.snapshot.sources.map(source => reader.readInventory(source.source_id))).toEqual(inventories);
+    expect(await readFile(join(runtime, "journal", "initial.jsonl"))).toEqual(original);
+    value(await files.close(recovery.handle));
+  }, 60000);
   it.each([
     { name: "MXY", command: { operation: NativeOperation.MoveXy, params: { dx: 10, dy: 20, sx: 500, sy: 500, platform_version: 16, timeout_ms: 1 } } as const,
       resources: [DeviceResource.X, DeviceResource.Y] as const, platform: 18 },

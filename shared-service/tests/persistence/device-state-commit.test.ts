@@ -39,6 +39,9 @@ const caps: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> 
     payload: { page: 6, next_page: 7, resource: DeviceResource.Uv, unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false,
       can_halt: false, can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
       max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true } } };
+const valveCaps = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, page: 9, next_page: 10, resource: DeviceResource.Valve,
+  unit: CapabilityUnit.Us, can_report_executed_steps: false, ref_required: false, min_position: 500, max_position: 2500,
+  max_delta: null, min_speed: null, max_speed: null } } } as const;
 const valve: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal }> = { kind: ObservationKind.Terminal,
   result: { operation: NativeOperation.Valve, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.Full, basis: EvidenceBasis.Output,
     payload: { valve_version: 3, applied_us: 1500, settle_elapsed_ms: 500 } } };
@@ -568,6 +571,56 @@ describe("新鲜设备状态原子提交", () => {
     expect((await env.writer.commit(await query(env, system, 3, false))).status).toBe(WriteStatus.Rejected);
     expect(env.writer.readDevice(device_id)).toEqual(before);
     expect(env.writer.status().fault).toBeNull();
+  });
+  it("阀能力同步后才可见，未验证结果保留候选且完整重放相同", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, inventories = env.base.inventories.map(entry => env.writer.readInventory(entry.entity_id));
+    const draft = await query(env, valveCaps, 2), syncing = gate(), proceed = gate();
+    expect(draft.payload.resource).toBe(DeviceResource.Valve); env.files.beforeSync = async () => { syncing.release(); await proceed.promise; };
+    try { const pending = env.writer.commit(draft); await syncing.promise; expect(env.writer.readDevice(device_id)).toEqual(before);
+      proceed.release(); expect((await pending).status).toBe(WriteStatus.Durable);
+    } finally { proceed.release(); env.files.beforeSync = null; }
+    const current = env.writer.readDevice(device_id)!;
+    expect(current.value.capabilities.VALVE).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids });
+    expect(current.version).toBe(before.version + 1);
+    expect({ ...current.value, device_state_version: before.value.device_state_version, capabilities: before.value.capabilities }).toEqual(before.value);
+    expect({ ...current.value.capabilities, VALVE: before.value.capabilities.VALVE }).toEqual(before.value.capabilities);
+    const length = env.files.bytes.length; expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes.length).toBe(length);
+    const unsupported = { ...valveCaps, result: { ...valveCaps.result, payload: { ...valveCaps.result.payload, verified: false } } };
+    expect((await env.writer.commit(await query(env, unsupported, 3))).status).toBe(WriteStatus.Durable);
+    const candidate = env.writer.readDevice(device_id)!.value.capabilities.VALVE;
+    expect(candidate).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids } });
+    expect((await env.writer.commit(await query(env, unsupported, 4))).status).toBe(WriteStatus.Durable);
+    expect(env.writer.readDevice(device_id)!.value.capabilities.VALVE.candidate).toEqual(candidate.candidate);
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
+    expect(env.base.inventories.map(entry => replay.readInventory(entry.entity_id))).toEqual(inventories);
+  });
+  it("阀能力拒绝错误页、缺少登记、旧实例和夹带其他能力", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!;
+    expect((await env.writer.commit(await query(env, valveCaps, 2, true, instance, 8))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, valveCaps, 3, false))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, valveCaps, 4, true, fixtureId(999)))).status).toBe(WriteStatus.Rejected);
+    const draft = await query(env, valveCaps, 5), copy = structuredClone(draft); Reflect.set(copy.changes[0].replacement.value.capabilities, "UV", copy.changes[0].replacement.value.capabilities.VALVE);
+    expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expect(env.writer.readDevice(device_id)).toEqual(before);
+    await expect(query(env, valveCaps, 6, true, instance, undefined, undefined, undefined, fixtureId(999))).rejects.toThrow();
+  });
+  it("阀能力拒绝步数单位、无效输出范围及步数速度字段", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id), invalid = [{ unit: CapabilityUnit.Step }, { min_position: -1 }, { min_position: 2600 },
+      { min_position: null }, { max_delta: 1 }, { min_speed: 1 }, { next_page: 9 },
+      { verified: false, max_delta: 1 }, { verified: false, min_speed: 1 }, { verified: false, max_speed: 1 }];
+    for (const [index, fields] of invalid.entries()) await expect(query(env, { ...valveCaps, result: { ...valveCaps.result,
+      payload: { ...valveCaps.result.payload, ...fields } } }, index + 2)).rejects.toThrow();
+    expect(env.writer.readDevice(device_id)).toEqual(before); expect(env.writer.status().fault).toBeNull();
+  });
+  it("阀能力同步失败保留原依据并冻结写入", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const draft = await query(env, valveCaps, 2), before = env.writer.readDevice(device_id); env.files.throwSync = true;
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(env.writer.readDevice(device_id)).toEqual(before);
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault);
   });
   it("UV能力来自已登记的CAPS页，未验证结果使旧能力退为候选并可重放", async () => {
     const env = await setup();

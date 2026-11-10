@@ -3,7 +3,7 @@ import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasi
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { DeviceStateOperation, DeviceStatePreparationSchema } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
+import type { DeviceStateCommit, DeviceStateCapabilityResource, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
@@ -113,8 +113,9 @@ abstract class TerminalProjector<O extends TerminalOperation> {
   abstract matches(command: NativeCommandDescription, result: TerminalMap[O], current: SimulationDevice): boolean;
   abstract project(context: DeviceStateContext, result: TerminalMap[O]): SimulationDevice;
 }
-abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> {
+abstract class CapabilityProjector<P extends DeviceStateCapabilityResource> {
   abstract readonly resource: P;
+  protected abstract validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void;
   project(context: DeviceStateContext, capability: TerminalMap[NativeOperation.Capabilities]["payload"]): SimulationDevice {
     const current = context.input.device.value;
     this.validate(capability);
@@ -122,7 +123,9 @@ abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> {
       : context.reported<boolean>(null, current.capabilities[this.resource], PhysicalBasis.BoardReported);
     return { ...current, device_state_version: context.version, capabilities: { ...current.capabilities, [this.resource]: value } };
   }
-  private validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
+}
+abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> extends CapabilityProjector<P> {
+  protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
     requireState(capability.next_page === -1 || capability.next_page > capability.page);
     const { min_position, max_position, min_speed, max_speed, max_delta } = capability;
     if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
@@ -139,20 +142,32 @@ class XCapabilityProjector extends MotionCapabilityProjector<DeviceResource.X> {
 class YCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
 class ZCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
 class PlatformCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Platform> { override readonly resource = DeviceResource.Platform; }
-const motionCapabilities: { readonly [P in DeviceStateMotionResource]: MotionCapabilityProjector<P> } = Object.freeze({
+class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve> {
+  override readonly resource = DeviceResource.Valve;
+  protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
+    requireState(capability.next_page === -1 || capability.next_page > capability.page);
+    const { min_position, max_position } = capability;
+    requireState(min_position === null || min_position >= 0); requireState(max_position === null || max_position >= 0);
+    if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
+    requireState(capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
+    if (!capability.verified) return;
+    requireState(capability.unit === CapabilityUnit.Us && min_position !== null && max_position !== null);
+  }
+}
+const capabilityProjectors: { readonly [P in DeviceStateCapabilityResource]: CapabilityProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeCapabilityProjector(), [DeviceResource.Water]: new WaterCapabilityProjector(), [DeviceResource.Uv]: new UvCapabilityProjector(),
   [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(),
-  [DeviceResource.Platform]: new PlatformCapabilityProjector(),
+  [DeviceResource.Platform]: new PlatformCapabilityProjector(), [DeviceResource.Valve]: new ValveCapabilityProjector(),
 });
 class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabilities> {
-  override resource(result: TerminalMap[NativeOperation.Capabilities]): DeviceStateMotionResource { return result.payload.resource; }
+  override resource(result: TerminalMap[NativeOperation.Capabilities]): DeviceStateCapabilityResource { return result.payload.resource; }
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Capabilities]): boolean {
     return command.operation === NativeOperation.Capabilities && command.params.page === result.payload.page;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Capabilities]): SimulationDevice {
     context.connected();
     requireState(result.effect === Effect.None && result.basis === EvidenceBasis.Software);
-    return motionCapabilities[result.payload.resource].project(context, result.payload);
+    return capabilityProjectors[result.payload.resource].project(context, result.payload);
   }
 }
 class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
