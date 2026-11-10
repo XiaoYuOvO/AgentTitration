@@ -2,7 +2,7 @@
 
 ## 契约与边界
 
-本功能将[针筒取液候选](<water-intake-pump.md>)接入模拟业务写入器。预留和成功结算同时替换任务、设备和来源库存。取液执行器及完整加水驱动由后续阶段接入，服务准入保持全等待和单 UV。
+本功能将[针筒取液候选](<water-intake-pump.md>)接入模拟业务写入器。预留和成功结算同时替换任务、设备和来源库存。[取液执行器](<water-intake-pump-executor.md>)负责派发及原终态结算。完整加水驱动由后续阶段接入，服务准入保持全等待和单 UV。
 
 SimulationEffectOperation 增加 IntakePump，值为 intake_pump。草稿和记录使用独立闭合 Schema，operation 保持具体枚举成员。payload 保存 reserve 或 settle 阶段、固定 null 的 action_result 和 now_ms。
 
