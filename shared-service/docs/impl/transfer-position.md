@@ -4,9 +4,9 @@
 
 ## 上下文与处理器
 
-TransferPositionContext 校验进度、位置请求和设备实体，检查位置身份及在途标记。动态输入独立复制并冻结。目标通过[固定任务定义](<../../src/domain/validated-task.ts>)的 resolvePosition 解析。
+[共用运动核心](<../../src/application/actions/position-motion.ts>)的 PositionMotionContext 校验位置请求、设备实体及预期依赖。动态输入独立复制并冻结。目标通过[固定任务定义](<../../src/domain/validated-task.ts>)的 resolvePosition 解析。取排液适配层校验进度、位置身份及在途标记。
 
-LiftHandler、LowerHandler、LiftAfterHandler 复用 ZPositionHandler。MoveHandler 单独检查安全高度和平台能力。4 类阶段通过固定完整表分派。Z 阶段使用当前资源版本，XY 使用当前平台版本；零位移只在参与轴停止已确认时生成 advance；否则生成零步命令，由真实结果建立停止依据。
+LiftHandler 与 LowerHandler 复用 ZPositionHandler，lift_after 复用抬针处理器。MoveHandler 单独检查安全高度和平台能力。4 类阶段通过固定完整表分派。Z 阶段使用当前资源版本，XY 使用当前平台版本。零位移只在参与轴停止已确认时生成 advance；否则生成零步命令。适配层单独映射正常定位和安全抬针的下一阶段。
 
 运动参数从当前已知位置和固定目标计算。参数检查包含起点、终点、单段位移、速度和期限。XY 分别保留两轴速度，使用较短期限。所有候选保持确认脉冲、来源及批次原值。
 
@@ -20,4 +20,4 @@ LiftHandler、LowerHandler、LiftAfterHandler 复用 ZPositionHandler。MoveHand
 
 组合用例调用[运动投影](<../../src/application/device/prepare-device-state.ts>)处理抬针结果，再补平台版本后平移。XY 完成后，缺 Z 版本时先暂停；补齐明细后才产生下针命令。测试确认返回下一进度时，设备位置尚未提前改变。
 
-零位移停止依据修正与正式加水会话一并验证。定位测试共 21 项通过，完整验证结果见[运行会话验收](<runtime-water-service.md#验证入口>)。
+共用运动核心的关键验证共 4 个文件、61 项测试通过。定位测试的 22 项包含安全抬针的零步停止确认，回归覆盖取液抬针、预留结算和零位移推进。类型检查与构建通过，lint 为 0 条错误、94 条复杂度警告。

@@ -10,7 +10,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextTransferPosition, TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/transfer-position.js";
+import { nextTransferPosition, nextTransferSafetyLift, TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/transfer-position.js";
 import type { TransferPositionInput } from "../../src/application/actions/transfer-position.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
@@ -119,6 +119,18 @@ describe("取排液定位阶段决策", () => {
     if (!disabled) throw new Error("Fixed task unavailable.");
     expect(nextTransferPosition(disabled, input)).toMatchObject({ kind: ActionDecisionKind.Pause,
       reason: PauseReason.DeviceNotReady, next_progress: input.progress });
+  });
+  it("安全抬针的零步运动进入阀阶段，缺版本时保留原进度", () => {
+    const { base, definition, input } = fixture(TransferStage.Lift, 0, 0, 0), z = input.device.value.resources.Z, stopped = z.stopped;
+    if (stopped.knowledge !== PhysicalKnowledge.Known) throw new Error("Known initial stop required.");
+    for (const state of [base.device.value.resources.Z.stopped, { ...stopped, value: false }]) {
+      const device = { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources, Z: { ...z, stopped: state } } } };
+      expect(nextTransferSafetyLift(definition, { ...input, device })).toMatchObject({ kind: ExecutionUnitKind.Device,
+        command: { operation: NativeOperation.MoveZ, params: { dz: 0, z_version: 2 } }, next_progress: { ...input.progress, stage: TransferStage.Valve } });
+      const missing = { ...device, value: { ...device.value, resources: { ...device.value.resources, Z: { ...device.value.resources.Z, resource_version: null } } } };
+      expect(nextTransferSafetyLift(definition, { ...input, device: missing })).toMatchObject({ kind: ActionDecisionKind.Pause,
+        reason: PauseReason.DeviceNotReady, next_progress: input.progress });
+    }
   });
   it.each([DeviceResource.Z, DeviceResource.X] as const)("%s 零位移仅在停止已确认时推进，否则生成零步运动", axis => {
     const { base, definition, input } = fixture(axis === DeviceResource.Z ? TransferStage.Lift : TransferStage.Move, -39232, -1004, 0), value = input.device.value;
