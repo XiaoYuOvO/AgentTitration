@@ -1,15 +1,15 @@
 # 加水取排液阀单元执行器
 
-[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/water-valve-executor.md>)。取液成功进入 aspirate/pump，排液成功进入 dispense/pump。完整加水驱动仍待接入。服务准入保持全等待和单 UV。
+[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/water-valve-executor.md>)。取液成功进入 aspirate/pump，排液成功进入 dispense/pump。[完整加水驱动](<water-driver.md>)已组织阀及双泵执行。服务准入见[单加水受理](<service-water.md>)。
 
 ## 执行与发布
 
-[请求与结果类型](<../../src/application/tasks/water-valve-execution.ts>)使用闭合状态和错误码。请求绑定任务版本、动作和取排液子节点。入口复制并冻结请求，构造时复制固定快照引用。
+[请求与结果类型](<../../src/application/tasks/water-valve-execution.ts>)使用闭合状态和错误码。请求绑定任务版本、动作和取排液子节点。[共同阀核心](<../../src/application/tasks/valve-executor.ts>)复制并冻结请求，构造时复制固定快照引用。[固定加水范围](<../../src/application/tasks/valve-executor-scope.ts>)核对原取排液子节点，WaterValveExecutor 保留原入口。
 
-执行器按以下顺序推进：
+共同核心按以下顺序推进：
 
 1. 读取已发布任务和设备，核对任务版本与动作身份。
-2. 调用[阀候选构造器](<../../src/application/tasks/water-valve-transition.ts>)准备不透明预留。
+2. 通过[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)准备不透明预留。
 3. 提交两实体预留，等待刷盘回执。
 4. 复核授权、通信代次及完整预留替换值。
 5. 建立本操作的观察订阅，派发原 VALVE 单元。
@@ -42,4 +42,4 @@ status 保存 active、blocked 和原阻塞代码。忙碌请求直接拒绝，�
 
 测试核对实际输出、阀版本和稳定时长。完整日志重放后的任务和设备与已发布值相同。两条流程均保留预算、库存、针筒内容和来源。
 
-15 项排液阀执行器测试通过，并随[取液阀验证](<water-intake-valve.md#验证入口>)继续回归。取液由独立模拟 Pico Worker 验证非零抬针和零位移后的切阀、完整重放及同步故障保留。
+15 项阀执行器测试通过。共同核心另通过完整加水驱动的 20 项回归，共 2 个文件、35 项测试。类型检查与构建通过，lint 为 0 条错误、93 条复杂度警告。取液由[独立模拟 Pico Worker](<water-intake-valve.md#验证入口>)验证非零抬针和零位移后的切阀、完整重放及同步故障保留。
