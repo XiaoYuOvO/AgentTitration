@@ -39,6 +39,16 @@ export function nominalVolumeNl(steps: bigint, calibration: Readonly<Calibration
   return { numerator: (steps * referenceNl).toString(), denominator: referenceSteps.toString() };
 }
 
+export function adjustVolumeNl(current: ExactRational, amount: ExactRational, sign: 1 | -1): ExactRational | null {
+  const currentDenominator = BigInt(current.denominator), amountDenominator = BigInt(amount.denominator);
+  const numerator = BigInt(current.numerator) * amountDenominator + BigInt(sign) * BigInt(amount.numerator) * currentDenominator;
+  const denominator = currentDenominator * amountDenominator;
+  if (numerator < 0n || currentDenominator <= 0n || amountDenominator <= 0n) return null;
+  let divisor = numerator, remainder = denominator;
+  while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
+  return { numerator: (numerator / divisor).toString(), denominator: (denominator / divisor).toString() };
+}
+
 export function portionSteps(totalSteps: bigint, portionCount: number, portionIndex: number): bigint {
   if (!Number.isSafeInteger(portionCount) || portionCount <= 0 ||
       !Number.isSafeInteger(portionIndex) || portionIndex < 0 || portionIndex >= portionCount) {

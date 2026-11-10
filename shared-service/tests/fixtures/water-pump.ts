@@ -18,7 +18,7 @@ export function createWaterPumpContext(): ActionContext {
   const settled = valve.settle({ task: changes[0].replacement, device: changes[1].replacement, now_ms: 1500 }, waterValveBinding, createWaterValveObservation(valve), fixtureId(1400));
   return { ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, execution_identity: { unit_id: waterPumpBinding.unit_id, operation_id: waterPumpBinding.operation_id, pause_id: fixtureId(1403) } };
 }
-export function createWaterPumpObservation(reservation: WaterPumpReservation): SavedPumpObservation {
+export function createWaterPumpObservation(reservation: Pick<WaterPumpReservation, "unit">): SavedPumpObservation {
   const command = reservation.unit.command, event_id = fixtureId(1410);
   return { receipt: { event_id, record_seq: 12, record_hash: "a".repeat(64), segment_id: fixtureId(1002), storage_epoch: 1 }, fact: {
     event_id, operation_id: reservation.unit.operation_id, evidence_id: fixtureId(1411), fact_key: `${reservation.unit.operation_id}/terminal`,

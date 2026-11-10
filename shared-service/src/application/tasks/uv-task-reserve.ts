@@ -10,7 +10,7 @@ import type { NonNegativeRationalValue } from "../../../../contracts/src/invento
 import type { ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { nominalVolumeNl } from "../../domain/numeric.js";
+import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ExactRational } from "../../domain/numeric.js";
 import { UvActionContext, UvInspectContext } from "../actions/uv-context.js";
 import type { ActionContext, ActionIdentity } from "../actions/action-command.js";
@@ -28,13 +28,7 @@ export function nextUvVersion(value: number): number {
   return value + 1;
 }
 export function adjustUvVolume(current: NonNegativeRationalValue, amount: ExactRational, sign: 1 | -1): NonNegativeRationalValue {
-  const currentDenominator = BigInt(current.denominator), amountDenominator = BigInt(amount.denominator);
-  const numerator = BigInt(current.numerator) * amountDenominator + BigInt(sign) * BigInt(amount.numerator) * currentDenominator;
-  const denominator = currentDenominator * amountDenominator;
-  ensure(numerator >= 0n && currentDenominator > 0n && amountDenominator > 0n);
-  let divisor = numerator, remainder = denominator;
-  while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
-  return { numerator: (numerator / divisor).toString(), denominator: (denominator / divisor).toString() };
+  const result = adjustVolumeNl(current, amount, sign); ensure(result !== null); return result;
 }
 function reservationIdentity(input: ActionContext, identity: ActionIdentity<ActionType.Uv>) {
   const execution = input.execution_identity, value = input.task.value, validId = createValidator(Uuid);
