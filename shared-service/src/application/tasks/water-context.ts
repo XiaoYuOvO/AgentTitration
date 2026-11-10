@@ -26,7 +26,8 @@ export class WaterContext {
     const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id);
     check(task !== undefined && device !== null);
     const value = task.value, parent = value.progress;
-    check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
+    check(value.status === TaskStatus.Running || (value.status === TaskStatus.Accepted && parent === null && value.started_at === null));
+    check(value.pause === null && !value.cancel_intent && value.inflight_unit === null);
     check(value.action_index === request.identity.action_index && value.action_ids[value.action_index] === request.identity.action_id
       && definition.plan.move_list[value.action_index]?.action === ActionType.Water);
     if (parent === null) return new WaterContext(definition, task, immutableCopy(device), null, options.now());

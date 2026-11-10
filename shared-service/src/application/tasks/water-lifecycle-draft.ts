@@ -1,4 +1,5 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import type { WaterBatchCommit, WaterIntakeCommit, WaterCompletionCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -26,7 +27,12 @@ function correlation(input: WaterLifecycleInput, identity: Identity) {
 }
 function batchTask(input: WaterLifecycleInput, identity: WaterBatchCommitIdentity) {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
-  const current = definition.current(input.task); check(current !== undefined);
+  let current = definition.current(input.task); check(current !== undefined);
+  if (current.value.status === TaskStatus.Accepted) {
+    check(current.value.progress === null && current.value.started_at === null);
+    const started = new Date(input.now_ms); check(Number.isSafeInteger(input.now_ms) && Number.isFinite(started.getTime()) && input.now_ms >= Date.parse(current.value.created_at));
+    current = { ...current, value: { ...current.value, status: TaskStatus.Running, started_at: started.toISOString() } };
+  }
   const task = current.value.progress === null ? { ...current, value: { ...current.value,
     progress: initialWaterProgress(definition, current.value.action_index, identity.parent_node_id) } } : current;
   check(task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity); return task;

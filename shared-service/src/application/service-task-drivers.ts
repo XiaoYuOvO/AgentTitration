@@ -16,11 +16,15 @@ import type { UvExecutionFailureCode } from "./tasks/uv-task-executor.js";
 import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
 import { reserveUvTask } from "./tasks/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
+import { WaterExecutionStatus } from "./tasks/water-execution.js";
+import type { WaterExecutionFailureCode } from "./tasks/water-execution.js";
+import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/water-lifecycle-draft.js";
+import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode;
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -79,10 +83,28 @@ class UvServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class WaterServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Water; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.water_factory;
+    if (!factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const input = { ...options.context(task), task, now_ms: options.clock.now() };
+    const identity = { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: prepared.node_ids[0]!, transfer_node_id: options.uuid(), correlation: prepared.draft.correlation };
+    if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    return { ...prepared, drive: async store => {
+      const result = await factory({ store, snapshot: task.value.snapshot }).execute(request);
+      return result.status === WaterExecutionStatus.Succeeded ? null : result.code;
+    } };
+  }
+}
 const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
+  [SupportedPlan.SingleWater]: new WaterServiceTaskDriver(),
 });
-export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = Object.values(SupportedPlan)): ServiceTaskDriver | undefined {
+export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
 }

@@ -38,7 +38,7 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [完整项目预检](<../../src/domain/task-acceptance-resources.ts>)复用静态分析，检查固定项目、所属模型标签和来源浓度。[项目规则](<../../src/domain/vision-project-validation.ts>)检查精确时长、样品量与批次适用声明。结果按首次引用顺序深复制所需资源。
 - [资源输入校验](<../../src/infrastructure/simulation/task-resource-input.ts>)检查结构、整包规范编码与各项目哈希。[受理资源组合](<../../src/infrastructure/simulation/task-acceptance-resources.ts>)先验证计划和完整快照，再调用纯门禁。重算哈希后，失效引用仍被拒绝。
 - [等待受理构造](<../../src/application/tasks/task-acceptance.ts>)使用注入身份与时间，保存原计划、固定计划和独立空资源包。[模拟受理准备](<../../src/infrastructure/simulation/task-acceptance.ts>)先验证完整快照。该入口保持全等待范围。
-- [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作，服务准入当前限定全等待与单 UV。
+- [完整资源候选](<../../src/application/tasks/task-acceptance.ts>)将固定计划、引用资源与初始预算装入任务。[资源候选准备](<../../src/infrastructure/simulation/resource-task-acceptance.ts>)先验证快照与资源输入。候选覆盖 9 类动作。服务默认准入全等待与单 UV，单加水须[显式装配](<service-water.md>)。
 - [动作基类与上下文](<../../src/application/actions/action-command.ts>)关联动作描述与进度，向动作提供深只读实体和已刷盘事实。[固定任务位置解析](<transfer-location.md>)从来源、目标管和废液位得到轴步数。[定位阶段决策](<transfer-position.md>)复核当前状态，生成抬针、平移、下针及返回安全高度候选。[加水定位预留与结算](<water-position-transition.md>)装配完整单元并构造任务、设备两实体候选。
 - [动作注册表](<../../src/application/actions/action-registry.ts>)在构造时复制并冻结 Wait 与 UV 实例表，按动作成员保持参数与进度关联。当前实现为 [WaitAction](<../../src/application/actions/wait-action.ts>) 和 [UvAction](<../../src/application/actions/uv-action.ts>)，其余动作返回未实现错误。
 - [等待决策](<../../src/domain/wait-decision.ts>)精确计算截止时间，后续沿用已保存的截止点。WaitAction 复用该规则生成候选决策。
@@ -51,11 +51,11 @@ M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入
 - [加水取排液阀候选](<water-valve-transition.md>)从固定通用阀参数准备 VALVE 单元。预留将输出退为未知候选，成功后进入对应泵阶段。内部切换保留针筒内容及来源依据，预算与库存保持原值。[阀两实体提交](<valve-effect-commit.md>)负责私存重算、因果事实及重放。[阀执行器](<water-valve-executor.md>)在预留刷盘后派发命令，保存登记及原终态，再提交结算。独立模拟 Pico 已验证非零和零位移定位后切阀，完整编排见[完整加水驱动](<water-driver.md>)。
 - [加水排液泵候选](<water-pump-transition.md>)在阀成功后构造 PMOVE SYRINGE 单元。成功终态确认本批预算并精确扣减余量，累计进度后进入抬针阶段。[泵两实体提交](<pump-effect-commit.md>)复核原预留及完整事实链，重放和恢复沿用同一私存匹配。[泵执行器](<water-pump-executor.md>)在预留刷盘后派发原命令，保存登记和终态，再提交结算。独立模拟 Pico 已衔接排液后的抬针，完整编排见[完整加水驱动](<water-driver.md>)。
 - [加水目标管排液驱动](<water-dispense-driver.md>)从已准备批次的 target/lift 连续执行定位、查询、切阀、排液和抬针。驱动检查每步发布版本，失败后保留原码并停止。子阶段 done 时返回任务及末次安全抬针关联，供[完整加水驱动](<water-driver.md>)提交父完成。
-- [加水余液批次与父完成候选](<water-lifecycle-transition.md>)按精确余量、剩余量和运动范围选择批次，仅预留预算。完整排液并抬针后，父完成候选建立加水完成依据并保留可信余液。[生命周期提交](<water-lifecycle-commit.md>)从私存重算准备和完成，核对原定位快照及实际完成事件 UUID。[取液准备候选](<water-intake-preparation.md>)按容量、库存和行程生成 source/lift 进度。[取液准备提交](<water-lifecycle-commit.md>)核对当前设备及库存版本，以私存重算选量后发布任务。[取液安全抬针](<water-intake-lift.md>)复用定位执行器，保留来源库存依赖后直接进入 valve。[取液阀切换](<water-intake-valve.md>)在安全高度切阀，保留来源库存依赖后进入 aspirate/pump。[针筒取液候选](<water-intake-pump.md>)构造任务、设备和库存的三实体预留，完整成功后扣库存并确认针筒内容。[取液三实体提交](<intake-pump-effect-commit.md>)保存私存基值并核对原事实链，刷盘后一起发布任务、设备和库存。重放及恢复保留未决库存占用。[取液执行器](<water-intake-pump-executor.md>)在三实体预留刷盘后派发针筒，核对原终态并提交库存结算。[完整加水驱动](<water-driver.md>)从空进度组织余液复用、按需取液、分批排液和父完成。服务准入与运行会话装配仍待接入。
+- [加水余液批次与父完成候选](<water-lifecycle-transition.md>)按精确余量、剩余量和运动范围选择批次，仅预留预算。完整排液并抬针后，父完成候选建立加水完成依据并保留可信余液。[生命周期提交](<water-lifecycle-commit.md>)从私存重算准备和完成，核对原定位快照及实际完成事件 UUID。[取液准备候选](<water-intake-preparation.md>)按容量、库存和行程生成 source/lift 进度。[取液准备提交](<water-lifecycle-commit.md>)核对当前设备及库存版本，以私存重算选量后发布任务。[取液安全抬针](<water-intake-lift.md>)复用定位执行器，保留来源库存依赖后直接进入 valve。[取液阀切换](<water-intake-valve.md>)在安全高度切阀，保留来源库存依赖后进入 aspirate/pump。[针筒取液候选](<water-intake-pump.md>)构造任务、设备和库存的三实体预留，完整成功后扣库存并确认针筒内容。[取液三实体提交](<intake-pump-effect-commit.md>)保存私存基值并核对原事实链，刷盘后一起发布任务、设备和库存。重放及恢复保留未决库存占用。[取液执行器](<water-intake-pump-executor.md>)在三实体预留刷盘后派发针筒，核对原终态并提交库存结算。[完整加水驱动](<water-driver.md>)从空进度组织余液复用、按需取液、分批排液和父完成。[单加水服务受理](<service-water.md>)已接入纯前提检查及首次批次原子启动，正式运行会话装配仍待完成。
 - [本地任务转换](<../../src/application/tasks/local-task-transition.ts>)计算等待任务的开始、推进、暂停、恢复和取消。管理、进度与存储版本分别更新；存在预算预留时交统一结算流程。
 - [串行任务提交](<../../src/application/tasks/local-task-runner.ts>)复制入队请求，按已发布状态判定转换。刷盘回执和存储代次均有效后发布替换值；存储故障或旧回执使协调器冻结。
 - [服务应用](<../../src/application/service-application.ts>)统一规范内容去重与跨用途实验名额。受理刷盘并读回任务后，请求保存固定创建结果，后台继续执行。未知结果保留名额，查询显示进程内阻塞代码。
-- [后台驱动](<../../src/application/service-task-drivers.ts>)复用 UV 执行器和等待 runner。UV 提交回到同一串行边界，计时和运动在边界外等待。驱动返回后，只有已提交终态允许释放名额。
+- [后台驱动](<../../src/application/service-task-drivers.ts>)复用 UV 执行器、等待 runner 和显式装配的[完整加水驱动](<service-water.md>)。设备提交回到同一串行边界，计时和运动在边界外等待。驱动返回后，只有已提交终态允许释放名额。
 - [模拟快照工厂](<../../src/infrastructure/simulation/snapshot-fixture.ts>)生成默认、无参考和大目标管 3 个固定变体。工厂按 RFC 8785 编码并计算 SHA-256 摘要，再递归冻结对象与数组。
 - [快照语义校验](<../../src/domain/simulation-snapshot-validation.ts>)汇总布局与资源错误。[布局与来源校验](<../../src/domain/simulation-snapshot-layout.ts>)使用整数微逻辑单位合成网格位置。[资源校验](<../../src/domain/simulation-snapshot-resources.ts>)检查拓扑、针筒容量和固定动作参数。
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
@@ -137,7 +137,7 @@ UvAction 的 2 项纯动作测试通过。另有 2 项预留与结算功能测�
 
 结算完整 LF 行追加后注入同步失败时，三实体仍保持预留状态。存储代次升至 2，成功终态保持最后已刷盘记录，执行器阻塞后续执行。A0 与 A5 已复核主路径，必须修改项已修正。
 
-[应用准入测试](<../../tests/application/service-application.test.ts>)的 2 项功能通过。相同规范请求只创建一次，后台未确认结果时仍保留实验名额。等待计时期间可查询，跨用途共用名额，已提交终态后允许创建下一任务。创建请求的原结果保持不变。
+[原应用准入测试](<../../tests/application/service-application.test.ts>)的 3 项测试通过。相同规范请求只创建一次，后台未确认结果时仍保留实验名额。等待计时期间可查询，跨用途共用名额，已提交终态后允许创建下一任务。创建请求的原结果保持不变。[单加水受理测试](<../../tests/application/service-water.test.ts>)的 8 项测试通过，覆盖显式工厂、受理前提、首次原子启动、完整重放和故障名额保留。
 
 [HTTP 与 CLI 测试](<../../tests/service/http-cli.windows.test.ts>)的 2 项真实功能通过。独立 CLI 进程读取实际凭据与发现信息，通过认证 HTTP 调用服务。预览保持业务日志不变，单次 PMOVE 完成 500 步。运动期间可查询，最终预算与库存精确结算。认证、原实例、同请求去重和跨用途名额均通过门禁验证。
 

@@ -19,6 +19,7 @@ export enum StorageStatus {
 export enum SupportedPlan {
   AllWait = "all_wait",
   SingleUv = "single_uv",
+  SingleWater = "single_water",
 }
 export enum QueryStatus {
   Ok = "ok",

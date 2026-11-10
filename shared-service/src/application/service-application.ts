@@ -25,6 +25,8 @@ import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
+import type { WaterDriver } from "./tasks/water-driver.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
@@ -35,6 +37,7 @@ export type ServiceApplicationOptions = Readonly<{
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
+  water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const validateTaskGet = createValidator(TaskGetInputSchema), validateRequestGet = createValidator(RequestGetInputSchema);
@@ -96,6 +99,12 @@ const uvApiErrors: Readonly<Record<UvTransitionErrorCode, ServicePreparationErro
   [UvTransitionErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
+const waterApiErrors: Readonly<Record<WaterLifecycleErrorCode, ServicePreparationErrorCode | ApiErrorCode>> = Object.freeze({
+  [WaterLifecycleErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
+  [WaterLifecycleErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
+  [WaterLifecycleErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
+});
+
 export enum ServiceBlockedCode {
   RecoveryRequired = "RECOVERY_REQUIRED",
   CommitOutcomeUnknown = "COMMIT_OUTCOME_UNKNOWN",
@@ -122,7 +131,7 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
-    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? Object.values(SupportedPlan))]) };
+    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]) };
     this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
@@ -167,6 +176,7 @@ export class ServiceApplication implements ServiceApplicationPort {
         catch (failure) {
           if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
           if (failure instanceof UvTransitionError) return error(uvApiErrors[failure.code], "UV执行前置条件未满足。", failure.pause ?? null);
+          if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }
       },

@@ -9,12 +9,13 @@ import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { fixtureId } from "./action-context.js";
 
 type Draft = Parameters<SimulationBusinessPort["commit"]>[0];
-export async function seedWaterPosition(store: SimulationBusinessPort, input: ActionContext): Promise<ActionContext> {
+export async function seedWaterPosition(store: SimulationBusinessPort, input: ActionContext, device_only = false): Promise<ActionContext> {
   const save = async (draft: Draft) => { const result = await store.commit(draft); if (result.status !== WriteStatus.Durable) throw new Error("Water fixture commit failed."); };
   await save({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(1201), correlation: { operation_id: fixtureId(1202) },
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: fixtureId(205), snapshot: input.task.value.snapshot },
     changes: [{ entity_kind: EntityKind.Device, entity_id: input.device.entity_id, expected_version: 0, replacement: input.device },
       ...input.inventories.map(replacement => ({ entity_kind: EntityKind.Inventory as const, entity_id: replacement.entity_id, expected_version: 0, replacement }))] });
+  if (device_only) return input;
   const accepted = { ...input.task, value: { ...input.task.value, status: TaskStatus.Accepted, started_at: null, progress: null,
     budgets: input.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } };
   await save({ event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(1203), correlation: { operation_id: fixtureId(1204), task_id: input.task.entity_id },

@@ -8,7 +8,7 @@
 
 [分支校验器](<../../src/infrastructure/persistence/water-lifecycle-validation.ts>)按操作装配完整静态表，分别编译并预热原闭合 Schema。应用入口与私存校验复用同一分支 Schema 的编译缓存。整体联合继续用于契约导出。
 
-初始进度为空时，两种准备入口共用 batchTask 在候选内部生成 inspect。已有父进度须匹配节点。prepare 在任务替换中占用预算；余量不足时返回 intake_required。prepare_intake 调用[取液准备候选](<water-intake-preparation.md>)生成 source/lift，预算和库存保持原值。
+初始进度为空时，两种准备入口共用 batchTask 在候选内部生成 inspect。accepted 任务同时转为 running 并设置本次开始时间。启动和首次批次在同一次任务替换中刷盘，写入器及重放从原 accepted 实体重算。已有父进度须匹配节点。prepare 在任务替换中占用预算；余量不足时返回 intake_required，原实体保持未发布。prepare_intake 调用[取液准备候选](<water-intake-preparation.md>)生成 source/lift，预算和库存保持原值。
 
 完成入口保留原纯候选的两实体替换，另绑定最近定位操作、提交和本次完成事件 UUID。所有原生关联字段在生命周期边界去除。
 
