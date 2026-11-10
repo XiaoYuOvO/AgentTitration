@@ -1,10 +1,10 @@
 # 定位后的任务所属查询
 
-[查询执行器](<../../src/application/tasks/water-position-query-executor.ts>)连接定位提交后的新鲜查询与两实体依赖刷新，遵守[查询规格](<../spec/water-position-query.md>)。查询支持平台汇总和 Z 明细，服务准入仍为全等待和单 UV。
+[查询执行器](<../../src/application/tasks/water-position-query-executor.ts>)连接定位提交后的新鲜查询与两实体依赖刷新，遵守[查询规格](<../spec/water-position-query.md>)。查询支持平台汇总和 Z 明细，正式加水装配见[运行会话](<runtime-water-service.md>)。
 
 ## 候选与执行
 
-[受控查询上下文](<../../src/application/tasks/water-position-query.ts>)复用加水目标定位的父子进度及来源校验。上下文核对当前定位依赖，复制并冻结任务和设备。具体选择器通过静态表选择所需查询。
+[加水查询上下文](<../../src/application/tasks/water-position-query.ts>)复用目标定位的父子进度及来源校验。上下文核对当前定位依赖，复制并冻结任务和设备。[共同查询上下文](<../../src/application/tasks/position-query-support.ts>)复用具体资源选择器、事实匹配和草稿装配，各动作负责阶段准入及投影后的依赖计算。
 
 move 缺少平台版本时查询 PLATFORM。其他定位阶段缺少 Z 版本时查询 Z。查询保留定位阶段和节点，任务只刷新依赖及版本、进度序号和更新时间。设备采用既有状态投影，预算、库存及液路保持原值。
 
@@ -34,6 +34,6 @@ status 保存活动状态及原阻塞代码。通信或存储代次变化时，�
 
 [端口夹具](<../../tests/fixtures/water-position-runtime.ts>)使用真实 AT1 编解码及模拟 Pico。进程内模拟使用受控时钟，独立 Worker 使用真实时间。连续流程依次执行抬针、平台查询、平移、Z 查询及下针，最终日志完整重放。
 
-查询测试的 10 项功能通过。两项 Z 原终态回归同时核对写入器和重放保留旧两实体。私存原终态绑定已通过独立只读复核。[零位移联调](<water-position-advance.md#验证入口>)另覆盖零位移后查询、新依据替代旧依据，以及恢复后的拒绝。
+共同上下文的查询 10 项和[零位移联调](<water-position-advance.md#验证入口>)15 项回归通过，共 2 个文件、25 项测试。两项 Z 原终态回归同时核对写入器和重放保留旧两实体。类型检查、构建和 lint 通过。
 
-完整加水驱动、阀和取排液仍待接入。
+[完整加水驱动](<water-driver.md>)已串联定位、阀和取排液，正式受理见[单加水运行会话](<runtime-water-service.md>)。
