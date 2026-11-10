@@ -46,6 +46,6 @@ changes 恰好包含一个已有任务替换。input_event_ids 和 settlement_ke
 
 验证同步前旧任务可见、同步失败保留旧状态，以及篡改候选拒绝。真实模拟 Pico 验证“零位移抬针、零位移平移、Z 查询、下针”的连续流程。零位移期间派发计数为 0，重放与交接保留最近定位提交。
 
-实现位于应用任务层，持久化层负责重算和索引。公开 Schema、运行校验及记录校验保持操作分支静态完整分派。
+代码位于应用任务层，持久化层负责重算和索引。公开 Schema、运行校验及记录校验保持操作分支静态完整分派。
 
 验证使用 `npm run typecheck`、`npm run lint`、`npm run generate`。关键测试按文件运行 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1`。同一功能最多 3 轮关键验证，方案与代码分别提交。
