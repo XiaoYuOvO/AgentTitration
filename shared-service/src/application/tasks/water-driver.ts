@@ -1,0 +1,106 @@
+import { WaterStage } from "../../../../contracts/src/action-progress.js";
+import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
+import { WriteStatus } from "../../../../contracts/src/journal.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import type { WaterLifecycleCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { SendAuthorizationMode } from "../../ports/device.js";
+import { WaterContext } from "./water-context.js";
+import { WaterExecutionCode as Code, WaterExecutionStatus as Status, WaterExecutionError, requireWaterExecution as check } from "./water-execution.js";
+import type { WaterExecutionFailureCode, WaterExecutionRequest, WaterExecutionResult, WaterExecutorOptions } from "./water-execution.js";
+import { WaterLifecycleError, WaterBatchDecisionKind } from "./water-lifecycle-types.js";
+import { prepareWaterBatchCommit, prepareWaterIntakeCommit, completeWaterTaskCommit } from "./water-lifecycle-draft.js";
+import { WaterPositionExecutor } from "./water-position-executor.js";
+import { WaterValveExecutor } from "./water-valve-executor.js";
+import { WaterIntakePumpExecutor } from "./water-intake-pump-executor.js";
+import { runWaterIntakeLift } from "./water-intake-lift-driver.js";
+import { WaterDispenseDriver } from "./water-dispense-driver.js";
+
+type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string }>;
+export class WaterDriver {
+  private readonly options: WaterExecutorOptions;
+  private readonly position: WaterPositionExecutor;
+  private readonly valve: WaterValveExecutor;
+  private readonly intakePump: WaterIntakePumpExecutor;
+  private readonly dispense: WaterDispenseDriver;
+  private active = false;
+  private blocked: WaterExecutionFailureCode | null = null;
+  private stage: WaterStage | null = null;
+  constructor(options: WaterExecutorOptions) {
+    this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } };
+    this.position = new WaterPositionExecutor(this.options); this.valve = new WaterValveExecutor(this.options);
+    this.intakePump = new WaterIntakePumpExecutor(this.options); this.dispense = new WaterDispenseDriver(this.options);
+  }
+  status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage }; }
+  async execute(input: WaterExecutionRequest): Promise<WaterExecutionResult> {
+    if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
+    if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
+    const request = immutableCopy(input); this.active = true;
+    try {
+      let context: WaterContext;
+      try { context = WaterContext.initial(this.options, request); }
+      catch (error) { if (error instanceof WaterExecutionError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
+      const gate = this.options.authorization(), generation = context.device.value.communication_generation;
+      check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
+      return await this.run(context, { request, epoch: gate.storage_epoch, generation });
+    } catch (error) { return this.block(error instanceof WaterExecutionError || error instanceof WaterLifecycleError ? error.code : Code.ExecutionFailed); }
+    finally { this.active = false; }
+  }
+  private ready(session: Session) {
+    const gate = this.options.authorization();
+    check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
+    check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
+  }
+  private read(before: WaterContext, session: Session, task_delta?: number, device_delta?: number) {
+    this.ready(session); const context = WaterContext.read(this.options, session.request, before.definition);
+    check(context.device.value.communication_generation === session.generation, Code.CommunicationGenerationChanged);
+    if (task_delta !== undefined) check(context.task.version === before.task.version + task_delta
+      && context.task.value.task_version === before.task.value.task_version + task_delta && context.device.version === before.device.version + device_delta!, Code.StateChanged);
+    return context;
+  }
+  private identity(session: Session) { return { commit_id: this.options.next_id(), operation_id: this.options.next_id(), correlation: session.request.correlation }; }
+  private effectRequest(context: WaterContext, session: Session) {
+    return { ...context.childRequest(session.request), execution_identity: { unit_id: this.options.next_id(), operation_id: this.options.next_id() },
+      reserve_commit_id: this.options.next_id(), settle_commit_id: this.options.next_id() };
+  }
+  private async publish(context: WaterContext, session: Session, draft: WaterLifecycleCommit, inventory?: SimulationInventoryEntity): Promise<DurableReceipt> {
+    this.ready(session); const result = await this.options.store.commit(draft);
+    check(result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted, Code.LifecycleNotDurable);
+    this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
+    check(sameValue(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
+      && sameValue(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
+    if (inventory) check(sameValue(this.options.store.readInventory(inventory.entity_id), inventory), Code.StateChanged);
+    return result.receipt;
+  }
+  private async intake(initial: WaterContext, session: Session): Promise<WaterContext> {
+    const delta = await runWaterIntakeLift({ context: initial, position: this.position, request: this.effectRequest(initial, session) });
+    let context = this.read(initial, session, delta.task_delta, delta.device_delta);
+    const valve = await this.valve.execute(this.effectRequest(context, session)); if ("code" in valve) throw new WaterExecutionError(valve.code);
+    context = this.read(context, session, 2, 2);
+    this.stage = WaterStage.Aspirate;
+    const pump = await this.intakePump.execute(this.effectRequest(context, session)); if ("code" in pump) throw new WaterExecutionError(pump.code);
+    return this.read(context, session, 2, 2);
+  }
+  private async run(initial: WaterContext, session: Session): Promise<WaterExecutionResult> {
+    let context = initial; this.stage = WaterStage.Inspect;
+    for (;;) {
+      this.ready(session);
+      const identity = { ...this.identity(session), parent_node_id: session.request.identity.node_id, transfer_node_id: this.options.next_id() };
+      const batch = prepareWaterBatchCommit(context, identity);
+      if (batch.kind === WaterBatchDecisionKind.IntakeRequired) {
+        const inventory = this.options.store.readInventory(context.task.value.snapshot.bindings.valve_water); check(inventory !== null);
+        const draft = prepareWaterIntakeCommit({ ...context, inventories: [inventory] }, identity);
+        await this.publish(context, session, draft, inventory); context = this.read(context, session, 1, 0); this.stage = WaterStage.Source;
+        context = await this.intake(context, session); continue;
+      }
+      await this.publish(context, session, batch.draft); context = this.read(context, session, 1, 0); this.stage = WaterStage.Target;
+      const result = await this.dispense.execute(context.childRequest(session.request)); if ("code" in result) throw new WaterExecutionError(result.code);
+      context = this.read(context, session); check(sameValue(context.task, result.task), Code.StateChanged);
+      if (context.parent?.delivered_steps !== context.parent?.total_steps) continue;
+      const draft = completeWaterTaskCommit(context, { ...this.identity(session), ...result.position_anchor, completion_event_id: this.options.next_id() });
+      const receipt = await this.publish(context, session, draft); this.stage = WaterStage.Done;
+      return { status: Status.Succeeded, task: structuredClone(draft.changes[0].replacement), receipt: structuredClone(receipt) };
+    }
+  }
+  private block(code: WaterExecutionFailureCode): WaterExecutionResult { this.blocked = code; return { status: Status.Blocked, code }; }
+}

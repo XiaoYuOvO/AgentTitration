@@ -1,6 +1,6 @@
 # 针筒取液执行器
 
-[WaterIntakePumpExecutor](<../../src/application/tasks/water-intake-pump-executor.ts>)遵守[取液执行器规格](<../spec/water-intake-pump-executor.md>)，串联三实体预留、原生派发和成功结算。成功后只进入 aspirate/done，完整加水驱动仍待接入。
+[WaterIntakePumpExecutor](<../../src/application/tasks/water-intake-pump-executor.ts>)遵守[取液执行器规格](<../spec/water-intake-pump-executor.md>)，串联三实体预留、原生派发和成功结算。成功后进入 aspirate/done，[完整加水驱动](<water-driver.md>)继续准备目标排液并结算父动作。
 
 ## 请求与派发门禁
 
@@ -34,4 +34,4 @@
 
 第二轮关键验证共 7 个文件、87 项测试通过，其中取液执行器 18 项。首轮的两条独立 Worker 成功路径通过，其余用例因内存夹具未推进切阀时钟而超时。夹具默认改为独立 Worker 后全部通过。
 
-类型检查、构建及 103 份 Schema 生成通过。lint 为 0 条错误、86 条复杂度警告。下一步接入完整加水驱动。服务准入保持全等待和单 UV。
+类型检查、构建及 103 份 Schema 生成通过。lint 为 0 条错误、86 条复杂度警告。完整动作编排见[加水驱动说明](<water-driver.md>)。服务准入保持全等待和单 UV。

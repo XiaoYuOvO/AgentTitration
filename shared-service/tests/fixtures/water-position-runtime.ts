@@ -1,4 +1,5 @@
 import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
@@ -45,11 +46,21 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean; empty_syringe?: boolean }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean }> = {}) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
-  const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id }), base = createWaterPositionContext();
+  const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id });
+  let base = createWaterPositionContext();
+  if (initial.capacity_nl !== undefined) {
+    const { content_hash: _hash, ...original } = base.task.value.snapshot, content = { ...original, actions: { ...original.actions, syringe_capacity_nl: initial.capacity_nl } };
+    base = { ...base, task: { ...base.task, value: { ...base.task.value, snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
+  }
+  if (initial.total_steps !== undefined) base = { ...base, task: { ...base.task, value: { ...base.task.value,
+    plan: { ...base.task.value.plan, move_list: [{ action: ActionType.Water, volume_ml: initial.total_steps * 25 / 1000000, target_tube: 0 }] },
+    budgets: base.task.value.budgets.map(budget => ({ ...budget, budget_nl: (initial.total_steps! * 25).toString() })) } } };
+  if (initial.following_wait) base = { ...base, task: { ...base.task, value: { ...base.task.value, action_ids: [...base.task.value.action_ids, fixtureId(2000)],
+    plan: { ...base.task.value.plan, move_list: [...base.task.value.plan.move_list, { action: ActionType.Wait, seconds: 1 }] } } } };
   const definition = ValidatedTaskDefinition.create(base.task);
   if (!definition) throw new Error("Fixture task unavailable.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 });
@@ -118,6 +129,6 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
       if (result.status !== WaterPositionExecutionStatus.Succeeded) throw new Error(`Motion failed: ${result.code}`);
       anchor = { position_operation_id: execution_identity.operation_id, position_commit_id: settle_commit_id };
     }
-    return { files, codec, writer, policy, port, input, options, query, position, current, queryRequest, motion, segment };
+    return { files, codec, writer, policy, port, input, options, query, position, current, queryRequest, motion, command, segment };
   } catch (error) { await port.close(); throw error; }
 }

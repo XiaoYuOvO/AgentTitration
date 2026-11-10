@@ -13,7 +13,7 @@ export type WaterDispenseFailureCode = WaterDispenseExecutionCode | WaterPositio
   | WaterValveBlockedCode | WaterValveRejectedCode | WaterPumpBlockedCode | WaterPumpRejectedCode
   | PauseReason.DeviceNotReady | PauseReason.DeviceUnknown | PauseReason.PreconditionFailed;
 export type WaterDispenseExecutionRequest = Pick<WaterPositionExecutionRequest, "task_id" | "expected_task_version" | "identity" | "correlation">;
-export type WaterDispenseExecutionResult = Readonly<{ status: WaterDispenseExecutionStatus.Succeeded; task: SimulationTaskEntity }>
+export type WaterDispenseExecutionResult = Readonly<{ status: WaterDispenseExecutionStatus.Succeeded; task: SimulationTaskEntity; position_anchor: WaterDispensePositionAnchor }>
   | Readonly<{ status: WaterDispenseExecutionStatus.Rejected; code: WaterDispenseExecutionCode.DriverBusy | WaterDispenseExecutionCode.InvalidState }>
   | Readonly<{ status: WaterDispenseExecutionStatus.Blocked; code: WaterDispenseFailureCode }>;
 export type WaterDispenseExecutorOptions = WaterPositionExecutorOptions & Readonly<{ next_id: () => string }>;

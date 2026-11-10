@@ -47,7 +47,8 @@ export class WaterDispenseDriver {
       const task_delta = step.done ? 0 : step.task_delta, device_delta = step.done ? 0 : step.device_delta;
       if (next.task.version !== context.task.version + task_delta || next.task.value.task_version !== context.task.value.task_version + task_delta
         || next.device.version !== context.device.version + device_delta) return this.block(Code.StateChanged);
-      if (step.done) return { status: Status.Succeeded, task: structuredClone(next.completedTask()) };
+      if (step.done) return anchor === null ? this.block(Code.StateChanged)
+        : { status: Status.Succeeded, task: structuredClone(next.completedTask()), position_anchor: structuredClone(anchor) };
       context = next; anchor = step.anchor;
     }
   }

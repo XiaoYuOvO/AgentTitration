@@ -14,6 +14,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { positionDependencyVersions } from "../actions/transfer-position.js";
+import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requireWaterLifecycle as check, nextWaterLifecycleVersion as next, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
@@ -67,7 +68,19 @@ export class WaterLifecycleContext {
     if (parent.stage === WaterStage.Inspect) {
       check(parent.transfer_progress === null && parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0); return 0;
     }
+    if (parent.stage === WaterStage.Aspirate) { this.completedIntake(); return parent.batch_index; }
     this.completedBatch(); return next(parent.batch_index);
+  }
+  private completedIntake() {
+    const parent = this.parent, transfer = parent.transfer_progress, calibration = this.definition.snapshot.calibrations.SYRINGE, sources = parent.dependency_versions.sources;
+    check(transfer !== null && transfer.stage === TransferStage.Done && transfer.pending_unit_id === null
+      && transfer.direction === TransferDirection.Aspirate && transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === this.source.source_id);
+    check(transfer.source_id === this.source.source_id && transfer.batch_id === this.source.batch_id && transfer.calibration_id === calibration.calibration_id
+      && transfer.calibration_version === calibration.version && transfer.confirmed_steps === transfer.selected_steps && transfer.selected_steps === parent.batch_steps
+      && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps) - BigInt(parent.delivered_steps));
+    check(sources.length === 1 && sources[0]?.source_id === this.source.source_id && sources[0].batch_id === this.source.batch_id
+      && sources[0].source_version === this.source.version, Code.PreconditionFailed);
+    check(sameValue(parent.dependency_versions, intakeDependencyVersions(this.device, sources)), Code.PreconditionFailed);
   }
   completedBatch() {
     const transfer = this.parent.transfer_progress, calibration = this.definition.snapshot.calibrations.SYRINGE;
