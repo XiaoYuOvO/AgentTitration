@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-[清洗阀发送链](<clean-valve-executor.md>)进入 aspirate 后，CleanIntakePumpReservation 构造任务、设备和来源库存的三实体候选。本功能支持 Add 的首次前置清洗。私存匹配采用[清洗取液三实体提交](<clean-intake-pump-commit.md>)，发送和后续双泵另行接入。
+[清洗阀发送链](<clean-valve-executor.md>)进入 aspirate 后，CleanIntakePumpReservation 构造任务、设备和来源库存的三实体候选。本功能支持 Add 的首次前置清洗。私存匹配采用[清洗取液三实体提交](<clean-intake-pump-commit.md>)，[发送执行器](<clean-intake-pump-executor.md>)复用共同取液核心，后续双泵另行接入。
 
 专用上下文复用 PreCleanContext，核对固定动作、父子身份及首次循环。清洗阶段须为 aspirate，deadline_at 为空，两级在途均为空。针筒内容已知且精确为空，整体液路已知。
 

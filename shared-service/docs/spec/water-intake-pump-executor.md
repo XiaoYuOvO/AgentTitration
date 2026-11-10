@@ -2,15 +2,17 @@
 
 ## 入口与身份
 
-WaterIntakePumpExecutor 接入[三实体取液提交](<intake-pump-effect-commit.md>)。执行器完成一次 PMOVE SYRINGE 的预留、派发和原终态结算，成功后进入 aspirate/done。[完整加水驱动](<water-driver.md>)组织取排液批次，服务准入保持全等待和单 UV。
+WaterIntakePumpExecutor 接入[三实体取液提交](<intake-pump-effect-commit.md>)。执行器完成一次 PMOVE SYRINGE 的预留、派发和原终态结算，成功后进入 aspirate/done。[完整加水驱动](<water-driver.md>)组织取排液批次。服务准入见[单加水受理](<service-water.md>)。
 
-请求、结果及选项复用 WaterPumpExecutionRequest、WaterPumpExecutionResult 和 WaterPumpExecutorOptions。状态与错误码沿用已有泵闭合枚举。请求绑定任务版本、动作及取液子节点，并携带单元、操作和两次提交 UUID。
+请求采用 IntakePumpExecutionRequest<ActionType.Water>，与原 WaterPumpExecutionRequest 保持结构兼容。结果及选项复用 WaterPumpExecutionResult 和 WaterPumpExecutorOptions。状态与错误码沿用已有泵闭合枚举。请求绑定任务版本、动作及取液子节点，并携带单元、操作和两次提交 UUID。
+
+WaterIntakePumpExecutor 浅继承 IntakePumpExecutor，固定加水范围及 valve_water 来源。共同核心与[清洗入口](<clean-intake-pump-executor.md>)共用派发及事实结算顺序。
 
 入口复制并冻结请求，串行执行一个单元。忙碌时拒绝，实例阻塞后保持阻塞。构造时复制固定快照引用，设备端口与事实策略由装配层管理。
 
 ## 准备及三实体预留
 
-准备读取当前任务和设备，并从任务固定快照的 valve_water 读取来源库存。库存须存在，完整前提由 WaterIntakePumpReservation.create 复核。请求身份、预期任务版本及两次提交 UUID 在派发前核对。
+准备读取当前任务和设备，并从任务固定快照的 valve_water 读取来源库存。库存须存在，完整前提由静态工厂构造的 WaterIntakePumpReservation 复核。请求身份、预期任务版本及两次提交 UUID 在派发前核对。
 
 普通发送授权须有效，已发布设备与端口的通信代次须一致。预留固定任务、动作、单元、操作及当前通信代次，调用方原生编号由设备端口分配值替代。
 

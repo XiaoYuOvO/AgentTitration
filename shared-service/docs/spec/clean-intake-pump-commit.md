@@ -2,7 +2,7 @@
 
 ## 范围
 
-[清洗取液泵候选](<clean-intake-pump.md>)接入[针筒取液三实体提交](<intake-pump-effect-commit.md>)，支持首次 Add 前置清洗。完整成功后发布精确内容、库存及 settle 截止时间。发送、等待推进及双泵另行接入。
+[清洗取液泵候选](<clean-intake-pump.md>)接入[针筒取液三实体提交](<intake-pump-effect-commit.md>)，支持首次 Add 前置清洗。完整成功后发布精确内容、库存及 settle 截止时间。发送遵守[清洗取液执行器](<clean-intake-pump-executor.md>)，等待推进及双泵另行接入。
 
 ## 静态候选工厂
 
