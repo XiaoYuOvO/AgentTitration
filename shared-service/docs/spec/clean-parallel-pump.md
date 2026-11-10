@@ -2,7 +2,7 @@
 
 ## 范围与原语
 
-本功能承接[清洗排液阀](<clean-dispense-valve.md>)的 parallel_dispense，支持首次 Add 前置清洗。CleanParallelReservation 提供任务、设备及 WATER 来源库存的三实体预留和完整成功候选。私存、发送和后续循环另行接入。
+本功能承接[清洗排液阀](<clean-dispense-valve.md>)的 parallel_dispense，支持首次 Add 前置清洗。CleanParallelReservation 提供任务、设备及 WATER 来源库存的三实体预留和完整成功候选。私存和重放遵守[双泵提交](<clean-parallel-pump-commit.md>)，发送和后续循环另行接入。
 
 单元采用 ParallelUnit，命令为同一个 PAR，成员固定为 PMOVE SYRINGE 和 PMOVE WATER。两资源共同预留，保持[模拟双泵](<simulated-pump-parallel.md>)的一条同板原语。
 
