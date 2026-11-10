@@ -1,8 +1,8 @@
-# 加水排液阀两实体提交与重放
+# 阀两实体提交与重放
 
 ## 范围与契约
 
-本功能将[取排液阀候选](<water-valve-transition.md>)接入模拟业务写入器。两种方向共用 valve 操作，预留和成功结算只替换任务、设备两实体。[阀执行器](<water-valve-executor.md>)负责预留、派发和事实结算。服务准入见[单加水受理](<service-water.md>)。
+本功能将[加水取排液阀候选](<water-valve-transition.md>)和[清洗取液阀候选](<clean-intake-valve.md>)接入模拟业务写入器。候选共用 valve 操作，预留和成功结算只替换任务、设备两实体。[阀执行器](<water-valve-executor.md>)负责预留、派发和事实结算。服务准入见[单加水受理](<service-water.md>)。
 
 effect_committed 增加 SimulationEffectOperation.Valve，值为 valve。草稿和记录使用独立闭合 Schema。payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result，以及 now_ms。时间沿用恢复输入边界。
 
@@ -12,7 +12,7 @@ changes 固定为任务、设备两个已有实体。correlation 要求任务、
 
 ## 预留与基值
 
-写入器在出队时从当前私存任务、设备调用 WaterValveReservation.create。关联身份须匹配当前任务与动作，任何任务已有在途单元时拒绝新预留。重算结果须与全部替换值、事实输入及结算键相同。
+写入器在出队时从当前私存任务、设备调用 createValveReservation。工厂使用完整动作表，分别构造 WaterValveReservation 或 CleanValveReservation，其余动作返回未支持。关联身份须匹配当前任务与动作，任何任务已有在途单元时拒绝新预留。重算结果须与全部替换值、事实输入及结算键相同。清洗阶段及验证见[清洗阀提交](<clean-valve-commit.md>)。
 
 同步成功后，结算索引保存本次预留及阀切换前的任务、设备。原液路基值来自写入器私存，调用方不能提供。该索引沿用单成员阶段身份去重；任务和设备与索引一起发布。
 
