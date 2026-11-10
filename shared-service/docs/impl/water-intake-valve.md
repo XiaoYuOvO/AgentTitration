@@ -26,4 +26,4 @@ IntakeValveHandler 和 DispenseValveHandler 采用 TransferDirection 静态完�
 
 首轮关键验证共 9 个文件、119 项测试通过，其中取液阀 6 项。回归覆盖原排液阀候选与执行器、阀提交、取液准备与抬针、排液泵及排液驱动。
 
-类型检查、构建及 101 份 Schema 生成通过。lint 为 0 条错误、81 条复杂度警告。[针筒取液候选](<water-intake-pump.md>)已能构造库存预留和扣减，三实体持久化及取液执行器仍待接入。服务准入保持全等待和单 UV。
+类型检查、构建及 101 份 Schema 生成通过。lint 为 0 条错误、81 条复杂度警告。[针筒取液候选](<water-intake-pump.md>)已能构造库存预留和扣减，[三实体持久化](<intake-pump-effect-commit.md>)已接入，取液执行器仍待接入。服务准入保持全等待和单 UV。

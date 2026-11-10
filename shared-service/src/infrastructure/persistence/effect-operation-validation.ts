@@ -26,6 +26,9 @@ class ValveEffectValidator<S extends TSchema> extends EffectOperationValidator<S
 class PumpEffectValidator<S extends TSchema> extends EffectOperationValidator<S> {
   override readonly operation = SimulationEffectOperation.Pump;
 }
+class IntakePumpValidator<S extends TSchema> extends EffectOperationValidator<S> {
+  override readonly operation = SimulationEffectOperation.IntakePump;
+}
 enum EffectValidationIssue { UnsupportedOperation = "unsupported_effect_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -33,17 +36,18 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createEffectOperationValidator<A extends TSchema, P extends TSchema, Z extends TSchema, V extends TSchema, M extends TSchema>(advance: A, position: P, zero: Z, valve: V, pump: M) {
+export function createEffectOperationValidator<A extends TSchema, P extends TSchema, Z extends TSchema, V extends TSchema, M extends TSchema, I extends TSchema>(advance: A, position: P, zero: Z, valve: V, pump: M, intake: I) {
   const branches = Object.freeze({
     [TaskCommitOperation.Advance]: new AdvanceEffectValidator(advance),
     [SimulationEffectOperation.Position]: new PositionEffectValidator(position),
     [SimulationEffectOperation.PositionAdvance]: new PositionAdvanceValidator(zero),
     [SimulationEffectOperation.Valve]: new ValveEffectValidator(valve),
     [SimulationEffectOperation.Pump]: new PumpEffectValidator(pump),
-  } satisfies Record<EffectOperation, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M>>);
-  const validators: ReadonlyMap<string, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M>> = new Map(
+    [SimulationEffectOperation.IntakePump]: new IntakePumpValidator(intake),
+  } satisfies Record<EffectOperation, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I>>);
+  const validators: ReadonlyMap<string, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I>> = new Map(
     Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<A> | Static<P> | Static<Z> | Static<V> | Static<M>> => {
+  return (input: unknown): ValidationResult<Static<A> | Static<P> | Static<Z> | Static<V> | Static<M> | Static<I>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: EffectValidationIssue.UnsupportedOperation, message: "Unsupported effect operation." }] };
