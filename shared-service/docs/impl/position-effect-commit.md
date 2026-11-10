@@ -1,6 +1,6 @@
 # 定位两实体日志提交
 
-加水和前置清洗的定位预留、成功结算已接入模拟写入器与重放，遵守[定位提交规格](<../spec/position-effect-commit.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
+加水、前置清洗和[添加来源定位](<add-source-position.md>)的预留与成功结算已接入模拟写入器及重放，遵守[定位提交规格](<../spec/position-effect-commit.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
 
 ## 草稿与运行校验
 
@@ -16,7 +16,7 @@
 
 [定位匹配](<../../src/infrastructure/persistence/business-position-matching.ts>)使用 PositionEffectContext 校验实体及动作身份。预留和结算分别由具体处理器负责，阶段通过静态完整表分派。
 
-预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器，add 选择前置清洗构造器；其余动作拒绝定位预留。具体构造器继续核对父进度及固定阶段。
+预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器。add 再按父阶段分派，PreClean 选择清洗构造器，Source 选择来源构造器。其余动作及添加阶段拒绝定位预留。具体构造器继续核对父进度及固定阶段。
 
 任何任务已有在途单元时，新增定位预留被拒绝。所有实体替换、事实输入和结算键须与重算结果相同。
 
@@ -34,10 +34,10 @@
 
 [定位提交测试](<../../tests/persistence/position-effect-commit.test.ts>)通过真实写入器保存内存日志，覆盖 MXY/MZ 预留、成功结算及完整重放。同步前旧实体可见，同步失败保留预留。基值、单元、父进度和液路篡改均拒绝。
 
-清洗用例覆盖抬针、废液位平移及下针。清洗子阶段和依赖篡改时，日志与查询保持原值。正常恢复保留清洗未决影响，旧结算不能继续推进。普通添加阶段继续拒绝定位工厂受理。
+清洗用例覆盖抬针、废液位平移及下针。清洗子阶段和依赖篡改时，日志与查询保持原值。正常恢复保留清洗未决影响，旧结算不能继续推进。[添加来源测试](<../../tests/application/add-source-position-executor.test.ts>)覆盖首次来源定位、查询及重放。
 
 事实测试覆盖缺少登记、错误预留、资源、快照及通信身份。意图早于预留、登记早于意图、观测早于登记分别拒绝。UNKNOWN 使用私存事实判定，调用方声称的成功无效。交接后基值仍可重算，正常恢复继续锁定原任务。
 
 定位提交的 28 项在第 2 轮通过。清洗预留 8 项和加水预留 17 项回归通过，共 3 个文件、53 项测试。类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、95 条复杂度警告。
 
-[加水定位执行器](<water-position-executor.md>)已接入单元派发及成功结算。[新鲜查询](<water-position-query.md>)已接入加水平台、Z 查询及两实体依赖刷新，完整编排见[运行会话](<runtime-water-service.md>)。清洗执行器、新鲜查询及零位移进度提交仍待接入。
+[加水定位执行器](<water-position-executor.md>)已接入单元派发及成功结算。[新鲜查询](<water-position-query.md>)已接入加水平台、Z 查询及两实体依赖刷新，完整编排见[运行会话](<runtime-water-service.md>)。[清洗执行器](<clean-position-executor.md>)及[添加来源执行器](<add-source-position.md>)已接入各自的查询、零位移及发送流程。

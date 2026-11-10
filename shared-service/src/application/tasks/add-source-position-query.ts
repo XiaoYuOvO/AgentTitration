@@ -1,0 +1,24 @@
+import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { AddSourcePositionContext } from "../actions/add-source-position.js";
+import type { AddSourceParent } from "../actions/add-source-position.js";
+import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
+import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "./position-query-support.js";
+import type { PositionQuerySelector } from "./position-query-support.js";
+import { requirePosition, WaterPositionErrorCode } from "./position-transition-support.js";
+import type { PositionTransitionInput } from "./position-transition-support.js";
+
+type Stage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower;
+const selectors: Readonly<Record<Stage, PositionQuerySelector>> = Object.freeze({
+  [TransferStage.Lift]: new ZQuerySelector(), [TransferStage.Move]: new PlatformQuerySelector(), [TransferStage.Lower]: new ZQuerySelector(),
+});
+function queryStage(stage: TransferStage): stage is Stage { return Object.hasOwn(selectors, stage); }
+export class AddSourcePositionQueryContext extends PositionQueryContext<AddSourceParent> {
+  private constructor(input: PositionTransitionInput, parent: AddSourceParent, selector: PositionQuerySelector) { super(input, parent, selector); }
+  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.parent.dependency_versions.sources); }
+  static create(input: PositionTransitionInput): AddSourcePositionQueryContext {
+    const context = AddSourcePositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });
+    requirePositionQueryReady(copied); requirePosition(context.preconditionFailure() === null, WaterPositionErrorCode.PreconditionFailed);
+    requirePosition(queryStage(context.transfer.stage)); return new AddSourcePositionQueryContext(copied, context.progress, selectors[context.transfer.stage]);
+  }
+}

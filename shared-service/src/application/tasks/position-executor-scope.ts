@@ -1,6 +1,7 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
+import { TransferPositionError } from "../actions/position-motion.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
@@ -26,5 +27,15 @@ class PreCleanPositionScope extends PositionExecutorScope<ActionType.Add> {
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
+class AddSourcePositionScope extends PositionExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.Source
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+export const addSourcePositionScope = Object.freeze(new AddSourcePositionScope());
 export const waterPositionScope = Object.freeze(new WaterPositionScope());
 export const preCleanPositionScope = Object.freeze(new PreCleanPositionScope());
