@@ -1,19 +1,14 @@
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
+import { Uuid } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
-import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
 import { CleanSkipBasisKind } from "../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
-import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
+import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
-import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
-import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl } from "../../domain/numeric.js";
@@ -21,24 +16,12 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
 import { WaterIntakePumpContext } from "./water-intake-pump-context.js";
 import type { WaterIntakePumpInput } from "./water-intake-pump-context.js";
-import { nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "./water-syringe-motion.js";
-import type { PumpDispatchBinding, SavedPumpObservation, WaterPumpUnit } from "./water-syringe-motion.js";
+import { nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask, intakePumpTransition as transition } from "./water-syringe-motion.js";
+import type { PumpDispatchBinding, SavedPumpObservation, WaterPumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition } from "./water-syringe-motion.js";
 
-export type WaterIntakePumpTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string];
-  changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>,
-    Extract<SimulationEntityChange, { entity_kind: EntityKind.Inventory }>] }>;
-export type WaterIntakePumpCurrent = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity; inventory: SimulationInventoryEntity; now_ms: number }>;
-const validId = createValidator(Uuid), validUnit = createValidator(DeviceUnitSchema), validTask = createValidator(SimulationTaskEntitySchema);
-const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
-function transition(phase: EffectCommitPhase, unit: WaterPumpUnit, before: Omit<WaterIntakePumpCurrent, "now_ms">,
-  after: Omit<WaterIntakePumpCurrent, "now_ms">, input_event_ids: readonly string[]): WaterIntakePumpTransition {
-  check(validTask(after.task).valid && validDevice(after.device).valid && validInventory(after.inventory).valid);
-  return immutableCopy({ phase, action_result: null, input_event_ids, settlement_keys: [singleMemberSettlementKey(unit.operation_id, phase)], changes: [
-    { entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: after.task },
-    { entity_kind: EntityKind.Device, entity_id: before.device.entity_id, expected_version: before.device.version, replacement: after.device },
-    { entity_kind: EntityKind.Inventory, entity_id: before.inventory.entity_id, expected_version: before.inventory.version, replacement: after.inventory },
-  ] });
-}
+export type WaterIntakePumpTransition = SyringeIntakeTransition;
+export type WaterIntakePumpCurrent = SyringeIntakeCurrent;
+const validId = createValidator(Uuid), validUnit = createValidator(DeviceUnitSchema);
 function settledDevice(context: WaterIntakePumpContext, current: SimulationDeviceEntity, unit: WaterPumpUnit,
   binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SimulationDeviceEntity {
   const { lifecycle: { device, path, definition, source } } = context, projected = projectSyringeSuccess(device, current, unit, binding, saved, commit_id);

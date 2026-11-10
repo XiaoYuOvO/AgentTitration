@@ -12,7 +12,7 @@ PMOVE 沿固定取液方向执行，核对单段上限及运动终点。速度�
 
 ## 共用运动与数值
 
-[针筒运动共用函数](<../../src/application/tasks/water-syringe-motion.ts>)由原排液候选抽出。取排液共用物理预留、原终态身份核对及设备投影，业务量分别结算。
+[针筒运动共用函数](<../../src/application/tasks/water-syringe-motion.ts>)以泛型保留具体父进度。取排液共用物理预留、原终态核对及设备投影，三实体装配统一校验任务、设备和库存。原加水类型导出保持原值，业务量分别结算。
 
 [数值函数](<../../src/domain/numeric.ts>)提供 adjustVolumeNl，完成比例量加减和约分。UV 保留 adjustUvVolume 入口及原错误类型，内部复用同一算术。取液数量检查继续返回泵前提错误。
 
@@ -32,4 +32,4 @@ PMOVE 沿固定取液方向执行，核对单段上限及运动终点。速度�
 
 首轮关键验证共 10 个文件、186 项测试通过，其中取液候选 11 项。回归覆盖排液候选、泵提交与执行器，并包含排液驱动、生命周期提交及真实文件 UV 路径。数值规则的 68 项测试通过。
 
-候选已接入[三实体日志提交](<intake-pump-effect-commit.md>)，由写入器从私存重算并在刷盘后发布。提交、重放与恢复的验证结果见[提交说明](<intake-pump-effect-commit.md#验证入口>)。[取液执行器](<water-intake-pump-executor.md>)已接入预留、派发和事实结算。[完整加水驱动](<water-driver.md>)组织批次并提交父完成。服务准入保持全等待和单 UV。
+候选已接入[三实体日志提交](<intake-pump-effect-commit.md>)，由写入器从私存重算并在刷盘后发布。提交、重放与恢复的验证结果见[提交说明](<intake-pump-effect-commit.md#验证入口>)。[取液执行器](<water-intake-pump-executor.md>)已接入预留、派发和事实结算。[完整加水驱动](<water-driver.md>)组织批次并提交父完成。服务准入见[单加水受理](<service-water.md>)。针筒及三实体共同函数的 3 个文件、52 项兼容回归通过，覆盖取排液候选及取液持久化。类型检查与构建通过，lint 为 0 条错误、93 条复杂度警告。
