@@ -1,10 +1,10 @@
 # 加水定位单元执行器
 
-[WaterPositionExecutor](<../../src/application/tasks/water-position-executor.ts>)已接入单次 MXY/MZ 的预留、派发与成功结算。执行顺序遵守[定位执行器规格](<../spec/water-position-executor.md>)。加水整体编排仍待接入，服务准入继续支持全等待和单 UV。
+[WaterPositionExecutor](<../../src/application/tasks/water-position-executor.ts>)已接入单次 MXY/MZ 的预留、派发与成功结算。执行顺序遵守[定位执行器规格](<../spec/water-position-executor.md>)。[完整加水驱动](<water-driver.md>)已串联定位、阀和取排液，正式受理见[运行会话](<runtime-water-service.md>)。
 
 ## 执行与发布
 
-[请求与结果类型](<../../src/application/tasks/water-position-execution.ts>)使用闭合状态和错误码。请求绑定任务版本、动作及取排液子节点。执行器在入口复制并冻结请求，构造时另复制固定快照引用。
+[请求与结果类型](<../../src/application/tasks/water-position-execution.ts>)使用闭合状态和错误码。加水入口继承[共同执行核心](<../../src/application/tasks/position-executor.ts>)，[固定动作范围](<../../src/application/tasks/position-executor-scope.ts>)绑定任务版本、动作及取排液子节点。执行器在入口复制并冻结请求，构造时另复制固定快照引用。
 
 执行器按以下顺序推进：
 
@@ -19,7 +19,7 @@
 
 [唯一发送器](<../../src/infrastructure/device/at1-device-port.ts>)负责实际发送前的意图刷盘。执行器固定任务、动作、单元和操作关联，Pico 编号由设备端口分配。[私存匹配](<../../src/infrastructure/persistence/business-position-matching.ts>)从原基值与真实事实重算替换值，保持严格因果顺序。
 
-成功只推进本次定位子阶段。预算、库存和整个液路保持原值。[新鲜查询执行器](<water-position-query.md>)提供后续平台、Z 查询及依赖刷新。[零位移入口](<water-position-advance.md>)通过同一执行器的 advance 提交任务。完整加水驱动及后续取排液仍待接入。
+成功只推进本次定位子阶段。预算、库存和整个液路保持原值。[新鲜查询执行器](<water-position-query.md>)提供后续平台、Z 查询及依赖刷新。[零位移入口](<water-position-advance.md>)通过同一执行器的 advance 提交任务。完整编排遵守[加水驱动](<water-driver.md>)。
 
 ## 故障与诊断
 
@@ -43,4 +43,4 @@ status 返回 active、blocked 和原阻塞代码。忙碌请求直接拒绝；�
 
 [共用夹具](<../../tests/fixtures/water-position-store.ts>)保存初始化、任务受理和加水阶段起点，供执行器及[定位提交测试](<../../tests/persistence/position-effect-commit.test.ts>)复用。
 
-本功能关键验证共 4 个文件、50 项测试通过。验证包含 17 项纯定位候选、18 项定位提交和 2 项真实文件 UV 回归。类型检查、构建及 85 份 Schema 生成通过。lint 为 0 条错误、62 条复杂度警告。生产代码已通过只读审查。
+共同执行核心的定位 13 项、查询 10 项和零位移 15 项回归通过，共 3 个文件、38 项测试。类型检查与构建通过。lint 为 0 条错误、94 条复杂度警告。
