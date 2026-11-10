@@ -1,8 +1,8 @@
-# 加水定位两实体提交与重放
+# 定位两实体提交与重放
 
 ## 范围与契约
 
-定位提交把[加水定位候选](<water-position-transition.md>)接入模拟日志写入器。提交只更新任务和设备。[定位执行器](<water-position-executor.md>)负责预留、派发及结算。服务准入、完整编排及未知影响处置由后续动作驱动接入。
+定位提交把[加水定位候选](<water-position-transition.md>)和[前置清洗定位候选](<clean-position-transition.md>)接入模拟日志写入器。提交只更新任务和设备。[加水执行器](<water-position-executor.md>)已接入派发及结算，清洗执行器由后续装配接入。服务准入由[服务装配](<service-water.md>)决定。
 
 SimulationPositionEffectDraftSchema 与记录 Schema 使用 effect_committed。payload.operation 使用原生枚举 SimulationEffectOperation.Position，值为 position。phase 使用既有 reserve 或 settle，action_result 固定为 null。payload.now_ms 保存候选使用的时间，范围复用恢复输入的时间边界。
 
@@ -18,13 +18,15 @@ changes 为任务、设备两个已存在实体的固定元组。correlation 要
 
 ## 预留核对
 
-预留从私存任务与设备调用 WaterPositionReservation.create。任何任务已有在途单元时，拒绝新增定位预留。当前动作与草稿关联身份匹配后，重算结果须与草稿的全部替换值、事实输入和结算键相同。
+预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表：water 调用 WaterPositionReservation，add 调用 CleanPositionReservation。添加仅接受既定前置清洗阶段，其他动作保持未支持语义。
+
+任何任务已有在途单元时，拒绝新增定位预留。当前动作与草稿关联身份匹配后，重算结果须与草稿的全部替换值、事实输入和结算键相同。
 
 定位预留刷盘后，私存结算索引保存运动前任务和设备。基值来自写入器当前实体，调用方不能提供。该索引与既有结算索引共用身份去重。候选发布前，查询仍返回旧实体。
 
 ## 事实与成功结算
 
-结算读取原定位预留及基值，重新构造预留对象。当前任务和设备须仍等于原预留替换值。任务、动作、设备、单元及操作关联保持一致。
+结算读取原定位预留及基值，通过同一工厂重建对应预留对象。工厂从运动前任务选择动作，成功结算再复核当前实体。当前任务和设备须仍等于原预留替换值。任务、动作、设备、单元及操作关联保持一致。
 
 发送意图须包含原预留提交 UUID。命令、成员和资源须与原单元相同。固定快照引用分别采用快照内容哈希、布局哈希与标定哈希。布局和标定使用规范 JSON 的 SHA-256。停止目标为空。
 
@@ -44,6 +46,6 @@ changes 为任务、设备两个已存在实体的固定元组。correlation 要
 
 关键测试覆盖 MXY/MZ 的预留、真实事实索引与成功结算。追加和同步前旧值可见，同步失败不发布候选。完整重放及状态交接保持实体和去重身份。缺少结算的恢复保持锁定。
 
-篡改运动基值、单元、父进度及事实关联均拒绝。来源库存和整个液路保持原值。回归纯候选、UV 三实体提交、既有设备状态及恢复路径。
+篡改运动基值、单元、父进度及事实关联均拒绝。来源库存和整个液路保持原值。清洗另验证子阶段篡改、缺登记、同步前不可见及无结算恢复。回归加水定位和两类纯候选。
 
 验证使用 `npm run typecheck`、`npm run lint`、`npm run generate`。关键测试按文件执行 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1`。同一功能最多 3 轮关键验证，方案与代码分别提交。
