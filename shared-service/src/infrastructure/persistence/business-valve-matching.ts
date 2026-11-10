@@ -4,8 +4,8 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterValveReservation } from "../../application/tasks/water-valve-transition.js";
-import type { WaterValveTransition } from "../../application/tasks/water-valve-transition.js";
+import { createValveReservation } from "../../application/tasks/valve-reservation.js";
+import type { ValveTransition } from "../../application/tasks/valve-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedValveSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
@@ -25,7 +25,7 @@ class ValveEffectContext {
     if (task.entity_id !== draft.correlation.task_id || task.value.action_ids[task.value.action_index] !== draft.correlation.action_id) return undefined;
     return new ValveEffectContext(state, draft, task, device);
   }
-  matches(transition: WaterValveTransition): boolean {
+  matches(transition: ValveTransition): boolean {
     return transition.phase === this.draft.payload.phase && sameValue(transition.changes, this.draft.changes)
       && sameValue(transition.input_event_ids, this.draft.input_event_ids) && sameValue(transition.settlement_keys, this.draft.settlement_keys);
   }
@@ -42,7 +42,7 @@ class ValveReserveHandler extends ValvePhaseHandler {
     if ([...context.state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
     const identity = context.draft.correlation;
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
-    const original = WaterValveReservation.create({ task: context.task, device: context.device,
+    const original = createValveReservation({ task: context.task, device: context.device,
       now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     return context.matches(original.reservation);
   }
@@ -50,7 +50,7 @@ class ValveReserveHandler extends ValvePhaseHandler {
 class ValveSettleHandler extends ValvePhaseHandler {
   override matches(context: ValveEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
-    const identity = reservation.draft.correlation, original = WaterValveReservation.create({ ...reservation.valve_before,
+    const identity = reservation.draft.correlation, original = createValveReservation({ ...reservation.valve_before,
       now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = singleMemberEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.valve_before.task.value.snapshot,

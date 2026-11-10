@@ -3,11 +3,11 @@ import { SimulationEffectOperation, SimulationValveEffectDraftSchema } from "../
 import type { SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
-import { WaterValveError, WaterValveErrorCode } from "../actions/water-valve-context.js";
-import type { WaterValveTransition } from "./water-valve-transition.js";
+import { WaterValveError, WaterValveErrorCode } from "../actions/valve-context-support.js";
+import type { ValveTransition } from "./valve-transition-support.js";
 
 const validate = createValidator(SimulationValveEffectDraftSchema);
-export function valveEffectDraft(transition: WaterValveTransition, commit_id: string,
+export function valveEffectDraft(transition: ValveTransition, commit_id: string,
   correlation: SimulationValveEffectDraft["correlation"], now_ms: number): SimulationValveEffectDraft {
   const checked = validate({ event_type: JournalEventType.EffectCommitted, commit_id, correlation,
     changes: transition.changes, settlement_keys: transition.settlement_keys, input_event_ids: [...transition.input_event_ids],
