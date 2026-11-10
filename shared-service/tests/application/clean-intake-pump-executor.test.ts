@@ -8,6 +8,11 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
+import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/clean-wait.js";
+import { CleanWaitExecutor, CleanWaitStatus, CleanWaitCode } from "../../src/application/tasks/clean-wait-executor.js";
+import { WriteStatus } from "../../../contracts/src/journal.js";
+import { MemoryJournalFiles } from "../fixtures/journal-files.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/clean-intake-pump-executor.js";
 import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
 import { CleanPositionQueryExecutor } from "../../src/application/tasks/clean-position-query-executor.js";
@@ -60,6 +65,7 @@ function replay(env: Runtime) {
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of env.input.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(env.writer.readInventory(inventory.entity_id));
+  return source;
 }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
 function expectReserved(env: Runtime) {
@@ -74,6 +80,130 @@ function expectReserved(env: Runtime) {
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected clean intake failure.", write_outcome: WriteOutcome.Uncertain };
+async function waitReady() {
+  const env = await setup(), now_ms = env.options.now();
+  try { expect((await new CleanIntakePumpExecutor({ ...env.options, now: () => now_ms }).execute(env.request())).status).toBe(Status.Succeeded); }
+  catch (error) { await env.port.close(); throw error; }
+  const deadline = now_ms + 500;
+  const request = () => ({ ...env.request(), operation_id: randomUUID(), commit_id: randomUUID() });
+  const input = (now: number) => ({ ...env.current(), now_ms: now, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) });
+  return { ...env, deadline, waitRequest: request, waitInput: input };
+}
+describe("清洗原期限等待", () => {
+  it.each([0, 250])("原期限到期后延迟 %s ms 推进，提前调用及重放保留原期限", async delay => {
+    const env = await waitReady(); let now_ms = env.deadline - 1;
+    const actor = new CleanWaitExecutor({ ...env.options, now: () => now_ms }), submit = vi.spyOn(env.port, "submit");
+    try {
+      const input = env.waitRequest(), before = env.current(), stocks = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)), bytes = Buffer.from(env.files.bytes);
+      for (let index = 0; index < 2; index++) expect(await actor.execute(input)).toEqual({ status: CleanWaitStatus.Waiting, deadline_at: new Date(env.deadline).toISOString(), remaining_ms: 1 });
+      expect(env.files.bytes).toEqual(bytes); expect(env.current().task).toEqual(before.task);
+      const source = replay(env), restored = { ...env.waitInput(now_ms), task: source.readTask(before.task.entity_id)!, device: source.readDevice(before.device.entity_id)!,
+        inventories: env.input.inventories.map(entry => source.readInventory(entry.entity_id)!) };
+      expect(prepareCleanWait(restored, input.commit_id, { operation_id: input.operation_id })).toEqual({ kind: CleanWaitDecisionKind.Waiting, deadline_at: new Date(env.deadline).toISOString(), remaining_ms: 1 });
+      now_ms = env.deadline + delay; const decision = prepareCleanWait(env.waitInput(now_ms), input.commit_id, { operation_id: input.operation_id });
+      expect((await actor.execute(input)).status).toBe(CleanWaitStatus.Succeeded);
+      const after = env.current(); expect(after.task.value.progress).toMatchObject({ node_index: before.task.value.progress!.node_index + 1,
+        clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null, pending_unit_id: null } });
+      expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.task.value.progress?.dependency_versions).toEqual(before.task.value.progress?.dependency_versions);
+      expect(after.device).toEqual(before.device); expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(stocks); expect(submit).not.toHaveBeenCalled();
+      if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait required."); const committed = Buffer.from(env.files.bytes);
+      expect((await env.writer.commit(decision.draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes).toEqual(committed); replay(env);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("旧请求、父节点、空期限及库存依赖变化均拒绝且保持可用", async () => {
+    const env = await waitReady(), actor = new CleanWaitExecutor({ ...env.options, now: () => env.deadline });
+    try {
+      const request = env.waitRequest(), bytes = Buffer.from(env.files.bytes);
+      for (const invalid of [{ ...request, expected_task_version: 1 }, { ...request, identity: { ...request.identity, node_id: fixtureId(202) } }])
+        expect(await actor.execute(invalid)).toMatchObject({ status: CleanWaitStatus.Rejected, code: CleanWaitCode.InvalidState });
+      const invalid = structuredClone(env.current().task), progress = invalid.value.progress;
+      if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); Reflect.set(progress.clean_progress, "deadline_at", null);
+      const badTask = new CleanWaitExecutor({ ...env.options, store: { readTask: () => invalid, readDevice: env.writer.readDevice.bind(env.writer),
+        readInventory: env.writer.readInventory.bind(env.writer), commit: env.writer.commit.bind(env.writer) } });
+      expect(await badTask.execute(request)).toMatchObject({ status: CleanWaitStatus.Rejected, code: CleanWaitCode.InvalidState });
+      const badStock = new CleanWaitExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer),
+        readInventory(id) { const stock = env.writer.readInventory(id); return stock ? { ...stock, version: stock.version + 1 } : null; }, commit: env.writer.commit.bind(env.writer) } });
+      expect(await badStock.execute(request)).toMatchObject({ status: CleanWaitStatus.Rejected, code: CleanWaitCode.InvalidState });
+      expect(env.files.bytes).toEqual(bytes); expect(actor.status().blocked).toBe(false); expect((await actor.execute(request)).status).toBe(CleanWaitStatus.Succeeded);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("等待核对清洗来源、批次和精确液量，等价分数可以推进", async () => {
+    const env = await waitReady();
+    try {
+      const request = env.waitRequest();
+      for (const changed of [{ source_id: fixtureId(43) }, { batch_id: fixtureId(52) }, { volume_nl: { numerator: "5000001", denominator: "1" } }]) {
+        const input = structuredClone(env.waitInput(env.deadline)), path = input.device.value.liquid_path;
+        if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+        for (const [key, value] of Object.entries(changed)) Reflect.set(path.syringe_contents.value, key, value);
+        expect(() => prepareCleanWait(input, request.commit_id, { operation_id: request.operation_id })).toThrow();
+      }
+      const equivalent = structuredClone(env.waitInput(env.deadline)), path = equivalent.device.value.liquid_path;
+      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+      Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "10000000", denominator: "2" });
+      expect(prepareCleanWait(equivalent, request.commit_id, { operation_id: request.operation_id }).kind).toBe(CleanWaitDecisionKind.Advance);
+      expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.Settle } });
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("提前推进或篡改期限及库存版本时私存拒绝，合法哈希仍拒绝重放", async () => {
+    const env = await waitReady();
+    try {
+      const request = env.waitRequest(), decision = prepareCleanWait(env.waitInput(env.deadline), request.commit_id, { operation_id: request.operation_id });
+      if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait required.");
+      const early = structuredClone(decision.draft); Reflect.set(early.payload, "now_ms", env.deadline - 1);
+      Reflect.set(early.changes[0].replacement.value, "updated_at", new Date(env.deadline - 1).toISOString());
+      const period = structuredClone(decision.draft), progress = period.changes[0].replacement.value.progress;
+      if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); Reflect.set(progress.clean_progress, "deadline_at", new Date(env.deadline).toISOString());
+      const stock = structuredClone(decision.draft); Reflect.set(stock.payload, "expected_inventory_version", stock.payload.expected_inventory_version + 1);
+      const bytes = Buffer.from(env.files.bytes), before = env.current();
+      for (const draft of [early, period, stock]) expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
+      expect(env.files.bytes).toEqual(bytes); expect(env.current().task).toEqual(before.task);
+      const source = replay(env), boundary = source.status().last_verified_boundary; if (!boundary) throw new Error("Boundary required.");
+      const { event_type, correlation, payload, ...fields } = early;
+      const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
+        event_id: fixtureId(4090), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date(env.deadline).toISOString() });
+      expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Clean wait does not match"); expect(source.status().last_verified_boundary).toEqual(boundary);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("同步前保持原任务，忙碌门禁及请求副本保留身份", async () => {
+    const env = await waitReady(), actor = new CleanWaitExecutor({ ...env.options, now: () => env.deadline }), entered = gate(), released = gate();
+    try {
+      const before = env.current(), request = env.waitRequest(); env.files.beforeSync = async () => { entered.release(); await released.promise; };
+      const pending = actor.execute(request); await Promise.race([entered.promise, pending.then(() => { throw new Error("Wait did not reach synchronization."); })]);
+      expect(env.current().task).toEqual(before.task); expect(await actor.execute(request)).toMatchObject({ status: CleanWaitStatus.Rejected, code: CleanWaitCode.ExecutorBusy });
+      Reflect.set(request.identity, "node_id", fixtureId(4091)); released.release(); expect((await pending).status).toBe(CleanWaitStatus.Succeeded); replay(env);
+    } finally { released.release(); await env.port.close(); }
+  }, 30000);
+  it("同步失败保留原期限和实体，后续等待保持阻塞", async () => {
+    const env = await waitReady(), actor = new CleanWaitExecutor({ ...env.options, now: () => env.deadline });
+    try {
+      const before = env.current(); env.files.syncFault = fault;
+      expect(await actor.execute(env.waitRequest())).toMatchObject({ status: CleanWaitStatus.Blocked, code: CleanWaitCode.CommitNotDurable });
+      expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device);
+      expect(await actor.execute(env.waitRequest())).toMatchObject({ status: CleanWaitStatus.Blocked, code: CleanWaitCode.ExecutorBlocked });
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("等待提交后存储代次变化时返回阻塞，已提交进度可重放", async () => {
+    const env = await waitReady(); let epoch = 1;
+    try {
+      const actor = new CleanWaitExecutor({ ...env.options, now: () => env.deadline, authorization: () => ({ mode: SendAuthorizationMode.Normal, storage_epoch: epoch }) });
+      env.files.beforeSync = async () => { epoch = 2; };
+      expect(await actor.execute(env.waitRequest())).toMatchObject({ status: CleanWaitStatus.Blocked, code: CleanWaitCode.StorageEpochChanged });
+      expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null } }); replay(env);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("正式恢复中断等待，拒绝旧到期候选", async () => {
+    const env = await waitReady();
+    try {
+      const request = env.waitRequest(), decision = prepareCleanWait(env.waitInput(env.deadline), request.commit_id, { operation_id: request.operation_id });
+      if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait required.");
+      const source = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+        initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(4092), segment_id: fixtureId(4093),
+        enable_simulation_commits: true, recovery_source: source });
+      expect((await writer.commitRecovery({ recovery_event_id: fixtureId(4094), commit_id: fixtureId(4095), operation_id: fixtureId(4096), now_ms: env.deadline })).status).toBe(WriteStatus.Durable);
+      const bytes = Buffer.from(files.bytes); expect((await writer.commit(decision.draft)).status).toBe(WriteStatus.Rejected); expect(files.bytes).toEqual(bytes);
+    } finally { await env.port.close(); }
+  }, 30000);
+});
 describe("清洗针筒取液发送执行器", () => {
   it("独立模拟 Pico 串联清洗定位、切阀与取液，保存独立来源及原期限并重放", async () => {
     const env = await setup(), now_ms = env.options.now(), actor = new CleanIntakePumpExecutor({ ...env.options, now: () => now_ms });

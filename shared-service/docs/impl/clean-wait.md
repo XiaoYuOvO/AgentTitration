@@ -1,0 +1,27 @@
+# 清洗原期限等待
+
+[清洗等待判定](<../../src/application/tasks/clean-wait.ts>)按[清洗等待规格](<../spec/clean-wait.md>)读取保存的原截止时间。到期前返回剩余毫秒数，到期后构造进入 dispense_valve 的单任务候选。
+
+## 受控判定及提交
+
+专用上下文复用 PreCleanContext，复核首次前置清洗及两级空在途。来源和库存由固定 syringe_clean 绑定选取。完整设备及来源依赖须与取液结算保存值一致，清洗液量用精确分数交叉乘检查。
+
+Waiting 返回原 deadline_at，不改变实体或追加日志。Advance 只更新任务版本、进度序号及时间，并增加父 node_index。清洗阶段进入 dispense_valve，deadline_at 清空，其他实体及预算保持原值。
+
+[提交契约](<../../../contracts/src/simulation-commit.ts>)提供独立 clean_wait 草稿和记录。载荷绑定设备和来源库存的身份及版本，记录本次 now_ms。关联绑定任务、动作及操作身份，并剔除原生编号。事实和结算键为空。
+
+## 私存及执行入口
+
+[等待匹配器](<../../src/infrastructure/persistence/business-clean-wait-matching.ts>)从当前私存实体重新判定原期限，并比较完整候选。未到期、错误依赖和期限篡改均拒绝。所有任务无在途后才能提交。
+
+[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在同步成功后发布任务及回执。重放采用原日志 now_ms 和同一匹配器。同内容重试返回原回执，正式恢复中断后拒绝旧候选。
+
+[CleanWaitExecutor](<../../src/application/tasks/clean-wait-executor.ts>)核对具体 Add 请求的版本、动作及清洗子节点。入口保存请求副本并串行执行。未到期直接返回 Waiting，到期后提交候选。回执和存储授权代次须一致，提交失败或代次变化后实例保持阻塞。
+
+## 验证入口
+
+[连续模拟测试](<../../tests/application/clean-intake-pump-executor.test.ts>)承接实际清洗定位、切阀及取液。精确到期和逾期均进入排液阀阶段，提前重复调用及重放保留原期限。等待期间设备发送次数为 0。
+
+测试覆盖旧请求、父节点、空期限及库存版本变化。私存拒绝提前推进和篡改候选，合法哈希的提前记录仍被拒绝。同步前保留原任务，同步失败保留原期限，存储代次变化使实例阻塞。正式恢复后拒绝旧到期候选。
+
+关键验证通过 3 个文件、37 项测试，其中清洗等待新增 9 项。第 2 轮定向验证补齐来源、批次、精确液量及等价分数，共 17 项取液和等待测试通过。回归覆盖三实体持久化及清洗纯定位推进。类型检查、构建及 107 份 Schema 生成通过。lint 为 0 条错误、95 条复杂度警告。

@@ -1,6 +1,6 @@
 # 清洗取液泵三实体持久化
 
-[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/clean-intake-pump-commit.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。[清洗取液发送链](<clean-intake-pump-executor.md>)已接入，等待推进及双泵仍待接入。
+[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/clean-intake-pump-commit.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。[清洗取液发送链](<clean-intake-pump-executor.md>)已接入，[原期限等待](<clean-wait.md>)已接入，双泵仍待接入。
 
 ## 工厂及重算
 

@@ -28,6 +28,7 @@ import { isPositionEffect, positionEffectMatches } from "./business-position-mat
 import { positionQueryMatches } from "./business-position-query-matching.js";
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
 import { publishedPositionAnchor } from "./business-position-anchor.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -211,6 +212,9 @@ export class BusinessCommitState {
     return null;
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Clean wait does not match its original deadline and current dependencies.");
+    }
     if (isPositionAdvance(draft) && !positionAdvanceMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Zero position advance does not match current task and device.");
     }
