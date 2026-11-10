@@ -4,8 +4,9 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterPositionReservation } from "../../application/tasks/water-position-transition.js";
-import type { PositionDispatchBinding, SavedPositionObservation, WaterPositionTransition } from "../../application/tasks/water-position-transition.js";
+import { createPositionReservation } from "../../application/tasks/position-reservation.js";
+import type { PositionReservation } from "../../application/tasks/position-reservation.js";
+import type { PositionDispatchBinding, SavedPositionObservation, PositionTransition } from "../../application/tasks/position-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPositionSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
@@ -28,7 +29,7 @@ class PositionEffectContext {
     if (task.entity_id !== draft.correlation.task_id || task.value.action_ids[task.value.action_index] !== draft.correlation.action_id) return undefined;
     return new PositionEffectContext(state, draft, task, device);
   }
-  matches(transition: WaterPositionTransition): boolean {
+  matches(transition: PositionTransition): boolean {
     return transition.phase === this.draft.payload.phase && sameValue(transition.changes, this.draft.changes)
       && sameValue(transition.input_event_ids, this.draft.input_event_ids) && sameValue(transition.settlement_keys, this.draft.settlement_keys);
   }
@@ -38,7 +39,7 @@ class PositionEffectContext {
     if (!sameMemberOwner(entry.draft.correlation, this.draft.correlation) || entry.draft.changes[1].entity_id !== this.device.entity_id) return undefined;
     return { ...entry, position_before: entry.position_before };
   }
-  evidence(reservation: PublishedReservation, original: WaterPositionReservation): Readonly<{ saved: SavedPositionObservation; binding: PositionDispatchBinding }> | undefined {
+  evidence(reservation: PublishedReservation, original: PositionReservation): Readonly<{ saved: SavedPositionObservation; binding: PositionDispatchBinding }> | undefined {
     return singleMemberEffectEvidence(this.state.facts, this.draft.correlation, this.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.position_before.task.value.snapshot,
       unit: original.unit, resources: original.resources,
@@ -49,7 +50,7 @@ abstract class PositionPhaseHandler { abstract matches(context: PositionEffectCo
 class PositionReserveHandler extends PositionPhaseHandler {
   override matches(context: PositionEffectContext): boolean {
     if ([...context.state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
-    const identity = context.draft.correlation, original = WaterPositionReservation.create({ task: context.task, device: context.device,
+    const identity = context.draft.correlation, original = createPositionReservation({ task: context.task, device: context.device,
       now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
     return context.matches(original.reservation);
@@ -58,7 +59,7 @@ class PositionReserveHandler extends PositionPhaseHandler {
 class PositionSettleHandler extends PositionPhaseHandler {
   override matches(context: PositionEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
-    const identity = reservation.draft.correlation, original = WaterPositionReservation.create({ ...reservation.position_before,
+    const identity = reservation.draft.correlation, original = createPositionReservation({ ...reservation.position_before,
       now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = context.evidence(reservation, original); if (!evidence) return false;
     return context.matches(original.settle({ task: context.task, device: context.device, now_ms: context.draft.payload.now_ms },

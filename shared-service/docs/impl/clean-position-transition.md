@@ -1,6 +1,6 @@
 # 清洗定位两实体候选
 
-[清洗定位预留](<../../src/application/tasks/clean-position-transition.ts>)提供 CleanPositionReservation，遵守[预留与成功结算规格](<../spec/clean-position-transition.md>)。构造器生成任务、设备的两实体候选，供后续写入器装配消费。
+[清洗定位预留](<../../src/application/tasks/clean-position-transition.ts>)提供 CleanPositionReservation，遵守[预留与成功结算规格](<../spec/clean-position-transition.md>)。构造器生成任务、设备的两实体候选，已由[定位提交](<position-effect-commit.md>)接入写入器。
 
 ## 预留与成功结果
 
@@ -10,7 +10,7 @@ create 复用 CleanPositionContext，重新检查添加父动作和前置清洗�
 
 settle 要求当前实体仍匹配预留，并核对原实例、代次、操作、Pico 编号及回执。完整成功后，共同函数从运动前基值投影设备；清洗构造器采用单元的下一进度，并刷新针筒、阀和液路依赖。
 
-预算、库存、液路和循环计数保持原值。错误终态或陈旧预留保持原候选，等待后续故障处置。写入器当前仍按原加水定位规则受理，清洗日志分派及执行器尚待接入。
+预算、库存、液路和循环计数保持原值。错误终态或陈旧预留保持原候选，等待后续故障处置。写入器通过同一静态工厂重算清洗记录，重放复用原预留基值。清洗执行器尚待接入。
 
 ## 验证入口
 
