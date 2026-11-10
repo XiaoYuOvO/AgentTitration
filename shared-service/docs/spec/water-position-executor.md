@@ -2,7 +2,7 @@
 
 ## 范围
 
-WaterPositionExecutor 接入[定位两实体提交](<position-effect-commit.md>)，执行一个非零 MXY/MZ 单元。执行器复用设备端口、发送意图策略和事实记录端口。加水整体编排、零位移推进及查询阶段由后续动作驱动接入。
+WaterPositionExecutor 接入[定位两实体提交](<position-effect-commit.md>)，执行一个 MXY/MZ 单元。执行器复用设备端口、发送意图策略和事实记录端口。[完整加水驱动](<water-driver.md>)已串联定位、纯进度及查询。[清洗定位执行器](<clean-position-executor.md>)复用共同执行核心。
 
 输入绑定任务、动作、下标和取排液子节点，并携带 expected_task_version。调用方提供单元、操作及两次提交 UUID。父动作保持 running，成功只推进本次定位子阶段。
 
@@ -10,7 +10,7 @@ WaterPositionExecutor 接入[定位两实体提交](<position-effect-commit.md>)
 
 执行器在入口复制请求，串行执行一个单元。忙碌时拒绝请求；实例阻塞后拒绝新执行。准备读取当前已发布任务与设备，核对预期任务版本和动作身份。
 
-固定任务、子进度及实时前提由 WaterPositionReservation.create 校验。只接受非零设备候选。调用方提供固定快照引用，构造时独立复制。两次提交 UUID 在发送前校验。
+固定任务、子进度及实时前提由 WaterPositionReservation.create 校验。只接受设备候选，停止依据不足时保留零步运动。调用方提供固定快照引用，构造时独立复制。两次提交 UUID 在发送前校验。
 
 普通发送授权须有效。已发布设备与 DevicePort.snapshot 的通信代次须一致。执行器先提交完整预留，并接受 durable 或同内容 already_committed 回执。
 
