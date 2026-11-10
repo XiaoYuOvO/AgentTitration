@@ -1,5 +1,5 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
-import { AddProgressSchema } from "../../../../contracts/src/action-progress.js";
+import { AddProgressSchema, AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress, DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
@@ -21,7 +21,7 @@ export { CleanPositionError, CleanPositionErrorCode } from "./pre-clean-context.
 export type CleanPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddProgress }>;
 export type CleanPositionInput = Pick<ActionContext, "task" | "device">;
 type Parent = Extract<AddProgress, { completed: false }>;
-type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.LiftAfter;
+type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.LiftAfter | CleanStage.Done;
 const validProgress = createValidator(AddProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class CleanPositionContext {
@@ -100,9 +100,27 @@ class LiftAfterHandler extends MotionHandler {
     return super.next(context);
   }
 }
+class DoneHandler extends CleanPositionHandler {
+  override dependencies(context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
+    return parallelPumpDependencyVersions(device, context.progress.dependency_versions.sources);
+  }
+  override unknown(context: CleanPositionContext): boolean {
+    const z = context.device.value.resources.Z;
+    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown)
+      || z.position.knowledge === PhysicalKnowledge.Unknown || z.stopped.knowledge === PhysicalKnowledge.Unknown;
+  }
+  override next(context: CleanPositionContext): CleanPositionDecision {
+    const z = context.device.value.resources.Z;
+    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !liftSourcesMatch(context) || z.position.value !== 0
+      || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
+    const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
+      clean_progress: null, dependency_versions: dependencies });
+    check(checked.valid); return immutableCopy({ kind: TransferPositionDecisionKind.Advance, next_progress: checked.value, dependency_versions: dependencies });
+  }
+}
 const handlers: Readonly<Record<Stage, CleanPositionHandler>> = Object.freeze({
   [CleanStage.Inspect]: new InspectHandler(), [CleanStage.Lift]: new LiftHandler(), [CleanStage.Waste]: new WasteHandler(), [CleanStage.Lower]: new LowerHandler(),
-  [CleanStage.LiftAfter]: new LiftAfterHandler(),
+  [CleanStage.LiftAfter]: new LiftAfterHandler(), [CleanStage.Done]: new DoneHandler(),
 });
 export function nextPreCleanPosition(input: CleanPositionInput, definition?: ValidatedTaskDefinition): CleanPositionDecision {
   return CleanPositionContext.create(input, definition).decide();

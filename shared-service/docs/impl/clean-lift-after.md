@@ -1,6 +1,6 @@
 # 默认单循环清洗末次抬针
 
-[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入默认单循环的 lift_after，遵守[末次抬针规格](<../spec/clean-lift-after.md>)。双泵完整成功后，原定位执行器将 Z 抬至 0，再发布 clean_progress.done。父添加保持 PreClean，后续父进度收尾另行接入。
+[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入默认单循环的 lift_after，遵守[末次抬针规格](<../spec/clean-lift-after.md>)。双泵完整成功后，原定位执行器将 Z 抬至 0，再发布 clean_progress.done。抬针结算后父添加保持 PreClean。随后通过[父添加推进](<clean-parent-advance.md>)交接到 Source。
 
 ## 阶段及依赖
 

@@ -6,9 +6,9 @@
 
 CleanPositionContext 复用[前置清洗上下文](<../../src/application/actions/pre-clean-context.ts>)，深复制当前任务与设备。共同上下文核对添加父动作、前置清洗策略及初始循环，定位上下文继续限制原阶段子集。每次决策重新检查精确空针筒，并比较父进度保存的依赖。
 
-inspect 解析固定废液位并生成 lift 候选。其余 4 个阶段通过具体处理器复用[共用运动核心](<../../src/application/actions/position-motion.ts>)。核心生成 MZ/MXY、零位移推进或暂停；适配层将运动结果映射回清洗阶段。末次抬针保留 WATER 及来源依赖，并核对两泵停止依据。
+inspect 解析固定废液位并生成 lift 候选。4 个定位阶段通过具体处理器复用[共用运动核心](<../../src/application/actions/position-motion.ts>)。核心生成 MZ/MXY、零位移推进或暂停；适配层将运动结果映射回清洗阶段。末次抬针保留 WATER 及来源依赖，并核对两泵停止依据。done 通过[父添加推进](<clean-parent-advance.md>)交接到 Source。
 
-候选保留清洗节点、循环下标及循环次数。预算、库存和设备均保持原值。下一进度深复制并冻结，Device 候选等待原运动成功结算后才能采用。
+定位候选保留清洗节点及循环计数，done 交接候选清空清洗子进度。预算、库存和设备均保持原值。下一进度深复制并冻结，Device 候选等待原运动成功结算后才能采用。
 
 [发送执行器](<clean-position-executor.md>)通过写入器私存重算候选，并使用结算设备刷新父依赖。运动失败或未知时保留原阶段及核对要求。
 

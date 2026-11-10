@@ -1,12 +1,12 @@
 # 清洗定位纯进度提交
 
-[清洗推进入口](<../../src/application/tasks/clean-position-advance.ts>)已将检查和零位移定位接入写入器。候选遵守[纯进度规格](<../spec/clean-position-advance.md>)，完整添加驱动仍待接入。
+[清洗推进入口](<../../src/application/tasks/clean-position-advance.ts>)已将检查、零位移定位和[清洗完成后的父添加推进](<clean-parent-advance.md>)接入写入器。候选遵守[纯进度规格](<../spec/clean-position-advance.md>)。完成后的父进度进入 Source，来源取液驱动另行接入。
 
 ## 决策与装配
 
 prepareCleanPositionAdvance 通过 CleanPositionContext 重新检查父动作、首个清洗循环和当前设备。advance 决策提供完整下一进度，父 node_index 已增加 1。入口沿用该进度，避免重复计数。
 
-[共同草稿装配](<../../src/application/tasks/position-effect-draft.ts>)保存一个任务替换。装配函数更新任务版本、task_version、progress_seq 和 ISO 时间，并深复制冻结候选。预算、循环、业务量及两级空在途标记保持原值。
+[共同草稿装配](<../../src/application/tasks/position-effect-draft.ts>)保存一个任务替换。装配函数更新任务版本、task_version、progress_seq 和 ISO 时间，并深复制冻结候选。预算、业务量及两级空在途标记保持原值。定位保留循环字段，done 交接时清空清洗子进度。
 
 correlation 绑定当前任务和动作，保留操作 UUID，并去除单元和原生通信编号。纯进度入口只接收任务、设备和身份数据，设备、库存及液路保持原值。
 
