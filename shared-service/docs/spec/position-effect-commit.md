@@ -2,7 +2,7 @@
 
 ## 范围与契约
 
-定位提交把[加水定位候选](<water-position-transition.md>)和[前置清洗定位候选](<clean-position-transition.md>)接入模拟日志写入器。提交只更新任务和设备。[加水执行器](<water-position-executor.md>)已接入派发及结算，清洗执行器由后续装配接入。服务准入由[服务装配](<service-water.md>)决定。
+定位提交把[加水定位候选](<water-position-transition.md>)、[前置清洗定位候选](<clean-position-transition.md>)及[添加来源定位](<add-source-position.md>)接入模拟日志写入器。提交只更新任务和设备。各动作执行器复用原派发及结算。服务准入由[服务装配](<service-water.md>)决定。
 
 SimulationPositionEffectDraftSchema 与记录 Schema 使用 effect_committed。payload.operation 使用原生枚举 SimulationEffectOperation.Position，值为 position。phase 使用既有 reserve 或 settle，action_result 固定为 null。payload.now_ms 保存候选使用的时间，范围复用恢复输入的时间边界。
 
@@ -18,7 +18,7 @@ changes 为任务、设备两个已存在实体的固定元组。correlation 要
 
 ## 预留核对
 
-预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表：water 调用 WaterPositionReservation，add 调用 CleanPositionReservation。添加仅接受既定前置清洗阶段，其他动作保持未支持语义。
+预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表。water 调用 WaterPositionReservation；add 再按父阶段分派，PreClean 调用 CleanPositionReservation，Source 调用 AddSourcePositionReservation。其他动作和添加阶段保持未支持语义。
 
 任何任务已有在途单元时，拒绝新增定位预留。当前动作与草稿关联身份匹配后，重算结果须与草稿的全部替换值、事实输入和结算键相同。
 
