@@ -1,0 +1,82 @@
+import { CleanStage, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import type { DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
+import { ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
+import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
+import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { nominalVolumeNl } from "../../domain/numeric.js";
+import { PreCleanContext, requirePreCleanContents } from "../actions/pre-clean-context.js";
+import { valveAt, valveReady } from "../actions/valve-context-support.js";
+import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
+import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
+import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
+
+type Source = PreCleanContext["definition"]["snapshot"]["sources"][number];
+type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+const validInventory = createValidator(SimulationInventoryEntitySchema);
+function sourceFor(context: PreCleanContext, inventories: CleanParallelInput["inventories"], source_id: string) {
+  const source = findUnique(context.definition.snapshot.sources, value => value.source_id === source_id);
+  check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
+  const inventory = findUnique(inventories, value => value.value.source_id === source.source_id);
+  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
+    && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  return { source, inventory: immutableCopy({ ...inventory, value: inventory.value }) };
+}
+function sourceDependency(source: Source, inventory: SimulationInventoryEntity) {
+  return { source_id: source.source_id, batch_id: source.batch_id, source_version: source.version, inventory_id: inventory.entity_id, inventory_version: inventory.version };
+}
+function readyPump(context: PreCleanContext, pump: CleanPump) {
+  const axis = context.device.value.resources[pump], capability = context.device.value.capabilities[pump], profile = context.definition.snapshot.resource_profiles[pump];
+  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion, Code.PreconditionFailed);
+  check(axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None && axis.position.knowledge === PhysicalKnowledge.Known
+    && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value && axis.resource_version !== null, Code.PreconditionFailed);
+  return { position: axis.position.value, version: axis.resource_version };
+}
+function commandFor<P extends CleanPump>(context: PreCleanContext, pump: P, step: Readonly<{ delta_steps: number; speed_raw: number }>): CleanPumpCommand<P> {
+  const axis = readyPump(context, pump), profile = context.definition.snapshot.resource_profiles[pump], delta = BigInt(step.delta_steps) * BigInt(profile.direction);
+  const absolute = delta < 0n ? -delta : delta, start = BigInt(axis.position), end = start + delta;
+  check(absolute > 0n && absolute <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n, Code.PreconditionFailed);
+  check(start >= BigInt(profile.min_position) && start <= BigInt(profile.max_position) && end >= BigInt(profile.min_position) && end <= BigInt(profile.max_position), Code.PreconditionFailed);
+  check(step.speed_raw >= 1 && step.speed_raw <= 10000 && step.speed_raw >= profile.min_speed && step.speed_raw <= profile.max_speed
+    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, Code.PreconditionFailed);
+  return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump, delta_steps: Number(delta), speed_raw: step.speed_raw,
+    pump_version: axis.version, valve_version: pump === DeviceResource.Syringe ? context.device.value.liquid_path.valve.valve_version! : 0, timeout_ms: profile.operation_timeout_ms } });
+}
+function atWaste(context: PreCleanContext) {
+  const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.clean.waste_id }), path = context.device.value.liquid_path;
+  check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
+    && valveAt(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
+  check(path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
+    && path.valve.output_us.value === context.definition.snapshot.actions.pre_clean.dispense_us, Code.PreconditionFailed);
+}
+export class CleanParallelContext {
+  private constructor(readonly before: PreCleanContext, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly source: Source,
+    readonly inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
+    readonly reserved_total: ReturnType<typeof cleanIntakeVolume>, readonly remaining_after: ReturnType<typeof cleanIntakeVolume>) { Object.freeze(this); }
+  static create(input: CleanParallelInput): CleanParallelContext {
+    const context = PreCleanContext.create(input), { definition, device, progress, clean } = context;
+    check(clean.stage === CleanStage.ParallelDispense && clean.deadline_at === null);
+    const capability = device.value.capabilities.PAR_SYRINGE_WATER;
+    check(valveReady(device) && capability.knowledge === PhysicalKnowledge.Known && capability.value, Code.PreconditionFailed);
+    const syringe = sourceFor(context, input.inventories, definition.snapshot.bindings.syringe_clean), water = sourceFor(context, input.inventories, definition.snapshot.bindings.water_pump);
+    requirePreCleanContents(context, syringe.source);
+    check(sameValue(progress.dependency_versions, intakeDependencyVersions(device, [sourceDependency(syringe.source, syringe.inventory)])), Code.PreconditionFailed);
+    atWaste(context); const configuration = definition.snapshot.actions.pre_clean;
+    const command: CleanParallelCommand = immutableCopy({ operation: NativeOperation.Parallel, params: { count: 2,
+      members: [commandFor(context, DeviceResource.Syringe, configuration.syringe_dispense), commandFor(context, DeviceResource.Water, configuration.water_dispense)] } });
+    const amount = cleanIntakeVolume({ numerator: "0", denominator: "1" }, nominalVolumeNl(BigInt(configuration.water_dispense.delta_steps), definition.snapshot.calibrations.WATER), 1);
+    const reserved = cleanIntakeVolume(water.inventory.value.reserved, amount, 1); cleanIntakeVolume(water.inventory.value.remaining, reserved, -1);
+    return new CleanParallelContext(context, syringe.source, syringe.inventory, water.source, water.inventory, command, amount, reserved, cleanIntakeVolume(water.inventory.value.remaining, amount, -1));
+  }
+  dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.inventory): DependencyVersions {
+    const unique = new Map([sourceDependency(this.clean_source, this.clean_inventory), sourceDependency(this.source, inventory)].map(value => [value.inventory_id, value]));
+    const dependencies = intakeDependencyVersions(device, [...unique.values()]);
+    return { ...dependencies, resource_versions: { ...dependencies.resource_versions, WATER: device.value.resources.WATER.resource_version! } };
+  }
+}
