@@ -4,7 +4,7 @@
 
 添加的[前置清洗选择](<add-inspection.md>)进入 pre_clean 后，依次抬针、定位废液位及下针。默认机械步骤遵守[清洗策略](<action-behavior.md#清洗策略>)。
 
-本切片提供定位候选。阀、取液、双泵及末次抬针由后续清洗驱动衔接。正式服务在完整添加驱动接通后开放添加。
+定位候选覆盖初始废液位定位及[默认单循环末次抬针](<clean-lift-after.md>)。液路由专用阀和泵执行器衔接。正式服务在完整添加驱动接通后开放添加。
 
 ## 共用运动核心
 
@@ -24,11 +24,11 @@ CleanPositionContext 使用 ValidatedTaskDefinition.current 取得当前任务�
 - 当前动作及父进度为添加，父阶段为 pre_clean。
 - 父、子身份有效，在途标记为空，传输子进度为空。
 - 清洗策略为 pre，循环次数与废液位匹配固定 pre_clean 配置。
-- 处于第 1 个循环的 inspect、lift、waste 或 lower。
+- 处于第 1 个循环的 inspect、lift、waste、lower，或默认单循环的 lift_after。
 
-初始定位不改变添加量、预算、库存和清洗循环下标。已进入液路阶段的清洗进度由后续执行器处理。损坏进度抛 CleanPositionError。
+定位不改变添加量、预算、库存和清洗循环下标。液路阶段由专用执行器处理，损坏进度抛 CleanPositionError。
 
-每次决策先复核空针筒。未知余量或设备未决影响返回锁定的 device_unknown，已知非空返回普通 precondition_failed。父依赖须与当前平台、针筒、阀及液路依赖完全相同。依赖变化时暂停，清洗不能替代核对。
+每次决策先复核空针筒。未知余量或设备未决影响返回锁定的 device_unknown，已知非空返回普通 precondition_failed。初始定位核对平台、针筒、阀及液路依赖；末次抬针还保留 WATER 版本与完整来源依据，并复核两泵已停止。依赖变化时暂停，清洗不能替代核对。
 
 ## 阶段映射与候选
 
@@ -38,6 +38,7 @@ CleanPositionContext 使用 ValidatedTaskDefinition.current 取得当前任务�
 | lift | Z 到安全高度 0 | waste |
 | waste | 在安全高度移动 XY 到废液位 | lower |
 | lower | Z 到配置废液深度 | intake_valve |
+| lift_after | Z 到安全高度 0 | done |
 
 inspect 只生成 advance。其他阶段复用 PositionMotionContext。零位移只有停止已确认时直接推进；否则生成零步运动。废液位不依赖实验目标管或来源深度。
 
