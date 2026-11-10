@@ -2,7 +2,7 @@
 
 ## 范围与契约
 
-本功能将[取排液阀候选](<water-valve-transition.md>)接入模拟业务写入器。两种方向共用 valve 操作，预留和成功结算只替换任务、设备两实体。[阀执行器](<water-valve-executor.md>)负责预留、派发和事实结算。服务准入保持全等待和单 UV。
+本功能将[取排液阀候选](<water-valve-transition.md>)接入模拟业务写入器。两种方向共用 valve 操作，预留和成功结算只替换任务、设备两实体。[阀执行器](<water-valve-executor.md>)负责预留、派发和事实结算。服务准入见[单加水受理](<service-water.md>)。
 
 effect_committed 增加 SimulationEffectOperation.Valve，值为 valve。草稿和记录使用独立闭合 Schema。payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result，以及 now_ms。时间沿用恢复输入边界。
 
