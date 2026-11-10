@@ -1,6 +1,6 @@
 # 清洗完成后推进父添加
 
-[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入 DoneHandler，遵守[父添加推进规格](<../spec/clean-parent-advance.md>)。默认单循环清洗发布 done 后，原 CleanPositionExecutor.advance 只提交任务，将父进度交接到 Source。
+[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入 DoneHandler，遵守[父添加推进规格](<../spec/clean-parent-advance.md>)。默认单循环清洗发布 done 后，原 CleanPositionExecutor.advance 只提交任务，将父进度交接到 Source。[首次来源准备](<add-intake-preparation.md>)继续捕获药品来源并生成取液批次候选。
 
 ## 完成前提与下一进度
 

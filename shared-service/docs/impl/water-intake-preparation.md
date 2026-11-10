@@ -1,12 +1,12 @@
 # 固定水源取液批次准备
 
-[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/water-intake-preparation.md>)生成 source/lift 进度。候选只替换任务，[生命周期提交](<water-lifecycle-commit.md>)从私存重算后发布。[取液安全抬针](<water-intake-lift.md>)已接入定位执行器。[取液阀切换](<water-intake-valve.md>)已接入；针筒运动及库存结算仍待接入。
+[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/water-intake-preparation.md>)生成 source/lift 进度。候选只替换任务，[生命周期提交](<water-lifecycle-commit.md>)从私存重算后发布。[取液安全抬针](<water-intake-lift.md>)已接入定位执行器。[取液阀切换](<water-intake-valve.md>)和[取液执行器](<water-intake-pump-executor.md>)已接入针筒运动及库存结算。
 
 ## 受控输入与选量
 
 [取液上下文](<../../src/application/tasks/water-intake-context.ts>)复用 WaterLifecycleContext，核对当前任务、预算和可信同来源余量。nextBatchIndex 与原余液批次共用入口门禁，后续批次须先确认上一批已排液并抬针。
 
-上下文选取唯一、已知且批次匹配的来源库存。库存剩余量减去已有预留后，换算为可执行的完整脉冲。针筒空余容量同样扣除已有余量，并在有理数域向下取整。
+上下文选取唯一、已知且批次匹配的来源库存。[共用取液选量](<../../src/domain/intake-volume.ts>)供加水及[添加来源准备](<add-intake-preparation.md>)使用。库存剩余量减去已有预留后，换算为可执行的完整脉冲。针筒空余容量同样扣除已有余量，并在有理数域向下取整。
 
 选量同时受整动作剩余脉冲、单段上限和方向行程限制。取液使用针筒配置的 direction，AT1 上限按实际方向选择。仍有可排余量时，入口拒绝取液准备。
 
@@ -16,7 +16,7 @@
 
 依赖包含位置、针筒、阀和液路版本。来源依赖保存来源版本及库存实体版本，后续提交从私存重新核对。候选另保存设备和库存的实体版本。
 
-准备保持预算、库存和设备原值。[针筒取液候选](<water-intake-pump.md>)从当前来源库存构造三实体预留及成功结算。[取液三实体提交](<intake-pump-effect-commit.md>)已接入私存重算和刷盘发布。取液执行器仍待接入。
+准备保持预算、库存和设备原值。[针筒取液候选](<water-intake-pump.md>)从当前来源库存构造三实体预留及成功结算。[取液三实体提交](<intake-pump-effect-commit.md>)已接入私存重算和刷盘发布。[取液执行器](<water-intake-pump-executor.md>)已串联原生派发、事实保存及三实体结算。
 
 ## 验证入口
 
