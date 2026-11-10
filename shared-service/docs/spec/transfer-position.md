@@ -21,7 +21,7 @@
 | lower | 已解析的 Z 深度 | valve |
 | lift_after | Z=0 | done |
 
-非零位移生成 MZ 或 MXY，kind 为 ExecutionUnitKind.Device。命令保持具体操作与参数关联。零位移生成 advance 候选；两类候选均包含 next_progress 和 dependency_versions。进度仅作为候选返回，pending_unit_id 和其他取排液字段保持原值。
+非零位移生成 MZ 或 MXY，kind 为 ExecutionUnitKind.Device。命令保持具体操作与参数关联。零位移且参与轴均已确认停止时生成 advance 候选；停止依据未知或为 false 时生成零步运动，成功结果建立本次停止依据。两类候选均包含 next_progress 和 dependency_versions。进度仅作为候选返回，pending_unit_id 和其他取排液字段保持原值。
 
 实际运动成功后，执行器才使用下一进度。自身提交后，执行器用已结算设备刷新依赖。管理操作改变设备时保留原依赖并暂停。生成候选不会推进任务、位置、确认脉冲或存储版本。
 
@@ -31,7 +31,7 @@
 
 位移按目标减当前位置计算。当前位置、目标、单段位移、速度和期限均须满足配置及 AT1 范围。MXY 使用各轴速度，期限取 X/Y 配置中较小值。MZ 使用 Z 配置。
 
-非零 MZ 要求当前 Z 资源版本，非零 MXY 要求当前平台版本。零位移仍检查阶段前提，但不需要实际命令的版本。需要查询时暂停，不隐式发送查询或补充运动。
+MZ 要求当前 Z 资源版本，MXY 要求当前平台版本，包括用于确认停止的零步命令。已确认停止的零位移推进仍检查阶段前提，但不需要实际命令的版本。缺少所需版本时暂停，由执行层取得新鲜查询依据。
 
 定位依赖保存当前 device_state_version、已知三轴资源版本及 platform_version。valve_version、liquid_path_version 为 null，sources 为空。父动作的液路及库存依赖由父动作单独管理。
 
