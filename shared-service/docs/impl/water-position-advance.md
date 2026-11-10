@@ -1,6 +1,6 @@
 # 加水定位零位移推进
 
-[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标时，任务继续下一子阶段。候选遵守[零位移规格](<../spec/water-position-advance.md>)，服务准入仍为全等待和单 UV。
+[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标且参与轴停止已确认时，任务继续下一子阶段。候选遵守[零位移规格](<../spec/water-position-advance.md>)，服务装配见[单加水运行会话](<runtime-water-service.md>)。
 
 ## 候选与执行入口
 
@@ -40,6 +40,6 @@
 
 [模拟端口夹具](<../../tests/fixtures/water-position-runtime.ts>)支持初始 Z、目标 XY 和缺失运动版本。进程内模拟验证零位移抬针后查询平台、平移、查询 Z 并下针。独立模拟 Pico Worker 验证零位移抬针、零位移平移、Z 查询和下针。两种流程均完整重放任务与设备。
 
-关键验证共 5 个文件、58 项测试通过。验证包含新鲜查询、既有定位执行与结算，以及真实文件单 UV 回归。类型检查、构建及 89 份 Schema 生成通过。lint 为 0 条错误、67 条复杂度警告。
+零位移的 15 项测试通过。停止依据修正后的完整验证包含真实 CLI、MCP 加水及 UV 回归，结果见[运行会话验收](<runtime-water-service.md#验证入口>)。
 
-目标管排液已接入[阶段驱动](<water-dispense-driver.md>)。取液切阀、针筒取液及完整加水驱动仍待接入。
+目标管排液已接入[阶段驱动](<water-dispense-driver.md>)。[完整加水驱动](<water-driver.md>)已串联取液切阀与针筒取液，正式运行接入见[单加水装配](<runtime-water-service.md>)。

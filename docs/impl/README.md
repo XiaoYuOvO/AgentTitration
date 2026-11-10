@@ -12,13 +12,13 @@ AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志
 
 单 UV 任务已串联三实体预留、真实刷盘、模拟设备运动与原子结算。2 项真实文件 Worker 与模拟 Pico 集成测试通过。结算同步失败时，任务、设备和库存保持预留状态，执行器阻塞后续执行。
 
-[完整加水驱动](<../../shared-service/docs/impl/water-driver.md>)已串联余液复用、按需取液、容量分批和父完成。独立模拟 Pico 与完整日志重放通过，关键验证共 7 个文件、97 项测试。[单加水服务受理](<../../shared-service/docs/impl/service-water.md>)已接入显式工厂和首次批次原子启动。正式运行会话的液路准备与单加水能力装配仍待完成。
+[完整加水驱动](<../../shared-service/docs/impl/water-driver.md>)已串联余液复用、按需取液、容量分批和父完成。独立模拟 Pico 与完整日志重放通过，关键验证共 7 个文件、97 项测试。[单加水服务受理](<../../shared-service/docs/impl/service-water.md>)已接入显式工厂和首次批次原子启动。[正式运行会话](<../../shared-service/docs/impl/runtime-water-service.md>)已接入本次平台、针筒和阀准备，显式空针筒声明刷盘后开放单加水。
 
 父句柄相对改名、硬链接和 POSIX 替换原语已通过真实验证。替换使用允许 DELETE 共享的只读旧目标句柄，验证限于独占测试目录。不覆盖发布已接入真实 Worker。完整替换仍依赖旧目标名称绑定。权威恢复采用[连续发布记录](<../../shared-service/docs/spec/publication-chain.md>)。发布协调器已通过真实 Worker 验证，独立等待服务已接入恢复门禁。
 
 应用协调器已统一去重与跨用途实验名额。创建任务刷盘后返回固定受理结果，后台继续执行，查询读取已提交状态。2 项应用功能和 2 项真实 HTTP/CLI 功能通过，类型检查、构建与依赖边界检查通过。
 
-[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟 UV 服务](<../../shared-service/docs/impl/runtime-uv-service.md>)已提供认证查询、等待与单 UV 提交，以及恢复后名额保留。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。真实 stdio 验证包含 UV 与等待计划，[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 7 类动作、模拟视觉与包验收尚未完成。各组件当前状态分别见：
+[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟服务](<../../shared-service/docs/impl/runtime-uv-service.md>)已提供认证查询、等待、单 UV 及[单加水提交](<../../shared-service/docs/impl/runtime-water-service.md>)，并保留恢复后的名额门禁。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。真实 stdio 验证包含 UV 与等待计划，[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 6 类动作、模拟视觉与包验收尚未完成。各组件当前状态分别见：
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。

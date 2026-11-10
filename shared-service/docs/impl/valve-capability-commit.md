@@ -26,4 +26,4 @@ verified=true 保存 can_move 的 board_reported 依据，证据绑定本次终�
 
 类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、91 条复杂度警告。
 
-正式运行会话的液路准备及单加水能力装配为下一步。
+[正式运行会话](<runtime-water-service.md>)通过本投影准备当前阀能力，再建立阀输出和空针筒声明。

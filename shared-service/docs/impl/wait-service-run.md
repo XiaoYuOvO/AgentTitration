@@ -8,7 +8,7 @@ CLI 的 service run 调用[runService](<../../src/infrastructure/runtime/run-rea
 
 [恢复应用](<../../src/infrastructure/runtime/recovered-wait-application.ts>)复用恢复返回的配置、快照、授权器和写入器。写入器从完整私存状态返回未结束任务 ID。interrupted 继续占用名额。应用只驱动本次新受理任务。
 
-ServiceApplication 在构造时复制支持计划集合。无恢复阻塞时，宿主按[独立模拟 UV 装配](<runtime-uv-service.md>)准备设备，支持 all_wait、single_uv。存在旧未结束任务或设备未决影响时，宿主跳过设备准备，仅声明 all_wait。等待动作使用恢复后的未知设备状态即可执行。
+ServiceApplication 在构造时复制支持计划集合。无恢复阻塞时，宿主按[独立模拟服务](<runtime-uv-service.md>)和[液路准备](<runtime-water-service.md>)装配设备，支持 all_wait、single_uv、single_water。存在未结束任务、设备未决影响或库存占用、未决影响时，宿主跳过设备准备，仅声明 all_wait。等待动作使用恢复后的未知设备状态即可执行。
 
 发现发布确认后，应用 activate 才开放提交。存储故障或停止时，提交门禁关闭。认证查询继续投影已发布状态。
 

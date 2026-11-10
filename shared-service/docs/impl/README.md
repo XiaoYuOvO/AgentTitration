@@ -157,4 +157,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-当前阶段已完成等待与单 UV 的应用准入和 HTTP/CLI 调用。人工代码审阅已完成，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 7 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。[连续发布链读取](<publication-chain.md>)已接入日志装配。[下一记录候选](<tail-isolation.md#新代次与发布候选>)已使用真实来源和整链预核对。[统一发布协调器](<complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入可写恢复、当前设备准备和 UV 驱动。包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前阶段已接入等待、单 UV 和[单加水](<runtime-water-service.md>)的服务准入及 HTTP/CLI 调用。等待与单 UV 已通过人工代码审阅，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 6 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。[连续发布链读取](<publication-chain.md>)已接入日志装配。[下一记录候选](<tail-isolation.md#新代次与发布候选>)已使用真实来源和整链预核对。[统一发布协调器](<complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入可写恢复、当前设备准备和 UV 驱动。包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。

@@ -90,6 +90,10 @@ class TransferPositionContext {
       && resource.position.knowledge === PhysicalKnowledge.Known && capability.knowledge === PhysicalKnowledge.Known && capability.value
       && this.definition.snapshot.resource_profiles[axis].capabilities.motion;
   }
+  stopped(axis: PositionAxis): boolean {
+    const value = this.input.device.value.resources[axis].stopped;
+    return value.knowledge === PhysicalKnowledge.Known && value.value;
+  }
   position(axis: PositionAxis): number {
     const position = this.input.device.value.resources[axis].position;
     check(position.knowledge === PhysicalKnowledge.Known); return position.value;
@@ -118,7 +122,7 @@ abstract class ZPositionHandler extends PositionStageHandler {
     if (!context.ready([DeviceResource.Z])) return context.pause(PauseReason.DeviceNotReady);
     const parameters = context.parameters(DeviceResource.Z, this.target(context));
     if (parameters === null) return context.pause(PauseReason.PreconditionFailed);
-    if (parameters.delta === 0) return context.advance(this.nextStage);
+    if (parameters.delta === 0 && context.stopped(DeviceResource.Z)) return context.advance(this.nextStage);
     const version = context.input.device.value.resources.Z.resource_version;
     if (version === null) return context.pause(PauseReason.DeviceNotReady);
     return context.motion({ operation: NativeOperation.MoveZ, params: { dz: parameters.delta, speed_raw: parameters.speed,
@@ -148,7 +152,7 @@ class MoveHandler extends PositionStageHandler {
     if (device.capabilities.PLATFORM.knowledge !== PhysicalKnowledge.Known || !device.capabilities.PLATFORM.value) return context.pause(PauseReason.DeviceNotReady);
     const x = context.parameters(DeviceResource.X, context.target.x_steps), y = context.parameters(DeviceResource.Y, context.target.y_steps);
     if (x === null || y === null) return context.pause(PauseReason.PreconditionFailed);
-    if (x.delta === 0 && y.delta === 0) return context.advance(TransferStage.Lower);
+    if (x.delta === 0 && y.delta === 0 && context.stopped(DeviceResource.X) && context.stopped(DeviceResource.Y)) return context.advance(TransferStage.Lower);
     if (device.platform_version === null) return context.pause(PauseReason.DeviceNotReady);
     return context.motion({ operation: NativeOperation.MoveXy, params: { dx: x.delta, dy: y.delta, sx: x.speed, sy: y.speed,
       timeout_ms: Math.min(x.timeout, y.timeout), platform_version: device.platform_version } }, TransferStage.Lower);

@@ -1,6 +1,6 @@
 # 单加水服务受理
 
-[服务动作驱动](<../../src/application/service-task-drivers.ts>)已接入单加水计划，遵守[单加水受理规格](<../spec/service-water.md>)。装配方显式提供 single_water 和 water_factory 后，服务复用完整加水驱动。正式运行会话继续只声明 all_wait、single_uv。
+[服务动作驱动](<../../src/application/service-task-drivers.ts>)已接入单加水计划，遵守[单加水受理规格](<../spec/service-water.md>)。装配方显式提供 single_water 和 water_factory 后，服务复用完整加水驱动。[正式运行会话](<runtime-water-service.md>)已显式装配 single_water。
 
 ## 纯前提检查
 
@@ -28,4 +28,4 @@ WaterServiceTaskDriver 构造固定受理候选及父节点身份，再调用 pr
 
 第二轮关键验证共 7 个文件、58 项测试通过，其中单加水受理 8 项。回归覆盖原服务应用、完整加水、生命周期提交、取液准备提交及真实 HTTP/CLI 和文件 UV 路径。
 
-类型检查、构建及 103 份 Schema 生成通过。lint 为 0 条错误、89 条复杂度警告。正式运行会话的针筒内容仍未知，显式模拟液路准备和单加水能力装配为下一步。
+正式运行会话已通过[液路准备](<runtime-water-service.md>)取得空针筒依据，再显式装配单加水工厂。默认 ServiceApplication 的能力范围保持全等待和单 UV。

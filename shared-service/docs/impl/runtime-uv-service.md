@@ -1,10 +1,10 @@
 # 恢复后的独立模拟 UV 服务
 
-CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV 驱动。行为见[独立模拟 UV 服务规格](<../spec/runtime-uv-service.md>)。
+CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV 与[单加水驱动](<runtime-water-service.md>)。行为见[独立模拟服务规格](<../spec/runtime-uv-service.md>)。
 
 ## 本次连接与设备依据
 
-[设备会话](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)创建新模拟 Worker、唯一发送端口与 JournalDevicePolicy。会话依次查询当前状态和能力、显式设置 UV 零点、通过[三泵确认](<pump-stop-commit.md>)提交无活动停止，再发送 RECOVER 和 ARM。后续 SYSTEM 查询发布本次许可和模式。
+[设备会话](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)创建新模拟 Worker、唯一发送端口与 JournalDevicePolicy。会话依次查询当前状态和能力，建立 UV、针筒及三轴零点，再通过[三泵确认](<pump-stop-commit.md>)提交无活动停止。RECOVER 和 ARM 后，SYSTEM 查询发布本次许可和模式。阀输出与空针筒依据由[液路准备](<runtime-water-service.md>)提交。
 
 [命令协调](<../../src/infrastructure/runtime/runtime-device-commands.ts>)只订阅当前操作的观测。发送意图由事实策略刷盘，协调器随后保存登记和观测。要求状态投影的命令通过正式 Schema 取得证据，再交[状态提交](<device-state-commit.md>)核对并发布。原始管理终态不能代替当前状态查询。
 
@@ -14,7 +14,7 @@ CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV 驱
 
 ## 应用与保活
 
-[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)检查完整未结束任务集合与设备未决影响。存在阻塞时跳过模拟设备准备，保留 all_wait 与旧任务名额。无阻塞时，宿主把会话端口和事实策略交给原 UvTaskExecutor，支持 all_wait、single_uv。
+[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)检查未结束任务、设备未决影响及全部库存占用。存在阻塞时跳过模拟设备准备，保留 all_wait 与旧任务名额。无阻塞时，宿主使用同一端口和事实策略装配 UvTaskExecutor 与 WaterDriver，支持 all_wait、single_uv、single_water。
 
 会话每 500 ms 发送一次 PING，最多一个保活操作在途。保活保存完整事实，不更新设备业务版本。保活失败、连接失步或事实策略受限后，宿主关闭新提交。设备就绪表示本次模拟连接有效，hardware_verified 始终为 false。
 
@@ -22,7 +22,7 @@ CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV 驱
 
 ## 退出与失败
 
-宿主 stop 关闭提交并中止软件等待。drain 等待已受理 UV 的原期限与结算，期间保活继续。应用排空后，宿主停止保活并等待当前 PING，再关闭设备端口与 Worker。发现撤销、文件排空和目录释放仍由[公共服务生命周期](<../../src/infrastructure/runtime/run-read-only-service.ts>)处理。
+宿主 stop 关闭提交并中止软件等待。drain 等待已受理 UV 和加水动作的原期限与结算，期间保活继续。应用排空后，宿主停止保活并等待当前 PING，再关闭设备端口与 Worker。发现撤销、文件排空和目录释放仍由[公共服务生命周期](<../../src/infrastructure/runtime/run-read-only-service.ts>)处理。
 
 准备失败时，会话自行关闭新建资源。设备已准备而应用构造失败时，启动类关闭会话。HTTP 或发现发布失败时，公共清理调用宿主关闭设备。故障不回滚已刷盘日志。
 
@@ -32,4 +32,4 @@ CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV 驱
 
 设备事实与原 UV 路径分别由[真实状态恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)和[UV 执行器验证](<../../tests/device/uv-task-executor.windows.test.ts>)覆盖。[公共校验验证](<../../../tests/contracts/common.test.ts>)核对预热后仍保留严格校验、原输入和本次错误归属。
 
-启动与重启验证同时检查针筒、水泵的停止依据。每次新连接都保存新的停止证据。准备与兼容验证结果见[三泵停止确认](<pump-stop-commit.md>)。其余 7 类动作、模拟视觉与包验收继续按 M1 目标接入。
+启动与重启验证同时检查针筒、水泵的停止依据。每次新连接都保存新的停止证据。准备与兼容验证结果见[三泵停止确认](<pump-stop-commit.md>)。[单加水运行验收](<runtime-water-service.md>)继续核对声明、原始事实及在途排空。其余 6 类动作、模拟视觉与包验收继续按 M1 目标接入。

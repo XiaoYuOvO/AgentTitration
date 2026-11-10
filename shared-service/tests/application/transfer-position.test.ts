@@ -120,6 +120,19 @@ describe("取排液定位阶段决策", () => {
     expect(nextTransferPosition(disabled, input)).toMatchObject({ kind: ActionDecisionKind.Pause,
       reason: PauseReason.DeviceNotReady, next_progress: input.progress });
   });
+  it.each([DeviceResource.Z, DeviceResource.X] as const)("%s 零位移仅在停止已确认时推进，否则生成零步运动", axis => {
+    const { base, definition, input } = fixture(axis === DeviceResource.Z ? TransferStage.Lift : TransferStage.Move, -39232, -1004, 0), value = input.device.value;
+    expect(nextTransferPosition(definition, input).kind).toBe(TransferPositionDecisionKind.Advance);
+    const resource = value.resources[axis], stopped = resource.stopped;
+    if (stopped.knowledge !== PhysicalKnowledge.Known) throw new Error("Known initial stop required.");
+    for (const state of [base.device.value.resources[axis].stopped, { ...stopped, value: false }]) {
+      const current = { ...value, resources: { ...value.resources, [axis]: { ...resource, stopped: state } } };
+      expect(nextTransferPosition(definition, { ...input, device: { ...input.device, value: current } })).toMatchObject({ kind: ExecutionUnitKind.Device,
+        command: axis === DeviceResource.Z ? { operation: NativeOperation.MoveZ, params: { dz: 0 } } : { operation: NativeOperation.MoveXy, params: { dx: 0, dy: 0 } } });
+      const missing = axis === DeviceResource.Z ? { ...current, resources: { ...current.resources, Z: { ...current.resources.Z, resource_version: null } } } : { ...current, platform_version: null };
+      expect(nextTransferPosition(definition, { ...input, device: { ...input.device, value: missing } })).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.DeviceNotReady });
+    }
+  });
   it.each([DeviceResource.X, DeviceResource.Y] as const)("%s平移限制独立生效，另一轴零位移仍可正常定位", axis => {
     const { base, definition, input } = fixture(TransferStage.Move,
       axis === DeviceResource.X ? 0 : -39232, axis === DeviceResource.Y ? 0 : -1004, 0);
