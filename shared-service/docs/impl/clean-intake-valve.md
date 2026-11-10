@@ -6,7 +6,7 @@
 
 [前置清洗上下文](<../../src/application/actions/pre-clean-context.ts>)核对固定添加动作、父子身份及首次循环。清洗定位继续使用原阶段子集，错误导出保持原入口。
 
-[CleanValveContext](<../../src/application/actions/clean-valve-context.ts>)只接受 intake_valve，复核以下前提：
+[CleanValveContext](<../../src/application/actions/clean-valve-context.ts>)的取液阶段类接受 intake_valve，[排液阶段类](<clean-dispense-valve.md>)接受 dispense_valve。取液阶段复核以下前提：
 
 - 任务运行，无暂停、取消意图或在途单元。
 - 针筒内容已知，精确体积为 0。

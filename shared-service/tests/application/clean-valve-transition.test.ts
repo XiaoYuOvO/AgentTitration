@@ -95,7 +95,7 @@ describe("前置清洗取液阀候选", () => {
       evidence_ids: [], device_state_version: 1, candidate: null, unknown_reason: PhysicalUnknownReason.OperationUnknown });
     expect(() => CleanValveReservation.create(input)).toThrow();
   });
-  it.each([CleanStage.Lower, CleanStage.DispenseValve])("其他清洗阶段 %s 拒绝准备", stage => {
+  it.each([CleanStage.Lower, CleanStage.Settle])("其他清洗阶段 %s 拒绝准备", stage => {
     const input = fixture(), clean = parent(input).clean_progress; if (!clean) throw new Error("Pre-clean required.");
     Reflect.set(clean, "stage", stage); expect(() => CleanValveReservation.create(input)).toThrow();
   });

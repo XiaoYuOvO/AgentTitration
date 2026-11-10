@@ -1,20 +1,20 @@
-# 清洗取液阀持久化
+# 清洗阀持久化
 
-清洗取液阀已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。写入器从私存重算候选，完整成功后发布 aspirate 阶段。[清洗阀发送链](<clean-valve-executor.md>)已接入原单元派发及事实结算，清洗双泵仍待接入。
+清洗取液阀和[排液阀](<clean-dispense-valve.md>)已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。写入器从私存重算候选。取液阀成功后发布 aspirate，排液阀成功后发布 parallel_dispense。[清洗阀发送链](<clean-valve-executor.md>)已接入原单元派发及事实结算，清洗双泵仍待接入。
 
 ## 工厂与私存重算
 
 [静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)按当前任务的固定动作分派，完整表覆盖 9 个 ActionType 成员。
 
 - Water 创建既有 WaterValveReservation。
-- Add 创建 CleanValveReservation，专用上下文限制首次前置清洗取液阀。
+- Add 创建 CleanValveReservation，专用上下文支持首次前置清洗的取液阀和排液阀。
 - 其余动作使用未支持处理器。
 
 [草稿装配](<../../src/application/tasks/valve-effect-draft.ts>)采用共同 ValveTransition，保持现有 valve 日志格式。[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)在预留时从当前私存任务和设备调用工厂，并比较完整候选。
 
 结算从原 valve_before 重新创建专用预留对象。匹配器复用原事实关联及日志顺序检查，再用私存终态重算成功候选。调用方提供的替换值只用于逐项比较。
 
-清洗阀使用固定前置清洗参数，成功后刷新完整父依赖。同步成功后，任务、设备及阀基值索引一起发布。同步失败时，原已发布状态继续可读。
+清洗阀按原阶段选择固定前置清洗参数及下一阶段，成功后刷新完整父依赖。排液阀保留取液结算捕获的来源和库存依赖。同步成功后，任务、设备及阀基值索引一起发布。同步失败时，原已发布状态继续可读。
 
 ## 重放与恢复
 
@@ -30,6 +30,6 @@
 
 测试还覆盖候选篡改、缺少登记、同步前后可见性及同步失败。重放、基值交接和正式恢复分别核对结果、源状态独立性及旧结算拒绝。
 
-第 1 轮通过 5 个文件、87 项测试，其中清洗阀持久化新增 10 项。回归覆盖加水阀持久化及发送、清洗阀纯候选和定位提交。
+[清洗排液阀验证](<clean-dispense-valve.md#验证入口>)通过 5 个文件、70 项测试，其中清洗阀持久化 10 项。回归覆盖取液和等待、清洗阀候选，以及清洗和加水阀发送。
 
-类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、94 条复杂度警告。
+类型检查、构建及 107 份 Schema 生成通过。lint 为 0 条错误、95 条复杂度警告。

@@ -1,4 +1,3 @@
-import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { sameValue } from "../../domain/collections.js";
@@ -15,7 +14,7 @@ export class CleanValveReservation {
   static create(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
     const context = CleanValveContext.create(input, fixed), { task, device, parent, clean } = context, dependencies = context.dependencies();
     const next: PreCleanParent = { ...parent, node_index: nextValveVersion(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,
-      clean_progress: { ...clean, stage: CleanStage.Aspirate, pending_unit_id: null } };
+      clean_progress: { ...clean, stage: context.next_stage, pending_unit_id: null } };
     const unit = createValveUnit({ task, node_id: clean.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, input.execution_identity);
     const pending: PreCleanParent = { ...parent, pending_unit_id: unit.unit_id, dependency_versions: dependencies, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
     return new CleanValveReservation(context, unit, valveTransition(EffectCommitPhase.Reserve, unit, context,

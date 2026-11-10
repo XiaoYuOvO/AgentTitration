@@ -1,31 +1,60 @@
 import { CleanStage, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import type { DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { PreCleanContext } from "./pre-clean-context.js";
+import { PreCleanContext, requirePreCleanContents } from "./pre-clean-context.js";
 import type { PreCleanInput, PreCleanParent } from "./pre-clean-context.js";
-import { requireValve, WaterValveErrorCode, valveReady, valveAt } from "./valve-context-support.js";
+import { requireValve, WaterValveError, WaterValveErrorCode, valveReady, valveAt } from "./valve-context-support.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
+type Prepared = Readonly<{ output_us: number; next_stage: CleanStage.Aspirate | CleanStage.ParallelDispense; sources: DependencyVersions["sources"] }>;
+abstract class CleanValveStage { abstract prepare(context: PreCleanContext): Prepared; }
+class IntakeValveStage extends CleanValveStage {
+  override prepare(context: PreCleanContext): Prepared {
+    const contents = context.device.value.liquid_path.syringe_contents;
+    requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
+    return { output_us: context.definition.snapshot.actions.pre_clean.intake_us, next_stage: CleanStage.Aspirate, sources: [] };
+  }
+}
+class DispenseValveStage extends CleanValveStage {
+  override prepare(context: PreCleanContext): Prepared {
+    requireValve(context.clean.deadline_at === null);
+    const source = findUnique(context.definition.snapshot.sources, value => value.source_id === context.definition.snapshot.bindings.syringe_clean);
+    requireValve(source !== undefined && source.active, WaterValveErrorCode.PreconditionFailed);
+    requirePreCleanContents(context, source);
+    const sources = context.progress.dependency_versions.sources, captured = sources[0];
+    requireValve(sources.length === 1 && captured !== undefined && captured.source_id === source.source_id
+      && captured.batch_id === source.batch_id && captured.source_version === source.version, WaterValveErrorCode.PreconditionFailed);
+    return { output_us: context.definition.snapshot.actions.pre_clean.dispense_us, next_stage: CleanStage.ParallelDispense, sources };
+  }
+}
+class UnsupportedValveStage extends CleanValveStage {
+  override prepare(): never { throw new WaterValveError(WaterValveErrorCode.InvalidState); }
+}
+const unsupported = new UnsupportedValveStage();
+const stages: Readonly<Record<CleanStage, CleanValveStage>> = Object.freeze({
+  [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
+  [CleanStage.IntakeValve]: new IntakeValveStage(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
+  [CleanStage.DispenseValve]: new DispenseValveStage(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+});
 export class CleanValveContext {
   private constructor(readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity, readonly parent: PreCleanParent,
-    readonly clean: PreCleanContext["clean"], readonly command: NativeCommandOf<NativeOperation.Valve>) { Object.freeze(this); }
+    readonly clean: PreCleanContext["clean"], readonly command: NativeCommandOf<NativeOperation.Valve>, readonly next_stage: Prepared["next_stage"],
+    private readonly sources: DependencyVersions["sources"]) { Object.freeze(this); }
   static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): CleanValveContext {
     const context = PreCleanContext.create(input, fixed), { task, device, progress, clean, definition } = context;
-    requireValve(clean.stage === CleanStage.IntakeValve);
-    const contents = device.value.liquid_path.syringe_contents, version = device.value.liquid_path.valve.valve_version;
-    requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n
-      && sameValue(progress.dependency_versions, intakeDependencyVersions(device, [])) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
+    const prepared = stages[clean.stage].prepare(context), version = device.value.liquid_path.valve.valve_version;
+    requireValve(sameValue(progress.dependency_versions, intakeDependencyVersions(device, prepared.sources)) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
     requireValve(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps)
       && valveAt(device, DeviceResource.Z, target.z_steps), WaterValveErrorCode.PreconditionFailed);
-    const configuration = definition.snapshot.actions.pre_clean;
     return new CleanValveContext(task, device, progress, clean, immutableCopy({ operation: NativeOperation.Valve,
-      params: { pulse_width_us: configuration.intake_us, settle_ms: configuration.valve_settle_ms, valve_version: version } }));
+      params: { pulse_width_us: prepared.output_us, settle_ms: definition.snapshot.actions.pre_clean.valve_settle_ms, valve_version: version } }), prepared.next_stage, prepared.sources);
   }
-  dependencies(device = this.device) { return intakeDependencyVersions(device, []); }
+  dependencies(device = this.device) { return intakeDependencyVersions(device, this.sources); }
 }

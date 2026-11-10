@@ -10,7 +10,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/clean-wait.js";
 import { CleanWaitExecutor, CleanWaitStatus, CleanWaitCode } from "../../src/application/tasks/clean-wait-executor.js";
-import { WriteStatus } from "../../../contracts/src/journal.js";
+import { WriteStatus, WriteRejectionCode } from "../../../contracts/src/journal.js";
+import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
+import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
+import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/clean-intake-pump-executor.js";
@@ -21,7 +24,9 @@ import { WaterIntakePumpExecutor } from "../../src/application/tasks/water-intak
 import { WaterValveExecutor } from "../../src/application/tasks/water-valve-executor.js";
 import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
-import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { WaterValveExecutionStatus as ValveStatus, WaterValveExecutionCode as ValveCode } from "../../src/application/tasks/water-valve-execution.js";
+import { createValidator } from "../../../contracts/src/validation.js";
+import { SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
@@ -34,7 +39,7 @@ async function setup(at_pump = true) {
   const original = createCleanIntakeValveContext(), parent = original.task.value.progress, { content_hash: _hash, ...content } = original.task.value.snapshot;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Pre-clean required.");
   const configured = { ...content, bindings: { ...content.bindings, syringe_clean: fixtureId(44) },
-    actions: { ...content.actions, pre_clean: { ...content.actions.pre_clean, intake_us: 700, valve_settle_ms: 650 } } };
+    actions: { ...content.actions, pre_clean: { ...content.actions.pre_clean, intake_us: 700, dispense_us: 1700, valve_settle_ms: 650 } } };
   const seed = { ...original, task: { ...original.task, value: { ...original.task.value,
     progress: { ...parent, clean_progress: { ...parent.clean_progress, stage: CleanStage.Inspect } },
     snapshot: { ...configured, content_hash: createHash("sha256").update(canonicalJson(configured)).digest("hex") } } } };
@@ -89,6 +94,116 @@ async function waitReady() {
   const input = (now: number) => ({ ...env.current(), now_ms: now, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) });
   return { ...env, deadline, waitRequest: request, waitInput: input };
 }
+async function dispenseReady() {
+  const env = await waitReady();
+  try { expect((await new CleanWaitExecutor({ ...env.options, now: () => env.deadline }).execute(env.waitRequest())).status).toBe(CleanWaitStatus.Succeeded); }
+  catch (error) { await env.port.close(); throw error; }
+  return env;
+}
+describe("清洗排液阀", () => {
+  it("实际取液和原期限等待后切换排液阀，保留来源依赖并完整重放", async () => {
+    const env = await dispenseReady(), actor = new CleanValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+    try {
+      const before = env.current(), stocks = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)), input = env.request();
+      expect((await actor.execute(input)).status).toBe(ValveStatus.Succeeded); expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.Valve, params: { pulse_width_us: 1700, settle_ms: 650 } });
+      expect(before.task.value.snapshot.actions.transfer_valve?.dispense_us).toBe(1500);
+      const after = env.current(), sources = before.task.value.progress!.dependency_versions.sources;
+      expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { pending_unit_id: null, clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: null, deadline_at: null, cycle_index: 0 } } });
+      expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, sources));
+      expect(sources).toMatchObject([{ source_id: fixtureId(44), inventory_version: 3 }]);
+      expect(after.device.value.liquid_path.valve).toMatchObject({ output_us: { knowledge: PhysicalKnowledge.Known, value: 1700 }, valve_version: before.device.value.liquid_path.valve.valve_version! + 2 });
+      expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
+      expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.device.value.liquid_path.invalidated_by).toEqual(before.device.value.liquid_path.invalidated_by);
+      expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+      expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(stocks);
+      const record = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === input.execution_identity.operation_id);
+      expect(record.payload.observation.result).toMatchObject({ operation: NativeOperation.Valve, result_code: TerminalCode.Ok, effect: Effect.Full, payload: { applied_us: 1700 } });
+      expect(record.payload.observation.result.payload.settle_elapsed_ms).toBeGreaterThanOrEqual(650); replay(env);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("等待阶段、旧请求、错误内容、丢失来源依赖或错误位置均拒绝", async () => {
+    const env = await waitReady(), actor = new CleanValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+    try {
+      const bytes = Buffer.from(env.files.bytes); expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Rejected, code: ValveCode.InvalidState });
+      expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
+      expect((await new CleanWaitExecutor({ ...env.options, now: () => env.deadline }).execute(env.waitRequest())).status).toBe(CleanWaitStatus.Succeeded);
+      const input = env.request(), ready = Buffer.from(env.files.bytes);
+      for (const invalid of [{ ...input, expected_task_version: 1 }, { ...input, identity: { ...input.identity, node_id: fixtureId(202) } }])
+        expect(await actor.execute(invalid)).toMatchObject({ status: ValveStatus.Rejected, code: ValveCode.InvalidState });
+      for (const field of ["source", "batch", "volume", "dependencies", "position", "deadline"] as const) {
+        const current = structuredClone(env.current()), progress = current.task.value.progress, path = current.device.value.liquid_path;
+        if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Pre-clean required.");
+        if (field === "source") Reflect.set(path.syringe_contents.value, "source_id", fixtureId(43));
+        if (field === "batch") Reflect.set(path.syringe_contents.value, "batch_id", fixtureId(52));
+        if (field === "volume") Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "5000001", denominator: "1" });
+        if (field === "dependencies") Reflect.set(progress.dependency_versions, "sources", []);
+        if (field === "deadline") Reflect.set(progress.clean_progress, "deadline_at", new Date(env.deadline).toISOString());
+        if (field === "position") { const position = current.device.value.resources.X.position; if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known X required."); Reflect.set(position, "value", position.value + 1); }
+        expect(() => CleanValveReservation.create({ ...current, execution_identity: input.execution_identity })).toThrow();
+      }
+      expect(env.files.bytes).toEqual(ready); expect(submit).not.toHaveBeenCalled(); expect(actor.status().blocked).toBe(false);
+      expect((await actor.execute(input)).status).toBe(ValveStatus.Succeeded);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("排液阀预留同步前不发送，忙碌和请求副本保留身份", async () => {
+    const env = await dispenseReady(), actor = new CleanValveExecutor(env.options), entered = gate(), released = gate(), submit = vi.spyOn(env.port, "submit");
+    try {
+      env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { entered.release(); await released.promise; } };
+      const input = env.request(), original = structuredClone(input), pending = actor.execute(input);
+      await Promise.race([entered.promise, pending.then(() => { throw new Error("Dispense valve did not reach synchronization."); })]);
+      expect(submit).not.toHaveBeenCalled(); expect(await actor.execute(input)).toMatchObject({ status: ValveStatus.Rejected, code: ValveCode.ExecutorBusy });
+      Reflect.set(input.identity, "node_id", fixtureId(4190)); released.release(); expect((await pending).status).toBe(ValveStatus.Succeeded);
+      expect(submit.mock.calls[0]?.[0].operation_id).toBe(original.execution_identity.operation_id); replay(env);
+    } finally { released.release(); await env.port.close(); }
+  }, 30000);
+  it("排液阀登记失败仍保存原终态，并保留清洗液与在途", async () => {
+    const env = await dispenseReady();
+    try {
+      const before = env.current().device.value.liquid_path.syringe_contents;
+      const actor = new CleanValveExecutor({ ...env.options, recorder: { recordRegistered(...args) { env.files.syncFault = fault; return env.policy.recordRegistered(...args); }, recordObservation: env.policy.recordObservation.bind(env.policy) } });
+      expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Blocked, code: ValveCode.RegistrationNotDurable });
+      expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.DispenseValve, pending_unit_id: expect.any(String) } });
+      expect(env.current().device.value.liquid_path.syringe_contents).toEqual(before);
+      expect(env.policy.unpersistedEvidence().some(item => "event_type" in item && item.event_type === JournalEventType.DeviceObservation && item.payload.observation.kind === ObservationKind.Terminal)).toBe(true);
+      expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Blocked, code: ValveCode.ExecutorBlocked });
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("排液阀结算同步失败保留旧预留及未知输出", async () => {
+    const env = await dispenseReady(), actor = new CleanValveExecutor(env.options);
+    try {
+      const before = env.current().device.value.liquid_path.syringe_contents, stocks = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id));
+      env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Settle) env.files.syncFault = fault; };
+      expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Blocked, code: ValveCode.SettleNotDurable });
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.liquid_path.syringe_contents).toEqual(before); expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(stocks);
+    } finally { await env.port.close(); }
+  }, 30000);
+  it("私存拒绝篡改下一阶段或内容，正式恢复拒绝原排液阀结算", async () => {
+    const env = await dispenseReady(), captured: SimulationValveEffectDraft[] = [], validateValve = createValidator(SimulationValveEffectDraftSchema);
+    try {
+      const actor = new CleanValveExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
+        async commit(draft) {
+          const checked = validateValve(draft);
+          if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) {
+            captured.push(checked.value); return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold dispense valve settlement." };
+          }
+          return env.writer.commit(draft);
+        } } });
+      expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Blocked, code: ValveCode.SettleNotDurable });
+      const original = captured[0]; if (!original) throw new Error("Original settlement required."); const bytes = Buffer.from(env.files.bytes);
+      const next = structuredClone(original), progress = next.changes[0].replacement.value.progress;
+      if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); Reflect.set(progress.clean_progress, "stage", CleanStage.Aspirate);
+      const contents = structuredClone(original), path = contents.changes[1].replacement.value.liquid_path;
+      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required."); Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "1", denominator: "1" });
+      for (const draft of [next, contents]) expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes);
+      const source = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+        initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(4191), segment_id: fixtureId(4192), enable_simulation_commits: true, recovery_source: source });
+      expect((await writer.commitRecovery({ recovery_event_id: fixtureId(4193), commit_id: fixtureId(4194), operation_id: fixtureId(4195), now_ms: env.deadline })).status).toBe(WriteStatus.Durable);
+      const recovered = Buffer.from(files.bytes); expect((await writer.commit(original)).status).toBe(WriteStatus.Rejected); expect(files.bytes).toEqual(recovered);
+    } finally { await env.port.close(); }
+  }, 30000);
+});
 describe("清洗原期限等待", () => {
   it.each([0, 250])("原期限到期后延迟 %s ms 推进，提前调用及重放保留原期限", async delay => {
     const env = await waitReady(); let now_ms = env.deadline - 1;

@@ -1,6 +1,6 @@
-# 前置清洗取液阀发送链
+# 前置清洗阀发送链
 
-[CleanValveExecutor](<../../src/application/tasks/clean-valve-executor.ts>)通过[清洗阀持久化](<clean-valve-commit.md>)完成取液阀派发和成功结算，遵守[清洗阀执行规格](<../spec/clean-valve-executor.md>)。成功后清洗子阶段进入 aspirate，清洗双泵及完整添加驱动仍待接入。
+[CleanValveExecutor](<../../src/application/tasks/clean-valve-executor.ts>)通过[清洗阀持久化](<clean-valve-commit.md>)完成取液阀和[排液阀](<clean-dispense-valve.md>)派发及成功结算，遵守[清洗阀执行规格](<../spec/clean-valve-executor.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。清洗双泵及完整添加驱动仍待接入。
 
 ## 固定范围与共同核心
 
@@ -33,6 +33,6 @@
 - 登记失败后保存原终态，通信代次变化时保留预留。
 - 结算同步失败保留在途及未知阀输出，后续请求保持阻塞。
 
-第 2 轮通过清洗阀执行器的 8 项测试。加水阀、完整加水驱动及清洗定位另有 43 项兼容回归通过，共 4 个文件、51 项测试。
+[排液阀接入验证](<clean-dispense-valve.md#验证入口>)通过 5 个文件、70 项测试。原清洗阀发送保留 8 项测试，连续模拟新增排液阀 6 项测试。
 
-类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、93 条复杂度警告。
+类型检查、构建及 107 份 Schema 生成通过。lint 为 0 条错误、95 条复杂度警告。
