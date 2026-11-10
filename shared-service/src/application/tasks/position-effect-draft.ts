@@ -1,19 +1,34 @@
+import type { ActionProgress } from "../../../../contracts/src/action-progress.js";
+import { EntityKind } from "../../../../contracts/src/common.js";
+import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { SimulationEffectOperation, SimulationPositionEffectDraftSchema } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
+import { SimulationEffectOperation, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationPositionEffectDraft, SimulationPositionAdvanceDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { WaterPositionError, WaterPositionErrorCode } from "./water-position-transition.js";
+import { WaterPositionError, WaterPositionErrorCode, updatedPositionTask } from "./position-transition-support.js";
 import { immutableCopy } from "../../domain/collections.js";
-import type { WaterPositionTransition } from "./water-position-transition.js";
+import type { PositionTransition, PositionTransitionInput } from "./position-transition-support.js";
 
 const validate = createValidator(SimulationPositionEffectDraftSchema);
-export function positionEffectDraft(transition: WaterPositionTransition, commit_id: string,
+export function positionEffectDraft(transition: PositionTransition, commit_id: string,
   correlation: SimulationPositionEffectDraft["correlation"], now_ms: number): SimulationPositionEffectDraft {
   const checked = validate({ event_type: JournalEventType.EffectCommitted, commit_id, correlation,
     changes: transition.changes, settlement_keys: transition.settlement_keys,
     input_event_ids: [...transition.input_event_ids], payload: {
       operation: SimulationEffectOperation.Position, phase: transition.phase, action_result: null, now_ms,
     } });
+  if (!checked.valid) throw new WaterPositionError(WaterPositionErrorCode.InvalidState);
+  return immutableCopy(checked.value);
+}
+const validateAdvance = createValidator(SimulationPositionAdvanceDraftSchema);
+export function positionAdvanceDraft(input: PositionTransitionInput, progress: ActionProgress, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
+  const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, ...trace } = correlation;
+  const checked = validateAdvance({ event_type: JournalEventType.EffectCommitted, commit_id,
+    correlation: { ...trace, task_id: input.task.entity_id, action_id: progress.action_id }, input_event_ids: [], settlement_keys: [],
+    changes: [{ entity_kind: EntityKind.Task, entity_id: input.task.entity_id, expected_version: input.task.version,
+      replacement: updatedPositionTask(input.task, progress, null, input.now_ms) }],
+    payload: { operation: SimulationEffectOperation.PositionAdvance, phase: null, action_result: null,
+      device_id: input.device.entity_id, expected_device_version: input.device.version, now_ms: input.now_ms } });
   if (!checked.valid) throw new WaterPositionError(WaterPositionErrorCode.InvalidState);
   return immutableCopy(checked.value);
 }

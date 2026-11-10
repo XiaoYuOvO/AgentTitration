@@ -4,7 +4,7 @@
 
 ## 候选与执行入口
 
-准备函数复用固定任务、父子进度和来源校验。初始空依赖采用规定的空结构，后续依赖须与当前设备匹配。定位决策返回 advance 时，候选更新任务及父子进度。
+准备函数复用固定任务、父子进度和来源校验。初始空依赖采用规定的空结构，后续依赖须与当前设备匹配。定位决策返回 advance 时，[共同草稿装配](<../../src/application/tasks/position-effect-draft.ts>)构造单任务替换。装配函数验证闭合 Schema，并深复制冻结候选。
 
 排液的 4 个定位阶段分别推进至 move、lower、valve 和 done。[取液安全抬针](<water-intake-lift.md>)在安全高度直接推进至 valve，并保留来源库存依赖。任务存储版本、task_version、progress_seq 及父 node_index 各增加 1。动作阶段、预算和确认脉冲保持原值。
 
