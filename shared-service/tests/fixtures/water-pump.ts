@@ -3,7 +3,8 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import type { PumpDispatchBinding, SavedPumpObservation, WaterPumpReservation } from "../../src/application/tasks/water-pump-transition.js";
+import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/water-pump-transition.js";
+import type { SyringePumpUnit } from "../../src/application/tasks/water-syringe-motion.js";
 import { WaterValveReservation } from "../../src/application/tasks/water-valve-transition.js";
 import { fixtureId } from "./action-context.js";
 import { createWaterValveContext, createWaterValveObservation, waterValveBinding } from "./water-valve.js";
@@ -18,7 +19,7 @@ export function createWaterPumpContext(): ActionContext {
   const settled = valve.settle({ task: changes[0].replacement, device: changes[1].replacement, now_ms: 1500 }, waterValveBinding, createWaterValveObservation(valve), fixtureId(1400));
   return { ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, execution_identity: { unit_id: waterPumpBinding.unit_id, operation_id: waterPumpBinding.operation_id, pause_id: fixtureId(1403) } };
 }
-export function createWaterPumpObservation(reservation: Pick<WaterPumpReservation, "unit">): SavedPumpObservation {
+export function createWaterPumpObservation(reservation: Readonly<{ unit: Pick<SyringePumpUnit, "command" | "operation_id"> }>): SavedPumpObservation {
   const command = reservation.unit.command, event_id = fixtureId(1410);
   return { receipt: { event_id, record_seq: 12, record_hash: "a".repeat(64), segment_id: fixtureId(1002), storage_epoch: 1 }, fact: {
     event_id, operation_id: reservation.unit.operation_id, evidence_id: fixtureId(1411), fact_key: `${reservation.unit.operation_id}/terminal`,
