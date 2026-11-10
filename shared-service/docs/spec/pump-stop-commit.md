@@ -28,7 +28,7 @@ append 和 sync 成功后才发布。同步失败保留旧状态。重放复用�
 
 ## 运行接入
 
-RuntimeDeviceCommands 保留原调用默认值，显式投影参数可选择新操作。独立模拟服务的准备 HALT 选择 confirm_pump_stop。新连接依然只开放等待与单 UV，三泵停止依据供后续液体动作使用。
+RuntimeDeviceCommands 保留原调用默认值，显式投影参数可选择新操作。独立模拟服务的准备 HALT 选择 confirm_pump_stop。[正式运行会话](<runtime-water-service.md>)在参考之后取得三泵停止依据，再建立液路声明并开放单加水。
 
 ## 验证
 

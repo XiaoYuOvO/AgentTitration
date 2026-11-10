@@ -91,7 +91,7 @@ service run --runtime <目录> 以前台进程启动，M1 默认模拟模式。�
 
 装配复用 WindowsRuntimeOwnership、真实追加文件会话和认证 HTTP 工厂。装配先持有目录，再验证凭据。凭据缺失或无效时，启动失败且不监听、不发布。
 
-有效凭据建立后，装配调用[模拟日志恢复](<runtime-recovery.md>)。恢复成功的实例提供[等待服务](<runtime-wait-service.md>)。无旧任务或设备未决影响时，按[独立模拟 UV 服务](<runtime-uv-service.md>)准备新设备，并支持 all_wait、single_uv。恢复阻塞时跳过设备准备，仅支持 all_wait。存储经验证且恢复记录已确认后，startup_status 为 ready，storage_status 为 verified。device_ready 按本次连接报告，hardware_verified 始终为 false。
+有效凭据建立后，装配调用[模拟日志恢复](<runtime-recovery.md>)。恢复成功的实例提供[等待服务](<runtime-wait-service.md>)。无未结束任务、设备未决影响及库存占用或未决影响时，按[独立模拟服务](<runtime-uv-service.md>)及[液路准备](<runtime-water-service.md>)建立本次设备依据，支持 all_wait、single_uv、single_water。恢复阻塞时跳过设备准备，仅支持 all_wait。存储经验证且恢复记录已确认后，startup_status 为 ready，storage_status 为 verified。device_ready 按本次连接报告，hardware_verified 始终为 false。
 
 配置或日志数据验证失败时，服务按软件等待规格的诊断门禁提供只读状态。startup_blocked 为 runtime_validation_failed，业务能力位全部关闭。恢复写入或平台操作失败时停止启动，内部保存原恢复结果。显式 runReadOnlyService API 保留原只读校验，不执行恢复。
 

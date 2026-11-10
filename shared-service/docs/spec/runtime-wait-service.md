@@ -4,11 +4,11 @@
 
 CLI service run 调用 runService。入口复用原目录持有、认证 HTTP、发现发布和清理流程，并使用[恢复装配](<runtime-recovery.md>)准备写入器。
 
-恢复成功后，实例提供计划预览、任务提交、任务查询和请求查询。无恢复阻塞时，按[独立模拟 UV 服务](<runtime-uv-service.md>)准备设备并支持 all_wait、single_uv。存在旧未结束任务或设备未决影响时，实例跳过设备准备，仅支持 all_wait，device_ready 为 false。hardware_verified 始终为 false。
+恢复成功后，实例提供计划预览、任务提交、任务查询和请求查询。无恢复阻塞时，按[独立模拟服务](<runtime-uv-service.md>)及[液路准备](<runtime-water-service.md>)准备设备，支持 all_wait、single_uv、single_water。存在未结束任务、设备未决影响或库存占用、未决影响时，实例跳过设备准备，仅支持 all_wait，device_ready 为 false。hardware_verified 始终为 false。
 
 ServiceSnapshot.capabilities.supported_plans 使用 SupportedPlan 枚举的唯一元素数组，替代固定的双元素元组。空数组表示没有已装配计划。客户端与服务使用同一生成 Schema。
 
-ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时使用全等待和单 UV 驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。[单加水受理](<service-water.md>)须显式声明 single_water 并提供工厂。正式 HTTP/CLI 模拟 UV 装配保持原范围。
+ServiceApplication 接受本实例的 supported_plans，并在构造时复制。未提供时使用全等待和单 UV 驱动。驱动选择限定在该集合内，未支持计划在登记请求前返回 UNSUPPORTED_ACTION。UV 工厂可省略，UV 驱动在准备阶段检查工厂可用性。[单加水受理](<service-water.md>)须显式声明 single_water 并提供工厂。正式 HTTP/CLI 宿主按[运行会话规格](<runtime-water-service.md>)显式装配单加水。
 
 ## 启动与状态
 
@@ -41,7 +41,7 @@ SIGINT 或 SIGTERM 请求退出时，实例先关闭提交门禁，再中止本�
 关键验证使用新建临时目录，覆盖：
 
 - 真实 CLI 恢复启动、认证状态和软件等待提交完成。
-- 模拟设备准备后完成单 UV，实例能力声明 all_wait、single_uv。
+- 模拟设备准备后完成单 UV 和单加水，实例能力声明 all_wait、single_uv、single_water。
 - 旧任务恢复阻塞时跳过设备准备，仅声明 all_wait。
 - 长等待退出后能释放目录，重启查询为 interrupted。
 - 中断任务继续占用名额，新实例不重发旧任务。
