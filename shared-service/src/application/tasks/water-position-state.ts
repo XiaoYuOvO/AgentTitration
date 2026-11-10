@@ -17,12 +17,8 @@ import { intakeDependencyVersions } from "../actions/water-transfer-dependencies
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-types.js";
 
-export enum WaterPositionErrorCode {
-  InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact",
-}
-export class WaterPositionError extends Error {
-  constructor(readonly code: WaterPositionErrorCode, options?: ErrorOptions) { super(code, options); this.name = "WaterPositionError"; }
-}
+import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
+export { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
 export type WaterParent = Extract<WaterProgress, { completed: false }>;
 type PositionState = Readonly<{ parent: WaterParent; transfer: TransferProgress }>;
 type PositionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
