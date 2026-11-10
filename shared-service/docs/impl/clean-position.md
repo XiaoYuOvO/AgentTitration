@@ -1,12 +1,12 @@
 # 前置清洗废液位定位
 
-[前置清洗定位](<../../src/application/actions/clean-position.ts>)已提供检查、抬针、废液位平移和下针候选，遵守[定位规格](<../spec/clean-position.md>)。下针成功后，清洗子阶段进入 intake_valve。[预留与成功结算](<clean-position-transition.md>)已提供两实体候选。[清洗定位提交](<position-effect-commit.md>)已接入私存重算及重放。[清洗发送链](<clean-position-executor.md>)已接入定位派发，[取液阀发送](<clean-valve-executor.md>)已衔接下针后的切阀。清洗双泵仍待接入。
+[前置清洗定位](<../../src/application/actions/clean-position.ts>)已提供废液位定位和默认单循环的末次抬针，遵守[定位规格](<../spec/clean-position.md>)。下针成功后进入 intake_valve，双泵后的[末次抬针](<clean-lift-after.md>)成功后进入 done。[预留与成功结算](<clean-position-transition.md>)提供两实体候选，[清洗定位提交](<position-effect-commit.md>)负责私存重算及重放。[清洗发送链](<clean-position-executor.md>)派发定位单元，液路由专用阀和泵执行器衔接。
 
 ## 当前状态与阶段衔接
 
 CleanPositionContext 复用[前置清洗上下文](<../../src/application/actions/pre-clean-context.ts>)，深复制当前任务与设备。共同上下文核对添加父动作、前置清洗策略及初始循环，定位上下文继续限制原阶段子集。每次决策重新检查精确空针筒，并比较父进度保存的依赖。
 
-inspect 解析固定废液位并生成 lift 候选。其余 3 个阶段通过具体处理器复用[共用运动核心](<../../src/application/actions/position-motion.ts>)。核心生成 MZ/MXY、零位移推进或暂停；适配层将运动结果映射回清洗阶段。
+inspect 解析固定废液位并生成 lift 候选。其余 4 个阶段通过具体处理器复用[共用运动核心](<../../src/application/actions/position-motion.ts>)。核心生成 MZ/MXY、零位移推进或暂停；适配层将运动结果映射回清洗阶段。末次抬针保留 WATER 及来源依赖，并核对两泵停止依据。
 
 候选保留清洗节点、循环下标及循环次数。预算、库存和设备均保持原值。下一进度深复制并冻结，Device 候选等待原运动成功结算后才能采用。
 

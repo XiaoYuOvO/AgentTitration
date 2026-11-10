@@ -2,26 +2,26 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { AddProgressSchema } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
+import type { CleanProgress, DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { PreCleanContext, requirePreClean as check } from "./pre-clean-context.js";
 import type { ActionContext } from "./action-command.js";
 import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision, PositionStage } from "./position-motion.js";
-import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
 
 export { CleanPositionError, CleanPositionErrorCode } from "./pre-clean-context.js";
 export type CleanPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddProgress }>;
 export type CleanPositionInput = Pick<ActionContext, "task" | "device">;
 type Parent = Extract<AddProgress, { completed: false }>;
-type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
+type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.LiftAfter;
 const validProgress = createValidator(AddProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class CleanPositionContext {
@@ -32,7 +32,7 @@ export class CleanPositionContext {
     return new CleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
-  dependencies() { return intakeDependencyVersions(this.device, []); }
+  dependencies(device: SimulationDeviceEntity = this.device): DependencyVersions { return handlers[this.stage].dependencies(this, device); }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): CleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
@@ -44,12 +44,16 @@ export class CleanPositionContext {
   }
   decide(): CleanPositionDecision {
     const contents = this.device.value.liquid_path.syringe_contents;
-    if (contents.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
+    if (contents.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0 || handlers[this.stage].unknown(this)) return this.pause(PauseReason.DeviceUnknown);
     if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
     return handlers[this.stage].next(this);
   }
 }
-abstract class CleanPositionHandler { abstract next(context: CleanPositionContext): CleanPositionDecision; }
+abstract class CleanPositionHandler {
+  dependencies(_context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions { return intakeDependencyVersions(device, []); }
+  unknown(_context: CleanPositionContext): boolean { return false; }
+  abstract next(context: CleanPositionContext): CleanPositionDecision;
+}
 class InspectHandler extends CleanPositionHandler {
   override next(context: CleanPositionContext): CleanPositionDecision {
     try { context.definition.resolvePosition(context.request); }
@@ -72,8 +76,33 @@ abstract class MotionHandler extends CleanPositionHandler {
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }
 class WasteHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Move; protected override readonly next_stage = CleanStage.Lower; }
 class LowerHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lower; protected override readonly next_stage = CleanStage.IntakeValve; }
+function liftSourcesMatch(context: CleanPositionContext): boolean {
+  const snapshot = context.definition.snapshot, ids = new Set([snapshot.bindings.syringe_clean, snapshot.bindings.water_pump]), captured = context.progress.dependency_versions.sources;
+  return captured.length === ids.size && [...ids].every(id => {
+    const source = findUnique(snapshot.sources, value => value.source_id === id), dependency = findUnique(captured, value => value.source_id === id);
+    return source !== undefined && source.active && dependency !== undefined && dependency.source_version === source.version
+      && dependency.batch_id === source.batch_id && dependency.inventory_id === id;
+  });
+}
+function cleanPumps(context: CleanPositionContext) { return [context.device.value.resources.SYRINGE, context.device.value.resources.WATER] as const; }
+class LiftAfterHandler extends MotionHandler {
+  protected override readonly motion_stage = TransferStage.LiftAfter;
+  protected override readonly next_stage = CleanStage.Done;
+  override dependencies(context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
+    return parallelPumpDependencyVersions(device, context.progress.dependency_versions.sources);
+  }
+  override unknown(context: CleanPositionContext): boolean {
+    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown);
+  }
+  override next(context: CleanPositionContext): CleanPositionDecision {
+    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !liftSourcesMatch(context)
+      || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
+    return super.next(context);
+  }
+}
 const handlers: Readonly<Record<Stage, CleanPositionHandler>> = Object.freeze({
   [CleanStage.Inspect]: new InspectHandler(), [CleanStage.Lift]: new LiftHandler(), [CleanStage.Waste]: new WasteHandler(), [CleanStage.Lower]: new LowerHandler(),
+  [CleanStage.LiftAfter]: new LiftAfterHandler(),
 });
 export function nextPreCleanPosition(input: CleanPositionInput, definition?: ValidatedTaskDefinition): CleanPositionDecision {
   return CleanPositionContext.create(input, definition).decide();

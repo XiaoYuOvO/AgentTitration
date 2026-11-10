@@ -1,6 +1,6 @@
 # 清洗阀持久化
 
-清洗取液阀和[排液阀](<clean-dispense-valve.md>)已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。写入器从私存重算候选。取液阀成功后发布 aspirate，排液阀成功后发布 parallel_dispense。[清洗阀发送链](<clean-valve-executor.md>)已接入原单元派发及事实结算，清洗双泵仍待接入。
+清洗取液阀和[排液阀](<clean-dispense-valve.md>)已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。写入器从私存重算候选。取液阀成功后发布 aspirate，排液阀成功后发布 parallel_dispense。[清洗阀发送链](<clean-valve-executor.md>)已接入原单元派发及事实结算。排液阀后衔接[双泵发送](<clean-parallel-pump-executor.md>)及[末次抬针](<clean-lift-after.md>)。
 
 ## 工厂与私存重算
 
