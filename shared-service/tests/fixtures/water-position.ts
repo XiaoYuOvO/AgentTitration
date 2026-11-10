@@ -8,7 +8,8 @@ import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import type { PositionDispatchBinding, SavedPositionObservation, WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
+import type { PositionDispatchBinding, SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
+import type { PositionUnit } from "../../src/application/tasks/position-transition-support.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 
 export const waterPositionExecution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };
@@ -43,7 +44,7 @@ export function createWaterPositionContext(stage = TransferStage.Lift): ActionCo
         invalidated_by: null, evidence_ids: [fixtureId(205)] },
       capabilities: { ...base.device.value.capabilities, X: known(true), Y: known(true), Z: known(true), PLATFORM: known(true) } } } };
 }
-export function createWaterPositionObservation(reservation: WaterPositionReservation): SavedPositionObservation {
+export function createWaterPositionObservation(reservation: Readonly<{ unit: Pick<PositionUnit, "command"> }>): SavedPositionObservation {
   const command = reservation.unit.command, head = { result_code: TerminalCode.Ok, effect: Effect.Full, basis: EvidenceBasis.Software, reason: "NONE" } as const;
   const result = command.operation === NativeOperation.MoveZ
     ? { ...head, operation: NativeOperation.MoveZ, payload: { resource_version: 4, requested_steps: command.params.dz, sent_steps: command.params.dz, board_delta: command.params.dz } } as const
