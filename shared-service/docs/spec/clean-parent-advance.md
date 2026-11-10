@@ -2,7 +2,7 @@
 
 ## 范围
 
-默认单循环的[末次抬针](<clean-lift-after.md>)发布 clean_progress.done 后，通过原 CleanPositionExecutor.advance 将父添加从 PreClean 推进到 Source。本功能打通清洗结束至来源准备的交接，多循环和来源取液驱动另行接入。
+默认单循环的[末次抬针](<clean-lift-after.md>)发布 clean_progress.done 后，通过原 CleanPositionExecutor.advance 将父添加从 PreClean 推进到 Source。本功能打通清洗结束至[首次来源准备](<add-intake-preparation.md>)的交接。多循环及来源定位和取液驱动另行接入。
 
 推进只更新任务。设备、液路、库存、预算和添加确认量保持原值，不发送设备命令，也不分配设备单元。
 
