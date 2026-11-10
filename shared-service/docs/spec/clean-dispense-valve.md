@@ -2,7 +2,7 @@
 
 ## 范围与阶段
 
-本功能承接[原期限等待](<clean-wait.md>)的 dispense_valve，切换到固定排液输出。成功后进入 parallel_dispense，双泵原语及完整添加驱动另行接入。当前支持首次 Add 前置清洗。
+本功能承接[原期限等待](<clean-wait.md>)的 dispense_valve，切换到固定排液输出。成功后进入 parallel_dispense，由[双泵候选](<clean-parallel-pump.md>)构造原语及库存占用。双泵发送及完整添加驱动另行接入。当前支持首次 Add 前置清洗。
 
 CleanValveContext 使用完整 CleanStage 静态表及具体阶段类。IntakeValve 创建取液配置，下一阶段为 Aspirate；DispenseValve 创建排液配置，下一阶段为 ParallelDispense。其他阶段返回未支持。
 
