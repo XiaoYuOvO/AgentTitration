@@ -14,7 +14,7 @@
 
 ## 原终态与成功发布
 
-结算从私存索引恢复原预留，并调用[单成员事实校验](<../../src/infrastructure/persistence/single-member-effect-facts.ts>)。预留、意图、登记及观测的序号严格递增。命令、成员影响、SYRINGE 资源和快照哈希均与原单元相同。
+结算从私存索引恢复原预留，并调用[单成员事实校验](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)。预留、意图、登记及观测的序号严格递增。命令、成员影响、SYRINGE 资源和快照哈希均与原单元相同。
 
 事实须绑定原任务、动作、单元、操作、实例、通信代次和 Pico 编号。原预留与结算草稿中已提供的原生关联也参与核对。调用方构造的成功候选不能替代私存原观测。
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
+import type { ExecutionUnit } from "../../../../contracts/src/execution-unit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { CorrelationData } from "../../../../contracts/src/journal-schema.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
@@ -12,8 +12,8 @@ type Identity = Readonly<Required<Pick<CorrelationData, "task_id" | "action_id" 
   & Pick<CorrelationData, "communication_generation" | "pico_request_id">>;
 type Observation = Extract<DurableFact["draft"], { event_type: JournalEventType.DeviceObservation }>;
 type Intent = Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>;
-export type SingleMemberReservation = Readonly<{ commit_id: string; receipt: DurableReceipt; snapshot: SimulationSnapshot;
-  unit: DeviceUnit; resources: Intent["payload"]["resources"] }>;
+export type EffectReservation = Readonly<{ commit_id: string; receipt: DurableReceipt; snapshot: SimulationSnapshot;
+  unit: ExecutionUnit; resources: Intent["payload"]["resources"] }>;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export function sameMemberOwner(correlation: CorrelationData, identity: Identity): boolean {
   return correlation.task_id === identity.task_id && correlation.action_id === identity.action_id
@@ -34,7 +34,7 @@ function registered(facts: ReadonlyMap<string, DurableFact>, intent: DurableFact
       && payload.observed_communication_generation === observation.originating_communication_generation && payload.pico_request_id === observation.pico_request_id;
   });
 }
-function intentMatches(candidate: DurableFact, observed: DurableFact, reservation: SingleMemberReservation, identity: Identity, observation: Observation["payload"]): boolean {
+function intentMatches(candidate: DurableFact, observed: DurableFact, reservation: EffectReservation, identity: Identity, observation: Observation["payload"]): boolean {
   if (candidate.draft.event_type !== JournalEventType.SendIntent || !bound(candidate, identity, observation)) return false;
   const payload = candidate.draft.payload, snapshot = reservation.snapshot;
   return candidate.receipt.record_seq > reservation.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq
@@ -46,7 +46,7 @@ function intentMatches(candidate: DurableFact, observed: DurableFact, reservatio
       config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
     });
 }
-export function singleMemberEffectEvidence(facts: ReadonlyMap<string, DurableFact>, identity: Identity, event_id: string | undefined, reservation: SingleMemberReservation) {
+export function reservedEffectEvidence(facts: ReadonlyMap<string, DurableFact>, identity: Identity, event_id: string | undefined, reservation: EffectReservation) {
   const observed = event_id ? facts.get(event_id) : undefined;
   if (!observed || observed.draft.event_type !== JournalEventType.DeviceObservation) return undefined;
   const observation = observed.draft.payload;

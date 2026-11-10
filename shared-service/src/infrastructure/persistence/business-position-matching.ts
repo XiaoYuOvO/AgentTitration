@@ -9,7 +9,7 @@ import type { PositionReservation } from "../../application/tasks/position-reser
 import type { PositionDispatchBinding, SavedPositionObservation, PositionTransition } from "../../application/tasks/position-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPositionSettlement } from "./business-commit-state.js";
-import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
+import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";
 
 type PositionState = Readonly<{
   entities: ReadonlyMap<string, SimulationBusinessEntity>;
@@ -40,7 +40,7 @@ class PositionEffectContext {
     return { ...entry, position_before: entry.position_before };
   }
   evidence(reservation: PublishedReservation, original: PositionReservation): Readonly<{ saved: SavedPositionObservation; binding: PositionDispatchBinding }> | undefined {
-    return singleMemberEffectEvidence(this.state.facts, this.draft.correlation, this.draft.input_event_ids[0], {
+    return reservedEffectEvidence(this.state.facts, this.draft.correlation, this.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.position_before.task.value.snapshot,
       unit: original.unit, resources: original.resources,
     });

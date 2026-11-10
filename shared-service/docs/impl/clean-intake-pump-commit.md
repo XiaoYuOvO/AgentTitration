@@ -10,7 +10,7 @@
 
 预留从当前私存实体及全部库存重建专用候选。清洗取液首次捕获 syringe_clean 来源和库存版本，前序空来源依赖符合[候选规则](<../spec/clean-intake-pump.md>)。
 
-结算从私存保存的原三实体基值恢复预留，并核对[原单成员事实](<../../src/infrastructure/persistence/single-member-effect-facts.ts>)。完整替换值须与重算相同，库存、清洗量及期限的篡改均被拒绝。
+结算从私存保存的原三实体基值恢复预留，并核对[原单成员事实](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)。完整替换值须与重算相同，库存、清洗量及期限的篡改均被拒绝。
 
 ## 发布与恢复
 

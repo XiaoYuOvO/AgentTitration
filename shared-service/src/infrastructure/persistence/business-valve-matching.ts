@@ -8,7 +8,7 @@ import { createValveReservation } from "../../application/tasks/valve-reservatio
 import type { ValveTransition } from "../../application/tasks/valve-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedValveSettlement } from "./business-commit-state.js";
-import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
+import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";
 
 type ValveState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
@@ -52,7 +52,7 @@ class ValveSettleHandler extends ValvePhaseHandler {
     const reservation = context.original(); if (!reservation) return false;
     const identity = reservation.draft.correlation, original = createValveReservation({ ...reservation.valve_before,
       now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
-    const evidence = singleMemberEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
+    const evidence = reservedEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.valve_before.task.value.snapshot,
       unit: original.unit, resources: original.resources,
     });

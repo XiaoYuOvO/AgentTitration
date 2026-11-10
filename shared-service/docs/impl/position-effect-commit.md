@@ -22,7 +22,7 @@
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在准备时捕获运动前基值。同步成功后，实体和结算索引一起发布。基值只来自私存实体，调用方无法通过草稿提交基值。
 
-结算从原预留基值通过同一工厂重建候选对象，再使用私存观测重算。[单成员事实关联](<../../src/infrastructure/persistence/single-member-effect-facts.ts>)核对原预留、命令、成员、资源及固定快照哈希。发送意图、登记与观测的身份保持一致，日志顺序严格递增。候选及阶段重算由定位处理器负责。
+结算从原预留基值通过同一工厂重建候选对象，再使用私存观测重算。[单成员事实关联](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)核对原预留、命令、成员、资源及固定快照哈希。发送意图、登记与观测的身份保持一致，日志顺序严格递增。候选及阶段重算由定位处理器负责。
 
 ## 重放与恢复
 

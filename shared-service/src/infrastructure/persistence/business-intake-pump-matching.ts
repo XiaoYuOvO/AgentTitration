@@ -9,7 +9,7 @@ import { createIntakePumpReservation } from "../../application/tasks/intake-pump
 import type { SyringeIntakeTransition } from "../../application/tasks/water-syringe-motion.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, IntakePumpBefore, PublishedEffectSettlement, PublishedIntakePumpSettlement } from "./business-commit-state.js";
-import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
+import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";
 
 type IntakeState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
@@ -56,7 +56,7 @@ class IntakeSettleHandler extends IntakePhaseHandler {
     const identity = reservation.draft.correlation, original = createIntakePumpReservation({ ...reservation.intake_before,
       inventories: [reservation.intake_before.inventory], now_ms: reservation.draft.payload.now_ms,
       execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
-    const evidence = singleMemberEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
+    const evidence = reservedEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.intake_before.task.value.snapshot,
       unit: original.unit, resources: original.resources,
     });
