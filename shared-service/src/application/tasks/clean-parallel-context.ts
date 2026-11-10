@@ -13,7 +13,7 @@ import { nominalVolumeNl } from "../../domain/numeric.js";
 import { PreCleanContext, requirePreCleanContents } from "../actions/pre-clean-context.js";
 import { valveAt, valveReady } from "../actions/valve-context-support.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
 
@@ -76,7 +76,6 @@ export class CleanParallelContext {
   }
   dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.inventory): DependencyVersions {
     const unique = new Map([sourceDependency(this.clean_source, this.clean_inventory), sourceDependency(this.source, inventory)].map(value => [value.inventory_id, value]));
-    const dependencies = intakeDependencyVersions(device, [...unique.values()]);
-    return { ...dependencies, resource_versions: { ...dependencies.resource_versions, WATER: device.value.resources.WATER.resource_version! } };
+    return parallelPumpDependencyVersions(device, [...unique.values()]);
   }
 }
