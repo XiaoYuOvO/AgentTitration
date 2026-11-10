@@ -8,7 +8,7 @@
 
 ## 任务提交
 
-在 effect_committed 增加 position_advance 操作，使用独立闭合草稿及记录 Schema。payload 保存 phase=null、action_result=null、now_ms、device_id 和 expected_device_version。设备版本指设备实体的存储版本。
+effect_committed 的 position_advance 操作使用独立闭合草稿及记录 Schema。[前置清洗](<clean-position-advance.md>)复用同一格式，由静态工厂选择对应决策。payload 保存 phase=null、action_result=null、now_ms、device_id 和 expected_device_version。设备版本指设备实体的存储版本。
 
 changes 恰好包含一个已有任务替换。input_event_ids 和 settlement_keys 均为空。correlation 固定任务、动作及操作身份，去除单元和原生通信编号。
 
