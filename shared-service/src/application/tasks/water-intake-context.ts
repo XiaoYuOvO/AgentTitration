@@ -1,4 +1,3 @@
-import { DeviceResource } from "../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
@@ -7,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { nominalVolumeNl } from "../../domain/numeric.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { valveDependencyVersions } from "../actions/water-valve-context.js";
+import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { requireWaterLifecycle as check, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
 
@@ -46,11 +45,9 @@ export class WaterIntakeContext {
     return new WaterIntakeContext(context, inventory, selected, batch_index);
   }
   dependencies() {
-    const { device, source } = this.lifecycle, version = device.value.resources.SYRINGE.resource_version;
-    check(version !== null, Code.PreconditionFailed);
-    const dependencies = valveDependencyVersions(device);
-    return { ...dependencies, resource_versions: { ...dependencies.resource_versions, [DeviceResource.Syringe]: version },
-      sources: [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
-        inventory_id: this.inventory.entity_id, inventory_version: this.inventory.version }] };
+    const { device, source } = this.lifecycle;
+    check(device.value.resources.SYRINGE.resource_version !== null, Code.PreconditionFailed);
+    return intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
+      inventory_id: this.inventory.entity_id, inventory_version: this.inventory.version }]);
   }
 }

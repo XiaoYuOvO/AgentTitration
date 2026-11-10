@@ -1,4 +1,3 @@
-import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../contracts/src/device-results.js";
@@ -21,7 +20,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { SavedActionFact } from "../actions/action-command.js";
-import { WaterValveContext, WaterValveError, WaterValveErrorCode, requireValve, valveDependencyVersions } from "../actions/water-valve-context.js";
+import { WaterValveContext, WaterValveError, WaterValveErrorCode, requireValve } from "../actions/water-valve-context.js";
 import type { WaterValveInput, WaterValveParent } from "../actions/water-valve-context.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
 
@@ -90,7 +89,7 @@ export class WaterValveReservation {
   static create(input: WaterValveInput, fixed?: ValidatedTaskDefinition): WaterValveReservation {
     const context = WaterValveContext.create(input, fixed), { task, device, parent, transfer } = context, identity = input.execution_identity;
     requireValve(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterValveErrorCode.InvalidIdentity);
-    const dependencies = context.dependencies(), next: WaterValveParent = { ...parent, stage: WaterStage.Dispense, node_index: nextVersion(parent.node_index),
+    const dependencies = context.dependencies(), next: WaterValveParent = { ...parent, stage: context.nextStage, node_index: nextVersion(parent.node_index),
       pending_unit_id: null, transfer_progress: { ...transfer, stage: TransferStage.Pump }, dependency_versions: dependencies };
     const unit: WaterValveUnit = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: transfer.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: next, dependency_versions: dependencies,
@@ -105,7 +104,7 @@ export class WaterValveReservation {
     requireValve(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
     requireValve(validId(commit_id).valid, WaterValveErrorCode.InvalidIdentity);
     const device = settledDevice(this.before, current.device, this.unit, binding, saved, commit_id);
-    const progress: WaterValveParent = { ...this.unit.next_progress, dependency_versions: valveDependencyVersions(device) };
+    const progress: WaterValveParent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
     return transition(EffectCommitPhase.Settle, this.unit, current, updatedTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
   }
 }

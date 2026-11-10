@@ -6,24 +6,14 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import { prepareWaterIntakeCommit } from "../../src/application/tasks/water-lifecycle-draft.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/water-position-advance.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { WaterPositionError, WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { waterPositionBinding as binding } from "../fixtures/water-position.js";
-import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
+import { waterIntakeRuntime as setup } from "../fixtures/water-intake-runtime.js";
 
-async function setup(z = 100, worker = false) {
-  const env = await waterPositionRuntime(worker, { z, water_entry: true, empty_syringe: true, syringe_position: 0, missing_versions: z === 0, prepare_valve: true });
-  try {
-    const candidate = prepareWaterIntakeCommit({ ...env.current(), inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) }, {
-      commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: fixtureId(202), transfer_node_id: fixtureId(210), correlation: {},
-    });
-    expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable); return env;
-  } catch (error) { await env.port.close(); throw error; }
-}
 type Environment = Awaited<ReturnType<typeof setup>>;
 function views(env: Environment) {
   const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) };

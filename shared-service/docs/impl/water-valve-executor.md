@@ -1,6 +1,6 @@
-# 加水排液阀单元执行器
+# 加水取排液阀单元执行器
 
-[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/water-valve-executor.md>)。成功后进入排液泵阶段，完整加水驱动仍待接入。服务准入保持全等待和单 UV。
+[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/water-valve-executor.md>)。取液成功进入 aspirate/pump，排液成功进入 dispense/pump。完整加水驱动仍待接入。服务准入保持全等待和单 UV。
 
 ## 执行与发布
 
@@ -42,4 +42,4 @@ status 保存 active、blocked 和原阻塞代码。忙碌请求直接拒绝，�
 
 测试核对实际输出、阀版本和稳定时长。完整日志重放后的任务和设备与已发布值相同。两条流程均保留预算、库存、针筒内容和来源。
 
-首轮关键验证共 7 个文件、92 项测试通过，包含 15 项阀执行器测试。回归覆盖阀候选、阀提交、定位执行器、新鲜查询、零位移及真实文件单 UV。类型检查、构建及 91 份 Schema 生成通过。lint 为 0 条错误、70 条复杂度警告。只读审查未发现必改实现缺陷，原终态同步失败的覆盖缺口已补齐并验证。
+15 项排液阀执行器测试通过，并随[取液阀验证](<water-intake-valve.md#验证入口>)继续回归。取液由独立模拟 Pico Worker 验证非零抬针和零位移后的切阀、完整重放及同步故障保留。

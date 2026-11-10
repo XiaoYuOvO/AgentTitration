@@ -3,7 +3,6 @@ import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import type { WaterProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions, TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -14,7 +13,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { nextTransferPosition, nextTransferSafetyLift, positionDependencyVersions } from "../actions/transfer-position.js";
 import type { TransferPositionDecision } from "../actions/transfer-position.js";
-import { valveDependencyVersions } from "../actions/water-valve-context.js";
+import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-types.js";
 
@@ -72,9 +71,8 @@ class IntakePositionHandler extends WaterPositionHandler {
     return decision.kind === ActionDecisionKind.Pause ? decision : immutableCopy({ ...decision, dependency_versions: dependencies });
   }
   override dependencies(device: SimulationDeviceEntity, parent: WaterParent): DependencyVersions {
-    const dependencies = valveDependencyVersions(device), version = device.value.resources.SYRINGE.resource_version;
-    check(version !== null, WaterPositionErrorCode.PreconditionFailed);
-    return { ...dependencies, resource_versions: { ...dependencies.resource_versions, [DeviceResource.Syringe]: version }, sources: parent.dependency_versions.sources };
+    check(device.value.resources.SYRINGE.resource_version !== null, WaterPositionErrorCode.PreconditionFailed);
+    return intakeDependencyVersions(device, parent.dependency_versions.sources);
   }
 }
 const lifecycleErrors: Readonly<Record<WaterLifecycleErrorCode, WaterPositionErrorCode>> = Object.freeze({
