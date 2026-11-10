@@ -4,7 +4,7 @@
 
 [前置清洗定位](<clean-position.md>)的检查及零位移 advance 使用单任务提交推进。inspect 进入 lift；已到位且停止已确认时，lift、waste、lower 分别进入 waste、lower、intake_valve。
 
-停止依据不足时仍生成零步运动，不能用纯进度提交替代。派发及新鲜查询由后续清洗执行器接入。正式服务继续保持当前计划子集。
+停止依据不足时仍生成零步运动，不能用纯进度提交替代。[清洗执行器](<clean-position-executor.md>)负责派发和新鲜查询，正式服务继续保持当前计划子集。
 
 ## 草稿与工厂
 

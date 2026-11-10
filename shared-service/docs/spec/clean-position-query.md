@@ -4,7 +4,7 @@
 
 [清洗定位](<clean-position.md>)成功后，新鲜查询为下一定位单元补齐资源版本。lift 和 lower 缺少 Z 版本时查询 STATE Z；waste 缺少平台版本时查询 STATE PLATFORM。inspect 先通过[纯进度提交](<clean-position-advance.md>)进入 lift。
 
-本功能接入候选准备、私存匹配及重放。清洗发送执行器由后续接入，正式服务准入沿用[单加水受理](<service-water.md>)。
+查询接入候选准备、私存匹配及重放。[清洗发送执行器](<clean-position-executor.md>)负责查询派发，正式服务准入沿用[单加水受理](<service-water.md>)。
 
 清洗查询复用 CleanPositionContext 的固定任务、父子身份及首次循环门禁。任务须运行且无在途、暂停或取消意图。针筒内容须已知且精确为空，父依赖须完整匹配当前设备。设备同步、许可和空闲状态须有效，未决影响须为空。
 
@@ -14,7 +14,7 @@
 
 WaterPositionQueryContext 保留原入口及行为，依赖仍采用 positionDependencyVersions。CleanPositionQueryContext 采用完整 intakeDependencyVersions，保留针筒、阀及液路版本。上下文与最终候选均深复制冻结。
 
-[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)增加查询入口 createPositionQueryContext。water 和 add 分别选择具体上下文，其余动作拒绝。加水查询执行器本轮继续使用原上下文入口。
+[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)提供 createPositionQueryContext。water 和 add 分别选择具体上下文，其余动作拒绝。[共同查询执行核心](<../../src/application/tasks/position-query-executor.ts>)通过该入口重算查询。
 
 ## 草稿与因果顺序
 
