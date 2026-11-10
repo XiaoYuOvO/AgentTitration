@@ -1,6 +1,6 @@
 # 加水取排液阀候选
 
-[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水取排液阀的预留与成功结算。候选遵守[取排液阀规格](<../spec/water-valve-transition.md>)。[阀两实体提交](<valve-effect-commit.md>)负责私存重算与重放，[阀执行器](<water-valve-executor.md>)负责命令派发和事实结算。服务准入保持全等待和单 UV。
+[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水取排液阀的预留与成功结算。候选遵守[取排液阀规格](<../spec/water-valve-transition.md>)。[阀两实体提交](<valve-effect-commit.md>)负责私存重算与重放，[阀执行器](<water-valve-executor.md>)负责命令派发和事实结算。服务准入见[单加水运行会话](<runtime-water-service.md>)。
 
 ## 固定参数与受控前提
 
@@ -12,11 +12,11 @@
 
 排液父阶段为 target，方向为 dispense。当前定位依赖须匹配，三轴参考与停止依据须有效，目标位置及深度须已到位。取液父阶段为 source，方向为 aspirate，安全高度及预算前提见[取液阀说明](<water-intake-valve.md>)。
 
-上下文复核通信、许可、阀能力和阀版本。只读命令固定为 VALVE，参数取自 transfer_valve。本次依赖包含位置、阀及液路版本；取液另保留针筒资源及来源库存依赖。
+[阀共用校验](<../../src/application/actions/valve-context-support.ts>)复核通信、许可、阀能力和位置停止依据，上下文另核对阀版本。只读命令固定为 VALVE，参数取自 transfer_valve。本次依赖包含位置、阀及液路版本；取液另保留针筒资源及来源库存依赖。
 
 ## 预留与成功结算
 
-预留保存完整 DeviceUnit 和任务、设备两实体替换值。父子 pending_unit_id 及 inflight_unit 绑定同一单元，当前阶段保持原值。任务存储版本、task_version 和 progress_seq 各增加 1。
+[阀共同函数](<../../src/application/tasks/valve-transition-support.ts>)装配完整 DeviceUnit 和任务、设备两实体替换值。父子 pending_unit_id 及 inflight_unit 绑定同一单元，当前阶段保持原值。任务存储版本、task_version 和 progress_seq 各增加 1。
 
 设备和液路版本增加，阀输出退为 operation_unknown，旧输出保留为候选。针筒内容、资源位置及来源事实保持原值。成功子阶段为 pump，取液父阶段为 aspirate，排液父阶段为 dispense。父 node_index 增加 1。
 
@@ -39,4 +39,4 @@
 
 [共用夹具](<../../tests/fixtures/water-valve.ts>)生成已到位上下文和关联完整的阀成功事实。[快照测试](<../../tests/simulation/snapshot-fixture.test.ts>)另验证参数范围、取排液区别，以及旧快照省略参数后保持原格式与哈希。
 
-取排液兼容验证、类型检查及构建结果见[取液阀说明](<water-intake-valve.md#验证入口>)。[排液泵候选](<water-pump-transition.md>)已接入精确余量与预算确认，取液泵及库存结算仍待接入。
+前置清洗及阀共同函数的 7 个文件、87 项兼容回归通过，覆盖清洗定位、查询、发送及加水取排液阀。类型检查与构建通过，lint 为 0 条错误、94 条复杂度警告。[完整加水驱动](<water-driver.md>)已串联取排液泵及库存结算。

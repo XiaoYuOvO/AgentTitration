@@ -2,10 +2,9 @@ import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import type { WaterProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions, TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { WaterValveError, WaterValveErrorCode, requireValve, valveReady, valveAt } from "./valve-context-support.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -22,11 +21,7 @@ import { WaterLifecycleContext } from "../tasks/water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/water-lifecycle-types.js";
 export { valveDependencyVersions } from "./water-transfer-dependencies.js";
 
-export enum WaterValveErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }
-export class WaterValveError extends Error {
-  constructor(readonly code: WaterValveErrorCode, options?: ErrorOptions) { super(code, options); this.name = "WaterValveError"; }
-}
-export function requireValve(condition: boolean, code = WaterValveErrorCode.InvalidState): asserts condition { if (!condition) throw new WaterValveError(code); }
+export { WaterValveError, WaterValveErrorCode, requireValve } from "./valve-context-support.js";
 export type WaterValveParent = Extract<WaterProgress, { completed: false }>;
 export type WaterValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
@@ -67,18 +62,8 @@ export class WaterValveContext {
   }
   get nextStage() { return directions[this.transfer.direction].nextStage; }
   dependencies(device = this.device): DependencyVersions { return directions[this.transfer.direction].dependencies(device, this.parent); }
-  private ready(): boolean {
-    const value = this.device.value, capability = value.capabilities.VALVE;
-    return value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-      && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0
-      && capability.knowledge === PhysicalKnowledge.Known && capability.value;
-  }
-  at(resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean {
-    const axis = this.device.value.resources[resource];
-    return axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None
-      && axis.position.knowledge === PhysicalKnowledge.Known && axis.position.value === position
-      && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value;
-  }
+  private ready(): boolean { return valveReady(this.device); }
+  at(resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean { return valveAt(this.device, resource, position); }
 }
 type ValveState = ReturnType<typeof parentState>;
 type ValveConfiguration = NonNullable<ValidatedTaskDefinition["snapshot"]["actions"]["transfer_valve"]>;
