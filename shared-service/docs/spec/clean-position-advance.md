@@ -2,7 +2,7 @@
 
 ## 范围与依赖
 
-[前置清洗定位](<clean-position.md>)的检查及零位移 advance 使用单任务提交推进。inspect 进入 lift；已到位且停止已确认时，lift、waste、lower 分别进入 waste、lower、intake_valve。
+[前置清洗定位](<clean-position.md>)的检查、零位移及[完成后交接](<clean-parent-advance.md>)使用单任务 advance 提交。inspect 进入 lift。已到位且停止已确认时，定位进入下一清洗阶段。默认单循环的 done 交接至父 Source，并清空清洗子进度。
 
 停止依据不足时仍生成零步运动，不能用纯进度提交替代。[清洗执行器](<clean-position-executor.md>)负责派发和新鲜查询，正式服务继续保持当前计划子集。
 
@@ -12,11 +12,11 @@
 
 positionAdvanceDraft 共用草稿装配、任务版本更新和输出校验。prepareWaterPositionAdvance 继续重算加水决策，保留原接口与载荷。prepareCleanPositionAdvance 通过 CleanPositionContext 重算清洗决策，只接受 advance。
 
-静态定位工厂增加纯进度入口 preparePositionAdvance。water 和 add 分别调用各自构造器；其他动作拒绝。添加仍限定前置清洗初次定位，普通来源及排液阶段不能调用该入口。
+静态定位工厂增加纯进度入口 preparePositionAdvance。water 和 add 分别调用各自构造器；其他动作拒绝。添加限定前置清洗定位及默认单循环的 done 交接，普通来源及排液阶段不能调用该入口。
 
 ## 进度与发布
 
-采用清洗决策的 next_progress，父 node_index 增加 1。任务实体版本、task_version 和 progress_seq 各增加 1，updated_at 使用 now_ms。两级在途标记及 inflight_unit 均为空，循环、预算及业务量保持原值。
+采用清洗决策的 next_progress，父 node_index 增加 1。任务实体版本、task_version 和 progress_seq 各增加 1，updated_at 使用 now_ms。两级在途标记及 inflight_unit 均为空。done 交接时清空清洗子进度，其余阶段保留循环字段。预算及业务量保持原值。
 
 correlation 保存任务、动作及操作 UUID，去除 unit_id、communication_generation 和 pico_request_id。生成纯进度候选不发送设备命令，设备、库存及液路保持原值。
 

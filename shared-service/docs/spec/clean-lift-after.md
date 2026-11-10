@@ -4,7 +4,7 @@
 
 [双泵发送](<clean-parallel-pump-executor.md>)完整成功后，默认单循环清洗进入 lift_after。本功能复用[清洗定位](<clean-position.md>)、定位两实体提交及原发送入口，将 Z 抬至安全高度 0，再进入 clean_progress.done。
 
-父添加仍为 PreClean，添加量、预算及任务动作下标保持原值。多循环和父添加收尾另行接入。本轮末次抬针只接受 cycle_count 为 1、cycle_index 为 0 的前置清洗。
+抬针结算后父添加仍为 PreClean，添加量、预算及任务动作下标保持原值。随后通过[父添加推进](<clean-parent-advance.md>)交接到 Source。末次抬针只接受 cycle_count 为 1、cycle_index 为 0 的前置清洗，多循环另行接入。
 
 ## 当前依据
 
