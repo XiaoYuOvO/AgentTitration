@@ -1,6 +1,6 @@
 # 前置清洗针筒取液候选
 
-[CleanIntakePumpReservation](<../../src/application/tasks/clean-intake-pump-transition.ts>)按[清洗取液泵规格](<../spec/clean-intake-pump.md>)构造三实体候选。完整成功后确认清洗液及入口库存，并进入带截止时间的 settle 阶段。私存匹配、发送与后续双泵仍待接入。
+[CleanIntakePumpReservation](<../../src/application/tasks/clean-intake-pump-transition.ts>)按[清洗取液泵规格](<../spec/clean-intake-pump.md>)构造三实体候选。完整成功后确认清洗液及入口库存，并进入带截止时间的 settle 阶段。[三实体持久化](<clean-intake-pump-commit.md>)已接入私存重算、重放与恢复。发送与后续双泵仍待接入。
 
 ## 本次受控前提
 

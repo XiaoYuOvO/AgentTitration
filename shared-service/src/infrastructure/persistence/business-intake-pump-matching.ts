@@ -5,8 +5,8 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationIntakePumpDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterIntakePumpReservation } from "../../application/tasks/water-intake-pump-transition.js";
-import type { WaterIntakePumpTransition } from "../../application/tasks/water-intake-pump-transition.js";
+import { createIntakePumpReservation } from "../../application/tasks/intake-pump-reservation.js";
+import type { SyringeIntakeTransition } from "../../application/tasks/water-syringe-motion.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, IntakePumpBefore, PublishedEffectSettlement, PublishedIntakePumpSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, singleMemberEffectEvidence } from "./single-member-effect-facts.js";
@@ -26,7 +26,7 @@ class IntakeEffectContext {
     if (task.entity_id !== draft.correlation.task_id || task.value.action_ids[task.value.action_index] !== draft.correlation.action_id) return undefined;
     return new IntakeEffectContext(state, draft, task, device, inventory);
   }
-  matches(transition: WaterIntakePumpTransition): boolean {
+  matches(transition: SyringeIntakeTransition): boolean {
     return transition.phase === this.draft.payload.phase && sameValue(transition.changes, this.draft.changes)
       && sameValue(transition.input_event_ids, this.draft.input_event_ids) && sameValue(transition.settlement_keys, this.draft.settlement_keys);
   }
@@ -45,7 +45,7 @@ class IntakeReserveHandler extends IntakePhaseHandler {
     const identity = context.draft.correlation;
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
     const inventories = [...context.state.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
-    const original = WaterIntakePumpReservation.create({ task: context.task, device: context.device, inventories,
+    const original = createIntakePumpReservation({ task: context.task, device: context.device, inventories,
       now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     return context.matches(original.reservation);
   }
@@ -53,7 +53,7 @@ class IntakeReserveHandler extends IntakePhaseHandler {
 class IntakeSettleHandler extends IntakePhaseHandler {
   override matches(context: IntakeEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
-    const identity = reservation.draft.correlation, original = WaterIntakePumpReservation.create({ ...reservation.intake_before,
+    const identity = reservation.draft.correlation, original = createIntakePumpReservation({ ...reservation.intake_before,
       inventories: [reservation.intake_before.inventory], now_ms: reservation.draft.payload.now_ms,
       execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = singleMemberEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {

@@ -11,7 +11,7 @@ import { createCleanPositionContext } from "./clean-position.js";
 import { createWaterValveObservation, waterValveBinding } from "./water-valve.js";
 import { waterPumpBinding } from "./water-pump.js";
 
-export function createCleanIntakePumpContext(): ActionContext {
+export function createCleanIntakeValveContext(): ActionContext {
   const base = createCleanPositionContext(CleanStage.IntakeValve), fixed = ValidatedTaskDefinition.create(base.task), parent = base.task.value.progress;
   if (!fixed || parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Pre-clean required.");
   const target = fixed.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: parent.clean_progress.waste_id });
@@ -27,8 +27,10 @@ export function createCleanIntakePumpContext(): ActionContext {
       skip_basis: { kind: CleanSkipBasisKind.SameSource, liquid_path_version: path.version, evidence_ids: [fixtureId(205)], source_id: fixtureId(42), batch_id: fixtureId(52), action: ActionType.Add } },
     capabilities: { ...base.device.value.capabilities, VALVE: base.device.value.capabilities.X, SYRINGE: base.device.value.capabilities.X },
     resources: { ...resources, X: at(resources.X, target.x_steps), Y: at(resources.Y, target.y_steps), Z: at(resources.Z, target.z_steps), SYRINGE: at(resources.X, 0) } } };
-  const input = { ...base, device, task: { ...base.task, value: { ...base.task.value, progress: { ...parent, dependency_versions: intakeDependencyVersions(device, []) } } } };
-  const valve = CleanValveReservation.create(input), changes = valve.reservation.changes;
+  return { ...base, device, task: { ...base.task, value: { ...base.task.value, progress: { ...parent, dependency_versions: intakeDependencyVersions(device, []) } } } };
+}
+export function createCleanIntakePumpContext(): ActionContext {
+  const input = createCleanIntakeValveContext(), valve = CleanValveReservation.create(input), changes = valve.reservation.changes;
   const settled = valve.settle({ task: changes[0].replacement, device: changes[1].replacement, now_ms: 1500 }, waterValveBinding, createWaterValveObservation(valve), fixtureId(3000));
   return { ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, now_ms: 2000,
     execution_identity: { unit_id: waterPumpBinding.unit_id, operation_id: waterPumpBinding.operation_id, pause_id: fixtureId(3001) } };
