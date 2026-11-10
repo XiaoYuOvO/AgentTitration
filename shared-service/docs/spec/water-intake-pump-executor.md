@@ -2,7 +2,7 @@
 
 ## 入口与身份
 
-WaterIntakePumpExecutor 接入[三实体取液提交](<intake-pump-effect-commit.md>)。执行器完成一次 PMOVE SYRINGE 的预留、派发和原终态结算，成功后进入 aspirate/done。完整加水驱动由后续阶段接入，服务准入保持全等待和单 UV。
+WaterIntakePumpExecutor 接入[三实体取液提交](<intake-pump-effect-commit.md>)。执行器完成一次 PMOVE SYRINGE 的预留、派发和原终态结算，成功后进入 aspirate/done。[完整加水驱动](<water-driver.md>)组织取排液批次，服务准入保持全等待和单 UV。
 
 请求、结果及选项复用 WaterPumpExecutionRequest、WaterPumpExecutionResult 和 WaterPumpExecutorOptions。状态与错误码沿用已有泵闭合枚举。请求绑定任务版本、动作及取液子节点，并携带单元、操作和两次提交 UUID。
 

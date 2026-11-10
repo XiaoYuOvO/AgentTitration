@@ -2,7 +2,7 @@
 
 ## 范围与入口
 
-本功能承接[取液阀切换](<water-intake-valve.md>)发布的 aspirate/pump，构造 PMOVE SYRINGE 的三实体预留与完整成功结算候选。候选包含任务、设备和来源库存。[三实体提交](<intake-pump-effect-commit.md>)负责私存重算和重放。取液执行器由后续阶段接入，服务准入保持全等待和单 UV。
+本功能承接[取液阀切换](<water-intake-valve.md>)发布的 aspirate/pump，构造 PMOVE SYRINGE 的三实体预留与完整成功结算候选。候选包含任务、设备和来源库存。[三实体提交](<intake-pump-effect-commit.md>)负责私存重算和重放。[取液执行器](<water-intake-pump-executor.md>)负责派发和原终态结算，服务准入保持全等待和单 UV。
 
 受控上下文复用固定任务和生命周期校验。任务须运行中，父阶段为 aspirate，子方向为 aspirate、阶段为 pump、位置为绑定固定水源。动作身份、批次及标定须匹配。父子在途标记为空，选量等于本批脉冲且大于 0，确认量为 0，选量不超过动作剩余量。
 
