@@ -2,7 +2,7 @@
 
 ## 范围
 
-[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 的首次前置清洗取液阀，成功后进入 aspirate。发送执行器和清洗双泵另行接入。
+[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 的首次前置清洗取液阀，成功后进入 aspirate。[清洗阀执行器](<clean-valve-executor.md>)负责发送及事实结算，清洗双泵另行接入。
 
 ## 静态候选工厂
 

@@ -2,13 +2,13 @@
 
 ## 目标与输入
 
-WaterValveExecutor 接入[阀两实体提交](<valve-effect-commit.md>)，执行一次加水取液或排液阀切换。执行器复用唯一设备发送器及事实记录端口。成功后进入对应泵阶段。取液行为见[固定水源取液阀](<water-intake-valve.md>)。[完整加水驱动](<water-driver.md>)组织批次及父完成，服务准入保持全等待和单 UV。
+WaterValveExecutor 接入[阀两实体提交](<valve-effect-commit.md>)，执行一次加水取液或排液阀切换。执行器复用唯一设备发送器及事实记录端口。成功后进入对应泵阶段。取液行为见[固定水源取液阀](<water-intake-valve.md>)。[完整加水驱动](<water-driver.md>)组织批次及父完成，服务准入见[单加水受理](<service-water.md>)。
 
 请求绑定任务版本、动作、下标及取排液子节点。调用方提供单元、操作及预留和结算 UUID。执行器复制并冻结请求，构造时复制固定快照引用。状态及结果使用独立闭合枚举和错误联合。
 
 ## 预留与派发
 
-执行器串行处理一个请求，忙碌请求拒绝。实例阻塞后，后续请求保持阻塞。准备阶段读取当前任务、设备，核对身份和版本。两次提交身份须有效，任务及实时前提由 WaterValveReservation.create 核对。
+WaterValveExecutor 浅继承共同 ValveExecutor，并固定原加水身份范围。共同核心串行处理一个请求，忙碌请求拒绝。实例阻塞后，后续请求保持阻塞。准备阶段读取当前任务、设备，核对身份和版本。两次提交身份须有效，静态阀工厂仍通过 WaterValveReservation.create 核对加水实时前提。[清洗阀执行器](<clean-valve-executor.md>)复用共同发送和结算流程。
 
 普通发送授权须有效，已发布设备与 DevicePort.snapshot 的通信代次须一致。预留草稿固定原任务、动作、单元、操作及通信代次，不沿用调用方 Pico 编号。
 
