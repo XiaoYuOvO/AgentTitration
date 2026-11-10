@@ -2,7 +2,7 @@
 
 ## 目标
 
-MCP 通过正式 CLI 启动的共享服务完成等待与单 UV。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
+MCP 通过正式 CLI 启动的共享服务完成等待、单 UV 和单加水。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
 
 ## 装配
 
@@ -18,7 +18,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 正常路径依次验证：
 
-1. 服务诊断披露 all_wait、single_uv 和 hardware_verified=false。
+1. 服务诊断披露 all_wait、single_uv、single_water 和 hardware_verified=false。
 2. 默认预览只返回预览结果。
 3. 同步等待计划成功，再异步提交 500 步 UV。
 4. 同一 request_id 再次提交返回同一 task_id。
@@ -26,6 +26,8 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 6. 服务退出后，从完整发布链核对任务、预算与 8750 nL 库存扣减。
 7. 服务重启后，新会话可查询旧成功任务。旧 MCP 会话报告实例变化，写请求保持未重投。
 8. 新实例可完成新等待任务。初始化数据和凭据保持原字节。
+
+单加水路径使用[正式液路准备](<../../../shared-service/docs/spec/runtime-water-service.md>)，不直接修改设备或内容。工具提交 2500 nL 单加水，同请求返回同一任务。工具查询父完成和 100 步预算确认，退出后从完整发布链核对空针筒及来源库存扣减。原等待与 UV 验收继续保留。
 
 恢复路径使用 3600 秒等待任务。工具确认任务已运行后退出服务，再启动新实例。新 MCP 会话必须读到 interrupted、RECOVERY_REQUIRED 和原进度。诊断显示 all_wait，新的等待提交仍由实验名额门禁拒绝。原请求登记只属于旧实例，任务恢复不重建旧请求登记。
 

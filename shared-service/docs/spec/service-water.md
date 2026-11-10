@@ -6,7 +6,7 @@ ServiceApplication 增加单加水驱动，使用[完整加水驱动](<water-dri
 
 装配方须在 supported_plans 中显式加入 single_water，并提供 water_factory。工厂接收本次串行提交端口和固定快照，返回完整加水执行入口。默认支持范围继续为 all_wait、single_uv。
 
-[正式运行会话](<runtime-uv-service.md>)当前只准备 UV，针筒内容仍未知，继续声明 all_wait、single_uv。显式模拟液路准备由后续独立方案接入。缺少可信内容时，单加水预检拒绝受理。
+[正式运行会话](<runtime-water-service.md>)准备本次平台、针筒及阀，并通过显式模拟声明建立空针筒依据。准备成功后，宿主声明 all_wait、single_uv、single_water。缺少可信内容时，单加水预检拒绝受理。
 
 ## 受理前提与首次发布
 

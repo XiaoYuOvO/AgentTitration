@@ -6,7 +6,7 @@
 
 PhysicalBasis.SimulationDeclared 的值为 simulation_declared，表示宿主对模拟初始条件的声明。已确认模拟空针筒使用该依据，hardware_verified 保持 false。库存及已有任务保持原值，旧日志继续保留。
 
-本轮接入候选、刷盘、重放和恢复交接。正式运行会话的 XYZ、针筒、阀准备及单加水能力装配由后续接入，当前仍只开放全等待和单 UV。
+声明的候选、刷盘、重放和恢复交接遵守本规格。[正式运行会话](<runtime-water-service.md>)在 XYZ、针筒及阀准备后提交声明，再开放单加水。
 
 ## 前提与候选
 
