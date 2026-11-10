@@ -4,7 +4,7 @@
 
 本切片将[清洗定位决策](<clean-position.md>)装入完整 DeviceUnit，构造任务和设备两实体候选。支持前置清洗的 lift、waste、lower。inspect 和已确认停止的零位移推进使用[纯进度提交](<clean-position-advance.md>)。
 
-候选通过[定位两实体提交](<position-effect-commit.md>)接入写入器。私存和重放按固定动作选择清洗构造器，核对原预留及完整事实链。清洗执行器的发送与查询由后续装配接入，正式服务继续保持当前计划子集。
+候选通过[定位两实体提交](<position-effect-commit.md>)接入写入器。私存和重放按固定动作选择清洗构造器，核对原预留及完整事实链。[清洗发送执行器](<clean-position-executor.md>)负责派发与新鲜查询，正式服务继续保持当前计划子集。
 
 ## 共同预留与投影
 

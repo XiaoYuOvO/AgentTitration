@@ -19,7 +19,7 @@
 
 [唯一发送器](<../../src/infrastructure/device/at1-device-port.ts>)负责实际发送前的意图刷盘。执行器固定任务、动作、单元和操作关联，Pico 编号由设备端口分配。[私存匹配](<../../src/infrastructure/persistence/business-position-matching.ts>)从原基值与真实事实重算替换值，保持严格因果顺序。
 
-成功只推进本次定位子阶段。预算、库存和整个液路保持原值。[新鲜查询执行器](<water-position-query.md>)提供后续平台、Z 查询及依赖刷新。[零位移入口](<water-position-advance.md>)通过同一执行器的 advance 提交任务。完整编排遵守[加水驱动](<water-driver.md>)。
+成功只推进本次定位子阶段。预算、库存和整个液路保持原值。[新鲜查询执行器](<water-position-query.md>)提供后续平台、Z 查询及依赖刷新。[零位移入口](<water-position-advance.md>)通过同一执行器的 advance 提交任务。
 
 ## 故障与诊断
 

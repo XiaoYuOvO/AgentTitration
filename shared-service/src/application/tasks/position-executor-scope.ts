@@ -1,7 +1,9 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { CleanPositionError } from "../actions/clean-position.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
-import { WaterPositionError } from "./position-transition-support.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
 
 export abstract class PositionExecutorScope<A extends PositionAction> {
   abstract matches(task: SimulationTaskEntity, request: PositionIdentityRequest<A>): boolean;
@@ -15,4 +17,14 @@ class WaterPositionScope extends PositionExecutorScope<ActionType.Water> {
       && progress.transfer_progress?.node_id === request.identity.node_id;
   }
 }
+class PreCleanPositionScope extends PositionExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PreClean
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
 export const waterPositionScope = Object.freeze(new WaterPositionScope());
+export const preCleanPositionScope = Object.freeze(new PreCleanPositionScope());

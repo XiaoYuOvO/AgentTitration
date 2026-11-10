@@ -1,5 +1,6 @@
 import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
+import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
@@ -46,12 +47,12 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean }> = {}) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id });
-  let base = createWaterPositionContext();
+  let base = seed ?? createWaterPositionContext();
   if (initial.capacity_nl !== undefined) {
     const { content_hash: _hash, ...original } = base.task.value.snapshot, content = { ...original, actions: { ...original.actions, syringe_capacity_nl: initial.capacity_nl } };
     base = { ...base, task: { ...base.task, value: { ...base.task.value, snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };

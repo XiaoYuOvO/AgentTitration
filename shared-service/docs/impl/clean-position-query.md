@@ -1,6 +1,6 @@
 # 清洗定位新鲜查询
 
-[清洗查询上下文](<../../src/application/tasks/clean-position-query.ts>)已接入定位后的两实体刷新，遵守[清洗查询规格](<../spec/clean-position-query.md>)。清洗发送执行器仍待接入。
+[清洗查询上下文](<../../src/application/tasks/clean-position-query.ts>)已接入定位后的两实体刷新，遵守[清洗查询规格](<../spec/clean-position-query.md>)。查询派发已接入[清洗发送链](<clean-position-executor.md>)。
 
 ## 上下文与投影
 
