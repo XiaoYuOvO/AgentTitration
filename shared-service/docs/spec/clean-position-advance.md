@@ -28,8 +28,8 @@ correlation 保存任务、动作及操作 UUID，去除 unit_id、communication
 
 ## 代码与验证
 
-清洗入口位于 application/tasks/clean-position-advance.ts，共同装配位于 position-effect-draft.ts。静态工厂与私存推进匹配分别位于 position-reservation.ts 和 business-position-advance-matching.ts。
+[清洗入口](<../../src/application/tasks/clean-position-advance.ts>)使用[共同草稿装配](<../../src/application/tasks/position-effect-draft.ts>)。[静态工厂](<../../src/application/tasks/position-reservation.ts>)供[私存推进匹配](<../../src/infrastructure/persistence/business-position-advance-matching.ts>)重算完整候选。
 
-关键测试覆盖检查及 3 个已到位阶段，验证无需运动版本仍可推进。保留非零位移、停止未知、依赖变化及候选篡改的拒绝回归。同步门控、同步失败、重复提交、完整重放及恢复中断须验证。设备、库存与液路始终保持原值。
+关键测试覆盖检查及 3 个已到位阶段，验证无需运动版本仍可推进。保留非零位移、停止未知、依赖变化及候选篡改的拒绝回归。同步门控、同步失败、重复提交、完整重放及恢复中断须验证。纯进度提交保留设备、库存及液路原值。
 
 运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`。关键测试使用 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。每轮计数遵守[项目约定](<../../../AGENTS.md#功能交付与验证>)。
