@@ -1,6 +1,6 @@
 # 前置清洗双泵候选
 
-[CleanParallelReservation](<../../src/application/tasks/clean-parallel-transition.ts>)按[双泵规格](<../spec/clean-parallel-pump.md>)构造同板 PAR。候选承接排液阀成功，完整成功后进入 lift_after。私存及发送仍待接入。
+[CleanParallelReservation](<../../src/application/tasks/clean-parallel-transition.ts>)按[双泵规格](<../spec/clean-parallel-pump.md>)构造同板 PAR。候选承接排液阀成功，完整成功后进入 lift_after。[私存与重放](<clean-parallel-pump-commit.md>)已接入，设备发送仍待接入。
 
 ## 当前上下文与原语
 

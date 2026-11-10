@@ -15,7 +15,7 @@ import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { M1FactDraftSchema } from "../../../../contracts/src/device-observation.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft, SimulationValveEffectDraft, SimulationPumpEffectDraft, SimulationIntakePumpDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft, SimulationValveEffectDraft, SimulationPumpEffectDraft, SimulationIntakePumpDraft, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -23,6 +23,7 @@ import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js";
 import { isIntakePumpEffect, intakePumpEffectMatches } from "./business-intake-pump-matching.js";
+import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-clean-parallel-matching.js";
 import { isPumpEffect, pumpEffectMatches } from "./business-pump-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
@@ -56,7 +57,9 @@ export type PublishedValveSettlement = Readonly<{ draft: SimulationValveEffectDr
 export type PublishedPumpSettlement = Readonly<{ draft: SimulationPumpEffectDraft; receipt: DurableReceipt; pump_before: EffectBefore | null }>;
 export type IntakePumpBefore = EffectBefore & Readonly<{ inventory: SimulationInventoryEntity }>;
 export type PublishedIntakePumpSettlement = Readonly<{ draft: SimulationIntakePumpDraft; receipt: DurableReceipt; intake_before: IntakePumpBefore | null }>;
-export type PublishedEffectSettlement = PublishedSettlement | PublishedPositionSettlement | PublishedValveSettlement | PublishedPumpSettlement | PublishedIntakePumpSettlement;
+export type CleanParallelBefore = EffectBefore & Readonly<{ inventories: readonly SimulationInventoryEntity[] }>;
+export type PublishedCleanParallelSettlement = Readonly<{ draft: SimulationCleanParallelDraft; receipt: DurableReceipt; parallel_before: CleanParallelBefore | null }>;
+export type PublishedEffectSettlement = PublishedSettlement | PublishedPositionSettlement | PublishedValveSettlement | PublishedPumpSettlement | PublishedIntakePumpSettlement | PublishedCleanParallelSettlement;
 export type DurableFact = Readonly<{ draft: DurableFactDraft; receipt: DurableReceipt; service_instance_id: string }>;
 type AlreadyCommitted = Extract<CommitResult, { status: "already_committed" }>;
 export type PreparedBusinessCommit = Readonly<{
@@ -147,7 +150,7 @@ export class BusinessCommitState {
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
       ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
-    const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft))
+    const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft) || isCleanParallelEffect(draft))
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
     const entities = new Map(this.entities);
     for (const change of draft.changes) entities.set(entityKey(change), structuredClone(change.replacement));
@@ -203,6 +206,9 @@ export class BusinessCommitState {
     return null;
   }
   private pumpConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (isCleanParallelEffect(draft) && !cleanParallelEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Clean parallel effect does not match its durable reservation and facts.");
+    }
     if (isIntakePumpEffect(draft) && !intakePumpEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Intake pump effect does not match its durable reservation and facts.");
     }
@@ -253,16 +259,17 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private effectBefore(draft: SimulationPositionEffectDraft | SimulationValveEffectDraft | SimulationPumpEffectDraft | SimulationIntakePumpDraft): EffectBefore | IntakePumpBefore | null {
+  private effectBefore(draft: SimulationPositionEffectDraft | SimulationValveEffectDraft | SimulationPumpEffectDraft | SimulationIntakePumpDraft | SimulationCleanParallelDraft): EffectBefore | IntakePumpBefore | CleanParallelBefore | null {
     const task = this.entities.get(`task/${draft.changes[0].entity_id}`), device = this.entities.get(`device/${draft.changes[1].entity_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return null;
+    if (isCleanParallelEffect(draft)) return { task, device, inventories: [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory) };
     if (isIntakePumpEffect(draft)) {
       const inventory = this.entities.get(`inventory/${draft.changes[2].entity_id}`);
       return inventory?.entity_kind === EntityKind.Inventory ? { task, device, inventory } : null;
     }
     return { task, device };
   }
-  private publish({ draft, content_hash }: CommitSnapshot, entities: Map<string, SimulationBusinessEntity>, receipt: DurableReceipt, before: EffectBefore | IntakePumpBefore | null): void {
+  private publish({ draft, content_hash }: CommitSnapshot, entities: Map<string, SimulationBusinessEntity>, receipt: DurableReceipt, before: EffectBefore | IntakePumpBefore | CleanParallelBefore | null): void {
     const commits = new Map(this.commits), settlements = new Map(this.settlements);
     commits.set(draft.commit_id, { content_hash, receipt });
     if (isDeviceEffect(draft)) {
@@ -279,6 +286,9 @@ export class BusinessCommitState {
     }
     if (isIntakePumpEffect(draft)) {
       for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, intake_before: before && "inventory" in before ? before : null });
+    }
+    if (isCleanParallelEffect(draft)) {
+      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, parallel_before: before && "inventories" in before ? before : null });
     }
     const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);

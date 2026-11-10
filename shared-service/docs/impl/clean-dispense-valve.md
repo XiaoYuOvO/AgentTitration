@@ -1,6 +1,6 @@
 # 前置清洗排液阀
 
-[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)按[排液阀规格](<../spec/clean-dispense-valve.md>)选择取液或排液参数。排液阀承接原期限等待，完整成功后进入 parallel_dispense。[双泵候选](<clean-parallel-pump.md>)承接双泵阶段，私存、发送及完整添加驱动仍待接入。
+[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)按[排液阀规格](<../spec/clean-dispense-valve.md>)选择取液或排液参数。排液阀承接原期限等待，完整成功后进入 parallel_dispense。[双泵候选](<clean-parallel-pump.md>)及[私存提交](<clean-parallel-pump-commit.md>)承接双泵阶段，发送及完整添加驱动仍待接入。
 
 ## 阶段与内容前提
 

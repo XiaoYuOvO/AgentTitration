@@ -79,7 +79,7 @@ function evidenceMatches(state: EffectState, draft: SimulationEffectDraft, unit:
 }
 function settlementMatches(state: EffectState, draft: SimulationEffectDraft, unit: DeviceUnit): boolean {
   const reservation = state.settlements.get(singleMemberSettlementKey(draft.correlation.operation_id, EffectCommitPhase.Reserve));
-  if (!reservation || "position_before" in reservation || "valve_before" in reservation || "pump_before" in reservation || "intake_before" in reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
+  if (!reservation || "position_before" in reservation || "valve_before" in reservation || "pump_before" in reservation || "intake_before" in reservation || "parallel_before" in reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
   const device = state.entities.get(`device/${draft.changes[1].entity_id}`);
   return device?.entity_kind === EntityKind.Device && evidenceMatches(state, draft, unit, device, reservation);
 }
