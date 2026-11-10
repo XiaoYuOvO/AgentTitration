@@ -2,7 +2,7 @@
 
 ## 范围与请求
 
-CleanIntakePumpExecutor 接入[清洗取液持久化](<clean-intake-pump-commit.md>)，执行首次 Add 前置清洗的一次 PMOVE SYRINGE。成功后保存固定清洗量及 settle 截止时间。等待推进、双泵和完整添加驱动另行接入。
+CleanIntakePumpExecutor 接入[清洗取液持久化](<clean-intake-pump-commit.md>)，执行首次 Add 前置清洗的一次 PMOVE SYRINGE。成功后保存固定清洗量及 settle 截止时间。等待采用[原期限等待](<clean-wait.md>)，双泵和完整添加驱动另行接入。
 
 请求绑定任务版本、添加动作及清洗子节点，identity 保持 ActionType.Add 的具体关联。结果及选项沿用 WaterPumpExecutionResult 和 WaterPumpExecutorOptions，旧加水入口和闭合枚举保持原值。
 
