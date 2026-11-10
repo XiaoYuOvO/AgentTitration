@@ -11,7 +11,7 @@ import { TerminalCode } from "../../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
+import type { DeviceUnit, ExecutionUnit } from "../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
@@ -44,7 +44,7 @@ export function intakePumpTransition(phase: EffectCommitPhase, unit: SyringePump
   ] });
 }
 export function nextPumpVersion(value: number): number { requirePump(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
-export function updatedSyringeTask<P extends ActionProgress>(task: SimulationTaskEntity, progress: P, inflight_unit: SyringePumpUnit<P> | null, now_ms: number): SimulationTaskEntity {
+export function updatedSyringeTask<P extends ActionProgress>(task: SimulationTaskEntity, progress: P, inflight_unit: (ExecutionUnit & Readonly<{ next_progress: P }>) | null, now_ms: number): SimulationTaskEntity {
   requirePump(Number.isSafeInteger(now_ms)); const date = new Date(now_ms); requirePump(Number.isFinite(date.getTime()));
   return { ...task, version: nextPumpVersion(task.version), value: { ...task.value, task_version: nextPumpVersion(task.value.task_version),
     progress_seq: nextPumpVersion(task.value.progress_seq), updated_at: date.toISOString(), progress, inflight_unit } };
@@ -55,11 +55,13 @@ function reservedPhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>
     candidate: { value: physical.value, basis: physical.basis, evidence_ids: physical.evidence_ids, device_state_version: physical.device_state_version },
     unknown_reason: PhysicalUnknownReason.OperationUnknown } as const;
 }
-export function reservedSyringeDevice(device: SimulationDeviceEntity, path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>): SimulationDeviceEntity {
-  const pump = device.value.resources.SYRINGE, version = nextPumpVersion(device.value.device_state_version);
-  const syringe = { ...pump, position: pump.position.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.position, version) : pump.position,
+export function reservedPumpResource(pump: ResourcePhysicalState, version: number): ResourcePhysicalState {
+  return { ...pump, position: pump.position.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.position, version) : pump.position,
     board_position: pump.board_position.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.board_position, version) : pump.board_position,
     stopped: pump.stopped.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.stopped, version) : pump.stopped };
+}
+export function reservedSyringeDevice(device: SimulationDeviceEntity, path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>): SimulationDeviceEntity {
+  const version = nextPumpVersion(device.value.device_state_version), syringe = reservedPumpResource(device.value.resources.SYRINGE, version);
   return { ...device, version: nextPumpVersion(device.version), value: { ...device.value, device_state_version: version,
     resources: { ...device.value.resources, SYRINGE: syringe }, liquid_path: { ...path, version: nextPumpVersion(path.version), knowledge: PhysicalKnowledge.Unknown,
       syringe_contents: reservedPhysical(path.syringe_contents, version) } } };
