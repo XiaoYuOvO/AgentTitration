@@ -1,6 +1,6 @@
 # 前置清洗废液位定位
 
-[前置清洗定位](<../../src/application/actions/clean-position.ts>)已提供检查、抬针、废液位平移和下针候选，遵守[定位规格](<../spec/clean-position.md>)。下针成功后，清洗子阶段进入 intake_valve。[预留与成功结算](<clean-position-transition.md>)已提供两实体候选。[清洗定位提交](<position-effect-commit.md>)已接入私存重算及重放。[清洗发送链](<clean-position-executor.md>)已接入定位派发，阀与双泵执行链仍待接入。
+[前置清洗定位](<../../src/application/actions/clean-position.ts>)已提供检查、抬针、废液位平移和下针候选，遵守[定位规格](<../spec/clean-position.md>)。下针成功后，清洗子阶段进入 intake_valve。[预留与成功结算](<clean-position-transition.md>)已提供两实体候选。[清洗定位提交](<position-effect-commit.md>)已接入私存重算及重放。[清洗发送链](<clean-position-executor.md>)已接入定位派发，[取液阀发送](<clean-valve-executor.md>)已衔接下针后的切阀。清洗双泵仍待接入。
 
 ## 当前状态与阶段衔接
 

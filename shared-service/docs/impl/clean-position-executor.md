@@ -1,6 +1,6 @@
 # 清洗定位发送链
 
-[清洗定位执行器](<../../src/application/tasks/clean-position-executor.ts>)及[清洗查询执行器](<../../src/application/tasks/clean-position-query-executor.ts>)已串联前置清洗的定位、纯进度和查询，遵守[发送执行器规格](<../spec/clean-position-executor.md>)。定位完成后进入 intake_valve，阀和双泵仍待接入。
+[清洗定位执行器](<../../src/application/tasks/clean-position-executor.ts>)及[清洗查询执行器](<../../src/application/tasks/clean-position-query-executor.ts>)已串联前置清洗的定位、纯进度和查询，遵守[发送执行器规格](<../spec/clean-position-executor.md>)。定位完成后进入 intake_valve，[清洗阀执行器](<clean-valve-executor.md>)继续切阀至 aspirate。清洗双泵仍待接入。
 
 ## 动作范围与共同核心
 

@@ -111,7 +111,11 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
     }
     const entry = initial.water_entry ? { ...base, task: { ...base.task, value: { ...base.task.value, progress: null,
       budgets: base.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } } } : base;
-    const input = await seedWaterPosition(writer, { ...entry, device: { ...prepared, value: { ...prepared.value,
+    const progress = entry.task.value.progress;
+    const task = initial.prepare_valve && progress !== null && progress.dependency_versions.valve_version !== null
+      ? { ...entry.task, value: { ...entry.task.value, progress: { ...progress,
+        dependency_versions: { ...progress.dependency_versions, valve_version: prepared.value.liquid_path.valve.valve_version } } } } : entry.task;
+    const input = await seedWaterPosition(writer, { ...entry, task, device: { ...prepared, value: { ...prepared.value,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
       resources: { ...prepared.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
         Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } }, initial.device_only);

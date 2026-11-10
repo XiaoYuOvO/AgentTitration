@@ -1,6 +1,8 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterValveError } from "../actions/valve-context-support.js";
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { CleanPositionError } from "../actions/pre-clean-context.js";
+import { WaterValveError, WaterValveErrorCode } from "../actions/valve-context-support.js";
 import type { ValveAction, ValveIdentityRequest } from "./valve-execution.js";
 
 export abstract class ValveExecutorScope<A extends ValveAction> {
@@ -15,4 +17,14 @@ class WaterValveScope extends ValveExecutorScope<ActionType.Water> {
       && progress.transfer_progress?.node_id === request.identity.node_id;
   }
 }
+class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PreClean
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+}
 export const waterValveScope = Object.freeze(new WaterValveScope());
+export const preCleanValveScope = Object.freeze(new PreCleanValveScope());

@@ -1,6 +1,6 @@
 # 阀两实体日志提交
 
-加水取排液阀和[清洗取液阀](<clean-valve-commit.md>)已接入模拟写入器与重放，遵守[阀提交规格](<../spec/valve-effect-commit.md>)。提交同时更新任务和设备，库存及预算保持原值。[加水阀执行器](<water-valve-executor.md>)负责预留、命令派发及事实结算。清洗发送执行器仍待接入，服务准入见[单加水受理](<service-water.md>)。
+加水取排液阀和[清洗取液阀](<clean-valve-commit.md>)已接入模拟写入器与重放，遵守[阀提交规格](<../spec/valve-effect-commit.md>)。提交同时更新任务和设备，库存及预算保持原值。[加水阀执行器](<water-valve-executor.md>)负责预留、命令派发及事实结算。[清洗阀执行器](<clean-valve-executor.md>)已接入前置清洗取液阀，服务准入见[单加水受理](<service-water.md>)。
 
 ## 契约与私存重算
 
