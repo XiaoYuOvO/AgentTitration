@@ -97,7 +97,7 @@ effect_committed 使用 commit_id、phase、输入事实的 event_id、结算身
 
 量值使用整数脉冲、参考纳升、参考脉冲与标定版本重建。比例的整数分子、分母以规范十进制字符串保存，分母大于 0。量未知时数值为 null，另存原因与证据。
 
-每个物理状态保存 knowledge、basis、evidence_ids 和 device_state_version。knowledge 使用 known 或 unknown。basis 区分 command_derived、board_reported、operator_declared 和 measured。
+每个物理状态保存 knowledge、basis、evidence_ids 和 device_state_version。knowledge 使用 known 或 unknown。basis 区分 command_derived、board_reported、operator_declared、measured 和 simulation_declared。simulation_declared 由[模拟液路重置声明](<simulation-liquid-reset.md>)建立，证据引用该业务事件。
 
 command_derived 与 board_reported 均为名义或板端依据。只有独立测量证据才能使用 measured。设备重启或来源失效时，保留旧值为候选，不继续标为当前已知状态。
 

@@ -328,7 +328,7 @@ M1 的 SimulationInventory 使用 schema_version=1、mock=true 与独立模拟�
 | knowledge | known 或 unknown |
 | remaining | known 时为精确比例；unknown 时为 null |
 | reserved | 当前权威预留比例；未知结果仍保留占用 |
-| basis | known 时为 command_derived、board_reported、operator_declared、measured；unknown 时为 null |
+| basis | known 时为 command_derived、board_reported、operator_declared、measured 或 simulation_declared；unknown 时为 null |
 | evidence_ids | 当前依据的唯一事件 UUID 数组；known 至少 1 项 |
 | device_state_version | 关联主机设备版本或 null；人工库存可独立于设备观测 |
 | candidate | known 时为 null；unknown 时为旧余额候选对象或 null |
@@ -337,7 +337,7 @@ M1 的 SimulationInventory 使用 schema_version=1、mock=true 与独立模拟�
 
 候选对象保存 remaining、batch_id、basis、非空 evidence_ids 和可空 device_state_version。候选不作为当前可用余额；换批时保留原批次身份。详细未知影响从 operation_id 关联发送意图与核对记录。设备与库存实体使用同一 operation_id 保留和解除占用。
 
-物理状态使用同一闭合已知性结构，basis 复用库存的 4 类依据。每项保存当前主机 device_state_version。known 分支的 value 为具体量，basis 必填，evidence_ids 为非空唯一 UUID 数组，candidate 和 unknown_reason 为 null。unknown 分支的 value 与 basis 为 null，evidence_ids 可为空；unknown_reason 为 uninitialized、operation_unknown、communication_lost、recovery_required、evidence_invalidated、source_changed。candidate 为 null 或旧 value、basis、非空 evidence_ids、原 device_state_version 的闭合对象。
+物理状态使用同一闭合已知性结构，basis 复用库存的依据枚举。simulation_declared 表示[新模拟会话的显式声明](<simulation-liquid-reset.md>)，当前用于虚拟空针筒；该声明保持库存原值。每项保存当前主机 device_state_version。known 分支的 value 为具体量，basis 必填，evidence_ids 为非空唯一 UUID 数组，candidate 和 unknown_reason 为 null。unknown 分支的 value 与 basis 为 null，evidence_ids 可为空；unknown_reason 为 uninitialized、operation_unknown、communication_lost、recovery_required、evidence_invalidated、source_changed。candidate 为 null 或旧 value、basis、非空 evidence_ids、原 device_state_version 的闭合对象。
 
 资源状态保存可空的协议 resource_version，以及独立的 reference、position、board_position、stopped 物理状态。reference 的值为 NONE、HOME、MANUAL；UNKNOWN 使用外层 unknown 表达。位置值为 signed32 脉冲。counter_source 为 COMMAND、ENCODER、UNKNOWN，与板计数依据分开保留。stopped 的值为布尔，不以空闲模式代替停止事实。
 
