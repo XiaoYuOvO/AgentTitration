@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
@@ -17,8 +17,6 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/clean-intake-pump-executor.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
-import { CleanPositionQueryExecutor } from "../../src/application/tasks/clean-position-query-executor.js";
 import { CleanValveExecutor } from "../../src/application/tasks/clean-valve-executor.js";
 import { WaterIntakePumpExecutor } from "../../src/application/tasks/water-intake-pump-executor.js";
 import { WaterValveExecutor } from "../../src/application/tasks/water-valve-executor.js";
@@ -27,43 +25,12 @@ import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } fr
 import { WaterValveExecutionStatus as ValveStatus, WaterValveExecutionCode as ValveCode } from "../../src/application/tasks/water-valve-execution.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { fixtureId } from "../fixtures/action-context.js";
-import { createCleanIntakeValveContext } from "../fixtures/clean-intake-pump.js";
 import { waterIntakeRuntime } from "../fixtures/water-intake-runtime.js";
-import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
+import { cleanPumpRuntime as setup, cleanWaitRuntime as waitReady, cleanDispenseRuntime as dispenseReady } from "../fixtures/clean-pump-runtime.js";
 
-async function setup(at_pump = true) {
-  const original = createCleanIntakeValveContext(), parent = original.task.value.progress, { content_hash: _hash, ...content } = original.task.value.snapshot;
-  if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Pre-clean required.");
-  const configured = { ...content, bindings: { ...content.bindings, syringe_clean: fixtureId(44) },
-    actions: { ...content.actions, pre_clean: { ...content.actions.pre_clean, intake_us: 700, dispense_us: 1700, valve_settle_ms: 650 } } };
-  const seed = { ...original, task: { ...original.task, value: { ...original.task.value,
-    progress: { ...parent, clean_progress: { ...parent.clean_progress, stage: CleanStage.Inspect } },
-    snapshot: { ...configured, content_hash: createHash("sha256").update(canonicalJson(configured)).digest("hex") } } } };
-  const env = await waterPositionRuntime(true, { prepare_valve: true, syringe_position: 0 }, seed);
-  const position = new CleanPositionExecutor(env.options), query = new CleanPositionQueryExecutor(env.options);
-  function cursor() {
-    const task = env.current().task, progress = task.value.progress;
-    if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required.");
-    return { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: progress.action_id, action_index: progress.action_index, node_id: progress.clean_progress.node_id } };
-  }
-  const request = () => ({ ...cursor(), execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() }, reserve_commit_id: randomUUID(), settle_commit_id: randomUUID(), correlation: {} });
-  async function toPump() {
-    expect((await position.advance({ ...cursor(), operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} })).status).toBe(PositionStatus.Succeeded);
-    for (let index = 0; index < 3; index++) {
-      const input = request(); expect((await position.execute(input)).status).toBe(PositionStatus.Succeeded);
-      if (index < 2) expect((await query.execute({ ...cursor(), unit_id: randomUUID(), operation_id: randomUUID(), commit_id: randomUUID(),
-        position_operation_id: input.execution_identity.operation_id, position_commit_id: input.settle_commit_id, correlation: {} })).status).toBe(PositionStatus.Succeeded);
-    }
-    expect((await new CleanValveExecutor(env.options).execute(request())).status).toBe(ValveStatus.Succeeded);
-  }
-  try { if (at_pump) await toPump(); } catch (error) { await env.port.close(); throw error; }
-  return { ...env, request, toPump };
-}
 type Runtime = Awaited<ReturnType<typeof setup>>;
 function replay(env: Runtime) {
   const source = new SimulationJournalReplay(2), current = env.current();
@@ -85,21 +52,6 @@ function expectReserved(env: Runtime) {
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected clean intake failure.", write_outcome: WriteOutcome.Uncertain };
-async function waitReady() {
-  const env = await setup(), now_ms = env.options.now();
-  try { expect((await new CleanIntakePumpExecutor({ ...env.options, now: () => now_ms }).execute(env.request())).status).toBe(Status.Succeeded); }
-  catch (error) { await env.port.close(); throw error; }
-  const deadline = now_ms + 500;
-  const request = () => ({ ...env.request(), operation_id: randomUUID(), commit_id: randomUUID() });
-  const input = (now: number) => ({ ...env.current(), now_ms: now, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) });
-  return { ...env, deadline, waitRequest: request, waitInput: input };
-}
-async function dispenseReady() {
-  const env = await waitReady();
-  try { expect((await new CleanWaitExecutor({ ...env.options, now: () => env.deadline }).execute(env.waitRequest())).status).toBe(CleanWaitStatus.Succeeded); }
-  catch (error) { await env.port.close(); throw error; }
-  return env;
-}
 describe("清洗排液阀", () => {
   it("实际取液和原期限等待后切换排液阀，保留来源依赖并完整重放", async () => {
     const env = await dispenseReady(), actor = new CleanValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");

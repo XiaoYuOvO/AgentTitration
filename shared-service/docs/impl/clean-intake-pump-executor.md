@@ -1,6 +1,6 @@
 # 清洗针筒取液发送链
 
-[CleanIntakePumpExecutor](<../../src/application/tasks/clean-intake-pump-executor.ts>)按[清洗取液执行规格](<../spec/clean-intake-pump-executor.md>)完成三实体预留、针筒派发及原终态结算。成功后保存清洗液及 settle 截止时间。[原期限等待](<clean-wait.md>)已接入，双泵及完整添加驱动仍待接入。
+[CleanIntakePumpExecutor](<../../src/application/tasks/clean-intake-pump-executor.ts>)按[清洗取液执行规格](<../spec/clean-intake-pump-executor.md>)完成三实体预留、针筒派发及原终态结算。成功后保存清洗液及 settle 截止时间。[原期限等待](<clean-wait.md>)已接入，[双泵发送](<clean-parallel-pump-executor.md>)已接入，完整添加驱动仍待接入。
 
 ## 固定身份与来源
 

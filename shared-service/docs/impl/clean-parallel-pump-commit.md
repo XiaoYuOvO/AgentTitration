@@ -1,6 +1,6 @@
 # 清洗双泵三实体持久化
 
-[双泵私存匹配器](<../../src/infrastructure/persistence/business-clean-parallel-matching.ts>)按[提交规格](<../spec/clean-parallel-pump-commit.md>)重算原预留与完整成功。提交同时发布任务、设备及 WATER 库存，成功后进入抬针。设备发送仍待接入。
+[双泵私存匹配器](<../../src/infrastructure/persistence/business-clean-parallel-matching.ts>)按[提交规格](<../spec/clean-parallel-pump-commit.md>)重算原预留与完整成功。提交同时发布任务、设备及 WATER 库存，成功后进入抬针。[双泵发送](<clean-parallel-pump-executor.md>)已接入三个原观测及原三实体结算。
 
 ## 草稿与校验
 
