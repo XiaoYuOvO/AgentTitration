@@ -6,7 +6,8 @@ import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
-import type { SavedValveObservation, ValveDispatchBinding, WaterValveReservation } from "../../src/application/tasks/water-valve-transition.js";
+import type { SavedValveObservation, ValveDispatchBinding } from "../../src/application/tasks/water-valve-transition.js";
+import type { ValveUnit } from "../../src/application/tasks/valve-transition-support.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createWaterPositionContext, waterPositionBinding } from "./water-position.js";
@@ -24,7 +25,7 @@ export function createWaterValveContext(): ActionContext {
       Y: at(input.device.value.resources.Y, target.y_steps), Z: at(input.device.value.resources.Z, target.z_steps) } } };
   return { ...input, device, task: { ...input.task, value: { ...input.task.value, progress: { ...progress, dependency_versions: positionDependencyVersions(device) } } } };
 }
-export function createWaterValveObservation(reservation: WaterValveReservation): SavedValveObservation {
+export function createWaterValveObservation(reservation: Readonly<{ unit: Pick<ValveUnit, "command" | "operation_id"> }>): SavedValveObservation {
   const command = reservation.unit.command;
   return { receipt: { event_id: fixtureId(1001), record_seq: 7, record_hash: "a".repeat(64), segment_id: fixtureId(1002), storage_epoch: 1 },
     fact: { event_id: fixtureId(1001), operation_id: reservation.unit.operation_id, evidence_id: fixtureId(1003), fact_key: `${reservation.unit.operation_id}/terminal`,

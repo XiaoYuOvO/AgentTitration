@@ -10,7 +10,7 @@
 
 任务须运行，无暂停、取消意图或在途单元。针筒内容须已知且精确为空。父进度完整依赖须匹配当前设备，设备同步、空闲、运动许可及阀能力须有效，阀版本须已知。
 
-XYZ 须具有有效参考、已知位置及已确认的停止依据，当前位置等于固定前置清洗废液位及下针深度。阀输出采用 pre_clean.intake_us，稳定时长采用 valve_settle_ms。父动作和清洗循环保持原值，下一清洗阶段为 aspirate。
+XYZ 须具有有效参考、已知位置及已确认的停止依据。当前位置须等于固定前置清洗废液位及下针深度。阀输出采用 pre_clean.intake_us，稳定时长采用 valve_settle_ms。父动作和清洗循环保持原值，下一清洗阶段为 aspirate。
 
 ## 共同校验与候选
 
@@ -20,7 +20,7 @@ XYZ 须具有有效参考、已知位置及已确认的停止依据，当前位�
 
 [共同阀候选函数](<../../src/application/tasks/valve-transition-support.ts>)复用现有预留降级、单成员影响、原终态校验和设备投影。阀单元以泛型保留具体父进度。WaterValveReservation 保留原接口和数据格式。
 
-CleanValveReservation 保存运动前的只读任务及设备。预留保留 intake_valve，设置父、子在途身份及 inflight_unit。阀输出和整体液路退为未知候选，针筒内容保持原值。
+CleanValveReservation 保存切阀前的只读任务及设备。预留保留 intake_valve，设置父、子在途身份及 inflight_unit。阀输出和整体液路退为未知候选，针筒内容保持原值。
 
 结算核对原实体、操作、实例、通信代次及 Pico 编号。只有匹配命令的完整成功终态才能构造成功候选，输出、递增阀版本及稳定时长沿用[阀投影规则](<water-valve-transition.md>)。
 

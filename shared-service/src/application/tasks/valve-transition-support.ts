@@ -19,10 +19,11 @@ import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
-import type { SavedActionFact } from "../actions/action-command.js";
+import type { ActionContext, SavedActionFact } from "../actions/action-command.js";
 import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
 
+export type ValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 export type ValveUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.Valve>; next_progress: P }>;
 export type ValveTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string];
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>] }>;
