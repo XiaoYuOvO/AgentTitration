@@ -4,7 +4,7 @@
 
 [清洗定位发送链](<clean-position-executor.md>)完成下针后进入 intake_valve。本功能生成取液阀命令、完整单元和任务、设备两实体候选。持久化工厂采用[清洗阀两实体提交](<clean-valve-commit.md>)，[清洗阀执行器](<clean-valve-executor.md>)负责发送及事实保存。正式服务准入继续采用[单加水受理](<service-water.md>)。
 
-当前只支持 Add 的首次前置清洗。共用 PreCleanContext 保存固定任务、父进度及清洗子进度，核对父子身份、策略、废液位和循环配置。[清洗定位](<clean-position.md>)保留原阶段子集，取液阀上下文只接受 intake_valve。
+当前只支持 Add 的首次前置清洗。共用 PreCleanContext 保存固定任务、父进度及清洗子进度，核对父子身份、策略、废液位和循环配置。[清洗定位](<clean-position.md>)保留原阶段子集。取液阶段类接受 intake_valve，[排液阶段类](<clean-dispense-valve.md>)接受 dispense_valve，其他阶段保持未支持。
 
 ## 本次决策
 

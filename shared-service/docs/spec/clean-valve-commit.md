@@ -1,8 +1,8 @@
-# 清洗取液阀两实体提交
+# 清洗阀两实体提交
 
 ## 范围
 
-[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 的首次前置清洗取液阀，成功后进入 aspirate。[清洗阀执行器](<clean-valve-executor.md>)负责发送及事实结算，清洗双泵另行接入。
+[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 首次前置清洗的取液阀及[排液阀](<clean-dispense-valve.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。[清洗阀执行器](<clean-valve-executor.md>)负责发送及事实结算，清洗双泵另行接入。
 
 ## 静态候选工厂
 
@@ -16,7 +16,7 @@ Water 对应 WaterValveReservation，Add 对应 CleanValveReservation。其余�
 
 预留从当前私存任务和设备调用静态工厂，逐项比较两实体、事实输入和结算键。清洗门禁沿用取液阀候选，完整依赖包括针筒、阀和液路版本。
 
-结算从原私存 valve_before 重建专用预留对象。[单成员事实关联](<valve-effect-commit.md#事实关联与成功结算>)核对原预留、意图、登记和观测，再由该对象构造成功候选。清洗采用原前置清洗参数，成功阶段为 aspirate。
+结算从原私存 valve_before 重建专用预留对象。[单成员事实关联](<valve-effect-commit.md#事实关联与成功结算>)核对原预留、意图、登记和观测，再由该对象构造成功候选。清洗按原基值的阶段选取前置清洗参数及成功阶段。排液阀保留原来源依赖，库存保持原值。
 
 同步成功后一次发布任务、设备及索引。同步失败保持旧状态。预算、库存和针筒内容保持原值。
 

@@ -1,8 +1,8 @@
-# 清洗取液阀发送执行器
+# 清洗阀发送执行器
 
 ## 范围与输入
 
-CleanValveExecutor 接入[清洗阀持久化](<clean-valve-commit.md>)，执行首次前置清洗的取液阀切换。成功后清洗子阶段进入 aspirate，双泵和完整添加驱动另行接入。
+CleanValveExecutor 接入[清洗阀持久化](<clean-valve-commit.md>)，执行首次前置清洗的取液阀和[排液阀](<clean-dispense-valve.md>)切换。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。双泵和完整添加驱动另行接入。
 
 请求绑定任务版本、添加动作及清洗子节点。身份保持 ActionType.Add 的具体关联，参数与结果沿用阀执行契约。旧 WaterValveExecutor 入口和枚举保持原值。
 
