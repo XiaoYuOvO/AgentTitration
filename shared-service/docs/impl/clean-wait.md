@@ -4,7 +4,7 @@
 
 ## 受控判定及提交
 
-专用上下文复用 PreCleanContext，复核首次前置清洗及两级空在途。来源和库存由固定 syringe_clean 绑定选取。完整设备及来源依赖须与取液结算保存值一致，清洗液量用精确分数交叉乘检查。
+专用上下文复用 PreCleanContext，复核首次前置清洗及两级空在途。来源和库存由固定 syringe_clean 绑定选取。完整设备及来源依赖须与取液结算保存值一致，清洗液量通过[共用内容检查](<../../src/application/actions/pre-clean-context.ts>)用精确分数交叉乘检查。
 
 Waiting 返回原 deadline_at，不改变实体或追加日志。Advance 只更新任务版本、进度序号及时间，并增加父 node_index。清洗阶段进入 dispense_valve，deadline_at 清空，其他实体及预算保持原值。
 

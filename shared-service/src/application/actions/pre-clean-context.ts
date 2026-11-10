@@ -2,6 +2,7 @@ import { AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
+import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -9,7 +10,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
-import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 
@@ -48,4 +49,10 @@ export class PreCleanContext {
     const copied = immutableCopy({ task, device: input.device }), parent = currentParent(copied.task, definition), clean = currentClean(parent, definition);
     return new PreCleanContext(definition, copied.task, copied.device, parent, clean);
   }
+}
+export function requirePreCleanContents(context: PreCleanContext, source: PreCleanContext["definition"]["snapshot"]["sources"][number]): void {
+  const path = context.device.value.liquid_path, amount = nominalVolumeNl(BigInt(context.definition.snapshot.actions.pre_clean.aspirate.delta_steps), context.definition.snapshot.calibrations.SYRINGE);
+  requirePreClean(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
+  const volume = path.syringe_contents.value.volume_nl;
+  requirePreClean(BigInt(volume.numerator) * BigInt(amount.denominator) === BigInt(amount.numerator) * BigInt(volume.denominator));
 }

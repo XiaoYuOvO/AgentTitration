@@ -8,8 +8,7 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import type { SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
-import { nominalVolumeNl } from "../../domain/numeric.js";
-import { PreCleanContext, requirePreClean as check } from "../actions/pre-clean-context.js";
+import { PreCleanContext, requirePreCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
@@ -28,12 +27,6 @@ function sourceFor(context: PreCleanContext, inventories: CleanWaitInput["invent
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0);
   return { source, inventory };
 }
-function checkContents(context: PreCleanContext, source: ReturnType<typeof sourceFor>["source"]) {
-  const path = context.device.value.liquid_path, amount = nominalVolumeNl(BigInt(context.definition.snapshot.actions.pre_clean.aspirate.delta_steps), context.definition.snapshot.calibrations.SYRINGE);
-  check(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
-  const volume = path.syringe_contents.value.volume_nl;
-  check(BigInt(volume.numerator) * BigInt(amount.denominator) === BigInt(amount.numerator) * BigInt(volume.denominator));
-}
 function contextFor(input: CleanWaitInput) {
   const context = PreCleanContext.create(input), { device, progress, clean } = context;
   check(clean.stage === CleanStage.Settle && clean.deadline_at !== null && Number.isSafeInteger(input.now_ms) && Number.isFinite(new Date(input.now_ms).getTime()));
@@ -41,7 +34,7 @@ function contextFor(input: CleanWaitInput) {
   const dependencies = intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
     inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
   check(sameValue(progress.dependency_versions, dependencies) && device.value.unresolved_effects.length === 0);
-  checkContents(context, source);
+  requirePreCleanContents(context, source);
   const deadline = Date.parse(clean.deadline_at); check(Number.isSafeInteger(deadline));
   return { ...context, inventory, deadline, deadline_at: clean.deadline_at };
 }
