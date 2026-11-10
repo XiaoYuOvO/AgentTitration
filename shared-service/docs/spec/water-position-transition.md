@@ -12,7 +12,7 @@ WaterPositionReservation.create 接收 ActionContext 与可选固定任务定义
 
 dispense 子进度的位置须为固定动作的 target_tube。aspirate 子进度只接受固定水源的安全抬针，使用取液准备保存的来源及库存依赖。两种方向的来源均为快照 bindings.valve_water 对应的唯一活跃容器，批次及针筒标定身份匹配。来源、确认量、预算和液路不因定位而变化。lift_after 还要求本次选定脉冲已全部确认。
 
-定位构造器消费 unit_id 和 operation_id，两个身份均为有效 UUID。共享动作上下文可继续传入，暂停身份由动作入口使用。初次父依赖为空时可建立定位依赖；已有定位依赖时继续严格复核。定位结果必须为非零 Device 候选，advance 和 pause 均不创建在途单元。
+定位构造器消费 unit_id 和 operation_id，两个身份均为有效 UUID。共享动作上下文可继续传入，暂停身份由动作入口使用。初次父依赖为空时可建立定位依赖；已有定位依赖时继续严格复核。定位结果必须为 Device 候选。用于确认停止的零步运动仍建立预留。advance 和 pause 均不创建在途单元。
 
 ## 预留候选
 
@@ -36,6 +36,6 @@ UNKNOWN、拒绝、不完整结果、错误身份或已变化预留均拒绝结�
 
 应用任务层提供 WaterPositionReservation 及只读候选。定位依赖采集从已有定位上下文抽出并复用，原决策结果保持原值。输出通过 DeviceUnit、任务和设备 Schema 校验。
 
-关键验证覆盖 MZ/MXY 的完整父进度、两级在途标记、预留未知候选与成功累计。零位移不预留；错误任务、来源、目标、派发与事实拒绝。UNKNOWN 或陈旧预留保持原候选。来源库存、预算及整个液路保持原值，输入与输出独立只读。
+关键验证覆盖 MZ/MXY 的完整父进度、两级在途标记、预留未知候选与成功累计。已确认停止的零位移推进不建立预留。错误任务、来源、目标、派发与事实拒绝。UNKNOWN 或陈旧预留保持原候选。来源库存、预算及整个液路保持原值，输入与输出独立只读。
 
 验证使用 `npm run typecheck`、`npm run lint`、`npm run generate`。关键测试使用 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1`，回归定位决策、UV 预留及设备投影。每项功能最多 3 轮关键验证，方案与代码分别提交。
