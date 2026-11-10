@@ -4,7 +4,7 @@
 
 [首次取液准备提交](<add-intake-commit.md>)成功后，父添加保持 Source。本功能接通传输子进度 lift、move、lower，并在来源深度进入 valve。定位复用[取排液定位](<transfer-position.md>)及[两实体提交](<position-effect-commit.md>)，预算、库存和液路保持原值。
 
-本功能装配 AddSourcePositionExecutor，复用原定位发送流程。来源新鲜查询、切阀和实际取液分别接入。正式服务的计划准入由原服务装配决定。
+本功能装配 AddSourcePositionExecutor 及来源查询执行器，复用原定位发送与查询流程。切阀和实际取液分别接入。正式服务的计划准入由原服务装配决定。
 
 ## 来源上下文
 
@@ -34,7 +34,11 @@ AddSourcePositionReservation 消费原单元与操作身份。预留记录完整
 
 ## 工厂及发送
 
-原定位工厂按 ActionType 装配。添加工厂再按完整 AddStage 静态表分派，PreClean 保留原清洗工厂，Source 使用来源工厂，其余阶段保持未支持。来源查询在当前工厂保持未支持。
+原定位工厂按 ActionType 装配。添加工厂再按完整 AddStage 静态表分派，PreClean 保留原清洗工厂，Source 使用来源工厂，其余阶段保持未支持。
+
+AddSourcePositionQueryContext 复用原查询核心。lift 和 lower 缺少 Z 版本时查询 STATE Z；move 缺少平台版本时查询 STATE PLATFORM。查询复核来源上下文的针筒、预算和完整依赖，按原锚点及事实顺序刷新两实体。原阶段、选量及库存捕获版本保持原值。
+
+AddSourcePositionQueryExecutor 与定位执行器使用相同来源范围。定位成功结算及零位移推进均可建立查询锚点。查询成功后保留完整取液依赖，拒绝旧锚点及篡改来源依赖。
 
 原私存预留、成功结算、纯进度及重放调用同一工厂，因此均从原任务和设备重算。AddSourcePositionExecutor 使用单独范围，核对 Source、动作身份、任务版本及传输节点。原 CleanPositionExecutor 继续限定 PreClean。
 
@@ -42,7 +46,7 @@ AddSourcePositionReservation 消费原单元与操作身份。预留记录完整
 
 ## 验证
 
-关键验证覆盖三个定位阶段、固定网格与深度、完整来源依赖及零位移推进。独立模拟 Pico Worker 完成清洗和准备后，执行来源定位至 valve，并完整重放。来源库存、预算、确认量及液路须保持原值。
+关键验证覆盖三个定位阶段、固定网格与深度、完整来源依赖及零位移推进。独立模拟 Pico Worker 完成清洗和准备后，通过平台及 Z 新鲜查询执行来源定位至 valve，并完整重放。来源库存、预算、确认量及液路须保持原值。
 
 私存验证覆盖伪造父进度或来源依赖、合法哈希伪造重放及恢复拒绝。故障验证覆盖预留同步前零发送、同步失败和 UNKNOWN 终态。陈旧依赖、错误来源与预算、未知或非空针筒须阻止推进。回归原清洗、加水定位和准备提交。
 
