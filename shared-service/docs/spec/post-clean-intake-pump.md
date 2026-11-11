@@ -4,13 +4,13 @@
 
 [后置取液阀](<post-clean-intake-valve.md>)成功进入 Aspirate 后，本入口按固定后置清洗量取液。原三实体提交同步发布任务、设备和清洗液库存，成功进入 Settle，并保存原截止时间。等待到期后，只更新任务至 PostClean/dispense_valve。
 
-本入口限定首次已送满添加批次和首个后置清洗循环。[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。后置双泵、循环交接及父完成随后接入。
+本入口支持首次已送满添加批次的各次后置循环。[循环交接](<post-clean-cycle.md>)准备后续取液，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。父完成随后接入。
 
 ## 受控上下文
 
-取液前继续使用 PostCleanContext.create。入口复核固定添加身份、已送总量及唯一标定预算。used_steps 等于已送量，reserved_steps 为 0，传输进度为空。循环次数及废液位匹配固定动作和后置策略，原药品来源依赖保持捕获依据。
+取液前使用 PostCleanContext.createIntake。入口复核固定添加身份、已送总量及唯一标定预算。used_steps 等于已送量，reserved_steps 为 0，传输进度为空。循环下标须在固定次数内，废液位匹配后置策略。第 1 次捕获原药品来源，后续捕获固定清洗液来源和当前库存版本，期限为空。
 
-取液后增加 PostCleanContext.createFilled。该入口复用父身份、全量、预算、首循环和废液位校验，只接受 Settle 及非空截止时间。来源依赖恰好匹配固定 syringe_clean 来源、批次、版本和库存身份。取液前入口继续要求原药品来源及空截止时间。
+取液后使用 PostCleanContext.createFilled。该入口复用父身份、全量、预算、合法循环及废液位校验，只接受 Settle 及非空截止时间。来源依赖恰好匹配固定 syringe_clean 来源、批次、版本和库存身份。
 
 ## 独立后置取液量
 

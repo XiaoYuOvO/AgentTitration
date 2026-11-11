@@ -2,11 +2,11 @@
 
 ## 范围
 
-[后置排液阀](<post-clean-dispense-valve.md>)进入 ParallelDispense 后，本入口发送同板 PAR，成员固定为 PMOVE SYRINGE 和 PMOVE WATER。完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。[单循环末次抬针](<post-clean-lift-after.md>)承接末次液路循环，多循环交接随后接入。范围保持首次已送满添加批次和首个后置循环。
+[后置排液阀](<post-clean-dispense-valve.md>)进入 ParallelDispense 后，本入口发送同板 PAR，成员固定为 PMOVE SYRINGE 和 PMOVE WATER。完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。[末次抬针](<post-clean-lift-after.md>)承接末次液路循环，中间循环由[循环交接](<post-clean-cycle.md>)继续取液。范围覆盖首次已送满添加批次的各次合法后置循环。
 
 ## 后置上下文及独立参数
 
-PostCleanContext.createParallel 限定 ParallelDispense 和空期限。入口共用固定添加身份、全量、唯一已用预算及首循环检查，捕获来源须匹配固定 syringe_clean。原 create、createFilled 和 createDispenseValve 保留各自阶段及来源范围。
+PostCleanContext.createParallel 限定 ParallelDispense 和空期限。入口共用固定添加身份、全量、唯一已用预算及合法循环下标检查，捕获来源须匹配固定 syringe_clean。原 create、createFilled 和 createDispenseValve 保留各自阶段及来源范围。
 
 CleanParallelContext.createPost 选取固定 post_clean 策略，原 create 继续选取 pre_clean。两入口共用清洗液内容、来源库存、设备和行程检查。针筒内容须等于后置固定取液名义量。针筒排液须与取液等量反向，WATER 固定位移须为正。
 
@@ -32,7 +32,7 @@ CleanParallelReservation.createPost 共用原单元、三实体预留和成功�
 
 双泵预留工厂使用完整 AddStage 静态表及具体类，分别选择前置、后置或未支持入口。私存预留和原基值结算均通过该工厂重建。完整重放使用相同原事实规则及 clean_parallel_pump 日志格式。
 
-正式恢复中断任务，保留在途、WATER 占用及未知影响。独立清洗液库存保持原值，恢复后的实体拒绝旧成功结算。后置末次抬针、循环交接及父完成随后接入。
+正式恢复中断任务，保留在途、WATER 占用及未知影响。独立清洗液库存保持原值，恢复后的实体拒绝旧成功结算。后置末次抬针及循环交接分别使用专用入口，父完成随后接入。
 
 ## 验证
 

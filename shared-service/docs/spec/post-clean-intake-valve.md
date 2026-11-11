@@ -2,15 +2,15 @@
 
 ## 范围
 
-[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。[后置取液与等待](<post-clean-intake-pump.md>)承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。后置双泵、循环交接及父完成随后接入。
+[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。[后置取液与等待](<post-clean-intake-pump.md>)承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。[循环交接](<post-clean-cycle.md>)承接双泵后的后续取液，父完成随后接入。
 
 ## 当前前提
 
-CleanValveContext.createPost 通过 PostCleanContext 复核首次已送满添加批次、动作身份及首个后置循环。清洗阶段须为 IntakeValve。次数及废液位须匹配固定动作和后置策略。
+CleanValveContext.createPost 通过 PostCleanContext.createIntake 复核首次已送满添加批次、动作身份和合法循环下标。清洗阶段须为 IntakeValve。次数及废液位须匹配固定动作和后置策略。
 
-唯一添加预算须匹配固定请求量和 SYRINGE 标定。used_steps 等于已送总量，reserved_steps 为 0。原药品来源、批次、版本及库存身份保持捕获依据。父子在途、任务 inflight_unit 和暂停为空，取消意图为 false。
+唯一添加预算须匹配固定请求量和 SYRINGE 标定。used_steps 等于已送总量，reserved_steps 为 0。第 1 次保留原药品来源，后续循环保留[循环交接](<post-clean-cycle.md>)捕获的固定清洗液来源、批次、版本及库存身份。父子在途、任务 inflight_unit 和暂停为空，取消意图为 false。
 
-针筒内容须已知且精确为空。完整依赖须匹配当前设备，来源依赖保留原药品捕获依据。设备须同步、空闲、运动许可及阀能力有效，无未决影响。阀版本须已知。
+针筒内容须已知且精确为空。完整依赖须匹配当前设备，来源依赖保留本次循环的捕获依据。设备须同步、空闲、运动许可及阀能力有效，无未决影响。阀版本须已知。
 
 XYZ 须具有有效参考、已知位置及确认停止依据。位置须等于固定后置废液位及下针深度。输出取 actions.post_clean.intake_us，稳定时长取该策略的 valve_settle_ms。
 
