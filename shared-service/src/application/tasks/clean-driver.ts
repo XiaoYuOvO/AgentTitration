@@ -1,0 +1,66 @@
+import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
+import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { SendAuthorizationMode } from "../../ports/device.js";
+import { CleanDriverStatus as Status, CleanDriverCode as Code, CleanDriverError, requireCleanDriver as check } from "./clean-driver-execution.js";
+import type { CleanDriverOptions, CleanDriverRequest, CleanDriverResult, CleanDriverFailure } from "./clean-driver-execution.js";
+import type { CleanDriverContext, CleanDriverExecutors, CleanDriverScope } from "./clean-driver-scope.js";
+import type { CleanDriverStep } from "./clean-driver-stages.js";
+import type { WaterDispensePositionAnchor } from "./water-dispense-execution.js";
+
+type Session = Readonly<{ request: CleanDriverRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
+export class CleanDriver {
+  private readonly options: CleanDriverOptions;
+  private readonly executors: CleanDriverExecutors;
+  private active = false;
+  private blocked: CleanDriverFailure | null = null;
+  private stage: CleanStage | null = null;
+  private continuation: Session | null = null;
+  private deadline: string | null = null;
+  constructor(options: CleanDriverOptions, private readonly scope: CleanDriverScope) {
+    this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; this.executors = scope.executors(this.options);
+  }
+  status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage, deadline_at: this.deadline }; }
+  async execute(input: CleanDriverRequest): Promise<CleanDriverResult> {
+    if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
+    if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
+    const request = immutableCopy(input); this.active = true;
+    try { return await this.start(request); }
+    catch (error) { return this.block(error instanceof CleanDriverError ? error.code : Code.ExecutionFailed); }
+    finally { this.active = false; }
+  }
+  private async start(request: CleanDriverRequest): Promise<CleanDriverResult> {
+    if (this.continuation !== null && (request.task_id !== this.continuation.request.task_id || !sameValue(request.identity, this.continuation.request.identity))) return { status: Status.Rejected, code: Code.InvalidState };
+    if (this.continuation !== null) this.ready(this.continuation);
+    let context: CleanDriverContext;
+    try { context = this.scope.initial(this.options, request, this.continuation?.definition); }
+    catch (error) { if (error instanceof CleanDriverError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
+    const gate = this.options.authorization(), generation = context.device.value.communication_generation;
+    check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
+    const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation };
+    this.ready(session); this.deadline = null; return this.run(context, { ...session, request });
+  }
+  private ready(session: Session): void {
+    const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
+    check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
+  }
+  private read(context: CleanDriverContext, session: Session, task_delta: number, device_delta: number) {
+    this.ready(session); const next = this.scope.read(this.options, session.request, session.definition);
+    check(next.task.version === context.task.version + task_delta && next.task.value.task_version === context.task.value.task_version + task_delta
+      && next.device.version === context.device.version + device_delta, Code.StateChanged); return next;
+  }
+  private async run(initial: CleanDriverContext, session: Session): Promise<CleanDriverResult> {
+    let context = initial, anchor: WaterDispensePositionAnchor | null = null;
+    for (;;) {
+      this.ready(session); this.stage = context.clean.stage;
+      const step: CleanDriverStep = await this.scope.stages[this.stage].run(context, { options: this.options, request: session.request, storage_epoch: session.epoch, anchor, ...this.executors });
+      if (step.done) { const next = this.read(context, session, 0, 0); check(anchor !== null, Code.StateChanged); this.continuation = null;
+        return { status: Status.Succeeded, task: structuredClone(next.task), position_anchor: structuredClone(anchor) }; }
+      if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = session; this.deadline = step.deadline_at;
+        return { status: Status.Waiting, task: structuredClone(next.task), deadline_at: step.deadline_at, remaining_ms: step.remaining_ms }; }
+      if (!step.ok) return this.block(step.code);
+      context = this.read(context, session, step.task_delta, step.device_delta); anchor = step.anchor;
+    }
+  }
+  private block(code: CleanDriverFailure): CleanDriverResult { this.blocked = code; this.deadline = null; return { status: Status.Blocked, code }; }
+}

@@ -53,7 +53,6 @@ export class PostCleanDriverContext {
   get device() { return this.current.device; }
   get progress() { return this.current.progress; }
   get clean() { return this.current.clean; }
-  get needsCycle() { return this.clean.stage === CleanStage.LiftAfter && this.clean.cycle_index + 1 < this.clean.cycle_count; }
   static initial(options: PostCleanDriverOptions, request: PostCleanDriverRequest, fixed?: ValidatedTaskDefinition): PostCleanDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
     const context = PostCleanDriverContext.read(options, request, definition);
