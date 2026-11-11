@@ -4,7 +4,7 @@
 
 ## 本批内容与预算
 
-AddTargetPositionContext 复制并冻结当前任务和设备。固定定义复核首次批次、药品来源和标定。目标位置须匹配固定 target_tube，唯一预算的 reserved_steps 须等于本批量。used_steps 及累计已送量保持 0。
+[共用目标上下文](<../../src/application/actions/add-target-context.ts>)复制并冻结当前任务和设备。固定定义复核首次批次、药品来源和标定。目标位置须匹配固定 target_tube，唯一预算的 reserved_steps 须等于本批量。used_steps 及累计已送量保持 0。AddTargetPositionContext 浅继承共用上下文，只接受 Lift、Move 和 Lower，提供原定位决策。
 
 未知液路或针筒状态返回锁定暂停。针筒版本、参考、能力和阀版本缺失时先返回未就绪。随后比较完整依赖、停止状态及精确内容。药品来源和体积须匹配本批，等价分数按有理数比较。
 
