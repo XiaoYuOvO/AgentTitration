@@ -2,7 +2,7 @@
 
 ## 范围
 
-[来源取液阀](<add-intake-valve.md>)成功后，添加处于 Aspirate/pump。本功能接通首次网格来源取液的候选、私存重算、原发送流程及重放。成功后父阶段保持 Aspirate，传输进入 lift_after，确认本批全部选定脉冲。[安全抬针](<add-intake-lift.md>)承接本批取液，目标排液随后接入。
+[来源取液阀](<add-intake-valve.md>)成功后，添加处于 Aspirate/pump。本功能接通首次网格来源取液的候选、私存重算、原发送流程及重放。成功后父阶段保持 Aspirate，传输进入 lift_after，确认本批全部选定脉冲。[安全抬针](<add-intake-lift.md>)承接本批取液。[来源取液驱动](<add-intake-driver.md>)串联来源定位至抬针，随后由[目标排液驱动](<add-dispense-driver.md>)承接排液。
 
 ## 来源与当前前提
 

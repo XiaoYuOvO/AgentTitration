@@ -2,7 +2,7 @@
 
 ## 范围
 
-[来源取液泵](<add-intake-pump.md>)完整成功后，添加进入 Aspirate/lift_after。本功能复用原定位运动、两实体提交及发送流程，将 Z 抬至安全高度 0。成功后父阶段保持 Aspirate，传输进入 done。[首次目标批次准备](<add-target-preparation.md>)承接 Done，目标定位随后接入。
+[来源取液泵](<add-intake-pump.md>)完整成功后，添加进入 Aspirate/lift_after。本功能复用原定位运动、两实体提交及发送流程，将 Z 抬至安全高度 0。成功后父阶段保持 Aspirate，传输进入 done。[首次目标批次准备](<add-target-preparation.md>)及[目标排液驱动](<add-dispense-driver.md>)承接 Done。[来源取液驱动](<add-intake-driver.md>)连续串联取液至安全抬针。
 
 ## 当前前提
 

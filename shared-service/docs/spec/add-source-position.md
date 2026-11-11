@@ -4,7 +4,7 @@
 
 [首次取液准备提交](<add-intake-commit.md>)成功后，父添加保持 Source。本功能接通传输子进度 lift、move、lower，并在来源深度进入 valve。定位复用[取排液定位](<transfer-position.md>)及[两实体提交](<position-effect-commit.md>)，预算、库存和液路保持原值。
 
-本功能装配 AddSourcePositionExecutor 及来源查询执行器，复用原定位发送与查询流程。切阀和实际取液分别接入。正式服务的计划准入由原服务装配决定。
+AddSourcePositionExecutor 及来源查询执行器复用原定位发送与查询流程。[来源取液驱动](<add-intake-driver.md>)连续串联切阀、取液和安全抬针。正式服务的计划准入由服务装配决定。
 
 ## 来源上下文
 
