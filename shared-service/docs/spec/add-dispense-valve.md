@@ -2,7 +2,7 @@
 
 ## 范围
 
-[目标管定位](<add-target-position.md>)完成下针后，添加处于 Target/valve。本功能接通首次目标排液阀，成功后进入 Dispense/pump。实际排液随后接入。
+[目标管定位](<add-target-position.md>)完成下针后，添加处于 Target/valve。本功能接通首次目标排液阀，成功后进入 Dispense/pump。[目标排液泵](<add-dispense-pump.md>)承接实际排液。
 
 阀候选、私存重算及发送复用[阀两实体流程](<valve-effect-commit.md>)。正式服务准入继续由原装配决定。
 
