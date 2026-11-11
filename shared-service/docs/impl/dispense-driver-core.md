@@ -1,6 +1,6 @@
 # 目标排液驱动共用核心
 
-[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/dispense-driver-core.md>)组织目标排液阶段。加水使用固定范围装配原上下文及执行器。添加将通过专用范围接入同一循环。
+[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/dispense-driver-core.md>)组织目标排液阶段。加水使用固定范围装配原上下文及执行器。[添加目标排液](<add-dispense-driver.md>)通过专用范围接入同一循环。
 
 ## 固定装配与受控上下文
 

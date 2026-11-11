@@ -75,7 +75,7 @@
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)接入[恢复后的等待服务](<../shared-service/docs/spec/runtime-wait-service.md>)与[独立模拟 UV 服务](<../shared-service/docs/spec/runtime-uv-service.md>)及[单加水装配](<../shared-service/docs/spec/runtime-water-service.md>)。代码与验证见[单加水运行会话](<../shared-service/docs/impl/runtime-water-service.md>)。公共代码入口见[独立模拟 UV 服务](<../shared-service/docs/impl/runtime-uv-service.md>)、[等待分支](<../shared-service/docs/impl/wait-service-run.md>)、[显式只读 API](<../shared-service/docs/impl/read-only-service-run.md>)、[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)和[异常退出后的旧发现退役](<../shared-service/docs/impl/stale-discovery-retirement.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
-- [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。
+- [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
 - [目标排液驱动共用核心](<../shared-service/docs/spec/dispense-driver-core.md>)抽取阶段循环，并保留具体动作上下文和执行器装配。代码与验证见[共用核心说明](<../shared-service/docs/impl/dispense-driver-core.md>)。
 - [添加父动作收尾](<../shared-service/docs/spec/add-completion.md>)规定零次和完成清洗两条路径、任务及液路原子完成，以及动作结果重放。代码和验证见[父动作收尾说明](<../shared-service/docs/impl/add-completion.md>)。
 - [添加后置循环交接](<../shared-service/docs/spec/post-clean-cycle.md>)规定单任务交接、清洗液来源切换及连续液路循环。代码和验证见[循环交接说明](<../shared-service/docs/impl/post-clean-cycle.md>)。

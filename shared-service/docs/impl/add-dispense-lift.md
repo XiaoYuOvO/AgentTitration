@@ -1,6 +1,6 @@
 # 添加排液后安全抬针
 
-[排液后抬针上下文](<../../src/application/actions/add-dispense-lift.ts>)按[安全抬针规格](<../spec/add-dispense-lift.md>)承接 Dispense/lift_after。Z 抬至安全高度 0 后，传输进入 Done。父添加保持 Dispense，[首次批次收尾](<add-batch-finish.md>)承接该进度。父完成随后接入。
+[排液后抬针上下文](<../../src/application/actions/add-dispense-lift.ts>)按[安全抬针规格](<../spec/add-dispense-lift.md>)承接 Dispense/lift_after。Z 抬至安全高度 0 后，传输进入 Done。父添加保持 Dispense，[首次批次收尾](<add-batch-finish.md>)承接该进度。[父动作收尾](<add-completion.md>)承接全部后置清洗后的完成。[连续排液驱动](<add-dispense-driver.md>)串联目标定位至抬针。
 
 ## 已送量与空针筒
 
