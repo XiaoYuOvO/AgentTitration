@@ -572,6 +572,32 @@ describe("新鲜设备状态原子提交", () => {
     expect(env.writer.readDevice(device_id)).toEqual(before);
     expect(env.writer.status().fault).toBeNull();
   });
+  it("双泵能力只更新本项，未验证时保留候选并完整重放", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const before = env.writer.readDevice(device_id)!, observation = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload,
+      page: 11, next_page: -1, resource: DeviceResource.ParSyringeWater, unit: CapabilityUnit.None,
+      min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null } } } as const;
+    const draft = await query(env, observation, 2); expect(draft.payload.resource).toBe(DeviceResource.ParSyringeWater);
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable); const current = env.writer.readDevice(device_id)!;
+    expect(current.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true, evidence_ids: draft.input_event_ids });
+    expect({ ...current.value, device_state_version: before.value.device_state_version, capabilities: before.value.capabilities }).toEqual(before.value);
+    const altered = structuredClone(await query(env, observation, 3)); Reflect.set(altered.changes[0].replacement.value.capabilities, "WATER", current.value.capabilities.PAR_SYRINGE_WATER);
+    expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await query(env, observation, 4, true, instance, 10))).status).toBe(WriteStatus.Rejected);
+    const unknown = { ...observation, result: { ...observation.result, payload: { ...observation.result.payload, verified: false } } };
+    expect((await env.writer.commit(await query(env, unknown, 5))).status).toBe(WriteStatus.Durable);
+    expect(env.writer.readDevice(device_id)!.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: true } });
+    const replay = new SimulationJournalReplay(4);
+    for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
+  });
+  it("双泵能力拒绝位移单位及非空数值范围", async () => {
+    const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const observation = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, page: 11, next_page: -1,
+      resource: DeviceResource.ParSyringeWater, unit: CapabilityUnit.None, min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null } } } as const;
+    for (const [index, fields] of [{ unit: CapabilityUnit.Step }, { max_delta: 1 }, { verified: false, min_speed: 1 }].entries())
+      await expect(query(env, { ...observation, result: { ...observation.result, payload: { ...observation.result.payload, ...fields } } }, index + 2)).rejects.toThrow();
+  });
   it("阀能力同步后才可见，未验证结果保留候选且完整重放相同", async () => {
     const env = await setup(); expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
     const before = env.writer.readDevice(device_id)!, inventories = env.base.inventories.map(entry => env.writer.readInventory(entry.entity_id));

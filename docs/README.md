@@ -75,7 +75,7 @@
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)接入[恢复后的等待服务](<../shared-service/docs/spec/runtime-wait-service.md>)与[独立模拟 UV 服务](<../shared-service/docs/spec/runtime-uv-service.md>)及[单加水装配](<../shared-service/docs/spec/runtime-water-service.md>)。代码与验证见[单加水运行会话](<../shared-service/docs/impl/runtime-water-service.md>)。公共代码入口见[独立模拟 UV 服务](<../shared-service/docs/impl/runtime-uv-service.md>)、[等待分支](<../shared-service/docs/impl/wait-service-run.md>)、[显式只读 API](<../shared-service/docs/impl/read-only-service-run.md>)、[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)和[异常退出后的旧发现退役](<../shared-service/docs/impl/stale-discovery-retirement.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
-- [独立模拟单添加](<../shared-service/docs/spec/runtime-add-service.md>)补齐 WATER 和双泵能力依据，并通过正式 CLI/MCP 执行添加。
+- [独立模拟单添加](<../shared-service/docs/spec/runtime-add-service.md>)补齐 WATER 和双泵能力依据，并通过正式 CLI/MCP 执行添加。代码与验证见[添加运行会话](<../shared-service/docs/impl/runtime-add-service.md>)。
 - [单添加服务受理](<../shared-service/docs/spec/service-add.md>)显式装配原添加驱动，按原期限继续清洗。代码与验证见[单添加受理说明](<../shared-service/docs/impl/service-add.md>)。
 - [首次完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及首次全量取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CredentialsSchema, DiscoverySchema } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { ActionType } from "../../../contracts/src/plan.js";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
@@ -94,8 +95,8 @@ async function ready(found: Discovery, token: string): Promise<void> {
   }
   throw new Error("Service did not open task admission.");
 }
-async function task(found: Discovery, token: string, task_id: string, expected: TaskStatus) {
-  const deadline = Date.now() + 10000;
+async function task(found: Discovery, token: string, task_id: string, expected: TaskStatus, timeout_ms = 10000) {
+  const deadline = Date.now() + timeout_ms;
   while (Date.now() < deadline) {
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
     const checked = createValidator(TaskResponseSchema)(await response.json());
@@ -137,16 +138,16 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
   const reset = saved.reset_records[0]!; expect(reset).toBeDefined();
   const intents = saved.intents.filter(record => record.record_seq < reset.record_seq), current = reset.payload.changes[0].replacement.value;
   const references = intents.flatMap(record => record.payload.command.operation === NativeOperation.Reference ? [record.payload.command.params] : []);
-  expect(references).toEqual([DeviceResource.Uv, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe]
+  expect(references).toEqual([DeviceResource.Uv, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water]
     .map(resource => ({ resource, position_steps: 0, resource_version: 1 })));
-  expect(intents.flatMap(record => record.payload.command.operation === NativeOperation.Capabilities ? [record.payload.command.params.page] : [])).toEqual([6, 0, 1, 2, 3, 4, 9]);
+  expect(intents.flatMap(record => record.payload.command.operation === NativeOperation.Capabilities ? [record.payload.command.params.page] : [])).toEqual([6, 0, 1, 2, 3, 4, 5, 9, 11]);
   const lastReference = intents.findLast(record => record.payload.command.operation === NativeOperation.Reference)!;
   const halt = intents.find(record => record.payload.command.operation === NativeOperation.Halt)!, recover = intents.find(record => record.payload.command.operation === NativeOperation.Recover)!,
     arm = intents.find(record => record.payload.command.operation === NativeOperation.Arm)!, valve = intents.find(record => record.payload.command.operation === NativeOperation.Valve)!;
   expect(halt.record_seq).toBeGreaterThan(lastReference.record_seq); expect(recover.record_seq).toBeGreaterThan(halt.record_seq);
   expect(arm.record_seq).toBeGreaterThan(recover.record_seq); expect(valve.record_seq).toBeGreaterThan(arm.record_seq); expect(reset.record_seq).toBeGreaterThan(valve.record_seq);
   for (const intent of intents) expect(intent.payload.communication_generation).toBe(reset.payload.communication_generation);
-  for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe] as const) {
+  for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water] as const) {
     const record = saved.observations.findLast(record => record.record_seq < halt.record_seq && record.payload.observation.kind === ObservationKind.ResourceState && record.payload.observation.resource === resource);
     if (!record || record.payload.observation.kind !== ObservationKind.ResourceState) throw new Error("Preparation state fact unavailable.");
     expect(record.record_seq).toBeGreaterThan(lastReference.record_seq);
@@ -189,7 +190,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -285,6 +286,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+  }, 180000);
+  it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
+    if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized add fixture.");
+    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id,
+      source = snapshot.value.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0);
+    if (!source) throw new Error("Drug source unavailable.");
+    const plan = join(runtime, "add-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Add, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.0025, target_tube: 0, post_clean_count: 2 }], initial_volumes_ml: { "0": 0 } }));
+    const submit = (instance: string, request_id: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
+    const request_id = randomUUID(), first_id = acceptedTaskId(await submit(found.service_instance_id, request_id));
+    const completed = await task(found, token, first_id, TaskStatus.Succeeded, 30000);
+    expect(completed.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" });
+    expect(completed.progress).toMatchObject({ action: ActionType.Add, completed: true, delivered_steps: "100" });
+    expect(acceptedTaskId(await submit(found.service_instance_id, request_id))).toBe(first_id); await stopped(running);
+    const first = await state(runtime, device_id, source.source_id, first_id), first_clean = await state(runtime, device_id, snapshot.value.bindings.syringe_clean);
+    expect(first.inventory.value.remaining).toEqual({ numerator: "9997500", denominator: "1" });
+    expect(first_clean.inventory.value.remaining).toEqual({ numerator: "79750000", denominator: "1" }); preparedLiquid(first);
+    expect(first.reset_records[0]!.payload.changes[0].replacement.value).toMatchObject({ capabilities: { WATER: { value: true }, PAR_SYRINGE_WATER: { value: true } },
+      resources: { WATER: { position: { value: 0 }, stopped: { value: true } } } });
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted); await ready(next, token);
+    expect(next.service_instance_id).not.toBe(found.service_instance_id); expect((await task(next, token, first_id, TaskStatus.Succeeded)).budgets).toEqual(completed.budgets);
+    const second_id = acceptedTaskId(await submit(next.service_instance_id, randomUUID())); await task(next, token, second_id, TaskStatus.Succeeded, 30000); await stopped(restarted);
+    const second = await state(runtime, device_id, source.source_id, second_id), second_clean = await state(runtime, device_id, snapshot.value.bindings.syringe_clean);
+    expect(second.inventory.value.remaining).toEqual({ numerator: "9995000", denominator: "1" }); expect(second_clean.inventory.value.remaining).toEqual({ numerator: "59500000", denominator: "1" });
+    for (const saved of [first, second]) {
+      expect(saved.device.value.resources).toMatchObject({ SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 300000 } }, Z: { position: { value: 0 } } });
+      expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" }); expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
+    }
+    expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
   it("在途UV退出期间持续保活，结算后关闭设备并释放目录", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

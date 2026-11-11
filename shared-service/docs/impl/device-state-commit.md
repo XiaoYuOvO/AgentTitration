@@ -4,7 +4,7 @@
 
 ## 构造与事实绑定
 
-[公共契约](<../../../contracts/src/device-state-commit.ts>)定义闭合输入、提交和记录。DeviceStateContext 验证并冻结输入，检查版本与通信代次。观测先按种类静态分派。终态再按具体操作选择查询、停止、阀输出或运动投影类。资源标识随具体投影确定。[操作构造表](<pump-stop-commit.md>)保留 observe，并单独分派三泵停止确认。
+[公共契约](<../../../contracts/src/device-state-commit.ts>)定义闭合输入、提交和记录。DeviceStateContext 验证并冻结输入，检查版本与通信代次。观测先按种类静态分派。终态再按具体操作选择查询、停止、阀输出或运动投影类。资源标识随具体投影确定。[双泵能力投影](<runtime-add-service.md#准备与能力投影>)接入原能力子集及完整静态表。[操作构造表](<pump-stop-commit.md>)保留 observe，并单独分派三泵停止确认。
 
 [事实匹配](<../../src/infrastructure/persistence/business-device-state-matching.ts>)从私存实体和刷盘索引重算提交。匹配要求同一实例、同一代次及完整查询身份。发送意图、登记和观测按日志序号排序。STATE 核对资源，CAPS 核对请求页。HALT 核对无活动目标和版本关系。VALVE 核对输出、稳定时长和阀版本。管理运动核对本次私存泵、阀、平台或 Z 资源版本及请求位移。已有在途任务单元时，状态提交被拒绝。
 

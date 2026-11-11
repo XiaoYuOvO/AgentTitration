@@ -8,15 +8,15 @@ import type { JournalWriter } from "../persistence/journal-writer.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
 
 type Options = Readonly<{ commands: RuntimeDeviceCommands; writer: JournalWriter; snapshot: SimulationSnapshot; device_id: string; service_instance_id: string }>;
-const resources = Object.freeze([DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe] as const);
+const resources = Object.freeze([DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water] as const);
 export class RuntimeLiquidPreparation {
   constructor(private readonly options: Options) {}
   private current() { return this.options.writer.readDevice(this.options.device_id)!; }
   async references(): Promise<void> {
     const { commands } = this.options;
-    for (const page of [0, 1, 2, 3, 4, 9]) await commands.execute({ operation: NativeOperation.Capabilities, params: { page } }, true);
+    for (const page of [0, 1, 2, 3, 4, 5, 9, 11]) await commands.execute({ operation: NativeOperation.Capabilities, params: { page } }, true);
     const capabilities = this.current().value.capabilities;
-    requireRuntimeDevice(([...resources, DeviceResource.Platform, DeviceResource.Valve] as const).every(resource => capabilities[resource].value === true), RuntimeDeviceCode.DeviceNotReady);
+    requireRuntimeDevice(([...resources, DeviceResource.Platform, DeviceResource.Valve, DeviceResource.ParSyringeWater] as const).every(resource => capabilities[resource].value === true), RuntimeDeviceCode.DeviceNotReady);
     for (const resource of resources) {
       await commands.execute({ operation: NativeOperation.State, params: { resource } }, true);
       const version = this.current().value.resources[resource].resource_version;

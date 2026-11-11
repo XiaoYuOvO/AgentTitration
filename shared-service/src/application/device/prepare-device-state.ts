@@ -154,10 +154,19 @@ class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve>
     requireState(capability.unit === CapabilityUnit.Us && min_position !== null && max_position !== null);
   }
 }
+class ParSyringeWaterCapabilityProjector extends CapabilityProjector<DeviceResource.ParSyringeWater> {
+  override readonly resource = DeviceResource.ParSyringeWater;
+  protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
+    requireState(capability.next_page === -1 || capability.next_page > capability.page);
+    requireState(capability.unit === CapabilityUnit.None && capability.min_position === null && capability.max_position === null
+      && capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
+  }
+}
 const capabilityProjectors: { readonly [P in DeviceStateCapabilityResource]: CapabilityProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeCapabilityProjector(), [DeviceResource.Water]: new WaterCapabilityProjector(), [DeviceResource.Uv]: new UvCapabilityProjector(),
   [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(),
   [DeviceResource.Platform]: new PlatformCapabilityProjector(), [DeviceResource.Valve]: new ValveCapabilityProjector(),
+  [DeviceResource.ParSyringeWater]: new ParSyringeWaterCapabilityProjector(),
 });
 class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabilities> {
   override resource(result: TerminalMap[NativeOperation.Capabilities]): DeviceStateCapabilityResource { return result.payload.resource; }

@@ -13,7 +13,7 @@ export enum DeviceStateOperation { Observe = "observe", ConfirmPumpStop = "confi
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const positionResource = Type.Union([PumpSchema, Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z)]);
 const motionResource = Type.Union([positionResource, Type.Literal(DeviceResource.Platform)]);
-const capabilityResource = Type.Union([motionResource, Type.Literal(DeviceResource.Valve)]);
+const capabilityResource = Type.Union([motionResource, Type.Literal(DeviceResource.Valve), Type.Literal(DeviceResource.ParSyringeWater)]);
 const capabilityObservation = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1CapabilityResultSchema.properties,
   result_code: Type.Literal(TerminalCode.Ok), payload: closed({ ...M1CapabilityPayloadSchema.properties, resource: capabilityResource }) }) });
 const platformState = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1PlatformStateResultSchema.properties,
@@ -42,7 +42,7 @@ export const DeviceStatePreparationSchema = closed({ device: SimulationDeviceEnt
 export const DevicePumpStopPreparationSchema = closed({ ...DeviceStatePreparationSchema.properties, evidence: closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: idleHalt }) }) });
 const observedPayload = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Literal(true),
-  resource: Type.Union([Type.Literal(DeviceResource.System), motionResource, Type.Literal(DeviceResource.Valve)]), service_instance_id: Uuid, communication_generation: Uuid });
+  resource: Type.Union([Type.Literal(DeviceResource.System), capabilityResource]), service_instance_id: Uuid, communication_generation: Uuid });
 const pumpStopPayload = closed({ ...observedPayload.properties, operation: Type.Literal(DeviceStateOperation.ConfirmPumpStop), resource: Type.Literal(DeviceResource.System) });
 export const DeviceStatePayloadSchema = Type.Union([observedPayload, pumpStopPayload]);
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Array(Type.String(), { maxItems: 0 }),

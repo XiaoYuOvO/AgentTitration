@@ -9,6 +9,7 @@ import { ServiceApplication } from "../../application/service-application.js";
 import type { ServiceApplicationOptions } from "../../application/service-application.js";
 import { UvTaskExecutor } from "../../application/tasks/uv-task-executor.js";
 import { WaterDriver } from "../../application/tasks/water-driver.js";
+import { AddDriver } from "../../application/tasks/add-driver.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
 import { RequestAdmission } from "../../service/request-admission.js";
 import { PublicationReadCode } from "../persistence/publication-types.js";
@@ -36,7 +37,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
-    this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv, SupportedPlan.SingleWater]);
+    this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv, SupportedPlan.SingleWater, SupportedPlan.SingleAdd]);
     const uv_factory: ServiceApplicationOptions["uv_factory"] = device === null ? undefined : input => new UvTaskExecutor({
       store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
       service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
@@ -45,12 +46,16 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
       service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
       snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
+    const add_factory: ServiceApplicationOptions["add_factory"] = device === null ? undefined : input => new AddDriver({
+      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
+      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
+      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: createEmptyTaskAcceptanceResources() }), supported_plans: this.supportedPlans,
-      ...(uv_factory ? { uv_factory } : {}), ...(water_factory ? { water_factory } : {}),
+      ...(uv_factory ? { uv_factory } : {}), ...(water_factory ? { water_factory } : {}), ...(add_factory ? { add_factory } : {}),
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });
   }

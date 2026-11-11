@@ -4,7 +4,7 @@
 
 ## 本次参考与液路依据
 
-[液路准备类](<../../src/infrastructure/runtime/runtime-liquid-preparation.ts>)复用[命令协调器](<../../src/infrastructure/runtime/runtime-device-commands.ts>)，保存查询及显式参考事实。准备先取得平台、三轴、针筒和阀能力，再按本次资源版本 REF 到 0。平台汇总之后重新查询明细，保留实际报告的资源版本。
+[液路准备类](<../../src/infrastructure/runtime/runtime-liquid-preparation.ts>)复用[命令协调器](<../../src/infrastructure/runtime/runtime-device-commands.ts>)，保存查询及显式参考事实。准备资源与能力见[添加运行准备](<runtime-add-service.md#准备与能力投影>)。平台汇总之后重新查询明细，保留实际报告的资源版本。
 
 [设备会话](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)在针筒参考后执行无活动 HALT，发布三泵停止依据。RECOVER 和 ARM 后，液路准备读取本次阀版本，按固定快照设置排液输出，并提交[独立空针筒声明](<simulation-liquid-reset.md>)。
 
@@ -14,7 +14,7 @@
 
 [恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)检查未结束任务、设备未决影响及全部库存占用。存在阻塞时保留软件等待分支和旧任务名额。
 
-准备成功后，宿主显式声明 all_wait、single_uv、single_water。water_factory 接收应用串行提交端口，使用同一设备和事实策略创建 WaterDriver。受理、首次启动、分批取排液及父完成继续复用原[单加水服务驱动](<service-water.md>)。
+准备成功后，宿主显式声明 all_wait、single_uv、single_water、single_add。water_factory 接收应用串行提交端口，使用同一设备和事实策略创建 WaterDriver。受理、首次启动、分批取排液及父完成继续复用原[单加水服务驱动](<service-water.md>)。
 
 发现发布确认后才开放提交。退出期间，保活持续到应用排空，再关闭模拟 Worker。恢复、初始化文件及库存继续使用原权威记录。
 
@@ -30,6 +30,4 @@ CLI 同时核对声明前的 CAPS、REF、STATE、HALT、RECOVER、ARM 和 VALVE
 
 测试请求均为目标管声明初始 0 mL。
 
-第 3 轮关键验证共 11 个文件、142 项测试通过。真实 CLI 共 9 项、MCP 独立服务共 3 项；回归包含定位、取液抬针、零位移、服务受理、液路声明、设备事实、完整驱动及文件 UV。
-
-类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、92 条复杂度警告。
+加水及 UV 路径随[添加运行会话](<runtime-add-service.md#验证入口>)完成共同准备回归。真实 CLI 共 10 项，MCP 独立服务共 4 项；验证包含新代次声明、原库存累计扣减、在途退出和恢复门禁。
