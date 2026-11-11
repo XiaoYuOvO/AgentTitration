@@ -2,7 +2,7 @@
 
 ## 范围与入口
 
-WaterDispenseDriver 连续组织已准备批次的目标管定位、切阀、排液和抬针，遵守[加水行为](<action-behavior.md#加水>)。驱动复用[定位执行器](<water-position-executor.md>)、[定位查询](<water-position-query.md>)、[阀执行器](<water-valve-executor.md>)和[泵执行器](<water-pump-executor.md>)。
+WaterDispenseDriver 通过[目标排液共用核心](<dispense-driver-core.md>)连续组织已准备批次的目标管定位、切阀、排液和抬针，遵守[加水行为](<action-behavior.md#加水>)。固定加水范围装配原上下文及执行器。驱动复用[定位执行器](<water-position-executor.md>)、[定位查询](<water-position-query.md>)、[阀执行器](<water-valve-executor.md>)和[泵执行器](<water-pump-executor.md>)。
 
 入口为运行中的 WaterStage.Target，取排液子阶段为 lift。调用方已准备本批来源、可信内容和预算占用。驱动在子阶段 done 返回任务及末次安全抬针的操作、提交 UUID，父动作保持未完成。[完整加水驱动](<water-driver.md>)使用该关联提交父完成，并负责取液及分批选择。服务准入保持全等待和单 UV。
 
