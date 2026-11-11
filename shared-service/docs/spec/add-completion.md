@@ -14,7 +14,7 @@ post_clean_count 为 0 时，clean_progress 须为空。完整依赖使用 intak
 
 post_clean_count 大于 0 时，清洗须为 Post/Done，cycle_count 等于固定次数，cycle_index+1 等于 cycle_count。废液位匹配固定后置配置，期限和子在途为空，清洗节点区别于父节点。完整依赖使用 parallelPumpDependencyVersions，并通过原 cleanLiftSourcesMatch 核对清洗液及 WATER 来源。XY 须在后置废液位，Z 须在安全高度 0。
 
-设备须同步、空闲、运动许可有效且无未决影响。液路已知且失效项为空，针筒已知为空，阀版本有效。XYZ 须有有效参考和停止依据。针筒须有有效能力、参考、版本、位置及停止依据，位置在固定行程内。正次数分支同时核对 WATER 的相同前提。来源库存捕获依据保留原值，收尾保持库存原值。
+设备须同步、空闲、运动许可有效且无未决影响。液路和空针筒须已知，阀版本须有效。液路 invalidated_by 表示跳过依据失效，收尾保留原记录。清洗取液写入的 SourceChanged 记录沿用原事实。XYZ 须有有效参考和停止依据。针筒须有有效能力、参考、版本、位置及停止依据，位置在固定行程内。正次数分支同时核对 WATER 的相同前提。来源库存捕获依据保留原值，收尾保持库存原值。
 
 时间须为有效安全整数。结构和阶段错误使用 AddIntakeError.InvalidState，设备、内容及依赖不足使用 PreconditionFailed，身份错误使用 InvalidIdentity。
 
