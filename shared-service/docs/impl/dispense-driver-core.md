@@ -1,6 +1,6 @@
-# 目标排液驱动共用核心
+# 取排液阶段驱动共用核心
 
-[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/dispense-driver-core.md>)组织目标排液阶段。加水使用固定范围装配原上下文及执行器。[添加目标排液](<add-dispense-driver.md>)通过专用范围接入同一循环。
+[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/dispense-driver-core.md>)组织取排液传输阶段。加水和[添加目标排液](<add-dispense-driver.md>)使用固定范围装配。[添加来源取液](<add-intake-driver.md>)复用同一循环，装配原来源定位和三实体取液入口。
 
 ## 固定装配与受控上下文
 
@@ -14,14 +14,14 @@
 
 [加水上下文](<../../src/application/tasks/water-dispense-context.ts>)的 canQueryPosition 复用原 WaterPositionQueryContext.create。原 WaterPositionError 返回查询资格不成立，其他异常沿原阻塞路径传播。只有 DeviceNotReady、本次已有定位关联且资格成立时才查询。
 
-子执行成功后，核心通过固定范围读回实体。任务存储版本、task_version 和设备版本须满足原增量。阀和泵清空定位关联，位置、推进和查询替换定位关联。Done 再次读回并核对完成条件，返回任务和最近定位关联。
+子执行成功后，核心通过固定范围读回实体。任务存储版本、task_version 和设备版本须满足原增量。取液泵的库存前提和数量由原执行器核对，任务和设备仍各增加 2。阀和泵清空定位关联，位置、推进和查询替换定位关联。Done 再次读回并核对完成条件，返回任务和最近定位关联。
 
 初始失配仍返回普通拒绝。请求受理后的首次失败阻塞驱动，保留原错误和阶段，后续调用返回 driver_blocked。原执行器继续负责预留、事实和业务提交。
 
 ## 验证入口
 
-本次复用原测试，测试断言保持原值。[加水排液驱动测试](<../../tests/application/water-dispense-driver.test.ts>)核对非零及零位移命令顺序、忙碌和请求隔离、同步失败及额外查询发布。[完整加水测试](<../../tests/application/water-driver.test.ts>)和[生命周期测试](<../../tests/persistence/water-lifecycle-commit.test.ts>)覆盖原父流程和完成记录。
+[加水排液驱动测试](<../../tests/application/water-dispense-driver.test.ts>)核对非零及零位移命令顺序、忙碌和请求隔离、同步失败及额外查询发布。[完整加水测试](<../../tests/application/water-driver.test.ts>)和[生命周期测试](<../../tests/persistence/water-lifecycle-commit.test.ts>)覆盖父流程和完成记录。
 
-添加回归覆盖目标定位、排液阀、排液泵、抬针和[父添加收尾](<../../tests/persistence/add-completion.test.ts>)。
+[添加目标排液测试](<../../tests/application/add-dispense-driver.test.ts>)核对从目标准备到排液后安全抬针，再继续批次收尾。[来源取液测试](<../../tests/application/add-intake-driver.test.ts>)核对三实体取液、抬针、目标准备和连续排液，覆盖结算失败及 UNKNOWN 保留。
 
-第 2 轮关键验证通过 8 个文件、83 项测试。原测试断言保持原值。类型检查、构建及 119 份 Schema 生成通过。lint 为 0 条错误、116 条复杂度警告，警告总数保持原值。
+共用循环的验证命令及当前运行结果见[来源取液说明](<add-intake-driver.md>)。
