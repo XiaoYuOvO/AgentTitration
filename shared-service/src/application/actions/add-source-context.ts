@@ -34,8 +34,8 @@ function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefini
   check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
   return { parent, transfer, action };
 }
-function validateBatch({ parent, transfer }: ReturnType<typeof sourceState>): void {
-  check(parent.batch_index === 0 && parent.delivered_steps === "0" && transfer.confirmed_steps === "0" && transfer.selected_steps === parent.batch_steps
+function validateBatch({ parent, transfer }: ReturnType<typeof sourceState>, confirmed: boolean): void {
+  check(parent.batch_index === 0 && parent.delivered_steps === "0" && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && transfer.selected_steps === parent.batch_steps
     && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps));
 }
 function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>): void {
@@ -54,11 +54,12 @@ export class AddSourceContext {
     readonly progress: AddSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
   static create(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Source, fixed); }
   static createAspirate(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed); }
-  private static capture(input: AddSourceInput, stage: AddStage.Source | AddStage.Aspirate, fixed?: ValidatedTaskDefinition): AddSourceContext {
+  static createIntakeLift(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed, true); }
+  private static capture(input: AddSourceInput, stage: AddStage.Source | AddStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): AddSourceContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
-    validateBatch(state); validateSource(copied.task, definition, state);
+    validateBatch(state, confirmed); validateSource(copied.task, definition, state);
     return new AddSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
   get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }

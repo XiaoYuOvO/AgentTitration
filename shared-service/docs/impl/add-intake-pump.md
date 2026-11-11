@@ -1,6 +1,6 @@
 # 添加首次网格来源取液泵
 
-[取液上下文](<../../src/application/tasks/add-intake-pump-context.ts>)按[取液规格](<../spec/add-intake-pump.md>)承接 Aspirate/pump。完整成功后确认本批取液，并进入 Aspirate/lift_after。后续流程接入安全抬针及目标排液。
+[取液上下文](<../../src/application/tasks/add-intake-pump-context.ts>)按[取液规格](<../spec/add-intake-pump.md>)承接 Aspirate/pump。完整成功后确认本批取液，并进入 Aspirate/lift_after。[安全抬针](<add-intake-lift.md>)承接本批取液，目标排液随后接入。
 
 ## 来源与命令
 
