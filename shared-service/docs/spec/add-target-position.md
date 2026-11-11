@@ -2,13 +2,13 @@
 
 ## 范围
 
-[首次目标批次准备](<add-target-preparation.md>)成功后，添加处于 Target/lift。本功能接通 lift、move 和 lower，成功后进入 Target/valve。切阀及实际排液随后接入。
+[首次目标批次准备](<add-target-preparation.md>)成功后，添加处于 Target/lift。本功能接通 lift、move 和 lower，成功后进入 Target/valve。[目标排液阀](<add-dispense-valve.md>)承接切阀，实际排液随后接入。
 
 定位、零位移及查询复用原执行核心。目标定位保持本批药品内容、库存及预算占用。正式服务准入由原装配决定。
 
 ## 固定上下文
 
-AddTargetPositionContext 捕获固定定义、当前任务及设备的冻结副本。任务须运行中，暂停、取消、在途及两级 pending_unit_id 为空。当前动作和进度须为未完成添加，父阶段为 Target，清洗子进度为空。动作身份和下标须匹配当前任务。
+[共用目标上下文](<add-dispense-valve.md#共用目标上下文>)捕获固定定义、当前任务及设备的冻结副本。任务须运行中，暂停、取消、在途及两级 pending_unit_id 为空。当前动作和进度须为未完成添加，父阶段为 Target，清洗子进度为空。动作身份和下标须匹配当前任务。AddTargetPositionContext 浅继承共用上下文，核对定位阶段并提供原定位决策。
 
 当前只接受首次批次，batch_index 和 delivered_steps 均为 0。传输方向为 Dispense，阶段为 Lift、Move 或 Lower。位置须匹配固定动作的 target_tube。正整数 selected_steps 等于 batch_steps，且不超过 total_steps。confirmed_steps 为 0。
 
