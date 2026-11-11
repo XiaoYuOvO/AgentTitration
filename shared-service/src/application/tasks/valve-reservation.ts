@@ -1,12 +1,13 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { AddIntakeValveReservation } from "./add-intake-valve-transition.js";
+import { AddDispenseValveReservation } from "./add-dispense-valve-transition.js";
 import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { CleanValveReservation } from "./clean-valve-transition.js";
 import { WaterValveReservation } from "./water-valve-transition.js";
 import type { ValveInput } from "./valve-transition-support.js";
 
-export type ValveReservation = WaterValveReservation | CleanValveReservation | AddIntakeValveReservation;
+export type ValveReservation = WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation;
 abstract class ValveReservationFactory { abstract create(input: ValveInput): ValveReservation; }
 class WaterValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): WaterValveReservation { return WaterValveReservation.create(input); }
@@ -20,6 +21,9 @@ class UnsupportedValveFactory extends ValveReservationFactory {
 class AddIntakeValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): AddIntakeValveReservation { return AddIntakeValveReservation.create(input); }
 }
+class AddDispenseValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): AddDispenseValveReservation { return AddDispenseValveReservation.create(input); }
+}
 class AddValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): ValveReservation {
     const progress = input.task.value.progress;
@@ -30,7 +34,7 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const addFactories: Readonly<Record<AddStage, ValveReservationFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanValveFactory(), [AddStage.Source]: new AddIntakeValveFactory(),
-  [AddStage.Aspirate]: unsupported, [AddStage.Target]: unsupported, [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+  [AddStage.Aspirate]: unsupported, [AddStage.Target]: new AddDispenseValveFactory(), [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
 });
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, ValveReservationFactory>> = Object.freeze({

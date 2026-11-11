@@ -8,7 +8,7 @@
 
 [静态分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)按业务操作分别编译及预热 Schema。[草稿校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)及[记录 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)复用该分派。
 
-[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)从私存实体复核任务与动作身份。预留、结算由具体阶段处理器和静态完整表负责。新预留要求全部任务均无在途单元。[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)从当前状态构造加水、清洗或[添加来源取液阀](<add-intake-valve.md>)的专用预留。添加按父阶段选择构造器，匹配器再核对完整替换值。
+[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)从私存实体复核任务与动作身份。预留、结算由具体阶段处理器和静态完整表负责。新预留要求全部任务均无在途单元。[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)从当前状态构造加水、清洗、[添加来源取液阀](<add-intake-valve.md>)或[目标排液阀](<add-dispense-valve.md>)的专用预留。添加按父阶段选择构造器，匹配器再核对完整替换值。
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在准备时捕获阀切换前的任务、设备和液路。同步成功后，实体与阀基值索引一起发布。查询在同步前继续读取旧值。
 

@@ -18,7 +18,7 @@ VALVE 能力、许可和设备状态使用原阀门禁。XYZ 位置须等于固�
 
 ## 私存、发送与恢复
 
-[阀工厂](<../../src/application/tasks/valve-reservation.ts>)按动作分派，添加再按完整 AddStage 表分派。PreClean 使用原清洗阀构造器，Source 使用添加取液阀构造器。
+[阀工厂](<../../src/application/tasks/valve-reservation.ts>)按动作分派，添加再按完整 AddStage 表分派。Source 使用添加取液阀构造器，其余父阶段见[共用阀工厂](<valve-effect-commit.md#契约与私存重算>)。
 
 [添加阀执行器](<../../src/application/tasks/add-intake-valve-executor.ts>)固定 Source 及传输节点范围，复用原 ValveExecutor。预留刷盘后才发送 VALVE，原登记及终态持久化后再提交成功结算。
 

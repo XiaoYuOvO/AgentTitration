@@ -1,6 +1,6 @@
 # 添加首次目标管定位
 
-[目标定位上下文](<../../src/application/actions/add-target-position.ts>)按[目标定位规格](<../spec/add-target-position.md>)承接 Target/lift。定位依次推进 move、lower 和 valve，父阶段保持 Target。切阀和实际排液随后接入。
+[目标定位上下文](<../../src/application/actions/add-target-position.ts>)按[目标定位规格](<../spec/add-target-position.md>)承接 Target/lift。定位依次推进 move、lower 和 valve，父阶段保持 Target。[目标排液阀](<add-dispense-valve.md>)承接切阀，实际排液随后接入。
 
 ## 本批内容与预算
 
