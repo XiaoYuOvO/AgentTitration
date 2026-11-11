@@ -1,0 +1,25 @@
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import type { Correlation } from "../../../../contracts/src/journal.js";
+import { requirePreClean as check, CleanPositionError } from "../actions/pre-clean-context.js";
+import { prepareCleanWait, preparePostCleanWait } from "./clean-wait.js";
+import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
+
+abstract class CleanWaitFactory { abstract prepare(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision; }
+class PreCleanWaitFactory extends CleanWaitFactory {
+  override prepare(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision { return prepareCleanWait(input, commit_id, correlation); }
+}
+class PostCleanWaitFactory extends CleanWaitFactory {
+  override prepare(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision { return preparePostCleanWait(input, commit_id, correlation); }
+}
+class UnsupportedWaitFactory extends CleanWaitFactory { override prepare(): never { throw new CleanPositionError(); } }
+const unsupported = new UnsupportedWaitFactory();
+const factories: Readonly<Record<AddStage, CleanWaitFactory>> = Object.freeze({
+  [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanWaitFactory(), [AddStage.Source]: unsupported, [AddStage.Aspirate]: unsupported,
+  [AddStage.Target]: unsupported, [AddStage.Dispense]: unsupported, [AddStage.PostClean]: new PostCleanWaitFactory(), [AddStage.Done]: unsupported,
+});
+function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(factories, stage); }
+export function prepareCleanWaitCommit(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
+  const progress = input.task.value.progress; check(progress?.action === ActionType.Add && !progress.completed && isAddStage(progress.stage));
+  return factories[progress.stage].prepare(input, commit_id, correlation);
+}

@@ -22,7 +22,13 @@ export class CleanIntakePumpReservation {
   private constructor(private readonly before: CleanIntakePumpContext, readonly unit: SyringePumpUnit<PreCleanParent>, readonly reservation: SyringeIntakeTransition) { Object.freeze(this); }
   get resources(): readonly [DeviceResource.Syringe] { return Object.freeze([DeviceResource.Syringe] as const); }
   static create(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpReservation {
-    const context = CleanIntakePumpContext.create(input, fixed), { before: { task, device, progress: parent, clean, definition }, inventory, source } = context, identity = input.execution_identity;
+    return CleanIntakePumpReservation.capture(CleanIntakePumpContext.create(input, fixed), input);
+  }
+  static createPost(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpReservation {
+    return CleanIntakePumpReservation.capture(CleanIntakePumpContext.createPost(input, fixed), input);
+  }
+  private static capture(context: CleanIntakePumpContext, input: CleanIntakePumpInput): CleanIntakePumpReservation {
+    const { before: { task, device, progress: parent, clean, definition }, inventory, source } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), calibration = definition.snapshot.calibrations.SYRINGE;
     const success: PreCleanParent = { ...parent, node_index: next(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,
@@ -53,7 +59,7 @@ export class CleanIntakePumpReservation {
     const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,
       remaining: context.remaining_after, reserved: cleanIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, event_id])], device_state_version: version } };
-    const deadline = current.now_ms + before.definition.snapshot.actions.pre_clean.before_dispense_wait_ms, date = new Date(deadline);
+    const deadline = current.now_ms + context.configuration.before_dispense_wait_ms, date = new Date(deadline);
     check(Number.isSafeInteger(deadline) && Number.isFinite(date.getTime()));
     const progress: PreCleanParent = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory),
       clean_progress: { ...before.clean, stage: CleanStage.Settle, pending_unit_id: null, deadline_at: date.toISOString() } };

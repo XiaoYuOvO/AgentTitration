@@ -2,7 +2,8 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
-import { CleanWaitDecisionKind, prepareCleanWait } from "../../application/tasks/clean-wait.js";
+import { CleanWaitDecisionKind } from "../../application/tasks/clean-wait.js";
+import { prepareCleanWaitCommit } from "../../application/tasks/clean-wait-factory.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function isCleanWait(draft: SimulationBusinessCommit): draft is SimulationCleanWaitDraft {
@@ -15,7 +16,7 @@ export function cleanWaitMatches(entities: ReadonlyMap<string, SimulationBusines
   if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
   try {
     const inventories = [...entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
-    const decision = prepareCleanWait({ task, device, inventories, now_ms: draft.payload.now_ms }, draft.commit_id, draft.correlation);
+    const decision = prepareCleanWaitCommit({ task, device, inventories, now_ms: draft.payload.now_ms }, draft.commit_id, draft.correlation);
     return decision.kind === CleanWaitDecisionKind.Advance && sameValue(draft, decision.draft);
   } catch { return false; }
 }

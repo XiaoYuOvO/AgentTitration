@@ -1,14 +1,14 @@
 # 清洗取液泵三实体持久化
 
-[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/clean-intake-pump-commit.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。[清洗取液发送链](<clean-intake-pump-executor.md>)已接入，[原期限等待](<clean-wait.md>)已接入，[双泵持久化](<clean-parallel-pump-commit.md>)已接入。
+[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/clean-intake-pump-commit.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。前置清洗已接入[取液发送链](<clean-intake-pump-executor.md>)、[原期限等待](<clean-wait.md>)及[双泵持久化](<clean-parallel-pump-commit.md>)。[后置清洗](<post-clean-intake-pump.md>)已接入首次取液和原期限等待。
 
 ## 工厂及重算
 
-[静态取液工厂](<../../src/application/tasks/intake-pump-reservation.ts>)覆盖全部 ActionType。Add 创建清洗取液预留，Water 创建原加水取液预留。其余动作返回未支持，各专用上下文复核本阶段前提。
+[静态取液工厂](<../../src/application/tasks/intake-pump-reservation.ts>)覆盖全部 ActionType。Water 创建原加水取液预留。Add 的 PreClean、PostClean 分别通过 create、createPost 构造清洗预留，Aspirate 构造添加来源取液预留。其余动作和父阶段返回未支持，各专用上下文复核本阶段前提。
 
 [草稿装配](<../../src/application/tasks/intake-pump-effect-draft.ts>)使用共同 SyringeIntakeTransition，沿用原取液日志契约。
 
-预留从当前私存实体及全部库存重建专用候选。清洗取液首次捕获 syringe_clean 来源和库存版本，前序空来源依赖符合[候选规则](<../spec/clean-intake-pump.md>)。
+预留从当前私存实体及全部库存重建专用候选。清洗取液在此捕获 syringe_clean 来源和库存版本。前置取液前依赖为空来源，后置取液前保留原药品来源。预留及成功后均捕获本次清洗液来源，分别遵守[前置候选](<../spec/clean-intake-pump.md>)和[后置候选](<../spec/post-clean-intake-pump.md>)规则。
 
 结算从私存保存的原三实体基值恢复预留，并核对[原单成员事实](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)。完整替换值须与重算相同，库存、清洗量及期限的篡改均被拒绝。
 
@@ -30,4 +30,4 @@
 - 缺少登记，以及两阶段同步可见性和同步失败。
 - 三实体基值独立交接、正式恢复及旧结算拒绝。
 
-第 2 轮通过 5 个文件、64 项测试。回归覆盖原加水取液提交及执行器、清洗取液纯候选和清洗阀提交。类型检查、构建及 105 份 Schema 生成通过。lint 为 0 条错误、95 条复杂度警告。
+[后置取液验证](<post-clean-intake-pump.md#验证入口>)同时回归原前置候选、发送、等待和三实体提交。独立配置、完整重放、库存占用及原期限的验证结果由该说明维护。

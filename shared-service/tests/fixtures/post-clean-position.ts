@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
+import type { ActionContext } from "../../src/application/actions/action-command.js";
+import { waterPositionRuntime } from "./water-position-runtime.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { prepareAddBatchFinish } from "../../src/application/tasks/add-batch-finish.js";
@@ -31,14 +33,16 @@ export function createPostCleanPositionContext(stage = CleanStage.Inspect) {
   return { ...configured, device, task: { ...task, value: { ...task.value, progress: { ...parent, clean_progress: { ...parent.clean_progress, stage },
     dependency_versions: intakeDependencyVersions(device, parent.dependency_versions.sources) } } }, now_ms: 30000 };
 }
-export async function postCleanPositionRuntime() {
-  const env = await addBatchFinishRuntime();
+export async function postCleanPositionRuntime(seed?: ActionContext) {
+  const env = seed ? await waterPositionRuntime(true, { z: 0, prepare_valve: true, syringe_position: 0 }, seed) : await addBatchFinishRuntime();
   try {
-    const input = env.current(), parent = input.task.value.progress;
-    if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress) throw new Error("Completed add batch required.");
-    const draft = prepareAddBatchFinishCommit(input, { parent_node_id: parent.node_id, transfer_node_id: parent.transfer_progress.node_id,
-      clean_node_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), correlation: {} });
-    if ((await env.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("Post-clean preparation required.");
+    if (!seed) {
+      const input = env.current(), parent = input.task.value.progress;
+      if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress) throw new Error("Completed add batch required.");
+      const draft = prepareAddBatchFinishCommit(input, { parent_node_id: parent.node_id, transfer_node_id: parent.transfer_progress.node_id,
+        clean_node_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), correlation: {} });
+      if ((await env.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("Post-clean preparation required.");
+    }
     const position = new PostCleanPositionExecutor(env.options), query = new PostCleanPositionQueryExecutor(env.options);
     let anchor = { position_operation_id: "", position_commit_id: "" };
     const cursor = () => {

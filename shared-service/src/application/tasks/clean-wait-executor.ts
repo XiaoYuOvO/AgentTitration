@@ -10,6 +10,7 @@ import { CleanPositionError } from "../actions/pre-clean-context.js";
 import { WaterPumpError } from "../actions/water-pump-context.js";
 import type { ActionIdentity } from "../actions/action-command.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "./clean-wait.js";
+import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
 import type { WaterPumpExecutorOptions } from "./water-pump-execution.js";
 
 export enum CleanWaitStatus { Waiting = "waiting", Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
@@ -43,11 +44,12 @@ export class CleanWaitExecutor {
     catch { return this.block(CleanWaitCode.ExecutionFailed); }
     finally { this.active = false; }
   }
+  protected decide(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision { return prepareCleanWait(input, commit_id, correlation); }
   private prepare(request: CleanWaitRequest) {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);
     if (!task || !device || !matches(task, request) || ![request.commit_id, request.operation_id].every(id => validId(id).valid)) return null;
     const inventory = this.options.store.readInventory(task.value.snapshot.bindings.syringe_clean); if (!inventory) return null;
-    try { return prepareCleanWait({ task, device, inventories: [inventory], now_ms: this.options.now() }, request.commit_id, { ...request.correlation, operation_id: request.operation_id }); }
+    try { return this.decide({ task, device, inventories: [inventory], now_ms: this.options.now() }, request.commit_id, { ...request.correlation, operation_id: request.operation_id }); }
     catch (error) { if (error instanceof CleanPositionError || error instanceof WaterPumpError) return null; throw error; }
   }
   private async run(request: CleanWaitRequest): Promise<CleanWaitResult> {

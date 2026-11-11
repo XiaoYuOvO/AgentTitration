@@ -8,7 +8,9 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import type { SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
-import { PreCleanContext, requirePreCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
+import { PreCleanContext, requirePreClean as check } from "../actions/pre-clean-context.js";
+import { PostCleanContext } from "../actions/post-clean-position.js";
+import { nominalVolumeNl } from "../../domain/numeric.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
@@ -18,7 +20,8 @@ export type CleanWaitInput = Pick<ActionContext, "task" | "device" | "inventorie
 export type CleanWaitDecision = Readonly<{ kind: CleanWaitDecisionKind.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ kind: CleanWaitDecisionKind.Advance; draft: SimulationCleanWaitDraft }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
-function sourceFor(context: PreCleanContext, inventories: CleanWaitInput["inventories"]) {
+type CleanContext = PreCleanContext | PostCleanContext;
+function sourceFor(context: CleanContext, inventories: CleanWaitInput["inventories"]) {
   const { definition } = context;
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
   check(source !== undefined && source.active);
@@ -27,19 +30,30 @@ function sourceFor(context: PreCleanContext, inventories: CleanWaitInput["invent
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0);
   return { source, inventory };
 }
-function contextFor(input: CleanWaitInput) {
-  const context = PreCleanContext.create(input), { device, progress, clean } = context;
+function contextFor(input: CleanWaitInput, context: CleanContext, steps: number) {
+  const { device, progress, clean } = context;
   check(clean.stage === CleanStage.Settle && clean.deadline_at !== null && Number.isSafeInteger(input.now_ms) && Number.isFinite(new Date(input.now_ms).getTime()));
   const { source, inventory } = sourceFor(context, input.inventories);
   const dependencies = intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
     inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
   check(sameValue(progress.dependency_versions, dependencies) && device.value.unresolved_effects.length === 0);
-  requirePreCleanContents(context, source);
+  const path = device.value.liquid_path, amount = nominalVolumeNl(BigInt(steps), context.definition.snapshot.calibrations.SYRINGE);
+  check(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
+  const volume = path.syringe_contents.value.volume_nl;
+  check(BigInt(volume.numerator) * BigInt(amount.denominator) === BigInt(amount.numerator) * BigInt(volume.denominator));
   const deadline = Date.parse(clean.deadline_at); check(Number.isSafeInteger(deadline));
   return { ...context, inventory, deadline, deadline_at: clean.deadline_at };
 }
 export function prepareCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
-  const context = contextFor(input), { task, device, progress, clean, inventory } = context;
+  const context = PreCleanContext.create(input);
+  return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.pre_clean.aspirate.delta_steps), commit_id, correlation);
+}
+export function preparePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
+  const context = PostCleanContext.createFilled(input);
+  return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
+}
+function prepareWait(input: CleanWaitInput, context: ReturnType<typeof contextFor>, commit_id: string, correlation: Correlation): CleanWaitDecision {
+  const { task, device, progress, clean, inventory } = context;
   if (input.now_ms < context.deadline) return immutableCopy({ kind: CleanWaitDecisionKind.Waiting, deadline_at: context.deadline_at, remaining_ms: context.deadline - input.now_ms });
   const next = { ...progress, node_index: progress.node_index + 1, clean_progress: { ...clean, stage: CleanStage.DispenseValve, deadline_at: null } };
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, ...trace } = correlation;

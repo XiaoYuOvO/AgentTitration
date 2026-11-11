@@ -10,7 +10,13 @@
 
 ## 私存与发布
 
-[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)核对私存三实体和当前动作。[静态工厂](<../../src/application/tasks/intake-pump-reservation.ts>)按固定动作创建专用预留对象。添加再按完整父阶段表分派，PreClean 使用清洗取液类，Aspirate 使用[添加来源取液类](<add-intake-pump.md>)。新预留要求全部任务无在途单元，并使用全部私存库存重建候选。库存版本、来源和预算由各受控上下文复核。
+[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)核对私存三实体和当前动作。[静态工厂](<../../src/application/tasks/intake-pump-reservation.ts>)按固定动作创建专用预留对象。添加再按完整父阶段表分派：
+
+- PreClean 使用清洗取液类。
+- Aspirate 使用[添加来源取液类](<add-intake-pump.md>)。
+- PostClean 使用[后置清洗取液入口](<post-clean-intake-pump.md>)。
+
+新预留要求全部任务无在途单元，并使用全部私存库存重建候选。库存版本、来源和预算由各受控上下文复核。
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在 prepare 捕获取液前的任务、设备和库存。原始基值来自私存，调用方只提交候选。同步成功后，三实体、原预留和基值索引一起发布。
 

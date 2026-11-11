@@ -14,6 +14,7 @@ import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { PreCleanContext } from "../actions/pre-clean-context.js";
+import { PostCleanContext } from "../actions/post-clean-position.js";
 import { valveAt } from "../actions/valve-context-support.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
@@ -22,11 +23,13 @@ export type CleanIntakePumpInput = Pick<ActionContext, "task" | "device" | "inve
 type KnownPath = Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>;
 type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
 type Source = PreCleanContext["definition"]["snapshot"]["sources"][number];
+type CleanContext = PreCleanContext | PostCleanContext;
+type Configuration = PreCleanContext["definition"]["snapshot"]["actions"]["post_clean"];
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function cleanIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;
 }
-function readyPump(context: PreCleanContext) {
+function readyPump(context: CleanContext) {
   const value = context.device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE;
   const profile = context.definition.snapshot.resource_profiles.SYRINGE;
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
@@ -37,8 +40,8 @@ function readyPump(context: PreCleanContext) {
     && pump.resource_version !== null, Code.PreconditionFailed);
   return { position: pump.position.value, pump_version: pump.resource_version };
 }
-function commandFor(context: PreCleanContext, path: KnownPath): NativeCommandOf<NativeOperation.PumpMove> {
-  const pump = readyPump(context), profile = context.definition.snapshot.resource_profiles.SYRINGE, configuration = context.definition.snapshot.actions.pre_clean;
+function commandFor(context: CleanContext, path: KnownPath, configuration: Configuration): NativeCommandOf<NativeOperation.PumpMove> {
+  const pump = readyPump(context), profile = context.definition.snapshot.resource_profiles.SYRINGE;
   check(path.valve.valve_version !== null && path.valve.output_us.value === configuration.intake_us, Code.PreconditionFailed);
   const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.clean.waste_id });
   check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
@@ -54,23 +57,31 @@ function commandFor(context: PreCleanContext, path: KnownPath): NativeCommandOf<
     timeout_ms: profile.operation_timeout_ms, pump_version: pump.pump_version, valve_version: path.valve.valve_version } });
 }
 export class CleanIntakePumpContext {
-  private constructor(readonly before: PreCleanContext, readonly path: KnownPath, readonly source: Source, readonly inventory: KnownInventory,
+  private constructor(readonly before: CleanContext, readonly configuration: Configuration, readonly path: KnownPath, readonly source: Source, readonly inventory: KnownInventory,
     readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly amount: NonNegativeRationalValue,
     readonly reserved_total: NonNegativeRationalValue, readonly remaining_after: NonNegativeRationalValue) { Object.freeze(this); }
   static create(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
-    const context = PreCleanContext.create(input, fixed), { device, definition, progress, clean } = context, path = device.value.liquid_path;
+    const context = PreCleanContext.create(input, fixed);
+    return CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.pre_clean, []);
+  }
+  static createPost(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
+    const context = PostCleanContext.create(input, fixed);
+    return CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.post_clean, context.progress.dependency_versions.sources);
+  }
+  private static capture(input: CleanIntakePumpInput, context: CleanContext, configuration: Configuration, sources: CleanContext["progress"]["dependency_versions"]["sources"]): CleanIntakePumpContext {
+    const { device, definition, progress, clean } = context, path = device.value.liquid_path;
     check(clean.stage === CleanStage.Aspirate && clean.deadline_at === null);
     check(path.knowledge === PhysicalKnowledge.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
-      && sameValue(progress.dependency_versions, intakeDependencyVersions(device, [])), Code.PreconditionFailed);
+      && sameValue(progress.dependency_versions, intakeDependencyVersions(device, sources)), Code.PreconditionFailed);
     const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
     const inventory = findUnique(input.inventories, value => value.value.source_id === source.source_id);
     check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
       && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
-    const amount = cleanIntakeVolume({ numerator: "0", denominator: "1" }, nominalVolumeNl(BigInt(definition.snapshot.actions.pre_clean.aspirate.delta_steps), definition.snapshot.calibrations.SYRINGE), 1);
+    const amount = cleanIntakeVolume({ numerator: "0", denominator: "1" }, nominalVolumeNl(BigInt(configuration.aspirate.delta_steps), definition.snapshot.calibrations.SYRINGE), 1);
     check(BigInt(amount.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(amount.denominator), Code.PreconditionFailed);
     const reserved = cleanIntakeVolume(inventory.value.reserved, amount, 1); cleanIntakeVolume(inventory.value.remaining, reserved, -1);
-    return new CleanIntakePumpContext(context, path, source, immutableCopy({ ...inventory, value: inventory.value }), commandFor(context, path),
+    return new CleanIntakePumpContext(context, configuration, path, source, immutableCopy({ ...inventory, value: inventory.value }), commandFor(context, path, configuration),
       immutableCopy(amount), immutableCopy(reserved), immutableCopy(cleanIntakeVolume(inventory.value.remaining, amount, -1)));
   }
   dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.inventory) {

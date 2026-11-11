@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
+import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -17,8 +18,8 @@ export function createPostCleanIntakeValveContext() {
     createAddTargetPositionObservation(reservation), fixtureId(7600));
   return { ...input, task: result.changes[0].replacement, device: result.changes[1].replacement, now_ms: 32000 };
 }
-export async function postCleanIntakeValveRuntime(at_valve = true) {
-  const env = await postCleanPositionRuntime();
+export async function postCleanIntakeValveRuntime(at_valve = true, seed?: ActionContext) {
+  const env = await postCleanPositionRuntime(seed);
   async function toValve() {
     await env.advance(); await env.advance();
     if (env.current().device.value.platform_version === null && (await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Post-clean platform query failed.");

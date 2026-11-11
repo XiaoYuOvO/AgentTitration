@@ -41,17 +41,30 @@ function currentClean(definition: ValidatedTaskDefinition, { parent, action }: R
   const clean = parent.clean_progress;
   check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index === 0 && action.post_clean_count > 0
     && clean.cycle_count === action.post_clean_count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id
-    && clean.deadline_at === null && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
+    && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
   return clean;
 }
 export class PostCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: Task, readonly device: SimulationDeviceEntity,
     readonly progress: CleanPositionContext["progress"], readonly clean: CleanPositionContext["clean"]) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.capture(input, fixed); requireSource(context.definition, currentState(context.task, context.definition));
+    check(context.clean.deadline_at === null); return context;
+  }
+  static createFilled(input: CleanPositionInput): PostCleanContext {
+    const context = PostCleanContext.capture(input), { definition, progress: parent, clean } = context;
+    check(clean.stage === CleanStage.Settle && clean.deadline_at !== null);
+    const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);
+    const sources = parent.dependency_versions.sources, captured = sources[0];
+    check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && sources.length === 1 && captured !== undefined
+      && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
+    return context;
+  }
+  private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
-    requireBudget(copied.task, definition, state); requireSource(definition, state);
+    requireBudget(copied.task, definition, state);
     return new PostCleanContext(definition, copied.task, copied.device, state.parent, currentClean(definition, state));
   }
 }

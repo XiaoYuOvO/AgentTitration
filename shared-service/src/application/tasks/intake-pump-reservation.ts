@@ -15,6 +15,9 @@ class WaterIntakePumpFactory extends IntakePumpFactory {
 class PreCleanIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): CleanIntakePumpReservation { return CleanIntakePumpReservation.create(input); }
 }
+class PostCleanIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): CleanIntakePumpReservation { return CleanIntakePumpReservation.createPost(input); }
+}
 class UnsupportedIntakePumpFactory extends IntakePumpFactory {
   override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); }
 }
@@ -31,7 +34,7 @@ class AddIntakePumpFactory extends IntakePumpFactory {
 const unsupported = new UnsupportedIntakePumpFactory();
 const addFactories: Readonly<Record<AddStage, IntakePumpFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanIntakePumpFactory(), [AddStage.Source]: unsupported,
-  [AddStage.Aspirate]: new AddSourceIntakePumpFactory(), [AddStage.Target]: unsupported, [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+  [AddStage.Aspirate]: new AddSourceIntakePumpFactory(), [AddStage.Target]: unsupported, [AddStage.Dispense]: unsupported, [AddStage.PostClean]: new PostCleanIntakePumpFactory(), [AddStage.Done]: unsupported,
 });
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, IntakePumpFactory>> = Object.freeze({
