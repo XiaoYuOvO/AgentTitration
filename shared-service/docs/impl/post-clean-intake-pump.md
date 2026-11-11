@@ -4,7 +4,7 @@
 
 ## 取液前后上下文
 
-[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)共用固定添加身份、全量、唯一标定预算、首循环及废液位校验。create 保留原药品来源和空期限，供定位、阀和取液前使用。createFilled 只接受 Settle、非空期限和固定清洗液来源。
+[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)共用固定添加身份、全量、唯一标定预算、合法循环及废液位校验。create 保留首次定位的药品来源和空期限。createIntake 按[循环交接规则](<post-clean-cycle.md>)选择原药品或清洗液来源，重复取液须复核当前库存版本。createFilled 只接受 Settle、非空期限和固定清洗液来源。
 
 [清洗取液上下文](<../../src/application/tasks/clean-intake-pump-context.ts>)的 create 和 createPost 分别选择前置与后置配置。选定参数后，共用液路、针筒、位置、阀输出、库存和行程检查。后置命令使用 post_clean.aspirate 的量和速度，名义量按 SYRINGE 标定计算。
 
@@ -38,4 +38,4 @@
 
 后置候选及发送测试共 15 项。[后置排液阀验证](<post-clean-dispense-valve.md#验证入口>)同时回归取液、原期限等待及前置清洗流程。
 
-[后置排液阀](<post-clean-dispense-valve.md>)已承接 DispenseValve。后置双泵、循环交接及父添加完成尚待接入。
+[后置排液阀](<post-clean-dispense-valve.md>)已承接 DispenseValve。[循环交接](<post-clean-cycle.md>)已串联后续液路，父添加完成随后接入。

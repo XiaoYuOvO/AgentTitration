@@ -56,7 +56,7 @@ export class CleanValveContext {
     return CleanValveContext.capture(context, stages[context.clean.stage].prepare(context), context.definition.snapshot.actions.pre_clean.valve_settle_ms);
   }
   static createPost(input: PreCleanInput, fixed?: ValidatedTaskDefinition): CleanValveContext {
-    const context = PostCleanContext.create(input, fixed), configuration = context.definition.snapshot.actions.post_clean;
+    const context = PostCleanContext.createIntake(input, fixed), configuration = context.definition.snapshot.actions.post_clean;
     requireValve(context.clean.stage === CleanStage.IntakeValve); requireEmptySyringe(context);
     return CleanValveContext.capture(context, { output_us: configuration.intake_us, next_stage: CleanStage.Aspirate,
       sources: context.progress.dependency_versions.sources }, configuration.valve_settle_ms);

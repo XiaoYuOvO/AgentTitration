@@ -65,8 +65,10 @@ export class CleanIntakePumpContext {
     return CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.pre_clean, []);
   }
   static createPost(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
-    const context = PostCleanContext.create(input, fixed);
-    return CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.post_clean, context.progress.dependency_versions.sources);
+    const context = PostCleanContext.createIntake(input, fixed);
+    const pump = CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.post_clean, context.progress.dependency_versions.sources);
+    if (context.clean.cycle_index > 0) check(sameValue(context.progress.dependency_versions, pump.dependencies()), Code.PreconditionFailed);
+    return pump;
   }
   private static capture(input: CleanIntakePumpInput, context: CleanContext, configuration: Configuration, sources: CleanContext["progress"]["dependency_versions"]["sources"]): CleanIntakePumpContext {
     const { device, definition, progress, clean } = context, path = device.value.liquid_path;

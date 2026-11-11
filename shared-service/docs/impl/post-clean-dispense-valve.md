@@ -4,7 +4,7 @@
 
 ## 已填充上下文与精确量
 
-[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createDispenseValve，限定 DispenseValve 和空期限。该入口复核固定添加身份、全量、唯一预算及首个后置循环。清洗液来源检查与 createFilled 共用，保留库存身份和版本。
+[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createDispenseValve，限定 DispenseValve 和空期限。该入口复核固定添加身份、全量、唯一预算及合法循环下标。清洗液来源检查与 createFilled 共用，保留库存身份和版本。
 
 createFilled 继续限定 Settle 和非空期限。原 create 继续核对药品来源及空期限。
 
@@ -36,4 +36,4 @@ createFilled 继续限定 Settle 和非空期限。原 create 继续核对药品
 
 后置排液候选及发送测试共 13 项。[后置双泵验证](<post-clean-parallel-pump.md#验证入口>)同时回归后置排液阀及取液流程。
 
-[后置双泵](<post-clean-parallel-pump.md>)已承接 ParallelDispense。后置末次抬针、循环交接及父添加完成尚待接入。
+[后置双泵](<post-clean-parallel-pump.md>)已承接 ParallelDispense。[循环交接](<post-clean-cycle.md>)已串联后续液路及末次抬针，父添加完成随后接入。

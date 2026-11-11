@@ -4,7 +4,7 @@
 
 ## 独立后置上下文
 
-[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createParallel，限定 ParallelDispense 和空期限。入口共用已送全量、唯一预算及首循环检查，固定清洗液来源须匹配原捕获依据。
+[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createParallel，限定 ParallelDispense 和空期限。入口共用已送全量、唯一预算及合法循环下标检查，固定清洗液来源须匹配原捕获依据。
 
 [CleanParallelContext](<../../src/application/tasks/clean-parallel-context.ts>)保留前置 create，增加后置 createPost。两个入口选定各自固定策略后，共用精确内容、当前库存和设备前提检查。针筒排液须与取液等量反向，WATER 位移须为正。
 
@@ -38,4 +38,4 @@
 
 关键验证通过 9 个文件、86 项测试，其中新增后置双泵测试 16 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、113 条复杂度警告。
 
-[后置单循环末次抬针](<post-clean-lift-after.md>)已承接末次液路循环。多循环交接及父添加完成随后接入。
+[循环交接](<post-clean-cycle.md>)已接入中间循环的后续取液，[后置末次抬针](<post-clean-lift-after.md>)已承接最后一次液路循环。父添加完成随后接入。

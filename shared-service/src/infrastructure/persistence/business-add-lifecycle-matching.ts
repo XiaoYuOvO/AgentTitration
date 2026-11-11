@@ -4,6 +4,7 @@ import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "../../application/tasks/add-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
+import { preparePostCleanCycleCommit } from "../../application/tasks/post-clean-cycle.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleCommit): boolean; }
@@ -40,9 +41,21 @@ class FinishBatchMatcher extends AddLifecycleMatcher {
     return sameValue(expected, draft);
   }
 }
+class ContinuePostCleanMatcher extends AddLifecycleMatcher {
+  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+    if (draft.payload.operation !== AddLifecycleOperation.ContinuePostClean) return false;
+    const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
+      || device.version !== draft.payload.expected_device_version || inventory.version !== draft.payload.expected_inventory_version) return false;
+    const inventories = [...entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
+    const expected = preparePostCleanCycleCommit({ task, device, inventories, now_ms: draft.payload.now_ms }, { commit_id: draft.commit_id,
+      operation_id: draft.correlation.operation_id, correlation: draft.correlation, parent_node_id: draft.payload.parent_node_id, clean_node_id: draft.payload.clean_node_id });
+    return sameValue(expected, draft);
+  }
+}
 const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = Object.freeze({
   [AddLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher(), [AddLifecycleOperation.PrepareTarget]: new PrepareTargetMatcher(),
-  [AddLifecycleOperation.FinishBatch]: new FinishBatchMatcher(),
+  [AddLifecycleOperation.FinishBatch]: new FinishBatchMatcher(), [AddLifecycleOperation.ContinuePostClean]: new ContinuePostCleanMatcher(),
 });
 export function addLifecycleMatches(entities: Entities, draft: AddLifecycleCommit): boolean {
   try { return matchers[draft.payload.operation].matches(entities, draft); } catch { return false; }

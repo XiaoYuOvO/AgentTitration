@@ -1,12 +1,12 @@
-# 添加后置单循环末次抬针
+# 添加后置清洗末次抬针
 
 [后置抬针执行器](<../../src/application/tasks/post-clean-lift-after-executor.ts>)按[末次抬针规格](<../spec/post-clean-lift-after.md>)承接后置双泵完整成功。Z 回到安全高度 0 后，清洗进入 Done，父添加保持 PostClean 和未完成。已送量、已用预算及库存保持原值。
 
 ## 上下文和完整依赖
 
-[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createLiftAfter，限定单循环的 LiftAfter 和空期限。入口共用固定添加身份、全量及唯一预算检查，并复用固定清洗液及 WATER 来源匹配。
+[PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createLiftAfter，限定最后一次循环的 LiftAfter 和空期限。入口共用固定添加身份、全量及唯一预算检查，并复用固定清洗液及 WATER 来源匹配。
 
-[PostCleanLiftAfterContext](<../../src/application/actions/post-clean-lift-after.ts>)浅继承清洗定位上下文，使用 parallelPumpDependencyVersions 刷新完整依赖。原 LiftAfterHandler 检查空针筒、两泵已知位置及确认停止，再调用共用定位核心。
+[PostCleanLiftAfterContext](<../../src/application/actions/post-clean-lift-after.ts>)浅继承清洗定位上下文，使用 parallelPumpDependencyVersions 刷新完整依赖。原 LiftAfterHandler 检查空针筒、两泵已知位置及确认停止，再调用共用定位核心。前置属性限定单循环，后置覆写属性仅允许最后一次循环。
 
 共用来源保留 1 份捕获依赖，独立来源保留 2 份。定位不改动库存版本。两泵或内容未知时锁定，已知非空、未停止及旧 WATER 依赖返回前提失败。
 
@@ -24,7 +24,7 @@
 
 ## 验证入口
 
-[候选测试](<../../tests/application/post-clean-lift-after.test.ts>)覆盖共用及独立来源、末次 MZ、零位移、未知停止及原依赖。多循环和来源失配拒绝准备。
+[候选测试](<../../tests/application/post-clean-lift-after.test.ts>)覆盖共用及独立来源、末次 MZ、零位移、未知停止及原依赖。中间循环和来源失配拒绝准备。
 
 [发送与恢复测试](<../../tests/application/post-clean-lift-after-executor.test.ts>)通过[独立模拟夹具](<../../tests/fixtures/post-clean-lift-after.ts>)串联后置定位、取排液、原期限等待及双泵。计划和进度的次数在初始化前固定为 1。
 
@@ -36,4 +36,4 @@
 
 经用户授权，第 4 轮关键验证通过 9 个文件、94 项测试，其中新增末次抬针测试 15 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、113 条复杂度警告。
 
-多循环液路交接和父添加完成随后接入。
+[多循环液路交接](<post-clean-cycle.md>)已准备后续清洗液路并限定最后一次抬针，父添加完成随后接入。

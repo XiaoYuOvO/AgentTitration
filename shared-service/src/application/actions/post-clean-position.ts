@@ -39,7 +39,7 @@ function requireSource(definition: ValidatedTaskDefinition, { parent, action }: 
 }
 function currentClean(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>) {
   const clean = parent.clean_progress;
-  check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index === 0 && action.post_clean_count > 0
+  check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index < clean.cycle_count && action.post_clean_count > 0
     && clean.cycle_count === action.post_clean_count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id
     && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
   return clean;
@@ -49,7 +49,14 @@ export class PostCleanContext {
     readonly progress: CleanPositionContext["progress"], readonly clean: CleanPositionContext["clean"]) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const context = PostCleanContext.capture(input, fixed); requireSource(context.definition, currentState(context.task, context.definition));
-    check(context.clean.deadline_at === null); return context;
+    check(context.clean.cycle_index === 0 && context.clean.deadline_at === null); return context;
+  }
+  static createIntake(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.capture(input, fixed);
+    if (context.clean.cycle_index === 0) requireSource(context.definition, currentState(context.task, context.definition));
+    else PostCleanContext.requireCleanSource(context);
+    check((context.clean.stage === CleanStage.IntakeValve || context.clean.stage === CleanStage.Aspirate) && context.clean.deadline_at === null);
+    return context;
   }
   static createFilled(input: CleanPositionInput): PostCleanContext {
     const context = PostCleanContext.captureClean(input);
@@ -65,16 +72,23 @@ export class PostCleanContext {
   }
   static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const context = PostCleanContext.capture(input, fixed);
-    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_count === 1 && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
+    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
+    return context;
+  }
+  static createCycle(input: CleanPositionInput): PostCleanContext {
+    const context = PostCleanContext.capture(input);
+    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
   }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed), { definition, progress: parent } = context;
+    const context = PostCleanContext.capture(input, fixed); PostCleanContext.requireCleanSource(context); return context;
+  }
+  private static requireCleanSource(context: PostCleanContext): void {
+    const { definition, progress: parent } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);
     const sources = parent.dependency_versions.sources, captured = sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
-    return context;
   }
   private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);

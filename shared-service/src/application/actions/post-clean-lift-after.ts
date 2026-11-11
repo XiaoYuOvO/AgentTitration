@@ -11,5 +11,6 @@ export class PostCleanLiftAfterContext extends CleanPositionContext {
     const context = PostCleanContext.createLiftAfter(input, fixed);
     return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.LiftAfter);
   }
+  override get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
   override dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
 }

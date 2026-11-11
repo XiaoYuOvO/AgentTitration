@@ -4,17 +4,17 @@
 
 ## 独立参数与完整依赖
 
-[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)增加 createPost。入口通过 PostCleanContext 复核首次已送满批次、唯一预算、首个后置循环和药品来源捕获依据。createPost 只接受 IntakeValve，[后置排液阀](<post-clean-dispense-valve.md>)使用独立入口。
+[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)增加 createPost。入口通过 PostCleanContext.createIntake 复核首次已送满批次、唯一预算和合法循环下标。第 1 次保留药品来源，后续保留循环交接捕获的清洗液来源。createPost 只接受 IntakeValve，[后置排液阀](<post-clean-dispense-valve.md>)使用独立入口。
 
 后置输出取 actions.post_clean.intake_us，稳定时长取同一策略的 valve_settle_ms。原前置 create 继续使用前置阶段表。显式入口选定参数及来源依赖后，共用空针筒、当前设备、阀版本和废液位检查。
 
-后置依赖包含当前设备、平台、XYZ、针筒、阀和液路，并保留原药品来源。设备须同步、空闲、许可及阀能力有效。XYZ 须已参考并确认停止，位置等于固定后置废液位和下针深度。
+后置依赖包含当前设备、平台、XYZ、针筒、阀和液路，并保留本次循环的来源。设备须同步、空闲、许可及阀能力有效。XYZ 须已参考并确认停止，位置等于固定后置废液位和下针深度。
 
 ## 原预留与成功结算
 
 [清洗阀预留](<../../src/application/tasks/clean-valve-transition.ts>)增加 createPost，共用原单元和两实体候选。预留设置两级在途和 inflight_unit，阀输出及整体液路退为未知候选。针筒内容、预算和库存保持原值。
 
-完整成功使用原阀前基值和已刷盘终态。输出、递增版本及稳定时长须匹配命令。成功结算恢复液路，清除在途，刷新完整来源依赖并进入 Aspirate。父阶段保持 PostClean，原药品来源身份保持原值。
+完整成功使用原阀前基值和已刷盘终态。输出、递增版本及稳定时长须匹配命令。成功结算恢复液路，清除在途，刷新完整来源依赖并进入 Aspirate。父阶段保持 PostClean，本次捕获的来源身份保持原值。
 
 ## 工厂、发送和恢复
 
@@ -34,4 +34,4 @@
 
 取液阀候选与发送测试共 13 项。[后置排液阀验证](<post-clean-dispense-valve.md#验证入口>)同时回归完整后置取液、等待及原前置阀流程。
 
-[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)已承接到期等待。后置双泵、循环交接及父添加完成尚待接入。
+[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)已承接到期等待。[循环交接](<post-clean-cycle.md>)已串联后续液路，父添加完成随后接入。

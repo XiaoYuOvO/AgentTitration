@@ -32,6 +32,7 @@ export class CleanPositionContext {
     return new CleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
+  get canLiftAfter(): boolean { return this.clean.cycle_count === 1; }
   dependencies(device: SimulationDeviceEntity = this.device): DependencyVersions { return handlers[this.stage].dependencies(this, device); }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): CleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
@@ -95,7 +96,7 @@ class LiftAfterHandler extends MotionHandler {
     return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown);
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
-    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
+    if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
       || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     return super.next(context);
   }
