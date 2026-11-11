@@ -1,14 +1,15 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddIntakeCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareAddIntakeCommit } from "../../application/tasks/add-lifecycle-draft.js";
+import { prepareAddIntakeCommit, prepareAddTargetCommit } from "../../application/tasks/add-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
-abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddIntakeCommit): boolean; }
+abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleCommit): boolean; }
 class PrepareIntakeMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddIntakeCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+    if (draft.payload.operation !== AddLifecycleOperation.PrepareIntake) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
       || device.version !== draft.payload.expected_device_version || inventory.version !== draft.payload.expected_inventory_version) return false;
@@ -18,7 +19,19 @@ class PrepareIntakeMatcher extends AddLifecycleMatcher {
     return sameValue(expected, draft);
   }
 }
-const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = Object.freeze({ [AddLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher() });
-export function addLifecycleMatches(entities: Entities, draft: AddIntakeCommit): boolean {
+class PrepareTargetMatcher extends AddLifecycleMatcher {
+  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+    if (draft.payload.operation !== AddLifecycleOperation.PrepareTarget) return false;
+    const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
+    const expected = prepareAddTargetCommit({ task, device, now_ms: draft.payload.now_ms }, { commit_id: draft.commit_id,
+      operation_id: draft.correlation.operation_id, correlation: draft.correlation, parent_node_id: draft.payload.parent_node_id, transfer_node_id: draft.payload.transfer_node_id });
+    return sameValue(expected, draft);
+  }
+}
+const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = Object.freeze({
+  [AddLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher(), [AddLifecycleOperation.PrepareTarget]: new PrepareTargetMatcher(),
+});
+export function addLifecycleMatches(entities: Entities, draft: AddLifecycleCommit): boolean {
   try { return matchers[draft.payload.operation].matches(entities, draft); } catch { return false; }
 }

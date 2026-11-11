@@ -6,7 +6,7 @@ import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "
 import { RecoveryInputSchema } from "./recovery-input.js";
 import { TaskEntityChangeSchema } from "./task-commit.js";
 
-export enum AddLifecycleOperation { PrepareIntake = "prepare_intake" }
+export enum AddLifecycleOperation { PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -19,3 +19,12 @@ export const AddIntakeCommitSchema = closed({ event_type: Type.Literal(JournalEv
 const envelope = createJournalRecordSchema(JournalEventType.AddLifecycleCommitted, closed({ ...payload.properties, ...fields }));
 export const AddIntakeRecordSchema = closed({ ...envelope.properties, correlation });
 export type AddIntakeCommit = DeepReadonly<Static<typeof AddIntakeCommitSchema>>;
+const targetPayload = closed({ operation: Type.Literal(AddLifecycleOperation.PrepareTarget), action_result: Type.Null(),
+  device_id: Uuid, expected_device_version: PositiveInteger, parent_node_id: Uuid, transfer_node_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms });
+export const AddTargetCommitSchema = closed({ event_type: Type.Literal(JournalEventType.AddLifecycleCommitted), correlation, ...fields, payload: targetPayload });
+const targetEnvelope = createJournalRecordSchema(JournalEventType.AddLifecycleCommitted, closed({ ...targetPayload.properties, ...fields }));
+export const AddTargetRecordSchema = closed({ ...targetEnvelope.properties, correlation });
+export const AddLifecycleCommitSchema = Type.Union([AddIntakeCommitSchema, AddTargetCommitSchema]);
+export const AddLifecycleRecordSchema = Type.Union([AddIntakeRecordSchema, AddTargetRecordSchema]);
+export type AddTargetCommit = DeepReadonly<Static<typeof AddTargetCommitSchema>>;
+export type AddLifecycleCommit = AddIntakeCommit | AddTargetCommit;

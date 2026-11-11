@@ -28,7 +28,7 @@ import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contra
 import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } from "../dist/contracts/src/simulation-liquid-reset.js";
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
-import { AddIntakeCommitSchema, AddIntakeRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
+import { AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
 
@@ -38,6 +38,10 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  AddTargetCommit: AddTargetCommitSchema,
+  AddTargetRecord: AddTargetRecordSchema,
+  AddLifecycleCommit: AddLifecycleCommitSchema,
+  AddLifecycleRecord: AddLifecycleRecordSchema,
   AddIntakeCommit: AddIntakeCommitSchema,
   AddIntakeRecord: AddIntakeRecordSchema,
   SimulationCleanParallelDraft: SimulationCleanParallelDraftSchema,

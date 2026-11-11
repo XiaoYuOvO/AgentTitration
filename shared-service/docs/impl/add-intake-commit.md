@@ -1,10 +1,10 @@
 # 添加首次来源取液准备持久化
 
-[prepareAddIntakeCommit](<../../src/application/tasks/add-lifecycle-draft.ts>)按[准备提交规格](<../spec/add-intake-commit.md>)装配单任务草稿。新事件 add_lifecycle_committed 的当前操作为 prepare_intake，原首次选量和来源门禁由 prepareAddIntake 复核。[来源定位](<add-source-position.md>)承接准备后的 lift，实际取液另行接入。
+[prepareAddIntakeCommit](<../../src/application/tasks/add-lifecycle-draft.ts>)按[准备提交规格](<../spec/add-intake-commit.md>)装配单任务草稿。add_lifecycle_committed 的取液操作为 prepare_intake，原首次选量和来源门禁由 prepareAddIntake 复核。[来源定位](<add-source-position.md>)承接准备后的 lift。[来源取液](<add-intake-pump.md>)及抬针完成后，通过[目标批次准备](<add-target-preparation.md>)预留目标预算。
 
 ## 契约与原候选
 
-[添加生命周期契约](<../../../../contracts/src/add-lifecycle-commit.ts>)固定 AddLifecycleOperation.PrepareIntake。闭合草稿只接受一个任务变化，输入事实与结算键为空。payload 保存父子节点、设备和药品库存的预期版本及本次时间。
+[添加生命周期契约](<../../../contracts/src/add-lifecycle-commit.ts>)为取液分支固定 AddLifecycleOperation.PrepareIntake。完整联合还包括目标准备分支，运行校验按静态操作表选择具体 Schema。闭合草稿只接受一个任务变化，输入事实与结算键为空。payload 保存父子节点、设备和药品库存的预期版本及本次时间。
 
 应用入口核对原父节点，调用原纯准备候选，并固定任务、动作及操作关联。原生单元、通信代次、Pico 编号和成员下标均从关联中移除。输出经 Schema 校验后深复制冻结。
 

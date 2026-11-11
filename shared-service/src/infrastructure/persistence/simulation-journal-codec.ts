@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { AddIntakeRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddIntakeRecordSchema, AddTargetRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -92,7 +93,7 @@ class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventTyp
 }
 class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.AddLifecycleCommitted> {
   override readonly event_type = JournalEventType.AddLifecycleCommitted;
-  private readonly validator = createValidator(AddIntakeRecordSchema);
+  private readonly validator = createAddLifecycleValidator(AddIntakeRecordSchema, AddTargetRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }

@@ -75,7 +75,7 @@
 - [运行目录与服务启动](<../shared-service/docs/spec/runtime-directory.md>)接入[恢复后的等待服务](<../shared-service/docs/spec/runtime-wait-service.md>)与[独立模拟 UV 服务](<../shared-service/docs/spec/runtime-uv-service.md>)及[单加水装配](<../shared-service/docs/spec/runtime-water-service.md>)。代码与验证见[单加水运行会话](<../shared-service/docs/impl/runtime-water-service.md>)。公共代码入口见[独立模拟 UV 服务](<../shared-service/docs/impl/runtime-uv-service.md>)、[等待分支](<../shared-service/docs/impl/wait-service-run.md>)、[显式只读 API](<../shared-service/docs/impl/read-only-service-run.md>)、[发现发布与原实例撤销](<../shared-service/docs/impl/discovery-publication.md>)和[异常退出后的旧发现退役](<../shared-service/docs/impl/stale-discovery-retirement.md>)。
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
-- [添加首次目标批次准备](<../shared-service/docs/spec/add-target-preparation.md>)规定安全抬针后的目标传输、预算预留及单任务提交。
+- [添加首次目标批次准备](<../shared-service/docs/spec/add-target-preparation.md>)规定安全抬针后的目标传输、预算预留及单任务提交，代码与验证见[目标准备说明](<../shared-service/docs/impl/add-target-preparation.md>)。
 - [添加取液后安全抬针](<../shared-service/docs/spec/add-intake-lift.md>)规定已确认药品内容的 Z 安全抬针、两实体提交及发送流程，代码和验证见[抬针说明](<../shared-service/docs/impl/add-intake-lift.md>)。
 - [添加首次来源取液泵](<../shared-service/docs/spec/add-intake-pump.md>)规定网格来源取液的精确计量、三实体提交及发送流程，代码和验证见[取液泵说明](<../shared-service/docs/impl/add-intake-pump.md>)。
 - [添加首次取液阀](<../shared-service/docs/spec/add-intake-valve.md>)规定来源共用上下文、切阀候选及两实体发送流程，代码与验证见[添加取液阀说明](<../shared-service/docs/impl/add-intake-valve.md>)。

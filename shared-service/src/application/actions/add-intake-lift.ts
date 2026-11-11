@@ -16,7 +16,13 @@ const validProgress = createValidator(AddProgressSchema);
 export class AddIntakeLiftContext extends AddSourceContext {
   static override create(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddIntakeLiftContext {
     const context = AddSourceContext.createIntakeLift(input, fixed);
-    if (context.transfer.stage !== TransferStage.LiftAfter) throw new TransferPositionError();
+    return AddIntakeLiftContext.captureStage(context, TransferStage.LiftAfter);
+  }
+  static createDone(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddIntakeLiftContext {
+    return AddIntakeLiftContext.captureStage(AddSourceContext.createIntakeLift(input, fixed), TransferStage.Done);
+  }
+  private static captureStage(context: AddSourceContext, stage: TransferStage.LiftAfter | TransferStage.Done): AddIntakeLiftContext {
+    if (context.transfer.stage !== stage) throw new TransferPositionError();
     return new AddIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
   }
   override preconditionFailure(): AddSourcePositionDecision | null {
