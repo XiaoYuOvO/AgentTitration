@@ -52,8 +52,15 @@ export class PostCleanContext {
     check(context.clean.deadline_at === null); return context;
   }
   static createFilled(input: CleanPositionInput): PostCleanContext {
-    const context = PostCleanContext.capture(input), { definition, progress: parent, clean } = context;
-    check(clean.stage === CleanStage.Settle && clean.deadline_at !== null);
+    const context = PostCleanContext.captureClean(input);
+    check(context.clean.stage === CleanStage.Settle && context.clean.deadline_at !== null); return context;
+  }
+  static createDispenseValve(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.captureClean(input, fixed);
+    check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
+  }
+  private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.capture(input, fixed), { definition, progress: parent } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);
     const sources = parent.dependency_versions.sources, captured = sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && sources.length === 1 && captured !== undefined

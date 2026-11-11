@@ -8,9 +8,8 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import type { SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
-import { PreCleanContext, requirePreClean as check } from "../actions/pre-clean-context.js";
+import { PreCleanContext, requireCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
 import { PostCleanContext } from "../actions/post-clean-position.js";
-import { nominalVolumeNl } from "../../domain/numeric.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
@@ -37,10 +36,7 @@ function contextFor(input: CleanWaitInput, context: CleanContext, steps: number)
   const dependencies = intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
     inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
   check(sameValue(progress.dependency_versions, dependencies) && device.value.unresolved_effects.length === 0);
-  const path = device.value.liquid_path, amount = nominalVolumeNl(BigInt(steps), context.definition.snapshot.calibrations.SYRINGE);
-  check(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
-  const volume = path.syringe_contents.value.volume_nl;
-  check(BigInt(volume.numerator) * BigInt(amount.denominator) === BigInt(amount.numerator) * BigInt(volume.denominator));
+  requireCleanContents(context, source, steps);
   const deadline = Date.parse(clean.deadline_at); check(Number.isSafeInteger(deadline));
   return { ...context, inventory, deadline, deadline_at: clean.deadline_at };
 }

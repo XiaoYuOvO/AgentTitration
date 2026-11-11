@@ -7,7 +7,7 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { PreCleanContext, requirePreCleanContents } from "./pre-clean-context.js";
+import { PreCleanContext, requirePreCleanContents, requireCleanContents } from "./pre-clean-context.js";
 import { PostCleanContext } from "./post-clean-position.js";
 import type { PreCleanInput, PreCleanParent } from "./pre-clean-context.js";
 import { requireValve, WaterValveError, WaterValveErrorCode, valveReady, valveAt } from "./valve-context-support.js";
@@ -59,6 +59,13 @@ export class CleanValveContext {
     const context = PostCleanContext.create(input, fixed), configuration = context.definition.snapshot.actions.post_clean;
     requireValve(context.clean.stage === CleanStage.IntakeValve); requireEmptySyringe(context);
     return CleanValveContext.capture(context, { output_us: configuration.intake_us, next_stage: CleanStage.Aspirate,
+      sources: context.progress.dependency_versions.sources }, configuration.valve_settle_ms);
+  }
+  static createPostDispense(input: PreCleanInput, fixed?: ValidatedTaskDefinition): CleanValveContext {
+    const context = PostCleanContext.createDispenseValve(input, fixed), configuration = context.definition.snapshot.actions.post_clean;
+    const source = findUnique(context.definition.snapshot.sources, value => value.source_id === context.definition.snapshot.bindings.syringe_clean);
+    requireValve(source !== undefined); requireCleanContents(context, source, configuration.aspirate.delta_steps);
+    return CleanValveContext.capture(context, { output_us: configuration.dispense_us, next_stage: CleanStage.ParallelDispense,
       sources: context.progress.dependency_versions.sources }, configuration.valve_settle_ms);
   }
   private static capture(context: CleanContext, prepared: Prepared, settle_ms: number): CleanValveContext {

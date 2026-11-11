@@ -51,7 +51,10 @@ export class PreCleanContext {
   }
 }
 export function requirePreCleanContents(context: PreCleanContext, source: PreCleanContext["definition"]["snapshot"]["sources"][number]): void {
-  const path = context.device.value.liquid_path, amount = nominalVolumeNl(BigInt(context.definition.snapshot.actions.pre_clean.aspirate.delta_steps), context.definition.snapshot.calibrations.SYRINGE);
+  requireCleanContents(context, source, context.definition.snapshot.actions.pre_clean.aspirate.delta_steps);
+}
+export function requireCleanContents(context: Pick<PreCleanContext, "device" | "definition">, source: PreCleanContext["definition"]["snapshot"]["sources"][number], steps: number): void {
+  const path = context.device.value.liquid_path, amount = nominalVolumeNl(BigInt(steps), context.definition.snapshot.calibrations.SYRINGE);
   requirePreClean(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
   const volume = path.syringe_contents.value.volume_nl;
   requirePreClean(BigInt(volume.numerator) * BigInt(amount.denominator) === BigInt(amount.numerator) * BigInt(volume.denominator));

@@ -4,7 +4,7 @@
 
 ## 独立参数与完整依赖
 
-[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)增加 createPost。入口通过 PostCleanContext 复核首次已送满批次、唯一预算、首个后置循环和药品来源捕获依据。后置阀只接受 IntakeValve。
+[清洗阀上下文](<../../src/application/actions/clean-valve-context.ts>)增加 createPost。入口通过 PostCleanContext 复核首次已送满批次、唯一预算、首个后置循环和药品来源捕获依据。createPost 只接受 IntakeValve，[后置排液阀](<post-clean-dispense-valve.md>)使用独立入口。
 
 后置输出取 actions.post_clean.intake_us，稳定时长取同一策略的 valve_settle_ms。原前置 create 继续使用前置阶段表。显式入口选定参数及来源依赖后，共用空针筒、当前设备、阀版本和废液位检查。
 
@@ -18,7 +18,7 @@
 
 ## 工厂、发送和恢复
 
-[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)在 PostClean 装配后置专用类。私存及重放都通过该工厂重算预留和结算，原 valve 操作及 Schema 保持原格式。
+[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)在 PostClean 装配完整 CleanStage 表。取液阀与排液阀分别使用具体工厂类。私存及重放都通过该工厂重算预留和结算，原 valve 操作及 Schema 保持原格式。
 
 [独立发送作用域](<../../src/application/tasks/valve-executor-scope.ts>)限定 PostClean/IntakeValve，绑定任务版本、动作身份和清洗节点。零次清洗、错误阶段及旧请求普通拒绝。前置阀和后置定位入口拒绝该阀请求。
 
@@ -32,8 +32,6 @@
 
 预留与结算分别篡改预算、来源或下一清洗阶段。测试确认修改成功且草稿符合 Schema，再核对私存和合法哈希重放拒绝。同步前零发送、两阶段同步失败、UNKNOWN 及恢复后旧成功结算另有覆盖。
 
-最终关键验证通过 8 个文件、78 项测试，其中新增 13 项。前置排液阀按功能组执行 6 项，其余 17 项取液与等待测试未运行。首轮通过全部 77 项关键测试，第 2 轮补齐全量及唯一预算反例后，仅验证候选测试 6 项。
+取液阀候选与发送测试共 13 项。[后置排液阀验证](<post-clean-dispense-valve.md#验证入口>)同时回归完整后置取液、等待及原前置阀流程。
 
-类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、110 条复杂度警告。
-
-[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate。后置排液、循环交接及父添加完成尚待接入。
+[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)已承接到期等待。后置双泵、循环交接及父添加完成尚待接入。

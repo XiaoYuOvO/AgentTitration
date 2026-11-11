@@ -17,6 +17,9 @@ export class CleanValveReservation {
   static createPost(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
     return CleanValveReservation.capture(CleanValveContext.createPost(input, fixed), input);
   }
+  static createPostDispense(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
+    return CleanValveReservation.capture(CleanValveContext.createPostDispense(input, fixed), input);
+  }
   private static capture(context: CleanValveContext, input: ValveInput): CleanValveReservation {
     const { task, device, parent, clean } = context, dependencies = context.dependencies();
     const next: PreCleanParent = { ...parent, node_index: nextValveVersion(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,

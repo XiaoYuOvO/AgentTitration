@@ -35,7 +35,7 @@ function configuredPostCleanSeed(): ActionContext {
       last_source: { source_id: source.source_id, batch_id: source.batch_id, layout_id: declared.task.value.snapshot.layout.layout_id, layout_version: declared.task.value.snapshot.layout.version },
       syringe_contents: { ...path.syringe_contents, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: source.source_id, batch_id: source.batch_id } } } } };
   const { content_hash: _hash, ...snapshot } = declared.task.value.snapshot;
-  const content = { ...snapshot, actions: { ...snapshot.actions, post_clean: { ...snapshot.actions.post_clean, intake_us: 800, valve_settle_ms: 650,
+  const content = { ...snapshot, actions: { ...snapshot.actions, post_clean: { ...snapshot.actions.post_clean, intake_us: 800, dispense_us: 1900, valve_settle_ms: 650,
     aspirate: { delta_steps: 10000, speed_raw: 900 }, before_dispense_wait_ms: 750 } } };
   return { ...base, device, task: { ...declared.task, version: 1, value: { ...declared.task.value, task_version: 1, progress_seq: 0,
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") },

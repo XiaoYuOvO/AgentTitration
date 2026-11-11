@@ -4,7 +4,7 @@
 
 ## 受控判定及提交
 
-前置入口使用 PreCleanContext，后置入口使用 PostCleanContext.createFilled。两者均复核首次清洗循环及两级空在途，前后置参数分别取固定策略。来源和库存由固定 syringe_clean 绑定选取。完整设备及来源依赖须与取液结算保存值一致，清洗液量通过等待模块的共用精确分数检查。
+前置入口使用 PreCleanContext，后置入口使用 PostCleanContext.createFilled。两者均复核首次清洗循环及两级空在途，前后置参数分别取固定策略。来源和库存由固定 syringe_clean 绑定选取。完整设备及来源依赖须与取液结算保存值一致，清洗液量通过[共用内容检查](<../../src/application/actions/pre-clean-context.ts>)按精确分数核对。
 
 Waiting 返回原 deadline_at，不改变实体或追加日志。Advance 只更新任务版本、进度序号及时间，并增加父 node_index。清洗阶段进入 dispense_valve，deadline_at 清空，其他实体及预算保持原值。
 
