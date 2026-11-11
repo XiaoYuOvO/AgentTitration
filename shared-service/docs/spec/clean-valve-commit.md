@@ -2,13 +2,13 @@
 
 ## 范围
 
-[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 首次前置清洗的取液阀及[排液阀](<clean-dispense-valve.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。[清洗阀执行器](<clean-valve-executor.md>)负责发送及事实结算，清洗双泵另行接入。
+[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 首次前置清洗的取液阀及[排液阀](<clean-dispense-valve.md>)，以及[首次后置取液阀](<post-clean-intake-valve.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。前置和后置使用各自发送入口，具体阶段由对应上下文复核。
 
 ## 静态候选工厂
 
 应用任务层提供 createValveReservation，返回[阀两实体流程](<valve-effect-commit.md#预留与基值>)规定的专用预留对象。工厂按当前固定动作分派，使用完整 ActionType 表和具体类。
 
-Add 的 PreClean 对应 CleanValveReservation。其余动作和父阶段沿用共用工厂。具体上下文继续核对父子身份、当前阶段及实时依赖，工厂不从调用方替换值推断类型。
+Add 的 PreClean 和 PostClean 分别通过 create 和 createPost 构造 CleanValveReservation。其余动作和父阶段沿用共用工厂。具体上下文继续核对父子身份、当前阶段及实时依赖，工厂不从调用方替换值推断类型。
 
 阀草稿装配使用共同 ValveTransition。加水原类及错误导出保持原入口，valve 操作和日志 Schema 保持原格式。
 
@@ -16,7 +16,7 @@ Add 的 PreClean 对应 CleanValveReservation。其余动作和父阶段沿用�
 
 预留从当前私存任务和设备调用静态工厂，逐项比较两实体、事实输入和结算键。清洗门禁沿用取液阀候选，完整依赖包括针筒、阀和液路版本。
 
-结算从原私存 valve_before 重建专用预留对象。[单成员事实关联](<valve-effect-commit.md#事实关联与成功结算>)核对原预留、意图、登记和观测，再由该对象构造成功候选。清洗按原基值的阶段选取前置清洗参数及成功阶段。排液阀保留原来源依赖，库存保持原值。
+结算从原私存 valve_before 重建专用预留对象。[单成员事实关联](<valve-effect-commit.md#事实关联与成功结算>)核对原预留、意图、登记和观测，再由该对象构造成功候选。清洗按原基值的父阶段、策略及子阶段选择对应参数和成功阶段。来源依赖遵守对应清洗上下文，库存保持原值。
 
 同步成功后一次发布任务、设备及索引。同步失败保持旧状态。预算、库存和针筒内容保持原值。
 
