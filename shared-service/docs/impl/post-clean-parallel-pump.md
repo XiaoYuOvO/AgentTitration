@@ -38,4 +38,4 @@
 
 关键验证通过 9 个文件、86 项测试，其中新增后置双泵测试 16 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、113 条复杂度警告。
 
-[循环交接](<post-clean-cycle.md>)已接入中间循环的后续取液，[后置末次抬针](<post-clean-lift-after.md>)已承接最后一次液路循环。父添加完成随后接入。
+[循环交接](<post-clean-cycle.md>)已接入中间循环的后续取液，[后置末次抬针](<post-clean-lift-after.md>)已承接最后一次液路循环。[父动作收尾](<add-completion.md>)承接清洗 Done。

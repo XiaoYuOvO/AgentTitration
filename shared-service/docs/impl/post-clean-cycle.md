@@ -18,13 +18,13 @@
 
 候选只增加循环下标、父节点序号、任务版本和进度序号，阶段改为 IntakeValve。总次数、清洗节点、已送量和预算保持原值。设备、库存及液路保持原值，交接发送次数为 0。
 
-[私存匹配器](<../../src/infrastructure/persistence/business-add-lifecycle-matching.ts>)通过完整静态表选择循环分支，并从当前实体重算整个候选。[业务校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)与[日志编码](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)共用四分支校验工厂，完整重放使用同一私存匹配。
+[私存匹配器](<../../src/infrastructure/persistence/business-add-lifecycle-matching.ts>)通过完整静态表选择循环分支，并从当前实体重算整个候选。[业务校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)与[日志编码](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)共用生命周期校验工厂，完整重放使用同一私存匹配。
 
 原双泵仍发布 LiftAfter，单元、三个事实和成功结算语义保持原值。循环交接使用新增生命周期记录，原三种生命周期记录保持原值。
 
 ## 最后一次与失败
 
-[后置抬针上下文](<../../src/application/actions/post-clean-lift-after.ts>)只允许下标加 1 等于总次数时抬针。原前置上下文继续限定单循环。后置 Done 使用独立后置范围，父完成随后接入。
+[后置抬针上下文](<../../src/application/actions/post-clean-lift-after.ts>)只允许下标加 1 等于总次数时抬针。原前置上下文继续限定单循环。后置 Done 交给[父动作收尾](<add-completion.md>)。
 
 循环提交同步前保持原发布值。同步失败保留 LiftAfter、原库存及预算。正式恢复中断任务，旧候选拒绝。后续阀、取液、等待和双泵沿用原发送门禁、预留及恢复规则。
 

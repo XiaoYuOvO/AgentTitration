@@ -34,4 +34,4 @@
 
 取液阀候选与发送测试共 13 项。[后置排液阀验证](<post-clean-dispense-valve.md#验证入口>)同时回归完整后置取液、等待及原前置阀流程。
 
-[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)已承接到期等待。[循环交接](<post-clean-cycle.md>)已串联后续液路，父添加完成随后接入。
+[后置取液与原期限等待](<post-clean-intake-pump.md>)已承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)已承接到期等待。[循环交接](<post-clean-cycle.md>)已串联后续液路。[父动作收尾](<add-completion.md>)承接末次抬针后的清洗 Done。

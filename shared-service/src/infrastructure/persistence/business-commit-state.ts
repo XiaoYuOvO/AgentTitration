@@ -30,6 +30,7 @@ import { positionQueryMatches } from "./business-position-query-matching.js";
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
 import { publishedPositionAnchor } from "./business-position-anchor.js";
@@ -84,7 +85,8 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   const draft = checked.value;
   const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
     ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
-    : draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete
+    : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
+       || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete))
       ? { event_id: draft.payload.completion_event_id, previous: null }
       : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };

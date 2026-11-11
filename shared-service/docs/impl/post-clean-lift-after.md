@@ -18,7 +18,7 @@
 
 [定位阶段工厂](<../../src/application/tasks/position-reservation.ts>)按完整 CleanStage 表选择初始后置定位、末次抬针及未支持类。私存和重放使用同一工厂重建预留及原基值结算。原初始后置和前置范围保持原值。
 
-[专用发送范围](<../../src/application/tasks/position-executor-scope.ts>)限定 PostClean/LiftAfter 和当前任务身份。执行器复用预留同步、原意图、登记及终态保存。Done 阶段普通拒绝，父完成由后续专用交接负责。
+[专用发送范围](<../../src/application/tasks/position-executor-scope.ts>)限定 PostClean/LiftAfter 和当前任务身份。执行器复用预留同步、原意图、登记及终态保存。Done 由[父动作收尾](<add-completion.md>)承接。
 
 同步失败保留原发布状态。UNKNOWN 保留原预留和未知 Z。正式恢复中断任务并保留旧在途，库存及已用预算保持原值，旧成功结算拒绝。
 
@@ -36,4 +36,4 @@
 
 经用户授权，第 4 轮关键验证通过 9 个文件、94 项测试，其中新增末次抬针测试 15 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、113 条复杂度警告。
 
-[多循环液路交接](<post-clean-cycle.md>)已准备后续清洗液路并限定最后一次抬针，父添加完成随后接入。
+[多循环液路交接](<post-clean-cycle.md>)已准备后续清洗液路并限定最后一次抬针。[父动作收尾](<add-completion.md>)承接清洗 Done。

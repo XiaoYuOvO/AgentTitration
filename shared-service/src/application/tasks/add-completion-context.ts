@@ -1,0 +1,98 @@
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import type { AddProgress } from "../../../../contracts/src/action-progress.js";
+import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { TransferLocationError } from "../../domain/transfer-location.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { cleanLiftSourcesMatch } from "../actions/clean-position.js";
+import type { ActionContext } from "../actions/action-command.js";
+import { valveAt } from "../actions/valve-context-support.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
+import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
+
+export type AddCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
+type Parent = Extract<AddProgress, { completed: false }>;
+const validDevice = createValidator(SimulationDeviceEntitySchema);
+function currentState(task: AddCompletionInput["task"], definition: ValidatedTaskDefinition) {
+  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+  check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
+  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.PostClean);
+  check(parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index] && parent.pending_unit_id === null);
+  check(parent.batch_index === 0 && parent.batch_steps === "0" && parent.transfer_progress === null);
+  return { parent, action };
+}
+function budget(task: AddCompletionInput["task"], definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+  const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration);
+  check(total > 0n && parent.total_steps === total.toString() && parent.delivered_steps === parent.total_steps);
+  const value = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
+  check(value !== undefined && value.budget_nl === requested.toString() && value.used_steps === parent.delivered_steps && value.reserved_steps === "0"
+    && value.calibration_id === calibration.calibration_id && value.calibration_version === calibration.version);
+}
+function drugSource(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
+  const sources = parent.dependency_versions.sources, captured = sources[0];
+  check(source !== undefined && source.active && sources.length === 1 && captured !== undefined && captured.source_id === source.source_id
+    && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id, Code.PreconditionFailed);
+}
+function location(definition: ValidatedTaskDefinition, state: ReturnType<typeof currentState>) {
+  const { parent, action } = state, clean = parent.clean_progress;
+  if (action.post_clean_count === 0) {
+    check(clean === null); drugSource(definition, state);
+    return { kind: TransferLocationKind.Target, tube_id: action.target_tube } as const;
+  }
+  check(clean !== null && clean.strategy === CleanStrategy.Post && clean.stage === CleanStage.Done && clean.cycle_count === action.post_clean_count
+    && clean.cycle_index + 1 === clean.cycle_count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id);
+  check(clean.pending_unit_id === null && clean.deadline_at === null && clean.node_id !== parent.node_id);
+  check(cleanLiftSourcesMatch({ definition, progress: parent }), Code.PreconditionFailed);
+  return { kind: TransferLocationKind.Waste, waste_id: clean.waste_id } as const;
+}
+function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water): void {
+  const pump = device.value.resources[resource], capability = device.value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
+  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
+    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === PhysicalKnowledge.Known
+    && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
+}
+function readyDevice(device: SimulationDeviceEntity): void {
+  const value = device.value;
+  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
+    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+}
+export class AddCompletionContext {
+  private constructor(readonly definition: ValidatedTaskDefinition, readonly task: AddCompletionInput["task"], readonly device: SimulationDeviceEntity,
+    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: PhysicalKnowledge.Known }>,
+    readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
+  static create(input: AddCompletionInput): AddCompletionContext {
+    const definition = ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
+    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
+    budget(copied.task, definition, state); const request = location(definition, state); readyDevice(copied.device);
+    const path = copied.device.value.liquid_path;
+    check(path.knowledge === PhysicalKnowledge.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
+      && path.valve.valve_version !== null, Code.PreconditionFailed);
+    readyPump(copied.device, definition, DeviceResource.Syringe);
+    if (state.parent.clean_progress !== null) readyPump(copied.device, definition, DeviceResource.Water);
+    try {
+      const target = definition.resolvePosition(request);
+      check(valveAt(copied.device, DeviceResource.X, target.x_steps) && valveAt(copied.device, DeviceResource.Y, target.y_steps)
+        && valveAt(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+    } catch (cause) { if (cause instanceof TransferLocationError) throw new AddIntakeError(Code.PreconditionFailed); throw cause; }
+    const date = new Date(input.now_ms); check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()));
+    const context = new AddCompletionContext(definition, copied.task, copied.device, state.parent, path, input.now_ms, date.toISOString());
+    check(sameValue(context.parent.dependency_versions, context.dependencies()), Code.PreconditionFailed); return context;
+  }
+  dependencies(device = this.device) {
+    const sources = this.parent.dependency_versions.sources;
+    return this.parent.clean_progress === null ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
+  }
+}

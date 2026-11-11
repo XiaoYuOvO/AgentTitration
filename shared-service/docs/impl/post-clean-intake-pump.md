@@ -38,4 +38,4 @@
 
 后置候选及发送测试共 15 项。[后置排液阀验证](<post-clean-dispense-valve.md#验证入口>)同时回归取液、原期限等待及前置清洗流程。
 
-[后置排液阀](<post-clean-dispense-valve.md>)已承接 DispenseValve。[循环交接](<post-clean-cycle.md>)已串联后续液路，父添加完成随后接入。
+[后置排液阀](<post-clean-dispense-valve.md>)已承接 DispenseValve。[循环交接](<post-clean-cycle.md>)已串联后续液路。[父动作收尾](<add-completion.md>)承接末次抬针后的清洗 Done。

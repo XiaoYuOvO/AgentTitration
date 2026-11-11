@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
-import { AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
+import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -91,10 +92,19 @@ class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventTyp
     return checked;
   }
 }
+enum AddLifecycleRecordIssueCode { BindingMismatch = "add_completion_binding_mismatch" }
 class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.AddLifecycleCommitted> {
   override readonly event_type = JournalEventType.AddLifecycleCommitted;
-  private readonly validator = createAddLifecycleValidator(AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema);
-  override validate(input: unknown) { return this.validator(input); }
+  private readonly validator = createAddLifecycleValidator(AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema, AddCompletionRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    const record = checked.value;
+    if (record.payload.operation === AddLifecycleOperation.Complete && record.event_id !== record.payload.completion_event_id) {
+      return { valid: false as const, issues: [{ path: "/payload/completion_event_id", code: AddLifecycleRecordIssueCode.BindingMismatch,
+        message: "Add completion event identity does not match its record." }] };
+    }
+    return checked;
+  }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {

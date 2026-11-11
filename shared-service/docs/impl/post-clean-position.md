@@ -36,4 +36,4 @@ PostCleanPositionContext 浅继承原 CleanPositionContext。初始后置上下�
 
 第 2 轮关键验证通过 8 个文件、65 项测试，其中新增 13 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、109 条复杂度警告。
 
-[后置取液阀](<post-clean-intake-valve.md>)已承接下针结果。[后置双泵](<post-clean-parallel-pump.md>)已串联取液、等待和排液。[后置单循环末次抬针](<post-clean-lift-after.md>)已接入安全高度和清洗 Done。多循环交接及父添加完成随后接入。
+[后置取液阀](<post-clean-intake-valve.md>)已承接下针结果。[后置双泵](<post-clean-parallel-pump.md>)已串联取液、等待和排液。[后置末次抬针](<post-clean-lift-after.md>)已接入安全高度和清洗 Done。[循环交接](<post-clean-cycle.md>)承接中间循环，[父动作收尾](<add-completion.md>)承接清洗 Done。

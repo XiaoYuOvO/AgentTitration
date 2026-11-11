@@ -36,4 +36,4 @@ createFilled 继续限定 Settle 和非空期限。原 create 继续核对药品
 
 后置排液候选及发送测试共 13 项。[后置双泵验证](<post-clean-parallel-pump.md#验证入口>)同时回归后置排液阀及取液流程。
 
-[后置双泵](<post-clean-parallel-pump.md>)已承接 ParallelDispense。[循环交接](<post-clean-cycle.md>)已串联后续液路及末次抬针，父添加完成随后接入。
+[后置双泵](<post-clean-parallel-pump.md>)已承接 ParallelDispense。[循环交接](<post-clean-cycle.md>)已串联后续液路及末次抬针。[父动作收尾](<add-completion.md>)承接清洗 Done。
