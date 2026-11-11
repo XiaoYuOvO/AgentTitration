@@ -6,7 +6,7 @@
 
 ## 来源与当前前提
 
-AddSourceContext 增加专用 createAspirate 入口。原 create 仍限定 Source，定位和切阀行为保持原值。共用内部捕获函数只由这两个入口传入固定父阶段，复用首次批次、固定来源与标定、唯一预算及空针筒校验。
+AddSourceContext 增加专用 createAspirate 入口。原 create 仍限定 Source，定位和切阀行为保持原值。这两个入口向内部捕获函数传入固定父阶段。捕获函数复用首次批次和固定来源校验。标定、唯一预算及空针筒校验沿用原规则。
 
 AddIntakePumpContext 调用 createAspirate，要求传输为 Pump，选量保持准备时的正整数脉冲。结构错误映射为 WaterPumpError.InvalidState，实时前提不足使用 PreconditionFailed。两级在途、暂停和取消继续为空。
 
@@ -18,7 +18,7 @@ AddIntakePumpContext 调用 createAspirate，要求传输为 Pump，选量保持
 
 本批体积由 selected_steps 和固定 SYRINGE 标定按有理数精确计算。当前针筒为空，成功内容即为本批体积，须不超过容量。
 
-命令使用 SYRINGE 资源配置的 speed_raw、operation_timeout_ms 和 direction。逻辑正向选量乘以资源方向得到带符号位移，当前位置、终点、单段、速度及期限须符合配置和 AT1 边界。复用原数值函数和针筒投影。
+命令使用 SYRINGE 资源配置的 speed_raw、operation_timeout_ms 和 direction。逻辑正向选量乘以资源方向得到带符号位移。当前位置、终点和单段须符合固定行程。速度和期限须符合配置及 AT1 边界。复用原数值函数和针筒投影。
 
 ## 三实体预留与结算
 
@@ -46,6 +46,6 @@ AddIntakePumpExecutor 浅继承 IntakePumpExecutor，限定 Aspirate 及传输�
 
 独立模拟 Worker 串联清洗、准备、来源定位、切阀及取液，核对精确针筒内容、库存与预算并完整重放。测试在耗时检查前保持通信保活，合法哈希重放放在设备发送完成后。
 
-关键持久化验证覆盖三实体同步前的旧值与零发送、结算同步失败、UNKNOWN、合法哈希伪造库存或确认量拒绝，以及未结算预留的正式恢复。回归原取液、添加定位及阀路径。
+关键持久化验证覆盖同步前的三实体旧值及零发送。故障验证覆盖结算同步失败和 UNKNOWN。合法哈希伪造库存或确认量仍须拒绝。未结算预留须支持正式恢复，旧结算保持拒绝。回归原取液、添加定位及阀路径。
 
 运行类型检查、构建、Schema 生成及 lint。关键测试按文件执行 Vitest forks、单 Worker 和 8 GiB 堆上限。同一功能最多 3 轮关键验证，方案和代码分别提交。

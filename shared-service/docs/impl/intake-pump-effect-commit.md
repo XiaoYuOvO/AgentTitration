@@ -10,13 +10,13 @@
 
 ## 私存与发布
 
-[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)核对私存三实体和当前动作。[静态工厂](<../../src/application/tasks/intake-pump-reservation.ts>)按固定动作创建加水或清洗的专用预留对象。新预留要求全部任务无在途单元，并使用全部私存库存重建候选。库存版本、来源和预算由各受控上下文复核。
+[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)核对私存三实体和当前动作。[静态工厂](<../../src/application/tasks/intake-pump-reservation.ts>)按固定动作创建专用预留对象。添加再按完整父阶段表分派，PreClean 使用清洗取液类，Aspirate 使用[添加来源取液类](<add-intake-pump.md>)。新预留要求全部任务无在途单元，并使用全部私存库存重建候选。库存版本、来源和预算由各受控上下文复核。
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在 prepare 捕获取液前的任务、设备和库存。原始基值来自私存，调用方只提交候选。同步成功后，三实体、原预留和基值索引一起发布。
 
 结算从原三实体基值重建不透明预留，核对当前三实体及原事实链。意图引用原预留，命令、资源、成员和快照须匹配。原预留和本次草稿中的可选原生关联均与事实核对。
 
-成功结算扣减库存并释放本次占用，确认针筒内容。加水进入 aspirate/done；[清洗进入 settle 并保存原截止时间](<clean-intake-pump-commit.md>)。目标预算与累计已送量保持原值，依赖更新到结算后的库存版本。合法哈希不能替代私存重算。
+成功结算扣减库存并释放本次占用，确认针筒内容。加水进入 aspirate/done，添加进入 aspirate/lift_after。[清洗进入 settle 并保存原截止时间](<clean-intake-pump-commit.md>)。目标预算与累计已送量保持原值，依赖更新到结算后的库存版本。合法哈希不能替代私存重算。
 
 ## 重放与恢复
 

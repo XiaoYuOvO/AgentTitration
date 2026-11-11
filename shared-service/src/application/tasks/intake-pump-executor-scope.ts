@@ -1,3 +1,4 @@
+import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -25,5 +26,15 @@ class PreCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.Add> {
   override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
   override errorCode(error: unknown) { return cleanPumpPreparationCode(error); }
 }
+class AddIntakePumpScope extends IntakePumpExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.Aspirate
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+  override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
+}
+export const addIntakePumpScope = Object.freeze(new AddIntakePumpScope());
 export const waterIntakePumpScope = Object.freeze(new WaterIntakePumpScope());
 export const preCleanIntakePumpScope = Object.freeze(new PreCleanIntakePumpScope());

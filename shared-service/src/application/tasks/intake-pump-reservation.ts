@@ -1,3 +1,5 @@
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { AddIntakePumpReservation } from "./add-intake-pump-transition.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
@@ -5,7 +7,7 @@ import { CleanIntakePumpReservation } from "./clean-intake-pump-transition.js";
 import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
 
 export type IntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-export type IntakePumpReservation = WaterIntakePumpReservation | CleanIntakePumpReservation;
+export type IntakePumpReservation = WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation;
 abstract class IntakePumpFactory { abstract create(input: IntakePumpInput): IntakePumpReservation; }
 class WaterIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): WaterIntakePumpReservation { return WaterIntakePumpReservation.create(input); }
@@ -16,9 +18,24 @@ class PreCleanIntakePumpFactory extends IntakePumpFactory {
 class UnsupportedIntakePumpFactory extends IntakePumpFactory {
   override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); }
 }
+class AddSourceIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): AddIntakePumpReservation { return AddIntakePumpReservation.create(input); }
+}
+class AddIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): IntakePumpReservation {
+    const progress = input.task.value.progress;
+    requirePump(progress?.action === ActionType.Add && !progress.completed && isAddStage(progress.stage));
+    return addFactories[progress.stage].create(input);
+  }
+}
 const unsupported = new UnsupportedIntakePumpFactory();
+const addFactories: Readonly<Record<AddStage, IntakePumpFactory>> = Object.freeze({
+  [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanIntakePumpFactory(), [AddStage.Source]: unsupported,
+  [AddStage.Aspirate]: new AddSourceIntakePumpFactory(), [AddStage.Target]: unsupported, [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+});
+function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, IntakePumpFactory>> = Object.freeze({
-  [ActionType.Start]: unsupported, [ActionType.Add]: new PreCleanIntakePumpFactory(),
+  [ActionType.Start]: unsupported, [ActionType.Add]: new AddIntakePumpFactory(),
   [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: unsupported,
   [ActionType.Water]: new WaterIntakePumpFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
