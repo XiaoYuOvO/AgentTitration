@@ -2,7 +2,7 @@
 
 ## 范围
 
-[取液后安全抬针](<add-intake-lift.md>)完成后，添加处于 Aspirate/done。本功能生成 Target/lift，按已吸入量预留本批目标预算。目标定位及实际排液随后接入。
+[取液后安全抬针](<add-intake-lift.md>)完成后，添加处于 Aspirate/done。本功能生成 Target/lift，按已吸入量预留本批目标预算。[目标管定位](<add-target-position.md>)承接 Target/lift，实际排液随后接入。
 
 本切片只接受首次批次。目标传输节点使用新 UUID，区别于父节点和原取液节点。选量沿用已确认取液量，batch_index、batch_steps 和 delivered_steps 保持原值。
 
