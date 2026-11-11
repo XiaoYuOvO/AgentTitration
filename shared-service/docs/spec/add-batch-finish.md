@@ -2,7 +2,7 @@
 
 ## 范围
 
-[排液后安全抬针](<add-dispense-lift.md>)完成后，添加处于 Dispense/done。本功能收尾首次已送批次，只替换任务。剩余用量返回 Source，已送满进入 PostClean。[后置首次定位](<post-clean-position.md>)承接非空清洗进度。后续批次执行、后置液路循环和父动作完成随后接入。
+[排液后安全抬针](<add-dispense-lift.md>)完成后，添加处于 Dispense/done。本功能收尾首次已送批次，只替换任务。剩余用量返回 Source，已送满进入 PostClean。[后置首次定位](<post-clean-position.md>)承接非空清洗进度。[后置液路循环](<post-clean-cycle.md>)及[父动作收尾](<add-completion.md>)承接已送满分支。后续批次执行另行接入。
 
 ## 当前前提
 

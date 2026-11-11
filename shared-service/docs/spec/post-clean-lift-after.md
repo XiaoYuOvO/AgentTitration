@@ -4,7 +4,7 @@
 
 [后置双泵](<post-clean-parallel-pump.md>)完整成功后，本入口将 Z 抬至安全高度 0，并进入清洗 Done。父添加保持 PostClean 和未完成，已送量、预算及库存保持原值。
 
-本入口限定 cycle_index+1 等于固定 cycle_count 的后置末次循环。中间循环通过[循环交接](<post-clean-cycle.md>)继续液路，全部完成后才抬针。父完成随后接入。
+本入口限定 cycle_index+1 等于固定 cycle_count 的后置末次循环。中间循环通过[循环交接](<post-clean-cycle.md>)继续液路，全部完成后才抬针。Done 交给[父动作收尾](<add-completion.md>)。
 
 ## 当前依据
 

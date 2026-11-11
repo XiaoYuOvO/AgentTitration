@@ -4,7 +4,7 @@
 
 [后置取液阀](<post-clean-intake-valve.md>)成功进入 Aspirate 后，本入口按固定后置清洗量取液。原三实体提交同步发布任务、设备和清洗液库存，成功进入 Settle，并保存原截止时间。等待到期后，只更新任务至 PostClean/dispense_valve。
 
-本入口支持首次已送满添加批次的各次后置循环。[循环交接](<post-clean-cycle.md>)准备后续取液，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。父完成随后接入。
+本入口支持首次已送满添加批次的各次后置循环。[循环交接](<post-clean-cycle.md>)准备后续取液，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。末次抬针后交给[父动作收尾](<add-completion.md>)。
 
 ## 受控上下文
 

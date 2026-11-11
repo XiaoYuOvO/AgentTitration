@@ -4,7 +4,7 @@
 
 [批次收尾](<add-batch-finish.md>)发布 PostClean/inspect 后，本入口通过原定位核心完成检查、抬针、废液位平移和下针。成功停在 PostClean/intake_valve。后置清洗采用独立配置，次数沿用固定动作值。
 
-本入口承接首次已送满批次和首个后置循环。[后置取液阀](<post-clean-intake-valve.md>)承接下针结果。后续液路和循环使用[循环交接规则](<post-clean-cycle.md>)，父完成随后接入。零次后置清洗保持空子进度，交后续父完成入口处理。
+本入口承接首次已送满批次和首个后置循环。[后置取液阀](<post-clean-intake-valve.md>)承接下针结果。后续液路和循环使用[循环交接规则](<post-clean-cycle.md>)。零次后置清洗保持空子进度，正次数清洗在末次抬针后进入 Done，两条路径均交给[父动作收尾](<add-completion.md>)。
 
 ## 专用上下文
 
