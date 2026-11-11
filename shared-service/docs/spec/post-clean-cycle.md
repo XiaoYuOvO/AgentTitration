@@ -4,7 +4,7 @@
 
 [后置双泵](<post-clean-parallel-pump.md>)成功后保留 LiftAfter。尚有循环时，独立单任务提交将清洗推进至下一次 IntakeValve。XYZ 保持在后置废液位和下针深度，全部液路循环结束后才由[末次抬针](<post-clean-lift-after.md>)返回安全高度。
 
-范围保持首次已送满添加批次，支持固定 post_clean_count 的全部循环。父添加保持 PostClean 和未完成，末次抬针后交给[父动作收尾](<add-completion.md>)。完整添加驱动另行接入。
+范围保持首次已送满添加批次，支持固定 post_clean_count 的全部循环。父添加保持 PostClean 和未完成，末次抬针后交给[父动作收尾](<add-completion.md>)。[后置连续驱动](<post-clean-driver.md>)组织原液路和交接，完整添加驱动继续承接父流程。
 
 ## 上下文与来源
 
