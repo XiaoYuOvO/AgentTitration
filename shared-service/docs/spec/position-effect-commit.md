@@ -18,7 +18,7 @@ changes 为任务、设备两个已存在实体的固定元组。correlation 要
 
 ## 预留核对
 
-预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表。water 调用 WaterPositionReservation；add 再按父阶段分派，PreClean 调用 CleanPositionReservation，Source 调用 AddSourcePositionReservation。其他动作和添加阶段保持未支持语义。
+预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表。water 调用 WaterPositionReservation。add 再按父阶段分派，PreClean 调用 CleanPositionReservation，Source 调用 AddSourcePositionReservation。Aspirate 使用[取液后安全抬针](<add-intake-lift.md>)的专用预留。其他动作和添加阶段保持未支持语义。
 
 任何任务已有在途单元时，拒绝新增定位预留。当前动作与草稿关联身份匹配后，重算结果须与草稿的全部替换值、事实输入和结算键相同。
 
