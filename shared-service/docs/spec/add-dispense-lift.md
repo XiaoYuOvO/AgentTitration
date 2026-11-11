@@ -2,7 +2,7 @@
 
 ## 范围
 
-[目标排液泵](<add-dispense-pump.md>)完整成功后，添加处于 Dispense/lift_after。本功能复用原定位核心，将 Z 抬至安全高度 0。成功后保持 Dispense，传输进入 Done。[批次收尾](<add-batch-finish.md>)承接该进度，父完成随后接入。
+[目标排液泵](<add-dispense-pump.md>)完整成功后，添加处于 Dispense/lift_after。本功能复用原定位核心，将 Z 抬至安全高度 0。成功后保持 Dispense，传输进入 Done。[批次收尾](<add-batch-finish.md>)承接该进度，[父动作收尾](<add-completion.md>)承接全部后置清洗后的完成。[连续排液驱动](<add-dispense-driver.md>)串联目标定位至抬针。
 
 ## 固定与当前前提
 

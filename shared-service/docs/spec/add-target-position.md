@@ -2,7 +2,7 @@
 
 ## 范围
 
-[首次目标批次准备](<add-target-preparation.md>)成功后，添加处于 Target/lift。本功能接通 lift、move 和 lower，成功后进入 Target/valve。[目标排液阀](<add-dispense-valve.md>)承接切阀，实际排液随后接入。
+[首次目标批次准备](<add-target-preparation.md>)成功后，添加处于 Target/lift。本功能接通 lift、move 和 lower，成功后进入 Target/valve。[目标排液阀](<add-dispense-valve.md>)及[目标排液泵](<add-dispense-pump.md>)承接实际排液。[连续排液驱动](<add-dispense-driver.md>)串联定位、排液及抬针。
 
 定位、零位移及查询复用原执行核心。目标定位保持本批药品内容、库存及预算占用。正式服务准入由原装配决定。
 

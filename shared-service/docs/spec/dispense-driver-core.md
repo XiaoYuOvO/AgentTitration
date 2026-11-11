@@ -2,7 +2,7 @@
 
 ## 范围
 
-DispenseDriver 抽取[加水目标排液驱动](<water-dispense-driver.md>)的阶段循环。加水通过固定装配类复用核心，当前行为保持原值。添加将使用同一循环和专用上下文，功能接入另行提交。
+DispenseDriver 抽取[加水目标排液驱动](<water-dispense-driver.md>)的阶段循环。加水通过固定装配类复用核心，当前行为保持原值。[添加目标排液](<add-dispense-driver.md>)使用同一循环和专用上下文，分别装配目标定位与排液后抬针入口。
 
 ## 受控接口
 

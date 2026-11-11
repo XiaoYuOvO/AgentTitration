@@ -2,7 +2,7 @@
 
 ## 范围
 
-[目标排液阀](<add-dispense-valve.md>)成功后，添加处于 Dispense/pump。本功能向固定目标管排出本批药品，成功后进入 Dispense/lift_after。[安全抬针](<add-dispense-lift.md>)承接该进度，批次交接及父动作完成随后接入。
+[目标排液阀](<add-dispense-valve.md>)成功后，添加处于 Dispense/pump。本功能向固定目标管排出本批药品，成功后进入 Dispense/lift_after。[安全抬针](<add-dispense-lift.md>)承接该进度，[批次收尾](<add-batch-finish.md>)及[父动作收尾](<add-completion.md>)承接后续进度。[连续排液驱动](<add-dispense-driver.md>)串联目标定位至抬针。
 
 候选与[泵两实体提交](<pump-effect-commit.md>)共用原 pump 操作。库存已在取液时扣减，排液阶段保持库存原值。服务准入继续由原装配决定。
 
