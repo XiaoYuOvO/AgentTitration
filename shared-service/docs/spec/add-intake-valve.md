@@ -34,7 +34,7 @@ unit.next_progress 保存 Aspirate/pump，父 node_index 增加 1，选量和确
 
 ## 工厂与发送
 
-createValveReservation 按完整 ActionType 表选择工厂。添加工厂再按完整 AddStage 表分派：PreClean 保留 CleanValveReservation，Source 使用 AddIntakeValveReservation，其余阶段保持未支持。
+createValveReservation 按完整 ActionType 表选择工厂。添加工厂再按[完整 AddStage 表](<valve-effect-commit.md#预留与基值>)分派，Source 使用 AddIntakeValveReservation。目标排液阀的前提及阶段见[目标排液阀规格](<add-dispense-valve.md>)。
 
 AddIntakeValveExecutor 浅继承 ValveExecutor。独立范围核对 Source、当前任务版本、动作身份及传输子节点。原清洗执行器继续限定 PreClean。准备阶段错误普通拒绝，发送后不确定结果保持阻塞。
 

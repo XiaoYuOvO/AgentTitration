@@ -6,9 +6,9 @@
 
 ## 静态候选工厂
 
-应用任务层提供 createValveReservation，返回加水或清洗的专用预留对象。工厂按当前固定动作分派，使用完整 ActionType 表和具体类。
+应用任务层提供 createValveReservation，返回[阀两实体流程](<valve-effect-commit.md#预留与基值>)规定的专用预留对象。工厂按当前固定动作分派，使用完整 ActionType 表和具体类。
 
-Water 对应 WaterValveReservation。Add 按父阶段分派，PreClean 对应 CleanValveReservation，Source 对应[添加首次取液阀](<add-intake-valve.md>)。其余动作和阶段采用未支持处理器。具体上下文继续核对父子身份、当前阶段及实时依赖，工厂不从调用方替换值推断类型。
+Add 的 PreClean 对应 CleanValveReservation。其余动作和父阶段沿用共用工厂。具体上下文继续核对父子身份、当前阶段及实时依赖，工厂不从调用方替换值推断类型。
 
 阀草稿装配使用共同 ValveTransition。加水原类及错误导出保持原入口，valve 操作和日志 Schema 保持原格式。
 
