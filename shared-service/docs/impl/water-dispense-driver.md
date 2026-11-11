@@ -1,6 +1,6 @@
 # 加水目标管排液阶段驱动
 
-[WaterDispenseDriver](<../../src/application/tasks/water-dispense-driver.ts>)已连续接入目标定位、版本查询、切阀、排液和抬针，遵守[排液驱动规格](<../spec/water-dispense-driver.md>)。入口使用已准备批次的 target/lift，返回时子阶段为 done，父动作保持未完成。成功结果返回末次安全抬针的操作和提交 UUID，[完整加水驱动](<water-driver.md>)使用该关联提交父完成。
+[WaterDispenseDriver](<../../src/application/tasks/water-dispense-driver.ts>)通过[共用核心](<dispense-driver-core.md>)连续接入目标定位、版本查询、切阀、排液和抬针，遵守[排液驱动规格](<../spec/water-dispense-driver.md>)。入口使用已准备批次的 target/lift，返回时子阶段为 done，父动作保持未完成。成功结果返回末次安全抬针的操作和提交 UUID，[完整加水驱动](<water-driver.md>)使用该关联提交父完成。
 
 ## 固定入口与阶段分派
 
@@ -26,8 +26,6 @@
 
 故障注入覆盖首个定位预留、中途阀或泵预留、查询刷新同步失败。额外真实查询发布后，驱动检测版本增量失配并停止。忙碌、请求隔离、旧版本和错误入口也覆盖。
 
-第二轮关键验证通过，共 7 个文件、80 项测试，其中连续驱动测试为 10 项。回归包含定位、查询、零位移、阀、泵及单 UV 执行器。
-
-类型检查、构建及 93 份 Schema 生成通过。lint 为 0 条错误、76 条复杂度警告。只读审查及完成状态读回复核均未发现必改缺陷。
+本次重构回归原连续驱动的 10 项测试。完整加水及添加执行入口共同回归，结果见[共用核心验证](<dispense-driver-core.md#验证入口>)。
 
 服务准入保持全等待和单 UV。

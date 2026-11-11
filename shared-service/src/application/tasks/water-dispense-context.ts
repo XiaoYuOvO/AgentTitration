@@ -11,6 +11,8 @@ import { immutableCopy } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { nextTransferPosition } from "../actions/transfer-position.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code } from "./water-dispense-execution.js";
+import { WaterPositionQueryContext } from "./water-position-query.js";
+import { WaterPositionError } from "./water-position-transition.js";
 import type { WaterDispenseExecutionRequest, WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
 
 type Parent = Extract<WaterProgress, { completed: false }>;
@@ -43,6 +45,10 @@ export class WaterDispenseContext {
   positionDecision() {
     return nextTransferPosition(this.definition, { device: this.device, progress: this.transfer, request: this.transfer.location,
       expected_dependencies: this.parent.dependency_versions.device_state_version === null ? null : this.parent.dependency_versions });
+  }
+  canQueryPosition(): boolean {
+    try { WaterPositionQueryContext.create(this); return true; }
+    catch (error) { if (error instanceof WaterPositionError) return false; throw error; }
   }
   completedTask(): SimulationTaskEntity {
     const z = this.device.value.resources.Z;
