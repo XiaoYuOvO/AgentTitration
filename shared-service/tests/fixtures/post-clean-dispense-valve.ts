@@ -23,8 +23,8 @@ export function createPostCleanDispenseValveContext() {
   const wait = preparePostCleanWait(filled, fixtureId(7801), { operation_id: fixtureId(7802) }); if (wait.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due post-clean wait required.");
   return { ...filled, task: wait.draft.changes[0].replacement, execution_identity: { unit_id: waterValveBinding.unit_id, operation_id: waterValveBinding.operation_id } };
 }
-export async function postCleanDispenseValveRuntime(at_valve = true, configured = true, water_source_id?: string) {
-  const env = await postCleanIntakePumpRuntime(true, configured, water_source_id);
+export async function postCleanDispenseValveRuntime(at_valve = true, configured = true, water_source_id?: string, post_clean_count?: number, zero_lift = false) {
+  const env = await postCleanIntakePumpRuntime(true, configured, water_source_id, post_clean_count, zero_lift);
   try {
     const pump = await new PostCleanIntakePumpExecutor(env.options).execute(env.request());
     if (pump.status !== WaterPumpExecutionStatus.Succeeded) throw new Error(`Post-clean intake pump failed: ${pump.code}`);

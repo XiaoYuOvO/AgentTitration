@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
+import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
+import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
@@ -25,7 +27,8 @@ export async function postCleanIntakeValveRuntime(at_valve = true, seed?: Action
     if (env.current().device.value.platform_version === null && (await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Post-clean platform query failed.");
     await env.motion();
     if (env.current().device.value.resources.Z.resource_version === null && (await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Post-clean Z query failed.");
-    await env.motion();
+    const lower = PostCleanPositionContext.create(env.current()).decide();
+    if (lower.kind === TransferPositionDecisionKind.Advance) await env.advance(); else await env.motion();
   }
   try { if (at_valve) await toValve(); return { ...env, toValve }; }
   catch (error) { await env.port.close(); throw error; }

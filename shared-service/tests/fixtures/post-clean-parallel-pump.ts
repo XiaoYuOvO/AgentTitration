@@ -22,8 +22,8 @@ export function createPostCleanParallelContext(independent = false) {
   return { ...input, task: selected.changes[0].replacement, device: selected.changes[1].replacement, now_ms: 36000,
     execution_identity: { unit_id: cleanParallelBinding.unit_id, operation_id: cleanParallelBinding.operation_id } };
 }
-export async function postCleanParallelPumpRuntime(options: Readonly<{ at_parallel?: boolean; configured?: boolean; independent?: boolean }> = {}) {
-  const env = await postCleanDispenseValveRuntime(true, options.configured ?? true, fixtureId(options.independent ? 44 : 43));
+export async function postCleanParallelPumpRuntime(options: Readonly<{ at_parallel?: boolean; configured?: boolean; independent?: boolean; post_clean_count?: number; zero_lift?: boolean }> = {}) {
+  const env = await postCleanDispenseValveRuntime(true, options.configured ?? true, fixtureId(options.independent ? 44 : 43), options.post_clean_count, options.zero_lift);
   async function toParallel() { const result = await new PostCleanDispenseValveExecutor(env.options).execute(env.request());
     if (result.status !== WaterValveExecutionStatus.Succeeded) throw new Error(`Post-clean dispense valve failed: ${result.code}`); }
   try { if (options.at_parallel !== false) await toParallel(); return { ...env, toParallel }; }

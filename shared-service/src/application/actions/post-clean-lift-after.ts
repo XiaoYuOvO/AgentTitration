@@ -1,0 +1,15 @@
+import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { CleanPositionContext } from "./clean-position.js";
+import type { CleanPositionInput } from "./clean-position.js";
+import { PostCleanContext } from "./post-clean-position.js";
+import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
+
+export class PostCleanLiftAfterContext extends CleanPositionContext {
+  static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanLiftAfterContext {
+    const context = PostCleanContext.createLiftAfter(input, fixed);
+    return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.LiftAfter);
+  }
+  override dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
+}

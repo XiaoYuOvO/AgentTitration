@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddStage } from "../../../contracts/src/action-progress.js";
-import { CleanPositionError } from "../../src/application/actions/clean-position.js";
+import { TransferPositionError } from "../../src/application/actions/position-motion.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
@@ -268,13 +268,13 @@ describe("前置清洗定位的私存重算与重放", () => {
     expect(state.files.bytes).toEqual(original);
     expect(state.input.inventories.map(inventory => writer.readInventory(inventory.entity_id))).toEqual(views(state).slice(2));
   });
-  it("普通添加阶段不能借用前置清洗定位", () => {
+  it("来源阶段缺少传输子进度时拒绝定位预留", () => {
     const input = createCleanPositionContext(CleanStage.Lift), parent = input.task.value.progress;
     if (parent?.action !== ActionType.Add || parent.completed) throw new Error("Active add required.");
     const nonClean: ActionContext = { ...input, task: { ...input.task, value: { ...input.task.value,
       progress: { ...parent, stage: AddStage.Source, clean_progress: null } } } };
     const before = structuredClone(nonClean);
-    expect(() => createPositionReservation(nonClean)).toThrow(CleanPositionError);
+    expect(() => createPositionReservation(nonClean)).toThrow(TransferPositionError);
     expect(nonClean.task.value.inflight_unit).toBeNull(); expect(nonClean).toEqual(before);
   });
   it("未支持动作不能建立定位预留", () => {

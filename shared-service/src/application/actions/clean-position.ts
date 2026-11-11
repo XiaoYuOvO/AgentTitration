@@ -76,7 +76,7 @@ abstract class MotionHandler extends CleanPositionHandler {
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }
 class WasteHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Move; protected override readonly next_stage = CleanStage.Lower; }
 class LowerHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lower; protected override readonly next_stage = CleanStage.IntakeValve; }
-function liftSourcesMatch(context: CleanPositionContext): boolean {
+export function cleanLiftSourcesMatch(context: Pick<CleanPositionContext, "definition" | "progress">): boolean {
   const snapshot = context.definition.snapshot, ids = new Set([snapshot.bindings.syringe_clean, snapshot.bindings.water_pump]), captured = context.progress.dependency_versions.sources;
   return captured.length === ids.size && [...ids].every(id => {
     const source = findUnique(snapshot.sources, value => value.source_id === id), dependency = findUnique(captured, value => value.source_id === id);
@@ -95,7 +95,7 @@ class LiftAfterHandler extends MotionHandler {
     return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown);
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
-    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !liftSourcesMatch(context)
+    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
       || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     return super.next(context);
   }
@@ -111,7 +111,7 @@ class DoneHandler extends CleanPositionHandler {
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;
-    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !liftSourcesMatch(context) || z.position.value !== 0
+    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
       clean_progress: null, dependency_versions: dependencies });

@@ -9,7 +9,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { CleanPositionContext } from "./clean-position.js";
+import { CleanPositionContext, cleanLiftSourcesMatch } from "./clean-position.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { requirePreClean as check } from "./pre-clean-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
@@ -62,6 +62,11 @@ export class PostCleanContext {
   static createParallel(input: CleanPositionInput): PostCleanContext {
     const context = PostCleanContext.captureClean(input);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
+  }
+  static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.capture(input, fixed);
+    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_count === 1 && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
+    return context;
   }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const context = PostCleanContext.capture(input, fixed), { definition, progress: parent } = context;

@@ -8,7 +8,7 @@ PostCleanContext 复核运行任务、固定添加身份和首次批次。已送
 
 药品来源从固定网格唯一解析。原来源、批次、版本及库存身份须与父捕获依据匹配。清洗策略限定 Post，首循环下标为 0，次数等于固定动作的正 post_clean_count。废液位取独立后置配置。截止时间和两级在途均为空。
 
-PostCleanPositionContext 浅继承原 CleanPositionContext。后置工厂只允许 Inspect、Lift、Waste 和 Lower，并覆盖依赖计算以保留原药品来源。原前置工厂和阶段表继续使用前置上下文及前置依赖规则。
+PostCleanPositionContext 浅继承原 CleanPositionContext。初始后置上下文只允许 Inspect、Lift、Waste 和 Lower，并覆盖依赖计算以保留原药品来源。原前置工厂和阶段表继续使用前置上下文及前置依赖规则。
 
 ## 原定位和查询流程
 
@@ -36,4 +36,4 @@ PostCleanPositionContext 浅继承原 CleanPositionContext。后置工厂只允�
 
 第 2 轮关键验证通过 8 个文件、65 项测试，其中新增 13 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、109 条复杂度警告。
 
-[后置取液阀](<post-clean-intake-valve.md>)已承接下针结果。后置取液泵、等待、排液、循环交接和父添加完成尚待接入。
+[后置取液阀](<post-clean-intake-valve.md>)已承接下针结果。[后置双泵](<post-clean-parallel-pump.md>)已串联取液、等待和排液。[后置单循环末次抬针](<post-clean-lift-after.md>)已接入安全高度和清洗 Done。多循环交接及父添加完成随后接入。
