@@ -36,4 +36,4 @@ PostCleanLiftAfterExecutor 浅继承 PositionExecutor，独立作用域限定 Po
 
 独立 Worker 在初始化前固定后置次数为 1，串联后置定位、取排液、原期限等待和双泵，再执行末次抬针。核对完整重放及原来源版本。预留和结算中的预算、来源、WATER 依赖及下一阶段篡改须在私存和合法哈希重放中拒绝。
 
-故障覆盖预留同步前零发送、两阶段同步失败、UNKNOWN 及恢复后旧结算拒绝。回归原前置末次抬针、后置初始定位、后置双泵及定位提交。运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`，Vitest 按文件使用 forks、单 Worker 和 8 GiB 堆上限。同一功能最多 3 轮关键验证，方案与代码分别提交。
+故障覆盖预留同步前零发送、两阶段同步失败、UNKNOWN 及恢复后旧结算拒绝。回归原前置末次抬针、后置初始定位、后置双泵及定位提交。运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`，Vitest 按文件使用 forks、单 Worker 和 8 GiB 堆上限。方案与代码分别提交。验证轮数遵守[项目工作约定](<../../../AGENTS.md#功能交付与验证>)及本功能的用户授权。
