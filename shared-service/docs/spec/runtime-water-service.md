@@ -2,7 +2,7 @@
 
 ## 目标与前提
 
-正式 service run 在[恢复宿主](<runtime-uv-service.md>)中开放单加水。准备成功后，supported_plans 为 all_wait、single_uv、single_water。服务复用[单加水受理](<service-water.md>)和[完整加水驱动](<water-driver.md>)。
+正式 service run 在[恢复宿主](<runtime-uv-service.md>)中开放单加水。准备成功后，supported_plans 为 all_wait、single_uv、single_water、single_add。服务复用[单加水受理](<service-water.md>)和[完整加水驱动](<water-driver.md>)，添加装配见[单添加运行会话](<runtime-add-service.md>)。
 
 每次启动创建新的模拟 Pico。旧业务实体和库存继续由恢复写入器管理。未结束任务、设备未决影响或任一库存的占用、未决影响会阻止设备准备。阻塞实例保留 all_wait、旧任务查询及实验名额门禁。
 
@@ -11,9 +11,9 @@
 RuntimeSimulatedDevice 负责设备资源的整个生命周期。液路准备使用独立协调类，复用 RuntimeDeviceCommands 保存原始事实及设备投影。顺序如下：
 
 1. 沿用 UV 的 SYNC、SYSTEM、能力查询和零点参考。
-2. 查询并提交平台、X、Y、Z、SYRINGE、VALVE 能力页，要求本次能力已知且支持。
-3. 分别查询 X、Y、Z、SYRINGE，按本次资源版本显式 REF 到 0。
-4. 查询平台汇总，再查询三轴和针筒明细，发布本次参考及资源版本。
+2. 按[添加准备要求](<runtime-add-service.md#water-与双泵能力依据>)查询并提交液路所需能力页。
+3. 分别查询 X、Y、Z、SYRINGE、WATER，按本次资源版本显式 REF 到 0。
+4. 查询平台汇总，再查询三轴、针筒及 WATER 明细，发布本次参考及资源版本。
 5. 沿用无活动 HALT、confirm_pump_stop、RECOVER 和 ARM，重新查询 SYSTEM。
 6. 查询 VALVE 原始状态，取得本次阀资源版本。
 7. 按固定快照的 dispense_us 和 settle_ms 设置 VALVE，并提交成功输出投影。

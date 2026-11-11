@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-service run 在已恢复的权威状态上装配模拟设备，开放全等待、单 UV 和[单加水](<runtime-water-service.md>)。CLI、HTTP 与 MCP 沿用同一服务入口。模拟设备只提供软件依据，hardware_verified 保持 false。
+service run 在已恢复的权威状态上装配模拟设备，开放全等待、单 UV、[单加水](<runtime-water-service.md>)和[单添加](<runtime-add-service.md>)。CLI、HTTP 与 MCP 沿用同一服务入口。模拟设备只提供软件依据，hardware_verified 保持 false。
 
 恢复后的旧任务、库存、预留和未决影响继续遵守[恢复规则](<recovery-state.md>)。启动不重新初始化业务实体。存在未结束任务、设备未决影响，或库存占用、未决影响时，跳过设备准备。实例保留[等待服务](<runtime-wait-service.md>)的查询与名额门禁，支持范围为 all_wait。
 
@@ -28,17 +28,17 @@ service run 在已恢复的权威状态上装配模拟设备，开放全等待�
 
 ## 运行与门禁
 
-RuntimeDeviceCommands 负责命令、事实保存和状态投影。RuntimeSimulatedDevice 负责新 Worker、准备顺序、保活与关闭。恢复宿主使用同一个设备端口和事实策略装配 UvTaskExecutor 与 WaterDriver。处理器表保持静态，动作预留、事实保存和结算继续复用原代码。
+RuntimeDeviceCommands 负责命令、事实保存和状态投影。RuntimeSimulatedDevice 负责新 Worker、准备顺序、保活与关闭。恢复宿主使用同一个设备端口和事实策略装配 UvTaskExecutor、WaterDriver 和 AddDriver。处理器表保持静态，动作预留、事实保存和结算继续复用原代码。
 
 PING 每 500 ms 发送一次，最多一个保活操作在途。保活也保存意图、登记与观测。通信失步、保活失败或事实策略受限后，实例关闭新提交，设备就绪为 false，不自动重新发送业务请求。存储状态仍按写入器报告。
 
-准备成功后，device_ready 表示本次模拟连接与事实策略有效。supported_plans 为 all_wait、single_uv、single_water。运动期间的任务查询保持可用。动作准入继续检查当前设备、参考、能力、库存和预算；泵运动另须停止依据，能力声明不替代动作门禁。恢复后的已确认库存继续累计扣减。
+准备成功后，device_ready 表示本次模拟连接与事实策略有效。supported_plans 为 all_wait、single_uv、single_water、single_add。运动期间的任务查询保持可用。动作准入继续检查当前设备、参考、能力、库存和预算；泵运动另须停止依据，能力声明不替代动作门禁。恢复后的已确认库存继续累计扣减。
 
 发现发布确认后才开放提交。新请求登记仍属于本次实例。旧终态可查询，旧未结束任务继续占用名额。设备准备不清除任何未决影响或任务锁定。
 
 ## 退出与资源
 
-退出先关闭新提交并中止软件等待。已受理 UV 和加水动作按原执行期限收取终态并完成可确认结算，保活保持到应用排空。存储故障沿用原执行器的阻塞与预留保留规则。
+退出先关闭新提交并中止软件等待。已受理设备动作按原执行期限收取终态并完成可确认结算，保活保持到应用排空。存储故障沿用原执行器的阻塞与预留保留规则。
 
 HTTP 关闭和应用排空后，停止保活，等待当前保活操作结束，再关闭模拟端口与 Worker。随后撤销发现入口，排空文件会话并释放目录独占权。准备失败和发布失败复用同一资源归属，不遗留后台定时器或 Worker。
 
