@@ -8,7 +8,7 @@
 
 ## 来源上下文
 
-AddSourcePositionContext 保存固定任务及当前任务和设备的冻结副本。任务须为 running，暂停、取消、在途及两级 pending_unit_id 均为空。当前动作和父进度须为添加，身份和下标匹配，父阶段为 Source，清洗子进度为空。
+AddSourceContext 保存固定任务及当前任务和设备的冻结副本，供定位与[首次取液阀](<add-intake-valve.md>)共用。AddSourcePositionContext 浅继承共用上下文，继续限定 lift、move、lower。任务须为 running，暂停、取消、在途及两级 pending_unit_id 均为空。当前动作和父进度须为添加，身份和下标匹配，父阶段为 Source，清洗子进度为空。
 
 传输方向须为 aspirate，位置须匹配传输来源。当前只接受首次批次，batch_index 和 delivered_steps 均为 0。selected_steps 须等于父 batch_steps，大于 0 且不超过 total_steps，confirmed_steps 为 0。
 
