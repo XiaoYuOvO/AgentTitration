@@ -20,6 +20,7 @@ export enum SupportedPlan {
   AllWait = "all_wait",
   SingleUv = "single_uv",
   SingleWater = "single_water",
+  SingleAdd = "single_add",
 }
 export enum QueryStatus {
   Ok = "ok",

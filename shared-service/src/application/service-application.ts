@@ -27,6 +27,9 @@ import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
 import type { WaterDriver } from "./tasks/water-driver.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
+import type { AddDriver } from "./tasks/add-driver.js";
+import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
+import { AddInspectionError } from "./actions/add-inspection-context.js";
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
@@ -38,6 +41,7 @@ export type ServiceApplicationOptions = Readonly<{
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
+  add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const validateTaskGet = createValidator(TaskGetInputSchema), validateRequestGet = createValidator(RequestGetInputSchema);
@@ -103,6 +107,12 @@ const waterApiErrors: Readonly<Record<WaterLifecycleErrorCode, ServicePreparatio
   [WaterLifecycleErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
   [WaterLifecycleErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
   [WaterLifecycleErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
+});
+
+const addApiErrors: Readonly<Record<AddIntakeErrorCode, ServicePreparationErrorCode | ApiErrorCode>> = Object.freeze({
+  [AddIntakeErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
+  [AddIntakeErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
+  [AddIntakeErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
 export enum ServiceBlockedCode {
@@ -177,6 +187,8 @@ export class ServiceApplication implements ServiceApplicationPort {
           if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
           if (failure instanceof UvTransitionError) return error(uvApiErrors[failure.code], "UV执行前置条件未满足。", failure.pause ?? null);
           if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
+          if (failure instanceof AddIntakeError) return error(addApiErrors[failure.code], "添加执行前提未满足。");
+          if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }
       },

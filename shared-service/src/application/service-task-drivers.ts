@@ -20,11 +20,17 @@ import { WaterExecutionStatus } from "./tasks/water-execution.js";
 import type { WaterExecutionFailureCode } from "./tasks/water-execution.js";
 import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/water-lifecycle-draft.js";
 import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
+import { AddStage } from "../../../contracts/src/action-progress.js";
+import { AddExecutionCode, AddExecutionStatus } from "./tasks/add-execution.js";
+import type { AddExecutionFailure } from "./tasks/add-execution.js";
+import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
+import { prepareAddInspectionCommit } from "./tasks/add-inspection-commit.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode;
+export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -100,10 +106,38 @@ class WaterServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class AddServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Add; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.add_factory;
+    if (!factory) throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    const inspection = prepareAddInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() },
+      { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.identity.node_id, clean_node_id: options.uuid(), pause_id: options.uuid(), correlation: prepared.draft.correlation });
+    const current = inspection.changes[0].replacement.value, parent = current.progress;
+    if (current.status === TaskStatus.Paused || (parent?.action === ActionType.Add && parent.stage === AddStage.PreClean && parent.clean_progress?.cycle_count !== 1))
+      throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
+    return { ...prepared, drive: async store => {
+      const actor = factory({ store, snapshot: task.value.snapshot });
+      for (;;) {
+        const published = store.readTask(task.entity_id); if (published === null) return AddExecutionCode.InvalidState;
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        if (result.status === AddExecutionStatus.Succeeded) return null;
+        if (result.status === AddExecutionStatus.Paused) return ServiceAddTaskCode.TaskPaused;
+        if (result.status !== AddExecutionStatus.Waiting) return result.code;
+        const delay = Date.parse(result.deadline_at) - options.clock.now();
+        if (delay > 0) await options.clock.sleep(delay);
+      }
+    } };
+  }
+}
 const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
   [SupportedPlan.SingleWater]: new WaterServiceTaskDriver(),
+  [SupportedPlan.SingleAdd]: new AddServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
