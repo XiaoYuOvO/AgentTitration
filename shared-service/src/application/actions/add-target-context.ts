@@ -25,10 +25,10 @@ export type AddTargetPositionDecision = PositionMotionDecision & Readonly<{ next
 export type AddTargetInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
-function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: AddStage.Target | AddStage.Dispense) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.Target);
+  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === stage);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
@@ -53,10 +53,12 @@ function validateSource(definition: ValidatedTaskDefinition, { parent, transfer,
 export class AddTargetContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: AddTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
-  static create(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext {
+  static create(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Target, fixed); }
+  static createDispense(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed); }
+  private static capture(input: AddTargetInput, stage: AddStage.Target | AddStage.Dispense, fixed?: ValidatedTaskDefinition): AddTargetContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition);
+    const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
     validateBatch(copied.task, definition, state); validateSource(definition, state);
     return new AddTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }

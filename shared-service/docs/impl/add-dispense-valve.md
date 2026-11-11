@@ -1,6 +1,6 @@
 # 添加首次目标排液阀
 
-[排液阀上下文](<../../src/application/actions/add-dispense-valve-context.ts>)按[目标排液阀规格](<../spec/add-dispense-valve.md>)承接 Target/valve。完整成功后父阶段为 Dispense，传输进入 pump。实际排液随后接入。
+[排液阀上下文](<../../src/application/actions/add-dispense-valve-context.ts>)按[目标排液阀规格](<../spec/add-dispense-valve.md>)承接 Target/valve。完整成功后父阶段为 Dispense，传输进入 pump。[目标排液泵](<add-dispense-pump.md>)承接实际排液。
 
 ## 当前药品及目标位置
 

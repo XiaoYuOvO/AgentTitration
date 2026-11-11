@@ -1,9 +1,11 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { AddDispensePumpReservation } from "./add-dispense-pump-transition.js";
 import { requirePump, WaterPumpError, WaterPumpErrorCode } from "../actions/pump-context-support.js";
 import type { WaterPumpInput } from "../actions/water-pump-context.js";
 import { WaterPumpReservation } from "./water-pump-transition.js";
 
-export type PumpReservation = WaterPumpReservation;
+export type PumpReservation = WaterPumpReservation | AddDispensePumpReservation;
 abstract class PumpReservationFactory { abstract create(input: WaterPumpInput): PumpReservation; }
 class WaterPumpFactory extends PumpReservationFactory {
   override create(input: WaterPumpInput): WaterPumpReservation { return WaterPumpReservation.create(input); }
@@ -12,8 +14,22 @@ class UnsupportedPumpFactory extends PumpReservationFactory {
   override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); }
 }
 const unsupported = new UnsupportedPumpFactory();
+class AddDispensePumpFactory extends PumpReservationFactory {
+  override create(input: WaterPumpInput): AddDispensePumpReservation { return AddDispensePumpReservation.create(input); }
+}
+class AddPumpFactory extends PumpReservationFactory {
+  override create(input: WaterPumpInput): PumpReservation {
+    const progress = input.task.value.progress; requirePump(progress?.action === ActionType.Add && !progress.completed && isAddStage(progress.stage));
+    return addFactories[progress.stage].create(input);
+  }
+}
+const addFactories: Readonly<Record<AddStage, PumpReservationFactory>> = Object.freeze({
+  [AddStage.Inspect]: unsupported, [AddStage.PreClean]: unsupported, [AddStage.Source]: unsupported, [AddStage.Aspirate]: unsupported,
+  [AddStage.Target]: unsupported, [AddStage.Dispense]: new AddDispensePumpFactory(), [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+});
+function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, PumpReservationFactory>> = Object.freeze({
-  [ActionType.Start]: unsupported, [ActionType.Add]: unsupported, [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported,
+  [ActionType.Start]: unsupported, [ActionType.Add]: new AddPumpFactory(), [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported,
   [ActionType.Clean]: unsupported, [ActionType.Water]: new WaterPumpFactory(), [ActionType.Uv]: unsupported, [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
 });
 export function createPumpReservation(input: WaterPumpInput): PumpReservation {
