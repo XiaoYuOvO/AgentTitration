@@ -2,7 +2,7 @@
 
 ## 范围
 
-[后置排液阀](<post-clean-dispense-valve.md>)进入 ParallelDispense 后，本入口发送同板 PAR，成员固定为 PMOVE SYRINGE 和 PMOVE WATER。完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。范围保持首次已送满添加批次和首个后置循环。
+[后置排液阀](<post-clean-dispense-valve.md>)进入 ParallelDispense 后，本入口发送同板 PAR，成员固定为 PMOVE SYRINGE 和 PMOVE WATER。完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。[单循环末次抬针](<post-clean-lift-after.md>)承接末次液路循环，多循环交接随后接入。范围保持首次已送满添加批次和首个后置循环。
 
 ## 后置上下文及独立参数
 
