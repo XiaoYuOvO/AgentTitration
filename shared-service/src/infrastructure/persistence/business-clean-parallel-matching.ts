@@ -5,7 +5,8 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { CleanParallelReservation } from "../../application/tasks/clean-parallel-transition.js";
+import type { CleanParallelReservation } from "../../application/tasks/clean-parallel-transition.js";
+import { createCleanParallelReservation } from "../../application/tasks/clean-parallel-reservation.js";
 import type { CleanParallelTransition } from "../../application/tasks/clean-parallel-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, CleanParallelBefore, PublishedEffectSettlement, PublishedCleanParallelSettlement } from "./business-commit-state.js";
@@ -56,7 +57,7 @@ class ParallelReserveHandler extends ParallelPhaseHandler {
     const identity = context.draft.correlation;
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
     const inventories = [...context.state.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
-    const original = CleanParallelReservation.create({ task: context.task, device: context.device, inventories,
+    const original = createCleanParallelReservation({ task: context.task, device: context.device, inventories,
       now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     return context.matches(original.reservation);
   }
@@ -64,7 +65,7 @@ class ParallelReserveHandler extends ParallelPhaseHandler {
 class ParallelSettleHandler extends ParallelPhaseHandler {
   override matches(context: ParallelEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
-    const identity = reservation.draft.correlation, original = CleanParallelReservation.create({ ...reservation.parallel_before,
+    const identity = reservation.draft.correlation, original = createCleanParallelReservation({ ...reservation.parallel_before,
       now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = context.evidence(reservation, original); if (!evidence) return false;
     if (identity.communication_generation !== undefined && identity.communication_generation !== evidence.binding.communication_generation) return false;

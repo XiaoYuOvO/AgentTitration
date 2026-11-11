@@ -59,6 +59,10 @@ export class PostCleanContext {
     const context = PostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
   }
+  static createParallel(input: CleanPositionInput): PostCleanContext {
+    const context = PostCleanContext.captureClean(input);
+    check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
+  }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const context = PostCleanContext.capture(input, fixed), { definition, progress: parent } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);

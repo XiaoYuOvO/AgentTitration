@@ -22,7 +22,13 @@ export class CleanParallelReservation {
   private constructor(private readonly before: CleanParallelContext, readonly unit: CleanParallelUnit, readonly reservation: CleanParallelTransition) { Object.freeze(this); }
   get resources(): readonly [DeviceResource.Syringe, DeviceResource.Water] { return Object.freeze([DeviceResource.Syringe, DeviceResource.Water] as const); }
   static create(input: CleanParallelInput): CleanParallelReservation {
-    const context = CleanParallelContext.create(input), { before: { task, device, progress: parent, clean, definition }, inventory, source, clean_source } = context, identity = input.execution_identity;
+    return CleanParallelReservation.capture(input, CleanParallelContext.create(input));
+  }
+  static createPost(input: CleanParallelInput): CleanParallelReservation {
+    return CleanParallelReservation.capture(input, CleanParallelContext.createPost(input));
+  }
+  private static capture(input: CleanParallelInput, context: CleanParallelContext): CleanParallelReservation {
+    const { before: { task, device, progress: parent, clean, definition }, inventory, source, clean_source } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), nextProgress: PreCleanParent = { ...parent, node_index: next(parent.node_index), pending_unit_id: null,
       dependency_versions: dependencies, clean_progress: { ...clean, stage: CleanStage.LiftAfter, pending_unit_id: null } };

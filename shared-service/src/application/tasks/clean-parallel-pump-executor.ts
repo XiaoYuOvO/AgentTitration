@@ -2,6 +2,7 @@ import { Uuid } from "../../../../contracts/src/common.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
@@ -33,6 +34,8 @@ export class CleanParallelPumpExecutor {
     const request = immutableCopy(input); this.active = true;
     try { return await this.run(request); } catch { return this.block(Code.ExecutionFailed); } finally { this.active = false; }
   }
+  protected matches(task: SimulationTaskEntity, request: CleanParallelPumpExecutionRequest): boolean { return cleanPumpRequestMatches(task, request); }
+  protected createReservation(input: CleanParallelInput): CleanParallelReservation { return CleanParallelReservation.create(input); }
   private context(request: CleanParallelPumpExecutionRequest): CleanParallelInput | null {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);
     if (!task || !device) return null;
@@ -45,12 +48,12 @@ export class CleanParallelPumpExecutor {
   private prepare(request: CleanParallelPumpExecutionRequest): Stage | Failure {
     const gate = this.options.authorization(); if (gate.mode !== SendAuthorizationMode.Normal) return this.block(Code.StorageUnavailable);
     const context = this.context(request);
-    if (!context || !cleanPumpRequestMatches(context.task, request)) return { status: Status.Rejected, code: Code.InvalidState };
+    if (!context || !this.matches(context.task, request)) return { status: Status.Rejected, code: Code.InvalidState };
     const generation = context.device.value.communication_generation;
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
     if (![request.reserve_commit_id, request.settle_commit_id].every(id => validId(id).valid)) return { status: Status.Rejected, code: Code.InvalidState };
     try {
-      const reservation = CleanParallelReservation.create(context), { communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = request.correlation;
+      const reservation = this.createReservation(context), { communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = request.correlation;
       const correlation: SimulationCleanParallelDraft["correlation"] = { ...trace, task_id: request.task_id, action_id: request.identity.action_id,
         unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id, communication_generation: generation };
       return { request, reservation, draft: cleanParallelEffectDraft(reservation.reservation, request.reserve_commit_id, correlation, context.now_ms), epoch: gate.storage_epoch, generation };

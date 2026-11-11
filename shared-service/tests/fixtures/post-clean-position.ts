@@ -34,7 +34,7 @@ export function createPostCleanPositionContext(stage = CleanStage.Inspect) {
     dependency_versions: intakeDependencyVersions(device, parent.dependency_versions.sources) } } }, now_ms: 30000 };
 }
 export async function postCleanPositionRuntime(seed?: ActionContext) {
-  const env = seed ? await waterPositionRuntime(true, { z: 0, prepare_valve: true, syringe_position: 0 }, seed) : await addBatchFinishRuntime();
+  const env = seed ? await waterPositionRuntime(true, { z: 0, prepare_valve: true, syringe_position: 0, water_position: 0 }, seed) : await addBatchFinishRuntime();
   try {
     if (!seed) {
       const input = env.current(), parent = input.task.value.progress;

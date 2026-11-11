@@ -4,7 +4,7 @@
 
 ## 当前上下文与原语
 
-[CleanParallelContext](<../../src/application/tasks/clean-parallel-context.ts>)复用 PreCleanContext 和共用清洗内容检查。上下文复核废液位置、排液输出及原设备和来源依赖，并要求两泵参考及停止依据已知。
+[CleanParallelContext](<../../src/application/tasks/clean-parallel-context.ts>)的前置 create 复用 PreCleanContext 和共用清洗内容检查。[后置入口](<post-clean-parallel-pump.md>)通过 createPost 选择独立后置策略。选定策略后，两个入口共用废液位置、排液输出及原设备和来源依赖检查。两泵参考及停止依据须已知。
 
 工厂固定构造两个 PMOVE 成员，顺序为 SYRINGE、WATER。各命令使用对应资源的方向、范围及版本。针筒成员使用当前阀版本，WATER 成员使用阀版本 0。
 
@@ -32,4 +32,4 @@
 
 完整成功用例使用不同的非零板计数基值及资源版本。断言分别核对两个成员的位移、版本及事实依据。WATER 和 PAR 能力在夹具中分别复制，负向修改互不影响。
 
-第 3 轮通过 4 个文件、51 项测试，其中双泵候选新增 10 项。回归覆盖清洗取液、原期限等待与排液阀发送，以及原模拟双泵。类型检查、构建及 107 份 Schema 生成通过。lint 为 0 条错误、96 条复杂度警告。
+前置双泵候选共 10 项测试。[后置双泵验证](<post-clean-parallel-pump.md#验证入口>)同时回归原前置候选、持久化和发送流程，覆盖前后置参数独立及库存结算。
