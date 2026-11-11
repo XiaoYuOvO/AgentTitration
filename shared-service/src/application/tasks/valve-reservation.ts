@@ -15,6 +15,9 @@ class WaterValveFactory extends ValveReservationFactory {
 class PreCleanValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): CleanValveReservation { return CleanValveReservation.create(input); }
 }
+class PostCleanIntakeValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): CleanValveReservation { return CleanValveReservation.createPost(input); }
+}
 class UnsupportedValveFactory extends ValveReservationFactory {
   override create(): never { throw new WaterValveError(WaterValveErrorCode.InvalidState); }
 }
@@ -34,7 +37,7 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const addFactories: Readonly<Record<AddStage, ValveReservationFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanValveFactory(), [AddStage.Source]: new AddIntakeValveFactory(),
-  [AddStage.Aspirate]: unsupported, [AddStage.Target]: new AddDispenseValveFactory(), [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+  [AddStage.Aspirate]: unsupported, [AddStage.Target]: new AddDispenseValveFactory(), [AddStage.Dispense]: unsupported, [AddStage.PostClean]: new PostCleanIntakeValveFactory(), [AddStage.Done]: unsupported,
 });
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, ValveReservationFactory>> = Object.freeze({

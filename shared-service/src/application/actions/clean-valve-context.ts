@@ -8,16 +8,21 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { PreCleanContext, requirePreCleanContents } from "./pre-clean-context.js";
+import { PostCleanContext } from "./post-clean-position.js";
 import type { PreCleanInput, PreCleanParent } from "./pre-clean-context.js";
 import { requireValve, WaterValveError, WaterValveErrorCode, valveReady, valveAt } from "./valve-context-support.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 type Prepared = Readonly<{ output_us: number; next_stage: CleanStage.Aspirate | CleanStage.ParallelDispense; sources: DependencyVersions["sources"] }>;
+type CleanContext = PreCleanContext | PostCleanContext;
+function requireEmptySyringe(context: CleanContext): void {
+  const contents = context.device.value.liquid_path.syringe_contents;
+  requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
+}
 abstract class CleanValveStage { abstract prepare(context: PreCleanContext): Prepared; }
 class IntakeValveStage extends CleanValveStage {
   override prepare(context: PreCleanContext): Prepared {
-    const contents = context.device.value.liquid_path.syringe_contents;
-    requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
+    requireEmptySyringe(context);
     return { output_us: context.definition.snapshot.actions.pre_clean.intake_us, next_stage: CleanStage.Aspirate, sources: [] };
   }
 }
@@ -47,14 +52,23 @@ export class CleanValveContext {
     readonly clean: PreCleanContext["clean"], readonly command: NativeCommandOf<NativeOperation.Valve>, readonly next_stage: Prepared["next_stage"],
     private readonly sources: DependencyVersions["sources"]) { Object.freeze(this); }
   static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): CleanValveContext {
-    const context = PreCleanContext.create(input, fixed), { task, device, progress, clean, definition } = context;
-    const prepared = stages[clean.stage].prepare(context), version = device.value.liquid_path.valve.valve_version;
+    const context = PreCleanContext.create(input, fixed);
+    return CleanValveContext.capture(context, stages[context.clean.stage].prepare(context), context.definition.snapshot.actions.pre_clean.valve_settle_ms);
+  }
+  static createPost(input: PreCleanInput, fixed?: ValidatedTaskDefinition): CleanValveContext {
+    const context = PostCleanContext.create(input, fixed), configuration = context.definition.snapshot.actions.post_clean;
+    requireValve(context.clean.stage === CleanStage.IntakeValve); requireEmptySyringe(context);
+    return CleanValveContext.capture(context, { output_us: configuration.intake_us, next_stage: CleanStage.Aspirate,
+      sources: context.progress.dependency_versions.sources }, configuration.valve_settle_ms);
+  }
+  private static capture(context: CleanContext, prepared: Prepared, settle_ms: number): CleanValveContext {
+    const { task, device, progress, clean, definition } = context, version = device.value.liquid_path.valve.valve_version;
     requireValve(sameValue(progress.dependency_versions, intakeDependencyVersions(device, prepared.sources)) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
     requireValve(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps)
       && valveAt(device, DeviceResource.Z, target.z_steps), WaterValveErrorCode.PreconditionFailed);
     return new CleanValveContext(task, device, progress, clean, immutableCopy({ operation: NativeOperation.Valve,
-      params: { pulse_width_us: prepared.output_us, settle_ms: definition.snapshot.actions.pre_clean.valve_settle_ms, valve_version: version } }), prepared.next_stage, prepared.sources);
+      params: { pulse_width_us: prepared.output_us, settle_ms, valve_version: version } }), prepared.next_stage, prepared.sources);
   }
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.sources); }
 }

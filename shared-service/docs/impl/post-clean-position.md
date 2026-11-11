@@ -36,4 +36,4 @@ PostCleanPositionContext 浅继承原 CleanPositionContext。后置工厂只允�
 
 第 2 轮关键验证通过 8 个文件、65 项测试，其中新增 13 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、109 条复杂度警告。
 
-后置阀泵循环、循环交接和父添加完成尚待接入。
+[后置取液阀](<post-clean-intake-valve.md>)已承接下针结果。后置取液泵、等待、排液、循环交接和父添加完成尚待接入。

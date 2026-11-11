@@ -12,7 +12,13 @@ export class CleanValveReservation {
   private constructor(private readonly before: CleanValveContext, readonly unit: ValveUnit<PreCleanParent>, readonly reservation: ValveTransition) { Object.freeze(this); }
   get resources(): readonly [DeviceResource.Valve] { return Object.freeze([DeviceResource.Valve] as const); }
   static create(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
-    const context = CleanValveContext.create(input, fixed), { task, device, parent, clean } = context, dependencies = context.dependencies();
+    return CleanValveReservation.capture(CleanValveContext.create(input, fixed), input);
+  }
+  static createPost(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
+    return CleanValveReservation.capture(CleanValveContext.createPost(input, fixed), input);
+  }
+  private static capture(context: CleanValveContext, input: ValveInput): CleanValveReservation {
+    const { task, device, parent, clean } = context, dependencies = context.dependencies();
     const next: PreCleanParent = { ...parent, node_index: nextValveVersion(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,
       clean_progress: { ...clean, stage: context.next_stage, pending_unit_id: null } };
     const unit = createValveUnit({ task, node_id: clean.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, input.execution_identity);
