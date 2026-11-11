@@ -7,7 +7,7 @@
 [静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)按当前任务的固定动作分派，完整表覆盖 9 个 ActionType 成员。
 
 - Water 创建既有 WaterValveReservation。
-- Add 创建 CleanValveReservation，专用上下文支持首次前置清洗的取液阀和排液阀。
+- Add 按父阶段分派：PreClean 创建 CleanValveReservation，Source 创建[添加取液阀](<add-intake-valve.md>)。清洗上下文支持首次前置清洗的取液阀和排液阀。
 - 其余动作使用未支持处理器。
 
 [草稿装配](<../../src/application/tasks/valve-effect-draft.ts>)采用共同 ValveTransition，保持现有 valve 日志格式。[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)在预留时从当前私存任务和设备调用工厂，并比较完整候选。

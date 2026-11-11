@@ -26,5 +26,14 @@ class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
 }
+class AddIntakeValveScope extends ValveExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.Source
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+}
+export const addIntakeValveScope = Object.freeze(new AddIntakeValveScope());
 export const waterValveScope = Object.freeze(new WaterValveScope());
 export const preCleanValveScope = Object.freeze(new PreCleanValveScope());

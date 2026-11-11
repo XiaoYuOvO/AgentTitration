@@ -1,6 +1,6 @@
 # 添加首次网格来源定位
 
-[来源定位规格](<../spec/add-source-position.md>)由[来源上下文](<../../src/application/actions/add-source-position.ts>)和原定位核心共同实现。准备后的添加从 Source/lift 依次进入 move、lower 和 valve。父阶段保持 Source，实际取液由后续流程接入。
+[来源定位规格](<../spec/add-source-position.md>)由[来源上下文](<../../src/application/actions/add-source-position.ts>)和原定位核心共同实现。准备后的添加从 Source/lift 依次进入 move、lower 和 valve。父阶段保持 Source，随后由[添加取液阀](<add-intake-valve.md>)推进至 Aspirate/pump。实际取液另行接入。
 
 ## 来源与当前前提
 
