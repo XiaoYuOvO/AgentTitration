@@ -2,7 +2,7 @@
 
 ## 范围
 
-[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。后置取液泵、等待、排液、循环交接及父完成随后接入。
+[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。[后置取液与等待](<post-clean-intake-pump.md>)承接 Aspirate。后置排液、循环交接及父完成随后接入。
 
 ## 当前前提
 

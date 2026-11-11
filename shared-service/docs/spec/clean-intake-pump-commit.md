@@ -2,11 +2,11 @@
 
 ## 范围
 
-[清洗取液泵候选](<clean-intake-pump.md>)接入[针筒取液三实体提交](<intake-pump-effect-commit.md>)，支持首次 Add 前置清洗。完整成功后发布精确内容、库存及 settle 截止时间。发送遵守[清洗取液执行器](<clean-intake-pump-executor.md>)，等待遵守[原期限等待](<clean-wait.md>)，双泵另行接入。
+[清洗取液泵候选](<clean-intake-pump.md>)接入[针筒取液三实体提交](<intake-pump-effect-commit.md>)，支持首次 Add 前置清洗和[后置取液](<post-clean-intake-pump.md>)。完整成功后发布精确内容、库存及 settle 截止时间。前置和后置分别选择固定策略参数及发送入口，等待均沿用成功结算保存的原期限。
 
 ## 静态候选工厂
 
-应用任务层提供 createIntakePumpReservation，使用完整 ActionType 表和具体工厂类。Water 创建 WaterIntakePumpReservation，Add 创建 CleanIntakePumpReservation，其余动作返回未支持。
+应用任务层提供 createIntakePumpReservation，使用完整 ActionType 表和具体工厂类。Water 创建 WaterIntakePumpReservation。Add 的 PreClean 和 PostClean 分别通过 create 和 createPost 构造 CleanIntakePumpReservation，Aspirate 使用添加来源取液类。其余动作和父阶段返回未支持。
 
 分派依据当前私存任务的固定动作，具体上下文复核父子身份、阶段及设备依赖。草稿装配采用共同 SyringeIntakeTransition，旧加水类及日志格式保持原值。
 
