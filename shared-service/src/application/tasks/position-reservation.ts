@@ -1,3 +1,5 @@
+import { AddDispenseLiftReservation } from "./add-dispense-lift-transition.js";
+import { prepareAddDispenseLiftAdvance } from "./add-dispense-lift-advance.js";
 import { AddTargetPositionReservation } from "./add-target-position-transition.js";
 import { prepareAddTargetPositionAdvance } from "./add-target-position-advance.js";
 import { AddTargetPositionQueryContext } from "./add-target-position-query.js";
@@ -20,7 +22,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation;
+export type PositionReservation = WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -56,6 +58,11 @@ class TargetPositionFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareAddTargetPositionAdvance(input, commit_id, correlation); }
   override query(input: PositionTransitionInput): AddTargetPositionQueryContext { return AddTargetPositionQueryContext.create(input); }
 }
+class DispenseLiftFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): AddDispenseLiftReservation { return AddDispenseLiftReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareAddDispenseLiftAdvance(input, commit_id, correlation); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+}
 class AddPositionFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Add && !progress.completed && isAddStage(progress.stage)); return addFactories[progress.stage];
@@ -67,7 +74,7 @@ class AddPositionFactory extends PositionReservationFactory {
 const unsupported = new UnsupportedPositionFactory();
 const addFactories: Readonly<Record<AddStage, PositionReservationFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanPositionFactory(), [AddStage.Source]: new SourcePositionFactory(),
-  [AddStage.Aspirate]: new IntakeLiftFactory(), [AddStage.Target]: new TargetPositionFactory(), [AddStage.Dispense]: unsupported, [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+  [AddStage.Aspirate]: new IntakeLiftFactory(), [AddStage.Target]: new TargetPositionFactory(), [AddStage.Dispense]: new DispenseLiftFactory(), [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
 });
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, PositionReservationFactory>> = Object.freeze({

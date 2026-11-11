@@ -34,13 +34,14 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
   return { parent, transfer, action };
 }
-function validateBatch(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
-  check(parent.batch_index === 0 && parent.delivered_steps === "0" && transfer.confirmed_steps === "0" && transfer.selected_steps === parent.batch_steps
+function validateBatch(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
+  check(parent.batch_index === 0 && parent.delivered_steps === (confirmed ? transfer.selected_steps : "0")
+    && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && transfer.selected_steps === parent.batch_steps
     && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps));
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml);
   const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
   check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()
-    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === "0" && budget.reserved_steps === parent.batch_steps);
+    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && budget.reserved_steps === (confirmed ? "0" : parent.batch_steps));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
 }
 function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
@@ -55,11 +56,12 @@ export class AddTargetContext {
     readonly progress: AddTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
   static create(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Target, fixed); }
   static createDispense(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed); }
-  private static capture(input: AddTargetInput, stage: AddStage.Target | AddStage.Dispense, fixed?: ValidatedTaskDefinition): AddTargetContext {
+  static createDispenseLift(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed, true); }
+  private static capture(input: AddTargetInput, stage: AddStage.Target | AddStage.Dispense, fixed?: ValidatedTaskDefinition, confirmed = false): AddTargetContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
-    validateBatch(copied.task, definition, state); validateSource(definition, state);
+    validateBatch(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new AddTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
   get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }

@@ -1,0 +1,13 @@
+import type { Correlation } from "../../../../contracts/src/journal.js";
+import type { SimulationPositionAdvanceDraft } from "../../../../contracts/src/simulation-commit.js";
+import { AddDispenseLiftContext } from "../actions/add-dispense-lift.js";
+import { TransferPositionDecisionKind } from "../actions/position-motion.js";
+import { positionAdvanceDraft } from "./position-effect-draft.js";
+import { requirePosition, WaterPositionErrorCode } from "./position-transition-support.js";
+import type { PositionTransitionInput } from "./position-transition-support.js";
+
+export function prepareAddDispenseLiftAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
+  const context = AddDispenseLiftContext.create(input), decision = context.decide();
+  requirePosition(decision.kind === TransferPositionDecisionKind.Advance, WaterPositionErrorCode.PreconditionFailed);
+  return positionAdvanceDraft({ ...input, task: context.task, device: context.device }, decision.next_progress, commit_id, correlation);
+}
