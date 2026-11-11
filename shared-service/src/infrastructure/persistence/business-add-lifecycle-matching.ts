@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareAddIntakeCommit, prepareAddTargetCommit } from "../../application/tasks/add-lifecycle-draft.js";
+import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "../../application/tasks/add-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
@@ -29,8 +29,20 @@ class PrepareTargetMatcher extends AddLifecycleMatcher {
     return sameValue(expected, draft);
   }
 }
+class FinishBatchMatcher extends AddLifecycleMatcher {
+  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+    if (draft.payload.operation !== AddLifecycleOperation.FinishBatch) return false;
+    const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
+    const expected = prepareAddBatchFinishCommit({ task, device, now_ms: draft.payload.now_ms }, { commit_id: draft.commit_id,
+      operation_id: draft.correlation.operation_id, correlation: draft.correlation, parent_node_id: draft.payload.parent_node_id,
+      transfer_node_id: draft.payload.transfer_node_id, clean_node_id: draft.payload.clean_node_id });
+    return sameValue(expected, draft);
+  }
+}
 const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = Object.freeze({
   [AddLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher(), [AddLifecycleOperation.PrepareTarget]: new PrepareTargetMatcher(),
+  [AddLifecycleOperation.FinishBatch]: new FinishBatchMatcher(),
 });
 export function addLifecycleMatches(entities: Entities, draft: AddLifecycleCommit): boolean {
   try { return matchers[draft.payload.operation].matches(entities, draft); } catch { return false; }

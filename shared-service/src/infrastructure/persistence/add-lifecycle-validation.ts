@@ -11,6 +11,7 @@ abstract class AddOperationValidator<S extends TSchema> {
 }
 class IntakeValidator<S extends TSchema> extends AddOperationValidator<S> { override readonly operation = AddLifecycleOperation.PrepareIntake; }
 class TargetValidator<S extends TSchema> extends AddOperationValidator<S> { override readonly operation = AddLifecycleOperation.PrepareTarget; }
+class BatchValidator<S extends TSchema> extends AddOperationValidator<S> { override readonly operation = AddLifecycleOperation.FinishBatch; }
 enum AddValidationIssue { UnsupportedOperation = "unsupported_add_lifecycle_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -18,12 +19,13 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createAddLifecycleValidator<I extends TSchema, T extends TSchema>(intake: I, target: T) {
+export function createAddLifecycleValidator<I extends TSchema, T extends TSchema, B extends TSchema>(intake: I, target: T, batch: B) {
   const branches = Object.freeze({
     [AddLifecycleOperation.PrepareIntake]: new IntakeValidator(intake), [AddLifecycleOperation.PrepareTarget]: new TargetValidator(target),
-  } satisfies Record<AddLifecycleOperation, AddOperationValidator<I> | AddOperationValidator<T>>);
-  const validators: ReadonlyMap<string, AddOperationValidator<I> | AddOperationValidator<T>> = new Map(Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<I> | Static<T>> => {
+    [AddLifecycleOperation.FinishBatch]: new BatchValidator(batch),
+  } satisfies Record<AddLifecycleOperation, AddOperationValidator<I> | AddOperationValidator<T> | AddOperationValidator<B>>);
+  const validators: ReadonlyMap<string, AddOperationValidator<I> | AddOperationValidator<T> | AddOperationValidator<B>> = new Map(Object.values(branches).map(branch => [branch.operation, branch]));
+  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<B>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation", code: AddValidationIssue.UnsupportedOperation,
       message: "Unsupported add lifecycle operation." }] };

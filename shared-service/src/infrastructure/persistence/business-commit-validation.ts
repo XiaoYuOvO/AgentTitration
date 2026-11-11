@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { AddIntakeCommitSchema, AddTargetCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
@@ -67,7 +67,7 @@ class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLife
 }
 class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycleCommitted> {
   override readonly event_type = JournalEventType.AddLifecycleCommitted;
-  private readonly validator = createAddLifecycleValidator(AddIntakeCommitSchema, AddTargetCommitSchema);
+  private readonly validator = createAddLifecycleValidator(AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {
