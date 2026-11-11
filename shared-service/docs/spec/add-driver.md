@@ -49,7 +49,9 @@ Waiting 返回原期限、剩余毫秒数及当前任务。调用方用当前任
 
 执行契约、上下文、服务装配、阶段表及驱动放在 application/tasks/add-execution.ts、add-driver-context.ts、add-driver-runtime.ts、add-driver-stages.ts 和 add-driver.ts。原领域候选及单元保持原值。
 
-独立 Worker 主流程覆盖跳过前清洗与零后清洗、前清洗与 2 次后清洗，以及后续动作交接。核对预算、药品库存、清洗库存、空针筒和完整任务、设备、库存重放。原期限提前调用须零新增日志和零发送。
+独立 Worker 主流程覆盖跳过前清洗与零后清洗、前清洗与 2 次后清洗，以及后续动作交接。核对预算、药品库存、清洗库存、空针筒和完整任务、设备、库存重放。
+
+长流程夹具每 500 ms 发送原 PING，维持模拟器的 3000 ms 心跳期限。检查原期限提前调用时，先暂停心跳并等待在途 PING 结束，再断言零新增日志和零发送。夹具关闭时清除计时器并等待在途心跳。PING 失败记录登记票据、通信状态及存储授权。
 
 关键测试覆盖以下行为：
 
@@ -59,4 +61,6 @@ Waiting 返回原期限、剩余毫秒数及当前任务。调用方用当前任
 - 生命周期写入失败或 UNKNOWN 取液阻断排液。
 - 跨等待存储或通信代次变化使实例阻塞。
 
-运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`。Vitest 按文件使用 `--pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`，Node 堆上限为 8 GiB。关键验证最多 3 轮，方案与代码分别提交。
+运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`。Vitest 按文件使用 `--pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`，Node 堆上限为 8 GiB。方案与代码分别提交。
+
+本功能已执行 3 轮关键验证。经用户明确批准，补充 PING 诊断及周期心跳后可执行第 4 轮。该授权仅覆盖本功能的这一轮额外验证。
