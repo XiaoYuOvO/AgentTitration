@@ -2,8 +2,8 @@ import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import type { WaterProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import type { NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
@@ -12,7 +12,6 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -22,11 +21,9 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { valveDependencyVersions } from "./water-valve-context.js";
 
-export enum WaterPumpErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }
-export class WaterPumpError extends Error {
-  constructor(readonly code: WaterPumpErrorCode, options?: ErrorOptions) { super(code, options); this.name = "WaterPumpError"; }
-}
-export function requirePump(condition: boolean, code = WaterPumpErrorCode.InvalidState): asserts condition { if (!condition) throw new WaterPumpError(code); }
+export { WaterPumpError, WaterPumpErrorCode, requirePump } from "./pump-context-support.js";
+import { WaterPumpErrorCode, requirePump } from "./pump-context-support.js";
+import { atDispenseTarget, syringeDispenseCommand } from "./syringe-dispense-command.js";
 export type WaterPumpParent = Extract<WaterProgress, { completed: false }>;
 export type WaterPumpInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
@@ -67,39 +64,6 @@ function remainingContents(task: SimulationTaskEntity, device: SimulationDeviceE
   while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
   return { remaining: Object.freeze({ numerator: (numerator / divisor).toString(), denominator: (resultDenominator / divisor).toString() }), path };
 }
-function readyDevice(device: SimulationDeviceEntity): boolean {
-  const value = device.value, capability = value.capabilities.SYRINGE;
-  return value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0
-    && capability.knowledge === PhysicalKnowledge.Known && capability.value;
-}
-function atTarget(device: SimulationDeviceEntity, target: ReturnType<ValidatedTaskDefinition["resolvePosition"]>): boolean {
-  return ([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).every((resource, index) => {
-    const axis = device.value.resources[resource];
-    return axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None
-      && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value && axis.position.knowledge === PhysicalKnowledge.Known
-      && axis.position.value === [target.x_steps, target.y_steps, target.z_steps][index];
-  });
-}
-function motionParameters(profile: SimulationSnapshot["resource_profiles"][DeviceResource.Syringe], position: number, steps: bigint) {
-  const delta = -steps * BigInt(profile.direction), current = BigInt(position), target = current + delta;
-  requirePump(delta >= -2147483648n && delta <= 2147483647n && steps <= BigInt(profile.max_delta), WaterPumpErrorCode.PreconditionFailed);
-  requirePump(current >= BigInt(profile.min_position) && current <= BigInt(profile.max_position) && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), WaterPumpErrorCode.PreconditionFailed);
-  requirePump(profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, WaterPumpErrorCode.PreconditionFailed);
-  return { delta_steps: Number(delta), speed_raw: profile.speed_raw, timeout_ms: profile.operation_timeout_ms };
-}
-function commandFor(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
-  const pump = device.value.resources.SYRINGE, path = device.value.liquid_path, profile = fixed.snapshot.resource_profiles.SYRINGE, valve = fixed.snapshot.actions.transfer_valve;
-  requirePump(pump.resource_version !== null && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === PhysicalKnowledge.Known && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, WaterPumpErrorCode.PreconditionFailed);
-  requirePump(profile.capabilities.motion && readyDevice(device), WaterPumpErrorCode.PreconditionFailed);
-  requirePump(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
-    && path.valve.output_us.value === valve.dispense_us, WaterPumpErrorCode.PreconditionFailed);
-  const parameters = motionParameters(profile, pump.position.value, steps);
-  return immutableCopy({ operation: NativeOperation.PumpMove, params: { ...parameters, pump: DeviceResource.Syringe,
-    pump_version: pump.resource_version, valve_version: path.valve.valve_version } });
-}
 export class WaterPumpContext {
   private constructor(readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity, readonly parent: WaterPumpParent, readonly transfer: TargetTransfer,
     readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly steps: bigint, readonly budget_index: number, readonly remaining: NonNegativeRationalValue,
@@ -110,9 +74,9 @@ export class WaterPumpContext {
     requirePump(validateDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const before = immutableCopy({ task, device: input.device }), { parent, transfer, action } = parentState(before.task, fixed);
     requirePump(sameValue(parent.dependency_versions, valveDependencyVersions(before.device)), WaterPumpErrorCode.PreconditionFailed);
-    requirePump(atTarget(before.device, fixed.resolvePosition(transfer.location)), WaterPumpErrorCode.PreconditionFailed);
+    requirePump(atDispenseTarget(before.device, fixed.resolvePosition(transfer.location)), WaterPumpErrorCode.PreconditionFailed);
     const selected = selectedAmount(before.task, parent, transfer, volumeMlToNl(action.volume_ml));
-    const contents = remainingContents(before.task, before.device, transfer, selected.amount), command = commandFor(fixed, before.device, selected.steps);
+    const contents = remainingContents(before.task, before.device, transfer, selected.amount), command = syringeDispenseCommand(fixed, before.device, selected.steps);
     return new WaterPumpContext(before.task, before.device, parent, transfer, command, selected.steps, selected.budget_index, contents.remaining, contents.path);
   }
   dependencies() {

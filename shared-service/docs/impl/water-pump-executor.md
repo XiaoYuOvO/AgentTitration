@@ -1,10 +1,10 @@
 # 加水排液泵单元执行器
 
-[WaterPumpExecutor](<../../src/application/tasks/water-pump-executor.ts>)已接入 PMOVE SYRINGE 的预留、派发和成功结算，遵守[泵执行器规格](<../spec/water-pump-executor.md>)。成功后确认本批预算和余量，再进入抬针阶段。完整加水驱动仍待接入，服务准入保持全等待和单 UV。
+[WaterPumpExecutor](<../../src/application/tasks/water-pump-executor.ts>)浅继承[共用泵执行器](<../../src/application/tasks/pump-executor.ts>)，遵守[泵执行器规格](<../spec/water-pump-executor.md>)。原预留、派发、事实保存及成功结算使用同一核心。成功后确认本批预算和余量，再进入抬针阶段。[完整加水驱动](<water-driver.md>)组织后续批次。服务准入见[单加水受理](<service-water.md>)。
 
 ## 执行顺序
 
-[请求与结果类型](<../../src/application/tasks/water-pump-execution.ts>)使用闭合状态和错误码。请求固定任务版本、动作及取排液子节点。入口复制并冻结请求，构造时复制固定快照引用。
+[请求与结果类型](<../../src/application/tasks/water-pump-execution.ts>)使用闭合状态和错误码。请求固定任务版本、动作及取排液子节点。[专用作用域](<../../src/application/tasks/pump-executor-scope.ts>)核对加水身份，[静态工厂](<../../src/application/tasks/pump-reservation.ts>)选择原加水候选。入口复制并冻结请求，构造时复制固定快照引用。
 
 执行器按以下顺序推进：
 

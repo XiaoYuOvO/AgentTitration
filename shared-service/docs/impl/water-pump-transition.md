@@ -6,7 +6,7 @@
 
 [WaterPumpContext](<../../src/application/actions/water-pump-context.ts>)通过私有构造保存冻结的任务、设备及已知液路。上下文核对父 dispense、子 pump 进度，解析唯一水源和标定。本批选量、已送量和预算须匹配固定动作。
 
-命令使用 PMOVE SYRINGE，排液方向与固定取液方向相反。上下文复核目标深度、阀输出及版本，再检查针筒参考、能力、位置和行程。速度和期限取固定资源配置。
+[共用排液命令](<../../src/application/actions/syringe-dispense-command.ts>)使用 PMOVE SYRINGE，方向与固定取液方向相反。辅助函数复核目标深度、阀输出及版本，再检查针筒参考、能力、位置和行程。速度和期限取固定资源配置。两实体构造及成功液量投影复用[共用提交函数](<../../src/application/tasks/pump-transition-support.ts>)。
 
 余量和名义排液量使用 BigInt 比例计算。结算余量约分，保留非整数纳升。原内容须匹配水源及批次，满足本批用量和针筒容量。
 

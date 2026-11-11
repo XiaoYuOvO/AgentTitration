@@ -4,7 +4,7 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationPumpEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterPumpReservation } from "../../application/tasks/water-pump-transition.js";
+import { createPumpReservation } from "../../application/tasks/pump-reservation.js";
 import type { WaterPumpTransition } from "../../application/tasks/water-pump-transition.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPumpSettlement } from "./business-commit-state.js";
@@ -42,7 +42,7 @@ class PumpReserveHandler extends PumpPhaseHandler {
     if ([...context.state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
     const identity = context.draft.correlation;
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
-    const original = WaterPumpReservation.create({ task: context.task, device: context.device,
+    const original = createPumpReservation({ task: context.task, device: context.device,
       now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     return context.matches(original.reservation);
   }
@@ -50,7 +50,7 @@ class PumpReserveHandler extends PumpPhaseHandler {
 class PumpSettleHandler extends PumpPhaseHandler {
   override matches(context: PumpEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
-    const identity = reservation.draft.correlation, original = WaterPumpReservation.create({ ...reservation.pump_before,
+    const identity = reservation.draft.correlation, original = createPumpReservation({ ...reservation.pump_before,
       now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = reservedEffectEvidence(context.state.facts, context.draft.correlation, context.draft.input_event_ids[0], {
       commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.pump_before.task.value.snapshot,

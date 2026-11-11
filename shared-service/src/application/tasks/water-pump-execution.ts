@@ -1,9 +1,9 @@
-import type { ActionIdentity } from "../actions/action-command.js";
+import type { PumpExecutionRequest } from "./pump-execution.js";
 import type { ActionType } from "../../../../contracts/src/plan.js";
-import type { Correlation, DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
+import type { DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
 import type { DeviceFactRecorder, DevicePort, DeviceSendPolicy } from "../../ports/device.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
-import type { WaterPumpErrorCode, WaterPumpInput } from "../actions/water-pump-context.js";
+import type { WaterPumpErrorCode } from "../actions/water-pump-context.js";
 
 export enum WaterPumpExecutionStatus { Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
 export enum WaterPumpExecutionCode {
@@ -14,8 +14,7 @@ export enum WaterPumpExecutionCode {
   DeviceTerminalUnavailable = "device_terminal_unavailable", ObservationNotDurable = "observation_not_durable",
   SettleNotDurable = "settle_not_durable", ExecutionFailed = "execution_failed",
 }
-export type WaterPumpExecutionRequest = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Water>;
-  execution_identity: NonNullable<WaterPumpInput["execution_identity"]>; reserve_commit_id: string; settle_commit_id: string; correlation: Correlation }>;
+export type WaterPumpExecutionRequest = PumpExecutionRequest<ActionType.Water>;
 export type WaterPumpRejectedCode = WaterPumpExecutionCode.ExecutorBusy | WaterPumpExecutionCode.InvalidState
   | WaterPumpExecutionCode.CommunicationGenerationChanged | WaterPumpErrorCode;
 export type WaterPumpBlockedCode = Exclude<WaterPumpExecutionCode, WaterPumpExecutionCode.ExecutorBusy | WaterPumpExecutionCode.InvalidState> | WaterPumpErrorCode;

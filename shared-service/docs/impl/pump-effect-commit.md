@@ -8,7 +8,7 @@
 
 [操作校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)通过静态完整表装配泵 Schema。业务草稿和日志记录均按同一操作分派校验。[生成入口](<../../../scripts/generate.mjs>)单独输出泵草稿与记录 Schema。
 
-[泵匹配器](<../../src/infrastructure/persistence/business-pump-matching.ts>)按 reserve、settle 阶段使用具体处理器。预留从当前私存实体重建[WaterPumpReservation](<../../src/application/tasks/water-pump-transition.ts>)，核对完整替换值和阶段键。其他任务已有在途单元时，写入器拒绝新预留。
+[泵匹配器](<../../src/infrastructure/persistence/business-pump-matching.ts>)按 reserve、settle 阶段使用具体处理器。预留通过[共用静态工厂](<../../src/application/tasks/pump-reservation.ts>)，从当前私存实体重建专用预留，核对完整替换值和阶段键。其他任务已有在途单元时，写入器拒绝新预留。
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在准备时捕获排液前任务和设备。同步成功后，实体、原预留及 pump_before 索引一起发布。基值包含已知内容和预算，调用方不能替代。
 
