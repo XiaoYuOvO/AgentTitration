@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -95,7 +95,7 @@ class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventTyp
 enum AddLifecycleRecordIssueCode { BindingMismatch = "add_completion_binding_mismatch" }
 class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.AddLifecycleCommitted> {
   override readonly event_type = JournalEventType.AddLifecycleCommitted;
-  private readonly validator = createAddLifecycleValidator(AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema, AddCompletionRecordSchema);
+  private readonly validator = createAddLifecycleValidator(AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema, AddCompletionRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;

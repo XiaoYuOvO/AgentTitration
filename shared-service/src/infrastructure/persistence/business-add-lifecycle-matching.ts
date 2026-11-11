@@ -6,9 +6,21 @@ import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCo
 import { sameValue } from "../../domain/collections.js";
 import { preparePostCleanCycleCommit } from "../../application/tasks/post-clean-cycle.js";
 import { completeAddTaskCommit } from "../../application/tasks/add-completion.js";
+import { prepareAddInspectionCommit } from "../../application/tasks/add-inspection-commit.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleCommit): boolean; }
+class InspectMatcher extends AddLifecycleMatcher {
+  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+    if (draft.payload.operation !== AddLifecycleOperation.Inspect) return false;
+    const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
+    const expected = prepareAddInspectionCommit({ task, device, now_ms: draft.payload.now_ms }, { commit_id: draft.commit_id,
+      operation_id: draft.correlation.operation_id, correlation: draft.correlation, parent_node_id: draft.payload.parent_node_id,
+      clean_node_id: draft.payload.clean_node_id, pause_id: draft.payload.pause_id });
+    return sameValue(expected, draft);
+  }
+}
 class PrepareIntakeMatcher extends AddLifecycleMatcher {
   override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.PrepareIntake) return false;
@@ -65,6 +77,7 @@ class CompleteMatcher extends AddLifecycleMatcher {
   }
 }
 const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = Object.freeze({
+  [AddLifecycleOperation.Inspect]: new InspectMatcher(),
   [AddLifecycleOperation.PrepareIntake]: new PrepareIntakeMatcher(), [AddLifecycleOperation.PrepareTarget]: new PrepareTargetMatcher(),
   [AddLifecycleOperation.FinishBatch]: new FinishBatchMatcher(), [AddLifecycleOperation.ContinuePostClean]: new ContinuePostCleanMatcher(),
   [AddLifecycleOperation.Complete]: new CompleteMatcher(),
