@@ -4,7 +4,7 @@
 
 PostCleanDriver 串联正次数后置清洗的定位、取排液、循环交接及末次抬针。入口承接首次已送满批次的 PostClean/Inspect，结束时保留未完成父添加及清洗 Done。[父动作收尾](<add-completion.md>)由调用方单独提交。
 
-驱动支持固定 post_clean_count 的全部循环。零次后置清洗直接交给原父收尾入口。前置清洗沿用自身单循环约束，独立接入。
+驱动支持固定 post_clean_count 的全部循环。零次后置清洗直接交给原父收尾入口。[前置驱动](<pre-clean-driver.md>)沿用单循环约束。两者复用[清洗共用核心](<clean-driver-core.md>)。
 
 ## 请求与上下文
 
@@ -18,7 +18,7 @@ PostCleanContext 的已填充、双泵及循环工厂增加可选固定定义参
 
 ## 固定分派与版本
 
-全部 11 个 CleanStage 使用完整静态处理器表。初始定位、查询、取液阀、取液泵、等待、排液阀、双泵和末次抬针在构造时固定装配原执行器。
+PostCleanDriver 通过具体 PostCleanDriverScope 复用 CleanDriver。共用工厂构造全部 11 个 CleanStage 的静态表，后置范围固定传入 LiftAfter 子类。原执行器在构造时固定装配，循环提交保留在后置模块。
 
 位置决策继续按命令、纯推进及暂停分派。只有 DeviceNotReady、已有定位关联且原查询上下文允许时才查询。已分类的位置错误表示查询资格不成立，其他异常阻塞。位置、查询及推进成功保存新关联，阀和泵清空关联。
 
@@ -34,7 +34,7 @@ LiftAfter 尚有下一次循环时，通过原 preparePostCleanCycleCommit 交�
 
 Done 再次核对完成上下文并返回 Succeeded、当前任务及末次抬针关联。父添加仍为 PostClean，预算和已送量保持原值。故障返回 Blocked，保留原错误及当前阶段，后续调用返回 DriverBlocked。
 
-PostCleanDriverStatus、PostCleanDriverCode 及有限失败联合在所属执行契约维护。运行期间复核普通授权和通信代次，跨代次变化停止后续发送。UNKNOWN 及未持久化成功结算继续保留原三实体预留。
+PostCleanDriverStatus、PostCleanDriverCode 及有限失败联合由所属执行契约按原名导出共用契约。运行期间复核普通授权和通信代次，跨代次变化停止后续发送。UNKNOWN 及未持久化成功结算继续保留原三实体预留。
 
 ## 代码与验证
 

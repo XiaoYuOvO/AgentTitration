@@ -77,6 +77,8 @@
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)：[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)已接入新目录、候选配置和用途凭据。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
+- [添加前置清洗驱动](<../shared-service/docs/spec/pre-clean-driver.md>)完成单循环至清洗 Done，再经原父推进交给来源取液。
+- [清洗共用核心](<../shared-service/docs/spec/clean-driver-core.md>)统一阶段循环、原期限等待及版本核对，前后置通过固定范围装配。
 - [添加后置清洗驱动](<../shared-service/docs/spec/post-clean-driver.md>)组织液路循环、原期限等待和末次抬针。代码与验证见[后置连续驱动说明](<../shared-service/docs/impl/post-clean-driver.md>)。
 - [添加来源取液驱动](<../shared-service/docs/spec/add-intake-driver.md>)串联来源定位、查询、切阀、取液和安全抬针，返回目标准备所需状态。代码与验证见[连续取液说明](<../shared-service/docs/impl/add-intake-driver.md>)。
 - [取排液阶段共用核心](<../shared-service/docs/spec/dispense-driver-core.md>)统一传输阶段循环，由专用上下文与执行器固定装配。代码与验证见[共用核心说明](<../shared-service/docs/impl/dispense-driver-core.md>)。
