@@ -36,4 +36,4 @@
 
 经用户授权，第 4 轮关键验证通过 9 个文件、94 项测试，其中新增末次抬针测试 15 项。类型检查、构建及 117 份 Schema 生成通过。lint 为 0 条错误、113 条复杂度警告。
 
-[多循环液路交接](<post-clean-cycle.md>)已准备后续清洗液路并限定最后一次抬针。[父动作收尾](<add-completion.md>)承接清洗 Done。
+[后置连续驱动](<post-clean-driver.md>)已串联液路循环及末次抬针。[多循环液路交接](<post-clean-cycle.md>)保持期间废液深度。[父动作收尾](<add-completion.md>)承接清洗 Done。

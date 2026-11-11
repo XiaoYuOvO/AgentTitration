@@ -58,16 +58,16 @@ export class PostCleanContext {
     check((context.clean.stage === CleanStage.IntakeValve || context.clean.stage === CleanStage.Aspirate) && context.clean.deadline_at === null);
     return context;
   }
-  static createFilled(input: CleanPositionInput): PostCleanContext {
-    const context = PostCleanContext.captureClean(input);
+  static createFilled(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.Settle && context.clean.deadline_at !== null); return context;
   }
   static createDispenseValve(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
     const context = PostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
   }
-  static createParallel(input: CleanPositionInput): PostCleanContext {
-    const context = PostCleanContext.captureClean(input);
+  static createParallel(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
   }
   static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
@@ -75,8 +75,8 @@ export class PostCleanContext {
     check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
   }
-  static createCycle(input: CleanPositionInput): PostCleanContext {
-    const context = PostCleanContext.capture(input);
+  static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const context = PostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
   }

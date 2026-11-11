@@ -25,7 +25,7 @@ export function createPostCleanIntakePumpContext() {
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } }, now_ms: 33000,
     execution_identity: { unit_id: waterPumpBinding.unit_id, operation_id: waterPumpBinding.operation_id } };
 }
-function configuredPostCleanSeed(water_source_id?: string, post_clean_count?: number, zero_lift = false): ActionContext {
+export function configuredPostCleanSeed(water_source_id?: string, post_clean_count?: number, zero_lift = false): ActionContext {
   const declared = createPostCleanPositionContext(), base = createWaterValveContext(), parent = declared.task.value.progress, path = base.device.value.liquid_path, axis = base.device.value.resources.X;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress || path.knowledge !== PhysicalKnowledge.Known
     || axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared post-clean state required.");

@@ -72,8 +72,8 @@ export class AddCompletionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: AddCompletionInput["task"], readonly device: SimulationDeviceEntity,
     readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: PhysicalKnowledge.Known }>,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
-  static create(input: AddCompletionInput): AddCompletionContext {
-    const definition = ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
+  static create(input: AddCompletionInput, fixed?: ValidatedTaskDefinition): AddCompletionContext {
+    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
     budget(copied.task, definition, state); const request = location(definition, state); readyDevice(copied.device);
