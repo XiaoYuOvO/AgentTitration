@@ -4,7 +4,7 @@
 
 添加在取液前先确认空针筒，再按[液路来源策略](<liquid-path-state.md>)选择来源定位或前置清洗。动作行为遵守[添加契约](<action-behavior.md#添加>)，进度复用 AddProgress 与 CleanProgress。
 
-本切片提供纯决策及固定任务上下文，供后续添加驱动调用。正式服务继续声明已装配的计划子集。添加驱动完成前，添加保持未支持语义。
+纯决策及固定任务上下文通过[启动与检查提交](<add-inspection-commit.md>)接入持久化。完整添加驱动复用该入口，正式服务继续声明已装配的计划子集。
 
 ## 输入与上下文
 
@@ -41,7 +41,7 @@ AddInspectionContext 通过私有构造保存本次任务和设备的冻结副�
 
 inspectAdd 返回 advance 或 pause 判别结果，next_progress 使用原 AddProgress。结果深复制并冻结。检查不派发设备命令，也不发布任务或设备替换。库存和预算保持原值。
 
-后续驱动提交时须从当前私存重建检查上下文。进入 source 后使用[首次来源准备](<add-intake-preparation.md>)捕获药品来源及库存。候选不能跨设备变化直接复用，发送边界继续复核各阶段依赖。
+[检查提交](<add-inspection-commit.md>)从当前私存重建检查上下文，原子保存启动和阶段或暂停。进入 source 后使用[首次来源准备](<add-intake-preparation.md>)捕获药品来源及库存。发送边界继续复核各阶段依赖。
 
 ## 验证与代码位置
 
