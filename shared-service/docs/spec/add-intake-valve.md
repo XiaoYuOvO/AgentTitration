@@ -2,7 +2,7 @@
 
 ## 范围
 
-[来源定位](<add-source-position.md>)完成下针后，传输处于 valve。本功能接通添加首次网格来源的取液阀。成功后父阶段为 Aspirate，传输为 pump，实际取液另行接入。
+[来源定位](<add-source-position.md>)完成下针后，传输处于 valve。本功能接通添加首次网格来源的取液阀。成功后父阶段为 Aspirate，传输为 pump，[来源取液泵](<add-intake-pump.md>)承接该进度。
 
 阀候选、持久化及发送复用现有两实体流程。正式服务的计划准入继续由服务装配决定。
 
