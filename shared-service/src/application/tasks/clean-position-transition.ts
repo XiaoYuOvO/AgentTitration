@@ -4,6 +4,7 @@ import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.j
 import { sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { CleanPositionContext } from "../actions/clean-position.js";
+import { PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { createPositionUnit, positionIdentity, positionResources, positionTransition, projectPositionDevice,
   requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "./position-transition-support.js";
@@ -13,7 +14,13 @@ export class CleanPositionReservation {
   private constructor(private readonly before: CleanPositionContext, readonly unit: PositionUnit<Parent>, readonly reservation: PositionTransition) { Object.freeze(this); }
   get resources() { return positionResources(this.unit.command); }
   static create(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
-    const context = CleanPositionContext.create(input, fixed), identity = positionIdentity(input.execution_identity), decision = context.decide();
+    return CleanPositionReservation.capture(CleanPositionContext.create(input, fixed), input);
+  }
+  static createPost(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
+    return CleanPositionReservation.capture(PostCleanPositionContext.create(input, fixed), input);
+  }
+  private static capture(context: CleanPositionContext, input: PositionTransitionInput): CleanPositionReservation {
+    const identity = positionIdentity(input.execution_identity), decision = context.decide();
     requirePosition(decision.kind === ExecutionUnitKind.Device, WaterPositionErrorCode.PreconditionFailed);
     const next = decision.next_progress; requirePosition(!next.completed && next.clean_progress !== null);
     const unit = createPositionUnit(context.task, next, context.clean.node_id, decision.command, decision.dependency_versions, identity);

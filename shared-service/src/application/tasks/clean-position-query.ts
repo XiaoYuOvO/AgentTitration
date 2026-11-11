@@ -3,6 +3,7 @@ import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
 import { CleanPositionContext } from "../actions/clean-position.js";
+import { PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "./position-query-support.js";
 import type { PositionQuerySelector } from "./position-query-support.js";
@@ -17,9 +18,11 @@ const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.fr
 function queryStage(stage: CleanStage): stage is QueryStage { return Object.hasOwn(selectors, stage); }
 export class CleanPositionQueryContext extends PositionQueryContext<Parent> {
   private constructor(input: PositionTransitionInput, parent: Parent, selector: PositionQuerySelector) { super(input, parent, selector); }
-  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, []); }
-  static create(input: PositionTransitionInput): CleanPositionQueryContext {
-    const context = CleanPositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });
+  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.parent.dependency_versions.sources); }
+  static create(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, CleanPositionContext.create(input)); }
+  static createPost(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, PostCleanPositionContext.create(input)); }
+  private static capture(input: PositionTransitionInput, context: CleanPositionContext): CleanPositionQueryContext {
+    const copied = positionQueryInput({ ...input, task: context.task, device: context.device });
     requirePositionQueryReady(copied);
     const contents = copied.device.value.liquid_path.syringe_contents;
     requirePosition(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n

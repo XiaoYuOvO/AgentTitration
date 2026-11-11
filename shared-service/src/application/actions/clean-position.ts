@@ -25,7 +25,7 @@ type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStag
 const validProgress = createValidator(AddProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class CleanPositionContext {
-  private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
+  protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Parent, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): CleanPositionContext {
     const context = PreCleanContext.create(input, fixed); check(isStage(context.clean.stage));

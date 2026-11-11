@@ -13,6 +13,7 @@ import { AddSourcePositionQueryContext } from "./add-source-position-query.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../contracts/src/simulation-commit.js";
 import { prepareCleanPositionAdvance } from "./clean-position-advance.js";
+import { preparePostCleanPositionAdvance } from "./post-clean-position-advance.js";
 import { CleanPositionQueryContext } from "./clean-position-query.js";
 import { WaterPositionQueryContext } from "./water-position-query.js";
 import type { PositionQueryContext } from "./position-query-support.js";
@@ -37,6 +38,11 @@ class PreCleanPositionFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): CleanPositionReservation { return CleanPositionReservation.create(input); }
   override query(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.create(input); }
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareCleanPositionAdvance(input, commit_id, correlation); }
+}
+class PostCleanPositionFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): CleanPositionReservation { return CleanPositionReservation.createPost(input); }
+  override query(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.createPost(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return preparePostCleanPositionAdvance(input, commit_id, correlation); }
 }
 class UnsupportedPositionFactory extends PositionReservationFactory {
   override create(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
@@ -74,7 +80,7 @@ class AddPositionFactory extends PositionReservationFactory {
 const unsupported = new UnsupportedPositionFactory();
 const addFactories: Readonly<Record<AddStage, PositionReservationFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanPositionFactory(), [AddStage.Source]: new SourcePositionFactory(),
-  [AddStage.Aspirate]: new IntakeLiftFactory(), [AddStage.Target]: new TargetPositionFactory(), [AddStage.Dispense]: new DispenseLiftFactory(), [AddStage.PostClean]: unsupported, [AddStage.Done]: unsupported,
+  [AddStage.Aspirate]: new IntakeLiftFactory(), [AddStage.Target]: new TargetPositionFactory(), [AddStage.Dispense]: new DispenseLiftFactory(), [AddStage.PostClean]: new PostCleanPositionFactory(), [AddStage.Done]: unsupported,
 });
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, PositionReservationFactory>> = Object.freeze({

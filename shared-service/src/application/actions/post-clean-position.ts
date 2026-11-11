@@ -1,0 +1,65 @@
+import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { CleanStage, CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { findUnique, immutableCopy } from "../../domain/collections.js";
+import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { CleanPositionContext } from "./clean-position.js";
+import type { CleanPositionInput } from "./clean-position.js";
+import { requirePreClean as check } from "./pre-clean-context.js";
+import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
+
+type Task = CleanPositionContext["task"];
+const validDevice = createValidator(SimulationDeviceEntitySchema);
+function currentState(task: Task, definition: ValidatedTaskDefinition) {
+  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+  check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
+  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.PostClean);
+  check(parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index] && parent.pending_unit_id === null && parent.transfer_progress === null);
+  check(parent.batch_index === 0 && parent.batch_steps === "0" && parent.node_index < Number.MAX_SAFE_INTEGER);
+  return { parent, action };
+}
+function requireBudget(task: Task, definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+  const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration);
+  check(total > 0n && parent.total_steps === total.toString() && parent.delivered_steps === parent.total_steps);
+  const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
+  check(budget !== undefined && budget.budget_nl === requested.toString() && budget.used_steps === parent.delivered_steps && budget.reserved_steps === "0"
+    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version);
+}
+function requireSource(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
+  const sources = parent.dependency_versions.sources, captured = sources[0];
+  check(source !== undefined && source.active && sources.length === 1 && captured !== undefined && captured.source_id === source.source_id
+    && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
+}
+function currentClean(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>) {
+  const clean = parent.clean_progress;
+  check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index === 0 && action.post_clean_count > 0
+    && clean.cycle_count === action.post_clean_count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id
+    && clean.deadline_at === null && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
+  return clean;
+}
+export class PostCleanContext {
+  private constructor(readonly definition: ValidatedTaskDefinition, readonly task: Task, readonly device: SimulationDeviceEntity,
+    readonly progress: CleanPositionContext["progress"], readonly clean: CleanPositionContext["clean"]) { Object.freeze(this); }
+  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
+    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
+    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
+    requireBudget(copied.task, definition, state); requireSource(definition, state);
+    return new PostCleanContext(definition, copied.task, copied.device, state.parent, currentClean(definition, state));
+  }
+}
+export class PostCleanPositionContext extends CleanPositionContext {
+  static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanPositionContext {
+    const context = PostCleanContext.create(input, fixed), stage = context.clean.stage;
+    check(stage === CleanStage.Inspect || stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower);
+    return new PostCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, stage);
+  }
+  override dependencies(device: SimulationDeviceEntity = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
+}

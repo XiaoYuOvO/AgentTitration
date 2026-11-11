@@ -1,4 +1,4 @@
-import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
@@ -27,6 +27,23 @@ class PreCleanPositionScope extends PositionExecutorScope<ActionType.Add> {
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+class PostCleanPositionScope extends PositionExecutorScope<ActionType.Add> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    if (progress?.action !== ActionType.Add || progress.completed || progress.stage !== AddStage.PostClean) return false;
+    const clean = progress.clean_progress;
+    return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
+      && (clean.stage === CleanStage.Inspect || clean.stage === CleanStage.Lift || clean.stage === CleanStage.Waste || clean.stage === CleanStage.Lower);
+  }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+class PostCleanQueryScope extends PostCleanPositionScope {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
+    const progress = task.value.progress;
+    return super.matches(task, request) && progress?.action === ActionType.Add && !progress.completed && progress.clean_progress?.stage !== CleanStage.Inspect;
+  }
 }
 class AddSourcePositionScope extends PositionExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
@@ -71,4 +88,6 @@ export const addTargetPositionScope = Object.freeze(new AddTargetPositionScope()
 export const addIntakeLiftScope = Object.freeze(new AddIntakeLiftScope());
 export const addSourcePositionScope = Object.freeze(new AddSourcePositionScope());
 export const waterPositionScope = Object.freeze(new WaterPositionScope());
+export const postCleanPositionScope = Object.freeze(new PostCleanPositionScope());
+export const postCleanQueryScope = Object.freeze(new PostCleanQueryScope());
 export const preCleanPositionScope = Object.freeze(new PreCleanPositionScope());
