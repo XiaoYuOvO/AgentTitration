@@ -2,7 +2,7 @@
 
 ## 范围
 
-[后置原期限等待](<post-clean-intake-pump.md>)进入 PostClean/DispenseValve 后，本入口切换固定后置排液输出。完整成功进入 ParallelDispense，供后置双泵承接。范围保持首次已送满添加批次及首个后置循环。
+[后置原期限等待](<post-clean-intake-pump.md>)进入 PostClean/DispenseValve 后，本入口切换固定后置排液输出。完整成功进入 ParallelDispense，由[后置双泵](<post-clean-parallel-pump.md>)承接。范围保持首次已送满添加批次及首个后置循环。
 
 ## 已填充上下文
 

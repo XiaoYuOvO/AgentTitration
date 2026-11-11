@@ -20,7 +20,7 @@ SimulationEffectOperation 新增 CleanParallelPump，值为 clean_parallel_pump�
 
 ## 私存重算与原子发布
 
-预留从当前私存任务、设备和全部库存构造 CleanParallelReservation。当前私存须无其他在途单元，候选须与草稿的实体、结算键及输入事件完全相同。
+预留从当前私存任务、设备和全部库存调用静态双泵工厂。完整 AddStage 表分别选择前置 create、[后置 createPost](<post-clean-parallel-pump.md>) 或未支持类，构造 CleanParallelReservation。当前私存须无其他在途单元，候选须与草稿的实体、结算键及输入事件完全相同。
 
 预留基值保存原任务、设备及库存集合，支持清洗来源和 WATER 来源独立。两个预留键须指向同一原提交，基值索引与三实体在同步成功后一起发布。
 
