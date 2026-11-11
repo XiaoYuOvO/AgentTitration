@@ -2,7 +2,7 @@
 
 ## 范围
 
-[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。[后置取液与等待](<post-clean-intake-pump.md>)承接 Aspirate。后置排液、循环交接及父完成随后接入。
+[后置废液位定位](<post-clean-position.md>)完成下针后，清洗处于 IntakeValve。本入口使用固定后置阀参数，通过原阀两实体流程切换取液输出，成功后进入 PostClean/aspirate。[后置取液与等待](<post-clean-intake-pump.md>)承接 Aspirate，[后置排液阀](<post-clean-dispense-valve.md>)承接到期等待。后置双泵、循环交接及父完成随后接入。
 
 ## 当前前提
 
@@ -16,7 +16,7 @@ XYZ 须具有有效参考、已知位置及确认停止依据。位置须等于�
 
 ## 共用阀装配
 
-原 CleanValveContext 保留前置阶段表及 create 入口。后置入口只支持首次取液阀，后置排液阶段保持未支持。前置和后置通过显式工厂选择各自上下文、参数及来源依赖，共用就绪和废液位检查。
+原 CleanValveContext 保留前置阶段表及 create 入口。后置取液和[后置排液](<post-clean-dispense-valve.md>)使用各自专用入口。PostClean 工厂按完整 CleanStage 静态表选择具体类，共用就绪和废液位检查。每个入口核对本阶段的参数及来源依赖。
 
 CleanValveReservation.createPost 使用原单元、两实体预留和成功结算装配。预留保持 IntakeValve，设置两级在途和 inflight_unit，阀输出及液路退为未知候选。空针筒、库存、已用预算及原来源身份保持原值。
 
