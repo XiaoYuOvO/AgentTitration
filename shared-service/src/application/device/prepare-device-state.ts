@@ -93,9 +93,10 @@ class UvResourceProjector extends PositionResourceProjector<DeviceResource.Uv> {
 class XResourceProjector extends PositionResourceProjector<DeviceResource.X> { override readonly resource = DeviceResource.X; }
 class YResourceProjector extends PositionResourceProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
 class ZResourceProjector extends PositionResourceProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
+class RackResourceProjector extends PositionResourceProjector<DeviceResource.Rack> { override readonly resource = DeviceResource.Rack; }
 const positionResources: { readonly [P in DeviceStatePositionResource]: PositionResourceProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeResourceProjector(), [DeviceResource.Water]: new WaterResourceProjector(), [DeviceResource.Uv]: new UvResourceProjector(),
-  [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(),
+  [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(), [DeviceResource.Rack]: new RackResourceProjector(),
 });
 class ResourceStateProjector extends StateProjector<ObservationKind.ResourceState> {
   override resource(observation: StateMap[ObservationKind.ResourceState]): DeviceStatePositionResource { return observation.resource; }
@@ -141,6 +142,7 @@ class UvCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Uv>
 class XCapabilityProjector extends MotionCapabilityProjector<DeviceResource.X> { override readonly resource = DeviceResource.X; }
 class YCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
 class ZCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
+class RackCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Rack> { override readonly resource = DeviceResource.Rack; }
 class PlatformCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Platform> { override readonly resource = DeviceResource.Platform; }
 class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve> {
   override readonly resource = DeviceResource.Valve;
@@ -164,7 +166,7 @@ class ParSyringeWaterCapabilityProjector extends CapabilityProjector<DeviceResou
 }
 const capabilityProjectors: { readonly [P in DeviceStateCapabilityResource]: CapabilityProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeCapabilityProjector(), [DeviceResource.Water]: new WaterCapabilityProjector(), [DeviceResource.Uv]: new UvCapabilityProjector(),
-  [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(),
+  [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(), [DeviceResource.Rack]: new RackCapabilityProjector(),
   [DeviceResource.Platform]: new PlatformCapabilityProjector(), [DeviceResource.Valve]: new ValveCapabilityProjector(),
   [DeviceResource.ParSyringeWater]: new ParSyringeWaterCapabilityProjector(),
 });
@@ -281,14 +283,14 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
       evidence_ids: [...new Set([...previous.evidence_ids, context.input.evidence.event_id])] };
   }
 }
-function motionUnknown(result: TerminalMap[NativeOperation.MoveXy | NativeOperation.MoveZ], zero: boolean, complete: boolean): boolean {
+function motionUnknown(result: TerminalMap[NativeOperation.MoveXy | NativeOperation.MoveZ | NativeOperation.RackMove], zero: boolean, complete: boolean): boolean {
   const unknown = result.result_code === TerminalCode.Unknown;
   if (unknown) requireState(result.effect === Effect.Unknown);
   else requireState((result.basis === EvidenceBasis.Software || result.basis === EvidenceBasis.Board)
     && result.effect === (zero ? Effect.None : Effect.Full) && complete);
   return unknown;
 }
-function movedAxis(context: DeviceStateContext, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z,
+function movedPosition(context: DeviceStateContext, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Rack,
   resource_version: number | null, delta: number, unknown: boolean, basis: EvidenceBasis): ResourcePhysicalState {
   const previous = context.input.device.value.resources[resource], reason = PhysicalUnknownReason.OperationUnknown;
   const moved = (physical: ResourcePhysicalState["position"], source: PhysicalBasis) => unknown ? context.unknown<number>(physical, reason)
@@ -318,8 +320,8 @@ class XyMotionProjector extends TerminalProjector<NativeOperation.MoveXy> {
     const unknown = motionUnknown(result, dx === 0 && dy === 0,
       payload.dx_sent === dx && payload.dy_sent === dy && payload.xl_board_delta === dx && payload.xr_board_delta === dx && payload.y_board_delta === dy);
     return { ...current, device_state_version: context.version, platform_version: payload.platform_version,
-      resources: { ...current.resources, X: movedAxis(context, DeviceResource.X, null, dx, unknown, result.basis),
-        Y: movedAxis(context, DeviceResource.Y, null, dy, unknown, result.basis) }, ...(unknown ? motionFault(context) : {}) };
+      resources: { ...current.resources, X: movedPosition(context, DeviceResource.X, null, dx, unknown, result.basis),
+        Y: movedPosition(context, DeviceResource.Y, null, dy, unknown, result.basis) }, ...(unknown ? motionFault(context) : {}) };
   }
 }
 class ZMotionProjector extends TerminalProjector<NativeOperation.MoveZ> {
@@ -334,12 +336,28 @@ class ZMotionProjector extends TerminalProjector<NativeOperation.MoveZ> {
     requireState(payload.resource_version > (current.resources.Z.resource_version ?? 0));
     const unknown = motionUnknown(result, delta === 0, payload.sent_steps === delta && payload.board_delta === delta);
     return { ...current, device_state_version: context.version, platform_version: null,
-      resources: { ...current.resources, Z: movedAxis(context, DeviceResource.Z, payload.resource_version, delta, unknown, result.basis) },
+      resources: { ...current.resources, Z: movedPosition(context, DeviceResource.Z, payload.resource_version, delta, unknown, result.basis) },
+      ...(unknown ? motionFault(context) : {}) };
+  }
+}
+class RackMotionProjector extends TerminalProjector<NativeOperation.RackMove> {
+  override resource(): DeviceResource.Rack { return DeviceResource.Rack; }
+  override matches(command: NativeCommandDescription, { payload }: TerminalMap[NativeOperation.RackMove], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.RackMove && command.params.rack_version === current.resources.RACK.resource_version
+      && payload.resource_version > command.params.rack_version && command.params.delta_steps === payload.requested_steps;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.RackMove]): SimulationDevice {
+    context.connected();
+    const current = context.input.device.value, payload = result.payload, delta = payload.requested_steps;
+    requireState(payload.resource_version > (current.resources.RACK.resource_version ?? 0));
+    const unknown = motionUnknown(result, delta === 0, payload.sent_steps === delta && payload.board_delta === delta);
+    return { ...current, device_state_version: context.version,
+      resources: { ...current.resources, RACK: movedPosition(context, DeviceResource.Rack, payload.resource_version, delta, unknown, result.basis) },
       ...(unknown ? motionFault(context) : {}) };
   }
 }
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
-  [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(),
+  [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(), [NativeOperation.RackMove]: new RackMotionProjector(),
   [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });
 function terminalResource<O extends TerminalOperation>(operation: O, result: TerminalMap[O]): ProjectedResource { return terminalProjectors[operation].resource(result); }

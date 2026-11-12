@@ -133,7 +133,8 @@ function declaredPlatformDevice(zPosition = 12) {
   const axis = { resource_version: 2, reference: { ...metadata, value: ReferenceKind.Manual }, position: { ...metadata, value: 12 },
     board_position: { ...metadata, value: 12 }, counter_source: CounterSource.Command, stopped: { ...metadata, value: true } } as const;
   return { ...initial, value: { ...initial.value, platform_version: 3, resources: { ...initial.value.resources, X: axis, Y: axis,
-    Z: { ...axis, position: { ...metadata, value: zPosition }, board_position: { ...metadata, value: zPosition } } } } } as const;
+    Z: { ...axis, position: { ...metadata, value: zPosition }, board_position: { ...metadata, value: zPosition } },
+    RACK: { ...axis, position: { ...metadata, value: 0 }, board_position: { ...metadata, value: 0 } } } } } as const;
 }
 function xyCommand(dx: number, dy: number, platform_version: number): NativeCommandDescription {
   return { operation: NativeOperation.MoveXy, params: { dx, dy, sx: 500, sy: 500, platform_version, timeout_ms: 1000 } };
@@ -152,6 +153,13 @@ function zObservation(delta: number, resource_version: number, unknown = false) 
     reason: unknown ? "OPERATION_TIMEOUT" : "NONE", effect: unknown ? Effect.Unknown : delta === 0 ? Effect.None : Effect.Full,
     basis: unknown ? EvidenceBasis.Unknown : EvidenceBasis.Software,
     payload: { resource_version, requested_steps: delta, sent_steps: delta, board_delta: unknown ? null : delta } } } as const;
+}
+function rackCommand(delta_steps: number, rack_version: number): NativeCommandDescription {
+  return { operation: NativeOperation.RackMove, params: { delta_steps, rack_version, speed_raw: 4000, timeout_ms: 1000 } };
+}
+function rackObservation(delta: number, resource_version: number, unknown = false) {
+  const observation = zObservation(delta, resource_version, unknown);
+  return { ...observation, result: { ...observation.result, operation: NativeOperation.RackMove } } as const;
 }
 function queryMotion(env: Awaited<ReturnType<typeof setup>>, id: number, observation: DeviceStateObservation, command: NativeCommandDescription) {
   return query(env, observation, id, true, instance, undefined, undefined, command);
@@ -190,31 +198,35 @@ describe("新鲜设备状态原子提交", () => {
     for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readDevice(device_id)).toEqual(final);
   });
-  it("MZ往返与零步建立停止并使平台版本未知，旧资源意图拒绝且同步失败保留状态", async () => {
+  it.each([
+    { resource: DeviceResource.Z, platform_version: null, observation: zObservation, command: zCommand },
+    { resource: DeviceResource.Rack, platform_version: 3, observation: rackObservation, command: rackCommand },
+  ] as const)("single_position_commit $resource", async ({ resource, platform_version, observation, command }) => {
     const env = await setup(declaredPlatformDevice(0), false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
     const before = env.writer.readDevice(device_id)!;
-    expect((await env.writer.commit(await queryMotion(env, 2, zObservation(100, 4), zCommand(100, 2)))).status).toBe(WriteStatus.Durable);
+    expect((await env.writer.commit(await queryMotion(env, 2, observation(100, 4), command(100, 2)))).status).toBe(WriteStatus.Durable);
     const moved = env.writer.readDevice(device_id)!;
-    expect(moved.value).toMatchObject({ platform_version: null, resources: { Z: { resource_version: 4, position: { value: 100 },
+    expect(moved.value).toMatchObject({ platform_version, resources: { [resource]: { resource_version: 4, position: { value: 100 },
       board_position: { value: 100 }, stopped: { knowledge: "known", value: true, basis: "command_derived" } } } });
     expect({ ...moved.value, device_state_version: before.value.device_state_version, platform_version: before.value.platform_version,
-      resources: { ...moved.value.resources, Z: before.value.resources.Z } }).toEqual(before.value);
-    expect((await env.writer.commit(await queryMotion(env, 3, zObservation(10, 6), zCommand(10, 2)))).status).toBe(WriteStatus.Rejected);
-    expect((await env.writer.commit(await queryMotion(env, 4, zObservation(-100, 6), zCommand(-100, 4)))).status).toBe(WriteStatus.Durable);
-    expect((await env.writer.commit(await queryMotion(env, 5, zObservation(0, 8), zCommand(0, 6)))).status).toBe(WriteStatus.Durable);
+      resources: { ...moved.value.resources, [resource]: before.value.resources[resource] } }).toEqual(before.value);
+    expect((await env.writer.commit(await queryMotion(env, 3, observation(10, 6), command(10, 2)))).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(await queryMotion(env, 4, observation(-100, 6), command(-100, 4)))).status).toBe(WriteStatus.Durable);
+    expect((await env.writer.commit(await queryMotion(env, 5, observation(0, 8), command(0, 6)))).status).toBe(WriteStatus.Durable);
     const final = env.writer.readDevice(device_id)!;
-    expect(final.value.resources.Z).toMatchObject({ position: { value: 0 }, board_position: { value: 0 }, stopped: { value: true } });
+    expect(final.value.resources[resource]).toMatchObject({ position: { value: 0 }, board_position: { value: 0 }, stopped: { value: true } });
     expect(final.value.liquid_path).toEqual(before.value.liquid_path);
     const replay = new SimulationJournalReplay(4);
     for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readDevice(device_id)).toEqual(final);
-    const draft = await queryMotion(env, 6, zObservation(10, 10), zCommand(10, 8)); env.files.throwSync = true;
+    const draft = await queryMotion(env, 6, observation(10, 10), command(10, 8)); env.files.throwSync = true;
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(env.writer.readDevice(device_id)).toEqual(final);
   });
   it.each([
     { name: "MXY", result: xyObservation(100, -200, 5, true), command: xyCommand(100, -200, 3), resources: [DeviceResource.X, DeviceResource.Y] as const, version: 5 },
     { name: "MZ", result: zObservation(100, 4, true), command: zCommand(100, 2), resources: [DeviceResource.Z] as const, version: null },
+    { name: "RMOVE", result: rackObservation(100, 4, true), command: rackCommand(100, 2), resources: [DeviceResource.Rack] as const, version: 3 },
   ])("$name UNKNOWN只使参与轴失效，停止确认保留未知影响及完整液路", async ({ result, command, resources, version }) => {
     const env = await setup(declaredPlatformDevice(0), false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
@@ -233,7 +245,7 @@ describe("新鲜设备状态原子提交", () => {
     const stopped = env.writer.readDevice(device_id)!;
     expect(stopped.value.unresolved_effects).toEqual(current.value.unresolved_effects);
     expect(stopped.value.liquid_path).toEqual(before.value.liquid_path);
-    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) expect(stopped.value.resources[resource]).toEqual(current.value.resources[resource]);
+    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Rack] as const) expect(stopped.value.resources[resource]).toEqual(current.value.resources[resource]);
     const replay = new SimulationJournalReplay(4);
     for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readDevice(device_id)).toEqual(stopped);
@@ -289,9 +301,12 @@ describe("新鲜设备状态原子提交", () => {
     await expect(queryMotion(env, 5, { ...xy, result: { ...xy.result, payload: { ...xy.result.payload, xr_board_delta: 99 } } }, xyCommand(100, -200, 3))).rejects.toThrow();
     await expect(queryMotion(env, 6, { ...xy, result: { ...xy.result, basis: EvidenceBasis.Unknown } }, xyCommand(100, -200, 3))).rejects.toThrow();
     await expect(queryMotion(env, 7, { ...z, result: { ...z.result, payload: { ...z.result.payload, sent_steps: null } } }, zCommand(100, 2))).rejects.toThrow();
+    expect((await env.writer.commit(await queryMotion(env, 8, rackObservation(100, 4), rackCommand(99, 2)))).status).toBe(WriteStatus.Rejected);
+    const rack = rackObservation(100, 4);
+    await expect(queryMotion(env, 9, { ...rack, result: { ...rack.result, payload: { ...rack.result.payload, sent_steps: null } } }, rackCommand(100, 2))).rejects.toThrow();
     expect(env.writer.readDevice(device_id)).toEqual(before);
   });
-  it.each([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)("%s明细与能力只更新目标资源，未知反馈保留候选并可重放", async resource => {
+  it.each([DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Rack] as const)("%s明细与能力只更新目标资源，未知反馈保留候选并可重放", async resource => {
     const env = await setup(declaredSyringeDevice(), false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
     const before = env.writer.readDevice(device_id)!, inventory = env.writer.readInventory(fixtureId(44));
