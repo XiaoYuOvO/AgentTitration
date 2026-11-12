@@ -2,9 +2,9 @@
 
 ## 范围与入口
 
-PreCleanDriver 串联默认单循环前置清洗。从 PreClean/Inspect 完成原定位、阀泵、期限等待和末次抬针，返回 PreClean/Done。原[父添加推进](<clean-parent-advance.md>)单独交接至 Source，再交给[来源取液驱动](<add-intake-driver.md>)。
+PreCleanDriver 按固定配置串联全部前置清洗循环。从 PreClean/Inspect 完成原定位、阀泵、期限等待和末次抬针，返回 PreClean/Done。原[父添加推进](<clean-parent-advance.md>)单独交接至 Source，再交给[来源取液驱动](<add-intake-driver.md>)。
 
-前置次数沿用[末次抬针](<clean-lift-after.md>)的单循环约束。初始次数须为 1，下标须为 0。后置多循环继续由原后置范围处理。
+前置次数和[循环交接](<pre-clean-cycle.md>)匹配固定配置，初始下标为 0。非末次保持废液深度，最后一次按[末次抬针](<clean-lift-after.md>)返回安全高度。后置循环继续由原后置范围处理。
 
 ## 固定上下文与装配
 
@@ -12,7 +12,7 @@ PreCleanDriverContext 使用 PreCleanContext 复核固定定义及当前实体�
 
 初始只接受 Inspect 或 Settle，任务版本与清洗子节点须匹配请求。Settle 用于期限到达后的继续调用。各次读取保留固定动作、动作下标和清洗节点，原父进度及预算由原提交规则维护。
 
-前置范围按[共用核心](<clean-driver-core.md>)固定装配原 CleanPositionExecutor、CleanPositionQueryExecutor、CleanValveExecutor、CleanIntakePumpExecutor、CleanWaitExecutor 和 CleanParallelPumpExecutor。两个阀阶段复用同一前置阀执行器，LiftAfter 使用原定位执行器。
+前置范围按[共用核心](<clean-driver-core.md>)固定装配原 CleanPositionExecutor、CleanPositionQueryExecutor、CleanValveExecutor、CleanIntakePumpExecutor、CleanWaitExecutor 和 CleanParallelPumpExecutor。两个阀阶段复用同一前置阀执行器。LiftAfter 在非末次提交循环交接，末次使用原定位执行器。
 
 原执行器继续复核所在阶段的库存、阀输出、泵参数及完整依赖。原清洗单元、事实及持久化草稿保持原值。
 
@@ -32,6 +32,6 @@ Done 返回 Succeeded、当前任务及末次位置关联。父添加仍为 PreC
 
 主流程核对原期限和提前调用。清洗期间实验预算保持原值；清洗液与 WATER 用量由原库存结算。验证 Settle 新实例继续及零重复执行。
 
-关键拒绝覆盖任务版本、节点身份及多循环。同步门禁核对忙碌与请求隔离。取液或双泵结算失败、末次抬针预留失败和 UNKNOWN 须阻断后续发送。等待前后存储或通信代次变化须阻塞。
+关键拒绝覆盖任务版本、节点身份及配置次数失配。同步门禁核对忙碌与请求隔离。取液或双泵结算失败、末次抬针预留失败和 UNKNOWN 须阻断后续发送。等待前后存储或通信代次变化须阻塞。
 
 验证命令遵守共用核心。回归后置驱动、原前置发送链、末次抬针、父推进及来源取液。关键验证最多 3 轮，方案与代码分别提交。

@@ -26,7 +26,7 @@ preparePostCleanCycleCommit 使用受控上下文，只增加 cycle_index、父 
 
 ## 末次抬针与失败
 
-PostCleanContext.createLiftAfter 改为只接受 cycle_index+1 等于 cycle_count 的 LiftAfter。前置末次抬针保持单循环限制；后置通过浅继承上下文的明确属性限定最后一次。Done 保持后置未完成状态，原前置 Source 交接不能采用该进度。
+PostCleanContext.createLiftAfter 改为只接受 cycle_index+1 等于 cycle_count 的 LiftAfter。[前置末次抬针](<pre-clean-cycle.md>)按固定配置限定最后一次；后置通过浅继承上下文的明确属性限定最后一次。Done 保持后置未完成状态，原前置 Source 交接不能采用该进度。
 
 循环提交同步前保持原状态，同步失败继续保留 LiftAfter。过期实体、来源或依赖拒绝提交。正式恢复中断任务，旧循环提交拒绝。取排液失败仍沿用原预留、未知影响及恢复规则。
 

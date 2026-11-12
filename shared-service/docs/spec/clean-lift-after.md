@@ -4,7 +4,7 @@
 
 [双泵发送](<clean-parallel-pump-executor.md>)完整成功后，默认单循环清洗进入 lift_after。本功能复用[清洗定位](<clean-position.md>)、定位两实体提交及原发送入口，将 Z 抬至安全高度 0，再进入 clean_progress.done。
 
-抬针结算后父添加仍为 PreClean，添加量、预算及任务动作下标保持原值。随后通过[父添加推进](<clean-parent-advance.md>)交接到 Source。末次抬针只接受 cycle_count 为 1、cycle_index 为 0 的前置清洗，多循环另行接入。
+抬针结算后父添加仍为 PreClean，添加量、预算及任务动作下标保持原值。随后通过[父添加推进](<clean-parent-advance.md>)交接到 Source。末次抬针只接受 cycle_index+1 等于固定 cycle_count 的前置清洗，非末次按[循环交接](<pre-clean-cycle.md>)继续液路。
 
 ## 当前依据
 
@@ -26,7 +26,7 @@ Z 已在 0 且停止已确认时，只生成 position_advance。零位移但停�
 
 ## 验证
 
-纯候选夹具承接完整双泵结算，核对 MZ 到 0、原来源依赖、完整成功、零位移推进及未知停止的 MZ0。关键拒绝覆盖两泵停止依据、非空内容、WATER 旧版本、来源依赖缺失或失配，以及多循环。
+纯候选夹具承接完整双泵结算，核对 MZ 到 0、原来源依赖、完整成功、零位移推进及未知停止的 MZ0。关键拒绝覆盖两泵停止依据、非空内容、WATER 旧版本、来源依赖缺失或失配，以及非末次循环。
 
 独立模拟 Pico Worker 串联取液、原期限等待、排液阀和双泵，再经原 CleanPositionExecutor 抬针。核对空针筒、库存与预算原值、done 子阶段及完整重放。保存或结算失败保留原预留，篡改清洗阶段或丢失来源依赖的草稿须被私存拒绝。
 

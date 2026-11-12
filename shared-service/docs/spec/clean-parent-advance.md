@@ -2,7 +2,7 @@
 
 ## 范围
 
-默认单循环的[末次抬针](<clean-lift-after.md>)发布 clean_progress.done 后，通过原 CleanPositionExecutor.advance 将父添加从 PreClean 推进到 Source。本功能打通清洗结束至[首次来源准备](<add-intake-preparation.md>)的交接。多循环及来源定位和取液驱动另行接入。
+全部前置清洗完成的[末次抬针](<clean-lift-after.md>)发布 clean_progress.done 后，通过原 CleanPositionExecutor.advance 将父添加从 PreClean 推进到 Source。本功能打通清洗结束至[来源准备](<add-intake-preparation.md>)的交接，[多循环交接](<pre-clean-cycle.md>)负责中间液路。
 
 推进只更新任务。设备、液路、库存、预算和添加确认量保持原值，不发送设备命令，也不分配设备单元。
 
@@ -10,7 +10,7 @@
 
 CleanPositionContext 的静态阶段表增加 DoneHandler。原 PreCleanContext 继续复核任务运行状态、固定添加身份和清洗子节点。父、子在途标记及 inflight_unit 均须为空。
 
-处理器只接受默认单循环：cycle_count 为 1、cycle_index 为 0、deadline_at 为空。固定来源身份、批次、版本及库存身份继续遵守末次抬针的捕获规则。
+处理器只接受最后一次循环：cycle_index+1 等于固定 cycle_count、deadline_at 为空。固定来源身份、批次、版本及库存身份继续遵守末次抬针的捕获规则。
 
 每次决策复核已知空针筒、两泵已知位置与停止依据。Z 位置须已知为 0，停止须已知为 true。设备未决影响、未知内容或未知位置及停止依据返回锁定的 device_unknown；已知非空、未停止或非安全高度返回 precondition_failed。
 
