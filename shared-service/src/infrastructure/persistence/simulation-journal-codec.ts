@@ -9,7 +9,7 @@ import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordS
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
 import { SimulationLiquidResetRecordSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
-import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema } from "../../../../contracts/src/simulation-commit.js";
+import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionRecordSchema, SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -28,11 +28,20 @@ class TaskControlCommittedEventValidator extends JournalEventValidator<JournalEv
   private readonly validator = createValidator(LocalTaskControlRecordSchema, true);
   override validate(input: unknown) { return this.validator(input); }
 }
+enum CleanCompletionRecordIssueCode { BindingMismatch = "clean_completion_event_binding_mismatch" }
 const effectRecordSchema = Type.Union([LocalTaskProgressRecordSchema, SimulationEffectRecordSchema]);
 class EffectCommittedEventValidator extends JournalEventValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createEffectOperationValidator(effectRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema);
-  override validate(input: unknown) { return this.validator(input); }
+  private readonly validator = createEffectOperationValidator(effectRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    const record = checked.value;
+    if (record.payload.operation === SimulationEffectOperation.CleanComplete && record.event_id !== record.payload.completion_event_id) {
+      return { valid: false as const, issues: [{ path: "/payload/completion_event_id", code: CleanCompletionRecordIssueCode.BindingMismatch,
+        message: "Clean completion event identity does not match its record." }] };
+    }
+    return checked;
+  }
 }
 class SimulationInitializedEventValidator extends JournalEventValidator<JournalEventType.SimulationInitialized> {
   override readonly event_type = JournalEventType.SimulationInitialized;

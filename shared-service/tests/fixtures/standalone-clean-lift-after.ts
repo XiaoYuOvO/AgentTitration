@@ -12,8 +12,8 @@ import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump
 import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
 import { standaloneCleanParallelPumpRuntime } from "./standalone-clean-parallel-pump.js";
 
-export async function standaloneCleanLiftAfterRuntime(independent = true, at_last = true, zero_lift = false) {
-  const env = await standaloneCleanParallelPumpRuntime(independent, true, zero_lift);
+export async function standaloneCleanLiftAfterRuntime(independent = true, at_last = true, zero_lift = false, following_wait = false) {
+  const env = await standaloneCleanParallelPumpRuntime(independent, true, zero_lift, following_wait);
   try {
     const parallel = new StandaloneCleanParallelPumpExecutor(env.options);
     if ((await parallel.execute(env.request())).status !== WaterPumpExecutionStatus.Succeeded) throw new Error("First parallel required.");

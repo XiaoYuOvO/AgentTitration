@@ -8,7 +8,7 @@ import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitS
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateCommitSchema } from "../../../../contracts/src/device-state-commit.js";
 import { SimulationLiquidResetDraftSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
-import { RecoveryCommitSchema, SimulationEffectDraftSchema, SimulationInitializationDraftSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanParallelDraftSchema, SimulationCleanCycleDraftSchema } from "../../../../contracts/src/simulation-commit.js";
+import { RecoveryCommitSchema, SimulationEffectDraftSchema, SimulationInitializationDraftSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanParallelDraftSchema, SimulationCleanCycleDraftSchema, SimulationCleanCompletionDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessCommit } from "../../../../contracts/src/simulation-commit.js";
 import { LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema, TaskAcceptedDraftSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -38,7 +38,7 @@ class ProgressValidator extends CommitValidator<JournalEventType.EffectCommitted
 const effectSchema = Type.Union([LocalTaskProgressDraftSchema, SimulationEffectDraftSchema]);
 class SimulationEffectValidator extends CommitValidator<JournalEventType.EffectCommitted> {
   override readonly event_type = JournalEventType.EffectCommitted;
-  private readonly validator = createEffectOperationValidator(effectSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanParallelDraftSchema, SimulationCleanCycleDraftSchema);
+  private readonly validator = createEffectOperationValidator(effectSchema, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanParallelDraftSchema, SimulationCleanCycleDraftSchema, SimulationCleanCompletionDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class InitializationValidator extends CommitValidator<JournalEventType.SimulationInitialized> {
