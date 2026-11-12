@@ -1,6 +1,6 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
@@ -76,6 +76,15 @@ class AddIntakeValveScope extends ValveExecutorScope<ActionType.Add> {
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
   }
 }
+class DropwiseIntakeValveScope extends ValveExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.Source
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+}
+export const dropwiseIntakeValveScope = Object.freeze(new DropwiseIntakeValveScope());
 class AddDispenseValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
