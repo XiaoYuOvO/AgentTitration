@@ -50,8 +50,10 @@ abstract class PositionPhaseHandler { abstract matches(context: PositionEffectCo
 class PositionReserveHandler extends PositionPhaseHandler {
   override matches(context: PositionEffectContext): boolean {
     if ([...context.state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
+    const unit = context.draft.changes[0].replacement.value.inflight_unit; if (unit === null) return false;
     const identity = context.draft.correlation, original = createPositionReservation({ task: context.task, device: context.device,
-      now_ms: context.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
+      now_ms: context.draft.payload.now_ms, parent_node_id: unit.node_id,
+      execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     if (identity.communication_generation !== undefined && identity.communication_generation !== context.device.value.communication_generation) return false;
     return context.matches(original.reservation);
   }
@@ -59,8 +61,10 @@ class PositionReserveHandler extends PositionPhaseHandler {
 class PositionSettleHandler extends PositionPhaseHandler {
   override matches(context: PositionEffectContext): boolean {
     const reservation = context.original(); if (!reservation) return false;
+    const unit = reservation.draft.changes[0].replacement.value.inflight_unit; if (unit === null) return false;
     const identity = reservation.draft.correlation, original = createPositionReservation({ ...reservation.position_before,
-      now_ms: reservation.draft.payload.now_ms, execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
+      now_ms: reservation.draft.payload.now_ms, parent_node_id: unit.node_id,
+      execution_identity: { unit_id: identity.unit_id, operation_id: identity.operation_id } });
     const evidence = context.evidence(reservation, original); if (!evidence) return false;
     return context.matches(original.settle({ task: context.task, device: context.device, now_ms: context.draft.payload.now_ms },
       evidence.binding, evidence.saved, context.draft.commit_id));

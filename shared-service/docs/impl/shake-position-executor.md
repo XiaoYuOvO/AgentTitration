@@ -4,7 +4,7 @@
 
 ## 身份与发送
 
-[身份范围](<../../src/application/tasks/position-executor-scope.ts>)绑定未完成 Shake 进度、任务版本、父动作及父节点。PositionAction 子集加入 Shake；[排液驱动接口](<../../src/application/tasks/dispense-driver-scope.ts>)单独采用 DispenseAction，保持 Water/Add 的定位、阀及泵装配范围。
+[身份范围](<../../src/application/tasks/position-executor-scope.ts>)绑定未完成 Shake 进度、任务版本、父动作及父节点；[首次预留启动](<shake-start.md>)另允许 Accepted 首个 Shake 的空进度，以请求父节点构造原子开始候选。PositionAction 子集加入 Shake；[排液驱动接口](<../../src/application/tasks/dispense-driver-scope.ts>)单独采用 DispenseAction，保持 Water/Add 的定位、阀及泵装配范围。
 
 执行器先同步完整预留，再检查授权、通信代次及两实体替换值，之后提交 RACK 单元。唯一发送器保存意图，执行器保存登记和原终态，核对同操作/代次/编号与 ticket 结果。只有已持久化完整 OK 才提交成功结算，UNKNOWN 保留预留并阻塞实例。
 

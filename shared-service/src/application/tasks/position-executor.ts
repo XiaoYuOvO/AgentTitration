@@ -64,7 +64,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
   }
   private context(request: PositionExecutionRequest<A>): PositionTransitionInput | null {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);
-    return task && device ? { task, device, now_ms: this.options.now(), execution_identity: request.execution_identity } : null;
+    return task && device ? { task, device, now_ms: this.options.now(), execution_identity: request.execution_identity, parent_node_id: request.identity.node_id } : null;
   }
   private prepare(request: PositionExecutionRequest<A>): Stage<A> | Failure {
     const gate = this.options.authorization();

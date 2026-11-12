@@ -32,7 +32,7 @@ export type PositionTransition = Readonly<{ phase: EffectCommitPhase;
   input_event_ids: readonly string[]; settlement_keys: readonly [string]; action_result: null }>;
 export type PositionDispatchBinding = Readonly<{ operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number }>;
 export type SavedPositionObservation = Readonly<{ fact: SavedActionFact; receipt: DurableReceipt }>;
-export type PositionTransitionInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
+export type PositionTransitionInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }>; parent_node_id?: string }>;
 type PositionOperation = NativeOperation.MoveXy | NativeOperation.MoveZ | NativeOperation.RackMove;
 type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Rack;
 export type PositionUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ next_progress: P; command: NativeCommandOf<PositionOperation> }>;

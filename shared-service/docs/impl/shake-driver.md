@@ -4,7 +4,7 @@
 
 ## 上下文与阶段
 
-[执行契约](<../../src/application/tasks/shake-driver-execution.ts>)定义独立闭合状态、错误及请求。[专用上下文](<../../src/application/tasks/shake-driver-context.ts>)复用固定任务定义，检查当前任务、父身份、运行前提、阶段与 completed、循环数、固定起点和期限。完整身份核对由独立函数维护，设备另复制冻结。
+[执行契约](<../../src/application/tasks/shake-driver-execution.ts>)定义独立闭合状态、错误及请求。[专用上下文](<../../src/application/tasks/shake-driver-context.ts>)复用固定任务定义，对 Accepted 空进度通过[原子启动候选](<shake-start.md>)准备首次预留，再检查当前任务、父身份、运行前提、阶段与 completed、循环数、固定起点和期限。完整身份核对由独立函数维护，设备另复制冻结。
 
 [阶段表](<../../src/application/tasks/shake-driver-stages.ts>)在装配时固定创建。Inspect、Outward、Return 调用 execute；Dwell 提前返回原期限，到期调用 advance；Done 交给驱动提交父完成。半程成功须增加任务/设备版本各 2，停留推进只增加任务版本 1，等待保持版本。父完成沿用原单任务替换规则。
 

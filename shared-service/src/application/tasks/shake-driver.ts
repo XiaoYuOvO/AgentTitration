@@ -4,6 +4,7 @@ import { completeShakeTaskCommit, ShakeCompletionError } from "./shake-completio
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
+import { WaterPositionError } from "./position-transition-support.js";
 import { ShakeDriverContext } from "./shake-driver-context.js";
 import { ShakeDriverStatus as Status, ShakeDriverCode as Code, ShakeDriverError, requireShakeDriver as check } from "./shake-driver-execution.js";
 import type { ShakeDriverOptions, ShakeDriverRequest, ShakeDriverResult, ShakeDriverFailure } from "./shake-driver-execution.js";
@@ -38,7 +39,7 @@ export class ShakeDriver {
     let context: ShakeDriverContext;
     try { context = ShakeDriverContext.read(this.options, request, previous?.definition);
       check(context.task.value.task_version === request.expected_task_version); }
-    catch (error) { if (error instanceof ShakeDriverError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
+    catch (error) { if (error instanceof ShakeDriverError || error instanceof WaterPositionError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
     const gate = this.options.authorization(), generation = context.device.value.communication_generation;
     check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
     const session = previous ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation };

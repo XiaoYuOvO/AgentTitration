@@ -4,7 +4,7 @@
 
 ## 构造与阶段
 
-ShakeTransitionContext 验证固定任务与当前进度身份、Running、无暂停/取消/在途、固定循环数及循环余量。首次检查从可信位置捕获起点，后续阶段保持该值，并把本次设备交给[运动核心](<shake-motion.md>)核对动态依赖与两端位置。阶段用完整静态表校验并收窄为 ShakeStage。
+ShakeTransitionContext 固定并核对当前任务；Accepted 空进度先复用[纯启动候选](<shake-start.md>)，开始状态随本次预留发布。上下文验证当前进度身份、Running、无暂停/取消/在途、固定循环数及循环余量。首次检查从可信位置捕获起点，后续阶段保持该值，并把本次设备交给[运动核心](<shake-motion.md>)核对动态依赖与两端位置。阶段用完整静态表校验并收窄为 ShakeStage。
 
 OutwardHandler 和 ReturnHandler 构造具体半程。预留写入起点、依赖与在途身份，父循环数保持原值。往程成功进入 Dwell，期限为结算时间加快照停留时间。到期后 prepareShakeDwellAdvance 只提交任务的 Return 阶段，并重新核对回程前提。回程成功增加循环数，余下循环回到 Outward，末轮进入 Done。
 

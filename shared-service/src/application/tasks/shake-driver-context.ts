@@ -8,6 +8,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { initialShakeTask } from "./shake-start.js";
 import { requireShakeDriver as check } from "./shake-driver-execution.js";
 import type { ShakeDriverOptions, ShakeDriverRequest } from "./shake-driver-execution.js";
 
@@ -23,7 +24,9 @@ export class ShakeDriverContext {
   static read(options: ShakeDriverOptions, request: ShakeDriverRequest, fixed?: ValidatedTaskDefinition): ShakeDriverContext {
     const stored = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id);
     const definition = fixed ?? ValidatedTaskDefinition.create(stored); check(definition !== undefined);
-    const task = definition.current(stored); check(task !== undefined && device !== null && validDevice(device).valid);
+    const current = definition.current(stored); check(current !== undefined && device !== null && validDevice(device).valid);
+    const now_ms = options.now(); check(Number.isSafeInteger(now_ms));
+    const task = initialShakeTask(current, request.identity.node_id, now_ms);
     const value = task.value, progress = value.progress, action = definition.plan.move_list[value.action_index];
     check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
     check(action?.action === ActionType.Shake && progress?.action === ActionType.Shake && progress.pending_unit_id === null && isStage(progress.stage));
@@ -32,7 +35,6 @@ export class ShakeDriverContext {
       && (progress.completed ? progress.cycle_index === progress.cycle_count : progress.cycle_index < progress.cycle_count));
     check(progress.stage === ShakeStage.Inspect ? progress.origin_steps == null && progress.cycle_index === 0 : typeof progress.origin_steps === "number");
     check(progress.stage === ShakeStage.Dwell ? progress.deadline_at !== null : progress.deadline_at === null);
-    const now_ms = options.now(); check(Number.isSafeInteger(now_ms));
     return new ShakeDriverContext(definition, task, immutableCopy(device), progress, progress.stage, now_ms);
   }
 }

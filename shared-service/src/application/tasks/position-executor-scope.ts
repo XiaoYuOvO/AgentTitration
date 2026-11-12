@@ -1,4 +1,5 @@
 import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
@@ -13,8 +14,11 @@ export abstract class PositionExecutorScope<A extends PositionAction> {
 }
 class ShakePositionScope extends PositionExecutorScope<ActionType.Shake> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Shake>): boolean {
-    const progress = task.value.progress;
-    return progress?.action === ActionType.Shake && !progress.completed && task.value.task_version === request.expected_task_version
+    const value = task.value, progress = value.progress;
+    if (value.task_version !== request.expected_task_version) return false;
+    if (value.status === TaskStatus.Accepted) return value.progress === null && value.action_index === 0
+      && value.plan.move_list[0]?.action === ActionType.Shake && value.action_ids[0] === request.identity.action_id && request.identity.action_index === 0;
+    return progress?.action === ActionType.Shake && !progress.completed
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.node_id === request.identity.node_id;
   }

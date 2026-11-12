@@ -9,7 +9,7 @@ import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { fixtureId } from "./action-context.js";
 
 type Draft = Parameters<SimulationBusinessPort["commit"]>[0];
-export async function seedWaterPosition(store: SimulationBusinessPort, input: ActionContext, device_only = false): Promise<ActionContext> {
+export async function seedWaterPosition(store: SimulationBusinessPort, input: ActionContext, device_only = false, accepted_only = false): Promise<ActionContext> {
   const save = async (draft: Draft) => { const result = await store.commit(draft); if (result.status !== WriteStatus.Durable) throw new Error("Water fixture commit failed."); };
   await save({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(1201), correlation: { operation_id: fixtureId(1202) },
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: fixtureId(205), snapshot: input.task.value.snapshot },
@@ -21,6 +21,7 @@ export async function seedWaterPosition(store: SimulationBusinessPort, input: Ac
   await save({ event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(1203), correlation: { operation_id: fixtureId(1204), task_id: input.task.entity_id },
     input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: input.task.entity_id, expected_version: 0, replacement: accepted }],
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: input.task.value.plan } });
+  if (accepted_only) return { ...input, task: accepted };
   const task = { ...input.task, version: 2, value: { ...input.task.value, task_version: 2, progress_seq: 1 } };
   await save({ event_type: JournalEventType.EffectCommitted, commit_id: fixtureId(1205), correlation: { operation_id: fixtureId(1206), task_id: task.entity_id },
     input_event_ids: [], settlement_keys: [], changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: 1, replacement: task }],

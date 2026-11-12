@@ -23,7 +23,7 @@ import { seedWaterPosition } from "./water-position-store.js";
 
 export const shakeSegment = fixtureId(12100);
 const hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
-export async function shakeRuntime(timeout_ms = 60000, dwell_ms = 25, next_wait = false) {
+export async function shakeRuntime(timeout_ms = 60000, dwell_ms = 25, next_wait = false, accepted_only = false) {
   const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id: waterPositionBinding.service_instance_id,
     segment_id: shakeSegment, enable_simulation_commits: true });
@@ -57,7 +57,7 @@ export async function shakeRuntime(timeout_ms = 60000, dwell_ms = 25, next_wait 
       plan: next_wait ? { ...base.task.value.plan, move_list: [...base.task.value.plan.move_list, { action: ActionType.Wait, seconds: 0.029 } as const] } : base.task.value.plan,
       action_ids: next_wait ? [...base.task.value.action_ids, fixtureId(14001)] : base.task.value.action_ids } },
       device: { ...base.device, value: { ...base.device.value, communication_generation: sync.communication_generation,
-        protocol_state_version: armed.payload.state_version, resources: { ...base.device.value.resources, RACK: { ...rack, board_position: { ...rack.board_position, value: 0 } } } } } });
+        protocol_state_version: armed.payload.state_version, resources: { ...base.device.value.resources, RACK: { ...rack, board_position: { ...rack.board_position, value: 0 } } } } } }, false, accepted_only);
     let clock = 1500;
     const options = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(),
       service_instance_id: waterPositionBinding.service_instance_id, device_id: input.device.entity_id, snapshot_refs, now: () => clock };

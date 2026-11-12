@@ -16,7 +16,7 @@
 
 [定位匹配](<../../src/infrastructure/persistence/business-position-matching.ts>)使用 PositionEffectContext 校验实体及动作身份。预留和结算分别由具体处理器负责，阶段通过静态完整表分派。
 
-预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器。add 再按父阶段分派，PreClean 选择清洗构造器，Source 选择来源构造器。Aspirate 选择[取液后安全抬针](<add-intake-lift.md>)的专用构造器。Target 选择[目标管定位](<add-target-position.md>)的专用构造器。Dispense 选择[排液后安全抬针](<add-dispense-lift.md>)的专用构造器。shake 选择[振荡半程构造器](<shake-transition.md>)，保存固定起点并按成功回程增加循环数。其余动作及添加阶段拒绝定位预留。具体构造器继续核对父进度及固定阶段。
+预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器。add 再按父阶段分派，PreClean 选择清洗构造器，Source 选择来源构造器。Aspirate 选择[取液后安全抬针](<add-intake-lift.md>)的专用构造器。Target 选择[目标管定位](<add-target-position.md>)的专用构造器。Dispense 选择[排液后安全抬针](<add-dispense-lift.md>)的专用构造器。shake 选择[振荡半程构造器](<shake-transition.md>)，保存固定起点并按成功回程增加循环数。[Accepted 振荡启动](<shake-start.md>)由预留单元提供父节点身份，首次预留与成功结算均从私存真实基值重建。其余动作及添加阶段拒绝定位预留。具体构造器继续核对父进度及固定阶段。
 
 任何任务已有在途单元时，新增定位预留被拒绝。所有实体替换、事实输入和结算键须与重算结果相同。
 

@@ -12,6 +12,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { nextShakeMotion } from "../actions/shake-motion.js";
+import { initialShakeTask } from "./shake-start.js";
 import { positionAdvanceDraft } from "./position-effect-draft.js";
 import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition, projectPositionDevice,
   requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
@@ -28,7 +29,8 @@ class ShakeTransitionContext {
     readonly parent: ActiveProgress, readonly origin: number, readonly stage: ShakeStage) { Object.freeze(this); }
   static create(input: PositionTransitionInput): ShakeTransitionContext {
     const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
-    const task = definition.current(input.task); check(task !== undefined);
+    const stored = definition.current(input.task); check(stored !== undefined);
+    const task = initialShakeTask(stored, input.parent_node_id, input.now_ms);
     const copy = immutableCopy({ ...input, task }), value = copy.task.value, parent = value.progress;
     const action = definition.plan.move_list[value.action_index];
     check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
