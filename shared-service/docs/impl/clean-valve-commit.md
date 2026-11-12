@@ -1,6 +1,6 @@
 # 清洗阀持久化
 
-前后置清洗取排液阀和[独立清洗首次取液阀](<standalone-clean-intake-valve.md>)已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。各添加入口见[前置排液阀](<clean-dispense-valve.md>)、[后置取液阀](<post-clean-intake-valve.md>)及[后置排液阀](<post-clean-dispense-valve.md>)。写入器从私存重算候选。取液阀成功后发布 aspirate，排液阀成功后发布 parallel_dispense。各发送器核对所属父进度，复用原事实保存与成功结算。
+前后置清洗取排液阀，以及独立清洗首次[取液阀](<standalone-clean-intake-valve.md>)和[排液阀](<standalone-clean-dispense-valve.md>)已接入任务、设备两实体提交，遵守[清洗阀提交规格](<../spec/clean-valve-commit.md>)。各添加入口见[前置排液阀](<clean-dispense-valve.md>)、[后置取液阀](<post-clean-intake-valve.md>)及[后置排液阀](<post-clean-dispense-valve.md>)。写入器从私存重算候选。取液阀成功后发布 aspirate，排液阀成功后发布 parallel_dispense。各发送器核对所属父进度，复用原事实保存与成功结算。
 
 ## 工厂与私存重算
 
@@ -9,7 +9,7 @@
 - Water 创建既有 WaterValveReservation。
 - Add 的 PreClean 通过 create 构造 CleanValveReservation，支持首次前置取液阀和排液阀。
 - Add 的 PostClean 通过完整 CleanStage 表选择首次后置取液阀或排液阀。对应入口为 createPost 和 createPostDispense。其余父阶段沿用[共用阀工厂](<valve-effect-commit.md#契约与私存重算>)。
-- Clean 创建独立父进度的 StandaloneCleanIntakeValveReservation，限定首次 IntakeValve。
+- Clean 通过完整 CleanStage 表选择独立父进度的 StandaloneCleanIntakeValveReservation 或 StandaloneCleanDispenseValveReservation，分别限定首次 IntakeValve 和 DispenseValve。
 - 其余动作使用未支持处理器。
 
 [草稿装配](<../../src/application/tasks/valve-effect-draft.ts>)采用共同 ValveTransition，保持现有 valve 日志格式。[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)在预留时从当前私存任务和设备调用工厂，并比较完整候选。

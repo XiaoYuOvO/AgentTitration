@@ -28,6 +28,17 @@ class StandaloneCleanIntakeValveScope extends ValveExecutorScope<ActionType.Clea
   }
   override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
 }
+class StandaloneCleanDispenseValveScope extends ValveExecutorScope<ActionType.Clean> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Clean>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.DispenseValve
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) {
+    return error instanceof StandaloneCleanError || error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error);
+  }
+}
 class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
@@ -80,3 +91,4 @@ export const postCleanIntakeValveScope = Object.freeze(new PostCleanIntakeValveS
 export const postCleanDispenseValveScope = Object.freeze(new PostCleanDispenseValveScope());
 export const preCleanValveScope = Object.freeze(new PreCleanValveScope());
 export const standaloneCleanIntakeValveScope = Object.freeze(new StandaloneCleanIntakeValveScope());
+export const standaloneCleanDispenseValveScope = Object.freeze(new StandaloneCleanDispenseValveScope());
