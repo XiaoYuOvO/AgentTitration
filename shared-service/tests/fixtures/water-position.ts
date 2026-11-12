@@ -46,6 +46,7 @@ export function createWaterPositionContext(stage = TransferStage.Lift): ActionCo
 }
 export function createWaterPositionObservation(reservation: Readonly<{ unit: Pick<PositionUnit, "command"> }>): SavedPositionObservation {
   const command = reservation.unit.command, head = { result_code: TerminalCode.Ok, effect: Effect.Full, basis: EvidenceBasis.Software, reason: "NONE" } as const;
+  if (command.operation === NativeOperation.RackMove) throw new Error("Water fixture requires MXY/MZ.");
   const result = command.operation === NativeOperation.MoveZ
     ? { ...head, operation: NativeOperation.MoveZ, payload: { resource_version: 4, requested_steps: command.params.dz, sent_steps: command.params.dz, board_delta: command.params.dz } } as const
     : { ...head, operation: NativeOperation.MoveXy, payload: { platform_version: 6, dx_requested: command.params.dx, dx_sent: command.params.dx,

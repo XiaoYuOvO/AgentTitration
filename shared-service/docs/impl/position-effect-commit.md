@@ -1,6 +1,6 @@
 # 定位两实体日志提交
 
-加水、前置清洗和[添加来源定位](<add-source-position.md>)的预留与成功结算已接入模拟写入器及重放，遵守[定位提交规格](<../spec/position-effect-commit.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
+加水、前置清洗、[添加来源定位](<add-source-position.md>)和[振荡半程](<shake-transition.md>)的预留与成功结算已接入模拟写入器及重放，遵守[定位提交规格](<../spec/position-effect-commit.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
 
 ## 草稿与运行校验
 
@@ -16,7 +16,7 @@
 
 [定位匹配](<../../src/infrastructure/persistence/business-position-matching.ts>)使用 PositionEffectContext 校验实体及动作身份。预留和结算分别由具体处理器负责，阶段通过静态完整表分派。
 
-预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器。add 再按父阶段分派，PreClean 选择清洗构造器，Source 选择来源构造器。Aspirate 选择[取液后安全抬针](<add-intake-lift.md>)的专用构造器。Target 选择[目标管定位](<add-target-position.md>)的专用构造器。Dispense 选择[排液后安全抬针](<add-dispense-lift.md>)的专用构造器。其余动作及添加阶段拒绝定位预留。具体构造器继续核对父进度及固定阶段。
+预留从当前私存任务和设备调用[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)。water 选择加水构造器。add 再按父阶段分派，PreClean 选择清洗构造器，Source 选择来源构造器。Aspirate 选择[取液后安全抬针](<add-intake-lift.md>)的专用构造器。Target 选择[目标管定位](<add-target-position.md>)的专用构造器。Dispense 选择[排液后安全抬针](<add-dispense-lift.md>)的专用构造器。shake 选择[振荡半程构造器](<shake-transition.md>)，保存固定起点并按成功回程增加循环数。其余动作及添加阶段拒绝定位预留。具体构造器继续核对父进度及固定阶段。
 
 任何任务已有在途单元时，新增定位预留被拒绝。所有实体替换、事实输入和结算键须与重算结果相同。
 

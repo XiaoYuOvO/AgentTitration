@@ -65,7 +65,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, SchemaVersion, Timestamp, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
-import { ReferenceResourceSchema } from "./device.js";
+import { ReferenceResourceSchema, Steps } from "./device.js";
 import { ActionType, type ActionName } from "./plan.js";
 import { TitrationStateSchema } from "./titration-progress.js";
 import { CleanProgressSchema, CleanStage, DependencyVersionsSchema, TransferProgressSchema } from "./action-subprogress.js";
@@ -90,7 +90,7 @@ export const StartupProgressSchema = progress(ActionType.Start, [StartupStage.In
 });
 export const WaitProgressSchema = progress(ActionType.Wait, [WaitStage.Waiting], WaitStage.Done, { deadline_at: deadline });
 export const ShakeProgressSchema = progress(ActionType.Shake, [ShakeStage.Inspect, ShakeStage.Outward, ShakeStage.Dwell, ShakeStage.Return], ShakeStage.Done, {
-  cycle_index: NonNegativeInteger, cycle_count: PositiveInteger, deadline_at: deadline,
+  cycle_index: NonNegativeInteger, cycle_count: PositiveInteger, deadline_at: deadline, origin_steps: Type.Optional(Type.Union([Steps, Type.Null()])),
 });
 export type StartupProgress = DeepReadonly<Static<typeof StartupProgressSchema>>;
 export type WaitProgress = DeepReadonly<Static<typeof WaitProgressSchema>>;

@@ -1,3 +1,4 @@
+import { ShakePositionReservation, prepareShakeDwellAdvance } from "./shake-position-transition.js";
 import { AddDispenseLiftReservation } from "./add-dispense-lift-transition.js";
 import { prepareAddDispenseLiftAdvance } from "./add-dispense-lift-advance.js";
 import { AddTargetPositionReservation } from "./add-target-position-transition.js";
@@ -25,11 +26,16 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = ShakePositionReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
   abstract advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft;
+}
+class ShakePositionFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): ShakePositionReservation { return ShakePositionReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareShakeDwellAdvance(input, commit_id, correlation); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
 }
 class WaterPositionFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): WaterPositionReservation { return WaterPositionReservation.create(input); }
@@ -110,7 +116,7 @@ const factories: Readonly<Record<ActionType, PositionReservationFactory>> = Obje
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddPositionFactory(),
   [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: unsupported,
   [ActionType.Water]: new WaterPositionFactory(), [ActionType.Uv]: unsupported,
-  [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
+  [ActionType.Shake]: new ShakePositionFactory(), [ActionType.Wait]: unsupported,
 });
 function positionFactory(input: PositionTransitionInput): PositionReservationFactory {
   const action = input.task.value.plan.move_list[input.task.value.action_index];

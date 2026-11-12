@@ -33,8 +33,8 @@ export type PositionTransition = Readonly<{ phase: EffectCommitPhase;
 export type PositionDispatchBinding = Readonly<{ operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number }>;
 export type SavedPositionObservation = Readonly<{ fact: SavedActionFact; receipt: DurableReceipt }>;
 export type PositionTransitionInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-type PositionOperation = NativeOperation.MoveXy | NativeOperation.MoveZ;
-type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z;
+type PositionOperation = NativeOperation.MoveXy | NativeOperation.MoveZ | NativeOperation.RackMove;
+type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Rack;
 export type PositionUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ next_progress: P; command: NativeCommandOf<PositionOperation> }>;
 const validId = createValidator(Uuid), validEvidence = createValidator(DeviceStateEvidenceSchema), validUnit = createValidator(DeviceUnitSchema);
 const validTask = createValidator(SimulationTaskEntitySchema), validDevice = createValidator(SimulationDeviceEntitySchema);
@@ -53,7 +53,10 @@ function reservePhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>,
 abstract class PositionAxisSelector { abstract readonly axes: readonly PositionAxis[]; }
 class XyAxisSelector extends PositionAxisSelector { override readonly axes = Object.freeze([DeviceResource.X, DeviceResource.Y] as const); }
 class ZAxisSelector extends PositionAxisSelector { override readonly axes = Object.freeze([DeviceResource.Z] as const); }
-const axisSelectors: Readonly<Record<PositionOperation, PositionAxisSelector>> = Object.freeze({ [NativeOperation.MoveXy]: new XyAxisSelector(), [NativeOperation.MoveZ]: new ZAxisSelector() });
+class RackAxisSelector extends PositionAxisSelector { override readonly axes = Object.freeze([DeviceResource.Rack] as const); }
+const axisSelectors: Readonly<Record<PositionOperation, PositionAxisSelector>> = Object.freeze({
+  [NativeOperation.MoveXy]: new XyAxisSelector(), [NativeOperation.MoveZ]: new ZAxisSelector(), [NativeOperation.RackMove]: new RackAxisSelector(),
+});
 export function positionResources(command: PositionUnit["command"]): readonly PositionAxis[] { return axisSelectors[command.operation].axes; }
 export function reservePositionDevice(device: SimulationDeviceEntity, command: PositionUnit["command"]): SimulationDeviceEntity {
   const version = nextPositionVersion(device.value.device_state_version), resources = { ...device.value.resources };
