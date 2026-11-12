@@ -1,12 +1,12 @@
-# 独立清洗首次取液与原期限保存
+# 独立清洗取液与原期限保存
 
 ## 范围
 
-[首次取液阀](<standalone-clean-intake-valve.md>)成功后，独立清洗在首次循环的 Aspirate 使用 standalone_clean.aspirate 参数取液。任务、设备和固定清洗液库存经原三实体提交同时发布，完整成功进入 Settle 并保存原截止时间。[原期限等待](<standalone-clean-wait.md>)到期后进入 DispenseValve；后续排液、循环及服务受理由后续增量装配。
+[取液阀](<standalone-clean-intake-valve.md>)成功后，独立清洗在当前合法循环的 Aspirate 使用 standalone_clean.aspirate 参数取液。任务、设备和固定清洗液库存经原三实体提交同时发布，完整成功进入 Settle 并保存本次原截止时间。[循环交接](<standalone-clean-cycle.md>)承接后续液路，抬针及服务受理由后续增量装配。
 
 ## 受控上下文
 
-StandaloneCleanIntakePumpContext 通过 StandaloneCleanContext 复核独立父身份、运行状态、策略及循环次数，限定 cycle_index 为 0、阶段 Aspirate 且期限为空。机械、空针筒、阀路、废液位、容量和库存准备统一使用[清洗取液共用准备](<clean-intake-preparation.md>)，来源依赖初始为空。
+StandaloneCleanIntakePumpContext 通过 StandaloneCleanContext 复核独立父身份、运行状态、策略及循环次数，限定当前合法循环的 Aspirate 且期限为空。机械、空针筒、阀路、废液位、容量和库存准备统一使用[清洗取液共用准备](<clean-intake-preparation.md>)。首次来源依赖为空，后续保留固定清洗液来源，并重新核对实际库存版本。
 
 命令取独立策略脉冲及速度，并乘以 SYRINGE 资源方向。名义体积按固定标定精确计算。syringe_clean 来源须有效、为固定来源，库存唯一、已知、批次匹配且无未决影响。可用余额须覆盖本次名义量及原占用。
 

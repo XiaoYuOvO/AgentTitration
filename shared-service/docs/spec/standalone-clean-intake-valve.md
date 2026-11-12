@@ -1,12 +1,12 @@
-# 独立清洗首次取液阀
+# 独立清洗取液阀
 
 ## 范围与前提
 
-[独立清洗定位](<standalone-clean-position-executor.md>)完成下针后，首次循环处于 intake_valve。本入口使用固定 standalone_clean 的 intake_us 和 valve_settle_ms，通过原阀两实体流程切换输出，成功进入 aspirate。[独立取液泵](<standalone-clean-intake-pump.md>)承接 Aspirate 并保存 Settle 原期限；等待推进、后续循环、父完成与服务受理由后续增量接入。
+[独立清洗定位](<standalone-clean-position-executor.md>)完成下针或[循环交接](<standalone-clean-cycle.md>)后，当前循环处于 IntakeValve。本入口使用固定 standalone_clean 的 intake_us 和 valve_settle_ms，通过原阀两实体流程切换输出，成功进入 Aspirate。[独立取液泵](<standalone-clean-intake-pump.md>)承接各次合法循环并保存本次 Settle 原期限。父完成与服务受理由后续增量接入。
 
-StandaloneCleanIntakeValveContext 复用 StandaloneCleanContext，核对独立父身份及固定配置。当前阶段须为 IntakeValve、循环下标为 0、deadline_at 为空，任务运行且无暂停、取消或在途。
+StandaloneCleanIntakeValveContext 复用 StandaloneCleanContext，核对独立父身份及固定配置。当前阶段须为 IntakeValve、循环下标有效、deadline_at 为空，任务运行且无暂停、取消或在途。
 
-针筒内容须已知且精确为空。完整依赖须等于 intakeDependencyVersions(device, [])。设备须同步、空闲、运动许可和阀能力有效，无未决影响，阀版本已知。XYZ 均有有效参考、已知位置及确认停止依据，并处于独立策略废液位及下针深度。
+针筒内容须已知且精确为空。首次来源依赖为空，后续只捕获固定清洗液来源，完整依赖须等于 intakeDependencyVersions(device, 当前来源依赖)。设备须同步、空闲、运动许可和阀能力有效，无未决影响，阀版本已知。XYZ 均有有效参考、已知位置及确认停止依据，并处于独立策略废液位及下针深度。
 
 ## 预留与成功结算
 

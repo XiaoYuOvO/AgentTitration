@@ -1,10 +1,10 @@
-# 独立清洗首次排液阀
+# 独立清洗排液阀
 
 ## 范围与前提
 
-本入口承接[原期限等待](<standalone-clean-wait.md>)到期后的 DispenseValve。首次独立清洗实际切换排液输出，完整成功后进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)承接 ParallelDispense；后续循环、父完成与服务受理按依赖装配。
+本入口承接[原期限等待](<standalone-clean-wait.md>)到期后的 DispenseValve。各次合法独立清洗循环实际切换排液输出，完整成功后进入 ParallelDispense。[双泵](<standalone-clean-parallel-pump.md>)与[循环交接](<standalone-clean-cycle.md>)承接后续液路；抬针、父完成与服务受理按依赖装配。
 
-StandaloneCleanDispenseValveContext 通过 StandaloneCleanContext 核对固定任务、独立父身份、运行及无暂停取消在途。进度限定首次循环 DispenseValve，deadline_at 为空。
+StandaloneCleanDispenseValveContext 通过 StandaloneCleanContext 核对固定任务、独立父身份、运行及无暂停取消在途。进度限定当前合法循环的 DispenseValve，deadline_at 为空。
 
 来源取固定快照的 syringe_clean，须有效且为固定容器。完整来源依赖须恰好一项，来源、批次、来源版本及库存身份须匹配固定快照。库存身份沿用 source_id，库存版本沿用取液结算值。切阀保持库存原值；后续双泵预留再复核实时库存。
 

@@ -95,7 +95,8 @@
 - [前置多循环交接](<../shared-service/docs/spec/pre-clean-cycle.md>)保持中间废液深度，末次抬针后才开始药品取液。代码与验证见[前置循环说明](<../shared-service/docs/impl/pre-clean-cycle.md>)。
 - [添加前置清洗驱动](<../shared-service/docs/spec/pre-clean-driver.md>)完成固定全部循环至清洗 Done，再经原父推进交给来源取液。代码与验证见[前置连续驱动说明](<../shared-service/docs/impl/pre-clean-driver.md>)。
 - [独立清洗初始定位](<../shared-service/docs/spec/standalone-clean-position.md>)定义独立父进度、清洗配置及检查到取液阀前的纯候选，沿用共用定位运动门禁。[定位预留与成功结算](<../shared-service/docs/spec/standalone-clean-position-transition.md>)规定单层在途、两实体提交及重放，已通过事实提交、同步故障与恢复验证。[定位执行器](<../shared-service/docs/spec/standalone-clean-position-executor.md>)已通过独立模拟 Pico 的纯推进、新鲜查询与单元派发。代码与验证见[定位说明](<../shared-service/docs/impl/standalone-clean-position.md>)、[提交说明](<../shared-service/docs/impl/standalone-clean-position-transition.md>)及[执行器说明](<../shared-service/docs/impl/standalone-clean-position-executor.md>)。
-- [独立清洗首次双泵](<../shared-service/docs/spec/standalone-clean-parallel-pump.md>)规定单层在途、WATER 精确占用及完整成功后的空针筒与 LiftAfter。代码与验证见[双泵说明](<../shared-service/docs/impl/standalone-clean-parallel-pump.md>)。
+- [独立清洗循环交接](<../shared-service/docs/spec/standalone-clean-cycle.md>)规定非末次零发送推进、后续取液库存复核及各次液路循环。
+- [独立清洗双泵](<../shared-service/docs/spec/standalone-clean-parallel-pump.md>)规定单层在途、WATER 精确占用及完整成功后的空针筒与 LiftAfter。代码与验证见[双泵说明](<../shared-service/docs/impl/standalone-clean-parallel-pump.md>)。
 - [独立清洗首次排液阀](<../shared-service/docs/spec/standalone-clean-dispense-valve.md>)规定独立排液输出、单层在途及成功后的 ParallelDispense 阶段。代码与验证见[排液阀说明](<../shared-service/docs/impl/standalone-clean-dispense-valve.md>)。
 - [独立清洗原期限等待](<../shared-service/docs/spec/standalone-clean-wait.md>)规定原截止时间、到期前零写入与到期后的单任务推进。代码与验证见[等待说明](<../shared-service/docs/impl/standalone-clean-wait.md>)。
 - [独立清洗首次取液](<../shared-service/docs/spec/standalone-clean-intake-pump.md>)规定独立父进度、精确库存三实体提交与 Settle 原期限保存，代码与验证见[独立取液说明](<../shared-service/docs/impl/standalone-clean-intake-pump.md>)。

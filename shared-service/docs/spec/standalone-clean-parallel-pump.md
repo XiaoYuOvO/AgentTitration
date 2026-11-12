@@ -1,10 +1,10 @@
-# 独立清洗首次双泵
+# 独立清洗双泵
 
 ## 范围与前提
 
-[排液阀](<standalone-clean-dispense-valve.md>)完整成功后，本入口发送同板 PAR，成员依次为 PMOVE SYRINGE 与 PMOVE WATER。完整成功后确认空针筒、结算 WATER 本次库存并进入 LiftAfter。当前限定首次独立清洗循环，后续循环、抬针、父完成及服务受理按依赖接入。
+[排液阀](<standalone-clean-dispense-valve.md>)完整成功后，本入口发送同板 PAR，成员依次为 PMOVE SYRINGE 与 PMOVE WATER。完整成功后确认空针筒、结算 WATER 本次库存并进入 LiftAfter。支持固定次数的各次合法独立清洗循环，[循环交接](<standalone-clean-cycle.md>)承接非末次 LiftAfter；抬针、父完成及服务受理按依赖接入。
 
-StandaloneCleanParallelContext 适配 StandaloneCleanContext，父进度同时提供共用清洗字段，限定首次 ParallelDispense 及空期限。CleanParallelContext 增加保留具体父上下文类型的泛型和 createStandalone 入口，原前后置入口及默认类型保持 Add。
+StandaloneCleanParallelContext 适配 StandaloneCleanContext，父进度同时提供共用清洗字段，限定当前合法循环的 ParallelDispense 及空期限。CleanParallelContext 增加保留具体父上下文类型的泛型和 createStandalone 入口，原前后置入口及默认类型保持 Add。
 
 共用准备核对固定清洗液和 WATER 来源及实时库存，要求已知、批次匹配且无未决影响。清洗液库存版本须等于取液结算捕获值。阀输出须为 standalone_clean.dispense_us，XYZ 仍位于独立废液位及下针深度。设备同步、许可、两泵参考位置及停止依据、资源版本、能力和 PAR_SYRINGE_WATER 沿用原双泵门禁。
 
