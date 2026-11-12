@@ -18,4 +18,4 @@ OutwardHandler 和 ReturnHandler 构造具体半程。预留写入起点、依�
 
 第 2 轮通过 3 个文件、42 项：[振荡持久化](<../../tests/persistence/shake-position.test.ts>)6 项、原[定位提交](<../../tests/persistence/position-effect-commit.test.ts>)28 项、原[振荡核心](<../../tests/application/shake-motion.test.ts>)8 项。覆盖正反方向连续两次完整往返、固定起点、停留期限与到期前拒绝、完整重放、起点/计数篡改、UNKNOWN 冒充成功拒绝、同步失败及旧进度兼容。类型检查、构建和 127 份 Schema 生成通过；lint 为 0 条错误、121 条复杂度警告，比基线增加 1 条。独立只读审查未发现确定缺陷或主流程关键覆盖缺口。
 
-[正式单元派发](<shake-position-executor.md>)已接通模拟 Pico 往返、停留推进和原始 UNKNOWN 保留。循环驱动和父动作完成继续接入。Done 目前只表示最后回程已成功，任务保持 Running，父结果和最终任务状态由后续驱动发布。正式服务仍支持原 4 类计划，M1-G2 保持未完成。
+[正式单元派发](<shake-position-executor.md>)已接通模拟 Pico 往返、停留推进和原始 UNKNOWN 保留，[循环驱动](<shake-driver.md>)已串联固定次数及原期限续跑。Done 目前只表示最后回程已成功，任务保持 Running，父结果和最终任务状态继续接入。正式服务仍支持原 4 类计划，M1-G2 保持未完成。

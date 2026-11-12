@@ -18,4 +18,4 @@
 
 第 3 轮通过 2 个文件、30 项测试，其中振荡核心 8 项、原定位 22 项。类型检查、构建及 127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告，比基线未增加。独立只读审查未发现确定核心缺陷或本增量主流程关键覆盖缺口。
 
-[RACK 模拟有限运动](<simulated-rack.md>)、[新鲜状态及管理结果投影](<rack-state-commit.md>)和[振荡持久化往返](<shake-transition.md>)已接通。后续完成循环及停留驱动、父结果和正式服务装配。M1-G2 保持未完成。
+[RACK 模拟有限运动](<simulated-rack.md>)、[新鲜状态及管理结果投影](<rack-state-commit.md>)、[振荡持久化往返](<shake-transition.md>)和[循环驱动](<shake-driver.md>)已接通。后续完成父结果和正式服务装配。M1-G2 保持未完成。
