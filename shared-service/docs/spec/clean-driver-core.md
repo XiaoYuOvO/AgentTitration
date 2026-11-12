@@ -2,19 +2,19 @@
 
 ## 范围与装配
 
-CleanDriver 共用前、后置清洗的阶段循环。[前置驱动](<pre-clean-driver.md>)与[后置驱动](<post-clean-driver.md>)通过具体 CleanDriverScope 装配，原后置公开入口保持原行为。
+CleanDriver 共用前、后置及独立清洗的阶段循环。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)与[独立驱动](<standalone-clean-driver.md>)通过具体 CleanDriverScope 装配，已有公开入口保持原行为。
 
-共用核心放在 application/tasks/clean-driver*.ts。执行契约使用 CleanDriverStatus、CleanDriverCode 和有限失败联合。前、后置执行契约按所属名称导出同一契约，沿用原请求和返回字段。
+共用核心放在 application/tasks/clean-driver*.ts。执行契约使用 CleanDriverStatus、CleanDriverCode 和有限失败联合。请求、范围、执行器与阶段服务按 CleanDriverAction（ActionType.Add | ActionType.Clean）关联类型，默认 ActionType.Add。具体入口保留各自动作类型和原返回字段。
 
-CleanDriverScope 定义 initial、read、executors 和固定阶段表。受控上下文提供固定定义、当前任务、当前设备、父进度和清洗进度，并提供位置决策与查询资格。固定定义由各范围复核，实时实体每步读回。
+CleanDriverScope 定义 initial、read、executors 和固定阶段表。受控上下文提供固定定义、当前任务、当前设备、保留动作判别的未完成父进度和共用清洗视图，并提供位置决策与查询资格。固定定义由各范围复核，实时实体每步读回。
 
-原具体执行器在驱动构造时固定装配。共用执行器视图只要求实际调用的方法，不要求继承相同基类。前、后置范围保持各自领域门禁。
+原具体执行器在驱动构造时固定装配。共用执行器视图只要求实际调用的方法，不要求继承相同基类。各范围保持自己的领域门禁。
 
 ## 阶段与领域归属
 
 createCleanStages 构造覆盖全部 11 个 CleanStage 的静态处理器表。初始定位、取液阀、取液、原期限等待、排液阀、双泵和 Done 处理器共用。
 
-LiftAfter 处理器由范围固定传入。前置使用原位置处理器。后置使用具体子类，非末次交给原循环提交，末次复用位置处理器。后置库存读取和循环草稿保留在后置模块。
+LiftAfter 处理器由范围固定传入。前置使用原位置处理器。后置与独立范围各用具体子类，非末次交给所属循环提交，末次复用位置处理器。库存读取和循环草稿保留在所属模块。
 
 位置决策表覆盖命令、纯推进及暂停。仅 DeviceNotReady、最近定位关联有效且原查询上下文允许时查询。已分类的资格错误返回不允许查询，其他异常阻塞。
 
@@ -30,7 +30,7 @@ LiftAfter 处理器由范围固定传入。前置使用原位置处理器。后�
 
 同一实例跨等待保留固定定义、存储代次及通信代次。继续调用和每个阶段均检查普通授权及原通信代次。跨代次变化阻塞。核心保留原子执行器错误，阻塞后返回 DriverBlocked。
 
-后置循环提交在原范围内核对当前库存和刷盘回执。共用服务提供本次存储代次，回执代次须一致。核心随后检查普通授权、通信代次及发布版本。
+后置与独立循环提交在所属范围核对当前库存和刷盘回执。共用服务提供本次存储代次，回执代次须一致。核心随后检查普通授权、通信代次及发布版本。
 
 ## 验证
 

@@ -2,7 +2,7 @@
 
 ## 范围与当前前提
 
-[末次抬针](<standalone-clean-lift-after.md>)将独立父进度置为 Done/completed=false。本入口零发送结束父清洗，保存完成结果及设备液路的上一个完成动作。连续驱动与服务受理后续装配。
+[末次抬针](<standalone-clean-lift-after.md>)将独立父进度置为 Done/completed=false。[独立连续驱动](<standalone-clean-driver.md>)返回该状态，由调用方使用本入口零发送结束父清洗，保存完成结果及设备液路的上一个完成动作。正式服务受理另行装配。
 
 StandaloneCleanCompletionContext 复用 StandaloneCleanContext 核对固定任务、独立父身份、次数、运行状态及空暂停取消在途。限定末次循环、Done、空期限，固定废液位与来源依赖须匹配。设备同步、空闲、许可和阀能力有效且无未决影响。液路及针筒内容已知，针筒精确为空，阀版本有效。XYZ 有参考与停止依据，XY 位于固定废液位，Z 为 0。两泵能力、参考、版本、位置和停止已知有效，位置位于固定行程内。完整依赖等于 parallelPumpDependencyVersions，保留清洗液与 WATER 捕获库存依据。时间须为有效安全整数。
 
