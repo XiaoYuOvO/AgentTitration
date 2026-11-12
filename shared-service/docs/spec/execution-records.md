@@ -49,7 +49,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | task_accepted | 原计划、初始液量及固定配置、布局、标定快照 |
 | task_control_committed | 暂停、取消、恢复或终态的状态提交 |
 | add_lifecycle_committed | 添加的[启动检查](<add-inspection-commit.md>)、[取液准备](<add-intake-commit.md>)及后续批次、清洗交接和[父完成](<add-completion.md>) |
-| dropwise_lifecycle_committed | 滴加的[原子启动、首次阶段选择或暂停](<dropwise-inspection-commit.md>) |
+| dropwise_lifecycle_committed | 滴加的[原子启动、首次阶段选择或暂停](<dropwise-inspection-commit.md>)及[来源补取准备](<dropwise-intake-commit.md>) |
 | shake_lifecycle_committed | 振荡最后成功回程后的[父动作结果与任务完成](<shake-completion.md>) |
 | send_intent | 原生操作、参数、成员、候选编号与发送范围 |
 | protocol_registered | 当前代次下已验证的 Pico 登记事实 |

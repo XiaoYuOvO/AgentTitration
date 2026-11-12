@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-滴加完成[首次检查](<dropwise-inspection-commit.md>)进入 Source 后，构造网格来源取液传输。本入口只产生单任务候选，实际来源定位、阀、泵和准备提交后续接入。预算在排向目标时才确认，来源库存由实际取液结算。
+滴加完成[首次检查](<dropwise-inspection-commit.md>)进入 Source 后，构造网格来源取液传输。本入口产生单任务候选，由[准备提交](<dropwise-intake-commit.md>)负责私存重算和重放，实际来源定位、阀和泵后续接入。预算在排向目标时才确认，来源库存由实际取液结算。
 
 prepareDropwiseIntake 接收 task、device、inventories、now_ms 和新的传输节点 UUID。DropwiseIntakeContext 捕获固定定义及冻结副本，以当前任务和设备、库存复核本次前提。输入与状态错误使用 DropwiseIntakeError.InvalidState，节点错误使用 InvalidIdentity，运行前提不足使用 PreconditionFailed。
 
