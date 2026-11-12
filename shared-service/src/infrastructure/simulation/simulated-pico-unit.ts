@@ -12,6 +12,7 @@ export type RegisteredRequest = { id: number; content: string; result: WireFrame
 export interface SimulatedUnitContext {
   readonly pumps: Record<Pump, PumpState>;
   readonly z: PumpState;
+  readonly rack: PumpState;
   readonly platform: PlatformMotionState;
   readonly valve: ValveState;
   armed: boolean;
@@ -21,7 +22,7 @@ export interface SimulatedUnitContext {
   result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown, data: string): void;
 }
 export abstract class SimulatedPicoUnit {
-  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy;
+  abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
   readonly count: number = 1;
   protected constructor(readonly request: RegisteredRequest, readonly finish_at: number, readonly deadline: number) {}
   abstract busy(resource: StateResource): boolean;
@@ -91,6 +92,27 @@ export class SimulatedZUnit extends SimulatedPicoUnit {
     if (z.counter !== null) z.counter += delta;
     context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
     context.result(this.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${z.version},${delta},${delta},${delta}`);
+  }
+}
+export class SimulatedRackUnit extends SimulatedPicoUnit {
+  override readonly operation = NativeOperation.RackMove;
+  constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.RackMove>, now: number, delay: number) {
+    super(request, now + delay, now + command.params.timeout_ms);
+  }
+  override busy(resource: StateResource): boolean { return resource === DeviceResource.Rack; }
+  override finish(context: SimulatedUnitContext, now: number): void {
+    const rack = context.rack, delta = this.command.params.delta_steps, timedOut = this.deadline < this.finish_at;
+    rack.version++; rack.updated_at = now;
+    if (timedOut) {
+      rack.reference = ReferenceKind.Unknown; rack.position = null; rack.counter = null;
+      context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout;
+      context.result(this.request, TerminalCode.Unknown, `OPERATION_TIMEOUT,U,UNKNOWN,${rack.version},${delta},${delta},?`);
+      return;
+    }
+    if (rack.position !== null) rack.position += delta;
+    if (rack.counter !== null) rack.counter += delta;
+    context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
+    context.result(this.request, TerminalCode.Ok, `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${rack.version},${delta},${delta},${delta}`);
   }
 }
 export class SimulatedXyUnit extends SimulatedPicoUnit {

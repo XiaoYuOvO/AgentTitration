@@ -15,7 +15,7 @@ import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage, simulatedPumpLimits, simulatedPositionLimits } from "./simulated-capabilities.js";
 import type { SimulatedPositionResource } from "./simulated-capabilities.js";
-import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit, SimulatedXyUnit } from "./simulated-pico-unit.js";
+import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit, SimulatedXyUnit, SimulatedRackUnit } from "./simulated-pico-unit.js";
 import type { PumpState, ValveState, PlatformMotionState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
@@ -57,7 +57,7 @@ function supportsPosition(resource: string, context: PicoContext): resource is S
 }
 
 type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
-  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy;
+  | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | DeviceResource.Platform | SimulatedPositionResource | DeviceResource.Valve;
 
@@ -110,6 +110,9 @@ class ZStateHandler extends PicoStateHandler<DeviceResource.Z> {
     positionState(resource, request, context, now);
   }
 }
+class RackStateHandler extends PicoStateHandler<DeviceResource.Rack> {
+  override handle(resource: DeviceResource.Rack, request: RegisteredRequest, context: PicoContext, now: number): void { positionState(resource, request, context, now); }
+}
 class ValveStateHandler extends PicoStateHandler<DeviceResource.Valve> {
   override handle(resource: DeviceResource.Valve, request: RegisteredRequest, context: PicoContext, now: number): void {
     const valve = context.valve;
@@ -120,7 +123,7 @@ class ValveStateHandler extends PicoStateHandler<DeviceResource.Valve> {
 }
 const stateHandlers: { readonly [R in SimulatedStateResource]: PicoStateHandler<R> } = Object.freeze({
   [DeviceResource.System]: new SystemStateHandler(), [DeviceResource.Platform]: new PlatformStateHandler(),
-  [DeviceResource.X]: new XStateHandler(), [DeviceResource.Y]: new YStateHandler(),
+  [DeviceResource.X]: new XStateHandler(), [DeviceResource.Y]: new YStateHandler(), [DeviceResource.Rack]: new RackStateHandler(),
   [DeviceResource.Syringe]: new SyringeStateHandler(),
   [DeviceResource.Water]: new WaterStateHandler(),
   [DeviceResource.Uv]: new UvStateHandler(), [DeviceResource.Valve]: new ValveStateHandler(), [DeviceResource.Z]: new ZStateHandler(),
@@ -293,7 +296,7 @@ class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
     context.active = new SimulatedZUnit(request, command, now, context.operationDelayMs);
   }
 }
-function xyAxisRejection(state: PumpState, resource: DeviceResource.X | DeviceResource.Y, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
+function positionRejection(state: PumpState, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Rack, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
   if (state.reference !== ReferenceKind.Manual || state.position === null) return PicoRejectionReason.ReferenceRequired;
   const limits = simulatedPositionLimits(resource);
   if (speed < limits.min_speed || speed > limits.max_speed || Math.abs(delta) > limits.max_delta
@@ -309,8 +312,8 @@ class MoveXyHandler extends PicoCommandHandler<NativeOperation.MoveXy> {
     if ([context.version, platform.version, platform.x.version, platform.y.version].some(version => version >= MAX_VERSION - 1)) {
       context.reject(request, PicoRejectionReason.VersionExhausted); return;
     }
-    const rejected = xyAxisRejection(platform.x, DeviceResource.X, params.dx, params.sx, context)
-      ?? xyAxisRejection(platform.y, DeviceResource.Y, params.dy, params.sy, context);
+    const rejected = positionRejection(platform.x, DeviceResource.X, params.dx, params.sx, context)
+      ?? positionRejection(platform.y, DeviceResource.Y, params.dy, params.sy, context);
     if (rejected !== null) { context.reject(request, rejected); return; }
     if (context.z.reference !== ReferenceKind.Manual || context.z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
     if (!context.zSafe()) { context.reject(request, PicoRejectionReason.InvalidState); return; }
@@ -318,6 +321,20 @@ class MoveXyHandler extends PicoCommandHandler<NativeOperation.MoveXy> {
     for (const state of [platform.x, platform.y]) { state.version++; state.updated_at = now; }
     platform.version++; context.bump(); context.mode = MotionMode.Running; context.boardsStopped = false;
     context.active = new SimulatedXyUnit(request, command, now, context.operationDelayMs);
+  }
+}
+class RackMoveHandler extends PicoCommandHandler<NativeOperation.RackMove> {
+  protected override readonly requiresIdle = true;
+  protected override execute(command: SimulatedCommand<NativeOperation.RackMove>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const params = command.params, rack = context.rack;
+    if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
+    if (rack.version !== params.rack_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
+    if (rack.version >= MAX_VERSION - 1 || context.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+    if (params.timeout_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
+    const rejected = positionRejection(rack, DeviceResource.Rack, params.delta_steps, params.speed_raw, context);
+    if (rejected !== null) { context.reject(request, rejected); return; }
+    rack.version++; rack.updated_at = now; context.bump(); context.mode = MotionMode.Running; context.boardsStopped = false;
+    context.active = new SimulatedRackUnit(request, command, now, context.operationDelayMs);
   }
 }
 class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
@@ -341,7 +358,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Arm]: new ArmHandler(),
   [NativeOperation.Disarm]: new DisarmHandler(),
   [NativeOperation.PumpMove]: new PumpMoveHandler(), [NativeOperation.Parallel]: new ParallelPumpHandler(), [NativeOperation.MoveZ]: new MoveZHandler(), [NativeOperation.MoveXy]: new MoveXyHandler(),
-  [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
+  [NativeOperation.RackMove]: new RackMoveHandler(), [NativeOperation.Halt]: new IdleHaltHandler(), [NativeOperation.Recover]: new RecoverHandler(), [NativeOperation.Valve]: new ValveHandler(),
 });
 function supportsCommand(command: NativeCommandDescription): command is SimulatedCommand<SimulatedOperation> {
   return Object.hasOwn(commandHandlers, command.operation);
@@ -359,11 +376,12 @@ class PicoContext {
     [DeviceResource.Uv]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
   };
   readonly z: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
+  readonly rack: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
   readonly platform: PlatformMotionState = { version: 1,
     x: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
     y: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 } };
   readonly positions: Readonly<Record<SimulatedPositionResource, PumpState>> = Object.freeze({ ...this.pumps,
-    [DeviceResource.X]: this.platform.x, [DeviceResource.Y]: this.platform.y, [DeviceResource.Z]: this.z });
+    [DeviceResource.X]: this.platform.x, [DeviceResource.Y]: this.platform.y, [DeviceResource.Z]: this.z, [DeviceResource.Rack]: this.rack });
   private readonly retained = new Map<number, RegisteredRequest>();
   lastReceived = 0;
   lastTerminal = 0;
