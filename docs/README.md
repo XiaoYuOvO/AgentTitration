@@ -87,6 +87,7 @@
 - [添加来源取液驱动](<../shared-service/docs/spec/add-intake-driver.md>)串联来源定位、查询、切阀、取液和安全抬针，返回目标准备所需状态。代码与验证见[连续取液说明](<../shared-service/docs/impl/add-intake-driver.md>)。
 - [取排液阶段共用核心](<../shared-service/docs/spec/dispense-driver-core.md>)统一传输阶段循环，由专用上下文与执行器固定装配。代码与验证见[共用核心说明](<../shared-service/docs/impl/dispense-driver-core.md>)。
 - [添加父动作收尾](<../shared-service/docs/spec/add-completion.md>)规定零次和完成清洗两条路径、任务及液路原子完成，以及动作结果重放。代码和验证见[父动作收尾说明](<../shared-service/docs/impl/add-completion.md>)。
+- [清洗循环共用检查](<../shared-service/docs/spec/clean-cycle-core.md>)核对循环交接现场与当前清洗液库存，具体策略由专用上下文捕获。
 - [添加后置循环交接](<../shared-service/docs/spec/post-clean-cycle.md>)规定单任务交接、清洗液来源切换及连续液路循环。代码和验证见[循环交接说明](<../shared-service/docs/impl/post-clean-cycle.md>)。
 - [添加后置末次抬针](<../shared-service/docs/spec/post-clean-lift-after.md>)规定安全高度、完整来源依赖及原两实体定位流程。代码和验证见[后置抬针说明](<../shared-service/docs/impl/post-clean-lift-after.md>)。
 - [添加后置清洗双泵](<../shared-service/docs/spec/post-clean-parallel-pump.md>)规定独立后置双泵、WATER 库存结算及原 3 个观测。代码和验证见[后置双泵说明](<../shared-service/docs/impl/post-clean-parallel-pump.md>)。

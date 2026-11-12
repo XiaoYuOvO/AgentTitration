@@ -4,7 +4,7 @@
 
 [后置双泵](<post-clean-parallel-pump.md>)成功后保留 LiftAfter。尚有循环时，独立单任务提交将清洗推进至下一次 IntakeValve。XYZ 保持在后置废液位和下针深度，全部液路循环结束后才由[末次抬针](<post-clean-lift-after.md>)返回安全高度。
 
-范围保持首次已送满添加批次，支持固定 post_clean_count 的全部循环。父添加保持 PostClean 和未完成，末次抬针后交给[父动作收尾](<add-completion.md>)。[后置连续驱动](<post-clean-driver.md>)组织原液路和交接，完整添加驱动继续承接父流程。
+范围承接全部添加已送满后的末批，支持固定 post_clean_count 的全部循环。父添加保持 PostClean 和未完成，末次抬针后交给[父动作收尾](<add-completion.md>)。[后置连续驱动](<post-clean-driver.md>)组织原液路和交接，完整添加驱动继续承接父流程。
 
 ## 上下文与来源
 
@@ -14,7 +14,7 @@ PostCleanContext 的共同边界接受 0 到 cycle_count-1 的下标。次数匹
 
 新增 createCycle，限定 LiftAfter、空期限、固定清洗液和 WATER 来源及尚有下一次循环。当前完整依赖须匹配 parallelPumpDependencyVersions。设备同步、空闲、许可有效且无未决影响，针筒已知为空，两泵位置和停止依据已知有效。XYZ 仍须参考有效并停止在后置废液位。
 
-循环交接读取固定清洗液库存，要求唯一、已知、批次匹配、无未决影响，版本等于当前捕获依据。下一阶段只保存这份清洗液来源，并使用 intakeDependencyVersions。原双泵中的 WATER 资源和来源在双泵阶段重新捕获。
+循环交接读取固定清洗液库存，要求唯一、已知、批次匹配、无未决影响，版本等于当前捕获依据。现场与库存检查由[共用循环上下文](<clean-cycle-core.md>)实现，后置类继续负责策略及非末次阶段捕获。下一阶段只保存这份清洗液来源，并使用 intakeDependencyVersions。原双泵中的 WATER 资源和来源在双泵阶段重新捕获。
 
 ## 单任务生命周期提交
 
