@@ -4,6 +4,8 @@
 
 [各次液路循环](<standalone-clean-cycle.md>)全部完成后，本入口将 Z 抬至安全高度 0，独立父进度进入 Done，completed 保持 false。中间 LiftAfter 继续循环交接，末次抬针完成后由后续父动作收尾。正式服务保持现有受理范围。
 
+CleanActionProgressSchema 的活动阶段增加 Done，允许 Done/completed=false 保存抬针结果；原 Done/completed=true 继续表示父动作已完成。其他动作的进度 Schema 保持原值。
+
 StandaloneCleanLiftAfterContext 通过 StandaloneCleanContext 核对固定任务、独立身份、运行及无暂停取消在途，限定 LiftAfter、空期限且 cycle_index+1 等于固定 cycle_count。使用 cleanLiftSourcesMatch 复核固定清洗液和 WATER 来源、批次、来源版本及库存身份，按库存身份去重。
 
 完整依赖使用 parallelPumpDependencyVersions，保留双泵资源与两种来源的捕获库存版本。已知空针筒、双泵已知位置和停止依据、资源版本以及无未决影响为必要前提。未知内容或泵状态返回 DeviceUnknown；内容非空、来源失配、完整依赖失配或已知未停止返回 PreconditionFailed。设备就绪、参考、许可、行程及 Z 版本沿用 PositionMotionContext。
@@ -28,6 +30,6 @@ StandaloneCleanLiftAfterExecutor 浅继承 PositionExecutor，绑定专用 Clean
 
 独立 Pico Worker 实际串联两次取液、等待、排液阀和双泵，再执行末次 MZ 到 0。核对独立父 Done、completed=false、来源与 WATER 依赖保留、库存预算原值和完整重放。
 
-初始化前将废液深度固定为 0，沿原定位规则走已知零位移下针。完成各次液路后验证抬针纯推进零发送；Z 停止未知时使用 MZ0。中间循环、来源失配、WATER 旧依赖和错误请求拒绝。私存及合法哈希重放拒绝两阶段下一进度或依赖篡改，验证预留刷盘前零发送、结算刷盘前不发布、同步失败、UNKNOWN 及恢复后旧结算拒绝。
+初始化前将废液深度固定为 0，沿原定位规则走已知零位移下针。完成各次液路后验证抬针纯推进零发送。另从已完成两次液路的内容构造独立声明夹具，初始化新的实际模拟 Pico 及权威日志，Z=0 且停止未知；核对纯推进拒绝、专用执行器实际 MZ0、两实体结算和完整重放。未知内容或泵状态、非空及已知未停止须在专用上下文返回对应暂停，并在执行器拒绝时保持零发送和原状态。中间循环、来源失配、WATER 旧依赖和错误请求拒绝。私存及合法哈希重放拒绝两阶段下一进度或依赖篡改，验证预留刷盘前零发送、结算刷盘前不发布、同步失败、UNKNOWN 及恢复后旧结算拒绝。
 
 运行类型检查、构建及 Schema 生成和 lint，回归独立初始定位与循环、前后置末次抬针及定位提交。关键测试按文件执行，从第 1 轮计数，最多 3 轮。遵守[项目约定](<../../../AGENTS.md#功能交付与验证>)，方案先单独提交再编码。
