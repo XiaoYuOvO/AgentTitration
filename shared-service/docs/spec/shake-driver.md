@@ -8,7 +8,7 @@ ShakeDriver 串联[振荡正式单元执行器](<shake-position-executor.md>)及
 
 请求绑定任务、当前任务版本、父 action_id/action_index/node_id 及关联信息。构造参数复用单元执行器依赖，另注入 next_id UUID 工厂。请求和快照引用在入口及构造时独立复制。结果使用 Succeeded、Waiting、Rejected、Blocked 闭合枚举；Succeeded 保存已发布任务及父完成回执，错误保留驱动、单元执行器及父完成入口的有限代码联合。完成写入失败使用 CompletionNotDurable。
 
-专用上下文复用 ValidatedTaskDefinition，读取当前任务与设备，核对 Running、无暂停/取消/在途、固定动作与身份、循环总数及阶段完成关系。旧版本或错误身份在首次派发前普通拒绝。阶段从完整 ShakeStage 集合收窄；Inspect 可无起点，其他阶段须保留固定起点。Done 要求循环数等于固定次数。
+专用上下文复用 ValidatedTaskDefinition，读取当前任务与设备；Accepted 空进度通过[首次预留原子启动](<shake-start.md>)建立内存候选，开始状态随首个预留发布。上下文核对 Running 候选或已发布进度、无暂停/取消/在途、固定动作与身份、循环总数及阶段完成关系。旧版本或错误身份在首次派发前普通拒绝。阶段从完整 ShakeStage 集合收窄；Inspect 可无起点，其他阶段须保留固定起点。Done 要求循环数等于固定次数。
 
 ## 阶段与读回
 
