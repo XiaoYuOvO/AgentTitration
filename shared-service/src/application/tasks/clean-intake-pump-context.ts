@@ -62,7 +62,9 @@ export class CleanIntakePumpContext {
     readonly reserved_total: NonNegativeRationalValue, readonly remaining_after: NonNegativeRationalValue) { Object.freeze(this); }
   static create(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
     const context = PreCleanContext.create(input, fixed);
-    return CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.pre_clean, []);
+    const pump = CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.pre_clean, context.clean.cycle_index === 0 ? [] : context.progress.dependency_versions.sources);
+    if (context.clean.cycle_index > 0) check(sameValue(context.progress.dependency_versions, pump.dependencies()), Code.PreconditionFailed);
+    return pump;
   }
   static createPost(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
     const context = PostCleanContext.createIntake(input, fixed);

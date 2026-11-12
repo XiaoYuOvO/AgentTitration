@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
@@ -15,9 +15,13 @@ import { createAddInspectionInput, nonemptyInspection } from "./add-inspection.j
 import { addDriverHeartbeat } from "./add-driver-heartbeat.js";
 import { fixtureId } from "./action-context.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
+import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 
-export async function serviceAddRuntime(initial: Readonly<{ nonempty?: boolean; partial_stock?: boolean; skip?: boolean }> = {}) {
-  const base = initial.nonempty ? nonemptyInspection() : createAddInspectionInput(initial.skip ?? true);
+export async function serviceAddRuntime(initial: Readonly<{ nonempty?: boolean; partial_stock?: boolean; skip?: boolean; pre_count?: number }> = {}) {
+  const original = initial.nonempty ? nonemptyInspection() : createAddInspectionInput(initial.skip ?? true), { content_hash: _hash, ...snapshot } = original.task.value.snapshot;
+  const content = { ...snapshot, actions: { ...snapshot.actions, pre_clean: { ...snapshot.actions.pre_clean, cycles: initial.pre_count ?? snapshot.actions.pre_clean.cycles } } };
+  const base = { ...original, task: { ...original.task, value: { ...original.task.value,
+    snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
   const seed = { ...base, inventories: base.inventories.map(entry => {
     if (!initial.partial_stock || entry.entity_id !== fixtureId(41)) return entry;
     if (entry.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");

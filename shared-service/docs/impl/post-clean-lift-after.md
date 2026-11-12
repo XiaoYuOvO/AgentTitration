@@ -6,7 +6,7 @@
 
 [PostCleanContext](<../../src/application/actions/post-clean-position.ts>)增加 createLiftAfter，限定最后一次循环的 LiftAfter 和空期限。入口共用固定添加身份、全量及唯一预算检查，并复用固定清洗液及 WATER 来源匹配。
 
-[PostCleanLiftAfterContext](<../../src/application/actions/post-clean-lift-after.ts>)浅继承清洗定位上下文，使用 parallelPumpDependencyVersions 刷新完整依赖。原 LiftAfterHandler 检查空针筒、两泵已知位置及确认停止，再调用共用定位核心。前置属性限定单循环，后置覆写属性仅允许最后一次循环。
+[PostCleanLiftAfterContext](<../../src/application/actions/post-clean-lift-after.ts>)浅继承清洗定位上下文，使用 parallelPumpDependencyVersions 刷新完整依赖。原 LiftAfterHandler 检查空针筒、两泵已知位置及确认停止，再调用共用定位核心。前后置属性分别核对固定次数，均只允许最后一次循环。
 
 共用来源保留 1 份捕获依赖，独立来源保留 2 份。定位不改动库存版本。两泵或内容未知时锁定，已知非空、未停止及旧 WATER 依赖返回前提失败。
 

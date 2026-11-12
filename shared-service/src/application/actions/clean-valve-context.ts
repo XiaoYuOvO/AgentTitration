@@ -23,7 +23,7 @@ abstract class CleanValveStage { abstract prepare(context: PreCleanContext): Pre
 class IntakeValveStage extends CleanValveStage {
   override prepare(context: PreCleanContext): Prepared {
     requireEmptySyringe(context);
-    return { output_us: context.definition.snapshot.actions.pre_clean.intake_us, next_stage: CleanStage.Aspirate, sources: [] };
+    return { output_us: context.definition.snapshot.actions.pre_clean.intake_us, next_stage: CleanStage.Aspirate, sources: context.clean.cycle_index === 0 ? [] : context.progress.dependency_versions.sources };
   }
 }
 class DispenseValveStage extends CleanValveStage {

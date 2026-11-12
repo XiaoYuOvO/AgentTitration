@@ -4,7 +4,7 @@
 
 ## 纯检查及受理
 
-AddServiceTaskDriver 构造固定任务候选及父节点，再调用原 prepareAddInspectionCommit。检查暂停或所需前清洗次数不为 1 时，服务在登记前拒绝请求。缺少工厂同样返回前提错误。
+AddServiceTaskDriver 构造固定任务候选及父节点，再调用原 prepareAddInspectionCommit。检查暂停时，服务在登记前拒绝请求。固定前清洗次数由完整驱动执行，支持[前置多循环](<pre-clean-cycle.md>)。缺少工厂返回前提错误。
 
 检查不发布实体，也不调用工厂。受理记录刷盘后，后台从原 Accepted 实体重新提交检查和启动。实际选量及库存由原 Source 门禁复核。
 
@@ -22,7 +22,7 @@ AddServiceTaskDriver 构造固定任务候选及父节点，再调用原 prepare
 
 [服务添加测试](<../../tests/application/service-add.test.ts>)使用[独立设备夹具](<../../tests/fixtures/service-add.ts>)。主流程验证首次受理、原子启动和完整完成。前后清洗用例验证 3 次原期限等待，期间查询、去重及跨用途名额保持可用。
 
-受理同步门禁检查工厂未启动和任务未发布。默认能力、缺失工厂、检查暂停及前置多循环在登记前拒绝。运行中暂停、选量不足、写入失败和 UNKNOWN 分别核对名额保留。
+受理同步门禁检查工厂未启动和任务未发布。默认能力、缺失工厂及检查暂停在登记前拒绝。两次前清洗用例核对受理、完成、去重、累计库存和完整重放。运行中暂停、选量不足、写入失败和 UNKNOWN 分别核对名额保留。
 
 [独立运行会话](<runtime-add-service.md>)已发布 single_add，使用同一添加工厂和设备准备。
 

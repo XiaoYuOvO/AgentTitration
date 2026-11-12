@@ -1,10 +1,10 @@
 # 清洗完成后推进父添加
 
-[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入 DoneHandler，遵守[父添加推进规格](<../spec/clean-parent-advance.md>)。默认单循环清洗发布 done 后，原 CleanPositionExecutor.advance 只提交任务，将父进度交接到 Source。[首次来源准备](<add-intake-preparation.md>)继续捕获药品来源并生成取液批次候选。
+[清洗定位上下文](<../../src/application/actions/clean-position.ts>)已接入 DoneHandler，遵守[父添加推进规格](<../spec/clean-parent-advance.md>)。最后一次循环清洗发布 done 后，原 CleanPositionExecutor.advance 只提交任务，将父进度交接到 Source。[首次来源准备](<add-intake-preparation.md>)继续捕获药品来源并生成取液批次候选。
 
 ## 完成前提与下一进度
 
-DoneHandler 是静态阶段表中的具体类。原 PreCleanContext 继续核对运行任务、固定添加身份和清洗子节点。处理器复核默认单循环、空期限及固定来源捕获依据。
+DoneHandler 是静态阶段表中的具体类。原 PreCleanContext 继续核对运行任务、固定添加身份和清洗子节点。处理器复核最后一次循环、空期限及固定来源捕获依据。
 
 当前针筒须已知为空，两泵及 Z 的位置和停止依据须已知。两泵和 Z 均须停止，Z 须位于 0。未知依据返回锁定暂停，非安全高度或已知未停止返回普通暂停。
 
@@ -24,4 +24,4 @@ DoneHandler 是静态阶段表中的具体类。原 PreCleanContext 继续核对
 
 独立模拟 Pico Worker 完成整个默认清洗流程后，通过原 advance 交接到 Source。测试核对同步门控、零新增发送及完整重放。私存分别拒绝目标阶段、来源依据和预算篡改。同步失败保留旧状态，正式恢复后拒绝旧交接候选。
 
-第 3 轮通过 4 个文件、35 项测试，其中父进度交接新增 8 项。回归覆盖末次抬针、原清洗纯进度持久化及定位执行器。类型检查、构建及 109 份 Schema 生成通过，lint 为 0 条错误、97 条复杂度警告。
+父进度交接 8 项回归通过。前置多循环另验证全部循环结束后才进入 Source。当前验证与质量检查结果见[前置多循环](<pre-clean-cycle.md#验证结果>)。

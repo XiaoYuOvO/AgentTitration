@@ -9,7 +9,7 @@ import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "
 import { RecoveryInputSchema } from "./recovery-input.js";
 import { TaskEntityChangeSchema } from "./task-commit.js";
 
-export enum AddLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", ContinuePostClean = "continue_post_clean", Complete = "complete" }
+export enum AddLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", ContinuePostClean = "continue_post_clean", ContinuePreClean = "continue_pre_clean", Complete = "complete" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -48,6 +48,11 @@ export const AddPostCleanCycleCommitSchema = closed({ event_type: Type.Literal(J
 const cycleEnvelope = createJournalRecordSchema(JournalEventType.AddLifecycleCommitted, closed({ ...cyclePayload.properties, ...fields }));
 export const AddPostCleanCycleRecordSchema = closed({ ...cycleEnvelope.properties, correlation });
 export type AddPostCleanCycleCommit = DeepReadonly<Static<typeof AddPostCleanCycleCommitSchema>>;
+const preCyclePayload = closed({ ...cyclePayload.properties, operation: Type.Literal(AddLifecycleOperation.ContinuePreClean) });
+export const AddPreCleanCycleCommitSchema = closed({ event_type: Type.Literal(JournalEventType.AddLifecycleCommitted), correlation, ...fields, payload: preCyclePayload });
+const preCycleEnvelope = createJournalRecordSchema(JournalEventType.AddLifecycleCommitted, closed({ ...preCyclePayload.properties, ...fields }));
+export const AddPreCleanCycleRecordSchema = closed({ ...preCycleEnvelope.properties, correlation });
+export type AddPreCleanCycleCommit = DeepReadonly<Static<typeof AddPreCleanCycleCommitSchema>>;
 const completePayload = closed({ operation: Type.Literal(AddLifecycleOperation.Complete), device_id: Uuid, expected_device_version: PositiveInteger,
   parent_node_id: Uuid, completion_event_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms,
   action_result: closed({ ...ActionResultSchema.properties, progress: AddProgressSchema.anyOf[1] }) });
@@ -57,9 +62,9 @@ export const AddCompletionCommitSchema = closed({ event_type: Type.Literal(Journ
 const completeEnvelope = createJournalRecordSchema(JournalEventType.AddLifecycleCommitted, closed({ ...completePayload.properties, ...completeFields }));
 export const AddCompletionRecordSchema = closed({ ...completeEnvelope.properties, correlation });
 export type AddCompletionCommit = DeepReadonly<Static<typeof AddCompletionCommitSchema>>;
-export const AddLifecycleCommitSchema: TUnion<[typeof AddInspectionCommitSchema, typeof AddIntakeCommitSchema, typeof AddTargetCommitSchema, typeof AddBatchFinishCommitSchema, typeof AddPostCleanCycleCommitSchema, typeof AddCompletionCommitSchema]>
-  = Type.Union([AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddPostCleanCycleCommitSchema, AddCompletionCommitSchema]);
-export const AddLifecycleRecordSchema: TUnion<[typeof AddInspectionRecordSchema, typeof AddIntakeRecordSchema, typeof AddTargetRecordSchema, typeof AddBatchFinishRecordSchema, typeof AddPostCleanCycleRecordSchema, typeof AddCompletionRecordSchema]>
-  = Type.Union([AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema, AddCompletionRecordSchema]);
+export const AddLifecycleCommitSchema: TUnion<[typeof AddInspectionCommitSchema, typeof AddIntakeCommitSchema, typeof AddTargetCommitSchema, typeof AddBatchFinishCommitSchema, typeof AddPostCleanCycleCommitSchema, typeof AddCompletionCommitSchema, typeof AddPreCleanCycleCommitSchema]>
+  = Type.Union([AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddPostCleanCycleCommitSchema, AddCompletionCommitSchema, AddPreCleanCycleCommitSchema]);
+export const AddLifecycleRecordSchema: TUnion<[typeof AddInspectionRecordSchema, typeof AddIntakeRecordSchema, typeof AddTargetRecordSchema, typeof AddBatchFinishRecordSchema, typeof AddPostCleanCycleRecordSchema, typeof AddCompletionRecordSchema, typeof AddPreCleanCycleRecordSchema]>
+  = Type.Union([AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddPostCleanCycleRecordSchema, AddCompletionRecordSchema, AddPreCleanCycleRecordSchema]);
 export type AddTargetCommit = DeepReadonly<Static<typeof AddTargetCommitSchema>>;
-export type AddLifecycleCommit = AddInspectionCommit | AddIntakeCommit | AddTargetCommit | AddBatchFinishCommit | AddPostCleanCycleCommit | AddCompletionCommit;
+export type AddLifecycleCommit = AddInspectionCommit | AddIntakeCommit | AddTargetCommit | AddBatchFinishCommit | AddPostCleanCycleCommit | AddCompletionCommit | AddPreCleanCycleCommit;

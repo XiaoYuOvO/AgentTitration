@@ -29,10 +29,11 @@ export class CleanPositionContext {
     readonly progress: Parent, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): CleanPositionContext {
     const context = PreCleanContext.create(input, fixed); check(isStage(context.clean.stage));
+    check(context.clean.cycle_index === 0 || context.clean.stage === CleanStage.LiftAfter || context.clean.stage === CleanStage.Done);
     return new CleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
-  get canLiftAfter(): boolean { return this.clean.cycle_count === 1; }
+  get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
   dependencies(device: SimulationDeviceEntity = this.device): DependencyVersions { return handlers[this.stage].dependencies(this, device); }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): CleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
@@ -112,7 +113,7 @@ class DoneHandler extends CleanPositionHandler {
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;
-    if (context.clean.cycle_count !== 1 || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
+    if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
       clean_progress: null, dependency_versions: dependencies });

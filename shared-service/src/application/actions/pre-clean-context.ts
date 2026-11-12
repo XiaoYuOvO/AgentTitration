@@ -1,6 +1,6 @@
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
-import { CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -9,7 +9,7 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { immutableCopy } from "../../domain/collections.js";
+import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
@@ -32,13 +32,22 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
   const total = quantizeVolumeNl(volumeMlToNl(action.volume_ml), definition.snapshot.calibrations.SYRINGE);
   requirePreClean(total > 0n && parent.total_steps === total.toString());
   requirePreClean(parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0 && parent.node_index < Number.MAX_SAFE_INTEGER);
+  const calibration = definition.snapshot.calibrations.SYRINGE, budget = findUnique(value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
+  requirePreClean(budget !== undefined && budget.budget_nl === volumeMlToNl(action.volume_ml).toString() && budget.used_steps === "0" && budget.reserved_steps === "0"
+    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version);
   return parent;
 }
 function currentClean(parent: PreCleanParent, definition: ValidatedTaskDefinition): CleanProgress {
   const clean = parent.clean_progress, configuration = definition.snapshot.actions.pre_clean;
-  requirePreClean(clean !== null && clean.strategy === CleanStrategy.Pre && clean.cycle_index === 0);
+  requirePreClean(clean !== null && clean.strategy === CleanStrategy.Pre && clean.cycle_index < clean.cycle_count);
   requirePreClean(clean.cycle_count === configuration.cycles && clean.waste_id === configuration.waste_id);
-  requirePreClean(clean.pending_unit_id === null && clean.node_id !== parent.node_id); return clean;
+  requirePreClean(clean.pending_unit_id === null && clean.node_id !== parent.node_id);
+  if (clean.cycle_index > 0 && (clean.stage === CleanStage.IntakeValve || clean.stage === CleanStage.Aspirate)) {
+    const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = parent.dependency_versions.sources[0];
+    requirePreClean(source !== undefined && source.active && parent.dependency_versions.sources.length === 1 && captured !== undefined
+      && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
+  }
+  return clean;
 }
 export class PreCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,

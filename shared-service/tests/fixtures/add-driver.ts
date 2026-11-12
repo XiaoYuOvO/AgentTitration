@@ -13,14 +13,14 @@ import { createActionContext, fixtureId } from "./action-context.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 import { addDriverHeartbeat } from "./add-driver-heartbeat.js";
 
-type Configuration = Readonly<{ skip?: boolean; post_count?: number; following_wait?: boolean; partial_stock?: boolean; nonempty?: boolean; unknown_contents?: boolean; volume_ml?: number; capacity_nl?: string }>;
+type Configuration = Readonly<{ skip?: boolean; post_count?: number; pre_count?: number; following_wait?: boolean; partial_stock?: boolean; nonempty?: boolean; unknown_contents?: boolean; volume_ml?: number; capacity_nl?: string }>;
 export async function addDriverRuntime(configuration: Configuration = {}) {
   const base = configuration.nonempty ? nonemptyInspection() : createAddInspectionInput(configuration.skip ?? true), { content_hash: _hash, ...snapshot } = base.task.value.snapshot;
   const clean = { aspirate: { delta_steps: 10000, speed_raw: 900 }, syringe_dispense: { delta_steps: -10000, speed_raw: 777 },
     water_dispense: { delta_steps: 7000, speed_raw: 888 }, valve_settle_ms: 0, before_dispense_wait_ms: 500 };
   const transfer = snapshot.actions.transfer_valve; if (!transfer) throw new Error("Transfer valve fixture required.");
   const content = { ...snapshot, actions: { ...snapshot.actions, syringe_capacity_nl: configuration.capacity_nl ?? snapshot.actions.syringe_capacity_nl, transfer_valve: { ...transfer, settle_ms: 0 },
-    pre_clean: { ...snapshot.actions.pre_clean, ...clean }, post_clean: { ...snapshot.actions.post_clean, ...clean } } };
+    pre_clean: { ...snapshot.actions.pre_clean, ...clean, cycles: configuration.pre_count ?? snapshot.actions.pre_clean.cycles }, post_clean: { ...snapshot.actions.post_clean, ...clean } } };
   const actions = base.task.value.plan.move_list.map(action => action.action === ActionType.Add ? { ...action, volume_ml: configuration.volume_ml ?? action.volume_ml, post_clean_count: configuration.post_count ?? 0 } : action);
   const task = { ...base.task, value: { ...base.task.value,
     budgets: base.task.value.budgets.map(budget => ({ ...budget, budget_nl: volumeMlToNl(configuration.volume_ml ?? 0.0025).toString() })), action_ids: configuration.following_wait ? [...base.task.value.action_ids, randomUUID()] : base.task.value.action_ids,

@@ -1,6 +1,6 @@
 # 清洗双泵发送
 
-[CleanParallelPumpExecutor](<../../src/application/tasks/clean-parallel-pump-executor.ts>)按[发送规格](<../spec/clean-parallel-pump-executor.md>)串联双泵预留、同板 PAR、三个原观测及三实体结算。完整成功后进入 lift_after，再由[默认单循环末次抬针](<clean-lift-after.md>)进入清洗 done。清洗 done 通过[父添加推进](<clean-parent-advance.md>)交接至 Source。多循环和后续来源取液驱动另行接入。
+[CleanParallelPumpExecutor](<../../src/application/tasks/clean-parallel-pump-executor.ts>)按[发送规格](<../spec/clean-parallel-pump-executor.md>)串联双泵预留、同板 PAR、三个原观测及三实体结算。完整成功后进入 lift_after。非末次通过[前置循环交接](<pre-clean-cycle.md>)继续液路；最后一次由[末次抬针](<clean-lift-after.md>)进入清洗 done。清洗 done 通过[父添加推进](<clean-parent-advance.md>)交接至 Source，原添加驱动继续药品取液。
 
 ## 请求与发送门禁
 

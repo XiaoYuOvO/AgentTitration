@@ -20,7 +20,6 @@ import { WaterExecutionStatus } from "./tasks/water-execution.js";
 import type { WaterExecutionFailureCode } from "./tasks/water-execution.js";
 import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/water-lifecycle-draft.js";
 import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
-import { AddStage } from "../../../contracts/src/action-progress.js";
 import { AddExecutionCode, AddExecutionStatus } from "./tasks/add-execution.js";
 import type { AddExecutionFailure } from "./tasks/add-execution.js";
 import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
@@ -116,8 +115,8 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
       identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
     const inspection = prepareAddInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() },
       { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.identity.node_id, clean_node_id: options.uuid(), pause_id: options.uuid(), correlation: prepared.draft.correlation });
-    const current = inspection.changes[0].replacement.value, parent = current.progress;
-    if (current.status === TaskStatus.Paused || (parent?.action === ActionType.Add && parent.stage === AddStage.PreClean && parent.clean_progress?.cycle_count !== 1))
+    const current = inspection.changes[0].replacement.value;
+    if (current.status === TaskStatus.Paused)
       throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });

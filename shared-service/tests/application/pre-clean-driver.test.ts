@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
@@ -19,7 +19,6 @@ import type { PreCleanDriverOptions, PreCleanDriverRequest } from "../../src/app
 import { WaterDispenseExecutionStatus } from "../../src/application/tasks/water-dispense-execution.js";
 import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterPumpExecutionCode } from "../../src/application/tasks/water-pump-execution.js";
-import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { cleanPumpRuntime, replayCleanPump } from "../fixtures/clean-pump-runtime.js";
 import { fixtureId } from "../fixtures/action-context.js";
 
@@ -83,8 +82,7 @@ describe("添加前置清洗连续驱动", () => {
       expect(await env.driver.execute({ ...request, expected_task_version: request.expected_task_version + 1 })).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(await env.driver.execute({ ...request, identity: { ...request.identity, node_id: randomUUID() } })).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       const task = structuredClone(before), parent = task.value.progress; if (parent?.action !== ActionType.Add || !parent.clean_progress) throw new Error("Pre-clean required.");
-      const { content_hash: _hash, ...snapshot } = task.value.snapshot, content = { ...snapshot, actions: { ...snapshot.actions, pre_clean: { ...snapshot.actions.pre_clean, cycles: 2 } } };
-      Reflect.set(task.value, "snapshot", { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") }); Reflect.set(parent.clean_progress, "cycle_count", 2);
+      Reflect.set(parent.clean_progress, "cycle_count", 2);
       const driver = new PreCleanDriver({ ...env.options, store: { readTask: () => task, readDevice: env.writer.readDevice.bind(env.writer),
         readInventory: env.writer.readInventory.bind(env.writer), commit: env.writer.commit.bind(env.writer) } });
       expect(await driver.execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(submit).not.toHaveBeenCalled(); expect(env.current().task).toEqual(before);

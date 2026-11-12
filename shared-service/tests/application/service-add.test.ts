@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
 import { AddStage } from "../../../contracts/src/action-progress.js";
@@ -20,7 +20,6 @@ import { AddIntakeErrorCode } from "../../src/application/tasks/add-intake-conte
 import { AddExecutionCode } from "../../src/application/tasks/add-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { serviceAddRuntime as setup } from "../fixtures/service-add.js";
 
@@ -89,16 +88,18 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
       expect(env.factory).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled(); expect(env.writer.unfinishedTaskIds()).toEqual([]);
     } finally { await env.close(); }
   });
-  it("前置多循环在登记前拒绝", async () => {
-    const env = await setup(); await env.pauseHeartbeat();
+  it("服务受理两次前清洗并完成添加，去重及累计库存一致", async () => {
+    const env = await setup({ skip: false, pre_count: 2 });
     try {
-      const { content_hash: _hash, ...snapshot } = env.input.task.value.snapshot, content = { ...snapshot, actions: { ...snapshot.actions, pre_clean: { ...snapshot.actions.pre_clean, cycles: 2 } } };
-      const app = new ServiceApplication({ ...env.options, resources: () => ({ ...env.options.resources(), snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } }),
-        context(task) { const current = env.options.context(task); return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...current.device.value.liquid_path, skip_basis: null } } } }; } });
-      expect(await app.submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
-      expect(env.factory).not.toHaveBeenCalled(); expect(env.writer.unfinishedTaskIds()).toEqual([]);
+      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await env.app.drain();
+      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Succeeded,
+        progress: { delivered_steps: "100", completed: true }, budgets: [{ used_steps: "100", reserved_steps: "0" }] } });
+      expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
+      expect(records(env).filter(record => record.payload.operation === AddLifecycleOperation.ContinuePreClean)).toHaveLength(1);
+      expect(await env.app.submit(ServiceOperation.TaskSubmit, request, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
+      expect(env.factory).toHaveBeenCalledTimes(1); replay(env, id);
     } finally { await env.close(); }
-  });
+  }, 90000);
   it("运行检查发现非空时保存暂停并保留名额和原受理结果", async () => {
     const env = await setup({ nonempty: true }); let app: ServiceApplication | null = null;
     try {

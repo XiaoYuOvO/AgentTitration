@@ -48,7 +48,7 @@ export class PreCleanDriverContext implements CleanDriverContext {
     let current: Captured;
     try { const context = PreCleanContext.create({ task, device }, fixed); current = readers[context.clean.stage].capture(context, fixed); }
     catch (error) { if (error instanceof CleanPositionError) throw new CleanDriverError(Code.InvalidState); throw error; }
-    check(current.clean.cycle_count === 1 && current.clean.cycle_index === 0 && current.progress.action_id === request.identity.action_id
+    check(current.progress.action_id === request.identity.action_id
       && current.progress.action_index === request.identity.action_index && current.clean.node_id === request.identity.node_id);
     return new PreCleanDriverContext(current, options.now());
   }

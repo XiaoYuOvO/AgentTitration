@@ -24,7 +24,7 @@
 
 ## 最后一次与失败
 
-[后置抬针上下文](<../../src/application/actions/post-clean-lift-after.ts>)只允许下标加 1 等于总次数时抬针。原前置上下文继续限定单循环。后置 Done 交给[父动作收尾](<add-completion.md>)。
+[后置抬针上下文](<../../src/application/actions/post-clean-lift-after.ts>)只允许下标加 1 等于总次数时抬针。前置循环采用同一末次判断，具体交接见[前置多循环](<pre-clean-cycle.md>)。后置 Done 交给[父动作收尾](<add-completion.md>)。
 
 [后置连续驱动](<post-clean-driver.md>)在非末次 LiftAfter 提交循环交接。循环提交同步前保持原发布值。同步失败保留 LiftAfter、原库存及预算。正式恢复中断任务，旧候选拒绝。后续液路沿用原发送门禁、预留及恢复规则。
 

@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
+import { CleanStage } from "../../../contracts/src/action-subprogress.js";
+import { EntityKind } from "../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
-import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
+import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
@@ -29,6 +32,43 @@ async function finish(env: Runtime, actor = env.actor) { let result = await exec
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected add driver failure.", write_outcome: WriteOutcome.Uncertain };
 describe("首次完整添加驱动", () => {
+  it("三次前清洗后完成添加，中间无重复定位且私存拒绝篡改循环", async () => {
+    const env = await setup({ skip: false, pre_count: 3 }); let rejected = false;
+    try {
+      const commit = env.writer.commit.bind(env.writer);
+      vi.spyOn(env.writer, "commit").mockImplementation(async draft => {
+        if (!rejected && draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.ContinuePreClean) {
+          for (const [key, value] of [["cycle_index", 99], ["stage", CleanStage.Aspirate]] as const) {
+            const altered = structuredClone(draft), replacement = altered.changes[0]?.replacement;
+            if (replacement?.entity_kind !== EntityKind.Task) throw new Error("Task required.");
+            const progress = replacement.value.progress;
+            if (progress?.action !== ActionType.Add || !progress.clean_progress) throw new Error("Pre-clean required.");
+            Reflect.set(progress.clean_progress, key, value); expect((await commit(altered)).status).toBe(WriteStatus.Rejected);
+          }
+          const stale = structuredClone(draft); Reflect.set(stale.payload, "expected_inventory_version", draft.payload.expected_inventory_version + 1);
+          expect((await commit(stale)).status).toBe(WriteStatus.Rejected); rejected = true;
+        }
+        return commit(draft);
+      });
+      expect(await finish(env)).toMatchObject({ status: Status.Succeeded }); expect(rejected).toBe(true);
+      const lines = records(env), cycles = lines.filter(record => record.payload.operation === AddLifecycleOperation.ContinuePreClean);
+      expect(cycles.map(record => record.payload.changes[0].replacement.value.progress.clean_progress.cycle_index)).toEqual([1, 2]);
+      expect(lines.filter(record => record.record_seq > cycles[0].record_seq && record.record_seq < cycles[1].record_seq
+        && [NativeOperation.MoveZ, NativeOperation.MoveXy].includes(record.payload.command?.operation))).toHaveLength(0);
+      expect(env.current().task.value.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" });
+      expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: "98882500", denominator: "1" }); replay(env);
+    } finally { await env.close(); }
+  }, 90000);
+  it("前置循环提交同步失败保留首轮LiftAfter并阻止下一次取液", async () => {
+    const env = await setup({ skip: false, pre_count: 2 });
+    try {
+      env.files.beforeSync = async () => { if (records(env).at(-1)?.payload.operation === AddLifecycleOperation.ContinuePreClean) env.files.syncFault = fault; };
+      const result = await finish(env); expect(result.status).toBe(Status.Blocked);
+      expect(env.current().task.value).toMatchObject({ budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { stage: AddStage.PreClean,
+        clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2 } } });
+      expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: "99627500", denominator: "1" });
+    } finally { await env.close(); }
+  }, 90000);
   it.each([{ skip: true, post_count: 0, following_wait: false }, { skip: false, post_count: 2, following_wait: false },
     { skip: true, post_count: 0, following_wait: true }])("完整添加：跳过=$skip，后清洗=$post_count，后续动作=$following_wait", async configuration => {
     const env = await setup(configuration), submit = vi.spyOn(env.port, "submit");

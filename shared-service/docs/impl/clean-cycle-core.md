@@ -8,7 +8,7 @@
 
 [PostCleanCycleContext](<../../src/application/tasks/post-clean-cycle-context.ts>)浅继承共用类。create 继续先调用 PostCleanContext.createCycle，具体后置类型及原输入别名保留。[循环草稿](<../../src/application/tasks/post-clean-cycle.ts>)、生命周期契约、私存匹配和重放无需调整。
 
-本次提取保持前置单循环边界。前置多循环在共用现场检查之上另行接入。
+[前置多循环](<pre-clean-cycle.md>)通过 PreCleanCycleContext 复用同一现场检查。前后置分别捕获自己的阶段、预算和来源约束，共用基类保持原检查顺序。
 
 ## 验证结果
 
