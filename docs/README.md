@@ -90,6 +90,7 @@
 - [单添加服务受理](<../shared-service/docs/spec/service-add.md>)显式装配原添加驱动，按原期限继续清洗。代码与验证见[单添加受理说明](<../shared-service/docs/impl/service-add.md>)。
 - [添加多批次](<../shared-service/docs/spec/add-multiple-batches.md>)统一累计预算和剩余量选取，串联各批及末次后清洗。代码与验证见[多批次说明](<../shared-service/docs/impl/add-multiple-batches.md>)。
 - [滴加首次检查](<../shared-service/docs/spec/dropwise-inspection.md>)规定全动作均衡分份初始化、同来源余液复用及来源/目标阶段选择。代码与验证见[检查说明](<../shared-service/docs/impl/dropwise-inspection.md>)。
+- [滴加启动与检查提交](<../shared-service/docs/spec/dropwise-inspection-commit.md>)规定原子开始、普通或锁定暂停、单任务提交与私存重放重算。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
