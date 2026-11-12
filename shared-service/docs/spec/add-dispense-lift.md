@@ -6,7 +6,7 @@
 
 ## 固定与当前前提
 
-AddTargetContext 新增 createDispenseLift，限定父阶段 Dispense。内部捕获复用首次批次、固定目标、药品来源、标定及唯一预算核对。该入口要求 delivered_steps 和 confirmed_steps 均等于本批选量。预算 used_steps 等于已送量，reserved_steps 为 0。原 create 与 createDispense 保持排液前的确认量和预算规则。
+AddTargetContext 新增 createDispenseLift，限定父阶段 Dispense。内部捕获复用当前批次、固定目标、药品来源、标定及唯一预算核对。该入口要求 confirmed_steps 等于本批选量，delivered_steps 包含此前各批及本批确认量。预算 used_steps 等于已送量，reserved_steps 为 0。原 create 与 createDispense 保持排液前的确认量和预算规则。
 
 AddDispenseLiftContext 浅继承共用目标上下文。create 只接受 LiftAfter，createDone 只接受 Done。任务须运行中，暂停、取消、清洗子进度及两级在途为空。
 

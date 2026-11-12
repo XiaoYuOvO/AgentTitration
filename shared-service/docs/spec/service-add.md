@@ -14,7 +14,7 @@ ServiceApplication 接入仅含 1 条 Add 的计划，执行[首次完整添加�
 
 原检查返回 Paused 时，以 PreconditionFailed 拒绝受理。前置清洗分支须为原单循环。检查结构错误映射 InvalidState，缺少工厂或不支持的前置次数映射 PreconditionFailed。预检失败不登记请求，也不占用实验名额。
 
-预检只核对原检查前提。实际取液选量、库存及行程由后台 Source 原入口复核。选量不足总量时，AddDriver 在药品取液前返回 MultipleBatchesRequired；服务保留任务和名额。
+预检只核对原检查前提。实际取液选量、库存及行程由后台 Source 原入口复核。AddDriver 按[多批次规则](<add-multiple-batches.md>)累计取排液。当前库存只够部分量时，完成可执行批次；下批无可执行量则阻塞并保留任务、已确认量和名额。
 
 预检候选不发布。任务受理刷盘后，后台从原 Accepted 实体重新提交原子启动与检查。设备发生变化时，驱动可保存 Paused，原物理状态和预算保持原值。
 
@@ -44,6 +44,6 @@ SupportedPlan 的完整静态表增加具体 AddServiceTaskDriver。服务应用
 - 父完成释放名额，后续任务可受理。
 - 任务、设备和全部库存完整重放。
 
-关键拒绝覆盖默认能力、缺失工厂、检查暂停及前置多循环。同步门禁核对受理刷盘前零工厂调用。运行中暂停、MultipleBatchesRequired、写入失败和 UNKNOWN 须保留名额及原受理结果。
+关键拒绝覆盖默认能力、缺失工厂、检查暂停及前置多循环。同步门禁核对受理刷盘前零工厂调用。运行中暂停、剩余库存不足、写入失败和 UNKNOWN 须保留名额及原受理结果。
 
 测试位于 tests/application/service-add.test.ts，复用原独立设备及周期 PING 夹具。运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`。Vitest 按文件使用 forks、单 Worker 和 8 GiB 堆上限。关键验证最多 3 轮，方案与代码分别提交。

@@ -2,9 +2,9 @@
 
 ## 范围与入口
 
-AddDriver 串联首次完整批次的添加。入口为 Accepted 的空进度、Running 的空进度或初始 Inspect。原检查提交决定跳过清洗、前置清洗或暂停。正次数后置清洗沿用全部原循环。
+AddDriver 串联完整添加。入口为 Accepted 的空进度、Running 的空进度或初始 Inspect。原检查提交决定跳过清洗、前置清洗或暂停。正次数后置清洗沿用全部原循环。
 
-本轮沿用取液、排液及父收尾的首次批次约束。Source 选量必须等于动作总量。选量不足时，在发布取液准备前返回 MultipleBatchesRequired 并阻塞。任务保留 Source，药品取液发送数为 0。多批次及正式服务装配随后接入。
+容量、行程或当前库存限制下的选量通过[多批次规则](<add-multiple-batches.md>)持续取排液。全部药品送完后才进入后清洗。正式服务装配见[添加运行会话](<runtime-add-service.md>)。
 
 驱动构造依赖沿用原设备执行器并增加 next_id。请求绑定当前任务版本、添加动作身份、动作下标和父节点。返回 Succeeded、Waiting、Paused、Rejected 或 Blocked。
 
@@ -26,10 +26,10 @@ Waiting 返回原期限、剩余毫秒数及当前任务。调用方用当前任
 |---|---|
 | Inspect | 提交原 prepareAddInspectionCommit；暂停时返回已刷盘 Paused |
 | PreClean | 调用原 PreCleanDriver；Done 后通过原 CleanPositionExecutor.advance 发布 Source |
-| Source | 构造原首次取液准备并核对全量；刷盘后调用 AddIntakeDriver |
+| Source | 按当前剩余量构造取液准备；刷盘后调用 AddIntakeDriver |
 | Aspirate | 通过原 prepareAddTargetCommit 发布 Target |
 | Target | 调用原 AddDispenseDriver，完成定位至安全抬针 |
-| Dispense | 核对已送满，通过原批次收尾发布 PostClean |
+| Dispense | 通过原批次收尾返回 Source 或发布 PostClean |
 | PostClean | 按需调用原 PostCleanDriver，随后提交 completeAddTaskCommit |
 | Done | 拒绝重复执行；完成结果由原父完成提交返回 |
 
@@ -56,11 +56,9 @@ Waiting 返回原期限、剩余毫秒数及当前任务。调用方用当前任
 关键测试覆盖以下行为：
 
 - 检查保存普通暂停或锁定暂停。
-- 节点、任务版本或多批次失配阻止后续执行。
+- 节点、任务版本或累计预算失配阻止后续执行。
 - 同步前保持原发布值，忙碌调用拒绝。
 - 生命周期写入失败或 UNKNOWN 取液阻断排液。
 - 跨等待存储或通信代次变化使实例阻塞。
 
 运行 `npm run typecheck`、`npm run generate` 和 `npm run lint`。Vitest 按文件使用 `--pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`，Node 堆上限为 8 GiB。方案与代码分别提交。
-
-本功能已执行 3 轮关键验证。经用户明确批准，补充 PING 诊断及周期心跳后可执行第 4 轮。该授权仅覆盖本功能的这一轮额外验证。

@@ -2,11 +2,11 @@
 
 ## 范围
 
-[排液后安全抬针](<add-dispense-lift.md>)完成后，添加处于 Dispense/done。本功能收尾首次已送批次，只替换任务。剩余用量返回 Source，已送满进入 PostClean。[后置首次定位](<post-clean-position.md>)承接非空清洗进度。[后置液路循环](<post-clean-cycle.md>)及[父动作收尾](<add-completion.md>)承接已送满分支。后续批次执行另行接入。
+[排液后安全抬针](<add-dispense-lift.md>)完成后，添加处于 Dispense/done。本功能收尾当前已送批次，只替换任务。剩余用量返回 Source，按[多批次规则](<add-multiple-batches.md>)继续取排液；已送满进入 PostClean。[后置首次定位](<post-clean-position.md>)承接非空清洗进度。[后置液路循环](<post-clean-cycle.md>)及[父动作收尾](<add-completion.md>)承接已送满分支。
 
 ## 当前前提
 
-AddBatchContext 使用 AddDispenseLiftContext.createDone，复用固定任务、首次批次、药品来源及唯一预算核对。已送量和子确认量均等于本批选量。预算 used_steps 等于已送量，reserved_steps 为 0。任务须运行中，暂停、取消、清洗子进度和两级在途为空。
+AddBatchContext 使用 AddDispenseLiftContext.createDone，复用固定任务、当前批次、药品来源及唯一预算核对。子确认量等于本批选量，累计已送量包含此前各批和本批确认量。预算 used_steps 等于已送量，reserved_steps 为 0。任务须运行中，暂停、取消、清洗子进度和两级在途为空。
 
 液路及空针筒须已知，内容来源和批次须匹配本批。完整依赖须匹配当前设备，并保留原药品库存依据。设备须同步、空闲、运动许可有效且无未决影响。XYZ 须已参考并确认停止，XY 位于固定目标管坐标，Z 位于安全高度 0。针筒参考、版本、能力及停止依据须有效。
 
@@ -16,7 +16,7 @@ AddBatchContext 使用 AddDispenseLiftContext.createDone，复用固定任务、
 
 prepareAddBatchFinish 接收任务、设备、时间和可空 clean_node_id。下一阶段由固定总量和动作的 post_clean_count 决定。
 
-仍有用量时，父阶段进入 Source，batch_index 增加 1。batch_steps 清为 0，传输及清洗子进度为空，clean_node_id 须为空。下一取液入口随后接入。
+仍有用量时，父阶段进入 Source，batch_index 增加 1。batch_steps 清为 0，传输及清洗子进度为空，clean_node_id 须为空。下一取液入口重新捕获当前库存并选量。
 
 已送满时，父阶段进入 PostClean，batch_index 保持原值。batch_steps 清为 0，传输子进度为空。post_clean_count 缺省为 0，次数为 0 时 clean_progress 及 clean_node_id 均为空。
 

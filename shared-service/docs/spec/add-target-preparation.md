@@ -4,11 +4,11 @@
 
 [取液后安全抬针](<add-intake-lift.md>)完成后，添加处于 Aspirate/done。本功能生成 Target/lift，按已吸入量预留本批目标预算。[目标管定位](<add-target-position.md>)承接 Target/lift，实际排液随后接入。
 
-本切片只接受首次批次。目标传输节点使用新 UUID，区别于父节点和原取液节点。选量沿用已确认取液量，batch_index、batch_steps 和 delivered_steps 保持原值。
+本入口承接当前批次，累计预算遵守[多批次规则](<add-multiple-batches.md>)。目标传输节点使用新 UUID，区别于父节点和原取液节点。选量沿用已确认取液量，batch_index、batch_steps 和 delivered_steps 保持原值。
 
 ## 当前上下文
 
-AddIntakeLiftContext 增加专用 createDone 入口。原 create 继续限定 LiftAfter，内部捕获只接受两个入口指定的阶段。共用来源上下文核对首次批次、完整确认量及固定预算。内容校验沿用抬针的精确药品体积、来源、批次及完整依赖规则。
+AddIntakeLiftContext 增加专用 createDone 入口。原 create 继续限定 LiftAfter，内部捕获只接受两个入口指定的阶段。共用来源上下文核对当前批次、完整确认量及累计预算。内容校验沿用抬针的精确药品体积、来源、批次及完整依赖规则。
 
 AddTargetContext 使用 createDone，捕获固定定义、任务和设备。任务须运行中，暂停、取消、两级在途及清洗子进度为空。父阶段为 Aspirate，传输方向为 Aspirate，子阶段为 Done。确认量等于原正整数选量，且不超过总量。
 
@@ -20,11 +20,11 @@ AddTargetContext 使用 createDone，捕获固定定义、任务和设备。任�
 
 ## 预算与任务候选
 
-prepareAddTarget 接收任务、设备、本次时间及新传输节点。唯一目标预算沿用固定请求量和针筒标定，used_steps 和 reserved_steps 均为 0。剩余预算须覆盖原本批脉冲。
+prepareAddTarget 接收任务、设备、本次时间及新传输节点。唯一目标预算沿用固定请求量和针筒标定，used_steps 等于累计已送量，reserved_steps 为 0。剩余预算须覆盖原本批脉冲。
 
 成功候选将父阶段改为 Target，node_index 增加 1。原取液子进度替换为新的 Dispense 方向传输，位置为固定目标管，子阶段为 Lift。selected_steps 使用原 batch_steps，confirmed_steps 为 0。来源、批次及标定保持原值。完整依赖保留已结算药品库存依据。
 
-唯一预算的 reserved_steps 设置为本批脉冲，used_steps 保持 0。任务存储版本、task_version 和 progress_seq 各增加 1，updated_at 使用本次有效时间。候选通过任务 Schema 后复制并冻结。
+唯一预算的 reserved_steps 设置为本批脉冲，used_steps 保持当前值。任务存储版本、task_version 和 progress_seq 各增加 1，updated_at 使用本次有效时间。候选通过任务 Schema 后复制并冻结。
 
 ## 闭合生命周期提交
 

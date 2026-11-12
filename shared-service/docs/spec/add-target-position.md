@@ -10,9 +10,9 @@
 
 [共用目标上下文](<add-dispense-valve.md#共用目标上下文>)捕获固定定义、当前任务及设备的冻结副本。任务须运行中，暂停、取消、在途及两级 pending_unit_id 为空。当前动作和进度须为未完成添加，父阶段为 Target，清洗子进度为空。动作身份和下标须匹配当前任务。AddTargetPositionContext 浅继承共用上下文，核对定位阶段并提供原定位决策。
 
-当前只接受首次批次，batch_index 和 delivered_steps 均为 0。传输方向为 Dispense，阶段为 Lift、Move 或 Lower。位置须匹配固定动作的 target_tube。正整数 selected_steps 等于 batch_steps，且不超过 total_steps。confirmed_steps 为 0。
+批次下标和累计已送量遵守[多批次规则](<add-multiple-batches.md#累计量与批次约束>)。传输方向为 Dispense，阶段为 Lift、Move 或 Lower。位置须匹配固定动作的 target_tube。正整数 selected_steps 等于 batch_steps，且不超过剩余量。confirmed_steps 为 0。
 
-药品来源按固定动作网格坐标唯一解析为活跃 Grid 容器。传输来源、批次及标定须匹配固定快照。父依赖恰好捕获该来源及库存身份和版本。总脉冲须匹配原请求量化，唯一预算须匹配请求纳升与固定标定。used_steps 为 0，reserved_steps 等于本批脉冲。
+药品来源按固定动作网格坐标唯一解析为活跃 Grid 容器。传输来源、批次及标定须匹配固定快照。父依赖恰好捕获该来源及库存身份和版本。总脉冲须匹配原请求量化，唯一预算须匹配请求纳升与固定标定。used_steps 等于累计已送量，reserved_steps 等于本批脉冲。
 
 ## 当前前提与决策
 

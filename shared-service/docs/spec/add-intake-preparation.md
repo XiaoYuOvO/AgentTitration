@@ -8,9 +8,9 @@ prepareAddIntake 接收当前任务、设备、库存、本次时间及传输子
 
 ## 受控上下文
 
-AddIntakeContext 保存固定任务及当前输入的冻结副本。任务须为 running，暂停、取消和在途均为空。父动作及进度须为添加，身份与当前动作下标一致。父阶段须为 Source，清洗及传输子进度为空，已送量、批次量和批次下标均为 0。
+AddIntakeContext 保存固定任务及当前输入的冻结副本。任务须为 running，暂停、取消和在途均为空。父动作及进度须为添加，身份与当前动作下标一致。父阶段须为 Source，清洗及传输子进度为空，批次量为 0。累计已送量和批次下标须满足[多批次约束](<add-multiple-batches.md#累计量与批次约束>)，且尚有剩余用量。
 
-总脉冲须匹配固定 volume_ml 和 SYRINGE 标定。唯一预算须匹配动作、请求纳升及标定版本，已用和预留脉冲均为 0。输入损坏使用 AddIntakeError 的 invalid_state，节点身份损坏使用 invalid_identity，执行前提不足使用 precondition_failed。
+总脉冲须匹配固定 volume_ml 和 SYRINGE 标定。唯一预算须匹配动作、请求纳升及标定版本，已用脉冲等于累计已送量，预留脉冲为 0。输入损坏使用 AddIntakeError 的 invalid_state，节点身份损坏使用 invalid_identity，执行前提不足使用 precondition_failed。
 
 当前针筒须已知为空，不复用不足 1 脉冲的余液。设备须同步、空闲、许可已知开启且无未决影响。针筒能力、参考、位置及停止依据须有效，资源版本及阀版本须已知，当前位置须在允许行程内。
 
@@ -26,11 +26,11 @@ AddIntakeContext 保存固定任务及当前输入的冻结副本。任务须为
 
 加水的余液条件、批次门禁和错误保持原值。共用函数先经原加水准备及持久化验证并单独提交，再接添加上下文。
 
-添加首次选量为动作总脉冲与上述可用上限的最小值。选量必须大于 0，清洗用量不计入添加预算。
+添加本批选量为动作剩余脉冲与上述可用上限的最小值。选量必须大于 0，清洗用量不计入添加预算。
 
 ## 下一进度与版本
 
-父阶段保持 Source，node_index 增加 1，batch_index 保持 0，batch_steps 保存选量。新传输从 lift 开始，direction 为 aspirate，来源及批次使用网格药品来源，标定使用固定 SYRINGE，confirmed_steps 为 0，在途为空。
+父阶段保持 Source，node_index 增加 1，batch_index 保持当前值，batch_steps 保存选量。新传输从 lift 开始，direction 为 aspirate，来源及批次使用网格药品来源，标定使用固定 SYRINGE，confirmed_steps 为 0，在途为空。
 
 新依赖包含位置、针筒、阀及液路版本和唯一药品来源库存。清洗捕获依据保留在原日志，不进入新取液批次。任务实体 version、task_version 和 progress_seq 各增加 1，updated_at 使用本次时间。结果经任务 Schema 校验并深复制冻结。
 

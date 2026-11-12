@@ -6,7 +6,7 @@
 
 ## 来源与当前前提
 
-AddSourceContext 增加专用 createAspirate 入口。原 create 仍限定 Source，定位和切阀行为保持原值。这两个入口向内部捕获函数传入固定父阶段。捕获函数复用首次批次和固定来源校验。标定、唯一预算及空针筒校验沿用原规则。
+AddSourceContext 增加专用 createAspirate 入口。原 create 仍限定 Source，定位和切阀行为保持原值。这两个入口向内部捕获函数传入固定父阶段。捕获函数复用当前批次和固定来源校验。标定、唯一预算及空针筒校验沿用原规则。
 
 AddIntakePumpContext 调用 createAspirate，要求传输为 Pump，选量保持准备时的正整数脉冲。结构错误映射为 WaterPumpError.InvalidState，实时前提不足使用 PreconditionFailed。两级在途、暂停和取消继续为空。
 

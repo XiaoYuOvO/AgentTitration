@@ -16,11 +16,11 @@ createPumpReservation 使用完整 ActionType 静态表和具体工厂。原加�
 
 ## 添加上下文
 
-AddTargetContext 新增 createDispense，父阶段限定 Dispense。原 create 继续限定 Target。固定任务、首次批次、目标管、唯一预算及药品内容沿用[共用目标门禁](<add-dispense-valve.md#共用目标上下文>)。
+AddTargetContext 新增 createDispense，父阶段限定 Dispense。原 create 继续限定 Target。固定任务、当前批次、目标管、唯一预算及药品内容沿用[共用目标门禁](<add-dispense-valve.md#共用目标上下文>)。
 
 AddDispensePumpContext 要求传输为 Pump。完整设备依赖须匹配上一阶段，捕获的药品来源和库存版本随依赖保留。结构错误使用 WaterPumpError.InvalidState，当前设备或内容不足使用 PreconditionFailed。
 
-当前 selected_steps 等于 batch_steps，confirmed_steps 和 delivered_steps 均为 0。预算 used_steps 为 0，reserved_steps 等于本批量。本批精确名义体积须匹配针筒药品内容，并满足固定容量。
+当前 selected_steps 等于 batch_steps，confirmed_steps 为 0。预算 used_steps 等于累计 delivered_steps，reserved_steps 等于本批量。本批精确名义体积须匹配针筒药品内容，并满足固定容量。
 
 设备须同步、空闲且有运动许可。SYRINGE 须已参考、已知停止且具备版本和运动能力。XYZ 须停止在固定目标管坐标和布局深度。阀输出须等于固定 transfer_valve.dispense_us，阀版本须有效。
 

@@ -4,11 +4,11 @@
 
 [批次收尾](<add-batch-finish.md>)发布 PostClean/inspect 后，本入口通过原定位核心完成检查、抬针、废液位平移和下针。成功停在 PostClean/intake_valve。后置清洗采用独立配置，次数沿用固定动作值。
 
-本入口承接首次已送满批次和首个后置循环。[后置取液阀](<post-clean-intake-valve.md>)承接下针结果。后续液路和循环使用[循环交接规则](<post-clean-cycle.md>)。零次后置清洗保持空子进度，正次数清洗在末次抬针后进入 Done，两条路径均交给[父动作收尾](<add-completion.md>)。
+本入口承接全部药品已送满后的末批和首个后置循环。[后置取液阀](<post-clean-intake-valve.md>)承接下针结果。后续液路和循环使用[循环交接规则](<post-clean-cycle.md>)。零次后置清洗保持空子进度，正次数清洗在末次抬针后进入 Done，两条路径均交给[父动作收尾](<add-completion.md>)。
 
 ## 专用上下文
 
-PostCleanContext 保存本次固定任务和设备副本。任务须运行中，暂停、取消和在途为空。当前动作为添加，父阶段为 PostClean，动作身份及下标一致。传输进度为空，batch_index 为 0，batch_steps 为 0，已送量等于正的固定总量。
+PostCleanContext 保存本次固定任务和设备副本。任务须运行中，暂停、取消和在途为空。当前动作为添加，父阶段为 PostClean，动作身份及下标一致。传输进度为空，batch_index 保留末批下标且小于正的总脉冲，batch_steps 为 0，已送量等于正的固定总量。
 
 唯一动作预算须匹配 SYRINGE 标定和固定请求量，used_steps 等于已送量，reserved_steps 为 0。原药品来源按固定网格唯一匹配，须有效。来源依赖恰好保存该药品来源、批次、版本和库存身份。
 

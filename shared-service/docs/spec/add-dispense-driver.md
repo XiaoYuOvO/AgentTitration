@@ -4,11 +4,11 @@
 
 AddDispenseDriver 通过[共用核心](<dispense-driver-core.md>)串联已准备目标批次的定位、查询、切阀、排液和抬针。入口为 AddStage.Target、TransferStage.Lift，返回时为 Dispense/Done，父添加保持未完成。[批次收尾](<add-batch-finish.md>)承接返回任务，后清洗及[父动作收尾](<add-completion.md>)由外层添加驱动负责。
 
-当前范围保持首次批次。请求按 ActionType.Add 绑定任务版本、动作身份和目标传输节点。结果及有限错误联合沿用共用排液驱动类型。构造参数使用原执行器依赖和 UUID 工厂。
+当前范围保持当前批次。请求按 ActionType.Add 绑定任务版本、动作身份和目标传输节点。结果及有限错误联合沿用共用排液驱动类型。构造参数使用原执行器依赖和 UUID 工厂。
 
 ## 专用上下文
 
-AddDispenseContext 实现共用受控接口，保存本次 AddTargetContext 和原固定任务定义。每次读回复用原定义及当前任务、设备。原领域上下文负责运行状态、无在途、首次批次、药品来源、目标、标定及唯一预算核对。
+AddDispenseContext 实现共用受控接口，保存本次 AddTargetContext 和原固定任务定义。每次读回复用原定义及当前任务、设备。原领域上下文负责运行状态、无在途、当前批次、药品来源、目标、标定及唯一预算核对。
 
 传输阶段使用完整静态读取器表：
 

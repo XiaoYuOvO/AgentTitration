@@ -6,9 +6,9 @@
 
 ## 当前前提
 
-AddSourceContext 增加专用 createIntakeLift 入口。该入口限定父阶段 Aspirate，并要求 confirmed_steps 等于 selected_steps。原 create 和 createAspirate 保持确认量为 0。内部捕获继续复用固定来源、首次批次、标定和唯一预算校验。
+AddSourceContext 增加专用 createIntakeLift 入口。该入口限定父阶段 Aspirate，并要求 confirmed_steps 等于 selected_steps。原 create 和 createAspirate 保持确认量为 0。内部捕获继续复用固定来源、当前批次、标定和唯一预算校验。
 
-AddIntakeLiftContext 浅继承共用来源上下文，只接受 LiftAfter。当前任务须运行中，暂停、取消、清洗子进度及两级在途为空。选量保持原准备结果，预算及累计已送量为 0。
+AddIntakeLiftContext 浅继承共用来源上下文，只接受 LiftAfter。当前任务须运行中，暂停、取消、清洗子进度及两级在途为空。选量保持原准备结果，已用预算等于累计已送量，预算占用为 0。
 
 液路、针筒内容、位置和停止依据须已知。设备须无未决影响，针筒须已停止且资源版本有效。内容来源及批次须匹配原传输，精确体积须等于本批确认量的名义体积。等价分数按精确有理数比较。完整设备依赖须匹配，并保留结算后的药品库存版本。
 

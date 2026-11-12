@@ -4,7 +4,7 @@
 
 正式 service run 在原恢复宿主开放 SingleAdd，沿用[单添加受理](<service-add.md>)和[首次完整添加驱动](<add-driver.md>)。设备准备成功后，supported_plans 包含 AllWait、SingleUv、SingleWater 和 SingleAdd。
 
-本轮仍限定单批全量添加与单循环前置清洗。正次数后置清洗使用原全部循环。旧任务、库存、预留及未决影响遵守原恢复门禁，阻塞启动仍只发布 AllWait。
+添加按[多批次规则](<add-multiple-batches.md>)累计完成，前置清洗仍限定单循环。正次数后置清洗使用原全部循环。旧任务、库存、预留及未决影响遵守原恢复门禁，阻塞启动仍只发布 AllWait。
 
 ## WATER 与双泵能力依据
 

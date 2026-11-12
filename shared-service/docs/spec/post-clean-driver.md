@@ -2,7 +2,7 @@
 
 ## 范围与入口
 
-PostCleanDriver 串联正次数后置清洗的定位、取排液、循环交接及末次抬针。入口承接首次已送满批次的 PostClean/Inspect，结束时保留未完成父添加及清洗 Done。[父动作收尾](<add-completion.md>)由调用方单独提交。
+PostCleanDriver 串联正次数后置清洗的定位、取排液、循环交接及末次抬针。入口承接全部药品已送满后的 PostClean/Inspect，结束时保留未完成父添加及清洗 Done。[父动作收尾](<add-completion.md>)由调用方单独提交。
 
 驱动支持固定 post_clean_count 的全部循环。零次后置清洗直接交给原父收尾入口。[前置驱动](<pre-clean-driver.md>)沿用单循环约束。两者复用[清洗共用核心](<clean-driver-core.md>)。
 

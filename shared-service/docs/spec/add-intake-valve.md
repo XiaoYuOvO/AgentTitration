@@ -8,7 +8,7 @@
 
 ## 共用来源上下文
 
-先提取 AddSourceContext，再单独提交切阀功能。共用上下文保存固定任务和冻结的当前任务、设备及传输进度。当前 Source 首次批次、来源身份、唯一预算及针筒前提沿用[来源定位规格](<add-source-position.md>)。
+先提取 AddSourceContext，再单独提交切阀功能。共用上下文保存固定任务和冻结的当前任务、设备及传输进度。当前 Source 批次、来源身份、唯一预算及针筒前提沿用[来源定位规格](<add-source-position.md>)。
 
 共用上下文核对来源位置身份，不选择传输阶段。AddSourcePositionContext 浅继承共用上下文，继续只接受 lift、move、lower，保留原错误、暂停、依赖及定位行为。查询继续消费定位上下文。
 

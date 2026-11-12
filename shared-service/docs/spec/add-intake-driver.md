@@ -4,11 +4,11 @@
 
 AddIntakeDriver 通过[共用阶段核心](<dispense-driver-core.md>)串联已准备来源批次的定位、查询、切阀、取液和安全抬针。入口为 Source/Lift，返回时为 Aspirate/Done，父添加保持未完成。[目标准备](<add-target-preparation.md>)及[目标排液驱动](<add-dispense-driver.md>)承接返回任务。
 
-当前范围保持首次批次。请求按 ActionType.Add 绑定任务版本、动作身份和来源传输节点。结果及闭合错误沿用共用驱动类型。构造参数使用原执行器依赖和 UUID 工厂。
+当前范围保持当前批次。请求按 ActionType.Add 绑定任务版本、动作身份和来源传输节点。结果及闭合错误沿用共用驱动类型。构造参数使用原执行器依赖和 UUID 工厂。
 
 ## 专用上下文
 
-AddIntakeDriverContext 保存本次 AddSourceContext 和固定任务定义。每次读回复用原定义，核对当前任务、设备及原请求身份。来源、首次批次、唯一预算、标定和选量沿用原领域上下文保证。
+AddIntakeDriverContext 保存本次 AddSourceContext 和固定任务定义。每次读回复用原定义，核对当前任务、设备及原请求身份。来源、当前批次、唯一预算、标定和选量沿用原领域上下文保证。
 
 完整 TransferStage 读取器表固定装配以下入口：
 

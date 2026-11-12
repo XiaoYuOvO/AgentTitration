@@ -2,11 +2,11 @@
 
 ## 范围
 
-[批次收尾](<add-batch-finish.md>)已送满后，独立完成提交结束父添加。入口承接零次后置清洗的空子进度，以及[末次抬针](<post-clean-lift-after.md>)后的清洗 Done。当前范围保持首次已送满批次，完整添加驱动和后续批次执行另行接入。
+[批次收尾](<add-batch-finish.md>)已送满后，独立完成提交结束父添加。入口承接零次后置清洗的空子进度，以及[末次抬针](<post-clean-lift-after.md>)后的清洗 Done。入口承接已送满的末批，累计预算及批次约束见[多批次规则](<add-multiple-batches.md>)。
 
 ## 受控上下文
 
-AddCompletionContext 接收当前任务、设备和时间。固定任务通过 ValidatedTaskDefinition 验证，也可复用调用方已验证的固定定义。设备通过实体 Schema 验证并核对身份。任务须运行中，暂停、取消和两级在途为空。当前父添加须为 PostClean 且未完成，动作身份和下标一致。batch_index 为 0，batch_steps 为 0，传输进度为空。
+AddCompletionContext 接收当前任务、设备和时间。固定任务通过 ValidatedTaskDefinition 验证，也可复用调用方已验证的固定定义。设备通过实体 Schema 验证并核对身份。任务须运行中，暂停、取消和两级在途为空。当前父添加须为 PostClean 且未完成，动作身份和下标一致。batch_index 保留末批下标且小于正的总脉冲，batch_steps 为 0，传输进度为空。
 
 固定请求量按 SYRINGE 标定量化，正总量须等于 total_steps 和 delivered_steps。唯一动作预算须匹配请求量、标定身份和版本，used_steps 等于已送量，reserved_steps 为 0。收尾保留预算及全部计量字段。
 
