@@ -186,7 +186,7 @@ TaskSubmitInput 沿用 move_list、initial_volumes_ml、mock、confirm。confirm
 
 RequestAdmission 登记后，execute 才占用实验名额并提交 task_accepted。只有匹配的刷盘回执和存储代次有效，且已读回任务，才返回受理成功。task.submit 请求的 succeeded 只表示任务创建已刷盘，result 保存固定 TaskAcceptedView。该视图保存 task_id、mock、accepted、初始版本和创建时间。HTTP 返回 202。任务执行继续异步，后续结论通过 task.get 查询；执行器不能改写已经终态的受理请求。
 
-应用构造参数必须显式提供 initial_active_task_id。新初始化装配可传 null；已有日志由恢复结果提供，不能把空内存表当成已恢复。新任务在受理记录刷盘前后均保持名额。第二个实验返回 EXPERIMENT_BUSY 及占用 task_id，不排队等待名额。只有后台驱动返回后，串行边界读到已提交终态才释放名额。拒绝或未知结果对应的任务仍未结束时，名额继续保留。
+应用构造参数必须显式提供 initial_active_task_id。新初始化装配可传 null；已有日志由恢复结果提供，不能把空内存表当成已恢复。新任务在受理记录刷盘前后均保持名额。第二个实验返回 EXPERIMENT_BUSY 及占用 task_id，不排队等待名额。只有后台无错误返回且串行边界读到已提交终态才释放名额。后台失败或异常保留故障码及名额，即使任务已发布终态；任务查询继续投影真实持久状态及 execution_blocked，避免完成回执或发布核对失败被终态吞掉。
 
 后台驱动在受理串行调用结束后启动，不能持有串行边界等待运动或计时。UV 执行器使用提交适配器：读取透传真实写入器，reserve、settle 的 commit 通过同一个 SerialCoordinator。受理提交已在串行边界内，直接调用原写入器，避免嵌套等待。驱动完成的名额处理也回到该边界。所有后台 Promise 均保存并处理拒绝，owner 可通过 drain 等待已启动处理结束。
 
