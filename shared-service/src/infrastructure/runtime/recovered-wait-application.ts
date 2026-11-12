@@ -19,6 +19,8 @@ import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 import { ReadOnlyApplicationHost, RuntimeApplicationHost, RuntimeApplicationStartup, RuntimeApplicationStartupError } from "./runtime-service-application.js";
 import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime-service-application.js";
 import { RuntimeWaitClock } from "./runtime-wait-clock.js";
+import { RuntimeTaskLogs } from "./runtime-task-logs.js";
+import { GENESIS_HASH } from "../persistence/journal-codec.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
 function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
@@ -55,6 +57,11 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: createEmptyTaskAcceptanceResources() }), supported_plans: this.supportedPlans,
+      task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
+        closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
+        page_default: config.limits.page_default, page_max: config.limits.page_max,
+        current: () => { const state = writer.status(); return { durable_offset: state.durable_offset,
+          through_record_seq: state.last_durable_boundary?.record_seq ?? 0, through_record_hash: state.last_durable_boundary?.record_hash ?? GENESIS_HASH }; } }),
       ...(uv_factory ? { uv_factory } : {}), ...(water_factory ? { water_factory } : {}), ...(add_factory ? { add_factory } : {}),
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });

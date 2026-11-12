@@ -100,8 +100,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     this.recoveryPending = options.recovery_source !== undefined;
   }
 
-  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null; recovery_pending: boolean; pending_tail_isolations: number }> {
-    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary,
+  status(): Readonly<{ storage_epoch: number; fault: JournalWriterFault | null; last_durable_boundary: DurableReceipt | null; durable_offset: number; recovery_pending: boolean; pending_tail_isolations: number }> {
+    return { storage_epoch: this.epoch, fault: this.fault, last_durable_boundary: this.boundary, durable_offset: this.offset,
       recovery_pending: this.recoveryPending, pending_tail_isolations: this.isolation.pending };
   }
 

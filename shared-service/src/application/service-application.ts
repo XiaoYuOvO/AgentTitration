@@ -19,6 +19,8 @@ import type { AdmissionExecution, AdmissionResult, RequestAdmissionPort, SerialC
 import type { Clock } from "../ports/clock.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
+import type { TaskLogQueryPort } from "../ports/task-logs.js";
+import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
@@ -38,6 +40,7 @@ export type ServiceApplicationOptions = Readonly<{
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
+  task_logs?: TaskLogQueryPort;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
@@ -49,10 +52,11 @@ const error = (code: ApiErrorCode | ServicePreparationErrorCode, message: string
 const rejected = (failure: ApiError) => ({ status: AdmissionStatus.Rejected, request_registered: false as const, error: failure } as const);
 const terminal = (task: SimulationTaskEntity) => task.value.status === TaskStatus.Succeeded
   || task.value.status === TaskStatus.Failed || task.value.status === TaskStatus.Cancelled;
-type ServiceQueryOperation = ServiceOperation.PlanPreview | ServiceOperation.TaskGet | ServiceOperation.RequestGet;
+const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
+type ServiceQueryOperation = QueryOperation;
 abstract class ServiceQuery<K extends ServiceQueryOperation> {
   constructor(protected readonly options: ServiceApplicationOptions) {}
-  abstract execute(principal: Principal, input: OperationInput<K>): QueryResult<OperationOutput<K>>;
+  abstract execute(principal: Principal, input: OperationInput<K>): QueryResult<OperationOutput<K>> | Promise<QueryResult<OperationOutput<K>>>;
 }
 class PlanPreviewQuery extends ServiceQuery<ServiceOperation.PlanPreview> {
   override execute(principal: Principal, input: OperationInput<ServiceOperation.PlanPreview>): QueryResult<OperationOutput<ServiceOperation.PlanPreview>> {
@@ -77,6 +81,20 @@ class TaskGetQuery extends ServiceQuery<ServiceOperation.TaskGet> {
     if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "任务标识无效。") };
     const task = this.options.store.readTask(checked.value.task_id.toLowerCase());
     return task ? { status: QueryStatus.Ok, data: this.view(task) } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
+  }
+}
+class TaskLogsQuery extends ServiceQuery<ServiceOperation.TaskLogsGet> {
+  override async execute(principal: Principal, input: OperationInput<ServiceOperation.TaskLogsGet>): Promise<QueryResult<OperationOutput<ServiceOperation.TaskLogsGet>>> {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    const checked = validateTaskLogs(input);
+    if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "任务日志查询参数无效。") };
+    const task_id = checked.value.task_id.toLowerCase();
+    if (!this.options.store.readTask(task_id)) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
+    if (!this.options.task_logs) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.StorageUnavailable, "任务日志读取尚未就绪。") };
+    const result = await this.options.task_logs.read(principal, { ...checked.value, task_id });
+    const changed = this.options.validateCurrentIdentity(principal) ?? this.options.authorize(principal, ServiceCapability.TaskRead);
+    return changed ? { status: QueryStatus.Rejected, error: changed } : result;
   }
 }
 class RequestGetQuery extends ServiceQuery<ServiceOperation.RequestGet> {
@@ -146,6 +164,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task) => this.view(task)),
+      [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);

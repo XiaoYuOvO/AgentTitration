@@ -1,3 +1,4 @@
+import { EntityKind } from "../../../contracts/src/common.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, TransportPhase, WriteOutcome } from "../../../contracts/src/journal.js";
 import { FileStatus } from "../../src/ports/platform.js";
@@ -56,5 +57,6 @@ export function taskLogFixture() {
     { path: "active.jsonl", segment_id: segments[1], byte_length: second.bytes.length + third.bytes.length, first_record_seq: 2,
       prev_record_hash: first.record.record_hash, last_record_seq: 3, last_record_hash: third.record.record_hash }], through: third.record };
   const files = new TaskLogFiles({ "first.jsonl": Buffer.from(first.bytes), "active.jsonl": Buffer.concat([second.bytes, third.bytes]) });
-  return { codec, snapshot, files, task_id, other_id, first, second, third };
+  const tasks = draft.changes.flatMap(change => change.entity_kind === EntityKind.Task ? [change.replacement] : []);
+  return { codec, snapshot, files, task_id, other_id, first, second, third, tasks };
 }

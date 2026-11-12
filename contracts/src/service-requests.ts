@@ -2,6 +2,7 @@ export enum ServiceOperation {
   TaskSubmit = "task.submit",
   PlanPreview = "plan.preview",
   TaskGet = "task.get",
+  TaskLogsGet = "task.logs.get",
   RequestGet = "request.get",
 }
 export enum ServiceCapability {
@@ -36,6 +37,7 @@ import { PlanAnalysisSchema } from "./plan-analysis.js";
 import { ApiErrorSchema, JsonValueSchema, RuntimeIdentitySchema } from "./runtime.js";
 import type { ApiError, RequestRecord } from "./runtime.js";
 import { SimulationTaskSchema } from "./simulation-task.js";
+import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
 
 export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
   mock: Type.Optional(Type.Boolean()), confirm: Type.Literal(true) }, { additionalProperties: false });
@@ -76,9 +78,10 @@ export type OperationMap = {
   [ServiceOperation.TaskSubmit]: { input: TaskSubmitInput; output: TaskAcceptedView };
   [ServiceOperation.PlanPreview]: { input: PlanPreviewInput; output: PlanPreviewView };
   [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView };
+  [ServiceOperation.TaskLogsGet]: { input: TaskLogsGetInput; output: TaskLogsPage };
   [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
 };
 export type SubmitOperation = ServiceOperation.TaskSubmit;
-export type QueryOperation = ServiceOperation.PlanPreview | ServiceOperation.TaskGet | ServiceOperation.RequestGet;
+export type QueryOperation = ServiceOperation.PlanPreview | ServiceOperation.TaskGet | ServiceOperation.TaskLogsGet | ServiceOperation.RequestGet;
 export type OperationInput<K extends keyof OperationMap> = OperationMap[K]["input"];
 export type OperationOutput<K extends keyof OperationMap> = OperationMap[K]["output"];

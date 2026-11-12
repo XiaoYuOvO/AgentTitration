@@ -13,11 +13,11 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
+import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
-import { ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
+import { ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -208,6 +208,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(queried.code).toBe(0); expect(queried.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
     const registered = await cli(["request", "status", "--runtime", runtime, "--purpose", "management", "--request-id", request_id]).result;
     expect(registered.code).toBe(0); expect(registered.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
+    async function logs(active: Discovery, cursor?: string) {
+      const response = await fetch(`http://127.0.0.1:${active.port}/v1/tasks/${task_id}/logs?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+      expect(response.status).toBe(200); const checked = createValidator(TaskLogsResponseSchema)(await response.json());
+      if (!checked.valid || !checked.value.data) throw new Error("Task log page unavailable."); return checked.value.data;
+    }
+    const logPage = await logs(found); expect(logPage.items[0]?.event_type).toBe(JournalEventType.TaskAccepted);
+    expect((await logs(found, logPage.next_cursor!)).items[0]?.record_seq).toBeGreaterThan(logPage.items[0]!.record_seq);
     const uv_plan = join(runtime, "uv-plan.json"), uv_request = randomUUID();
     await writeFile(uv_plan, JSON.stringify({ move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }));
     const submitUv = (instance: string, request: string) => cli(["task", "submit", "--runtime", runtime, "--plan", uv_plan, "--confirm",
@@ -232,6 +240,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const restarted = cli(["service", "run", "--runtime", runtime, "--mock"], true), next = await discovery(runtime, restarted);
     expect(next.service_instance_id).not.toBe(found.service_instance_id); await ready(next, token);
     expect((await task(next, token, uv_task, TaskStatus.Succeeded)).budgets).toEqual(completed_uv.budgets);
+    expect((await logs(next)).items[0]).toEqual(logPage.items[0]);
+    expect((await fetch(`http://127.0.0.1:${next.port}/v1/tasks/${task_id}/logs?cursor=${encodeURIComponent(logPage.next_cursor!)}`,
+      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) })).status).toBe(400);
     const next_uv = acceptedTaskId(await submitUv(next.service_instance_id, randomUUID()));
     expect(next_uv).not.toBe(uv_task);
     expect((await task(next, token, next_uv, TaskStatus.Succeeded)).budgets[0]).toMatchObject({ used_steps: "500" });

@@ -2,6 +2,7 @@ import { Type } from "@sinclair/typebox";
 import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, TUnion } from "@sinclair/typebox";
 import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
+import { TaskLogsPageSchema } from "./task-log.js";
 import { PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
 
 const exactlyOne = [
@@ -24,6 +25,7 @@ export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.prope
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
 export const TaskResponseSchema: ApiResponseSchema<typeof TaskViewSchema> = response(TaskViewSchema);
+export const TaskLogsResponseSchema: ApiResponseSchema<typeof TaskLogsPageSchema> = response(TaskLogsPageSchema);
 export const RequestResponseSchema: ApiResponseSchema<typeof RequestRecordSchema> = response(RequestRecordSchema);
 export const TaskSubmitResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({
   ...response(RequestRecordSchema).properties, request_id: Type.Union([Uuid, Type.Null()]), request_registered: Type.Boolean(),
