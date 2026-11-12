@@ -6,16 +6,16 @@
 
 [加载钩子](<../../tests/fixtures/mcp-runtime-delay.mjs>)把模拟运动时长固定为 5000 ms。UV 退出前必须读到 running 和在途单元。添加包含完整前后清洗，轮询上限为 180 秒，测试上限为 240 秒。任务执行只经过工具与认证 HTTP。
 
-正常路径完成等待与 500 步 UV。相同请求返回相同任务，新的 stdio 会话可查询原终态及请求。服务重启后，旧客户端报告 DISCOVERY_CHANGED 和 not_sent。新客户端读取旧任务并完成新等待。
+正常路径完成等待与 500 步 UV。相同请求返回相同任务，新的 stdio 会话可查询原终态及请求。等待任务通过 logs 详情读取 TaskAccepted，并续页核对递增序号。服务重启后，新客户端重新读取相同旧记录，旧游标返回 INVALID_REQUEST；旧客户端的写请求报告 DISCOVERY_CHANGED 和 not_sent。新客户端读取旧任务并完成新等待。
 
 单加水路径为目标管声明初始 0 mL，再通过正式液路准备完成 100 步加水。同请求返回同一任务，工具查询父完成及预算确认。退出后，完整发布链核对 2500 nL 来源扣减、空针筒及最终安全高度。
 
-单添加复用[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md>)，完成 100 步药品添加、1 次前清洗和 1 次后清洗。原请求去重后，工具查询父 Done。服务退出后读取药品与清洗库存，核对 2500 nL 和 13500000 nL 扣减，针筒为空且 Z 回到安全高度。
+单添加复用[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md>)，完成 100 步药品添加、1 次前清洗和 1 次后清洗。原请求去重后，工具查询父 Done，并通过 logs 详情取得 TaskAccepted、AddLifecycleCommitted 和 EffectCommitted，核对任务关联及升序序号。重启后重新读取相同记录页。独立发布链继续核对药品 2500 nL 和清洗 13500000 nL 扣减，针筒为空且 Z 回到安全高度。
 
 恢复路径先确认 3600 秒等待已经运行。客户端退出后，新会话仍读到相同进度。服务重启将任务标为 interrupted，并保留 RECOVERY_REQUIRED。新等待提交返回 EXPERIMENT_BUSY。原请求登记保持进程内语义。
 
 服务退出后，测试取得目录只读会话，用 PublishedJournalReader 验证完整发布链。任务预算、UV 位置及 8750 nL 扣减均由权威记录核对。两次服务运行后，初始化文件和凭据仍保持原字节。
 
-MCP 独立服务的 4 项测试均通过，覆盖等待与 UV、单加水、单添加及中断任务恢复。添加定向复验约 106 秒完成。完整验证结果见[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md#验证入口>)。
+任务日志增量的正式服务定向 2 项通过，覆盖等待与 UV、单添加、日志分页及重启后查询；第 2 轮补齐顶层 task_id 的验证也通过，添加约 112 秒完成。其余单加水和中断恢复 2 项本轮未重跑，沿用[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md#验证入口>)中的已完成验证。CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
 
 源码构建产物的该项验收不替代安装包验收。正式工具入口和使用方式见[MCP 入口](<README.md>)。

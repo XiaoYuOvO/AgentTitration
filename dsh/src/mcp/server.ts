@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { Static, TObject } from "@sinclair/typebox";
+import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
-  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema } from "./schemas.js";
+  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
 
@@ -25,9 +25,7 @@ function response<T extends { kind: ClientResultKind; status?: number | null; co
   return text(value, value.kind === ClientResultKind.Failure || value.connection_error !== undefined
     || value.status === undefined || value.status === null || value.status >= 400);
 }
-abstract class ToolHandler<S extends TObject> {
-  abstract readonly name: McpToolName;
-  abstract readonly description: string;
+abstract class ValidatedHandler<S extends TSchema> {
   readonly validate;
   constructor(readonly schema: S, protected readonly connect: Connect) { this.validate = createValidator(schema); }
   abstract execute(input: Static<S>, signal: AbortSignal): Promise<CallToolResult>;
@@ -37,6 +35,10 @@ abstract class ToolHandler<S extends TObject> {
     if (signal.aborted) return text({ error: { code: McpAdapterCode.Cancelled } }, true);
     return this.execute(checked.value, signal);
   }
+}
+abstract class ToolHandler<S extends TSchema & Pick<TObject, "type">> extends ValidatedHandler<S> {
+  abstract readonly name: McpToolName;
+  abstract readonly description: string;
 }
 class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
   readonly name = McpToolName.ExecuteMoves;
@@ -69,12 +71,32 @@ class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
     return response({ ...result, request_id, acceptance: accepted.value.data });
   }
 }
+class StatusDetail extends ValidatedHandler<typeof StatusDetailSchema> {
+  constructor(connect: Connect) { super(StatusDetailSchema, connect); }
+  override async execute(input: Static<typeof StatusDetailSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    return response(await waitForTask(await this.connect(), input.task_id.toLowerCase(), input.wait_timeout_ms ?? 0, signal));
+  }
+}
+class LogsDetail extends ValidatedHandler<typeof LogsDetailSchema> {
+  constructor(connect: Connect) { super(LogsDetailSchema, connect); }
+  override async execute(input: Static<typeof LogsDetailSchema>): Promise<CallToolResult> {
+    const { client } = await this.connect(), query = new URLSearchParams();
+    if (input.limit !== undefined) query.set("limit", String(input.limit));
+    if (input.cursor !== undefined) query.set("cursor", input.cursor);
+    return response({ ...await client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/logs${query.size ? `?${query}` : ""}`,
+      response_schema: TaskLogsResponseSchema, timeout_ms: 10000 }), task_id: input.task_id.toLowerCase() });
+  }
+}
 class ExecutionStatusTool extends ToolHandler<typeof ExecutionStatusSchema> {
   readonly name = McpToolName.GetExecutionStatus;
-  readonly description = "查询指定任务的当前状态，或等待暂停、终态及执行阻塞。";
-  constructor(connect: Connect) { super(ExecutionStatusSchema, connect); }
-  override async execute(input: Static<typeof ExecutionStatusSchema>, signal: AbortSignal): Promise<CallToolResult> {
-    return response(await waitForTask(await this.connect(), input.task_id.toLowerCase(), input.wait_timeout_ms ?? 0, signal));
+  readonly description = "查询或等待指定任务状态，或以logs详情分页读取已刷盘任务记录。";
+  private readonly details;
+  constructor(connect: Connect) {
+    super(ExecutionStatusSchema, connect);
+    this.details = Object.freeze({ [McpDetail.Status]: new StatusDetail(connect), [McpDetail.Logs]: new LogsDetail(connect) });
+  }
+  override execute(input: Static<typeof ExecutionStatusSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    return this.details[input.detail ?? McpDetail.Status].call(input, signal);
   }
 }
 class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {

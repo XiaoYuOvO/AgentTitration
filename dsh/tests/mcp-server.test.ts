@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createValidator } from "../../contracts/src/validation.js";
-import { ExecuteMovesSchema, McpToolName } from "../src/mcp/schemas.js";
+import { ExecuteMovesSchema, ExecutionStatusSchema, McpDetail, McpToolName } from "../src/mcp/schemas.js";
 import { createMcpServer } from "../src/mcp/server.js";
 
 describe("MCP 工具发现与输入边界", () => {
@@ -25,6 +25,19 @@ describe("MCP 工具发现与输入边界", () => {
     const validate = createValidator(ExecuteMovesSchema);
     expect(validate({ move_list: [{ action: "wait", seconds: 1 }] }).valid).toBe(true);
     expect(validate({ move_list: [{ action: "wait", seconds: 1 }], confirm: true }).valid).toBe(false);
+    const validateStatus = createValidator(ExecutionStatusSchema), task_id = "11111111-1111-4111-8111-111111111111";
+    expect(validateStatus({ task_id }).valid).toBe(true);
+    expect(validateStatus({ task_id, detail: McpDetail.Logs, limit: 1 }).valid).toBe(true);
+  });
+  it.each([
+    { detail: McpDetail.Logs, wait_timeout_ms: 0 },
+    { detail: McpDetail.Status, limit: 1 },
+    { detail: McpDetail.Logs, limit: "1" },
+    { cursor: "opaque" },
+  ])("状态与日志详情保持闭合参数：%j", async input => {
+    const client = await connect(), result = await client.callTool({ name: McpToolName.GetExecutionStatus,
+      arguments: { task_id: "11111111-1111-4111-8111-111111111111", ...input } });
+    expect(result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("INVALID_ARGUMENTS") }] });
   });
   it("参数错误返回单个JSON文本和isError，调用前拒绝未知字段", async () => {
     const client = await connect();

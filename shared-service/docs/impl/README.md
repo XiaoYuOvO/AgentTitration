@@ -1,6 +1,6 @@
 # 共享上位机服务实现状态
 
-M1-G0 已通过。[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)的等待与单次添加已完成，客户端日志查询待接入，阶段验收保持未完成。正式独立服务支持等待、单 UV、单加水及单添加，CLI/MCP 已核对任务与权威记录。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。内部错误产生点、有限联合与自动检查见[错误边界实现](<error-code-boundaries.md>)。13 项硬超限函数的拆分、复用与验证入口见[复杂度治理实现](<complexity-reduction.md>)。
+M1-G0 与[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)已通过。正式独立服务支持等待、单 UV、单加水及单添加，CLI/MCP 已核对任务、权威日志分页及重启后查询。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。内部错误产生点、有限联合与自动检查见[错误边界实现](<error-code-boundaries.md>)。13 项硬超限函数的拆分、复用与验证入口见[复杂度治理实现](<complexity-reduction.md>)。
 
 ## 公共契约
 
@@ -73,7 +73,7 @@ M1-G0 已通过。[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)的等待与�
 - [模拟库存初始值](<../../src/infrastructure/simulation/inventory-fixture.ts>)为 4 个固定来源构造带证据的独立实体。装配层负责首次提交库存。
 - [首次日志初始化](<initial-publication.md>)校验模拟草稿，提交设备与库存，再准备初始基线和代次。入口经真实不覆盖发布并重读验证后，才返回初始化回执。
 - [日志写入器](<../../src/infrastructure/persistence/journal-writer.ts>)让事实、业务提交与隔离记录共用队列、序号、哈希链和存储代次。[维护记录](<tail-isolation.md#维护记录与恢复门禁>)按证据 ID 保存幂等回执，恢复提交等待全部隔离记录刷盘。文件依赖仅需追加与同步，可绑定真实追加会话。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)检查提交内容、结算键、全部版本和真实事实关联。同步成功后一次发布实体与索引，失败保留旧值。模拟业务模式接收显式新初始化或经验证的恢复源。[恢复装配](<runtime-recovery.md>)已协调换代、维护记录和完整状态恢复提交。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入恢复后的设备状态准备。
-- [任务日志查询](<task-log-query.md>)已接入有界文件读取、签名游标、应用和 HTTP，并由正式恢复宿主装配。CLI/MCP 日志入口继续接入。
+- [任务日志查询](<task-log-query.md>)已接入有界文件读取、签名游标、应用和 HTTP，由正式恢复宿主装配。CLI 的 task logs 与 MCP 的 logs 详情读取同一分页接口。
 - [模拟日志装配](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)组合当前设备事实、任务和模拟业务 Schema。影响提交按 operation 分支编译并校验完整输入。事实同步成功后才登记索引；[定位结算](<position-effect-commit.md>)核对预留、意图、登记及观测的身份和日志顺序。
 - [新鲜设备状态提交](<device-state-commit.md>)从本次查询及管理终态重算设备替换。意图、登记与观测均刷盘后才接受提交。同步成功后发布状态，重放复用同一匹配。[模拟能力查询](<simulated-capabilities.md>)提供固定 CAPS 页。[无活动 HALT](<idle-halt.md>)提供原始停止事实，[三泵确认](<pump-stop-commit.md>)建立显式停止依据。[三泵状态与能力](<pump-state-commit.md>)更新对应资源，[平台与三轴投影](<platform-state-commit.md>)保存汇总、明细及未知候选。[管理阀输出](<valve-state-commit.md>)更新液路输出依据，[管理针筒结果](<syringe-state-commit.md>)保存运动状态与内容失效。[管理 XY/Z 结果](<platform-motion-commit.md>)更新位置及停止依据，保留未报告版本的未知性。终态使用具体投影类与静态表。
 - [设备日志装配](<../../src/infrastructure/persistence/device-journal-codec.ts>)校验发送意图、登记与设备观测。[设备事实策略](<../../src/infrastructure/device/journal-device-policy.ts>)使用真实日志回执控制发送许可。观测刷盘后返回 SavedActionFact，日志事件身份与证据身份分别保存。故障证据缓冲最多 128 项、总量最多 1 MiB。
@@ -96,8 +96,8 @@ M1-G0 已通过。[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)的等待与�
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现生命周期](<discovery-publication.md>)私存实例内容，经同一源句柄核对后发布或撤销。[旧发现退役](<stale-discovery-retirement.md>)在新持有者验证身份后保留旧字节，再允许新实例发布。内容变化时保留入口，结果不明时停止启动。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
-- [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 5 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
-- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、恢复服务启动、服务状态、计划预览、提交、任务状态和请求状态命令。
+- [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 6 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
+- [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、恢复服务启动、服务状态、计划预览、提交、任务状态、任务日志及请求状态命令。
 
 ## HTTP 与 CLI 装配
 
@@ -111,6 +111,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" service status
 node dist/shared-service/src/cli.js --runtime "<运行目录>" task preview --plan "<计划文件>"
 node dist/shared-service/src/cli.js --runtime "<运行目录>" task submit --plan "<计划文件>" --confirm --service-instance-id "<原实例UUID>" --request-id "<请求UUID>"
 node dist/shared-service/src/cli.js --runtime "<运行目录>" task status --task-id "<任务UUID>"
+node dist/shared-service/src/cli.js --runtime "<运行目录>" task logs --task-id "<任务UUID>" --limit 50
 node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --purpose management --request-id "<请求UUID>"
 ```
 
@@ -118,7 +119,7 @@ node dist/shared-service/src/cli.js --runtime "<运行目录>" request status --
 
 ## 验证与后续接入
 
-类型检查、枚举与依赖边界检查、构建均通过。公共 Schema 已生成并验证 91 项。四项审阅改动的集中验证和定向复验覆盖 84 个文件、1423 项测试，失败项均已通过复验。UV 执行器夹具每 500 ms 发送真实 PING，运动开始后排空保活，再核对最终结算日志。
+类型检查、枚举与依赖边界检查、构建均通过。公共 Schema 已生成并验证 127 项。四项审阅改动的集中验证和定向复验覆盖 84 个文件、1423 项测试，失败项均已通过复验。UV 执行器夹具每 500 ms 发送真实 PING，运动开始后排空保活，再核对最终结算日志。
 
 快照布局与资源校验分别包含 27 项和 25 项测试。组合入口另有 10 项测试，检查结构、哈希和语义的执行顺序。未配对 Unicode 代理项和超过 1 MiB 的规范编码均返回 INVALID_HASH。重新计算哈希后的悬空引用仍被拒绝。
 

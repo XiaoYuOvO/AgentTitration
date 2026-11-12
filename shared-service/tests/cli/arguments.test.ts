@@ -41,6 +41,19 @@ describe("CLI 参数消费与拒绝顺序", () => {
     expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "UNSUPPORTED_MODE" }));
     expect(createLocalServiceClient).not.toHaveBeenCalled();
   });
+  it("任务日志传递页限额和编码游标，每次仅发一个只读请求", async () => {
+    const task_id = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
+    expect(await runCli(["task", "logs", "--runtime=.", "--task-id", task_id, "--limit=2", "--cursor=a+b.c"])).toBe(0);
+    const connected = await vi.mocked(createLocalServiceClient).mock.results.at(-1)?.value;
+    expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      method: "GET", path: `/tasks/${task_id.toLowerCase()}/logs?limit=2&cursor=a%2Bb.c`,
+    }));
+  });
+  it.each(["0", "1e2"])("任务日志非法页限额在连接前拒绝：%s", async limit => {
+    expect(await runCli(["task", "logs", "--runtime=.", "--task-id=11111111-1111-4111-8111-111111111111", `--limit=${limit}`])).toBe(1);
+    expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "INVALID_ARGUMENTS" }));
+    expect(createLocalServiceClient).not.toHaveBeenCalled();
+  });
   it("公开入口继续拒绝稀疏参数数组", async () => {
     const argv = ["service", "status", "--runtime=."];
     argv.length += 1;

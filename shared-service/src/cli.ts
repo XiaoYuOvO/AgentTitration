@@ -16,7 +16,8 @@ import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
 import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
-  TaskSubmitResponseSchema } from "../../contracts/src/service-http.js";
+  TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -34,6 +35,7 @@ export enum CliCommandKind {
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
+  TaskLogs = "task logs",
   RequestStatus = "request status",
 }
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
@@ -43,13 +45,15 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
+  [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
 });
 function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "service-instance-id", "request-id", "task-id", "purpose"]);
+const valueOptions = new Set(["runtime", "plan", "service-instance-id", "request-id", "task-id", "purpose", "limit", "cursor"]);
+const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
@@ -174,6 +178,23 @@ class TaskStatusCommand extends ConnectedCliCommand {
       response_schema: TaskResponseSchema, timeout_ms });
   }
 }
+class TaskLogsCommand extends ConnectedCliCommand {
+  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
+  private input(options: Map<string, string>) {
+    const limit = options.get("limit");
+    if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateTaskLogs({ task_id: uuid(required(options, "task-id")),
+      limit: limit === undefined ? undefined : Number(limit), cursor: options.get("cursor") });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const input = this.input(options), query = new URLSearchParams();
+    if (input.limit !== undefined) query.set("limit", String(input.limit));
+    if (input.cursor !== undefined) query.set("cursor", input.cursor);
+    return client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id}/logs${query.size ? `?${query}` : ""}`,
+      response_schema: TaskLogsResponseSchema, timeout_ms });
+  }
+}
 class RequestStatusCommand extends ConnectedCliCommand {
   override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const purpose = validatePurpose(required(options, "purpose"));
@@ -189,6 +210,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
+  [CliCommandKind.TaskLogs]: new TaskLogsCommand(),
   [CliCommandKind.RequestStatus]: new RequestStatusCommand(),
 });
 async function execute(argv: readonly string[]): Promise<CliCommandResult> {

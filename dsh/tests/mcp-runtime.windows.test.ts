@@ -8,13 +8,14 @@ import { ActionType } from "../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
 import { SimulationSnapshotSchema } from "../../contracts/src/simulation-snapshot.js";
-import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema } from "../../contracts/src/service-http.js";
+import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { JournalEventType } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeReadSession } from "../../shared-service/src/infrastructure/platform/runtime-read-session.js";
 import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
-import { McpToolName } from "../src/mcp/schemas.js";
+import { McpDetail, McpToolName } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
 import type { McpRuntime } from "./fixtures/mcp-runtime.js";
 
@@ -53,6 +54,14 @@ function taskId(body: Record<string, unknown>) {
   if (!response.data?.task_id) throw new Error("Accepted task identity missing.");
   return response.data.task_id;
 }
+async function taskLogs(client: Client, task_id: string, limit = 1, cursor?: string) {
+  const result = await callMcp(client, McpToolName.GetExecutionStatus, { task_id, detail: McpDetail.Logs, limit, ...(cursor ? { cursor } : {}) });
+  expect(result.result.isError).toBe(false); expect(result.body).toMatchObject({ task_id });
+  const page = envelope(result.body, TaskLogsResponseSchema).data;
+  if (!page) throw new Error("MCP task log page unavailable.");
+  expect(page.items.every(item => item.task_id === task_id)).toBe(true);
+  return page;
+}
 const wait_plan = { move_list: [{ action: ActionType.Wait, seconds: 0.01 }] };
 const uv_plan = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] };
 
@@ -70,6 +79,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
     expect(waited.body).toMatchObject({ return_reason: "terminal", fresh: true, value: { data: { status: "succeeded" } } });
+    const wait_task = envelope(waited.body, TaskResponseSchema).data?.task_id;
+    if (!wait_task) throw new Error("Completed wait identity unavailable.");
+    const wait_logs = await taskLogs(client, wait_task);
+    expect(wait_logs.items[0]?.event_type).toBe(JournalEventType.TaskAccepted);
+    expect((await taskLogs(client, wait_task, 1, wait_logs.next_cursor!)).items[0]?.record_seq).toBeGreaterThan(wait_logs.items[0]!.record_seq);
     const request_id = randomUUID(), submit = { ...uv_plan, confirm: true, async_exec: true, service_instance_id: first.found.service_instance_id, request_id };
     const accepted = await callMcp(client, McpToolName.ExecuteMoves, submit), task_id = taskId(accepted.body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, submit)).body)).toBe(task_id);
@@ -92,6 +106,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 500 });
     const restarted = await env.start(first.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
     expect(restarted.found.service_instance_id).not.toBe(first.found.service_instance_id);
+    expect((await taskLogs(fresh, wait_task)).items[0]).toEqual(wait_logs.items[0]);
+    const old_logs = await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: wait_task, detail: McpDetail.Logs, cursor: wait_logs.next_cursor! });
+    expect(old_logs.result.isError).toBe(true);
+    expect(old_logs.body).toMatchObject({ kind: "response", status: 400, value: { error: { code: "INVALID_REQUEST" } } });
     const old = await callMcp(next, McpToolName.ExecuteMoves, submit);
     expect(old.result.isError).toBe(true);
     expect(old.body).toMatchObject({ code: "DISCOVERY_CHANGED", write_outcome: "not_sent", request_id });
@@ -128,7 +146,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
       { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [{ used_steps: "100", reserved_steps: "0" }],
       progress: { action: "add", completed: true, delivered_steps: "100", stage: "done" } });
+    const add_logs = await taskLogs(client, task_id, 200);
+    expect(add_logs.items.map(item => item.event_type)).toEqual(expect.arrayContaining([JournalEventType.TaskAccepted, JournalEventType.AddLifecycleCommitted, JournalEventType.EffectCommitted]));
+    expect(add_logs.items.map(item => item.record_seq)).toEqual(add_logs.items.map(item => item.record_seq).sort((left, right) => left - right));
     await env.stop(running); const saved = await persisted(env.runtime, task_id);
+    const restarted = await env.start(running.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
+    expect((await taskLogs(fresh, task_id, 200)).items).toEqual(add_logs.items);
+    await env.stop(restarted);
     expect(saved.drug_inventory?.value.remaining).toEqual({ numerator: "9997500", denominator: "1" });
     expect(saved.water_inventory?.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
     expect(saved.device?.value).toMatchObject({ hardware_verified: false, resources: { WATER: { position: { value: 200000 } }, Z: { position: { value: 0 } } },

@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
+import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -20,7 +21,7 @@ export enum McpAdapterCode {
 export class McpAdapterError extends Error {
   constructor(readonly code: McpAdapterCode) { super(code); }
 }
-export enum McpDetail { Status = "status" }
+export enum McpDetail { Status = "status", Logs = "logs" }
 export enum McpDiagnosticSection { Service = "service" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
 const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
@@ -34,10 +35,15 @@ export const ExecuteMovesSchema = Type.Object({
   request_id: Type.Optional(describedUuid("省略时生成，响应丢失后用原标识查询。")),
 }, { additionalProperties: false, if: { properties: { confirm: { const: true } }, required: ["confirm"] },
   then: { properties: { service_instance_id: Uuid }, required: ["service_instance_id"] } });
-export const ExecutionStatusSchema = Type.Object({ task_id: Uuid,
+export const StatusDetailSchema = Type.Object({ task_id: Uuid,
   wait_timeout_ms: Type.Optional(Type.Integer({ minimum: 0, maximum: 120000, default: 0 })),
   detail: Type.Optional(Type.Literal(McpDetail.Status, { default: McpDetail.Status })),
 }, { additionalProperties: false });
+export const LogsDetailSchema = Type.Object({ ...TaskLogsGetInputSchema.properties, detail: Type.Literal(McpDetail.Logs) }, { additionalProperties: false });
+export const ExecutionStatusSchema = Object.assign(Type.Union([StatusDetailSchema, LogsDetailSchema], {
+  additionalProperties: false, properties: { ...StatusDetailSchema.properties, ...LogsDetailSchema.properties,
+    detail: Type.Optional(Type.Enum(McpDetail, { default: McpDetail.Status })) },
+}), { type: StatusDetailSchema.type });
 export const RequestStatusSchema = Type.Object({ request_id: Uuid,
   purpose: Type.Optional(requestPurpose),
 }, { additionalProperties: false });

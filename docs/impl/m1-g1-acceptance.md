@@ -1,6 +1,6 @@
 # M1-G1 验收核对
 
-M1-G1 尚未通过：正式 CLI 和 MCP 已完成等待与单次添加，客户端任务日志入口仍待接入。[实施计划](<../spec/implementation-plan.md>)的 S2 要求完成任务并留存记录，A04 另要求从 CLI/MCP 查询任务及日志。记录留存和恢复已通过独立读链核对；任务日志 HTTP 入口已完成正式宿主验证，CLI/MCP 日志命令与工具详情仍待接入。
+M1-G1 已通过：正式 CLI 和 MCP 均完成等待与单次添加，并通过客户端查询任务及权威日志。任务日志支持固定刷盘边界分页，重启后可重新读取旧记录，旧实例游标被拒绝。独立发布链继续核对库存、预算及设备状态。该结果满足[实施计划](<../spec/implementation-plan.md>)的 S2 和 A04 首次装配要求。
 
 ## 入口与权威记录
 
@@ -15,16 +15,16 @@ M1-G1 尚未通过：正式 CLI 和 MCP 已完成等待与单次添加，客户�
 | MCP 等待与查询 | 工具同步等待成功；会话切换和服务重启后查询，旧实例写请求保持未重投 | [独立服务测试](<../../dsh/tests/mcp-runtime.windows.test.ts>) |
 | MCP 单次添加 | 100 步添加、1 次前清洗及 1 次后清洗；同请求取得同任务，查询父 Done 和预算 | [MCP 独立服务验收](<../../dsh/docs/impl/mcp-runtime-acceptance.md>) |
 | 权威记录留存 | 测试进程直接读完整发布链，核对任务、预算、库存、空针筒及安全高度 | [CLI 测试](<../../shared-service/tests/service/service-run.windows.test.ts>)、[MCP 测试](<../../dsh/tests/mcp-runtime.windows.test.ts>) |
-| CLI/MCP 日志查询 | HTTP 任务日志已完成分页与正式宿主重启验证；CLI 命令及 MCP logs 详情待接入，完成客户端验收后再关闭 M1-G1 | [任务日志实现](<../../shared-service/docs/impl/task-log-query.md>)、[MCP 详情契约](<../../dsh/docs/spec/mcp-tools.md#get_execution_status>) |
+| CLI/MCP 日志查询 | CLI task logs 与 MCP logs 详情均通过正式服务读取等待及添加记录，核对分页、序号、任务关联和重启重读，并拒绝旧游标 | [任务日志实现](<../../shared-service/docs/impl/task-log-query.md>)、[MCP 独立服务验收](<../../dsh/docs/impl/mcp-runtime-acceptance.md>) |
 | 退出与恢复 | 客户端退出后任务继续；服务重启保留成功结果，将未完成等待置为 interrupted 并保留名额 | [MCP 恢复验收](<../../dsh/docs/impl/mcp-runtime-acceptance.md>) |
 
 ## 验证证据
 
-独立添加装配的真实 CLI 测试 10 项通过，包含等待、加水、添加、重启、退出和诊断。MCP 独立服务共 4 项通过；添加在调整测试等待上限后定向通过，其他 3 项在同功能前一轮通过。具体数量、库存值和运行条件见[添加运行验证](<../../shared-service/docs/impl/runtime-add-service.md#验证入口>)。本轮逐项核对测试源码、原运行日志及当前装配代码。
+客户端日志关键验证共 4 个文件、27 项通过：CLI 参数 17 项、MCP 输入 6 项、正式 CLI 定向 2 项、正式 MCP 定向 2 项。首轮全部通过；补齐 MCP 日志结果顶层 task_id 后，第 2 轮 MCP 的 8 项复验通过，CLI 代码未变，沿用首轮结果。两个运行文件其余 8 项和 2 项本轮未重跑，原独立添加验证见[添加运行会话](<../../shared-service/docs/impl/runtime-add-service.md#验证入口>)。
 
 添加驱动已进一步接通[多批次取排液](<../../shared-service/docs/impl/add-multiple-batches.md>)和[前置多循环](<../../shared-service/docs/impl/pre-clean-cycle.md>)。前置多循环完成后的当前关键验证为 10 个文件、106 项测试通过，含实际三次前清洗、服务两次前清洗、故障保留及完整重放。
 
-[任务日志应用及 HTTP](<../../shared-service/docs/impl/task-log-query.md>)已通过 59 项关键验证，包含正式宿主的定向重启查询。当前类型检查、构建和 127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告。CLI/MCP 日志验收继续实施。
+[任务日志应用及 HTTP](<../../shared-service/docs/impl/task-log-query.md>)的 59 项关键验证已通过，客户端入口继续通过上述正式验收。当前类型检查、构建和 127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告，客户端增量未增加警告。独立只读审查未发现确定缺陷或阻断主流程的关键覆盖缺口。
 
 ## M1-G2 剩余范围
 

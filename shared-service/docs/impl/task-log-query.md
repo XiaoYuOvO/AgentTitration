@@ -1,6 +1,6 @@
 # 任务日志分页读取与 HTTP 查询
 
-[TaskLogReader](<../../src/infrastructure/persistence/task-log-reader.ts>)按[任务日志查询规格](<../spec/task-log-query.md>)提供已捕获文件范围内的只读分页。[运行日志服务](<../../src/infrastructure/runtime/runtime-task-logs.ts>)已接入应用、HTTP 和正式恢复宿主；CLI/MCP 日志入口继续接入。
+[TaskLogReader](<../../src/infrastructure/persistence/task-log-reader.ts>)按[任务日志查询规格](<../spec/task-log-query.md>)提供已捕获文件范围内的只读分页。[运行日志服务](<../../src/infrastructure/runtime/runtime-task-logs.ts>)已接入应用、HTTP 和正式恢复宿主；CLI 与 MCP 通过同一认证 HTTP 接口读取当前页。
 
 ## 固定范围与分页
 
@@ -28,6 +28,17 @@
 
 [HTTP 路由](<../../src/service/m1-http-service.ts>)提供 GET /v1/tasks/:task_id/logs，严格验证字符串 limit/cursor，并按公共输入和响应 Schema 处理。读取失败返回 503，查询保持零业务写入。
 
+## CLI 命令
+
+[CLI](<../../src/cli.ts>)增加 task logs，通过 management 凭据查询当前页。命令在连接前验证任务 UUID、十进制正整数 limit 和公共输入 Schema，使用 URLSearchParams 编码查询参数。后续页显式传入上页的 next_cursor，每次调用只发一次查询。
+
+```powershell
+node dist/shared-service/src/cli.js task logs --runtime "<运行目录>" --task-id "<任务UUID>" --limit 50
+node dist/shared-service/src/cli.js task logs --runtime "<运行目录>" --task-id "<任务UUID>" --cursor "<next_cursor>"
+```
+
+MCP 的 logs 详情、模式参数与工具计量见[MCP 实现](<../../../dsh/docs/impl/README.md>)。
+
 ## 验证入口
 
 [关键测试](<../../tests/persistence/task-log-query.test.ts>)使用真实模拟日志编码器和[分块文件夹具](<../../tests/fixtures/task-log.ts>)，覆盖跨段接续、任务与恢复关联、空页继续、字节预算、捕获边界以及坏哈希和文件故障。
@@ -36,4 +47,6 @@
 
 应用及 HTTP 增量第 2 轮通过 5 个文件、59 项测试：新 HTTP/游标/刷盘偏移 6 项、读取核心 6 项、原服务应用 3 项、原日志写入与编码 43 项，以及真实运行会话定向 1 项。运行会话文件其余 9 项未在本次定向执行。类型检查、构建及 127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告，比该增量基线增加 2 条。独立只读审查未发现确定缺陷或阻断本增量主流程的覆盖缺口。
 
-[HTTP 测试](<../../tests/service/task-log-http.test.ts>)核对权限、任务与参数、分页零写入、游标绑定、旧边界及读取故障，并验证异步读取期间的凭据轮换。[正式服务用例](<../../tests/service/service-run.windows.test.ts>)在原等待和 UV 调用中读取 TaskAccepted 记录并继续分页；重启后重新查询相同旧记录，旧游标被拒绝。
+[HTTP 测试](<../../tests/service/task-log-http.test.ts>)核对权限、任务与参数、分页零写入、游标绑定、旧边界及读取故障，并验证异步读取期间的凭据轮换。[正式 CLI 用例](<../../tests/service/service-run.windows.test.ts>)通过 task logs 读取等待任务的 TaskAccepted 记录并续页，读取添加生命周期和 EffectCommitted，重启后重新查询旧记录并拒绝旧游标。
+
+CLI/MCP 客户端增量的 4 个文件、27 项关键测试通过。MCP 顶层任务标识补齐后的第 2 轮复验也通过；CLI 沿用未变化的首轮结果。类型检查、构建、127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告，客户端增量未增加警告。完整阶段证据及运行文件的定向范围见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。

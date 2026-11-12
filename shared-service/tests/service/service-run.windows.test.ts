@@ -167,6 +167,15 @@ function acceptedTaskId(result: Awaited<ReturnType<typeof cli>["result"]>): stri
   expect(response.value.request_registered).toBe(true);
   return response.value.data.task_id;
 }
+async function taskLogs(runtime: string, task_id: string, limit = 1, cursor?: string) {
+  const result = await cli(["task", "logs", "--runtime", runtime, "--task-id", task_id, "--limit", String(limit), ...(cursor ? ["--cursor", cursor] : [])]).result;
+  expect(result.code, result.text).toBe(0);
+  if (!result.value || typeof result.value !== "object" || !("value" in result.value)) throw new Error("Invalid CLI logs response.");
+  const checked = createValidator(TaskLogsResponseSchema)(result.value.value);
+  if (!checked.valid || !checked.value.data) throw new Error("Task log page unavailable.");
+  expect(checked.value.data.items.every(item => item.task_id === task_id)).toBe(true);
+  return checked.value.data;
+}
 const dataPaths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json", "credentials/access.json",
   "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后独立模拟服务真实CLI", () => {
@@ -208,14 +217,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(queried.code).toBe(0); expect(queried.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
     const registered = await cli(["request", "status", "--runtime", runtime, "--purpose", "management", "--request-id", request_id]).result;
     expect(registered.code).toBe(0); expect(registered.value).toMatchObject({ kind: "response", status: 200, value: { data: { task_id, status: "succeeded" } } });
-    async function logs(active: Discovery, cursor?: string) {
-      const response = await fetch(`http://127.0.0.1:${active.port}/v1/tasks/${task_id}/logs?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
-      expect(response.status).toBe(200); const checked = createValidator(TaskLogsResponseSchema)(await response.json());
-      if (!checked.valid || !checked.value.data) throw new Error("Task log page unavailable."); return checked.value.data;
-    }
-    const logPage = await logs(found); expect(logPage.items[0]?.event_type).toBe(JournalEventType.TaskAccepted);
-    expect((await logs(found, logPage.next_cursor!)).items[0]?.record_seq).toBeGreaterThan(logPage.items[0]!.record_seq);
+    const logPage = await taskLogs(runtime, task_id); expect(logPage.items[0]?.event_type).toBe(JournalEventType.TaskAccepted);
+    expect((await taskLogs(runtime, task_id, 1, logPage.next_cursor!)).items[0]?.record_seq).toBeGreaterThan(logPage.items[0]!.record_seq);
     const uv_plan = join(runtime, "uv-plan.json"), uv_request = randomUUID();
     await writeFile(uv_plan, JSON.stringify({ move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }));
     const submitUv = (instance: string, request: string) => cli(["task", "submit", "--runtime", runtime, "--plan", uv_plan, "--confirm",
@@ -240,9 +243,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const restarted = cli(["service", "run", "--runtime", runtime, "--mock"], true), next = await discovery(runtime, restarted);
     expect(next.service_instance_id).not.toBe(found.service_instance_id); await ready(next, token);
     expect((await task(next, token, uv_task, TaskStatus.Succeeded)).budgets).toEqual(completed_uv.budgets);
-    expect((await logs(next)).items[0]).toEqual(logPage.items[0]);
-    expect((await fetch(`http://127.0.0.1:${next.port}/v1/tasks/${task_id}/logs?cursor=${encodeURIComponent(logPage.next_cursor!)}`,
-      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) })).status).toBe(400);
+    expect((await taskLogs(runtime, task_id)).items[0]).toEqual(logPage.items[0]);
+    const oldLogs = await cli(["task", "logs", "--runtime", runtime, "--task-id", task_id, "--cursor", logPage.next_cursor!]).result;
+    expect(oldLogs.code).toBe(1); expect(oldLogs.value).toMatchObject({ kind: "response", status: 400, value: { error: { code: "INVALID_REQUEST" } } });
     const next_uv = acceptedTaskId(await submitUv(next.service_instance_id, randomUUID()));
     expect(next_uv).not.toBe(uv_task);
     expect((await task(next, token, next_uv, TaskStatus.Succeeded)).budgets[0]).toMatchObject({ used_steps: "500" });
@@ -315,7 +318,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const completed = await task(found, token, first_id, TaskStatus.Succeeded, 30000);
     expect(completed.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" });
     expect(completed.progress).toMatchObject({ action: ActionType.Add, completed: true, delivered_steps: "100" });
-    expect(acceptedTaskId(await submit(found.service_instance_id, request_id))).toBe(first_id); await stopped(running);
+    expect(acceptedTaskId(await submit(found.service_instance_id, request_id))).toBe(first_id);
+    const addLogs = await taskLogs(runtime, first_id, 200);
+    expect(addLogs.items.map(item => item.event_type)).toEqual(expect.arrayContaining([JournalEventType.TaskAccepted, JournalEventType.AddLifecycleCommitted, JournalEventType.EffectCommitted]));
+    expect(addLogs.items.map(item => item.record_seq)).toEqual(addLogs.items.map(item => item.record_seq).sort((left, right) => left - right));
+    await stopped(running);
     const first = await state(runtime, device_id, source.source_id, first_id), first_clean = await state(runtime, device_id, snapshot.value.bindings.syringe_clean);
     expect(first.inventory.value.remaining).toEqual({ numerator: "9997500", denominator: "1" });
     expect(first_clean.inventory.value.remaining).toEqual({ numerator: "79750000", denominator: "1" }); preparedLiquid(first);
@@ -323,6 +330,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       resources: { WATER: { position: { value: 0 }, stopped: { value: true } } } });
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted); await ready(next, token);
     expect(next.service_instance_id).not.toBe(found.service_instance_id); expect((await task(next, token, first_id, TaskStatus.Succeeded)).budgets).toEqual(completed.budgets);
+    expect((await taskLogs(runtime, first_id, 200)).items).toEqual(addLogs.items);
     const second_id = acceptedTaskId(await submit(next.service_instance_id, randomUUID())); await task(next, token, second_id, TaskStatus.Succeeded, 30000); await stopped(restarted);
     const second = await state(runtime, device_id, source.source_id, second_id), second_clean = await state(runtime, device_id, snapshot.value.bindings.syringe_clean);
     expect(second.inventory.value.remaining).toEqual({ numerator: "9995000", denominator: "1" }); expect(second_clean.inventory.value.remaining).toEqual({ numerator: "59500000", denominator: "1" });
