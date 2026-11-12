@@ -14,7 +14,8 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { AddSourceParent } from "../actions/add-source-context.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
-import { AddIntakePumpContext, addIntakeVolume } from "./add-intake-pump-context.js";
+import { AddIntakePumpContext } from "./add-intake-pump-context.js";
+import { sourceIntakeVolume } from "./source-intake-pump-support.js";
 import type { IntakePumpInput } from "./intake-pump-reservation.js";
 import { intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "./water-syringe-motion.js";
 import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "./water-syringe-motion.js";
@@ -56,7 +57,7 @@ export class AddIntakePumpReservation {
     check(validId(commit_id).valid, Code.InvalidIdentity); const context = this.before;
     const device = settledDevice(context, current.device, this.unit, binding, saved, commit_id);
     const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,
-      remaining: context.remaining_after, reserved: addIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
+      remaining: context.remaining_after, reserved: sourceIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, saved.fact.event_id])], device_state_version: device.value.device_state_version } };
     const progress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
     return transition(EffectCommitPhase.Settle, this.unit, current, { task: updatedSyringeTask(current.task, progress, null, current.now_ms), device, inventory }, [saved.fact.event_id]);
