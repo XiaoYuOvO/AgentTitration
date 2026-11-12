@@ -12,7 +12,7 @@ changes 固定为任务、设备、库存三个已有实体。correlation 要求
 
 ## 私存重算与发布
 
-写入器在出队时从当前私存任务、设备及库存调用 createIntakePumpReservation。完整静态动作表构造加水或添加的专用预留对象。添加按完整父阶段表分派，PreClean 使用清洗取液类，Aspirate 使用[添加来源取液](<add-intake-pump.md>)，PostClean 使用[后置清洗取液入口](<post-clean-intake-pump.md>)。其余动作和阶段保持未支持。当前任务和动作身份须匹配，全部任务均无在途单元。来源和库存版本、选量及预算前提沿用各自纯候选规则。清洗期限及验证见[清洗取液提交](<clean-intake-pump-commit.md>)。
+写入器在出队时从当前私存任务、设备及库存调用 createIntakePumpReservation。完整静态动作表构造加水或添加的专用预留对象。添加按完整父阶段表分派，PreClean 使用清洗取液类，Aspirate 使用[添加来源取液](<add-intake-pump.md>)，PostClean 使用[后置清洗取液入口](<post-clean-intake-pump.md>)，clean 使用[独立清洗首次取液入口](<standalone-clean-intake-pump.md>)。其余动作和阶段保持未支持。当前任务和动作身份须匹配，全部任务均无在途单元。来源和库存版本、选量及预算前提沿用各自纯候选规则。清洗期限及验证见[清洗取液提交](<clean-intake-pump-commit.md>)。
 
 调用方的完整三实体替换、事实输入和阶段键须与重算相同。预留前基值只从私存捕获，保存原任务、设备和来源库存。同步成功后，三个实体与原预留及基值索引一起发布。同步前查询仍读取旧值。
 
