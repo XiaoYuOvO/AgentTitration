@@ -33,6 +33,7 @@ import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
+import { isCleanCycle, cleanCycleMatches } from "./business-clean-cycle-matching.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
 import { publishedPositionAnchor } from "./business-position-anchor.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -153,7 +154,7 @@ export class BusinessCommitState {
     if (prior) return prior;
     const { draft } = snapshot;
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.shakeCompletionConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
+      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.shakeCompletionConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.cleanCycleConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
     const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft) || isCleanParallelEffect(draft))
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
@@ -231,6 +232,12 @@ export class BusinessCommitState {
   private shakeCompletionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (draft.event_type === JournalEventType.ShakeLifecycleCommitted && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Shake completion does not match the final durable return and current entities.");
+    }
+    return null;
+  }
+  private cleanCycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (isCleanCycle(draft) && !cleanCycleMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Clean cycle does not match its current task, device and source inventory.");
     }
     return null;
   }

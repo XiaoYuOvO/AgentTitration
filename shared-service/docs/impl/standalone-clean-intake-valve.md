@@ -4,7 +4,7 @@
 
 ## 上下文、预留与派发
 
-StandaloneCleanIntakeValveContext 复核首次循环、空针筒、完整设备依赖和实际废液位，使用 standalone_clean 输出及稳定时长。XYZ 参考、位置和停止依据沿用共用阀门禁。
+StandaloneCleanIntakeValveContext 复核当前合法循环、空针筒、完整设备依赖和实际废液位，使用 standalone_clean 输出及稳定时长。首次来源依赖为空；后续通过[循环交接](<standalone-clean-cycle.md>)保留唯一固定清洗液来源。XYZ 参考、位置和停止依据沿用共用阀门禁。
 
 单元使用独立父节点，预留只设置单层 pending_unit_id，并将阀输出和液路退为未知候选。完整成功从原液路基值结算，清除在途，刷新全部初始清洗依赖。针筒内容、位置资源、循环次数、预算和库存保持原值。
 

@@ -1,10 +1,10 @@
 # 独立清洗原期限等待
 
-[等待决策](<../../src/application/tasks/standalone-clean-wait.ts>)和[专用执行器](<../../src/application/tasks/standalone-clean-wait-executor.ts>)落实[原期限等待规格](<../spec/standalone-clean-wait.md>)。首次取液进入 Settle 后，入口读取保存的 deadline_at，未到期返回剩余时间，到期只更新任务至 DispenseValve。
+[等待决策](<../../src/application/tasks/standalone-clean-wait.ts>)和[专用执行器](<../../src/application/tasks/standalone-clean-wait-executor.ts>)落实[原期限等待规格](<../spec/standalone-clean-wait.md>)。本次取液进入 Settle 后，入口读取本次保存的 deadline_at，未到期返回剩余时间，到期只更新任务至 DispenseValve。
 
 ## 前提、提交与装配
 
-专用决策通过独立清洗上下文核对运行状态、父身份、首次循环和阶段。当前设备、固定清洗来源及库存须与已捕获依赖一致，针筒内容须匹配固定标定和独立策略的精确取液量。
+专用决策通过独立清洗上下文核对运行状态、父身份、当前合法循环和阶段。当前设备、固定清洗来源及库存须与已捕获依赖一致，针筒内容须匹配固定标定和独立策略的精确取液量。
 
 到期采用原 clean_wait 草稿，只更新任务版本、节点下标和阶段，并清空期限。设备、库存、预算、来源及循环保持原值。[静态等待工厂](<../../src/application/tasks/clean-wait-factory.ts>)增加完整动作表，Add 继续按所属阶段选择前后置，Clean 选择专用等待。原私存匹配及重放使用相同工厂和记录时间重算。
 
@@ -18,4 +18,4 @@
 
 当前验证通过独立等待 7 项、前置取液及等待 23 项、后置取液及等待 10 项、独立取液 7 项，合计 47 项。类型检查、构建及 129 份 Schema 生成通过。lint 为 0 条错误、131 条复杂度警告，其中新增等待决策复杂度为 12，高于现有阈值 10。静态审查未发现确定实现缺陷，指出的准备错误分类覆盖已补齐。
 
-[首次排液阀](<standalone-clean-dispense-valve.md>)已承接 DispenseValve 并进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)已接通。后续循环、抬针和服务受理继续推进，正式服务保持已有 5 类模拟计划。
+[首次排液阀](<standalone-clean-dispense-valve.md>)已承接 DispenseValve 并进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)已接通。[循环交接](<standalone-clean-cycle.md>)已接通，各次合法等待使用本次保存期限。末次抬针和服务受理继续推进，正式服务保持已有 5 类模拟计划。

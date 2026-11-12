@@ -11,7 +11,7 @@ export class StandaloneCleanParallelContext {
   get clean() { return this.base.progress; }
   static create(input: StandaloneCleanInput): StandaloneCleanParallelContext {
     const context = StandaloneCleanContext.create(input), progress = context.progress;
-    check(progress.stage === CleanStage.ParallelDispense && progress.cycle_index === 0 && progress.deadline_at === null);
+    check(progress.stage === CleanStage.ParallelDispense && progress.deadline_at === null);
     return new StandaloneCleanParallelContext(context);
   }
 }

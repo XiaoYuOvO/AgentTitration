@@ -18,7 +18,7 @@ export class StandaloneCleanDispenseValveContext {
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanDispenseValveContext {
     const context = StandaloneCleanContext.create(input, fixed), { progress, device, definition } = context;
-    requireValve(progress.stage === CleanStage.DispenseValve && progress.cycle_index === 0 && progress.deadline_at === null);
+    requireValve(progress.stage === CleanStage.DispenseValve && progress.deadline_at === null);
     const configuration = definition.snapshot.actions.standalone_clean;
     const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
     requireValve(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed, WaterValveErrorCode.PreconditionFailed);

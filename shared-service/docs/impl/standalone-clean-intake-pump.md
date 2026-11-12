@@ -4,7 +4,7 @@
 
 ## 上下文与发布
 
-上下文限定独立父进度、首次循环和空期限，调用[共用准备](<clean-intake-preparation.md>)检查空针筒、实际废液位、针筒就绪、阀输出和精确可用库存。脉冲、速度和等待时长使用 standalone_clean 配置。
+上下文限定独立父进度、当前合法循环和空期限，调用[共用准备](<clean-intake-preparation.md>)检查空针筒、实际废液位、针筒就绪、阀输出和精确可用库存。脉冲、速度和等待时长使用 standalone_clean 配置。
 
 预留捕获清洗液来源、批次、标定和库存版本，保存单层在途，针筒状态与内容退为未知候选，库存增加本次占用。成功后从原基值及完整 PMOVE 终态恢复内容，精确扣库存并释放本次占用，保留其他占用。来源切换清空跳过依据，原完整动作记录保持原值。
 
@@ -18,4 +18,4 @@
 
 关键验证在第 3 轮通过：独立取液 7 项，原清洗取液派发 23 项、三实体提交 12 项、独立清洗阀 9 项回归均已通过，合计 51 项。第 3 轮只修正切阀后节点下标的测试期望，生产代码沿用第 2 轮通过的类型检查、构建和 129 份 Schema 生成。lint 为 0 条错误、130 条复杂度警告，与本轮基线相同。独立静态审查未发现确定缺陷或主要覆盖缺口。
 
-[原期限等待](<standalone-clean-wait.md>)与[首次排液阀](<standalone-clean-dispense-valve.md>)已承接 Settle，成功进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)已接通并进入 LiftAfter，后续循环、抬针和服务受理继续推进。正式服务保持已有 5 类模拟计划。
+[原期限等待](<standalone-clean-wait.md>)与[首次排液阀](<standalone-clean-dispense-valve.md>)已承接 Settle，成功进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)已接通并进入 LiftAfter，[循环交接](<standalone-clean-cycle.md>)已接通，后续取液复核原清洗库存版本，并保存本次期限。末次抬针和服务受理继续推进。正式服务保持已有 5 类模拟计划。

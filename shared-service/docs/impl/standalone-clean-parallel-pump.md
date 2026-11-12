@@ -4,7 +4,7 @@
 
 ## 共用准备与独立父进度
 
-独立上下文复核父身份、首次 ParallelDispense 及空期限，将父进度的清洗字段交给[共用双泵上下文](<../../src/application/tasks/clean-parallel-context.ts>)。该上下文保留具体父类型，默认仍为 Add；createStandalone 选取 standalone_clean 参数，复用固定来源、实时库存、完整依赖、精确内容、阀输出、废液位及两泵行程检查。
+独立上下文复核父身份、当前合法循环的 ParallelDispense 及空期限，将父进度的清洗字段交给[共用双泵上下文](<../../src/application/tasks/clean-parallel-context.ts>)。该上下文保留具体父类型，默认仍为 Add；createStandalone 选取 standalone_clean 参数，复用固定来源、实时库存、完整依赖、精确内容、阀输出、废液位及两泵行程检查。
 
 独立预留直接设置父 pending_unit_id 与 inflight_unit，保持 ParallelDispense，下一阶段为 LiftAfter。两泵和针筒内容退为未知候选，WATER 仅增加本次名义量占用。两个成员继续使用原清洗排液及 WATER 传输影响，来源、标定及废液目的地分别绑定。
 
@@ -28,4 +28,4 @@
 
 当前关键验证通过独立双泵 10 项、前置双泵候选 10 项、前置三实体提交 14 项、前置双泵发送 18 项、后置双泵候选 6 项、后置双泵发送 10 项和独立排液阀 8 项，合计 76 项。类型检查、构建及 129 份 Schema 生成通过。lint 为 0 条错误、132 条复杂度警告，与本轮基线相同。只读静态审查未发现确定缺陷或关键覆盖缺口。
 
-后续循环、抬针、父完成和服务受理继续推进，正式服务保持已有 5 类模拟计划。
+[循环交接](<standalone-clean-cycle.md>)已接通非末次 LiftAfter 与下一次 IntakeValve，双泵支持各次合法循环。末次抬针、父完成和服务受理继续推进，正式服务保持已有 5 类模拟计划。

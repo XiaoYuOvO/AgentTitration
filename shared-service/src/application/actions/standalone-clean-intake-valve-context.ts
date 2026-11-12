@@ -14,13 +14,13 @@ export class StandaloneCleanIntakeValveContext {
   get task() { return this.base.task; }
   get device() { return this.base.device; }
   get progress() { return this.base.progress; }
-  dependencies(device = this.device) { return intakeDependencyVersions(device, []); }
+  dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.cycle_index === 0 ? [] : this.progress.dependency_versions.sources); }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanIntakeValveContext {
     const context = StandaloneCleanContext.create(input, fixed), { progress, device, definition } = context;
-    requireValve(progress.stage === CleanStage.IntakeValve && progress.cycle_index === 0 && progress.deadline_at === null);
+    requireValve(progress.stage === CleanStage.IntakeValve && progress.deadline_at === null);
     const contents = device.value.liquid_path.syringe_contents, version = device.value.liquid_path.valve.valve_version;
     requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
-    requireValve(sameValue(progress.dependency_versions, intakeDependencyVersions(device, [])) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
+    requireValve(sameValue(progress.dependency_versions, intakeDependencyVersions(device, progress.cycle_index === 0 ? [] : progress.dependency_versions.sources)) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
     const configuration = definition.snapshot.actions.standalone_clean;
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: progress.waste_id });
     requireValve(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps)

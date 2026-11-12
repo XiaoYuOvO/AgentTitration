@@ -18,7 +18,7 @@ import { updatedSyringeTask } from "./water-syringe-motion.js";
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
 export function prepareStandaloneCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
   const context = StandaloneCleanContext.create(input), { definition, task, device, progress } = context;
-  check(progress.stage === CleanStage.Settle && progress.cycle_index === 0 && progress.deadline_at !== null);
+  check(progress.stage === CleanStage.Settle && progress.deadline_at !== null);
   check(Number.isSafeInteger(input.now_ms) && Number.isFinite(new Date(input.now_ms).getTime()));
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
   check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
