@@ -26,4 +26,4 @@ PositionTransitionInput 增加可选 parent_node_id，只供 Accepted 振荡初�
 
 共享运行夹具可直接保存 Accepted，原 Running 默认路径保持。回归完整振荡驱动及原定位提交。执行 npm run typecheck、npm run generate、npm run lint，Vitest 逐文件使用 forks、单 Worker 与 8 GiB 堆上限；同一功能最多 3 轮关键验证。方案和代码分别提交。
 
-完成本入口后，服务工厂、原期限等待循环与正式 RACK 准备按后续增量装配。
+[单振荡服务受理](<service-shake.md>)装配工厂、纯预检和原期限等待循环；正式 RACK 准备由后续运行会话接入。
