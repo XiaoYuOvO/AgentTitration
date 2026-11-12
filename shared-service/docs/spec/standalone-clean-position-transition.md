@@ -2,7 +2,7 @@
 
 ## 范围
 
-独立清洗的[初始定位候选](<standalone-clean-position.md>)通过[定位两实体提交](<position-effect-commit.md>)接入写入器和重放。支持首次循环的 lift、waste 和 lower 设备候选。inspect 及已确认停止的零位移等待纯进度入口；新鲜查询、设备派发、液路循环与服务受理由后续增量装配。
+独立清洗的[初始定位候选](<standalone-clean-position.md>)通过[定位两实体提交](<position-effect-commit.md>)接入写入器和重放。支持首次循环的 lift、waste 和 lower 设备候选。[定位执行器](<standalone-clean-position-executor.md>)装配 inspect、已确认停止的零位移推进、新鲜查询和派发。液路循环与服务受理由后续增量装配。
 
 ## 预留候选
 
@@ -18,7 +18,7 @@ StandaloneCleanPositionReservation.create 接收 PositionTransitionInput 和可�
 
 结算采用单元保存的下一进度，清空在途标记，并以投影后的设备重新计算 intakeDependencyVersions(device, [])。任务与设备版本再次增加。循环次数、循环下标、预算、库存和液路保持原值。
 
-定位静态工厂为 ActionType.Clean 装配具体 StandaloneCleanPositionFactory。工厂 create 使用独立预留对象，query 和 advance 保持未支持。定位私存匹配从当前实体重建 reserve，再从已保存运动前基值重建 settle，沿用原意图、登记、观测顺序及身份核对。公共日志格式保持原值。
+定位静态工厂为 ActionType.Clean 装配具体 StandaloneCleanPositionFactory。工厂 create 使用独立预留对象，query 和 advance 使用[专用查询及纯进度入口](<standalone-clean-position-executor.md>)。定位私存匹配从当前实体重建 reserve，再从已保存运动前基值重建 settle，沿用原意图、登记、观测顺序及身份核对。公共日志格式保持原值。
 
 UNKNOWN、不完整反馈、事实身份失配、缺少登记及已变化预留均不能发布成功。同步前保留旧实体，同步失败保留原预留。重放与恢复遵守原定位规则：完整成功重建两实体；未结算运动在恢复时中断原任务并保留未知影响，旧结算不能继续推进。
 

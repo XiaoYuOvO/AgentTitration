@@ -14,7 +14,7 @@
 
 WaterPositionQueryContext 保留原入口及行为，依赖仍采用 positionDependencyVersions。CleanPositionQueryContext 采用完整 intakeDependencyVersions，保留针筒、阀及液路版本。上下文与最终候选均深复制冻结。
 
-[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)提供 createPositionQueryContext。water 和 add 分别选择具体上下文，其余动作拒绝。[共同查询执行核心](<../../src/application/tasks/position-query-executor.ts>)通过该入口重算查询。
+[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)提供 createPositionQueryContext。water、add 和[独立清洗 clean](<standalone-clean-position-executor.md#新鲜查询>)分别选择具体上下文，其余动作拒绝。[共同查询执行核心](<../../src/application/tasks/position-query-executor.ts>)通过该入口重算查询。
 
 ## 草稿与因果顺序
 

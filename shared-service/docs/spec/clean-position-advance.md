@@ -12,7 +12,7 @@
 
 positionAdvanceDraft 共用草稿装配、任务版本更新和输出校验。prepareWaterPositionAdvance 继续重算加水决策，保留原接口与载荷。prepareCleanPositionAdvance 通过 CleanPositionContext 重算清洗决策，只接受 advance。
 
-静态定位工厂增加纯进度入口 preparePositionAdvance。water 和 add 分别调用各自构造器；其他动作拒绝。添加限定前置清洗定位及默认单循环的 done 交接，普通来源及排液阶段不能调用该入口。
+静态定位工厂通过 preparePositionAdvance 选择各动作的专用构造器。前置清洗入口覆盖初始定位、末次抬针及 done 父交接。添加来源、目标及取排液后的抬针由各自构造器负责；[独立清洗](<standalone-clean-position-executor.md#纯进度推进>)使用独立父进度构造器，振荡使用原停留到期入口。尚未实现的动作和阶段保持未支持。
 
 ## 进度与发布
 
