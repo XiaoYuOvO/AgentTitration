@@ -16,7 +16,7 @@
 
 ## 父节点身份与私存重建
 
-PositionTransitionInput 增加可选 parent_node_id，只供 Accepted 振荡初始化。PositionExecutor 从本次请求的父节点提供该值；振荡身份范围允许上述首动作与空进度，其余身份与版本仍核对。已有运行中定位入口保持原规则。
+PositionTransitionInput 的可选 parent_node_id 为 Accepted 振荡预留提供父节点，独立清洗在[首次纯推进](<standalone-clean-start.md>)中复用该字段。PositionExecutor 从本次请求的父节点提供该值；振荡身份范围允许上述首动作与空进度，其余身份与版本仍核对。已有运行中定位入口保持原规则。
 
 私存预留重算从候选在途单元的 node_id 取得父节点，基值继续使用当前私存 Accepted 任务和设备。成功结算重建从原预留单元取得同一身份，使用私存保留的真实预留前基值。重算全部替换值，因此开始时间、起点、父节点或单元的篡改均须与原构造一致。重放复用相同规则，无需先写纯进度记录。
 

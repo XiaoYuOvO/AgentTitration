@@ -10,7 +10,7 @@ StandaloneCleanDriver 通过独立 CleanDriverScope 复用[清洗共用核心](<
 
 ## 上下文、阶段与交接
 
-初始调用限定 Inspect 或 Settle，复核请求任务版本、独立父动作及节点身份。固定定义以 ValidatedTaskDefinition 捕获，并在等待续用和每步读回时复核。StandaloneCleanContext 核对运行状态、次数、废液位、空暂停取消及在途；具体阶段继续采用既有执行器前提。
+初始调用接受[Accepted 原子启动](<standalone-clean-start.md>)，或已有 Inspect、Settle 进度，复核请求任务版本、独立父动作及节点身份。Accepted 在内存中提供 Inspect 候选，由原首次纯推进同时发布开始时间与 Lift。固定定义以 ValidatedTaskDefinition 捕获，并在等待续用和每步读回时复核。StandaloneCleanContext 核对运行状态、次数、废液位、空暂停取消及在途；具体阶段继续采用既有执行器前提。
 
 独立上下文按静态阶段表提供位置决策。Inspect、Lift、Waste、Lower 使用 StandaloneCleanPositionContext；末次 LiftAfter 使用 StandaloneCleanLiftAfterContext。位置查询仅限原资格成立、最近位置关联有效且 DeviceNotReady；资格校验使用 StandaloneCleanPositionQueryContext。Done 复核 StandaloneCleanCompletionContext 的物理前提与完整依赖后返回。
 
