@@ -18,7 +18,7 @@
 
 ## 成功与父动作收尾
 
-驱动成功返回未完成 Done、当前任务与末次位置关联。调用方使用[父收尾](<standalone-clean-completion.md>)保存完整结果、液路完成动作和任务成功或下一动作交接。[单 Clean 服务受理](<service-clean.md>)已装配该驱动和父收尾，正式运行时另行接入。
+驱动成功返回未完成 Done、当前任务与末次位置关联。调用方使用[父收尾](<standalone-clean-completion.md>)保存完整结果、液路完成动作和任务成功或下一动作交接。[单 Clean 服务受理](<service-clean.md>)已装配该驱动和父收尾，[正式运行时](<runtime-clean-service.md>)已通过同一应用服务执行。
 
 [连续测试](<../../tests/application/standalone-clean-driver.test.ts>)从实际 AT1 与独立模拟 Pico 的 Inspect 开始，完成两次循环及最终父收尾。验证共享和独立来源、精确库存、空针筒、安全高度、预算保留和完整重放；原期限重复等待无写入，新实例续用相同截止时间。
 

@@ -14,10 +14,12 @@
 
 单振荡复用[正式 RACK 准备](<../../../shared-service/docs/impl/runtime-shake-service.md>)，提交 2 次完整往返。同请求返回同一任务，父 Done 保存固定起点 0 和循环数 2；权威日志包含 ShakeLifecycleCommitted。退出后完整重读发布链，再启动新实例查询同一旧日志并执行新振荡，核对 RACK 可信停止、三类来源库存和初始化文件保持。
 
+单独立清洗复用[正式清洗装配](<../../../shared-service/docs/impl/runtime-clean-service.md>)，提交 2 次清洗循环，核对请求去重、空预算、Clean Done，沿 next_cursor 读完日志，再用持久液路的完成事件 UUID 检查工具返回的权威日志包含同一事件；扫描上限导致的空页继续翻页。停止服务后完整读取发布链，核对空针筒、安全高度、清洗完成事件及共享清洗/WATER 来源精确扣减；重启查询原任务和日志，再执行新清洗，库存累计从 100000000 nL 降至 86500000、73000000 nL。UV 和药品来源库存保持原值。
+
 恢复路径先确认 3600 秒等待已经运行。客户端退出后，新会话仍读到相同进度。服务重启将任务标为 interrupted，并保留 RECOVERY_REQUIRED。新等待提交返回 EXPERIMENT_BUSY。原请求登记保持进程内语义。
 
 服务退出后，测试取得目录只读会话，用 PublishedJournalReader 验证完整发布链。任务预算、UV 位置及 8750 nL 扣减均由权威记录核对。两次服务运行后，初始化文件和凭据仍保持原字节。
 
-正式振荡装配第 1 轮完成本文件全部 5 项，约 264 秒，覆盖等待/UV、单加水、单添加、单振荡及中断恢复。新增振荡约 61 秒，包含服务重启和新任务执行。类型检查、构建及 129 份 Schema 生成通过，lint 为 0 条错误、128 条复杂度警告，独立审查未发现主流程确定缺陷或关键覆盖缺口。完整共同验证见[振荡运行会话](<../../../shared-service/docs/impl/runtime-shake-service.md#验证结果>)，CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
+完整验证覆盖等待/UV、单加水、单添加、单振荡、单独立清洗及中断恢复。当前 CLI/MCP 与应用服务的共同验证见[清洗运行会话](<../../../shared-service/docs/impl/runtime-clean-service.md>)，CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
 
 源码构建产物的该项验收不替代安装包验收。正式工具入口和使用方式见[MCP 入口](<README.md>)。

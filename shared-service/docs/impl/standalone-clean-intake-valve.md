@@ -18,4 +18,4 @@ StandaloneCleanIntakeValveContext 复核当前合法循环、空针筒、完整�
 
 第 1 轮通过 4 个文件、46 项测试：独立取液阀 9 项、原清洗阀派发 8 项、阀提交 20 项及独立定位派发 9 项。类型检查、构建及 129 份 Schema 生成通过。lint 为 0 条错误、130 条复杂度警告，与本增量基线相同。独立静态审查未发现确定实现缺陷或主要调用路径关键覆盖缺口。
 
-[独立取液泵](<standalone-clean-intake-pump.md>)已承接 Aspirate 并保存 Settle 原期限；[原期限等待](<standalone-clean-wait.md>)承接 Settle 到期推进。后续循环、父完成和服务受理继续推进，正式服务保持已有 5 类模拟计划。
+[独立取液泵](<standalone-clean-intake-pump.md>)已承接 Aspirate 并保存 Settle 原期限；[原期限等待](<standalone-clean-wait.md>)承接 Settle 到期推进。[连续驱动](<standalone-clean-driver.md>)已组织后续液路循环，[正式运行时](<runtime-clean-service.md>)通过应用服务完成父收尾。

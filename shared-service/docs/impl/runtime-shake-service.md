@@ -12,7 +12,7 @@
 
 ## 宿主装配与恢复
 
-[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)提供 shake_factory，将应用串行提交端口和原设备、事实策略、快照引用、时间及 UUID 工厂交给 ShakeDriver。成功准备时支持等待、单 UV、单加水、单添加和单振荡。
+[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)提供 shake_factory，将应用串行提交端口和原设备、事实策略、快照引用、时间及 UUID 工厂交给 ShakeDriver。成功准备时按[清洗运行会话](<runtime-clean-service.md>)发布包含单振荡的 6 类能力。
 
 旧未结束任务、设备未知影响或库存占用仍跳过设备准备，只保留 AllWait 和原名额。保活、退出排空及准备失败关闭沿用原设备生命周期。
 
@@ -24,8 +24,6 @@
 
 ## 验证结果
 
-第 1 轮通过 3 个文件、22 项：真实 CLI 11 项、正式 MCP 5 项、[单振荡服务](<../../tests/application/service-shake.test.ts>)6 项。CLI 全文件约 166 秒，MCP 全文件约 264 秒；其中新增振荡 CLI 约 12 秒、MCP 约 61 秒。原等待、UV、加水、添加及中断名额门禁一并通过。
+[真实 CLI](<../../tests/service/service-run.windows.test.ts>)和[正式 MCP](<../../../dsh/tests/mcp-runtime.windows.test.ts>)继续覆盖振荡完成、原库存、准备顺序和重启。当前完整运行时与应用服务的共同验证见[清洗运行会话](<runtime-clean-service.md>)。
 
-类型检查、构建及 129 份 Schema 生成通过；lint 为 0 条错误、128 条复杂度警告，比基线增加 1 条。独立只读审查未发现当前主流程确定缺陷或关键覆盖缺口。
-
-M1-G2 的其余 4 类动作、混合计划、视觉、停止恢复收尾及包验收继续进行。
+[单独立清洗](<runtime-clean-service.md>)复用该会话。M1-G2 的其余 3 类动作、混合计划、视觉、停止恢复收尾及包验收继续进行。

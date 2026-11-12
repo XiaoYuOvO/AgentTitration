@@ -16,4 +16,4 @@ StandaloneCleanPositionContext 只接收首次循环的 4 个定位阶段。决�
 
 关键验证在第 3 轮通过：独立清洗 16 项、原前置清洗 10 项、通用定位 22 项。类型检查、构建及 129 份 Schema 生成通过。第 3 轮只补强测试并运行对应检查，生产代码沿用第 2 轮通过的构建与回归。lint 为 0 条错误、129 条复杂度警告，比本增量基线增加 1 条。独立静态审查未发现确定实现缺陷，提出的两项主要覆盖缺口已补齐。
 
-[定位预留与成功结算](<standalone-clean-position-transition.md>)已将设备候选接入任务、设备两实体提交及完整重放。[定位执行器](<standalone-clean-position-executor.md>)已接通检查、零位移推进、新鲜查询及单元派发。液路循环和服务受理继续推进，正式服务继续开放已有 5 类模拟计划。
+[定位预留与成功结算](<standalone-clean-position-transition.md>)已将设备候选接入任务、设备两实体提交及完整重放。[定位执行器](<standalone-clean-position-executor.md>)已接通检查、零位移推进、新鲜查询及单元派发。[连续驱动](<standalone-clean-driver.md>)已串联全部液路，[正式运行时](<runtime-clean-service.md>)通过应用服务完成独立清洗及父收尾。

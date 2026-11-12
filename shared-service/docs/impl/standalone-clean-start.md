@@ -27,4 +27,4 @@
 - 旧任务版本、错误动作和非法父节点在写入前拒绝，Accepted 直接运动及查询拒绝。
 - 篡改私存和合法哈希重放拒绝，同内容重试和旧候选遵守原回执规则。
 
-[共用运行夹具](<../../tests/fixtures/water-position-runtime.ts>)通过可选 accepted_only 使用已有正式受理保存入口，默认仍构造原 Running 进度。[单 Clean 服务受理](<service-clean.md>)已装配纯预检、连续驱动与父收尾；正式运行时另行装配。
+[共用运行夹具](<../../tests/fixtures/water-position-runtime.ts>)通过可选 accepted_only 使用已有正式受理保存入口，默认仍构造原 Running 进度。[单 Clean 服务受理](<service-clean.md>)已装配纯预检、连续驱动与父收尾；[正式运行时](<runtime-clean-service.md>)已提供该能力。

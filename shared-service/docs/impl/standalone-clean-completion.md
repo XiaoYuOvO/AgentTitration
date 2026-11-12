@@ -24,4 +24,4 @@
 
 主要路径覆盖未抬针或循环未完成、非空针筒、错误安全高度、泵停止未知及 WATER 依赖失配；私存和合法哈希重放拒绝结果、液路完成动作、任务交接与来源篡改。另验证完成事件绑定、同内容去重、旧候选、同步可见性与失败及恢复后拒绝。
 
-[独立连续驱动](<standalone-clean-driver.md>)已返回未完成 Done，由调用方提交本收尾。[单 Clean 服务受理](<service-clean.md>)已使用本入口完成父收尾；正式运行时保持已有 5 类模拟计划。
+[独立连续驱动](<standalone-clean-driver.md>)已返回未完成 Done，由调用方提交本收尾。[单 Clean 服务受理](<service-clean.md>)已使用本入口完成父收尾；[正式运行时](<runtime-clean-service.md>)已显式发布 single_clean。

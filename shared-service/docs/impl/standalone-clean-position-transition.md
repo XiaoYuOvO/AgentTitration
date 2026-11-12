@@ -18,4 +18,4 @@ StandaloneCleanPositionReservation 捕获固定任务及运动前设备。预留
 
 第 1 轮全部通过：定位提交 38 项（含独立清洗 10 项）、独立清洗决策 16 项、原清洗预留 8 项，共 62 项。类型检查、构建及 129 份 Schema 生成通过。lint 为 0 条错误、129 条复杂度警告，与本增量基线相同。独立静态审查未发现确定实现缺陷或主要调用路径的关键覆盖缺口。
 
-[定位执行器](<standalone-clean-position-executor.md>)已接通检查、零位移推进、新鲜查询及设备派发。液路及服务受理继续推进，正式服务保持已有 5 类模拟计划。
+[定位执行器](<standalone-clean-position-executor.md>)已接通检查、零位移推进、新鲜查询及设备派发。[连续驱动](<standalone-clean-driver.md>)串联后续液路，[正式运行时](<runtime-clean-service.md>)通过应用服务完成独立清洗。

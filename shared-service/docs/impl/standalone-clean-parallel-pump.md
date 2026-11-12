@@ -28,4 +28,4 @@
 
 当前关键验证通过独立双泵 10 项、前置双泵候选 10 项、前置三实体提交 14 项、前置双泵发送 18 项、后置双泵候选 6 项、后置双泵发送 10 项和独立排液阀 8 项，合计 76 项。类型检查、构建及 129 份 Schema 生成通过。lint 为 0 条错误、132 条复杂度警告，与本轮基线相同。只读静态审查未发现确定缺陷或关键覆盖缺口。
 
-[循环交接](<standalone-clean-cycle.md>)已接通非末次 LiftAfter 与下一次 IntakeValve，双泵支持各次合法循环。末次抬针、父完成和服务受理继续推进，正式服务保持已有 5 类模拟计划。
+[循环交接](<standalone-clean-cycle.md>)已接通非末次 LiftAfter 与下一次 IntakeValve，双泵支持各次合法循环。[连续驱动](<standalone-clean-driver.md>)组织各次双泵与末次抬针，[正式运行时](<runtime-clean-service.md>)通过应用服务完成父收尾。

@@ -32,4 +32,4 @@ CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV、[
 
 设备事实与原 UV 路径分别由[真实状态恢复验证](<../../tests/device/device-state-recovery.windows.test.ts>)和[UV 执行器验证](<../../tests/device/uv-task-executor.windows.test.ts>)覆盖。[公共校验验证](<../../../tests/contracts/common.test.ts>)核对预热后仍保留严格校验、原输入和本次错误归属。
 
-启动与重启验证同时检查针筒、水泵的停止依据。每次新连接都保存新的停止证据。准备与兼容验证结果见[三泵停止确认](<pump-stop-commit.md>)。[单加水运行验收](<runtime-water-service.md>)继续核对声明、原始事实及在途排空。[单添加](<runtime-add-service.md>)及[单振荡](<runtime-shake-service.md>)复用同一会话，其余 4 类动作、模拟视觉与包验收继续按 M1 目标接入。
+启动与重启验证同时检查针筒、水泵的停止依据。每次新连接都保存新的停止证据。准备与兼容验证结果见[三泵停止确认](<pump-stop-commit.md>)。[单加水运行验收](<runtime-water-service.md>)继续核对声明、原始事实及在途排空。[单添加](<runtime-add-service.md>)、[单振荡](<runtime-shake-service.md>)及[单独立清洗](<runtime-clean-service.md>)复用同一会话，其余 3 类动作、模拟视觉与包验收继续按 M1 目标接入。

@@ -42,6 +42,7 @@ async function persisted(runtime: string, task_id: string) {
     expect((await reader.read()).status).toBe("verified_prefix");
     return { task: reader.readTask(task_id), device: reader.readDevice(config.value.data.simulation_device_id),
       inventory: reader.readInventory(snapshot.value.bindings.uv_pump), water_inventory: reader.readInventory(snapshot.value.bindings.valve_water),
+      clean_inventory: reader.readInventory(snapshot.value.bindings.syringe_clean),
       drug_inventory: reader.readInventory(snapshot.value.sources.find(source => source.kind === SourceContainerKind.Grid && source.grid.x === 0 && source.grid.y === 0)!.source_id) };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
@@ -62,6 +63,11 @@ async function taskLogs(client: Client, task_id: string, limit = 1, cursor?: str
   expect(page.items.every(item => item.task_id === task_id)).toBe(true);
   return page;
 }
+async function allTaskLogs(client: Client, task_id: string) {
+  const first = await taskLogs(client, task_id, 200), items = [...first.items]; let cursor = first.next_cursor;
+  while (cursor !== null) { const page = await taskLogs(client, task_id, 200, cursor); items.push(...page.items); cursor = page.next_cursor; }
+  return { ...first, items, next_cursor: null };
+}
 const wait_plan = { move_list: [{ action: ActionType.Wait, seconds: 0.01 }] };
 const uv_plan = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] };
 
@@ -74,7 +80,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
     expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
-      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake"] } } });
+      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean"] } } });
     const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
@@ -187,6 +193,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     }
     expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation); await env.unchanged();
   }, 240000);
+  it("MCP通过正式准备完成独立清洗，重启查询与再次清洗累计扣减", async () => {
+    const env = current(), running = await env.start(), client = await env.connect(); await ready(client);
+    expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data?.capabilities.supported_plans).toContain("single_clean");
+    const request_id = randomUUID(), request = { move_list: [{ action: ActionType.Clean, cycles: 2 }], confirm: true, async_exec: true,
+      service_instance_id: running.found.service_instance_id, request_id };
+    const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
+    expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
+    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+      { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [], progress: { action: ActionType.Clean, stage: "done", completed: true, cycle_index: 1, cycle_count: 2 } });
+    const completed = envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const logs = await allTaskLogs(client, task_id); expect(logs.items.map(item => item.event_type)).toEqual(expect.arrayContaining([JournalEventType.TaskAccepted, JournalEventType.EffectCommitted]));
+    await env.stop(running); const first = await persisted(env.runtime, task_id);
+    const restarted = await env.start(running.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
+    expect(envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data).toEqual(completed);
+    expect((await allTaskLogs(fresh, task_id)).items).toEqual(logs.items);
+    const next_id = taskId((await callMcp(fresh, McpToolName.ExecuteMoves, { move_list: request.move_list, confirm: true, async_exec: true,
+      service_instance_id: restarted.found.service_instance_id, request_id: randomUUID() })).body);
+    await expect.poll(async () => envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: next_id })).body, TaskResponseSchema).data,
+      { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", progress: { completed: true, cycle_index: 1, cycle_count: 2 } });
+    const next_logs = await allTaskLogs(fresh, next_id);
+    await env.stop(restarted); const second = await persisted(env.runtime, next_id);
+    expect(first.clean_inventory?.value.remaining).toEqual({ numerator: "86500000", denominator: "1" }); expect(second.clean_inventory?.value.remaining).toEqual({ numerator: "73000000", denominator: "1" });
+    for (const saved of [first, second]) {
+      expect(saved.task?.value).toMatchObject({ status: "succeeded", budgets: [], progress: { action: ActionType.Clean, stage: "done", completed: true } });
+      expect(saved.device?.value).toMatchObject({ hardware_verified: false, resources: { Z: { position: { value: 0 } }, SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 200000 } } },
+        liquid_path: { last_completed_action: { action: ActionType.Clean, action_id: saved.task!.value.action_ids[0] }, skip_basis: null, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } } });
+      const event_id = saved.device?.value.liquid_path.last_completed_action?.event_id; expect(event_id).toBeDefined();
+      expect((saved.task!.entity_id === task_id ? logs : next_logs).items.map(item => item.event_id)).toContain(event_id);
+      expect(saved.water_inventory).toEqual(saved.clean_inventory); expect(saved.clean_inventory?.value.reserved).toEqual({ numerator: "0", denominator: "1" });
+      expect(saved.inventory?.value.remaining).toEqual({ numerator: "100000000", denominator: "1" }); expect(saved.drug_inventory?.value.remaining).toEqual({ numerator: "10000000", denominator: "1" });
+    }
+    expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation); await env.unchanged();
+  }, 360000);
   it("正式服务重启后MCP读到中断及原进度，实验名额继续保留", async () => {
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const request_id = randomUUID();
