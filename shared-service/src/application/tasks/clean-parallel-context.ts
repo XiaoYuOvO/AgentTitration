@@ -12,6 +12,7 @@ import { findUnique, immutableCopy, sameValue } from "../../domain/collections.j
 import { nominalVolumeNl } from "../../domain/numeric.js";
 import { PreCleanContext, requireCleanContents } from "../actions/pre-clean-context.js";
 import { PostCleanContext } from "../actions/post-clean-position.js";
+import { StandaloneCleanParallelContext } from "../actions/standalone-clean-parallel-context.js";
 import type { CleanStrategyConfiguration } from "../../../../contracts/src/simulation-snapshot.js";
 import { valveAt, valveReady } from "../actions/valve-context-support.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
@@ -19,7 +20,8 @@ import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../act
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
 
-type CleanContext = PreCleanContext | PostCleanContext;
+type AddCleanContext = PreCleanContext | PostCleanContext;
+type CleanContext = AddCleanContext | StandaloneCleanParallelContext;
 type Source = PreCleanContext["definition"]["snapshot"]["sources"][number];
 type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
@@ -58,8 +60,8 @@ function atWaste(context: CleanContext, output_us: number) {
   check(path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
     && path.valve.output_us.value === output_us, Code.PreconditionFailed);
 }
-export class CleanParallelContext {
-  private constructor(readonly before: CleanContext, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly source: Source,
+export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
+  private constructor(readonly before: C, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly source: Source,
     readonly inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
     readonly reserved_total: ReturnType<typeof cleanIntakeVolume>, readonly remaining_after: ReturnType<typeof cleanIntakeVolume>) { Object.freeze(this); }
   static create(input: CleanParallelInput): CleanParallelContext {
@@ -70,7 +72,11 @@ export class CleanParallelContext {
     const context = PostCleanContext.createParallel(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.post_clean);
   }
-  private static capture(input: CleanParallelInput, context: CleanContext, configuration: CleanStrategyConfiguration): CleanParallelContext {
+  static createStandalone(input: CleanParallelInput): CleanParallelContext<StandaloneCleanParallelContext> {
+    const context = StandaloneCleanParallelContext.create(input);
+    return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.standalone_clean);
+  }
+  private static capture<C extends CleanContext>(input: CleanParallelInput, context: C, configuration: CleanStrategyConfiguration): CleanParallelContext<C> {
     const { definition, device, progress, clean } = context;
     check(clean.stage === CleanStage.ParallelDispense && clean.deadline_at === null);
     check(configuration.syringe_dispense.delta_steps === -configuration.aspirate.delta_steps && configuration.water_dispense.delta_steps > 0, Code.PreconditionFailed);

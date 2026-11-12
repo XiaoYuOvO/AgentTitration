@@ -47,7 +47,7 @@ M1-G0 与[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)已通过。正式独�
 - [添加启动与检查提交](<add-inspection-commit.md>)原子保存首次启动、阶段选择或暂停。私存及重放从当前任务与设备重算，预算及物理状态保持原值。
 - [前置连续驱动](<pre-clean-driver.md>)完成固定全部循环及末次抬针，再经原父推进交给来源取液。[前置循环交接](<pre-clean-cycle.md>)复用共用现场检查，以单任务提交继续液路。
 - [独立清洗初始定位](<standalone-clean-position.md>)使用独立父进度及 standalone_clean 配置，提供检查、抬针、废液位定位和下针候选。[预留与成功结算](<standalone-clean-position-transition.md>)已接入两实体提交、事实核对与完整重放。[定位执行器](<standalone-clean-position-executor.md>)已通过独立模拟 Pico 的纯推进、新鲜查询和派发。液路与服务装配继续推进。
-- [独立清洗首次取液](<standalone-clean-intake-pump.md>)已接通独立父进度、精确库存三实体提交与原期限保存，实际模拟 Pico 从定位及切阀进入 Settle。[原期限等待](<standalone-clean-wait.md>)已接通，到期前零写入，到期后进入 DispenseValve。[首次排液阀](<standalone-clean-dispense-valve.md>)已接通独立输出与单层在途，完整成功进入 ParallelDispense。后续双泵及循环继续推进。
+- [独立清洗首次取液](<standalone-clean-intake-pump.md>)已接通独立父进度、精确库存三实体提交与原期限保存，实际模拟 Pico 从定位及切阀进入 Settle。[原期限等待](<standalone-clean-wait.md>)已接通，到期前零写入，到期后进入 DispenseValve。[首次排液阀](<standalone-clean-dispense-valve.md>)已接通独立输出与单层在途，完整成功进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)已接通，确认空针筒并精确结算 WATER 库存后进入 LiftAfter。后续循环、抬针与父完成继续推进。
 - [清洗取液共用准备](<clean-intake-preparation.md>)已提取机械、精确计量和库存检查，前后置上下文继续负责所属父身份与循环，为独立清洗复用原取液实现。
 - [独立清洗首次取液阀](<standalone-clean-intake-valve.md>)已接通独立配置、单层预留、原事实结算及实际模拟 Pico 派发，成功后进入 Aspirate，由独立取液泵承接。后续排液和循环继续推进。
 - [清洗共用核心](<clean-driver-core.md>)统一阶段循环、期限等待及版本核对，前后置通过具体范围装配。

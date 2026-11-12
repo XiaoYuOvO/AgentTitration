@@ -9,12 +9,12 @@ import { canonicalJson } from "../../src/infrastructure/persistence/canonical-js
 import { standaloneCleanPumpSeed } from "./standalone-clean-intake-pump.js";
 import { standaloneCleanIntakeValveRuntime } from "./standalone-clean-intake-valve.js";
 
-export async function standaloneCleanDispenseValveRuntime(at_valve = true) {
-  const seed = standaloneCleanPumpSeed(), { content_hash: _hash, ...snapshot } = seed.task.value.snapshot;
+export async function standaloneCleanDispenseValveRuntime(at_valve = true, seed = standaloneCleanPumpSeed(), water_position?: number) {
+  const { content_hash: _hash, ...snapshot } = seed.task.value.snapshot;
   const content = { ...snapshot, actions: { ...snapshot.actions, standalone_clean: { ...snapshot.actions.standalone_clean, dispense_us: 1775, valve_settle_ms: 41 } } };
   const input = { ...seed, task: { ...seed.task, value: { ...seed.task.value,
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
-  const env = await standaloneCleanIntakeValveRuntime(input);
+  const env = await standaloneCleanIntakeValveRuntime(input, water_position);
   try {
     if ((await env.valve.execute(env.request())).status !== WaterValveExecutionStatus.Succeeded) throw new Error("Standalone intake valve required.");
     if ((await new StandaloneCleanIntakePumpExecutor(env.options).execute(env.request())).status !== WaterPumpExecutionStatus.Succeeded) throw new Error("Standalone intake required.");

@@ -10,13 +10,13 @@
 
 ## 私存原基值与事实
 
-预留从当前私存任务、设备和全部库存调用[静态双泵工厂](<../../src/application/tasks/clean-parallel-reservation.ts>)。完整 AddStage 表选择前置、后置或未支持类，重建专用候选。任何任务已有在途单元时，新预留拒绝。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)捕获预留前任务、设备及库存集合，支持两个固定来源独立。
+预留从当前私存任务、设备和全部库存调用[静态双泵工厂](<../../src/application/tasks/clean-parallel-reservation.ts>)。完整 ActionType 表选择原 Add 或[独立 Clean](<standalone-clean-parallel-pump.md>)；Add 沿用完整 AddStage 表选择前置、后置或未支持类，重建专用候选。任何任务已有在途单元时，新预留拒绝。[业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)捕获预留前任务、设备及库存集合，支持两个固定来源独立。
 
 同步成功后，三实体及两个预留键一起发布。两个键保存同一提交、回执和 parallel_before 基值，结算分别检查键身份及原所属任务。
 
 [共用事实关联](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)接受设备或并行单元，逐一核对三个原观测。每份观测关联原预留后的意图和登记，核对完整命令、成员影响、资源列表及快照哈希。
 
-匹配器要求三个绑定完全相同，再通过同一静态工厂从原基值恢复 CleanParallelReservation。原候选复核完整成功及组内成员同值，私存比较全部实体替换、输入事件及两个结算键。
+匹配器要求三个绑定完全相同，再通过同一静态工厂从原基值恢复 CleanParallelReservation 或独立单层进度的 StandaloneCleanParallelReservation。原候选复核完整成功及组内成员同值，私存比较全部实体替换、输入事件及两个结算键。
 
 ## 发布、重放与恢复
 

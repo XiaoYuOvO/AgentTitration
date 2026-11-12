@@ -1,4 +1,6 @@
 import { Uuid } from "../../../../contracts/src/common.js";
+import type { ActionType } from "../../../../contracts/src/plan.js";
+import type { IntakePumpExecutionRequest } from "./intake-pump-execution.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -9,7 +11,7 @@ import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js
 import type { DeviceTicket, Registered } from "../../ports/device.js";
 import { WaterPumpError } from "../actions/water-pump-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
-import type { CleanPumpExecutionRequest } from "./clean-pump-execution.js";
+import type { CleanParallelReservationLike } from "./clean-parallel-reservation.js";
 import { cleanParallelEffectDraft } from "./clean-parallel-effect-draft.js";
 import { CleanParallelObservations } from "./clean-parallel-observations.js";
 import { CleanParallelReservation } from "./clean-parallel-transition.js";
@@ -18,25 +20,26 @@ import type { SyringeIntakeCurrent } from "./water-syringe-motion.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "./water-pump-execution.js";
 import type { WaterPumpBlockedCode, WaterPumpExecutionResult, WaterPumpExecutorOptions } from "./water-pump-execution.js";
 
-export type CleanParallelPumpExecutionRequest = CleanPumpExecutionRequest;
+export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean = ActionType.Add> = IntakePumpExecutionRequest<A>;
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
-type Stage = Readonly<{ request: CleanParallelPumpExecutionRequest; reservation: CleanParallelReservation; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
+type Stage<A extends ActionType.Add | ActionType.Clean> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; reservation: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
-export class CleanParallelPumpExecutor {
+export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
   private blocked: WaterPumpBlockedCode | null = null;
   constructor(options: WaterPumpExecutorOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked }; }
-  async execute(input: CleanParallelPumpExecutionRequest): Promise<WaterPumpExecutionResult> {
+  async execute(input: CleanParallelPumpExecutionRequest<A>): Promise<WaterPumpExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.ExecutorBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.ExecutorBusy };
     const request = immutableCopy(input); this.active = true;
     try { return await this.run(request); } catch { return this.block(Code.ExecutionFailed); } finally { this.active = false; }
   }
-  protected matches(task: SimulationTaskEntity, request: CleanParallelPumpExecutionRequest): boolean { return cleanPumpRequestMatches(task, request); }
-  protected createReservation(input: CleanParallelInput): CleanParallelReservation { return CleanParallelReservation.create(input); }
-  private context(request: CleanParallelPumpExecutionRequest): CleanParallelInput | null {
+  protected matches(task: SimulationTaskEntity, request: CleanParallelPumpExecutionRequest<A>): boolean { return cleanPumpRequestMatches(task, request); }
+  protected createReservation(input: CleanParallelInput): CleanParallelReservationLike { return CleanParallelReservation.create(input); }
+  protected preparationCode(error: unknown) { return cleanPumpPreparationCode(error); }
+  private context(request: CleanParallelPumpExecutionRequest<A>): CleanParallelInput | null {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);
     if (!task || !device) return null;
     const inventories = [];
@@ -45,7 +48,7 @@ export class CleanParallelPumpExecutor {
     }
     return { task, device, inventories, now_ms: this.options.now(), execution_identity: request.execution_identity };
   }
-  private prepare(request: CleanParallelPumpExecutionRequest): Stage | Failure {
+  private prepare(request: CleanParallelPumpExecutionRequest<A>): Stage<A> | Failure {
     const gate = this.options.authorization(); if (gate.mode !== SendAuthorizationMode.Normal) return this.block(Code.StorageUnavailable);
     const context = this.context(request);
     if (!context || !this.matches(context.task, request)) return { status: Status.Rejected, code: Code.InvalidState };
@@ -58,26 +61,26 @@ export class CleanParallelPumpExecutor {
         unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id, communication_generation: generation };
       return { request, reservation, draft: cleanParallelEffectDraft(reservation.reservation, request.reserve_commit_id, correlation, context.now_ms), epoch: gate.storage_epoch, generation };
     } catch (error) {
-      const code = cleanPumpPreparationCode(error); if (code !== null) return { status: Status.Rejected, code }; throw error;
+      const code = this.preparationCode(error); if (code !== null) return { status: Status.Rejected, code }; throw error;
     }
   }
   private authorized(epoch: number): boolean { const gate = this.options.authorization(); return gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === epoch; }
-  private receipt(result: CommitResult | null, stage: Stage, failure: Code.ReserveNotDurable | Code.SettleNotDurable): DurableReceipt | Failure {
+  private receipt(result: CommitResult | null, stage: Stage<A>, failure: Code.ReserveNotDurable | Code.SettleNotDurable): DurableReceipt | Failure {
     if (!result || (result.status !== WriteStatus.Durable && result.status !== WriteStatus.AlreadyCommitted)) return this.block(failure);
     return this.authorized(stage.epoch) && result.receipt.storage_epoch === stage.epoch ? result.receipt : this.block(Code.StorageEpochChanged);
   }
-  private current(stage: Stage): SyringeIntakeCurrent | null {
+  private current(stage: Stage<A>): SyringeIntakeCurrent | null {
     const task = this.options.store.readTask(stage.request.task_id), device = this.options.store.readDevice(this.options.device_id);
     const inventory = this.options.store.readInventory(stage.reservation.reservation.changes[2].entity_id);
     return task && device && inventory ? { task, device, inventory, now_ms: this.options.now() } : null;
   }
-  private currentReservation(stage: Stage): boolean {
+  private currentReservation(stage: Stage<A>): boolean {
     const current = this.current(stage), changes = stage.reservation.reservation.changes;
     return current !== null && sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement)
       && sameValue(current.inventory, changes[2].replacement) && this.options.device.snapshot().communication_generation === stage.generation;
   }
   private async commit(draft: SimulationCleanParallelDraft): Promise<CommitResult | null> { try { return await this.options.store.commit(draft); } catch { return null; } }
-  private async run(request: CleanParallelPumpExecutionRequest): Promise<WaterPumpExecutionResult> {
+  private async run(request: CleanParallelPumpExecutionRequest<A>): Promise<WaterPumpExecutionResult> {
     const stage = this.prepare(request); if ("status" in stage) return stage;
     const reserve = this.receipt(await this.commit(stage.draft), stage, Code.ReserveNotDurable); if ("status" in reserve) return reserve;
     if (!this.currentReservation(stage)) return this.block(Code.ReservationInvalidated);
@@ -85,7 +88,7 @@ export class CleanParallelPumpExecutor {
     const observations = new CleanParallelObservations(stage.reservation.unit.operation_id), unsubscribe = this.options.device.observe(value => observations.capture(value));
     try { return await this.dispatch(stage, observations); } finally { unsubscribe(); }
   }
-  private async registration(stage: Stage, ticket: DeviceTicket): Promise<Readonly<{ registered: Registered; durable: boolean }> | null> {
+  private async registration(stage: Stage<A>, ticket: DeviceTicket): Promise<Readonly<{ registered: Registered; durable: boolean }> | null> {
     const registered = await ticket.registered;
     if (registered.status !== DeviceTicketStatus.Registered || registered.operation_id !== stage.reservation.unit.operation_id || registered.communication_generation !== stage.generation) return null;
     try {
@@ -93,7 +96,7 @@ export class CleanParallelPumpExecutor {
       return { registered, durable: result.status === WriteStatus.Durable && result.receipt.storage_epoch === stage.epoch && this.authorized(stage.epoch) };
     } catch { return { registered, durable: false }; }
   }
-  private async dispatch(stage: Stage, observations: CleanParallelObservations): Promise<WaterPumpExecutionResult> {
+  private async dispatch(stage: Stage<A>, observations: CleanParallelObservations): Promise<WaterPumpExecutionResult> {
     const { unit } = stage.reservation, ticket = this.options.device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id, command: unit.command,
       resources: stage.reservation.resources, member_effects: unit.member_effects, correlation: stage.draft.correlation, snapshot_refs: this.options.snapshot_refs,
       reservation_commit_ids: [stage.request.reserve_commit_id], target_operation_id: null });
@@ -105,7 +108,7 @@ export class CleanParallelPumpExecutor {
     if (!facts || !this.authorized(stage.epoch)) return this.block(Code.ObservationNotDurable);
     return this.settle(stage, registration.registered, facts);
   }
-  private async settle(stage: Stage, registered: Registered, facts: CleanParallelFacts): Promise<WaterPumpExecutionResult> {
+  private async settle(stage: Stage<A>, registered: Registered, facts: CleanParallelFacts): Promise<WaterPumpExecutionResult> {
     const current = this.current(stage), { unit } = stage.reservation;
     if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
     try {

@@ -1,5 +1,6 @@
 import type { ActionContext } from "../actions/action-command.js";
 import type { PreCleanParent } from "../actions/pre-clean-context.js";
+import type { StandaloneCleanContext } from "../actions/standalone-clean-context.js";
 import type { ParallelUnit } from "../../../../contracts/src/execution-unit.js";
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import { CounterSource, Effect, EvidenceBasis, TerminalCode } from "../../../../contracts/src/device-results.js";
@@ -24,7 +25,8 @@ export type CleanPump = DeviceResource.Syringe | DeviceResource.Water;
 export type CleanPumpCommand<P extends CleanPump> = NativeCommandOf<NativeOperation.PumpMove> & Readonly<{ params: NativeCommandOf<NativeOperation.PumpMove>["params"] & { pump: P } }>;
 export type CleanPumpPair = readonly [CleanPumpCommand<DeviceResource.Syringe>, CleanPumpCommand<DeviceResource.Water>];
 export type CleanParallelCommand = NativeCommandOf<NativeOperation.Parallel> & Readonly<{ params: { count: 2; members: CleanPumpPair } }>;
-export type CleanParallelUnit = ParallelUnit & Readonly<{ command: CleanParallelCommand; next_progress: PreCleanParent }>;
+export type CleanParallelProgress = PreCleanParent | StandaloneCleanContext["progress"];
+export type CleanParallelUnit<P extends CleanParallelProgress = PreCleanParent> = ParallelUnit & Readonly<{ command: CleanParallelCommand; next_progress: P }>;
 export type CleanParallelInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 export type CleanParallelFacts = Readonly<{ members: readonly [SavedPumpObservation, SavedPumpObservation]; group: SavedPumpObservation }>;
 export type CleanParallelTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string, string];
@@ -47,7 +49,7 @@ function member(command: CleanPumpCommand<CleanPump>, saved: SavedPumpObservatio
     && result.payload.board_delta === command.params.delta_steps && result.payload.resource_version > command.params.pump_version, Code.InvalidFact);
   return result;
 }
-export function checkedParallelFacts(unit: CleanParallelUnit, before: SimulationDeviceEntity, binding: PumpDispatchBinding, facts: CleanParallelFacts) {
+export function checkedParallelFacts(unit: CleanParallelUnit<CleanParallelProgress>, before: SimulationDeviceEntity, binding: PumpDispatchBinding, facts: CleanParallelFacts) {
   check(binding.operation_id === unit.operation_id && binding.unit_id === unit.unit_id && binding.communication_generation === before.value.communication_generation, Code.InvalidIdentity);
   check(facts.members.length === 2, Code.InvalidFact);
   const saved = [facts.members[0], facts.members[1], facts.group] as const;
@@ -77,7 +79,7 @@ export function projectCleanParallel(before: SimulationDeviceEntity, current: Si
       syringe_contents: known({ volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null }, facts.members[0].fact.event_id, version),
       evidence_ids: [...new Set([...path.evidence_ids, ...facts.members.map(value => value.fact.event_id), facts.group.fact.event_id])] } } };
 }
-export function cleanParallelTransition(phase: EffectCommitPhase, unit: CleanParallelUnit, before: Omit<SyringeIntakeCurrent, "now_ms">,
+export function cleanParallelTransition(phase: EffectCommitPhase, unit: CleanParallelUnit<CleanParallelProgress>, before: Omit<SyringeIntakeCurrent, "now_ms">,
   after: Omit<SyringeIntakeCurrent, "now_ms">, input_event_ids: readonly string[]): CleanParallelTransition {
   check(validTask(after.task).valid && validDevice(after.device).valid && validInventory(after.inventory).valid);
   return immutableCopy({ phase, action_result: null, input_event_ids, settlement_keys: [`${unit.operation_id}/0/${phase}`, `${unit.operation_id}/1/${phase}`], changes: [

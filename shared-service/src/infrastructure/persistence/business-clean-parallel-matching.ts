@@ -5,7 +5,7 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { CleanParallelReservation } from "../../application/tasks/clean-parallel-transition.js";
+import type { CleanParallelReservationLike } from "../../application/tasks/clean-parallel-reservation.js";
 import { createCleanParallelReservation } from "../../application/tasks/clean-parallel-reservation.js";
 import type { CleanParallelTransition } from "../../application/tasks/clean-parallel-support.js";
 import { sameValue } from "../../domain/collections.js";
@@ -40,7 +40,7 @@ class ParallelEffectContext {
       || entry.draft.changes[2].entity_id !== this.inventory.entity_id) return undefined;
     return { ...entry, parallel_before: entry.parallel_before };
   }
-  evidence(reservation: PublishedReservation, original: CleanParallelReservation) {
+  evidence(reservation: PublishedReservation, original: CleanParallelReservationLike) {
     const request = { commit_id: reservation.draft.commit_id, receipt: reservation.receipt, snapshot: reservation.parallel_before.task.value.snapshot,
       unit: original.unit, resources: original.resources }, identity = this.draft.correlation;
     const first = reservedEffectEvidence(this.state.facts, identity, this.draft.input_event_ids[0], request);

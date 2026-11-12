@@ -23,9 +23,9 @@ export function createStandaloneCleanIntakeValveContext(stage = CleanStage.Intak
     resources: stage === CleanStage.IntakeValve ? { ...resources, X: at(resources.X, target.x_steps), Y: at(resources.Y, target.y_steps), Z: at(resources.Z, target.z_steps) } : resources } };
   return { ...input, device, task: { ...task, value: { ...task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
 }
-export async function standaloneCleanIntakeValveRuntime(seed?: ActionContext) {
+export async function standaloneCleanIntakeValveRuntime(seed?: ActionContext, water_position?: number) {
   const env = await standaloneCleanPositionRuntime(true, false, { prepare_valve: true, seed: seed ?? createStandaloneCleanIntakeValveContext(CleanStage.Inspect),
-    ...(seed ? { syringe_position: 0 } : {}) });
+    ...(seed ? { syringe_position: 0 } : {}), ...(water_position === undefined ? {} : { water_position }) });
   try {
     await env.advance(); await env.motion();
     if ((await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Platform query failed.");

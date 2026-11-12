@@ -7,7 +7,7 @@ import { WaterPositionExecutionStatus as Status } from "../../src/application/ta
 import { createStandaloneCleanPositionContext } from "./standalone-clean-position.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 
-export async function standaloneCleanPositionRuntime(worker = true, zero = false, initial: Readonly<{ missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; seed?: ActionContext }> = {}) {
+export async function standaloneCleanPositionRuntime(worker = true, zero = false, initial: Readonly<{ missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; seed?: ActionContext }> = {}) {
   let seed = initial.seed ?? createStandaloneCleanPositionContext();
   const missing_versions = zero || initial.missing_versions === true;
   if (missing_versions) {
@@ -17,7 +17,8 @@ export async function standaloneCleanPositionRuntime(worker = true, zero = false
     seed = { ...seed, device, task: { ...seed.task, value: { ...seed.task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
   }
   const env = await waterPositionRuntime(worker, { z: zero ? 0 : 100, missing_versions, prepare_valve: initial.prepare_valve === true,
-    ...(initial.syringe_position === undefined ? {} : { syringe_position: initial.syringe_position }) }, seed);
+    ...(initial.syringe_position === undefined ? {} : { syringe_position: initial.syringe_position }),
+    ...(initial.water_position === undefined ? {} : { water_position: initial.water_position }) }, seed);
   const position = new StandaloneCleanPositionExecutor(env.options), query = new StandaloneCleanPositionQueryExecutor(env.options);
   let anchor = { position_operation_id: "", position_commit_id: "" };
   function cursor() {

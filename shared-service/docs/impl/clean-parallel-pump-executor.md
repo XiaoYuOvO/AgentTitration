@@ -6,7 +6,7 @@
 
 [共用清洗泵请求](<../../src/application/tasks/clean-pump-execution.ts>)固定 ActionType.Add，并核对任务版本、PreClean 父阶段及清洗子节点。原清洗取液范围复用同一身份门禁和准备错误映射。
 
-原前置执行器通过受控匹配和预留方法扩展，[后置双泵发送器](<post-clean-parallel-pump.md>)浅继承并选择后置入口。执行器读取 syringe_clean 和 water_pump 当前库存，共用来源只读取一次。原双泵上下文复核内容、位置、阀及来源依赖。准备失败直接拒绝，预留发布后的失败保留实例阻塞。
+共用双泵执行器的动作泛型默认为 Add。前置范围沿用原门禁，[后置双泵发送器](<post-clean-parallel-pump.md>)浅继承并选择后置入口；[独立发送器](<standalone-clean-parallel-pump.md>)绑定 Clean，覆盖父节点匹配、专用预留与准备错误分类。执行器读取 syringe_clean 和 water_pump 当前库存，共用来源只读取一次。原双泵上下文复核内容、位置、阀及来源依赖。准备失败直接拒绝，预留发布后的失败保留实例阻塞。
 
 预留刷盘后，执行器比较当前任务、设备及 WATER 库存与原替换值，并复核授权和通信代次。发送关联采用组身份，清除调用方携带的成员下标。订阅先于 submit，原预留提交身份进入发送意图。
 
