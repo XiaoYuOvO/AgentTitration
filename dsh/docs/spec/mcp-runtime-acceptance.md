@@ -2,7 +2,7 @@
 
 ## 目标
 
-MCP 通过正式 CLI 启动的共享服务完成等待、单 UV、单加水、单添加及单振荡。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
+MCP 通过正式 CLI 启动的共享服务完成等待、单 UV、单加水、单添加、单振荡及单独立清洗。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
 
 ## 装配
 
@@ -18,7 +18,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 正常路径依次验证：
 
-1. 服务诊断披露 all_wait、single_uv、single_water、single_add、single_shake 和 hardware_verified=false。
+1. 服务诊断披露 all_wait、single_uv、single_water、single_add、single_shake、single_clean 和 hardware_verified=false。
 2. 默认预览只返回预览结果。
 3. 同步等待计划成功，再异步提交 500 步 UV。
 4. 同一 request_id 再次提交返回同一 task_id。
@@ -32,6 +32,8 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 单添加路径使用[正式添加准备](<../../../shared-service/docs/spec/runtime-add-service.md>)。工具异步提交 2500 nL 添加，包含前清洗及 1 次后清洗。同请求返回同一任务，完成查询核对 100 步预算及父 Done。退出后读取完整发布链，核对药品库存、清洗库存、空针筒及安全高度。初始化文件与凭据保持原字节。
 
 单振荡路径使用[正式 RACK 准备](<../../../shared-service/docs/spec/runtime-shake-service.md>)。工具提交 2 次完整往返，重复请求返回同一任务；完成后核对父 Done、固定起点、循环数和权威日志。退出后重读完整发布链，确认 RACK 可信停止在起点，液路与来源库存保持；重启后查询旧任务并执行新振荡，初始化文件及凭据保持原字节。
+
+单独立清洗使用[正式清洗装配](<../../../shared-service/docs/spec/runtime-clean-service.md>)。工具提交 2 次清洗循环，重复请求返回同一任务；核对空预算、Clean Done 和权威日志。退出后完整发布链核对针筒为空、安全高度、液路完成事件与共享清洗/WATER 库存精确扣减。重启后查询原任务与日志并再次清洗，库存累计扣减，初始化文件及凭据保持原字节。
 
 恢复路径使用 3600 秒等待任务。工具确认任务已运行后退出服务，再启动新实例。新 MCP 会话必须读到 interrupted、RECOVERY_REQUIRED 和原进度。诊断显示 all_wait，新的等待提交仍由实验名额门禁拒绝。原请求登记只属于旧实例，任务恢复不重建旧请求登记。
 

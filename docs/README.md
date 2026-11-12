@@ -95,6 +95,7 @@
 - [前置多循环交接](<../shared-service/docs/spec/pre-clean-cycle.md>)保持中间废液深度，末次抬针后才开始药品取液。代码与验证见[前置循环说明](<../shared-service/docs/impl/pre-clean-cycle.md>)。
 - [添加前置清洗驱动](<../shared-service/docs/spec/pre-clean-driver.md>)完成固定全部循环至清洗 Done，再经原父推进交给来源取液。代码与验证见[前置连续驱动说明](<../shared-service/docs/impl/pre-clean-driver.md>)。
 - [独立清洗初始定位](<../shared-service/docs/spec/standalone-clean-position.md>)定义独立父进度、清洗配置及检查到取液阀前的纯候选，沿用共用定位运动门禁。[定位预留与成功结算](<../shared-service/docs/spec/standalone-clean-position-transition.md>)规定单层在途、两实体提交及重放，已通过事实提交、同步故障与恢复验证。[定位执行器](<../shared-service/docs/spec/standalone-clean-position-executor.md>)已通过独立模拟 Pico 的纯推进、新鲜查询与单元派发。代码与验证见[定位说明](<../shared-service/docs/impl/standalone-clean-position.md>)、[提交说明](<../shared-service/docs/impl/standalone-clean-position-transition.md>)及[执行器说明](<../shared-service/docs/impl/standalone-clean-position-executor.md>)。
+- [正式独立清洗运行时](<../shared-service/docs/spec/runtime-clean-service.md>)规定 6 类能力、原设备准备及 CLI/MCP 重启验收。
 - [单独立清洗服务受理](<../shared-service/docs/spec/service-clean.md>)规定显式 single_clean 能力、纯预检、原期限等待与父收尾。代码与验证见[服务受理说明](<../shared-service/docs/impl/service-clean.md>)。
 - [独立清洗 Accepted 启动](<../shared-service/docs/spec/standalone-clean-start.md>)规定首次纯推进同时发布开始时间和 Lift，复用原位置草稿及重放。代码与验证见[启动说明](<../shared-service/docs/impl/standalone-clean-start.md>)。
 - [独立清洗连续驱动](<../shared-service/docs/spec/standalone-clean-driver.md>)规定全部液路循环、原期限等待、末次抬针与父收尾交接。代码与验证见[连续驱动说明](<../shared-service/docs/impl/standalone-clean-driver.md>)。

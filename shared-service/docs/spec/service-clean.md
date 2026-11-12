@@ -2,7 +2,7 @@
 
 ## 范围与能力
 
-ServiceApplication 显式支持只含一条 Clean 的模拟计划。SupportedPlan.SingleClean 公开值为 single_clean；装配方须加入 supported_plans 并提供 clean_factory。工厂接收原串行提交端口和固定快照，返回[独立连续驱动](<standalone-clean-driver.md>)的 execute 入口。默认能力保留 AllWait 与 SingleUv，正式运行时本轮保持已有装配。
+ServiceApplication 显式支持只含一条 Clean 的模拟计划。SupportedPlan.SingleClean 公开值为 single_clean；装配方须加入 supported_plans 并提供 clean_factory。工厂接收原串行提交端口和固定快照，返回[独立连续驱动](<standalone-clean-driver.md>)的 execute 入口。默认能力保留 AllWait 与 SingleUv；正式运行时按[清洗运行会话](<runtime-clean-service.md>)显式装配。
 
 请求授权、固定计划、资源准入、登记去重、查询和跨用途实验名额复用应用协调器。增加具体 CleanServiceTaskDriver 并加入 SupportedPlan 完整静态表。服务失败联合纳入 CleanDriverFailure 与有限的 CompletionNotDurable、StorageEpochChanged、StateChanged 结果。
 
