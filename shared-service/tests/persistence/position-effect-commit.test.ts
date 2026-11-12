@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy, TransferStage } from "../../../contracts/src/action-subprogress.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { createStandaloneCleanPositionContext } from "../fixtures/standalone-clean-position.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferPositionError } from "../../src/application/actions/position-motion.js";
@@ -8,7 +11,7 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
-import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { JournalEventType, LiquidPathEffect, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { seedWaterPosition } from "../fixtures/water-position-store.js";
@@ -279,5 +282,96 @@ describe("前置清洗定位的私存重算与重放", () => {
   });
   it("未支持动作不能建立定位预留", () => {
     expect(() => createPositionReservation(createActionContext())).toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.InvalidState }));
+  });
+});
+
+describe("独立清洗定位的私存重算与重放", () => {
+  it.each([
+    { stage: CleanStage.Lift, next: CleanStage.Waste, z: 0 },
+    { stage: CleanStage.Waste, next: CleanStage.Lower, z: 0 },
+    { stage: CleanStage.Lower, next: CleanStage.IntakeValve, z: 104550 },
+  ])("$stage 保留独立父身份，完成原事实结算并完整重放", async ({ stage, next, z }) => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(stage)), before = views(state), unit = state.reservation.unit;
+    expect(unit).toMatchObject({ node_id: fixtureId(331), next_progress: { action: ActionType.Clean, stage: next, node_index: 1, pending_unit_id: null },
+      member_effects: [{ kind: MemberEffectKind.None, liquid_path_effect: LiquidPathEffect.Preserve }] });
+    expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
+    const pending = state.writer.readTask(state.input.task.entity_id);
+    expect(pending?.value).toMatchObject({ inflight_unit: unit, progress: { action: ActionType.Clean, strategy: CleanStrategy.Standalone,
+      stage, node_index: 0, pending_unit_id: unit.unit_id, cycle_count: 2, cycle_index: 0 } });
+    for (const axis of state.reservation.resources) expect(state.writer.readDevice(state.input.device.entity_id)?.value.resources[axis].position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    const draft = settlement(state, await evidence(state));
+    expect((await state.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+    const task = state.writer.readTask(state.input.task.entity_id), device = state.writer.readDevice(state.input.device.entity_id);
+    if (!task || !device) throw new Error("Published entities required.");
+    expect(task).toMatchObject({ version: 4, value: { task_version: 4, progress_seq: 3, inflight_unit: null,
+      progress: { action: ActionType.Clean, strategy: CleanStrategy.Standalone, stage: next, node_index: 1,
+        node_id: fixtureId(331), pending_unit_id: null, cycle_count: 2, cycle_index: 0 } } });
+    expect(task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(device, []));
+    expect(device.value.resources.Z.position.value).toBe(z);
+    if (stage === CleanStage.Waste) expect(device.value.resources.X.position.value).toBe(-36253);
+    expect(task.value.budgets).toEqual(state.input.task.value.budgets);
+    expect(device.value.liquid_path).toEqual(state.input.device.value.liquid_path); expect(views(state).slice(2)).toEqual(before.slice(2));
+    const rebuilt = replay(state.files.bytes);
+    expect([rebuilt.readTask(task.entity_id), rebuilt.readDevice(device.entity_id),
+      ...state.input.inventories.map(inventory => rebuilt.readInventory(inventory.entity_id))]).toEqual(views(state));
+    const bytes = Buffer.from(state.files.bytes);
+    expect((await state.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(state.files.bytes).toEqual(bytes);
+  });
+  it("独立父阶段和单元下一进度篡改时拒绝写入", async () => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift)), before = views(state), bytes = Buffer.from(state.files.bytes);
+    for (const alterNext of [false, true]) {
+      const forged = structuredClone(state.reserve), task = forged.changes[0].replacement.value;
+      const progress = alterNext ? task.inflight_unit?.next_progress : task.progress;
+      if (progress?.action !== ActionType.Clean) throw new Error("Standalone progress required.");
+      Reflect.set(progress, "stage", CleanStage.IntakeValve);
+      expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
+      expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
+    }
+  });
+  it.each([false, true])("缺登记或 UNKNOWN（%s）保留原独立清洗预留", async unknown => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift));
+    expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
+    const saved = await evidence(state, unknown ? { observation: draft => {
+      if (draft.payload.observation.kind !== ObservationKind.Terminal) throw new Error("Terminal required.");
+      Reflect.set(draft.payload.observation.result, "result_code", TerminalCode.Unknown); Reflect.set(draft.payload.observation.result, "effect", Effect.Unknown);
+    } } : { registered: false });
+    const before = views(state), bytes = Buffer.from(state.files.bytes);
+    expect((await state.writer.commit(settlement(state, saved))).status).toBe(WriteStatus.Rejected);
+    expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
+  });
+  it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 刷盘前保持两实体旧值，刷盘后同时发布", async phase => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift)); let draft = state.reserve;
+    if (phase === EffectCommitPhase.Settle) {
+      expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable); draft = settlement(state, await evidence(state));
+    }
+    const before = views(state), entered = gate(), released = gate();
+    state.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const pending = state.writer.commit(draft);
+    await Promise.race([entered.promise, pending.then(() => { throw new Error("Expected commit to reach sync."); })]);
+    expect(views(state)).toEqual(before); released.release();
+    expect((await pending).status).toBe(WriteStatus.Durable);
+    expect(views(state).slice(0, 2)).toEqual(draft.changes.map(change => change.replacement)); expect(views(state).slice(2)).toEqual(before.slice(2));
+  });
+  it("成功结算同步失败时保留独立清洗原预留", async () => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift));
+    expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
+    const draft = settlement(state, await evidence(state)), before = views(state);
+    state.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
+      message: "Injected standalone position sync failure.", write_outcome: WriteOutcome.Uncertain };
+    expect((await state.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(views(state)).toEqual(before);
+  });
+  it("未结算恢复保留独立清洗在途和未知影响，并拒绝旧结算", async () => {
+    const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift));
+    expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
+    const draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes), source = replay(original).sealForRecovery();
+    const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: state.codec,
+      service_instance_id: fixtureId(1901), segment_id: fixtureId(1902), initial_offset: 0,
+      last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
+    expect((await writer.commitRecovery({ recovery_event_id: fixtureId(1903), commit_id: fixtureId(1904), operation_id: fixtureId(1905), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
+    expect(writer.readTask(state.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted,
+      progress: { action: ActionType.Clean, stage: CleanStage.Lift, pending_unit_id: state.correlation.unit_id } });
+    expect(writer.readDevice(state.input.device.entity_id)?.value.unresolved_effects).toContain(state.correlation.operation_id);
+    expect((await writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(state.files.bytes).toEqual(original);
+    expect(state.input.inventories.map(inventory => writer.readInventory(inventory.entity_id))).toEqual(views(state).slice(2));
   });
 });

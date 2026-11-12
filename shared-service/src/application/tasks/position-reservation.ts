@@ -1,4 +1,5 @@
 import { ShakePositionReservation, prepareShakeDwellAdvance } from "./shake-position-transition.js";
+import { StandaloneCleanPositionReservation } from "./standalone-clean-position-transition.js";
 import { AddDispenseLiftReservation } from "./add-dispense-lift-transition.js";
 import { prepareAddDispenseLiftAdvance } from "./add-dispense-lift-advance.js";
 import { AddTargetPositionReservation } from "./add-target-position-transition.js";
@@ -26,7 +27,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = ShakePositionReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = ShakePositionReservation | StandaloneCleanPositionReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -36,6 +37,11 @@ class ShakePositionFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): ShakePositionReservation { return ShakePositionReservation.create(input); }
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareShakeDwellAdvance(input, commit_id, correlation); }
   override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+}
+class StandaloneCleanPositionFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): StandaloneCleanPositionReservation { return StandaloneCleanPositionReservation.create(input); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+  override advance(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
 }
 class WaterPositionFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): WaterPositionReservation { return WaterPositionReservation.create(input); }
@@ -114,7 +120,7 @@ const addFactories: Readonly<Record<AddStage, PositionReservationFactory>> = Obj
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, PositionReservationFactory>> = Object.freeze({
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddPositionFactory(),
-  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: unsupported,
+  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanPositionFactory(),
   [ActionType.Water]: new WaterPositionFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: new ShakePositionFactory(), [ActionType.Wait]: unsupported,
 });

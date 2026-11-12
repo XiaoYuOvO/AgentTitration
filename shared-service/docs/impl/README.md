@@ -46,7 +46,7 @@ M1-G0 与[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)已通过。正式独�
 - [完整添加驱动](<add-driver.md>)已串联检查、前后清洗及[多批次取排液](<add-multiple-batches.md>)。原期限等待和检查暂停保留，父完成支持后续动作交接。[独立添加装配](<runtime-add-service.md>)补齐 WATER 与双泵能力并接入正式 CLI/MCP。
 - [添加启动与检查提交](<add-inspection-commit.md>)原子保存首次启动、阶段选择或暂停。私存及重放从当前任务与设备重算，预算及物理状态保持原值。
 - [前置连续驱动](<pre-clean-driver.md>)完成固定全部循环及末次抬针，再经原父推进交给来源取液。[前置循环交接](<pre-clean-cycle.md>)复用共用现场检查，以单任务提交继续液路。
-- [独立清洗初始定位](<standalone-clean-position.md>)使用独立父进度及 standalone_clean 配置，提供检查、抬针、废液位定位和下针候选。定位复用共用运动核心，持久化、液路与服务装配继续推进。
+- [独立清洗初始定位](<standalone-clean-position.md>)使用独立父进度及 standalone_clean 配置，提供检查、抬针、废液位定位和下针候选。[预留与成功结算](<standalone-clean-position-transition.md>)已接入两实体提交、事实核对与完整重放。纯推进、新鲜查询、派发、液路与服务装配继续推进。
 - [清洗共用核心](<clean-driver-core.md>)统一阶段循环、期限等待及版本核对，前后置通过具体范围装配。
 - [后置连续驱动](<post-clean-driver.md>)串联全部液路循环、原期限等待及末次抬针。等待到期后使用当前任务版本继续，Done 交给父动作收尾。
 - [后置循环交接](<post-clean-cycle.md>)通过单任务生命周期提交准备后续液路。重复取液复核清洗液库存版本，循环期间保持废液深度。
