@@ -16,7 +16,8 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../domain/intake-volume.js";
-import { nominalVolumeNl, portionSteps, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { dropwisePortionMatches } from "../../domain/dropwise-portion.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -48,10 +49,7 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
 }
 function currentPortion(parent: Parent, definition: ValidatedTaskDefinition, action: Action): void {
   const total = quantizeVolumeNl(volumeMlToNl(action.volume_ml), definition.snapshot.calibrations.SYRINGE), count = definition.snapshot.actions.dropwise_portions;
-  check(total >= BigInt(count) && parent.total_steps === total.toString() && parent.portion_index < count);
-  const selected = portionSteps(total, count, parent.portion_index), delivered = BigInt(parent.portion_delivered_steps);
-  check(parent.portion_steps === selected.toString() && delivered < selected);
-  check(BigInt(parent.delivered_steps) === BigInt(parent.portion_index) * total / BigInt(count) + delivered);
+  check(dropwisePortionMatches(parent, total, count));
 }
 function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent, action: Action): Source {
   const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.active && value.grid.x === action.source.x && value.grid.y === action.source.y);
