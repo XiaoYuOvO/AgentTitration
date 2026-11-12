@@ -8,7 +8,7 @@
 
 [后续取液泵](<../../src/application/tasks/clean-intake-pump-context.ts>)读取当前清洗液库存后，再比较本次完整依赖，拒绝旧库存版本。清洗液在取液成功时扣除，WATER 仍仅在双泵成功时计新增用量。
 
-[循环上下文](<../../src/application/tasks/post-clean-cycle-context.ts>)要求当前为非末次 LiftAfter。完整双泵依赖、已知空针筒、两泵位置及停止依据须有效。XYZ 保持在后置废液位，清洗液库存须匹配来源、批次和捕获版本。
+[后置循环上下文](<../../src/application/tasks/post-clean-cycle-context.ts>)先捕获非末次 LiftAfter，再通过[共用现场检查](<clean-cycle-core.md>)复核完整双泵依赖、已知空针筒、两泵位置及停止依据。XYZ 保持在后置废液位，清洗液库存须匹配来源、批次和捕获版本。
 
 交接将完整双泵依据转换为下一取液阶段的清洗液依赖，保留原库存版本。WATER 位置保持累积值，下一双泵阶段重新读取 WATER 资源及库存。
 
