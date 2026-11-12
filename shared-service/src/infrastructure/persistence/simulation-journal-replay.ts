@@ -21,7 +21,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -59,6 +59,7 @@ class TaskPositionRefreshReplayHandler extends BusinessReplayHandler<JournalEven
 class WaterLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.WaterLifecycleCommitted> { override readonly event_type = JournalEventType.WaterLifecycleCommitted; }
 class ShakeCompletionReplayHandler extends BusinessReplayHandler<JournalEventType.ShakeLifecycleCommitted> { override readonly event_type = JournalEventType.ShakeLifecycleCommitted; }
 class AddLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.AddLifecycleCommitted> { override readonly event_type = JournalEventType.AddLifecycleCommitted; }
+class DropwiseInspectionReplayHandler extends BusinessReplayHandler<JournalEventType.DropwiseLifecycleCommitted> { override readonly event_type = JournalEventType.DropwiseLifecycleCommitted; }
 class RecoveryReplayHandler extends BusinessReplayHandler<JournalEventType.RecoveryCommitted> {
   override readonly event_type = JournalEventType.RecoveryCommitted;
   override apply(record: RecordData, context: ReplayContext): void {
@@ -91,6 +92,7 @@ const handlers = Object.freeze({
   [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleReplayHandler(),
   [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionReplayHandler(),
   [JournalEventType.AddLifecycleCommitted]: new AddLifecycleReplayHandler(),
+  [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseInspectionReplayHandler(),
   [JournalEventType.TailIsolated]: new TailIsolationReplayHandler(),
 } satisfies { readonly [E in ReplayEvent]: ReplayHandler<E> });
 const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entries(handlers));

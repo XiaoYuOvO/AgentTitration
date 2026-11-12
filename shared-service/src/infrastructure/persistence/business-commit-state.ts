@@ -30,6 +30,7 @@ import { positionQueryMatches } from "./business-position-query-matching.js";
 import { shakeCompletionMatches } from "./business-shake-completion-matching.js";
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
+import { dropwiseInspectionMatches } from "./business-dropwise-inspection-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
@@ -248,6 +249,12 @@ export class BusinessCommitState {
     }
     return null;
   }
+  private dropwiseInspectionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && !dropwiseInspectionMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Dropwise inspection does not match the current task and device.");
+    }
+    return null;
+  }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean wait does not match its original deadline and current dependencies.");
@@ -276,7 +283,7 @@ export class BusinessCommitState {
     if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Effect reservation or durable fact identities do not match.");
     }
-    return null;
+    return this.dropwiseInspectionConflict(draft);
   }
   private versionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized;
