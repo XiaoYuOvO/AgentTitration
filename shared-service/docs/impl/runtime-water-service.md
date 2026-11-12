@@ -14,7 +14,7 @@
 
 [恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)检查未结束任务、设备未决影响及全部库存占用。存在阻塞时保留软件等待分支和旧任务名额。
 
-准备成功后，宿主显式声明 all_wait、single_uv、single_water、single_add。water_factory 接收应用串行提交端口，使用同一设备和事实策略创建 WaterDriver。受理、首次启动、分批取排液及父完成继续复用原[单加水服务驱动](<service-water.md>)。
+准备成功后，宿主按[振荡装配](<runtime-shake-service.md>)显式声明原 4 类及 single_shake。water_factory 接收应用串行提交端口，使用同一设备和事实策略创建 WaterDriver。受理、首次启动、分批取排液及父完成继续复用原[单加水服务驱动](<service-water.md>)。
 
 发现发布确认后才开放提交。退出期间，保活持续到应用排空，再关闭模拟 Worker。恢复、初始化文件及库存继续使用原权威记录。
 
@@ -30,4 +30,4 @@ CLI 同时核对声明前的 CAPS、REF、STATE、HALT、RECOVER、ARM 和 VALVE
 
 测试请求均为目标管声明初始 0 mL。
 
-加水及 UV 路径随[添加运行会话](<runtime-add-service.md#验证入口>)完成共同准备回归。真实 CLI 共 10 项，MCP 独立服务共 4 项；验证包含新代次声明、原库存累计扣减、在途退出和恢复门禁。
+加水及 UV 路径随[振荡运行会话](<runtime-shake-service.md#验证结果>)完成共同准备回归。真实 CLI 全部 11 项、MCP 独立服务全部 5 项通过；验证包含 RACK 准备、新代次声明、原库存累计扣减、在途退出和恢复门禁。

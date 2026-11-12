@@ -138,9 +138,9 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
   const reset = saved.reset_records[0]!; expect(reset).toBeDefined();
   const intents = saved.intents.filter(record => record.record_seq < reset.record_seq), current = reset.payload.changes[0].replacement.value;
   const references = intents.flatMap(record => record.payload.command.operation === NativeOperation.Reference ? [record.payload.command.params] : []);
-  expect(references).toEqual([DeviceResource.Uv, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water]
+  expect(references).toEqual([DeviceResource.Uv, DeviceResource.Rack, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water]
     .map(resource => ({ resource, position_steps: 0, resource_version: 1 })));
-  expect(intents.flatMap(record => record.payload.command.operation === NativeOperation.Capabilities ? [record.payload.command.params.page] : [])).toEqual([6, 0, 1, 2, 3, 4, 5, 9, 11]);
+  expect(intents.flatMap(record => record.payload.command.operation === NativeOperation.Capabilities ? [record.payload.command.params.page] : [])).toEqual([6, 8, 0, 1, 2, 3, 4, 5, 9, 11]);
   const lastReference = intents.findLast(record => record.payload.command.operation === NativeOperation.Reference)!;
   const halt = intents.find(record => record.payload.command.operation === NativeOperation.Halt)!, recover = intents.find(record => record.payload.command.operation === NativeOperation.Recover)!,
     arm = intents.find(record => record.payload.command.operation === NativeOperation.Arm)!, valve = intents.find(record => record.payload.command.operation === NativeOperation.Valve)!;
@@ -158,6 +158,16 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
     && record.payload.observation.result.operation === NativeOperation.Halt)!;
   expect(stopped.record_seq).toBeGreaterThan(halt.record_seq);
   expect(current.resources.SYRINGE.stopped).toMatchObject({ knowledge: "known", value: true, basis: "board_reported", evidence_ids: [stopped.event_id] });
+  const rackMotion = intents.find(record => record.payload.command.operation === NativeOperation.RackMove)!;
+  expect(rackMotion.record_seq).toBeGreaterThan(arm.record_seq); expect(valve.record_seq).toBeGreaterThan(rackMotion.record_seq);
+  expect(rackMotion.payload.command).toMatchObject({ operation: NativeOperation.RackMove, params: { delta_steps: 0 } });
+  const rackStop = saved.observations.find(record => record.event_id === current.resources.RACK.stopped.evidence_ids[0])!;
+  expect(rackStop.record_seq).toBeGreaterThan(rackMotion.record_seq); expect(reset.record_seq).toBeGreaterThan(rackStop.record_seq);
+  expect(rackStop.correlation.operation_id).toBe(rackMotion.correlation.operation_id);
+  expect(rackStop.payload.observation).toMatchObject({ kind: ObservationKind.Terminal, result: { operation: NativeOperation.RackMove,
+    result_code: "OK", payload: { requested_steps: 0, sent_steps: 0, board_delta: 0 } } });
+  expect(current.resources.RACK).toMatchObject({ reference: { value: "MANUAL" }, position: { knowledge: "known", value: 0 },
+    stopped: { knowledge: "known", value: true, basis: "command_derived", evidence_ids: [rackStop.event_id] } });
 }
 function acceptedTaskId(result: Awaited<ReturnType<typeof cli>["result"]>): string {
   expect(result.code, result.text).toBe(0);
@@ -199,7 +209,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -299,6 +309,38 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+  }, 180000);
+  it("真实CLI振荡完成两次往返，重启更新准备依据且液路库存保持", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
+    if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized shake fixture.");
+    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id, source_id = snapshot.value.bindings.valve_water;
+    const plan = join(runtime, "shake-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Shake, cycles: 2 }] }));
+    const submit = (instance: string, request_id: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
+    expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_shake");
+    const request_id = randomUUID(), first_id = acceptedTaskId(await submit(found.service_instance_id, request_id));
+    const completed = await task(found, token, first_id, TaskStatus.Succeeded);
+    expect(completed).toMatchObject({ budgets: [], progress: { action: "shake", completed: true, cycle_index: 2, cycle_count: 2, origin_steps: 0 } });
+    expect(acceptedTaskId(await submit(found.service_instance_id, request_id))).toBe(first_id);
+    expect((await taskLogs(runtime, first_id, 200)).items.map(item => item.event_type)).toContain(JournalEventType.ShakeLifecycleCommitted);
+    await stopped(running); const first = await state(runtime, device_id, source_id, first_id); preparedLiquid(first);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id); await ready(next, token);
+    expect((await task(next, token, first_id, TaskStatus.Succeeded)).progress).toEqual(completed.progress);
+    const next_id = acceptedTaskId(await submit(next.service_instance_id, randomUUID())); await task(next, token, next_id, TaskStatus.Succeeded);
+    await stopped(restarted); const second = await state(runtime, device_id, source_id, next_id); preparedLiquid(second);
+    for (const saved of [first, second]) {
+      expect(saved.task?.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: [], progress: { completed: true, cycle_index: 2, origin_steps: 0 } });
+      expect(saved.device.value.resources.RACK).toMatchObject({ position: { knowledge: "known", value: 0 }, stopped: { knowledge: "known", value: true, basis: "command_derived" } });
+      expect(saved.device.value.liquid_path).toEqual(saved.reset_records[0]!.payload.changes[0].replacement.value.liquid_path);
+      expect(saved.inventory.value.remaining).toEqual({ numerator: "100000000", denominator: "1" });
+    }
+    expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    expect(second.reset_records[0]!.payload.changes[0].replacement.value.resources.RACK.stopped.evidence_ids)
+      .not.toEqual(first.reset_records[0]!.payload.changes[0].replacement.value.resources.RACK.stopped.evidence_ids);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {

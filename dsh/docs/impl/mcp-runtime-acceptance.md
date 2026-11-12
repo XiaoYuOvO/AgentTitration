@@ -12,10 +12,12 @@
 
 单添加复用[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md>)，完成 100 步药品添加、1 次前清洗和 1 次后清洗。原请求去重后，工具查询父 Done，并通过 logs 详情取得 TaskAccepted、AddLifecycleCommitted 和 EffectCommitted，核对任务关联及升序序号。重启后重新读取相同记录页。独立发布链继续核对药品 2500 nL 和清洗 13500000 nL 扣减，针筒为空且 Z 回到安全高度。
 
+单振荡复用[正式 RACK 准备](<../../../shared-service/docs/impl/runtime-shake-service.md>)，提交 2 次完整往返。同请求返回同一任务，父 Done 保存固定起点 0 和循环数 2；权威日志包含 ShakeLifecycleCommitted。退出后完整重读发布链，再启动新实例查询同一旧日志并执行新振荡，核对 RACK 可信停止、三类来源库存和初始化文件保持。
+
 恢复路径先确认 3600 秒等待已经运行。客户端退出后，新会话仍读到相同进度。服务重启将任务标为 interrupted，并保留 RECOVERY_REQUIRED。新等待提交返回 EXPERIMENT_BUSY。原请求登记保持进程内语义。
 
 服务退出后，测试取得目录只读会话，用 PublishedJournalReader 验证完整发布链。任务预算、UV 位置及 8750 nL 扣减均由权威记录核对。两次服务运行后，初始化文件和凭据仍保持原字节。
 
-任务日志增量的正式服务定向 2 项通过，覆盖等待与 UV、单添加、日志分页及重启后查询；第 2 轮补齐顶层 task_id 的验证也通过，添加约 112 秒完成。其余单加水和中断恢复 2 项本轮未重跑，沿用[添加运行会话](<../../../shared-service/docs/impl/runtime-add-service.md#验证入口>)中的已完成验证。CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
+正式振荡装配第 1 轮完成本文件全部 5 项，约 264 秒，覆盖等待/UV、单加水、单添加、单振荡及中断恢复。新增振荡约 61 秒，包含服务重启和新任务执行。类型检查、构建及 129 份 Schema 生成通过，lint 为 0 条错误、128 条复杂度警告，独立审查未发现主流程确定缺陷或关键覆盖缺口。完整共同验证见[振荡运行会话](<../../../shared-service/docs/impl/runtime-shake-service.md#验证结果>)，CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
 
 源码构建产物的该项验收不替代安装包验收。正式工具入口和使用方式见[MCP 入口](<README.md>)。

@@ -20,4 +20,4 @@ advance 复用原纯进度入口。未到期时返回普通拒绝，实例仍可
 
 ## 后续接入
 
-正式 RACK 半程发送与停留 advance 已接通，[循环驱动](<shake-driver.md>)已串联固定次数往返及原期限续跑。[父完成提交](<shake-completion.md>)发布动作结果并推进任务。完整驱动已自动调用父完成，正式服务装配继续接入，正式服务仍支持原 4 类计划，M1-G2 保持未完成。
+正式 RACK 半程发送与停留 advance 已接通，[循环驱动](<shake-driver.md>)已串联固定次数往返及原期限续跑。[父完成提交](<shake-completion.md>)发布动作结果并推进任务。完整驱动已自动调用父完成，[正式运行会话](<runtime-shake-service.md>)已接通 RACK 准备及 CLI/MCP。M1-G2 其余验收继续进行。

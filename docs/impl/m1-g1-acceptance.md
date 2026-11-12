@@ -6,7 +6,7 @@ M1-G1 已通过：正式 CLI 和 MCP 均完成等待与单次添加，并通过�
 
 正式 CLI 通过 init 建立新临时运行目录，再通过 service run 启动独立服务。服务持有目录并装配真实文件 Worker、恢复写入器、认证 HTTP 和独立模拟 Pico。MCP SDK 客户端启动独立 stdio 进程，仅提供运行目录，由 mcp 用途凭据访问同一 HTTP 服务。
 
-[恢复宿主](<../../shared-service/src/infrastructure/runtime/recovered-wait-application.ts>)在设备准备完成后发布 AllWait、SingleUv、SingleWater 和 SingleAdd。后台使用原添加驱动与串行提交端口；查询取得已发布实体。服务退出并释放目录后，测试使用 PublishedJournalReader 读取完整发布链。
+[恢复宿主](<../../shared-service/src/infrastructure/runtime/recovered-wait-application.ts>)在设备准备完成后发布 AllWait、SingleUv、SingleWater、SingleAdd 和[SingleShake](<../../shared-service/docs/impl/runtime-shake-service.md>)。后台使用原添加驱动与串行提交端口；查询取得已发布实体。服务退出并释放目录后，测试使用 PublishedJournalReader 读取完整发布链。
 
 | 验收项 | 已核对结果 | 实现及验证入口 |
 |---|---|---|
@@ -28,7 +28,7 @@ M1-G1 已通过：正式 CLI 和 MCP 均完成等待与单次添加，并通过�
 
 ## M1-G2 剩余范围
 
-- 正式服务继续接入启动、滴加、滴定、独立清洗和振荡，并完成混合计划装配。
+- 正式服务继续接入启动、滴加、滴定和独立清洗，并完成混合计划装配；单振荡见[运行会话验收](<../../shared-service/docs/impl/runtime-shake-service.md>)。
 - 固定版本视觉项目及独立模拟视觉客户端接通滴定。
 - 完成停止、故障、未知影响与恢复的整体验收，以及计划要求的真实字节传输验证。
 - 在干净目录安装构建产物，完成 CLI/MCP 包验收。

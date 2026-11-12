@@ -1,6 +1,6 @@
 # 振荡有限运动核心
 
-[nextShakeMotion](<../../src/application/actions/shake-motion.ts>)实现[振荡运动规格](<../spec/shake-motion.md>)。本增量只生成往程或回程的有限运动候选，正式服务仍支持原 4 类计划。
+[nextShakeMotion](<../../src/application/actions/shake-motion.ts>)实现[振荡运动规格](<../spec/shake-motion.md>)。核心生成往程或回程的有限运动候选，[正式运行会话](<runtime-shake-service.md>)通过完整驱动执行。
 
 ## 固定起点与本次前提
 
@@ -18,4 +18,4 @@
 
 第 3 轮通过 2 个文件、30 项测试，其中振荡核心 8 项、原定位 22 项。类型检查、构建及 127 份 Schema 生成通过；lint 为 0 条错误、120 条复杂度警告，比基线未增加。独立只读审查未发现确定核心缺陷或本增量主流程关键覆盖缺口。
 
-[RACK 模拟有限运动](<simulated-rack.md>)、[新鲜状态及管理结果投影](<rack-state-commit.md>)、[振荡持久化往返](<shake-transition.md>)、[循环驱动](<shake-driver.md>)及[父完成提交](<shake-completion.md>)已接通。完整驱动已自动调用父完成，正式服务装配继续接入，M1-G2 保持未完成。
+[RACK 模拟有限运动](<simulated-rack.md>)、[新鲜状态及管理结果投影](<rack-state-commit.md>)、[振荡持久化往返](<shake-transition.md>)、[循环驱动](<shake-driver.md>)及[父完成提交](<shake-completion.md>)已接通。完整驱动已自动调用父完成，[正式运行会话](<runtime-shake-service.md>)已装配 CLI/MCP。M1-G2 其余验收继续进行。

@@ -1,6 +1,6 @@
 # 当前集成状态
 
-M1-G0 与[M1-G1](<m1-g1-acceptance.md>)已通过。CLI/MCP 均可完成等待与单次添加，查询任务及权威日志，并在服务重启后重新读取旧记录。正式独立服务支持等待、单 UV、单加水和单添加。等待与单 UV 的人工代码审阅已完成。公共契约已包含 9 类动作进度、设备执行单元及模拟任务、库存、设备与液路模型。枚举与静态分派、Axis、执行上下文及原生内存登记四项审阅改动已完成，代码入口见[领域对象与执行上下文实现](<../../shared-service/docs/impl/domain-objects-and-contexts.md>)。
+M1-G0 与[M1-G1](<m1-g1-acceptance.md>)已通过。CLI/MCP 均可完成等待与单次添加，查询任务及权威日志，并在服务重启后重新读取旧记录。正式独立服务支持等待、单 UV、单加水、单添加和[单振荡](<../../shared-service/docs/impl/runtime-shake-service.md>)。等待与单 UV 的人工代码审阅已完成。公共契约已包含 9 类动作进度、设备执行单元及模拟任务、库存、设备与液路模型。枚举与静态分派、Axis、执行上下文及原生内存登记四项审阅改动已完成，代码入口见[领域对象与执行上下文实现](<../../shared-service/docs/impl/domain-objects-and-contexts.md>)。
 
 模拟快照已串联结构、哈希与语义校验。计划静态分析覆盖 9 类动作的数值、引用与累计容量。完整项目预检固定项目版本、模型标签和批次浓度。全等待受理候选保存原计划与独立空资源包。调用方在刷盘后取得任务实体。
 
@@ -18,7 +18,7 @@ AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志
 
 应用协调器已统一去重与跨用途实验名额。创建任务刷盘后返回固定受理结果，后台继续执行，查询读取已提交状态。2 项应用功能和 2 项真实 HTTP/CLI 功能通过，类型检查、构建与依赖边界检查通过。
 
-[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟服务](<../../shared-service/docs/impl/runtime-uv-service.md>)提供认证查询、等待、单 UV、[单加水](<../../shared-service/docs/impl/runtime-water-service.md>)及[单添加](<../../shared-service/docs/impl/runtime-add-service.md>)，并保留恢复后的名额门禁。添加已支持[多批次取排液](<../../shared-service/docs/impl/add-multiple-batches.md>)及[前置多循环](<../../shared-service/docs/impl/pre-clean-cycle.md>)。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖这 4 类动作、客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 5 类动作、混合计划、模拟视觉及停止与恢复收尾、包验收继续按 M1-G2 推进。各组件当前状态分别见：
+[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟服务](<../../shared-service/docs/impl/runtime-uv-service.md>)提供认证查询、等待、单 UV、[单加水](<../../shared-service/docs/impl/runtime-water-service.md>)、[单添加](<../../shared-service/docs/impl/runtime-add-service.md>)及[单振荡](<../../shared-service/docs/impl/runtime-shake-service.md>)，并保留恢复后的名额门禁。添加已支持[多批次取排液](<../../shared-service/docs/impl/add-multiple-batches.md>)及[前置多循环](<../../shared-service/docs/impl/pre-clean-cycle.md>)。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖这 5 类动作、客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。其余 4 类动作、混合计划、模拟视觉及停止与恢复收尾、包验收继续按 M1-G2 推进。各组件当前状态分别见：
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。

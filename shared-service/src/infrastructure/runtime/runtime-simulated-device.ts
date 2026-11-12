@@ -12,6 +12,7 @@ import { canonicalJson } from "../persistence/canonical-json.js";
 import type { JournalWriter } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeLiquidPreparation } from "./runtime-liquid-preparation.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: JournalWriter; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
@@ -60,7 +61,7 @@ export class RuntimeSimulatedDevice {
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
   }
   private async prepare(): Promise<void> {
-    const liquid = new RuntimeLiquidPreparation({ ...this.options, commands: this.commands });
+    const liquid = new RuntimeLiquidPreparation({ ...this.options, commands: this.commands }), rack = new RuntimeRackPreparation({ ...this.options, commands: this.commands });
     await this.system();
     await this.commands.execute({ operation: NativeOperation.Capabilities, params: { page: 6 } }, true);
     requireRuntimeDevice(this.current().capabilities.UV.value === true, RuntimeDeviceCode.DeviceNotReady);
@@ -68,13 +69,16 @@ export class RuntimeSimulatedDevice {
     await this.commands.execute({ operation: NativeOperation.Reference,
       params: { resource: DeviceResource.Uv, position_steps: 0, resource_version: this.current().resources.UV.resource_version! } });
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, true);
+    await rack.reference();
     await liquid.references();
     await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: this.current().protocol_state_version! } }, true, DeviceStateOperation.ConfirmPumpStop);
     await this.commands.execute({ operation: NativeOperation.Recover, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
     await this.system();
     await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
     await this.system();
+    await rack.confirmStop();
     await liquid.declare();
+    rack.requireReady();
     const current = this.current(), uv = current.resources.UV;
     requireRuntimeDevice(this.healthy() && current.mode === MotionMode.Idle && current.armed.value === true
       && uv.reference.value === ReferenceKind.Manual && uv.position.value === 0 && uv.stopped.value === true, RuntimeDeviceCode.DeviceNotReady);

@@ -20,4 +20,4 @@
 
 ## 后续接入
 
-[RACK 业务投影](<rack-state-commit.md>)已将已刷盘查询、能力和管理运动发布到设备实体。[振荡持久化往返](<shake-transition.md>)已接入固定起点、预留和成功结算，[循环驱动](<shake-driver.md>)已串联往返及停留，[父完成提交](<shake-completion.md>)已接通动作结果与任务交接。完整驱动已自动调用父完成，正式装配继续接入，正式服务仍支持原 4 类计划，M1-G2 保持未完成。
+[RACK 业务投影](<rack-state-commit.md>)已将已刷盘查询、能力和管理运动发布到设备实体。[振荡持久化往返](<shake-transition.md>)已接入固定起点、预留和成功结算，[循环驱动](<shake-driver.md>)已串联往返及停留，[父完成提交](<shake-completion.md>)已接通动作结果与任务交接。完整驱动已自动调用父完成，[正式运行会话](<runtime-shake-service.md>)已接通 RACK 准备及 CLI/MCP。M1-G2 其余验收继续进行。
