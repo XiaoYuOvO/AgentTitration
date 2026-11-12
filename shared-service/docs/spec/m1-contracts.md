@@ -62,8 +62,10 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 | clean | 清洗 | inspect、lift、waste、lower、intake_valve、aspirate、settle、dispense_valve、parallel_dispense、lift_after、done | strategy、cycle_index、cycle_count、waste_id、deadline_at |
 | water | 加水 | inspect、source、aspirate、target、dispense、done | total_steps、delivered_steps、batch_index、batch_steps |
 | uv | UV | inspect、pump、done | total_steps、confirmed_steps |
-| shake | 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at |
+| shake | 振荡 | inspect、outward、dwell、return、done | cycle_index、cycle_count、deadline_at、可选 origin_steps |
 | wait | 等待 | waiting、done | deadline_at |
+
+振荡 origin_steps 为有符号原语步数或 null，保存检查时取得的固定起点；旧进度可省略，活动阶段须有起点才能派发，具体推进遵守[振荡预留与循环](<shake-transition.md>)。
 
 精确步数使用规范整数字符串。截止时间为带时区的 RFC 3339 文本或 null。滴定 `endpoint` 为未结论、仍需加液或最终完成，并保存结论事件身份。`refill_stage` 使用显式机械子阶段。
 
