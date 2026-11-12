@@ -4,7 +4,7 @@
 
 ## 固定上下文与阶段
 
-[添加排液上下文](<../../src/application/tasks/add-dispense-context.ts>)通过原 AddTargetContext 核对固定任务、首次批次、来源、标定、目标和预算。完整静态读取器表分别使用 create、createDispense 和 createDispenseLift，区分排液前后确认量及预算。
+[添加排液上下文](<../../src/application/tasks/add-dispense-context.ts>)通过原 AddTargetContext 核对固定任务、当前批次、来源、标定、目标和预算。完整静态读取器表分别使用 create、createDispense 和 createDispenseLift，区分排液前后确认量及预算。
 
 初始核对 Target/Lift 和请求任务版本。阶段读回核对原动作、下标及传输节点，继续复用原固定任务定义。原 TransferPositionError 转换为共用 InvalidState。初始失配普通拒绝，运行期间失配阻塞驱动。
 
@@ -16,7 +16,7 @@ AddDispenseScope 在构造时固定装配原执行器。Lift、Move、Lower 共�
 
 [共用核心](<dispense-driver-core.md>)继续负责请求隔离、版本增量、查询关联及失败阻塞。原执行器负责全部预留、发送事实及成功结算。排液成功后确认本批已送量并结算预算，库存及来源依据保持原值。
 
-返回任务保留 Dispense/Done，结果包含原安全抬针关联。批次收尾、后置清洗及父动作收尾由外层流程承接。当前上下文保持首次批次限制。
+返回任务保留 Dispense/Done，结果包含原安全抬针关联。批次收尾、后置清洗及父动作收尾由外层流程承接。累计量及下标由[多批次约束](<add-multiple-batches.md>)核对。
 
 ## 验证入口
 

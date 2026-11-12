@@ -6,7 +6,7 @@
 
 [共用目标上下文](<../../src/application/actions/add-target-context.ts>)通过 createDispense 捕获固定定义和冻结的当前两实体。原 create 继续限定 Target，保留目标定位和排液阀的原门禁。
 
-上下文核对首次批次、固定目标、药品来源及唯一预算。selected_steps 等于本批量，已送量和确认量为 0。预算 used_steps 为 0，reserved_steps 等于本批量。完整依赖保留取液时捕获的药品库存依据。
+上下文核对当前批次、固定目标、药品来源及唯一预算。selected_steps 等于本批量，确认量为 0。预算 used_steps 等于累计已送量，reserved_steps 等于本批量。完整依赖保留取液时捕获的药品库存依据。
 
 本次决策复核针筒内容和精确体积。XYZ 须停止在固定目标位置及深度。针筒参考、版本、能力及停止依据须有效，阀输出须等于固定排液输出。[共用排液命令](<../../src/application/actions/syringe-dispense-command.ts>)核对方向、行程、速度和期限。
 

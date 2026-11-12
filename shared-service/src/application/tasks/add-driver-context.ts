@@ -25,7 +25,7 @@ function currentParent(task: SimulationTaskEntity, request: AddExecutionRequest)
   const value = task.value, parent = value.progress;
   check(value.action_index === request.identity.action_index && value.action_ids[value.action_index] === request.identity.action_id);
   if (parent === null) return null;
-  check(parent.action === ActionType.Add && !parent.completed && parent.pending_unit_id === null && parent.batch_index === 0);
+  check(parent.action === ActionType.Add && !parent.completed && parent.pending_unit_id === null);
   check(parent.action_id === request.identity.action_id && parent.action_index === request.identity.action_index && parent.node_id === request.identity.node_id); return parent;
 }
 export class AddDriverContext {

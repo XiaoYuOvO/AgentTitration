@@ -11,7 +11,7 @@ export enum AddExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", P
 export enum AddExecutionCode {
   DriverBusy = "driver_busy", DriverBlocked = "driver_blocked", InvalidState = "invalid_state", StateChanged = "state_changed",
   StorageUnavailable = "storage_unavailable", StorageEpochChanged = "storage_epoch_changed", CommunicationGenerationChanged = "communication_generation_changed",
-  LifecycleNotDurable = "lifecycle_not_durable", MultipleBatchesRequired = "multiple_batches_required", ExecutionFailed = "execution_failed",
+  LifecycleNotDurable = "lifecycle_not_durable", ExecutionFailed = "execution_failed",
 }
 export type AddExecutionRequest = DispenseExecutionRequest<ActionType.Add>;
 export type AddExecutorOptions = WaterDispenseExecutorOptions;

@@ -14,6 +14,7 @@ import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { addBatchMatches } from "../../domain/add-batch.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
@@ -35,9 +36,9 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
   return { parent, transfer, action };
 }
 function validateBatch(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
-  check(parent.batch_index === 0 && parent.delivered_steps === (confirmed ? transfer.selected_steps : "0")
-    && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && transfer.selected_steps === parent.batch_steps
-    && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps));
+  const selected = BigInt(transfer.selected_steps), prior = BigInt(parent.delivered_steps) - (confirmed ? selected : 0n);
+  check(addBatchMatches(parent.batch_index, prior) && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0")
+    && transfer.selected_steps === parent.batch_steps && selected > 0n && prior + selected <= BigInt(parent.total_steps));
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml);
   const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
   check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()

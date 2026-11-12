@@ -4,7 +4,7 @@
 
 ## 内容与当前依据
 
-[共用来源上下文](<../../src/application/actions/add-source-context.ts>)通过 createIntakeLift 捕获已确认批次。原来源定位和取液入口继续要求确认量为 0。新入口要求确认量等于选量，沿用首次批次、固定来源及预算校验。
+[共用来源上下文](<../../src/application/actions/add-source-context.ts>)通过 createIntakeLift 捕获已确认批次。原来源定位和取液入口继续要求确认量为 0。新入口要求确认量等于选量，沿用当前批次、固定来源及累计预算校验。
 
 AddIntakeLiftContext 只接受 LiftAfter。未知液路、针筒位置或停止依据返回锁定暂停。已知内容须匹配传输来源和批次，精确体积须等于本批确认脉冲的名义体积。等价分数通过原有理数运算比较。完整依赖及针筒停止状态在本次决策中复核。
 

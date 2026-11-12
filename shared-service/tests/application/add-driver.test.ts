@@ -10,6 +10,7 @@ import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
+import { AddIntakeErrorCode } from "../../src/application/tasks/add-intake-context.js";
 import { AddExecutionCode as Code, AddExecutionStatus as Status } from "../../src/application/tasks/add-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addDriverRuntime as setup } from "../fixtures/add-driver.js";
@@ -75,14 +76,44 @@ describe("首次完整添加驱动", () => {
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled();
     } finally { await env.close(); }
   }, 60000);
-  it("首次选量不足总量时保留 Source，药品取液零发送", async () => {
+  it("库存只够部分量时完成可执行批次，再在 Source 保留已确认量", async () => {
     const env = await setup({ partial_stock: true }), submit = vi.spyOn(env.port, "submit");
     try {
-      const before = views(env); expect(await env.actor.execute(env.currentRequest())).toMatchObject({ status: Status.Blocked, code: Code.MultipleBatchesRequired });
-      expect(env.current().task.value).toMatchObject({ status: TaskStatus.Running, progress: { stage: AddStage.Source, delivered_steps: "0", batch_steps: "0", transfer_progress: null } });
-      expect(views(env).inventories).toEqual(before.inventories); expect(submit).not.toHaveBeenCalled();
+      expect(await finish(env)).toMatchObject({ status: Status.Blocked, code: AddIntakeErrorCode.PreconditionFailed });
+      expect(env.current().task.value).toMatchObject({ status: TaskStatus.Running, budgets: [{ used_steps: "50", reserved_steps: "0" }],
+        progress: { stage: AddStage.Source, delivered_steps: "50", batch_index: 1, batch_steps: "0", transfer_progress: null } });
+      expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "0", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
+      expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.PumpMove)).toHaveLength(2); replay(env);
     } finally { await env.close(); }
   }, 60000);
+  it.each([{ skip: true, post_count: 0 }, { skip: false, post_count: 1 }])("三批添加末批1脉冲：跳过=$skip，后清洗=$post_count", async configuration => {
+    const env = await setup({ ...configuration, volume_ml: 2.500025, capacity_nl: "1250000" });
+    try {
+      expect(await finish(env)).toMatchObject({ status: Status.Succeeded }); const saved = views(env), lines = records(env);
+      expect(saved.task.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: [{ used_steps: "100001", reserved_steps: "0" }],
+        progress: { stage: AddStage.Done, batch_index: 2, delivered_steps: "100001", completed: true } });
+      expect(lines.filter(record => record.payload.operation === AddLifecycleOperation.PrepareIntake).map(record => record.payload.changes[0].replacement.value.progress.batch_steps)).toEqual(["50000", "50000", "1"]);
+      expect(lines.filter(record => record.payload.operation === AddLifecycleOperation.FinishBatch).map(record => record.payload.changes[0].replacement.value.progress.stage)).toEqual([AddStage.Source, AddStage.Source, AddStage.PostClean]);
+      expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "7499975", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
+      expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: configuration.skip ? "100000000" : "99255000", denominator: "1" });
+      expect(saved.device.value.resources.Z.position.value).toBe(0); expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" }); replay(env);
+    } finally { await env.close(); }
+  }, 90000);
+  it("第二批UNKNOWN取液保留首批预算和本批库存预留", async () => {
+    const env = await setup({ volume_ml: 2.5, capacity_nl: "1250000" }), submit = vi.spyOn(env.port, "submit"); let pumps = 0;
+    try {
+      const actor = new AddDriver({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy), recordObservation(evidence, correlation) {
+        const observation = evidence.observation;
+        if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.PumpMove && observation.result.result_code === TerminalCode.Ok && ++pumps === 3)
+          return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
+        return env.policy.recordObservation(evidence, correlation); } } });
+      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, budgets: [{ used_steps: "50000", reserved_steps: "0" }],
+        progress: { stage: AddStage.Aspirate, batch_index: 1, delivered_steps: "50000" } });
+      expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "8750000", denominator: "1" }, reserved: { numerator: "1250000", denominator: "1" } });
+      expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.PumpMove)).toHaveLength(3); replay(env);
+    } finally { await env.close(); }
+  }, 90000);
   it("检查同步前保留 Accepted，拒绝忙碌并隔离请求与快照引用", async () => {
     const env = await setup(), entered = gate(), released = gate(), submit = vi.spyOn(env.port, "submit"), request = env.currentRequest(), before = views(env);
     env.files.beforeSync = async () => { entered.release(); await released.promise; }; const pending = env.actor.execute(request);

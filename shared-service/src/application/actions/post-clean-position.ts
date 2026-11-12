@@ -21,7 +21,7 @@ function currentState(task: Task, definition: ValidatedTaskDefinition) {
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.PostClean);
   check(parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index] && parent.pending_unit_id === null && parent.transfer_progress === null);
-  check(parent.batch_index === 0 && parent.batch_steps === "0" && parent.node_index < Number.MAX_SAFE_INTEGER);
+  check(BigInt(parent.batch_index) < BigInt(parent.total_steps) && parent.batch_steps === "0" && parent.node_index < Number.MAX_SAFE_INTEGER);
   return { parent, action };
 }
 function requireBudget(task: Task, definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {

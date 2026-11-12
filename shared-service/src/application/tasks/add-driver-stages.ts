@@ -34,8 +34,6 @@ class PreCleanHandler extends Handler {
 class SourceHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     const draft = prepareAddIntakeCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: runtime.options.next_id() });
-    const parent = draft.changes[0].replacement.value.progress;
-    check(parent?.action === ActionType.Add && parent.batch_steps === parent.total_steps, Code.MultipleBatchesRequired);
     await runtime.publish(context, session, draft); const result = await runtime.child(runtime.read(session), session, runtime.intake);
     check(!result.waiting, Code.InvalidState); return next(result.context);
   }
@@ -54,10 +52,10 @@ class TargetHandler extends Handler {
 class DispenseHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     const parent = context.parent, action = context.definition.plan.move_list[session.request.identity.action_index];
-    check(parent?.transfer_progress !== null && parent?.transfer_progress !== undefined && parent.delivered_steps === parent.total_steps);
+    check(parent?.transfer_progress !== null && parent?.transfer_progress !== undefined);
     check(action?.action === ActionType.Add);
     const draft = prepareAddBatchFinishCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: parent.transfer_progress.node_id,
-      clean_node_id: action.post_clean_count === 0 ? null : runtime.options.next_id() });
+      clean_node_id: parent.delivered_steps !== parent.total_steps || action.post_clean_count === 0 ? null : runtime.options.next_id() });
     await runtime.publish(context, session, draft); return next(runtime.read(session));
   }
 }

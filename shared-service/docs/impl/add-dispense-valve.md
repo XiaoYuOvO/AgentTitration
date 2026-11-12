@@ -4,7 +4,7 @@
 
 ## 当前药品及目标位置
 
-上下文复用[共用目标上下文](<../../src/application/actions/add-target-context.ts>)。固定定义复核首次批次、目标管、来源及标定。唯一预算保持 reserved_steps 等于本批量，used_steps 为 0。针筒药品来源和精确体积须匹配本批。
+上下文复用[共用目标上下文](<../../src/application/actions/add-target-context.ts>)。固定定义复核当前批次、目标管、来源及标定。唯一预算保持 reserved_steps 等于本批量，used_steps 等于累计已送量。针筒药品来源和精确体积须匹配本批。
 
 目标上下文保存冻结的当前任务与设备。完整依赖须匹配当前设备，药品库存版本沿用取液结算依据。定位类浅继承共用上下文，继续限定 Lift、Move 和 Lower。
 

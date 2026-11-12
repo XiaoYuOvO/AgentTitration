@@ -4,7 +4,7 @@
 
 ## 已送量与空针筒
 
-[共用目标上下文](<../../src/application/actions/add-target-context.ts>)通过 createDispenseLift 复用固定任务、首次批次、药品来源及标定校验。已送量和确认量等于本批选量。唯一预算的 used_steps 等于已送量，reserved_steps 为 0。原目标定位和排液入口保持确认前的预算规则。
+[共用目标上下文](<../../src/application/actions/add-target-context.ts>)通过 createDispenseLift 复用固定任务、当前批次、药品来源及标定校验。确认量等于本批选量，累计已送量包含此前各批及本批确认量。唯一预算的 used_steps 等于已送量，reserved_steps 为 0。原目标定位和排液入口保持确认前的预算规则。
 
 AddDispenseLiftContext 浅继承共用上下文，create 限定 LiftAfter，createDone 限定 Done。当前液路和针筒依据须已知，针筒须已停止且版本有效。内容精确余量为 0，来源与批次须匹配传输。完整依赖保留已结算药品库存依据。
 

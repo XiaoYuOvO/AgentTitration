@@ -4,7 +4,7 @@
 
 ## 当前来源与位置
 
-上下文复用[来源共用上下文](<../../src/application/actions/add-source-context.ts>)的身份、首次批次及唯一预算检查。来源和库存捕获版本从原进度取得。针筒须已知为空，完整取液依赖须匹配当前设备。
+上下文复用[来源共用上下文](<../../src/application/actions/add-source-context.ts>)的身份、当前批次及唯一累计预算检查。来源和库存捕获版本从原进度取得。针筒须已知为空，完整取液依赖须匹配当前设备。
 
 VALVE 能力、许可和设备状态使用原阀门禁。XYZ 位置须等于固定来源及动作 depth_z，并且均已确认停止。参数采用 transfer_valve.intake_us 及 settle_ms。
 

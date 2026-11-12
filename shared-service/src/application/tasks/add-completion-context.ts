@@ -28,7 +28,7 @@ function currentState(task: AddCompletionInput["task"], definition: ValidatedTas
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.PostClean);
   check(parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index] && parent.pending_unit_id === null);
-  check(parent.batch_index === 0 && parent.batch_steps === "0" && parent.transfer_progress === null);
+  check(BigInt(parent.batch_index) < BigInt(parent.total_steps) && parent.batch_steps === "0" && parent.transfer_progress === null);
   return { parent, action };
 }
 function budget(task: AddCompletionInput["task"], definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {

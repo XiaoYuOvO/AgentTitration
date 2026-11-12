@@ -4,7 +4,7 @@
 
 ## 当前任务与来源
 
-[AddIntakeContext](<../../src/application/tasks/add-intake-context.ts>)保存固定任务及当前任务、设备和来源库存的冻结副本。当前添加须处于未建立传输的首次 Source，确认量及预算占用为 0。
+[AddIntakeContext](<../../src/application/tasks/add-intake-context.ts>)保存固定任务及当前任务、设备和来源库存的冻结副本。当前添加须处于未建立传输的 Source，已用预算等于累计已送量，预算占用为 0。批次下标遵守[多批次关系](<add-multiple-batches.md>)。
 
 上下文复核已知空针筒和设备就绪，并比较父进度的原物理依赖。清洗交接输入携带的 WATER 版本和旧来源元数据也须匹配。旧库存捕获版本保留为已完成清洗的依据，新批次从当前网格药品库存重新选量。
 
@@ -14,7 +14,7 @@
 
 [共用取液选量](<../../src/domain/intake-volume.ts>)提供 wholeStepsIn 和 selectIntakeSteps。[加水上下文](<../../src/application/tasks/water-intake-context.ts>)保留原余液及批次门禁，复用相同有理数计算和方向行程限制。
 
-添加先确认针筒精确为空，再按动作总量、容量、可用库存和行程选量。可用库存先减去已有预留，再向下取完整脉冲。没有可执行量时返回 precondition_failed，不构造零脉冲候选。
+添加先确认针筒精确为空，再按动作剩余量、容量、可用库存和行程选量。可用库存先减去已有预留，再向下取完整脉冲。没有可执行量时返回 precondition_failed，不构造零脉冲候选。
 
 ## 任务候选
 

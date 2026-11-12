@@ -14,6 +14,7 @@ import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
+import { addBatchMatches } from "../../domain/add-batch.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
@@ -35,8 +36,8 @@ function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefini
   return { parent, transfer, action };
 }
 function validateBatch({ parent, transfer }: ReturnType<typeof sourceState>, confirmed: boolean): void {
-  check(parent.batch_index === 0 && parent.delivered_steps === "0" && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && transfer.selected_steps === parent.batch_steps
-    && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps));
+  check(addBatchMatches(parent.batch_index, BigInt(parent.delivered_steps)) && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && transfer.selected_steps === parent.batch_steps
+    && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) + BigInt(parent.delivered_steps) <= BigInt(parent.total_steps));
 }
 function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>): void {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
@@ -47,7 +48,7 @@ function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDef
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
   const requested = volumeMlToNl(action.volume_ml), budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
   check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()
-    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === "0" && budget.reserved_steps === "0");
+    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && budget.reserved_steps === "0");
 }
 export class AddSourceContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,

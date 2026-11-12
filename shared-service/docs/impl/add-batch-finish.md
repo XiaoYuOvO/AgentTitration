@@ -4,7 +4,7 @@
 
 ## 当前批次与设备
 
-[收尾上下文](<../../src/application/tasks/add-batch-context.ts>)通过 AddDispenseLiftContext.createDone 复核首次批次。固定来源、子确认量和唯一预算沿用原目标上下文。used_steps 等于已送量，reserved_steps 为 0。
+[收尾上下文](<../../src/application/tasks/add-batch-context.ts>)通过 AddDispenseLiftContext.createDone 复核当前批次。固定来源、子确认量和唯一预算沿用原目标上下文。used_steps 等于已送量，reserved_steps 为 0。
 
 当前设备须同步、空闲且运动许可有效。针筒须已参考、停止且有运动能力。液路和精确空内容须已知，来源和批次须匹配。完整依赖保留原药品库存依据。XYZ 须已参考并停止，XY 位于固定目标管，Z 位于安全高度 0。
 

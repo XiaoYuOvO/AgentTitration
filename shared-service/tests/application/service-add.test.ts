@@ -16,6 +16,7 @@ import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-con
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceAddTaskCode } from "../../src/application/service-task-drivers.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
+import { AddIntakeErrorCode } from "../../src/application/tasks/add-intake-context.js";
 import { AddExecutionCode } from "../../src/application/tasks/add-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -111,11 +112,13 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
       expect(await app.query(ServiceOperation.RequestGet, request.principal, { purpose: request.principal.purpose, request_id: request.request_id })).toMatchObject({ data: accepted.status === AdmissionStatus.Rejected ? undefined : accepted.record }); replay(env, id);
     } finally { await app?.drain(); await env.close(); }
   });
-  it("选量不足保留 Source 任务和名额", async () => {
+  it("库存不足时保留已完成批次、Source 任务和名额", async () => {
     const env = await setup({ partial_stock: true });
     try {
       const request = env.request(), id = taskId(await env.app.submit(ServiceOperation.TaskSubmit, request, input)); await env.app.drain();
-      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running, progress: { stage: AddStage.Source }, execution_blocked: AddExecutionCode.MultipleBatchesRequired } });
+      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running,
+        progress: { stage: AddStage.Source, delivered_steps: "50", batch_index: 1 }, budgets: [{ used_steps: "50", reserved_steps: "0" }], execution_blocked: AddIntakeErrorCode.PreconditionFailed } });
+      expect(env.writer.readInventory(fixtureId(41))?.value.remaining).toEqual({ numerator: "0", denominator: "1" }); replay(env, id);
       expect(await env.app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), input)).toMatchObject({ error: { code: ApiErrorCode.ExperimentBusy } });
     } finally { await env.close(); }
   });

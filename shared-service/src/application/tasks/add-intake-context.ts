@@ -17,6 +17,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { selectIntakeSteps } from "../../domain/intake-volume.js";
+import { addBatchMatches } from "../../domain/add-batch.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../domain/transfer-location.js";
@@ -47,9 +48,9 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
   return { parent, action };
 }
-function firstBatch(parent: Parent): void {
-  check(parent.stage === AddStage.Source && parent.clean_progress === null && parent.transfer_progress === null);
-  check(parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0);
+function readyBatch(parent: Parent): void {
+  check(parent.stage === AddStage.Source && parent.clean_progress === null && parent.transfer_progress === null && parent.batch_steps === "0");
+  check(addBatchMatches(parent.batch_index, BigInt(parent.delivered_steps)) && BigInt(parent.delivered_steps) < BigInt(parent.total_steps));
 }
 function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent, action: Action): Source {
   const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.grid.x === action.source.x && value.grid.y === action.source.y);
@@ -58,7 +59,7 @@ function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefin
   check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString());
   const budget = findUnique(task.value.budgets, value => value.action_id === parent.action_id && value.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id
-    && budget.calibration_version === calibration.version && budget.used_steps === "0" && budget.reserved_steps === "0");
+    && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && budget.reserved_steps === "0");
   return source;
 }
 function readyDevice(device: SimulationDeviceEntity): void {
@@ -104,12 +105,12 @@ export class AddIntakeContext {
   static create(input: AddIntakeInput, fixed?: ValidatedTaskDefinition): AddIntakeContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition); firstBatch(parent);
+    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition); readyBatch(parent);
     const source = sourceBudget(copied.task, definition, parent, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known, Code.PreconditionFailed);
     check(BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n && path.valve.valve_version !== null, Code.PreconditionFailed);
     currentDependencies(parent, copied.device, definition); const inventory = inventoryFor(input, source), target = sourceTarget(definition, source, action);
-    const selected = selectIntakeSteps({ remaining_steps: BigInt(parent.total_steps), contents: path.syringe_contents.value.volume_nl,
+    const selected = selectIntakeSteps({ remaining_steps: BigInt(parent.total_steps) - BigInt(parent.delivered_steps), contents: path.syringe_contents.value.volume_nl,
       capacity_nl: definition.snapshot.actions.syringe_capacity_nl, inventory_remaining: inventory.value.remaining, inventory_reserved: inventory.value.reserved,
       one_step: nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE), profile: definition.snapshot.resource_profiles.SYRINGE, position });
     check(selected !== null, Code.PreconditionFailed);

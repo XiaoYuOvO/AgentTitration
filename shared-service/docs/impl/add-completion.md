@@ -4,7 +4,7 @@
 
 ## 当前状态与计量
 
-[完成上下文](<../../src/application/tasks/add-completion-context.ts>)固定本次任务和设备副本。父添加须处于 PostClean 且未完成，批次为首次，传输及两级在途为空。唯一动作预算核对固定请求量及 SYRINGE 标定，已用量须等于完整已送量，预留须为 0。
+[完成上下文](<../../src/application/tasks/add-completion-context.ts>)固定本次任务和设备副本。父添加须处于 PostClean 且未完成，保留末批下标，传输及两级在途为空。唯一动作预算核对固定请求量及 SYRINGE 标定，已用量须等于完整已送量，预留须为 0。
 
 零次后置清洗要求空清洗子进度，药品来源与固定网格匹配。XY 须在目标管，Z 须在安全高度 0。正次数要求 Post/Done 和最后一次循环，XY 须在固定后置废液位，Z 须在安全高度 0。完整来源核对复用 cleanLiftSourcesMatch。
 

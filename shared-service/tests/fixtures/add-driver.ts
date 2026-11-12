@@ -7,21 +7,23 @@ import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
 import type { AddExecutionRequest } from "../../src/application/tasks/add-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
+import { volumeMlToNl } from "../../src/domain/numeric.js";
 import { createAddInspectionInput, nonemptyInspection } from "./add-inspection.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 import { addDriverHeartbeat } from "./add-driver-heartbeat.js";
 
-type Configuration = Readonly<{ skip?: boolean; post_count?: number; following_wait?: boolean; partial_stock?: boolean; nonempty?: boolean; unknown_contents?: boolean }>;
+type Configuration = Readonly<{ skip?: boolean; post_count?: number; following_wait?: boolean; partial_stock?: boolean; nonempty?: boolean; unknown_contents?: boolean; volume_ml?: number; capacity_nl?: string }>;
 export async function addDriverRuntime(configuration: Configuration = {}) {
   const base = configuration.nonempty ? nonemptyInspection() : createAddInspectionInput(configuration.skip ?? true), { content_hash: _hash, ...snapshot } = base.task.value.snapshot;
   const clean = { aspirate: { delta_steps: 10000, speed_raw: 900 }, syringe_dispense: { delta_steps: -10000, speed_raw: 777 },
     water_dispense: { delta_steps: 7000, speed_raw: 888 }, valve_settle_ms: 0, before_dispense_wait_ms: 500 };
   const transfer = snapshot.actions.transfer_valve; if (!transfer) throw new Error("Transfer valve fixture required.");
-  const content = { ...snapshot, actions: { ...snapshot.actions, transfer_valve: { ...transfer, settle_ms: 0 },
+  const content = { ...snapshot, actions: { ...snapshot.actions, syringe_capacity_nl: configuration.capacity_nl ?? snapshot.actions.syringe_capacity_nl, transfer_valve: { ...transfer, settle_ms: 0 },
     pre_clean: { ...snapshot.actions.pre_clean, ...clean }, post_clean: { ...snapshot.actions.post_clean, ...clean } } };
-  const actions = base.task.value.plan.move_list.map(action => action.action === ActionType.Add ? { ...action, post_clean_count: configuration.post_count ?? 0 } : action);
-  const task = { ...base.task, value: { ...base.task.value, action_ids: configuration.following_wait ? [...base.task.value.action_ids, randomUUID()] : base.task.value.action_ids,
+  const actions = base.task.value.plan.move_list.map(action => action.action === ActionType.Add ? { ...action, volume_ml: configuration.volume_ml ?? action.volume_ml, post_clean_count: configuration.post_count ?? 0 } : action);
+  const task = { ...base.task, value: { ...base.task.value,
+    budgets: base.task.value.budgets.map(budget => ({ ...budget, budget_nl: volumeMlToNl(configuration.volume_ml ?? 0.0025).toString() })), action_ids: configuration.following_wait ? [...base.task.value.action_ids, randomUUID()] : base.task.value.action_ids,
     plan: { ...base.task.value.plan, move_list: configuration.following_wait ? [...actions, { action: ActionType.Wait, seconds: 1 } as const] : actions },
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } };
   const unknown = createActionContext().device.value.liquid_path.syringe_contents;

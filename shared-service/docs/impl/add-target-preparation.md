@@ -4,7 +4,7 @@
 
 ## 当前前提与候选
 
-[取液抬针上下文](<../../src/application/actions/add-intake-lift.ts>)通过 createDone 捕获已完成抬针的首次批次。原 create 继续限定 LiftAfter。共用来源上下文复核来源、完整确认量及唯一预算。药品内容按精确有理数核对。
+[取液抬针上下文](<../../src/application/actions/add-intake-lift.ts>)通过 createDone 捕获已完成抬针的当前批次。原 create 继续限定 LiftAfter。共用来源上下文复核来源、完整确认量及唯一预算。药品内容按精确有理数核对。
 
 AddTargetContext 在本次决策中检查同步、空闲和运动许可。Z 须在参考有效且停止已确认的安全高度 0。针筒须具有可信参考、位置、能力和停止依据。完整依赖须匹配，返回行程须覆盖原本批脉冲。固定目标管通过原位置解析器取得布局深度。
 

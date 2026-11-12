@@ -12,7 +12,7 @@
 
 ## 宿主与生命周期
 
-[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)在完整准备成功后发布 single_add。add_factory 使用应用提交端口、原设备端口、事实策略、快照引用、当前时间和 UUID 工厂创建驱动。
+[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)在完整准备成功后发布 single_add。add_factory 使用应用提交端口、原设备端口、事实策略、快照引用、当前时间和 UUID 工厂创建驱动。同一工厂按[多批次规则](<add-multiple-batches.md>)累计取排液。
 
 原 PING 保活覆盖准备、后台动作和排空。清洗期限等待在应用串行边界外执行，继续时复用同一驱动。宿主先关闭提交并中止软件等待，再排空应用，最后关闭保活及设备。旧任务或库存占用阻塞时继续原 all_wait 恢复分支。
 
