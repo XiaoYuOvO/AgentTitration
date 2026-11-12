@@ -47,7 +47,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean }> = {}, seed?: ActionContext) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -130,7 +130,7 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
     const input = await seedWaterPosition(writer, { ...entry, task, device: { ...prepared, value: { ...prepared.value,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version, platform_version: initial.missing_versions ? null : base.device.value.platform_version,
       resources: { ...prepared.value.resources, X: referenceCounter(base.device.value.resources.X, x), Y: referenceCounter(base.device.value.resources.Y, y),
-        Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } }, initial.device_only);
+        Z: { ...referenceCounter(base.device.value.resources.Z, z), resource_version: initial.missing_versions ? null : base.device.value.resources.Z.resource_version } } } } }, initial.device_only, initial.accepted_only);
     const options: WaterPositionExecutorOptions = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(),
       service_instance_id: binding.service_instance_id, device_id: input.device.entity_id, snapshot_refs, now };
     const position = new WaterPositionExecutor(options), query = new WaterPositionQueryExecutor(options);

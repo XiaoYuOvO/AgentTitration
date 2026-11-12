@@ -12,6 +12,7 @@ import { AddTargetPositionQueryContext } from "./add-target-position-query.js";
 import { AddIntakeLiftReservation } from "./add-intake-lift-transition.js";
 import { prepareAddIntakeLiftAdvance } from "./add-intake-lift-advance.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { preparePostCleanLiftAdvance } from "./post-clean-lift-advance.js";
@@ -54,6 +55,7 @@ class StandaloneCleanLiftFactory extends PositionReservationFactory {
 }
 class StandaloneCleanStageFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
+    if (input.task.value.status === TaskStatus.Accepted) return initialStandaloneClean;
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Clean && !progress.completed);
     return standaloneCleanFactories[progress.stage];
   }

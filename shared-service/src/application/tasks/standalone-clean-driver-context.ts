@@ -5,6 +5,7 @@ import { StandaloneCleanPositionContext } from "../actions/standalone-clean-posi
 import { StandaloneCleanLiftAfterContext } from "../actions/standalone-clean-lift-after.js";
 import { TransferPositionError } from "../actions/position-motion.js";
 import type { PositionMotionDecision } from "../actions/position-motion.js";
+import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import { StandaloneCleanPositionQueryContext } from "./standalone-clean-position-query.js";
 import { WaterPositionError } from "./position-transition-support.js";
@@ -42,8 +43,11 @@ export class StandaloneCleanDriverContext {
   static read(options: CleanDriverOptions, request: StandaloneCleanDriverRequest, fixed: ValidatedTaskDefinition): StandaloneCleanDriverContext {
     const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
     let base: StandaloneCleanContext;
-    try { base = StandaloneCleanContext.create({ task, device }, fixed); }
-    catch (error) { if (error instanceof StandaloneCleanError) throw new CleanDriverError(Code.InvalidState); throw error; }
+    try {
+      const current = fixed.current(task); check(current !== undefined);
+      base = StandaloneCleanContext.create({ task: initialStandaloneCleanTask(current, device, request.identity.node_id, options.now()), device }, fixed);
+    }
+    catch (error) { if (error instanceof StandaloneCleanError || error instanceof WaterPositionError) throw new CleanDriverError(Code.InvalidState); throw error; }
     check(base.progress.action_id === request.identity.action_id
       && base.progress.action_index === request.identity.action_index && base.progress.node_id === request.identity.node_id);
     const current = { ...base, now_ms: options.now() };

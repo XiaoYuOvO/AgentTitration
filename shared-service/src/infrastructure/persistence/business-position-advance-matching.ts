@@ -12,6 +12,7 @@ export function positionAdvanceMatches(entities: ReadonlyMap<string, SimulationB
   const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
   if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
-  try { return sameValue(draft, preparePositionAdvance({ task, device, now_ms: draft.payload.now_ms }, draft.commit_id, draft.correlation)); }
+  const progress = draft.changes[0].replacement.value.progress; if (progress === null) return false;
+  try { return sameValue(draft, preparePositionAdvance({ task, device, now_ms: draft.payload.now_ms, parent_node_id: progress.node_id }, draft.commit_id, draft.correlation)); }
   catch { return false; }
 }

@@ -34,8 +34,11 @@ class WaterPositionScope extends PositionExecutorScope<ActionType.Water> {
 }
 class StandaloneCleanPositionScope extends PositionExecutorScope<ActionType.Clean> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
-    const progress = task.value.progress;
-    return progress?.action === ActionType.Clean && !progress.completed && task.value.task_version === request.expected_task_version
+    const value = task.value, progress = value.progress;
+    if (value.task_version !== request.expected_task_version) return false;
+    if (value.status === TaskStatus.Accepted) return progress === null && value.action_index === 0
+      && value.plan.move_list[0]?.action === ActionType.Clean && value.action_ids[0] === request.identity.action_id && request.identity.action_index === 0;
+    return progress?.action === ActionType.Clean && !progress.completed
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id
       && (progress.stage === CleanStage.Inspect || progress.stage === CleanStage.Lift || progress.stage === CleanStage.Waste || progress.stage === CleanStage.Lower);
   }
@@ -52,7 +55,7 @@ class StandaloneCleanLiftAfterScope extends PositionExecutorScope<ActionType.Cle
 }
 class StandaloneCleanQueryScope extends StandaloneCleanPositionScope {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
-    return super.matches(task, request) && task.value.progress?.stage !== CleanStage.Inspect;
+    return task.value.progress?.action === ActionType.Clean && super.matches(task, request) && task.value.progress.stage !== CleanStage.Inspect;
   }
 }
 class PreCleanPositionScope extends PositionExecutorScope<ActionType.Add> {

@@ -6,7 +6,7 @@
 
 共用请求、范围、执行器及阶段服务以 Add/Clean 关联类型，默认 Add，保留前、后置入口。父进度保留具体动作与 completed=false，clean 提供共用清洗视图。
 
-[独立上下文](<../../src/application/tasks/standalone-clean-driver-context.ts>)复核固定任务定义、独立父身份、阶段及请求版本。首次定位阶段采用 StandaloneCleanPositionContext，末次抬针采用 StandaloneCleanLiftAfterContext。位置查询仍受原关联及资格限制。Done 使用 StandaloneCleanCompletionContext 复核物理前提及完整依赖。
+[独立上下文](<../../src/application/tasks/standalone-clean-driver-context.ts>)复核固定任务定义、独立父身份、阶段及请求版本。[Accepted 启动](<standalone-clean-start.md>)用内存 Inspect 候选决策，首次纯推进同时发布 Running、开始时间和 Lift。首次定位阶段采用 StandaloneCleanPositionContext，末次抬针采用 StandaloneCleanLiftAfterContext。位置查询仍受原关联及资格限制。Done 使用 StandaloneCleanCompletionContext 复核物理前提及完整依赖。
 
 ## 固定阶段与循环
 

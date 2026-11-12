@@ -53,7 +53,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
     const generation = device.value.communication_generation;
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
     let draft: SimulationPositionAdvanceDraft;
-    try { draft = preparePositionAdvance({ task, device, now_ms: this.options.now() }, request.commit_id,
+    try { draft = preparePositionAdvance({ task, device, now_ms: this.options.now(), parent_node_id: request.identity.node_id }, request.commit_id,
       { ...request.correlation, operation_id: request.operation_id }); }
     catch (error) { const code = this.scope.errorCode(error); if (code !== null) return { status: Status.Rejected, code }; throw error; }
     const result = await this.commit(draft);
