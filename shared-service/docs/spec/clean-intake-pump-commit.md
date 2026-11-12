@@ -6,7 +6,7 @@
 
 ## 静态候选工厂
 
-应用任务层提供 createIntakePumpReservation，使用完整 ActionType 表和具体工厂类。Water 创建 WaterIntakePumpReservation。Add 的 PreClean 和 PostClean 分别通过 create 和 createPost 构造 CleanIntakePumpReservation，Aspirate 使用添加来源取液类。其余动作和父阶段返回未支持。
+应用任务层提供 createIntakePumpReservation，使用完整 ActionType 表和具体工厂类。Water 创建 WaterIntakePumpReservation。Add 的 PreClean 和 PostClean 分别通过 create 和 createPost 构造 CleanIntakePumpReservation，Aspirate 使用添加来源取液类。Clean 创建[独立清洗首次取液](<standalone-clean-intake-pump.md>)的专用预留，使用单层父进度在途。其余动作和父阶段返回未支持。
 
 分派依据当前私存任务的固定动作，具体上下文复核父子身份、阶段及设备依赖。草稿装配采用共同 SyringeIntakeTransition，旧加水类及日志格式保持原值。
 

@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-[独立清洗定位](<standalone-clean-position-executor.md>)完成下针后，首次循环处于 intake_valve。本入口使用固定 standalone_clean 的 intake_us 和 valve_settle_ms，通过原阀两实体流程切换输出，成功进入 aspirate。取液泵、后续循环、父完成与服务受理由后续增量接入。
+[独立清洗定位](<standalone-clean-position-executor.md>)完成下针后，首次循环处于 intake_valve。本入口使用固定 standalone_clean 的 intake_us 和 valve_settle_ms，通过原阀两实体流程切换输出，成功进入 aspirate。[独立取液泵](<standalone-clean-intake-pump.md>)承接 Aspirate 并保存 Settle 原期限；等待推进、后续循环、父完成与服务受理由后续增量接入。
 
 StandaloneCleanIntakeValveContext 复用 StandaloneCleanContext，核对独立父身份及固定配置。当前阶段须为 IntakeValve、循环下标为 0、deadline_at 为空，任务运行且无暂停、取消或在途。
 
