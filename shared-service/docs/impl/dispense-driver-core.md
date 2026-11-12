@@ -4,7 +4,7 @@
 
 ## 固定装配与受控上下文
 
-[共用接口](<../../src/application/tasks/dispense-driver-scope.ts>)按 PositionAction 保留请求身份。DispenseContext 提供固定定义、当前实体和传输进度，并负责位置决策、查询资格与完成核对。DispenseDriverScope 固定提供初始捕获、阶段读回和执行器装配。
+[共用接口](<../../src/application/tasks/dispense-driver-scope.ts>)按独立 DispenseAction 子集保留 Water/Add 请求身份，定位范围增加振荡时，阀及泵装配范围保持原值。驱动、Scope、执行器集合和阶段服务采用同一子集约束。DispenseContext 提供固定定义、当前实体和传输进度，并负责位置决策、查询资格与完成核对。DispenseDriverScope 固定提供初始捕获、阶段读回和执行器装配。
 
 [加水入口](<../../src/application/tasks/water-dispense-driver.ts>)浅继承共用核心。WaterDispenseScope 继续装配原定位、查询、阀和泵执行器。4 个定位阶段通过静态表绑定同一定位实例。调用方继续使用原构造参数、execute 和 status。
 

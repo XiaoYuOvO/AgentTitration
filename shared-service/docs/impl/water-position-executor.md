@@ -4,7 +4,7 @@
 
 ## 执行与发布
 
-[请求与结果类型](<../../src/application/tasks/water-position-execution.ts>)使用闭合状态和错误码。加水入口继承[共同执行核心](<../../src/application/tasks/position-executor.ts>)，[固定动作范围](<../../src/application/tasks/position-executor-scope.ts>)绑定任务版本、动作及取排液子节点。执行器在入口复制并冻结请求，构造时另复制固定快照引用。
+[请求与结果类型](<../../src/application/tasks/water-position-execution.ts>)使用闭合状态和错误码。加水入口继承[共同执行核心](<../../src/application/tasks/position-executor.ts>)，[固定动作范围](<../../src/application/tasks/position-executor-scope.ts>)绑定任务版本、动作及取排液子节点。[振荡入口](<shake-position-executor.md>)通过独立范围复用同一核心，使用父动作节点。执行器在入口复制并冻结请求，构造时另复制固定快照引用。
 
 执行器按以下顺序推进：
 

@@ -3,14 +3,16 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { PositionMotionDecision, PositionStage } from "../actions/position-motion.js";
-import type { PositionAction, PositionExecutionRequest } from "./position-execution.js";
+import type { ActionType } from "../../../../contracts/src/plan.js";
+import type { PositionExecutionRequest } from "./position-execution.js";
 import type { PositionExecutor } from "./position-executor.js";
 import type { PositionQueryExecutor } from "./position-query-executor.js";
 import type { ValveExecutor } from "./valve-executor.js";
 import type { PumpExecutor } from "./pump-executor.js";
 import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
 
-export type DispenseExecutionRequest<A extends PositionAction> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">;
+export type DispenseAction = ActionType.Water | ActionType.Add;
+export type DispenseExecutionRequest<A extends DispenseAction> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export interface DispenseContext {
   readonly definition: ValidatedTaskDefinition;
   readonly task: SimulationTaskEntity;
@@ -20,13 +22,13 @@ export interface DispenseContext {
   canQueryPosition(): boolean;
   completedTask(): SimulationTaskEntity;
 }
-export type DispenseExecutors<A extends PositionAction> = Readonly<{
+export type DispenseExecutors<A extends DispenseAction> = Readonly<{
   position: Readonly<Record<PositionStage, Pick<PositionExecutor<A>, "execute" | "advance">>>;
   query: Pick<PositionQueryExecutor<A>, "execute">;
   valve: Pick<ValveExecutor<A>, "execute">;
   pump: Pick<PumpExecutor<A>, "execute">;
 }>;
-export abstract class DispenseDriverScope<A extends PositionAction> {
+export abstract class DispenseDriverScope<A extends DispenseAction> {
   abstract initial(options: WaterDispenseExecutorOptions, request: DispenseExecutionRequest<A>): DispenseContext;
   abstract read(options: WaterDispenseExecutorOptions, request: DispenseExecutionRequest<A>, definition: ValidatedTaskDefinition): DispenseContext;
   abstract executors(options: WaterDispenseExecutorOptions): DispenseExecutors<A>;

@@ -7,7 +7,7 @@ import { isPositionStage } from "../actions/position-motion.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code } from "./water-dispense-execution.js";
 import type { WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
 import type { DispenseContext, DispenseExecutionRequest, DispenseExecutors } from "./dispense-driver-scope.js";
-import type { PositionAction } from "./position-execution.js";
+import type { DispenseAction } from "./dispense-driver-scope.js";
 import type { WaterPositionExecutionResult } from "./water-position-execution.js";
 import type { WaterValveExecutionResult } from "./water-valve-execution.js";
 import type { WaterPumpExecutionResult } from "./water-pump-execution.js";
@@ -15,41 +15,41 @@ import type { WaterPumpExecutionResult } from "./water-pump-execution.js";
 export type WaterDispenseStep = Readonly<{ done: true }>
   | Readonly<{ done: false; ok: false; code: WaterDispenseFailureCode }>
   | Readonly<{ done: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null }>;
-export type WaterDispenseServices<A extends PositionAction> = DispenseExecutors<A> & Readonly<{ options: WaterDispenseExecutorOptions;
+export type WaterDispenseServices<A extends DispenseAction> = DispenseExecutors<A> & Readonly<{ options: WaterDispenseExecutorOptions;
   request: DispenseExecutionRequest<A>; anchor: WaterDispensePositionAnchor | null }>;
 type Result = WaterPositionExecutionResult | WaterValveExecutionResult | WaterPumpExecutionResult;
 function failed(code: WaterDispenseFailureCode): WaterDispenseStep { return { done: false, ok: false, code }; }
 function published(result: Result, task_delta: 1 | 2, device_delta: 0 | 1 | 2, anchor: WaterDispensePositionAnchor | null): WaterDispenseStep {
   return "code" in result ? failed(result.code) : { done: false, ok: true, task_delta, device_delta, anchor };
 }
-function base<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
+function base<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
   return { ...services.request, expected_task_version: context.task.value.task_version };
 }
-function effectRequest<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
+function effectRequest<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
   const id = services.options.next_id;
   return { ...base(context, services), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() };
 }
-function position<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
+function position<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>) {
   const stage = context.transfer.stage; if (!isPositionStage(stage)) throw new WaterDispenseError(Code.InvalidState);
   return services.position[stage];
 }
-abstract class StageHandler { abstract run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep>; }
+abstract class StageHandler { abstract run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep>; }
 class PositionMotionHandler extends StageHandler {
-  override async run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     const request = effectRequest(context, services);
     return published(await position(context, services).execute(request), 2, 2,
       { position_operation_id: request.execution_identity.operation_id, position_commit_id: request.settle_commit_id });
   }
 }
 class PositionAdvanceHandler extends StageHandler {
-  override async run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     const operation_id = services.options.next_id(), commit_id = services.options.next_id();
     return published(await position(context, services).advance({ ...base(context, services), operation_id, commit_id }), 1, 0,
       { position_operation_id: operation_id, position_commit_id: commit_id });
   }
 }
 class PositionPauseHandler extends StageHandler {
-  override async run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     const decision = context.positionDecision();
     if (decision.kind !== ActionDecisionKind.Pause) return failed(Code.InvalidState);
     if (decision.reason !== PauseReason.DeviceNotReady || services.anchor === null || !context.canQueryPosition()) return failed(decision.reason);
@@ -63,17 +63,17 @@ const positionHandlers: Readonly<Record<ReturnType<DispenseContext["positionDeci
   [ActionDecisionKind.Pause]: new PositionPauseHandler(),
 });
 class PositionStageHandler extends StageHandler {
-  override run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     return positionHandlers[context.positionDecision().kind].run(context, services);
   }
 }
 class ValveStageHandler extends StageHandler {
-  override async run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     return published(await services.valve.execute(effectRequest(context, services)), 2, 2, null);
   }
 }
 class PumpStageHandler extends StageHandler {
-  override async run<A extends PositionAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
+  override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     return published(await services.pump.execute(effectRequest(context, services)), 2, 2, null);
   }
 }

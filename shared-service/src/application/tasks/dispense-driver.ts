@@ -4,10 +4,10 @@ import type { WaterDispenseExecutionResult, WaterDispenseExecutorOptions, WaterD
 import type { DispenseContext, DispenseDriverScope, DispenseExecutionRequest, DispenseExecutors } from "./dispense-driver-scope.js";
 import { waterDispenseStages } from "./water-dispense-stages.js";
 import type { WaterDispenseStep } from "./water-dispense-stages.js";
-import type { PositionAction } from "./position-execution.js";
+import type { DispenseAction } from "./dispense-driver-scope.js";
 import type { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 
-export abstract class DispenseDriver<A extends PositionAction> {
+export abstract class DispenseDriver<A extends DispenseAction> {
   private readonly options: WaterDispenseExecutorOptions;
   private readonly executors: DispenseExecutors<A>;
   private active = false;

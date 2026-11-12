@@ -11,6 +11,14 @@ export abstract class PositionExecutorScope<A extends PositionAction> {
   abstract matches(task: SimulationTaskEntity, request: PositionIdentityRequest<A>): boolean;
   errorCode(error: unknown) { return error instanceof WaterPositionError ? error.code : null; }
 }
+class ShakePositionScope extends PositionExecutorScope<ActionType.Shake> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Shake>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Shake && !progress.completed && task.value.task_version === request.expected_task_version
+      && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
+      && progress.node_id === request.identity.node_id;
+  }
+}
 class WaterPositionScope extends PositionExecutorScope<ActionType.Water> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Water>): boolean {
     const progress = task.value.progress;
@@ -97,6 +105,7 @@ export const addDispenseLiftScope = Object.freeze(new AddDispenseLiftScope());
 export const addTargetPositionScope = Object.freeze(new AddTargetPositionScope());
 export const addIntakeLiftScope = Object.freeze(new AddIntakeLiftScope());
 export const addSourcePositionScope = Object.freeze(new AddSourcePositionScope());
+export const shakePositionScope = Object.freeze(new ShakePositionScope());
 export const waterPositionScope = Object.freeze(new WaterPositionScope());
 export const postCleanPositionScope = Object.freeze(new PostCleanPositionScope());
 export const postCleanLiftAfterScope = Object.freeze(new PostCleanLiftAfterScope());
