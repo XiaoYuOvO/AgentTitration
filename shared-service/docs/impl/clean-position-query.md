@@ -12,7 +12,7 @@ CleanPositionQueryContext 复用 CleanPositionContext，绑定前置清洗的父
 
 ## 私存与重放
 
-[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)提供 createPositionQueryContext，加水和前置清洗使用具体类。其他动作继续拒绝查询。
+[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)提供 createPositionQueryContext，加水、添加来源及目标、前后置清洗和[独立清洗](<standalone-clean-position-executor.md>)使用各自具体类。尚未实现的动作和阶段继续拒绝查询。
 
 [私存查询匹配](<../../src/infrastructure/persistence/business-position-query-matching.ts>)从当前私存实体选择上下文。最近定位提交、意图、登记及观测的匹配沿用原规则，完整替换值由上下文重算。
 

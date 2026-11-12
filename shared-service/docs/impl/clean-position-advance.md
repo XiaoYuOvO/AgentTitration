@@ -12,7 +12,7 @@ correlation 绑定当前任务和动作，保留操作 UUID，并去除单元和
 
 ## 私存重算与发布
 
-[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)在构造器类增加 advance 方法，使用完整 ActionType 表选择加水或前置清洗。添加的普通来源及排液阶段继续受清洗上下文限制。
+[静态定位工厂](<../../src/application/tasks/position-reservation.ts>)使用完整 ActionType 表选择各动作的专用 advance 构造器。前置清洗覆盖初始定位、末次抬针及父交接，添加其他阶段沿用自身构造器。[独立清洗](<standalone-clean-position-executor.md>)使用独立父进度，振荡使用停留到期入口。尚未实现的动作和阶段保持未支持。
 
 [私存匹配器](<../../src/infrastructure/persistence/business-position-advance-matching.ts>)从私存当前两实体选择构造器并重算。设备存储版本和任一任务的在途检查沿用原规则，完整草稿必须同值。
 

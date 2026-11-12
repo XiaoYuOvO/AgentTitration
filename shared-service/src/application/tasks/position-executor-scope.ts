@@ -3,6 +3,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
+import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
@@ -29,6 +30,20 @@ class WaterPositionScope extends PositionExecutorScope<ActionType.Water> {
     return progress?.action === ActionType.Water && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+}
+class StandaloneCleanPositionScope extends PositionExecutorScope<ActionType.Clean> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Clean && !progress.completed && task.value.task_version === request.expected_task_version
+      && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id
+      && (progress.stage === CleanStage.Inspect || progress.stage === CleanStage.Lift || progress.stage === CleanStage.Waste || progress.stage === CleanStage.Lower);
+  }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+class StandaloneCleanQueryScope extends StandaloneCleanPositionScope {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
+    return super.matches(task, request) && task.value.progress?.stage !== CleanStage.Inspect;
   }
 }
 class PreCleanPositionScope extends PositionExecutorScope<ActionType.Add> {
@@ -115,3 +130,5 @@ export const postCleanPositionScope = Object.freeze(new PostCleanPositionScope()
 export const postCleanLiftAfterScope = Object.freeze(new PostCleanLiftAfterScope());
 export const postCleanQueryScope = Object.freeze(new PostCleanQueryScope());
 export const preCleanPositionScope = Object.freeze(new PreCleanPositionScope());
+export const standaloneCleanPositionScope = Object.freeze(new StandaloneCleanPositionScope());
+export const standaloneCleanQueryScope = Object.freeze(new StandaloneCleanQueryScope());
