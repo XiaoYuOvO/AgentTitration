@@ -40,4 +40,4 @@ npm run lint
 node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/application/standalone-clean-start.test.ts --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192
 ```
 
-遵守[项目约定](<../../../AGENTS.md>)：方案和代码分开提交；关键验证从第 1 轮计数，最多 3 轮；保留用户改动及旧运行数据。通过后继续正式单 Clean 服务受理及运行时装配。
+遵守[项目约定](<../../../AGENTS.md>)：方案和代码分开提交；关键验证从第 1 轮计数，最多 3 轮；保留用户改动及旧运行数据。[单 Clean 服务受理](<service-clean.md>)显式装配纯预检、连续驱动和父收尾；正式运行时另行装配。
