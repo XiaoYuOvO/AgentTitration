@@ -1,6 +1,6 @@
 # 清洗连续驱动共用核心
 
-[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/clean-driver-core.md>)组织前、后置清洗。[前置驱动](<pre-clean-driver.md>)和[后置驱动](<post-clean-driver.md>)分别装配原领域上下文与执行器。
+[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/clean-driver-core.md>)组织前、后置及独立清洗。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)与[独立驱动](<standalone-clean-driver.md>)分别装配所属领域上下文与执行器。
 
 ## 固定范围和处理器
 
@@ -8,9 +8,9 @@
 
 [共用阶段](<../../src/application/tasks/clean-driver-stages.ts>)覆盖 11 个 CleanStage。位置决策表固定选择运动、纯推进或暂停处理器。范围只替换 LiftAfter 处理器，其他阶段共用。
 
-后置循环提交保留在[后置阶段模块](<../../src/application/tasks/post-clean-driver-stages.ts>)。非末次交接至下一取液阀，末次复用位置处理器。前置直接使用位置处理器。
+循环提交分别保留在[后置阶段模块](<../../src/application/tasks/post-clean-driver-stages.ts>)和[独立阶段模块](<../../src/application/tasks/standalone-clean-driver-stages.ts>)。非末次交接至下一取液阀，末次复用位置处理器。前置直接使用位置处理器。
 
-[共用执行契约](<../../src/application/tasks/clean-driver-execution.ts>)维护状态、有限失败联合及错误类。前、后置契约按原有或所属名称导出同一类型和枚举。
+[共用执行契约](<../../src/application/tasks/clean-driver-execution.ts>)维护状态、有限失败联合及错误类。请求、范围、阶段服务与执行器保留 Add/Clean 类型关联，默认 Add。各范围的契约按所属名称导出同一枚举及具体请求类型。
 
 ## 会话与发布检查
 
@@ -24,4 +24,4 @@
 
 ## 验证入口
 
-[前置主流程测试](<../../tests/application/pre-clean-driver.test.ts>)验证独立 Worker 清洗、原父推进及来源取液。[后置主流程测试](<../../tests/application/post-clean-driver.test.ts>)回归原多循环、期限等待及故障行为。
+[前置主流程测试](<../../tests/application/pre-clean-driver.test.ts>)验证独立 Worker 清洗、原父推进及来源取液。[后置主流程测试](<../../tests/application/post-clean-driver.test.ts>)回归原多循环、期限等待及故障行为。[独立主流程测试](<../../tests/application/standalone-clean-driver.test.ts>)从 Inspect 完成全部循环并由调用方提交父收尾，验证等待、库存及故障停止。

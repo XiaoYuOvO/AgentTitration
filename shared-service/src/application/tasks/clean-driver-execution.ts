@@ -1,7 +1,7 @@
 import type { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PauseReason } from "../../../../contracts/src/task-state.js";
-import type { DispenseExecutionRequest } from "./dispense-driver-scope.js";
+import type { PositionExecutionRequest } from "./position-execution.js";
 import type { WaterDispenseExecutorOptions, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
 import type { CleanWaitCode } from "./clean-wait-executor.js";
 import type { WaterPositionBlockedCode, WaterPositionRejectedCode } from "./water-position-execution.js";
@@ -15,7 +15,8 @@ export enum CleanDriverCode {
 }
 export type CleanDriverFailure = CleanDriverCode | WaterPositionBlockedCode | WaterPositionRejectedCode | WaterValveBlockedCode | WaterValveRejectedCode
   | WaterPumpBlockedCode | WaterPumpRejectedCode | CleanWaitCode | PauseReason.DeviceNotReady | PauseReason.DeviceUnknown | PauseReason.PreconditionFailed;
-export type CleanDriverRequest = DispenseExecutionRequest<ActionType.Add>;
+export type CleanDriverAction = ActionType.Add | ActionType.Clean;
+export type CleanDriverRequest<A extends CleanDriverAction = ActionType.Add> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export type CleanDriverOptions = WaterDispenseExecutorOptions;
 export type CleanDriverResult = Readonly<{ status: CleanDriverStatus.Succeeded; task: SimulationTaskEntity; position_anchor: WaterDispensePositionAnchor }>
   | Readonly<{ status: CleanDriverStatus.Waiting; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
