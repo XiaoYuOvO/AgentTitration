@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-本入口承接[原期限等待](<standalone-clean-wait.md>)到期后的 DispenseValve。首次独立清洗实际切换排液输出，完整成功后进入 ParallelDispense。后续双泵、循环、父完成与服务受理按依赖装配。
+本入口承接[原期限等待](<standalone-clean-wait.md>)到期后的 DispenseValve。首次独立清洗实际切换排液输出，完整成功后进入 ParallelDispense。[首次双泵](<standalone-clean-parallel-pump.md>)承接 ParallelDispense；后续循环、父完成与服务受理按依赖装配。
 
 StandaloneCleanDispenseValveContext 通过 StandaloneCleanContext 核对固定任务、独立父身份、运行及无暂停取消在途。进度限定首次循环 DispenseValve，deadline_at 为空。
 
