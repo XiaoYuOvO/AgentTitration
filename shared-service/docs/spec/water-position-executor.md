@@ -2,7 +2,7 @@
 
 ## 范围
 
-WaterPositionExecutor 接入[定位两实体提交](<position-effect-commit.md>)，执行一个 MXY/MZ 单元。执行器复用设备端口、发送意图策略和事实记录端口。[完整加水驱动](<water-driver.md>)已串联定位、纯进度及查询。[清洗定位执行器](<clean-position-executor.md>)复用共同执行核心。
+WaterPositionExecutor 接入[定位两实体提交](<position-effect-commit.md>)，执行一个 MXY/MZ 单元。执行器复用设备端口、发送意图策略和事实记录端口。[完整加水驱动](<water-driver.md>)已串联定位、纯进度及查询。[清洗定位执行器](<clean-position-executor.md>)和[振荡单元执行器](<shake-position-executor.md>)通过各自身份范围复用共同执行核心。
 
 输入绑定任务、动作、下标和取排液子节点，并携带 expected_task_version。调用方提供单元、操作及两次提交 UUID。父动作保持 running，成功只推进本次定位子阶段。
 
