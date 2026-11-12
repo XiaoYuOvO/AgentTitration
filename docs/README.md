@@ -95,6 +95,7 @@
 - [前置多循环交接](<../shared-service/docs/spec/pre-clean-cycle.md>)保持中间废液深度，末次抬针后才开始药品取液。代码与验证见[前置循环说明](<../shared-service/docs/impl/pre-clean-cycle.md>)。
 - [添加前置清洗驱动](<../shared-service/docs/spec/pre-clean-driver.md>)完成固定全部循环至清洗 Done，再经原父推进交给来源取液。代码与验证见[前置连续驱动说明](<../shared-service/docs/impl/pre-clean-driver.md>)。
 - [独立清洗初始定位](<../shared-service/docs/spec/standalone-clean-position.md>)定义独立父进度、清洗配置及检查到取液阀前的纯候选，沿用共用定位运动门禁。[定位预留与成功结算](<../shared-service/docs/spec/standalone-clean-position-transition.md>)规定单层在途、两实体提交及重放，已通过事实提交、同步故障与恢复验证。[定位执行器](<../shared-service/docs/spec/standalone-clean-position-executor.md>)已通过独立模拟 Pico 的纯推进、新鲜查询与单元派发。代码与验证见[定位说明](<../shared-service/docs/impl/standalone-clean-position.md>)、[提交说明](<../shared-service/docs/impl/standalone-clean-position-transition.md>)及[执行器说明](<../shared-service/docs/impl/standalone-clean-position-executor.md>)。
+- [清洗取液共用准备](<../shared-service/docs/spec/clean-intake-preparation.md>)提取机械、精确计量和库存门禁，为独立清洗复用原取液实现。
 - [独立清洗首次取液阀](<../shared-service/docs/spec/standalone-clean-intake-valve.md>)规定独立输出、废液位门禁和原阀两实体派发。代码与验证见[取液阀说明](<../shared-service/docs/impl/standalone-clean-intake-valve.md>)，已通过实际模拟 Pico 从定位到 Aspirate 及完整重放。
 - [清洗共用核心](<../shared-service/docs/spec/clean-driver-core.md>)统一阶段循环、原期限等待及版本核对。代码与验证见[清洗核心说明](<../shared-service/docs/impl/clean-driver-core.md>)。
 - [添加后置清洗驱动](<../shared-service/docs/spec/post-clean-driver.md>)组织液路循环、原期限等待和末次抬针。代码与验证见[后置连续驱动说明](<../shared-service/docs/impl/post-clean-driver.md>)。
