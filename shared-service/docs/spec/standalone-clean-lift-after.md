@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-[各次液路循环](<standalone-clean-cycle.md>)全部完成后，本入口将 Z 抬至安全高度 0，独立父进度进入 Done，completed 保持 false。中间 LiftAfter 继续循环交接，末次抬针完成后由后续父动作收尾。正式服务保持现有受理范围。
+[各次液路循环](<standalone-clean-cycle.md>)全部完成后，本入口将 Z 抬至安全高度 0，独立父进度进入 Done，completed 保持 false。中间 LiftAfter 继续循环交接，末次抬针完成后由[父动作收尾](<standalone-clean-completion.md>)提交完成结果。正式服务保持现有受理范围。
 
 CleanActionProgressSchema 的活动阶段增加 Done，允许 Done/completed=false 保存抬针结果；原 Done/completed=true 继续表示父动作已完成。其他动作的进度 Schema 保持原值。
 
