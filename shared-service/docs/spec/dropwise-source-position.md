@@ -26,7 +26,9 @@ DropwiseSourcePositionContext 浅继承来源上下文，限定传输 Lift、Mov
 
 DropwiseSourcePositionReservation 复用原 PositionUnit、两实体预留及投影。预留同时保存父与传输在途、完整下一进度，并将参与轴标为 operation_unknown；成功结算核对预留实体、派发身份及原 OK 完整终态，刷新完整 intake 依赖。选量、来源库存元数据和份状态均保留。
 
-DropwiseSourcePositionQueryContext 复用原查询核心：Lift/Lower 缺少 Z 版本时查 STATE Z，Move 缺少平台版本时查 STATE PLATFORM。查询复核来源与针筒前提，只接受当前定位锚点及顺序正确的持久事实；刷新后保留完整取液依赖及原阶段。私存对预留、纯进度和查询刷新均从相同工厂重算，合法哈希不能绕过来源与份状态核对。
+DropwiseSourcePositionQueryContext 复用原查询核心：Lift/Lower 缺少 Z 版本时查 STATE Z，Move 缺少平台版本时查 STATE PLATFORM。已持久化的 Dropwise PrepareIntake 也发布初始定位查询锚点，保存本次 operation_id、commit_id、回执及发布后的任务和当前设备快照。初始 Lift 可在运动前使用该锚点查询缺失的 Z 版本；定位结算、纯推进和查询刷新继续更新锚点。
+
+查询复核来源与针筒前提，当前任务、设备须与锚点同值，操作和提交身份须匹配；发送意图、登记及观测须依次位于锚点之后，发送意图恰好引用该锚点提交。刷新后保留完整取液依赖及原阶段。来源准备仍由完整私存重算保证，定位预留、纯进度和查询刷新从同一工厂重算，合法哈希不能绕过来源与份状态核对。
 
 定位工厂按 ActionType.Dropwise 和完整 DropwiseStage 静态表分派，目前只有 Source 使用新工厂，其余阶段保持不支持。PositionAction 加入单个 Dropwise 成员；定位与查询执行器使用独立来源范围，核任务版本、父阶段、动作身份与传输节点。
 
@@ -36,7 +38,7 @@ DropwiseSourcePositionQueryContext 复用原查询核心：Lift/Lower 缺少 Z �
 
 实现分别位于 application/actions/dropwise-source-context.ts、dropwise-source-position.ts，以及 application/tasks/dropwise-source-position-*。静态接入只修改 position-reservation.ts、position-execution.ts 和 position-executor-scope.ts，持久化复用原工厂，无新增事件或依赖。
 
-关键纯测试覆盖三阶段、固定网格和深度、完整依赖、分数内容、份与预算失配及暂停。独立模拟 Pico Worker 从真实 Accepted 检查和来源准备提交开始，通过纯抬针推进、平台及 Z 新鲜查询完成至 Valve，并验证预算、库存、液路、份状态和整链重放。
+关键纯测试覆盖三阶段、固定网格和深度、完整依赖、分数内容、份与预算失配及暂停。独立模拟 Pico Worker 从真实 Accepted 检查和来源准备提交开始，覆盖 Z=0 时的纯抬针推进，以及 Z 非零且版本缺失时从来源准备锚点先查询 Z 再运动两条入口；经平台及 Z 新鲜查询完成至 Valve，核对预算、库存、液路、份状态和整链重放。
 
 故障测试覆盖同步前零发送、同步失败、UNKNOWN 终态、旧版本和节点范围，以及篡改来源依赖或份状态在私存及合法哈希重放中拒绝。回归原滴加准备、添加与加水定位。运行 npm run typecheck、npm run generate、npm run lint；Vitest 按文件执行 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。
 
