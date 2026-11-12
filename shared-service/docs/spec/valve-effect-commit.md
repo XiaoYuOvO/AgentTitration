@@ -12,7 +12,7 @@ changes 固定为任务、设备两个已有实体。correlation 要求任务、
 
 ## 预留与基值
 
-写入器在出队时从当前私存任务、设备调用 createValveReservation。工厂使用完整动作表，water 构造 WaterValveReservation。add 再按完整父阶段表分派：PreClean 构造 CleanValveReservation，Source 构造[添加取液阀](<add-intake-valve.md>)的 AddIntakeValveReservation，Target 构造[添加排液阀](<add-dispense-valve.md>)的 AddDispenseValveReservation，PostClean 通过[后置取液阀入口](<post-clean-intake-valve.md>)构造 CleanValveReservation。其余动作和阶段返回未支持。关联身份须匹配当前任务与动作，任何任务已有在途单元时拒绝新预留。重算结果须与全部替换值、事实输入及结算键相同。清洗阶段及验证见[清洗阀提交](<clean-valve-commit.md>)。
+写入器在出队时从当前私存任务、设备调用 createValveReservation。工厂使用完整动作表，water 构造 WaterValveReservation。add 再按完整父阶段表分派：PreClean 构造 CleanValveReservation，Source 构造[添加取液阀](<add-intake-valve.md>)的 AddIntakeValveReservation，Target 构造[添加排液阀](<add-dispense-valve.md>)的 AddDispenseValveReservation，PostClean 通过[后置取液阀入口](<post-clean-intake-valve.md>)或[排液阀入口](<post-clean-dispense-valve.md>)构造 CleanValveReservation。clean 通过[独立清洗首次取液阀](<standalone-clean-intake-valve.md>)构造独立预留对象。其余动作和阶段返回未支持。关联身份须匹配当前任务与动作，任何任务已有在途单元时拒绝新预留。重算结果须与全部替换值、事实输入及结算键相同。清洗阶段及验证见[清洗阀提交](<clean-valve-commit.md>)。
 
 同步成功后，结算索引保存本次预留及阀切换前的任务、设备。原液路基值来自写入器私存，调用方不能提供。该索引沿用单成员阶段身份去重；任务和设备与索引一起发布。
 

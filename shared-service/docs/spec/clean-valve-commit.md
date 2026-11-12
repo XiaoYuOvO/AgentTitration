@@ -2,7 +2,7 @@
 
 ## 范围
 
-[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 首次前置清洗的取液阀及[排液阀](<clean-dispense-valve.md>)，以及[首次后置取液阀](<post-clean-intake-valve.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。前置和后置使用各自发送入口，具体阶段由对应上下文复核。
+[清洗取液阀候选](<clean-intake-valve.md>)接入[阀两实体提交](<valve-effect-commit.md>)。当前支持 Add 前置清洗的取液阀及[排液阀](<clean-dispense-valve.md>)、后置清洗的[取液阀](<post-clean-intake-valve.md>)与[排液阀](<post-clean-dispense-valve.md>)，以及[独立清洗首次取液阀](<standalone-clean-intake-valve.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。前置和后置使用各自发送入口，具体阶段由对应上下文复核。
 
 ## 静态候选工厂
 
