@@ -63,6 +63,7 @@
 - [模拟 Z 运动](<../shared-service/docs/spec/simulated-z.md>)提供抬针与下针的有限运动及原始事实，代码见[Z 运动实现](<../shared-service/docs/impl/simulated-z.md>)。
 - [模拟 XY 定位](<../shared-service/docs/spec/simulated-xy.md>)检查平台版本与 Z 安全高度，并保存平台查询，代码见[XY 定位实现](<../shared-service/docs/impl/simulated-xy.md>)。
 - [模拟双泵 PAR](<../shared-service/docs/spec/simulated-pump-parallel.md>)提供清洗的同板双泵执行与成员事实。代码入口见[双泵 PAR 实现](<../shared-service/docs/impl/simulated-pump-parallel.md>)。
+- [振荡有限运动决策](<../shared-service/docs/spec/shake-motion.md>)固定往返起点、RACK 方向与实时版本，先提供纯运动候选，再接通持久化执行及正式服务。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
 - [平台与三轴状态投影](<../shared-service/docs/spec/platform-state-commit.md>)发布汇总与单轴明细，保存版本及未知候选。代码与验证见[平台投影实现](<../shared-service/docs/impl/platform-state-commit.md>)。[管理 XY/Z 结果投影](<../shared-service/docs/spec/platform-motion-commit.md>)建立运动依据，并保留未报告版本的未知性。代码见[运动投影实现](<../shared-service/docs/impl/platform-motion-commit.md>)。
