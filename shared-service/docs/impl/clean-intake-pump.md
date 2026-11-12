@@ -4,7 +4,7 @@
 
 ## 本次受控前提
 
-[CleanIntakePumpContext](<../../src/application/tasks/clean-intake-pump-context.ts>)复用固定任务和首次前置清洗门禁。上下文要求 aspirate、空截止时间及已知空针筒，核对完整设备依赖、废液位和针筒运动前提。
+[CleanIntakePumpContext](<../../src/application/tasks/clean-intake-pump-context.ts>)复用固定任务和前置清洗门禁，负责父身份、Aspirate、空期限及循环依赖。机械、已知空针筒、完整设备依赖、废液位、精确计量和库存统一调用[共用准备函数](<clean-intake-preparation.md>)。
 
 命令采用 pre_clean.aspirate 的固定量及速度，并按 SYRINGE 方向转换位移。单段、速度、超时和当前位置、终点均受固定资源约束。阀输出采用前置清洗取液参数。
 
