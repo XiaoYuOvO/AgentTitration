@@ -6,7 +6,7 @@ ShakePositionExecutor 以独立振荡身份范围复用[定位执行核心](<wat
 
 ## 请求与范围
 
-PositionAction 子集加入 ActionType.Shake。执行请求采用 PositionExecutionRequest<ActionType.Shake>，绑定任务版本及父动作 action_id、action_index、node_id；advance 采用对应类型，携带操作和提交 UUID。其他执行器继续使用各自单成员动作范围。
+PositionAction 子集加入 ActionType.Shake。执行请求采用 PositionExecutionRequest<ActionType.Shake>，绑定任务版本及父动作 action_id、action_index、node_id；advance 采用对应类型，携带操作和提交 UUID。其他执行器继续使用各自单成员动作范围。[排液共用核心](<dispense-driver-core.md>)使用独立 DispenseAction 子集，保持加水与添加的阀、泵装配范围。
 
 具体 ShakePositionScope 核对当前进度为未完成振荡、请求任务版本与三项身份相同。任务运行状态、当前固定动作、循环数、阶段和动态设备前提仍由振荡专用上下文验证。旧版本、旧节点及错误动作在发送前拒绝；已完成进度拒绝继续派发。
 

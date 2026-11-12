@@ -8,7 +8,7 @@ DispenseDriver 提供传输阶段的定位、查询、阀、泵和安全抬针�
 
 DispenseContext 保存固定任务定义、本次任务、设备和传输进度。具体上下文提供位置决策、查询资格检查和完成任务读回。动作身份、预算、来源及运行前提由具体上下文核对。
 
-DispenseExecutionRequest 按 PositionAction 保留动作身份类型。共用结果及错误沿用 WaterDispenseExecutionResult 和现有闭合错误联合。构造参数沿用已验证执行器依赖及 UUID 工厂。
+DispenseExecutionRequest 按独立 DispenseAction 子集保留动作身份类型。该子集为 ActionType.Water 与 ActionType.Add，绑定共用阶段所需的定位、查询、阀和泵入口；定位动作集合扩展时，该子集保持原范围。DispenseDriver、Scope、执行器集合与阶段服务使用同一约束。共用结果及错误沿用 WaterDispenseExecutionResult 和现有闭合错误联合。构造参数沿用已验证执行器依赖及 UUID 工厂。
 
 DispenseDriverScope 使用浅继承的具体类，固定提供入口捕获、阶段读回及执行器装配。装配在驱动构造时完成。4 个定位阶段采用完整静态表，分别绑定定位执行器。查询、阀及泵只暴露原执行方法。共用核心使用类型化方法子集，保留动作与请求的关联。
 
