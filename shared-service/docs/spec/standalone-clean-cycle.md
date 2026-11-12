@@ -2,7 +2,7 @@
 
 ## 范围与来源
 
-[独立双泵](<standalone-clean-parallel-pump.md>)完整成功后保持 LiftAfter。尚有下一次循环时，本入口零发送推进至下一次 IntakeValve，XYZ 保持独立废液位及下针深度。原固定 cycles 的各次液路由既有独立阀、取液、等待及双泵入口承接，末次抬针、父完成和服务受理另行接入。
+[独立双泵](<standalone-clean-parallel-pump.md>)完整成功后保持 LiftAfter。尚有下一次循环时，本入口零发送推进至下一次 IntakeValve，XYZ 保持独立废液位及下针深度。原固定 cycles 的各次液路由既有独立阀、取液、等待及双泵入口承接，[末次抬针](<standalone-clean-lift-after.md>)承接最后一次 LiftAfter；父完成和服务受理另行接入。
 
 StandaloneCleanContext 继续限定合法循环下标和固定次数。后续 IntakeValve 或 Aspirate 须恰好捕获固定清洗液来源，来源、批次、来源版本及库存身份须匹配。取液阀保留该来源依赖；取液泵重新读取库存并核对版本。首次 IntakeValve 仍要求空来源依赖。
 
