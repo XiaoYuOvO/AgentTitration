@@ -1,6 +1,6 @@
 # 共享上位机服务实现状态
 
-M1-G0 已通过。全等待与单 UV 已接入应用准入及 HTTP/CLI 调用入口。M1-G1 尚未通过。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。内部错误产生点、有限联合与自动检查见[错误边界实现](<error-code-boundaries.md>)。13 项硬超限函数的拆分、复用与验证入口见[复杂度治理实现](<complexity-reduction.md>)。
+M1-G0 已通过。[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)的等待与单次添加已完成，客户端日志查询待接入，阶段验收保持未完成。正式独立服务支持等待、单 UV、单加水及单添加，CLI/MCP 已核对任务与权威记录。枚举与静态分派、Axis、执行上下文及原生内存登记的代码入口见[领域对象与执行上下文实现](<domain-objects-and-contexts.md>)。内部错误产生点、有限联合与自动检查见[错误边界实现](<error-code-boundaries.md>)。13 项硬超限函数的拆分、复用与验证入口见[复杂度治理实现](<complexity-reduction.md>)。
 
 ## 公共契约
 
@@ -169,4 +169,4 @@ POSIX 替换另有 2 项真实功能测试通过。旧目标允许 DELETE 共享
 
 检查命令为 `npm run typecheck`、`npm run lint`、`npm test` 和 `npm run generate`。生成命令先构建 Node ESM，再生成并校验公共 Schema。`npm run build` 生成 JavaScript、类型声明和源映射。
 
-当前阶段已接入等待、单 UV 和[单加水](<runtime-water-service.md>)的服务准入及 HTTP/CLI 调用。等待与单 UV 已通过人工代码审阅，首批 MCP 已通过真实 stdio 调用验证，见[MCP 实现状态](<../../../dsh/docs/impl/README.md>)。其余 6 类动作与模拟视觉执行仍待接入。模型目录发现和项目仓库仍待装配。[连续发布链读取](<publication-chain.md>)已接入日志装配。[下一记录候选](<tail-isolation.md#新代次与发布候选>)已使用真实来源和整链预核对。[统一发布协调器](<complete-publication.md>)已通过真实 Worker 的正常换代与尾隔离恢复交接。[独立模拟 UV 服务](<runtime-uv-service.md>)已接入可写恢复、当前设备准备和 UV 驱动。包验收尚未完成。跨组件状态见[集成状态](<../../../docs/impl/README.md>)。
+当前正式服务已接入等待、单 UV、[单加水](<runtime-water-service.md>)及[单添加](<runtime-add-service.md>)的 HTTP/CLI/MCP 调用。添加支持[多批次](<add-multiple-batches.md>)与[前置多循环](<pre-clean-cycle.md>)。等待与单 UV 已通过人工代码审阅，[MCP 正式服务集成](<../../../dsh/docs/impl/mcp-runtime-acceptance.md>)已核对这 4 类动作、客户端退出及服务重启。其余 5 类动作、混合计划、模拟视觉、模型目录发现和项目仓库继续接入。[连续发布链读取](<publication-chain.md>)、[下一记录候选](<tail-isolation.md#新代次与发布候选>)和[统一发布协调器](<complete-publication.md>)已接入正常换代与尾隔离恢复。M1-G2 的停止与恢复收尾、真实字节传输及包验收尚未完成。阶段验收见[M1-G1 结果](<../../../docs/impl/m1-g1-acceptance.md>)，跨组件状态见[集成状态](<../../../docs/impl/README.md>)。

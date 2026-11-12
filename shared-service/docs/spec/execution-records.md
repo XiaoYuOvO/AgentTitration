@@ -11,7 +11,7 @@
 - 当前任务为何暂停，解除阻塞还缺少哪些依据？
 - 停止请求在哪个环节等待，结果是否已保存？
 
-文件与发布规则见[持久化规格](<persistence.md>)，客户端核对见[人工核对契约](<../../../docs/spec/reconciliation.md>)。
+文件与发布规则见[持久化规格](<persistence.md>)，客户端按[任务日志查询](<task-log-query.md>)读取有界权威事件元数据。现场核对见[人工核对契约](<../../../docs/spec/reconciliation.md>)。
 
 ## 权威记录格式
 
