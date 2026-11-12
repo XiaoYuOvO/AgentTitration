@@ -41,6 +41,15 @@ class StandaloneCleanPositionScope extends PositionExecutorScope<ActionType.Clea
   }
   override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
+class StandaloneCleanLiftAfterScope extends PositionExecutorScope<ActionType.Clean> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.LiftAfter
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
 class StandaloneCleanQueryScope extends StandaloneCleanPositionScope {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
     return super.matches(task, request) && task.value.progress?.stage !== CleanStage.Inspect;
@@ -132,3 +141,4 @@ export const postCleanQueryScope = Object.freeze(new PostCleanQueryScope());
 export const preCleanPositionScope = Object.freeze(new PreCleanPositionScope());
 export const standaloneCleanPositionScope = Object.freeze(new StandaloneCleanPositionScope());
 export const standaloneCleanQueryScope = Object.freeze(new StandaloneCleanQueryScope());
+export const standaloneCleanLiftAfterScope = Object.freeze(new StandaloneCleanLiftAfterScope());

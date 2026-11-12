@@ -101,7 +101,7 @@ const batchFields = {
   batch_index: NonNegativeInteger, batch_steps: NonNegativeDecimalInteger,
   transfer_progress: Type.Union([TransferProgressSchema, Type.Null()]),
 };
-const cleanStages = [CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower, CleanStage.IntakeValve, CleanStage.Aspirate, CleanStage.Settle, CleanStage.DispenseValve, CleanStage.ParallelDispense, CleanStage.LiftAfter] as const;
+const cleanStages = [CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower, CleanStage.IntakeValve, CleanStage.Aspirate, CleanStage.Settle, CleanStage.DispenseValve, CleanStage.ParallelDispense, CleanStage.LiftAfter, CleanStage.Done] as const;
 export const CleanActionProgressSchema = progress(ActionType.Clean, cleanStages, CleanStage.Done, CleanProgressSchema.properties);
 export const UvProgressSchema = progress(ActionType.Uv, [UvStage.Inspect, UvStage.Pump], UvStage.Done, {
   total_steps: NonNegativeDecimalInteger, confirmed_steps: NonNegativeDecimalInteger,

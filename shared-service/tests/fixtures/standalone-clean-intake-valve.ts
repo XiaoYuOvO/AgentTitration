@@ -3,6 +3,8 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
+import { nextStandaloneCleanPosition } from "../../src/application/actions/standalone-clean-position.js";
+import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/standalone-clean-intake-valve-executor.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
@@ -31,7 +33,7 @@ export async function standaloneCleanIntakeValveRuntime(seed?: ActionContext, wa
     if ((await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Platform query failed.");
     await env.motion();
     if ((await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Z query failed.");
-    await env.motion();
+    if (nextStandaloneCleanPosition(env.current()).kind === TransferPositionDecisionKind.Advance) await env.advance(); else await env.motion();
     return { ...env, valve: new StandaloneCleanIntakeValveExecutor(env.options), valveRequest: env.request };
   } catch (error) { await env.port.close(); throw error; }
 }
