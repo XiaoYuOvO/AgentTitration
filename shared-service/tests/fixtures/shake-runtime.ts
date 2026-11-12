@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { ShakeStage } from "../../../contracts/src/action-progress.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
@@ -62,4 +64,18 @@ export async function shakeRuntime(timeout_ms = 60000, dwell_ms = 25, next_wait 
     const actor = new ShakePositionExecutor(options);
     return { files, writer, port, policy, actor, input, options, command, setClock: (now: number) => { clock = now; } };
   } catch (error) { await port.close(); throw error; }
+}
+export async function finishShakeMotion(env: Awaited<ReturnType<typeof shakeRuntime>>) {
+  for (;;) {
+    const task = env.writer.readTask(env.input.task.entity_id)!, progress = task.value.progress;
+    if (progress?.action !== ActionType.Shake) throw new Error("Shake required.");
+    if (progress.completed) return task;
+    const base = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: progress.action_id, action_index: progress.action_index, node_id: progress.node_id }, correlation: {} };
+    const dwell = progress.stage === ShakeStage.Dwell;
+    if (dwell) env.setClock(Date.parse(progress.deadline_at!));
+    const result = dwell ? await env.actor.advance({ ...base, operation_id: randomUUID(), commit_id: randomUUID() })
+      : await env.actor.execute({ ...base, execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() }, reserve_commit_id: randomUUID(), settle_commit_id: randomUUID() });
+    if (result.status !== WaterPositionExecutionStatus.Succeeded) throw new Error(JSON.stringify(result));
+  }
 }

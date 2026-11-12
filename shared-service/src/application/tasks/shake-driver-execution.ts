@@ -1,3 +1,5 @@
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import type { ShakeCompletionErrorCode } from "./shake-completion.js";
 import type { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PositionExecutionRequest } from "./position-execution.js";
@@ -6,12 +8,12 @@ import type { WaterPositionExecutorOptions, WaterPositionBlockedCode, WaterPosit
 export enum ShakeDriverStatus { Succeeded = "succeeded", Waiting = "waiting", Rejected = "rejected", Blocked = "blocked" }
 export enum ShakeDriverCode {
   DriverBusy = "driver_busy", DriverBlocked = "driver_blocked", InvalidState = "invalid_state", StateChanged = "state_changed", ExecutionFailed = "execution_failed",
-  StorageUnavailable = "storage_unavailable", StorageEpochChanged = "storage_epoch_changed", CommunicationGenerationChanged = "communication_generation_changed",
+  CompletionNotDurable = "completion_not_durable", StorageUnavailable = "storage_unavailable", StorageEpochChanged = "storage_epoch_changed", CommunicationGenerationChanged = "communication_generation_changed",
 }
-export type ShakeDriverFailure = ShakeDriverCode | WaterPositionBlockedCode | WaterPositionRejectedCode;
+export type ShakeDriverFailure = ShakeDriverCode | WaterPositionBlockedCode | WaterPositionRejectedCode | ShakeCompletionErrorCode;
 export type ShakeDriverRequest = Pick<PositionExecutionRequest<ActionType.Shake>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export type ShakeDriverOptions = WaterPositionExecutorOptions & Readonly<{ next_id: () => string }>;
-export type ShakeDriverResult = Readonly<{ status: ShakeDriverStatus.Succeeded; task: SimulationTaskEntity }>
+export type ShakeDriverResult = Readonly<{ status: ShakeDriverStatus.Succeeded; task: SimulationTaskEntity; receipt: DurableReceipt }>
   | Readonly<{ status: ShakeDriverStatus.Waiting; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ status: ShakeDriverStatus.Rejected; code: ShakeDriverCode.DriverBusy | ShakeDriverCode.InvalidState }>
   | Readonly<{ status: ShakeDriverStatus.Blocked; code: ShakeDriverFailure }>;

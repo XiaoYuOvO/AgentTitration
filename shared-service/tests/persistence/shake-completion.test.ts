@@ -6,11 +6,9 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import type { ShakeCompletionCommit } from "../../../contracts/src/shake-completion-commit.js";
 import { completeShakeTaskCommit } from "../../src/application/tasks/shake-completion.js";
 import { shakeDependencyVersions } from "../../src/application/tasks/shake-position-transition.js";
-import { ShakeDriver } from "../../src/application/tasks/shake-driver.js";
-import { ShakeDriverStatus } from "../../src/application/tasks/shake-driver-execution.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import { shakeRuntime, shakeSegment } from "../fixtures/shake-runtime.js";
+import { finishShakeMotion, shakeRuntime, shakeSegment } from "../fixtures/shake-runtime.js";
 
 type Runtime = Awaited<ReturnType<typeof shakeRuntime>>;
 function current(env: Runtime) { return { task: env.writer.readTask(env.input.task.entity_id)!, device: env.writer.readDevice(env.input.device.entity_id)!, now_ms: env.options.now() }; }
@@ -20,10 +18,7 @@ function completion(env: Runtime) { return completeShakeTaskCommit(current(env),
 async function finished(next_wait = false) {
   const env = await shakeRuntime(60000, 0, next_wait);
   try {
-    const task = current(env).task, progress = task.value.progress;
-    if (progress?.action !== ActionType.Shake) throw new Error("Shake required.");
-    expect((await new ShakeDriver({ ...env.options, next_id: randomUUID }).execute({ task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: progress.action_id, action_index: progress.action_index, node_id: progress.node_id }, correlation: {} })).status).toBe(ShakeDriverStatus.Succeeded);
+    await finishShakeMotion(env);
     return env;
   } catch (error) { await env.port.close(); throw error; }
 }

@@ -1,4 +1,6 @@
 import { ShakeStage } from "../../../../contracts/src/action-progress.js";
+import { WriteStatus } from "../../../../contracts/src/journal.js";
+import { completeShakeTaskCommit, ShakeCompletionError } from "./shake-completion.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
@@ -26,7 +28,7 @@ export class ShakeDriver {
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
     try { return await this.start(request); }
-    catch (error) { return this.block(error instanceof ShakeDriverError ? error.code : Code.ExecutionFailed); }
+    catch (error) { return this.block(error instanceof ShakeDriverError || error instanceof ShakeCompletionError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
   private async start(request: ShakeDriverRequest): Promise<ShakeDriverResult> {
@@ -56,13 +58,24 @@ export class ShakeDriver {
     for (;;) {
       this.ready(session); this.stage = context.stage;
       const step = await shakeDriverStages[this.stage].run(context, { options: this.options, request: session.request, executor: this.executor });
-      if (step.done) { const next = this.read(context, session, 0, 0); this.continuation = null;
-        return { status: Status.Succeeded, task: structuredClone(next.task) }; }
+      if (step.done) return this.complete(this.read(context, session, 0, 0), session);
       if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = session; this.deadline = step.deadline_at;
         return { status: Status.Waiting, task: structuredClone(next.task), deadline_at: step.deadline_at, remaining_ms: step.remaining_ms }; }
       if (!step.ok) return this.block(step.code);
       context = this.read(context, session, step.task_delta, step.device_delta);
     }
+  }
+  private async complete(context: ShakeDriverContext, session: Session): Promise<ShakeDriverResult> {
+    this.ready(session); const id = this.options.next_id;
+    const draft = completeShakeTaskCommit({ task: context.task, device: context.device, now_ms: this.options.now() },
+      { commit_id: id(), operation_id: id(), completion_event_id: id(), correlation: session.request.correlation });
+    const result = await this.options.store.commit(draft);
+    check(result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted, Code.CompletionNotDurable);
+    this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
+    check(sameValue(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
+      && sameValue(this.options.store.readDevice(context.device.entity_id), context.device), Code.StateChanged);
+    this.continuation = null; this.deadline = null;
+    return { status: Status.Succeeded, task: structuredClone(draft.changes[0].replacement), receipt: structuredClone(result.receipt) };
   }
   private block(code: ShakeDriverFailure): ShakeDriverResult { this.blocked = code; this.deadline = null; return { status: Status.Blocked, code }; }
 }
