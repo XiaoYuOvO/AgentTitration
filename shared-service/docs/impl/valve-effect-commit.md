@@ -8,7 +8,7 @@
 
 [静态分支校验器](<../../src/infrastructure/persistence/effect-operation-validation.ts>)按业务操作分别编译及预热 Schema。[草稿校验](<../../src/infrastructure/persistence/business-commit-validation.ts>)及[记录 Codec](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)复用该分派。
 
-[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)从私存实体复核任务与动作身份。预留、结算由具体阶段处理器和静态完整表负责。新预留要求全部任务均无在途单元。[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)从当前状态构造加水、清洗、[添加来源取液阀](<add-intake-valve.md>)或[目标排液阀](<add-dispense-valve.md>)的专用预留。添加按父阶段选择构造器，匹配器再核对完整替换值。
+[阀匹配器](<../../src/infrastructure/persistence/business-valve-matching.ts>)从私存实体复核任务与动作身份。预留、结算由具体阶段处理器和静态完整表负责。新预留要求全部任务均无在途单元。[静态阀工厂](<../../src/application/tasks/valve-reservation.ts>)从当前状态构造加水、清洗、[添加来源取液阀](<add-intake-valve.md>)或[目标排液阀](<add-dispense-valve.md>)的专用预留。添加按父阶段选择构造器，clean 选择[独立清洗首次取液阀](<standalone-clean-intake-valve.md>)构造器，匹配器再核对完整替换值。
 
 [业务状态](<../../src/infrastructure/persistence/business-commit-state.ts>)在准备时捕获阀切换前的任务、设备和液路。同步成功后，实体与阀基值索引一起发布。查询在同步前继续读取旧值。
 
@@ -20,7 +20,7 @@
 
 匹配器只从私存读取原观测，再调用阀成功候选重算。当前任务和设备须仍等于原预留，全部替换值、输入事件及阶段键须相同。输出、版本和稳定时长由阀候选核对。
 
-成功后输出采用原终态依据。加水取液进入 aspirate/pump，排液进入 dispense/pump。清洗取液进入 clean_progress 的 aspirate 阶段。针筒内容、来源、预算及库存保持原值。原有效跳过依据随液路版本更新，已有失效依据保持失效。
+成功后输出采用原终态依据。加水取液进入 aspirate/pump，排液进入 dispense/pump。添加清洗取液进入 clean_progress 的 aspirate 阶段，独立清洗直接推进父进度至 Aspirate。针筒内容、来源、预算及库存保持原值。原有效跳过依据随液路版本更新，已有失效依据保持失效。
 
 ## 重放与恢复
 

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
+import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/standalone-clean-position-executor.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { createStandaloneCleanPositionContext } from "./standalone-clean-position.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 
-export async function standaloneCleanPositionRuntime(worker = true, zero = false, initial: Readonly<{ missing_versions?: boolean }> = {}) {
-  let seed = createStandaloneCleanPositionContext();
+export async function standaloneCleanPositionRuntime(worker = true, zero = false, initial: Readonly<{ missing_versions?: boolean; prepare_valve?: boolean; seed?: ActionContext }> = {}) {
+  let seed = initial.seed ?? createStandaloneCleanPositionContext();
   const missing_versions = zero || initial.missing_versions === true;
   if (missing_versions) {
     const progress = seed.task.value.progress; if (progress?.action !== ActionType.Clean) throw new Error("Standalone clean required.");
@@ -15,7 +16,7 @@ export async function standaloneCleanPositionRuntime(worker = true, zero = false
       resources: { ...seed.device.value.resources, Z: { ...seed.device.value.resources.Z, resource_version: null } } } };
     seed = { ...seed, device, task: { ...seed.task, value: { ...seed.task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
   }
-  const env = await waterPositionRuntime(worker, { z: zero ? 0 : 100, missing_versions }, seed);
+  const env = await waterPositionRuntime(worker, { z: zero ? 0 : 100, missing_versions, prepare_valve: initial.prepare_valve === true }, seed);
   const position = new StandaloneCleanPositionExecutor(env.options), query = new StandaloneCleanPositionQueryExecutor(env.options);
   let anchor = { position_operation_id: "", position_commit_id: "" };
   function cursor() {

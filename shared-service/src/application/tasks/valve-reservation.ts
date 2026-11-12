@@ -6,12 +6,16 @@ import { AddDispenseValveReservation } from "./add-dispense-valve-transition.js"
 import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { CleanValveReservation } from "./clean-valve-transition.js";
 import { WaterValveReservation } from "./water-valve-transition.js";
+import { StandaloneCleanIntakeValveReservation } from "./standalone-clean-intake-valve-transition.js";
 import type { ValveInput } from "./valve-transition-support.js";
 
-export type ValveReservation = WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation;
+export type ValveReservation = WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation;
 abstract class ValveReservationFactory { abstract create(input: ValveInput): ValveReservation; }
 class WaterValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): WaterValveReservation { return WaterValveReservation.create(input); }
+}
+class StandaloneCleanIntakeValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): StandaloneCleanIntakeValveReservation { return StandaloneCleanIntakeValveReservation.create(input); }
 }
 class PreCleanValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): CleanValveReservation { return CleanValveReservation.create(input); }
@@ -58,7 +62,7 @@ const addFactories: Readonly<Record<AddStage, ValveReservationFactory>> = Object
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, ValveReservationFactory>> = Object.freeze({
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddValveFactory(),
-  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: unsupported,
+  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanIntakeValveFactory(),
   [ActionType.Water]: new WaterValveFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
 });

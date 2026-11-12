@@ -3,6 +3,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
+import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import { WaterValveError, WaterValveErrorCode } from "../actions/valve-context-support.js";
 import type { ValveAction, ValveIdentityRequest } from "./valve-execution.js";
 
@@ -17,6 +18,15 @@ class WaterValveScope extends ValveExecutorScope<ActionType.Water> {
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress?.node_id === request.identity.node_id;
   }
+}
+class StandaloneCleanIntakeValveScope extends ValveExecutorScope<ActionType.Clean> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Clean>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.IntakeValve
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
 }
 class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
@@ -69,3 +79,4 @@ export const waterValveScope = Object.freeze(new WaterValveScope());
 export const postCleanIntakeValveScope = Object.freeze(new PostCleanIntakeValveScope());
 export const postCleanDispenseValveScope = Object.freeze(new PostCleanDispenseValveScope());
 export const preCleanValveScope = Object.freeze(new PreCleanValveScope());
+export const standaloneCleanIntakeValveScope = Object.freeze(new StandaloneCleanIntakeValveScope());
