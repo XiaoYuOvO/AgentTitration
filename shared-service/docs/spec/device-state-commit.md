@@ -4,19 +4,19 @@
 
 恢复后的设备状态为 unknown。新连接的 STATE、CAPS 与无活动 HALT 观测先作为事实刷盘，再通过 device_state_committed 更新设备实体。该路径为独立模拟设备启动提供状态基础。
 
-当前支持 SYSTEM、[三泵状态及能力](<pump-state-commit.md>)、[平台与三轴状态及能力](<platform-state-commit.md>)和[无活动 HALT 停止依据](<idle-halt.md>)。[管理阀输出](<valve-state-commit.md>)更新液路输出依据，[管理针筒结果](<syringe-state-commit.md>)更新运动状态并撤销失效内容。[独立模拟 UV 服务](<runtime-uv-service.md>)使用状态投影准备本次连接。恢复阻塞时保留[软件等待服务](<runtime-wait-service.md>)。
+当前支持 SYSTEM、[三泵状态及能力](<pump-state-commit.md>)、[平台与三轴状态及能力](<platform-state-commit.md>)、[RACK 查询与管理运动](<rack-state-commit.md>)和[无活动 HALT 停止依据](<idle-halt.md>)。[管理阀输出](<valve-state-commit.md>)更新液路输出依据，[管理针筒结果](<syringe-state-commit.md>)更新运动状态并撤销失效内容。[独立模拟 UV 服务](<runtime-uv-service.md>)使用状态投影准备本次连接。恢复阻塞时保留[软件等待服务](<runtime-wait-service.md>)。
 
 ## 契约
 
 JournalEventType 增加 DeviceStateCommitted，值为 device_state_committed。DeviceStateOperation.Observe 的值为 observe。
 
-DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 按 operation 保持判别关联，并包含 mock=true、resource、service_instance_id 和 communication_generation。observe 的 resource 为 SYSTEM、SYRINGE、WATER、UV、X、Y、Z、PLATFORM、VALVE 或 PAR_SYRINGE_WATER。双泵能力规则由[添加运行准备](<runtime-add-service.md#water-与双泵能力依据>)维护。[三泵停止确认](<pump-stop-commit.md>)使用 confirm_pump_stop，其 resource 为 SYSTEM。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
+DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 按 operation 保持判别关联，并包含 mock=true、resource、service_instance_id 和 communication_generation。observe 的 resource 为 SYSTEM、SYRINGE、WATER、UV、X、Y、Z、RACK、PLATFORM、VALVE 或 PAR_SYRINGE_WATER。双泵能力规则由[添加运行准备](<runtime-add-service.md#water-与双泵能力依据>)维护。[三泵停止确认](<pump-stop-commit.md>)使用 confirm_pump_stop，其 resource 为 SYSTEM。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
 
 设备存储 version 和 device_state_version 均增加 1。当前版本达到安全整数上限时拒绝构造。声明不能创建实体。记录的 service_instance_id 必须等于 payload 中的实例，入队和重放均验证该绑定。
 
 ## 事实与当前状态
 
-提交引用已刷盘的查询、无活动 HALT、成功 VALVE 或管理运动终态。查询覆盖 SYSTEM、泵、三轴、平台及对应 CAPS。管理运动接入针筒、MXY 与 MZ。原实例、原通信代次、观察代次及操作身份必须一致。意图和 protocol_registered 均须已刷盘，顺序为意图、登记、观测。STATE 核对资源，CAPS 核对请求页，HALT 核对无活动目标及版本关系。VALVE 核对输出、稳定时长与阀版本。管理运动核对本次私存依赖版本及请求位移。具体规则由投影类提供。
+提交引用已刷盘的查询、无活动 HALT、成功 VALVE 或管理运动终态。查询覆盖 SYSTEM、泵、三轴、RACK、平台及对应 CAPS。管理运动接入针筒、MXY、MZ 与 RMOVE。原实例、原通信代次、观察代次及操作身份必须一致。意图和 protocol_registered 均须已刷盘，顺序为意图、登记、观测。STATE 核对资源，CAPS 核对请求页，HALT 核对无活动目标及版本关系。VALVE 核对输出、稳定时长与阀版本。管理运动核对本次私存依赖版本及请求位移。具体规则由投影类提供。
 
 SYSTEM 观测必须报告通信已同步。设备尚无通信代次时，可绑定本次代次；已有代次时必须相同。资源和平台提交要求设备已绑定相同代次。协议状态版本、本次资源版本及平台汇总版本均不得退后。已有在途任务单元时，事实仍可保存，设备状态提交被拒绝。
 
@@ -38,7 +38,7 @@ busy=true 可以确认 stopped=false。busy=false 且资源版本未变时保留
 
 管理 VALVE 终态更新液路输出和阀版本，采用 command_derived 依据。原针筒内容保留，管理切换清除清洗跳过依据。完整替换规则见[阀输出状态提交](<valve-state-commit.md#液路替换>)。
 
-管理 PMOVE SYRINGE 更新针筒运动状态。非零运动撤销旧内容依据，UNKNOWN 保留候选并建立未知影响。具体规则见[针筒结果投影](<syringe-state-commit.md>)。[管理 XY/Z 结果](<platform-motion-commit.md>)更新对应运动依据及版本，保留整个液路。
+管理 PMOVE SYRINGE 更新针筒运动状态。非零运动撤销旧内容依据，UNKNOWN 保留候选并建立未知影响。具体规则见[针筒结果投影](<syringe-state-commit.md>)。[管理 XY/Z 结果](<platform-motion-commit.md>)更新对应运动依据及版本，保留整个液路。[RACK 查询与管理运动](<rack-state-commit.md>)采用同一物理值规则，保持平台版本及整个液路。
 
 ## 原子性与重放
 
