@@ -273,7 +273,7 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。权威代次切换使用 CreateOnlyPublicationPort 与[连续不可变发布记录](<publication-chain.md>)。AtomicFilePort 的完整替换能力不作为可写恢复的前提。
 
-createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、PING、CAPS、STATE、无活动 HALT、RECOVER、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
+createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、MZ、MXY、RMOVE、VALVE、双泵 PAR、PING、CAPS、STATE、无活动 HALT、RECOVER、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。RMOVE 采用[模拟 RACK 规格](<simulated-rack.md>)的有限单轴载荷，其 reason 沿用 ResultHead 的 AT1 扩展原因边界。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
 
 JournalDevicePolicy 实现 DeviceSendPolicy。构造参数为 writer、service_instance_id 与可选 now。writer 使用 JournalWriter 的 recordFact 和 status。authorization 从当前写入器故障与 storage_epoch 生成许可。beforeSend 保存 send_intent，并补齐操作、通信代次和编号的 correlation。返回真实写入器结果。
 
