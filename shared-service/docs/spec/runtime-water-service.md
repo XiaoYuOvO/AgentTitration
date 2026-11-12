@@ -2,7 +2,7 @@
 
 ## 目标与前提
 
-正式 service run 在[恢复宿主](<runtime-uv-service.md>)中开放单加水。准备成功后，supported_plans 为 all_wait、single_uv、single_water、single_add。服务复用[单加水受理](<service-water.md>)和[完整加水驱动](<water-driver.md>)，添加装配见[单添加运行会话](<runtime-add-service.md>)。
+正式 service run 在[恢复宿主](<runtime-uv-service.md>)中开放单加水。准备成功后，supported_plans 按[振荡运行会话](<runtime-shake-service.md>)包含原 4 类及 single_shake。服务复用[单加水受理](<service-water.md>)和[完整加水驱动](<water-driver.md>)，添加装配见[单添加运行会话](<runtime-add-service.md>)。
 
 每次启动创建新的模拟 Pico。旧业务实体和库存继续由恢复写入器管理。未结束任务、设备未决影响或任一库存的占用、未决影响会阻止设备准备。阻塞实例保留 all_wait、旧任务查询及实验名额门禁。
 
@@ -11,14 +11,16 @@
 RuntimeSimulatedDevice 负责设备资源的整个生命周期。液路准备使用独立协调类，复用 RuntimeDeviceCommands 保存原始事实及设备投影。顺序如下：
 
 1. 沿用 UV 的 SYNC、SYSTEM、能力查询和零点参考。
-2. 按[添加准备要求](<runtime-add-service.md#water-与双泵能力依据>)查询并提交液路所需能力页。
-3. 分别查询 X、Y、Z、SYRINGE、WATER，按本次资源版本显式 REF 到 0。
-4. 查询平台汇总，再查询三轴、针筒及 WATER 明细，发布本次参考及资源版本。
-5. 沿用无活动 HALT、confirm_pump_stop、RECOVER 和 ARM，重新查询 SYSTEM。
-6. 查询 VALVE 原始状态，取得本次阀资源版本。
-7. 按固定快照的 dispense_us 和 settle_ms 设置 VALVE，并提交成功输出投影。
-8. 从写入器读取当前设备、全部库存和未结束任务，提交[空针筒声明](<simulation-liquid-reset.md>)。
-9. 核对本次连接及已发布状态后，装配服务应用。
+2. 按[振荡准备要求](<runtime-shake-service.md#rack-准备与停止依据>)完成 RACK 能力、零点参考及明细查询。
+3. 按[添加准备要求](<runtime-add-service.md#water-与双泵能力依据>)查询并提交液路所需能力页。
+4. 分别查询 X、Y、Z、SYRINGE、WATER，按本次资源版本显式 REF 到 0。
+5. 查询平台汇总，再查询三轴、针筒及 WATER 明细，发布本次参考及资源版本。
+6. 沿用无活动 HALT、confirm_pump_stop、RECOVER 和 ARM，重新查询 SYSTEM。
+7. 按振荡准备要求完成零步 RMOVE 并投影本次停止依据。
+8. 查询 VALVE 原始状态，取得本次阀资源版本。
+9. 按固定快照的 dispense_us 和 settle_ms 设置 VALVE，并提交成功输出投影。
+10. 从写入器读取当前设备、全部库存和未结束任务，提交[空针筒声明](<simulation-liquid-reset.md>)。
+11. 核对本次连接及已发布状态后，装配服务应用。
 
 新虚拟坐标的 MANUAL 参考只属于本次模拟 Pico。三轴查询未报告的停止依据继续未知。动作执行时，[定位决策](<transfer-position.md>)只允许已确认停止的零位移直接推进；否则通过零步运动建立本次停止依据。针筒的停止依据来自参考之后的无活动 HALT。阀输出和 REF 都不证明针筒内容；内容只由独立声明建立，hardware_verified 保持 false。
 

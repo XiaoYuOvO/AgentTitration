@@ -28,11 +28,11 @@ service run 在已恢复的权威状态上装配模拟设备，开放全等待�
 
 ## 运行与门禁
 
-RuntimeDeviceCommands 负责命令、事实保存和状态投影。RuntimeSimulatedDevice 负责新 Worker、准备顺序、保活与关闭。恢复宿主使用同一个设备端口和事实策略装配 UvTaskExecutor、WaterDriver 和 AddDriver。处理器表保持静态，动作预留、事实保存和结算继续复用原代码。
+RuntimeDeviceCommands 负责命令、事实保存和状态投影。RuntimeSimulatedDevice 负责新 Worker、准备顺序、保活与关闭。恢复宿主使用同一个设备端口和事实策略装配 UvTaskExecutor、WaterDriver、AddDriver 和[ShakeDriver](<runtime-shake-service.md>)。处理器表保持静态，动作预留、事实保存和结算继续复用原代码。
 
 PING 每 500 ms 发送一次，最多一个保活操作在途。保活也保存意图、登记与观测。通信失步、保活失败或事实策略受限后，实例关闭新提交，设备就绪为 false，不自动重新发送业务请求。存储状态仍按写入器报告。
 
-准备成功后，device_ready 表示本次模拟连接与事实策略有效。supported_plans 为 all_wait、single_uv、single_water、single_add。运动期间的任务查询保持可用。动作准入继续检查当前设备、参考、能力、库存和预算；泵运动另须停止依据，能力声明不替代动作门禁。恢复后的已确认库存继续累计扣减。
+准备成功后，device_ready 表示本次模拟连接与事实策略有效。supported_plans 按[完整运行装配](<runtime-shake-service.md>)包含原 4 类及 single_shake。运动期间的任务查询保持可用。动作准入继续检查当前设备、参考、能力、库存和预算；泵运动另须停止依据，能力声明不替代动作门禁。恢复后的已确认库存继续累计扣减。
 
 发现发布确认后才开放提交。新请求登记仍属于本次实例。旧终态可查询，旧未结束任务继续占用名额。设备准备不清除任何未决影响或任务锁定。
 

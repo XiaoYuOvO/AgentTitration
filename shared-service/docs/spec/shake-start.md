@@ -2,7 +2,7 @@
 
 ## 范围与发布
 
-为[完整振荡驱动](<shake-driver.md>)补齐服务受理后的 Accepted 空进度入口。启动复用[定位预留](<position-effect-commit.md>)，在首次 RACK reserve 的同一次任务替换中保存 Running、started_at、Inspect 进度、固定起点及在途单元。日志和公开 Schema 沿用原格式，正式服务仍支持原 4 类计划。
+为[完整振荡驱动](<shake-driver.md>)补齐服务受理后的 Accepted 空进度入口。启动复用[定位预留](<position-effect-commit.md>)，在首次 RACK reserve 的同一次任务替换中保存 Running、started_at、Inspect 进度、固定起点及在途单元。日志和公开 Schema 沿用原格式，[正式运行会话](<runtime-shake-service.md>)显式装配单振荡。
 
 纯启动候选只在内存中构造，不单独提交开始状态。首个预留追加与同步成功前，查询仍为 Accepted、空进度、空开始时间，设备命令尚未发送。同步失败保留原实体；成功后沿用原半程派发、事实与结算，最终由原父完成入口结束任务或交接后续动作。
 
@@ -26,4 +26,4 @@ PositionTransitionInput 增加可选 parent_node_id，只供 Accepted 振荡初�
 
 共享运行夹具可直接保存 Accepted，原 Running 默认路径保持。回归完整振荡驱动及原定位提交。执行 npm run typecheck、npm run generate、npm run lint，Vitest 逐文件使用 forks、单 Worker 与 8 GiB 堆上限；同一功能最多 3 轮关键验证。方案和代码分别提交。
 
-[单振荡服务受理](<service-shake.md>)装配工厂、纯预检和原期限等待循环；正式 RACK 准备由后续运行会话接入。
+[单振荡服务受理](<service-shake.md>)装配工厂、纯预检和原期限等待循环；正式 RACK 准备由[振荡运行会话](<runtime-shake-service.md>)维护。

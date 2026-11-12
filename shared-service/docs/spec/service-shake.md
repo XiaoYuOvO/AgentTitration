@@ -4,7 +4,7 @@
 
 ServiceApplication 接入仅含 1 条 Shake 的计划，使用[完整振荡驱动](<shake-driver.md>)。SupportedPlan.SingleShake 的公开值为 single_shake，装配方须显式加入 supported_plans 并提供 shake_factory。工厂接收原串行提交端口和固定快照，返回 ShakeDriver 的 execute 入口。
 
-默认能力保持 AllWait 和 SingleUv。独立运行会话的 RACK 准备及 single_shake 发布后续接入，当前正式服务仍支持原 4 类计划。请求权限、去重、查询和跨用途实验名额沿用原应用协调器。
+默认能力保持 AllWait 和 SingleUv。独立运行会话按[正式振荡装配](<runtime-shake-service.md>)完成 RACK 准备后显式发布 single_shake。请求权限、去重、查询和跨用途实验名额沿用原应用协调器。
 
 ## 受理前纯预检
 

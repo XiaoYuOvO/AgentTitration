@@ -2,7 +2,7 @@
 
 ## 范围
 
-ShakeDriver 串联[振荡正式单元执行器](<shake-position-executor.md>)及[父完成提交](<shake-completion.md>)，从当前有效振荡进度完成固定次数往返并发布动作结果。固定起点、循环计数、停留期限及成功事实遵守[振荡预留规格](<shake-transition.md>)。末动作成功结束任务，后续动作交接当前下标与空进度。[单振荡服务受理](<service-shake.md>)显式装配本驱动，正式运行会话后续接入，当前正式服务仍支持原 4 类计划。
+ShakeDriver 串联[振荡正式单元执行器](<shake-position-executor.md>)及[父完成提交](<shake-completion.md>)，从当前有效振荡进度完成固定次数往返并发布动作结果。固定起点、循环计数、停留期限及成功事实遵守[振荡预留规格](<shake-transition.md>)。末动作成功结束任务，后续动作交接当前下标与空进度。[单振荡服务受理](<service-shake.md>)显式装配本驱动，[正式运行会话](<runtime-shake-service.md>)准备 RACK 并发布 single_shake。
 
 ## 入口与上下文
 
