@@ -27,6 +27,7 @@ import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from 
 import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
 import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } from "../dist/contracts/src/simulation-liquid-reset.js";
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
+import { ShakeCompletionCommitSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
@@ -39,6 +40,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  ShakeCompletionCommit: ShakeCompletionCommitSchema,
+  ShakeCompletionRecord: ShakeCompletionRecordSchema,
   TaskLogEntry: TaskLogEntrySchema,
   TaskLogsGetInput: TaskLogsGetInputSchema,
   TaskLogsPage: TaskLogsPageSchema,

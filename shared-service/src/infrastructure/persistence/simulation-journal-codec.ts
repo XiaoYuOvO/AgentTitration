@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { ShakeCompletionRecordSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema, AddPreCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -78,6 +79,17 @@ class TaskPositionRefreshedEventValidator extends JournalEventValidator<JournalE
     return checked;
   }
 }
+enum ShakeCompletionRecordIssueCode { BindingMismatch = "shake_completion_binding_mismatch" }
+class ShakeCompletionEventValidator extends JournalEventValidator<JournalEventType.ShakeLifecycleCommitted> {
+  override readonly event_type = JournalEventType.ShakeLifecycleCommitted;
+  private readonly validator = createValidator(ShakeCompletionRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    if (checked.value.event_id !== checked.value.payload.completion_event_id) return { valid: false as const,
+      issues: [{ path: "/payload/completion_event_id", code: ShakeCompletionRecordIssueCode.BindingMismatch, message: "Shake completion event identity does not match its record." }] };
+    return checked;
+  }
+}
 enum WaterLifecycleRecordIssueCode { BindingMismatch = "water_completion_binding_mismatch" }
 class WaterLifecycleEventValidator extends JournalEventValidator<JournalEventType.WaterLifecycleCommitted> {
   override readonly event_type = JournalEventType.WaterLifecycleCommitted;
@@ -138,7 +150,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
   }
 }
 type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -151,6 +163,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.DeviceStateCommitted]: new DeviceStateCommittedEventValidator(),
     [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshedEventValidator(),
     [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleEventValidator(),
+    [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionEventValidator(),
     [JournalEventType.AddLifecycleCommitted]: new AddLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });

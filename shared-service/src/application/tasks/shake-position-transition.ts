@@ -18,7 +18,7 @@ import { createPositionUnit, nextPositionVersion, positionIdentity, positionReso
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "./position-transition-support.js";
 
 type ActiveProgress = Extract<ShakeProgress, { completed: false }>;
-function dependencies(device: SimulationDeviceEntity): DependencyVersions {
+export function shakeDependencyVersions(device: SimulationDeviceEntity): DependencyVersions {
   const version = device.value.resources.RACK.resource_version; check(version !== null);
   return { device_state_version: device.value.device_state_version, resource_versions: { [DeviceResource.Rack]: version },
     platform_version: null, valve_version: null, liquid_path_version: null, sources: [] };
@@ -108,7 +108,7 @@ export class ShakePositionReservation {
     check(sameValue(current.task, task.replacement) && sameValue(current.device, device.replacement));
     const nextDevice = projectPositionDevice(this.context.input.device, current.device, this.unit, binding, saved, commit_id);
     const next = halves[this.context.stage].settled(this.unit.next_progress, current.now_ms, this.context.definition.snapshot.actions.shake.dwell_ms);
-    const progress: ShakeProgress = { ...next, dependency_versions: dependencies(nextDevice) };
+    const progress: ShakeProgress = { ...next, dependency_versions: shakeDependencyVersions(nextDevice) };
     return positionTransition(EffectCommitPhase.Settle, this.unit, current,
       updatedPositionTask(current.task, progress, null, current.now_ms), nextDevice, [saved.fact.event_id]);
   }

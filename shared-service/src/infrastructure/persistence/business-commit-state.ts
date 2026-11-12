@@ -27,6 +27,7 @@ import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-cl
 import { isPumpEffect, pumpEffectMatches } from "./business-pump-matching.js";
 import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
+import { shakeCompletionMatches } from "./business-shake-completion-matching.js";
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -85,6 +86,7 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   const draft = checked.value;
   const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
     ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
+    : draft.event_type === JournalEventType.ShakeLifecycleCommitted ? { event_id: draft.payload.completion_event_id, previous: null }
     : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
        || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete))
       ? { event_id: draft.payload.completion_event_id, previous: null }
@@ -151,7 +153,7 @@ export class BusinessCommitState {
     if (prior) return prior;
     const { draft } = snapshot;
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
+      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.shakeCompletionConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
     const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft) || isCleanParallelEffect(draft))
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
@@ -223,6 +225,12 @@ export class BusinessCommitState {
     }
     if (isPumpEffect(draft) && !pumpEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Pump effect does not match its durable reservation and facts.");
+    }
+    return null;
+  }
+  private shakeCompletionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.ShakeLifecycleCommitted && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Shake completion does not match the final durable return and current entities.");
     }
     return null;
   }

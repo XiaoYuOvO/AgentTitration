@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { ShakeCompletionCommitSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddCompletionCommitSchema, AddPostCleanCycleCommitSchema, AddPreCleanCycleCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -60,6 +61,11 @@ class TaskPositionRefreshValidator extends CommitValidator<JournalEventType.Task
   private readonly validator = createValidator(TaskPositionRefreshDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class ShakeCompletionValidator extends CommitValidator<JournalEventType.ShakeLifecycleCommitted> {
+  override readonly event_type = JournalEventType.ShakeLifecycleCommitted;
+  private readonly validator = createValidator(ShakeCompletionCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLifecycleCommitted> {
   override readonly event_type = JournalEventType.WaterLifecycleCommitted;
   private readonly validator = createWaterLifecycleValidator(WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema);
@@ -90,6 +96,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),
   [JournalEventType.TaskPositionRefreshed]: new TaskPositionRefreshValidator(),
   [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleValidator(),
+  [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionValidator(),
   [JournalEventType.AddLifecycleCommitted]: new AddLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
