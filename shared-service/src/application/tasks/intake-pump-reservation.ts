@@ -5,10 +5,14 @@ import type { ActionContext } from "../actions/action-command.js";
 import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
 import { CleanIntakePumpReservation } from "./clean-intake-pump-transition.js";
 import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
+import { StandaloneCleanIntakePumpReservation } from "./standalone-clean-intake-pump-transition.js";
 
 export type IntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-export type IntakePumpReservation = WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation;
+export type IntakePumpReservation = WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
 abstract class IntakePumpFactory { abstract create(input: IntakePumpInput): IntakePumpReservation; }
+class StandaloneCleanIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): StandaloneCleanIntakePumpReservation { return StandaloneCleanIntakePumpReservation.create(input); }
+}
 class WaterIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): WaterIntakePumpReservation { return WaterIntakePumpReservation.create(input); }
 }
@@ -39,7 +43,7 @@ const addFactories: Readonly<Record<AddStage, IntakePumpFactory>> = Object.freez
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, IntakePumpFactory>> = Object.freeze({
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddIntakePumpFactory(),
-  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: unsupported,
+  [ActionType.Dropwise]: unsupported, [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanIntakePumpFactory(),
   [ActionType.Water]: new WaterIntakePumpFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
 });

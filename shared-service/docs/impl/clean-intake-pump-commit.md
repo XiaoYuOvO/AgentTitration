@@ -4,7 +4,7 @@
 
 ## 工厂及重算
 
-[静态取液工厂](<../../src/application/tasks/intake-pump-reservation.ts>)覆盖全部 ActionType。Water 创建原加水取液预留。Add 的 PreClean、PostClean 分别通过 create、createPost 构造清洗预留，Aspirate 构造添加来源取液预留。其余动作和父阶段返回未支持，各专用上下文复核本阶段前提。
+[静态取液工厂](<../../src/application/tasks/intake-pump-reservation.ts>)覆盖全部 ActionType。Water 创建原加水取液预留。Add 的 PreClean、PostClean 分别通过 create、createPost 构造清洗预留，Aspirate 构造添加来源取液预留。Clean 使用[独立清洗首次取液](<standalone-clean-intake-pump.md>)的专用预留，维护单层父进度。其余动作和父阶段返回未支持，各专用上下文复核本阶段前提。
 
 [草稿装配](<../../src/application/tasks/intake-pump-effect-draft.ts>)使用共同 SyringeIntakeTransition，沿用原取液日志契约。
 

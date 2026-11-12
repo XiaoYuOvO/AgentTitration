@@ -8,7 +8,7 @@ prepareCleanIntake 接收受控上下文的固定定义、设备、废液位和�
 
 原 CleanIntakePumpContext 保留 create、createPost、dependencies 和字段读取接口。capture 仍先检查 Aspirate 与空期限，再调用共用准备。后续循环的来源及库存版本检查保持原位置。cleanIntakeVolume 从原模块继续导出，调用方保持原入口。
 
-取液预留、三实体发布、来源切换、截止时间与原期限等待保持原实现。静态工厂和正式服务能力保持原值，独立清洗取液泵尚待接入。
+取液预留、三实体发布、来源切换、截止时间与原期限等待保持原实现。[独立清洗取液泵](<standalone-clean-intake-pump.md>)已通过同一共用准备接入专用父进度及三实体流程，正式服务能力保持当前已装配范围。
 
 ## 验证入口
 

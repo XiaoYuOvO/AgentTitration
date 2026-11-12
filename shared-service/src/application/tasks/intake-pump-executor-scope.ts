@@ -3,7 +3,8 @@ import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterPumpError } from "../actions/water-pump-context.js";
+import { WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import type { IntakePumpAction, IntakePumpIdentityRequest } from "./intake-pump-execution.js";
 
 export abstract class IntakePumpExecutorScope<A extends IntakePumpAction> {
@@ -19,6 +20,16 @@ class WaterIntakePumpScope extends IntakePumpExecutorScope<ActionType.Water> {
       && progress.transfer_progress?.node_id === request.identity.node_id;
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.valve_water; }
+}
+class StandaloneCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.Clean> {
+  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Clean>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.Aspirate
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
+  }
+  override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPumpErrorCode.InvalidState : super.errorCode(error); }
 }
 class PreCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Add>): boolean {
@@ -51,3 +62,4 @@ export const addIntakePumpScope = Object.freeze(new AddIntakePumpScope());
 export const waterIntakePumpScope = Object.freeze(new WaterIntakePumpScope());
 export const postCleanIntakePumpScope = Object.freeze(new PostCleanIntakePumpScope());
 export const preCleanIntakePumpScope = Object.freeze(new PreCleanIntakePumpScope());
+export const standaloneCleanIntakePumpScope = Object.freeze(new StandaloneCleanIntakePumpScope());

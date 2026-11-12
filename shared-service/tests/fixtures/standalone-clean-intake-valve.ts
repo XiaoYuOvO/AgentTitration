@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -22,8 +23,9 @@ export function createStandaloneCleanIntakeValveContext(stage = CleanStage.Intak
     resources: stage === CleanStage.IntakeValve ? { ...resources, X: at(resources.X, target.x_steps), Y: at(resources.Y, target.y_steps), Z: at(resources.Z, target.z_steps) } : resources } };
   return { ...input, device, task: { ...task, value: { ...task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
 }
-export async function standaloneCleanIntakeValveRuntime() {
-  const env = await standaloneCleanPositionRuntime(true, false, { prepare_valve: true, seed: createStandaloneCleanIntakeValveContext(CleanStage.Inspect) });
+export async function standaloneCleanIntakeValveRuntime(seed?: ActionContext) {
+  const env = await standaloneCleanPositionRuntime(true, false, { prepare_valve: true, seed: seed ?? createStandaloneCleanIntakeValveContext(CleanStage.Inspect),
+    ...(seed ? { syringe_position: 0 } : {}) });
   try {
     await env.advance(); await env.motion();
     if ((await env.query.execute(env.queryRequest())).status !== Status.Succeeded) throw new Error("Platform query failed.");
