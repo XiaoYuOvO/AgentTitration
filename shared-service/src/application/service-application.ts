@@ -31,6 +31,7 @@ import type { WaterDriver } from "./tasks/water-driver.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
 import type { AddDriver } from "./tasks/add-driver.js";
 import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
+import type { StandaloneCleanDriver } from "./tasks/standalone-clean-driver.js";
 import type { ShakeDriver } from "./tasks/shake-driver.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
 import { AddInspectionError } from "./actions/add-inspection-context.js";
@@ -47,6 +48,7 @@ export type ServiceApplicationOptions = Readonly<{
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
+  clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
@@ -218,7 +220,7 @@ export class ServiceApplication implements ServiceApplicationPort {
           if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
           if (failure instanceof AddIntakeError) return error(addApiErrors[failure.code], "添加执行前提未满足。");
           if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
-          if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "振荡执行前提未满足。");
+          if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "定位动作执行前提未满足。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }
       },
@@ -250,7 +252,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     const task_id = prepared.draft.changes[0].entity_id;
     const pending = prepared.drive(this.commits).catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
       const task = this.options.store.readTask(task_id);
-      if (task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
+      if (code === null && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
       else this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
     })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);

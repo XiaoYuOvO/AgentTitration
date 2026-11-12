@@ -25,7 +25,13 @@ import type { AddExecutionFailure } from "./tasks/add-execution.js";
 import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
 import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/shake-driver-execution.js";
 import type { ShakeDriverFailure } from "./tasks/shake-driver-execution.js";
-import { createPositionReservation } from "./tasks/position-reservation.js";
+import { sameValue } from "../domain/collections.js";
+import { WriteStatus } from "../../../contracts/src/journal.js";
+import { StandaloneCleanError } from "./actions/standalone-clean-context.js";
+import { CleanDriverStatus, CleanDriverCode } from "./tasks/clean-driver-execution.js";
+import type { CleanDriverFailure } from "./tasks/clean-driver-execution.js";
+import { completeStandaloneCleanTaskCommit } from "./tasks/standalone-clean-completion.js";
+import { createPositionReservation, preparePositionAdvance } from "./tasks/position-reservation.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
 import { prepareAddInspectionCommit } from "./tasks/add-inspection-commit.js";
 
@@ -33,7 +39,8 @@ type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
 export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure;
+export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_durable" }
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -159,12 +166,49 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class CleanServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Clean; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.clean_factory;
+    if (!factory) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    try { preparePositionAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
+      options.uuid(), { ...prepared.draft.correlation, operation_id: options.uuid() }); }
+    catch (error) { if (error instanceof StandaloneCleanError) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed); throw error; }
+    return { ...prepared, drive: async store => {
+      const actor = factory({ store, snapshot: task.value.snapshot });
+      for (;;) {
+        const published = store.readTask(task.entity_id); if (published === null) return CleanDriverCode.InvalidState;
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        if (result.status === CleanDriverStatus.Succeeded) return this.complete(options, store, task.entity_id, request.correlation);
+        if (result.status !== CleanDriverStatus.Waiting) return result.code;
+        const delay = Date.parse(result.deadline_at) - options.clock.now();
+        if (delay > 0) await options.clock.sleep(delay);
+      }
+    } };
+  }
+  private async complete(options: ServiceApplicationOptions, store: SimulationBusinessPort, task_id: string, correlation: PreparedTaskData["draft"]["correlation"]): Promise<ServiceTaskFailureCode | null> {
+    const gate = options.storage(); if (!gate.writable) return CleanDriverCode.StorageUnavailable;
+    const task = store.readTask(task_id); if (task === null) return CleanDriverCode.InvalidState;
+    const draft = completeStandaloneCleanTaskCommit({ ...options.context(task), task, now_ms: options.clock.now() },
+      { commit_id: options.uuid(), operation_id: options.uuid(), completion_event_id: options.uuid(), correlation });
+    const result = await store.commit(draft);
+    if (result.status !== WriteStatus.Durable && !(result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id)) return ServiceCleanTaskCode.CompletionNotDurable;
+    const current = options.storage();
+    if (!current.writable || current.storage_epoch !== gate.storage_epoch || result.receipt.storage_epoch !== gate.storage_epoch) return CleanDriverCode.StorageEpochChanged;
+    if (!sameValue(store.readTask(task_id), draft.changes[0].replacement) || !sameValue(store.readDevice(draft.payload.device_id), draft.changes[1].replacement)) return CleanDriverCode.StateChanged;
+    return null;
+  }
+}
 const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
   [SupportedPlan.SingleWater]: new WaterServiceTaskDriver(),
   [SupportedPlan.SingleAdd]: new AddServiceTaskDriver(),
   [SupportedPlan.SingleShake]: new ShakeServiceTaskDriver(),
+  [SupportedPlan.SingleClean]: new CleanServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));

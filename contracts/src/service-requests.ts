@@ -23,6 +23,7 @@ export enum SupportedPlan {
   SingleWater = "single_water",
   SingleAdd = "single_add",
   SingleShake = "single_shake",
+  SingleClean = "single_clean",
 }
 export enum QueryStatus {
   Ok = "ok",
