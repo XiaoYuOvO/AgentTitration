@@ -31,6 +31,8 @@ import type { WaterDriver } from "./tasks/water-driver.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
 import type { AddDriver } from "./tasks/add-driver.js";
 import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
+import type { ShakeDriver } from "./tasks/shake-driver.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
 import { AddInspectionError } from "./actions/add-inspection-context.js";
 
 export type ServiceApplicationOptions = Readonly<{
@@ -45,6 +47,7 @@ export type ServiceApplicationOptions = Readonly<{
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
+  shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const validateTaskGet = createValidator(TaskGetInputSchema), validateRequestGet = createValidator(RequestGetInputSchema);
@@ -133,6 +136,13 @@ const addApiErrors: Readonly<Record<AddIntakeErrorCode, ServicePreparationErrorC
   [AddIntakeErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
+const positionApiErrors: Readonly<Record<WaterPositionErrorCode, ServicePreparationErrorCode | ApiErrorCode>> = Object.freeze({
+  [WaterPositionErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
+  [WaterPositionErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
+  [WaterPositionErrorCode.InvalidFact]: ServicePreparationErrorCode.InvalidFact,
+  [WaterPositionErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
+});
+
 export enum ServiceBlockedCode {
   RecoveryRequired = "RECOVERY_REQUIRED",
   CommitOutcomeUnknown = "COMMIT_OUTCOME_UNKNOWN",
@@ -208,6 +218,7 @@ export class ServiceApplication implements ServiceApplicationPort {
           if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
           if (failure instanceof AddIntakeError) return error(addApiErrors[failure.code], "添加执行前提未满足。");
           if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
+          if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "振荡执行前提未满足。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }
       },

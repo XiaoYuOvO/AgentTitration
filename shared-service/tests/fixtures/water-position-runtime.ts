@@ -47,7 +47,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean }> = {}, seed?: ActionContext) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -86,6 +86,12 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
       await command({ operation: NativeOperation.Reference, params: { resource, position_steps, resource_version: 1 } });
     }
     let prepared = base.device;
+    if (initial.rack_position !== undefined) {
+      const reference = await command({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Rack, position_steps: initial.rack_position, resource_version: 1 } });
+      if (reference.operation !== NativeOperation.Reference || reference.payload.reference_steps !== initial.rack_position) throw new Error("RACK reference unavailable.");
+      prepared = { ...prepared, value: { ...prepared.value, resources: { ...prepared.value.resources,
+        RACK: { ...referenceCounter(base.device.value.resources.RACK, initial.rack_position), resource_version: reference.payload.resource_version } } } };
+    }
     if (initial.syringe_position !== undefined) {
       const reference = await command({ operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe, position_steps: initial.syringe_position, resource_version: 1 } });
       if (reference.operation !== NativeOperation.Reference || reference.payload.reference_steps !== initial.syringe_position) throw new Error("Syringe reference unavailable.");

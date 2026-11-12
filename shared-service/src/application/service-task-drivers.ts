@@ -23,13 +23,17 @@ import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } 
 import { AddExecutionCode, AddExecutionStatus } from "./tasks/add-execution.js";
 import type { AddExecutionFailure } from "./tasks/add-execution.js";
 import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
+import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/shake-driver-execution.js";
+import type { ShakeDriverFailure } from "./tasks/shake-driver-execution.js";
+import { createPositionReservation } from "./tasks/position-reservation.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
 import { prepareAddInspectionCommit } from "./tasks/add-inspection-commit.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
 export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode;
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -132,11 +136,35 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class ShakeServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Shake; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.shake_factory;
+    if (!factory) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    createPositionReservation({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id,
+      execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
+    return { ...prepared, drive: async store => {
+      const actor = factory({ store, snapshot: task.value.snapshot });
+      for (;;) {
+        const published = store.readTask(task.entity_id); if (published === null) return ShakeDriverCode.InvalidState;
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        if (result.status === ShakeDriverStatus.Succeeded) return null;
+        if (result.status !== ShakeDriverStatus.Waiting) return result.code;
+        const delay = Date.parse(result.deadline_at) - options.clock.now();
+        if (delay > 0) await options.clock.sleep(delay);
+      }
+    } };
+  }
+}
 const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
   [SupportedPlan.SingleWater]: new WaterServiceTaskDriver(),
   [SupportedPlan.SingleAdd]: new AddServiceTaskDriver(),
+  [SupportedPlan.SingleShake]: new ShakeServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
