@@ -94,7 +94,7 @@
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
 - [前置多循环交接](<../shared-service/docs/spec/pre-clean-cycle.md>)保持中间废液深度，末次抬针后才开始药品取液。代码与验证见[前置循环说明](<../shared-service/docs/impl/pre-clean-cycle.md>)。
 - [添加前置清洗驱动](<../shared-service/docs/spec/pre-clean-driver.md>)完成固定全部循环至清洗 Done，再经原父推进交给来源取液。代码与验证见[前置连续驱动说明](<../shared-service/docs/impl/pre-clean-driver.md>)。
-- [独立清洗初始定位](<../shared-service/docs/spec/standalone-clean-position.md>)定义独立父进度、清洗配置及检查到取液阀前的纯候选，沿用共用定位运动门禁。代码与验证见[定位说明](<../shared-service/docs/impl/standalone-clean-position.md>)。
+- [独立清洗初始定位](<../shared-service/docs/spec/standalone-clean-position.md>)定义独立父进度、清洗配置及检查到取液阀前的纯候选，沿用共用定位运动门禁。[定位预留与成功结算](<../shared-service/docs/spec/standalone-clean-position-transition.md>)规定单层在途、两实体提交及重放。代码与验证见[定位说明](<../shared-service/docs/impl/standalone-clean-position.md>)。
 - [清洗共用核心](<../shared-service/docs/spec/clean-driver-core.md>)统一阶段循环、原期限等待及版本核对。代码与验证见[清洗核心说明](<../shared-service/docs/impl/clean-driver-core.md>)。
 - [添加后置清洗驱动](<../shared-service/docs/spec/post-clean-driver.md>)组织液路循环、原期限等待和末次抬针。代码与验证见[后置连续驱动说明](<../shared-service/docs/impl/post-clean-driver.md>)。
 - [添加来源取液驱动](<../shared-service/docs/spec/add-intake-driver.md>)串联来源定位、查询、切阀、取液和安全抬针，返回目标准备所需状态。代码与验证见[连续取液说明](<../shared-service/docs/impl/add-intake-driver.md>)。
