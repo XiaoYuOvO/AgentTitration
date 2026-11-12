@@ -2,7 +2,7 @@
 
 ## 范围
 
-[首次取液阀](<standalone-clean-intake-valve.md>)成功后，独立清洗在首次循环的 Aspirate 使用 standalone_clean.aspirate 参数取液。任务、设备和固定清洗液库存经原三实体提交同时发布，完整成功进入 Settle 并保存原截止时间。等待推进、后续排液、循环及服务受理由后续增量装配。
+[首次取液阀](<standalone-clean-intake-valve.md>)成功后，独立清洗在首次循环的 Aspirate 使用 standalone_clean.aspirate 参数取液。任务、设备和固定清洗液库存经原三实体提交同时发布，完整成功进入 Settle 并保存原截止时间。[原期限等待](<standalone-clean-wait.md>)到期后进入 DispenseValve；后续排液、循环及服务受理由后续增量装配。
 
 ## 受控上下文
 
