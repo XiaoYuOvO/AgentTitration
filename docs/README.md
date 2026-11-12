@@ -92,7 +92,7 @@
 - [滴加首次检查](<../shared-service/docs/spec/dropwise-inspection.md>)规定全动作均衡分份初始化、同来源余液复用及来源/目标阶段选择。代码与验证见[检查说明](<../shared-service/docs/impl/dropwise-inspection.md>)。
 - [滴加启动与检查提交](<../shared-service/docs/spec/dropwise-inspection-commit.md>)规定原子开始、普通或锁定暂停、单任务提交与私存重放重算。代码与验证见[检查持久化说明](<../shared-service/docs/impl/dropwise-inspection-commit.md>)。
 - [滴加来源批次准备](<../shared-service/docs/spec/dropwise-intake-preparation.md>)按整动作余量和可信分数余液选取补液批次，保留固定份下标与份内累计量。代码与验证见[补取准备说明](<../shared-service/docs/impl/dropwise-intake-preparation.md>)。
-- [滴加来源准备提交](<../shared-service/docs/spec/dropwise-intake-commit.md>)通过静态生命周期分派重算补取量，保存设备及来源库存版本，支持同步发布与重放。
+- [滴加来源准备提交](<../shared-service/docs/spec/dropwise-intake-commit.md>)通过静态生命周期分派重算补取量，保存设备及来源库存版本，支持同步发布与重放。代码与验证见[准备提交说明](<../shared-service/docs/impl/dropwise-intake-commit.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。

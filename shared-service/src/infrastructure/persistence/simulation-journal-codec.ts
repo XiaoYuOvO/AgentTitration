@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { DropwiseInspectionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionRecordSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema, AddPreCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
@@ -128,9 +129,9 @@ class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
-class DropwiseInspectionEventValidator extends JournalEventValidator<JournalEventType.DropwiseLifecycleCommitted> {
+class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createValidator(DropwiseInspectionRecordSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
@@ -180,7 +181,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleEventValidator(),
     [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionEventValidator(),
     [JournalEventType.AddLifecycleCommitted]: new AddLifecycleEventValidator(),
-    [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseInspectionEventValidator(),
+    [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));

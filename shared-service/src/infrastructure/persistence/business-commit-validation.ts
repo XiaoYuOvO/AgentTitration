@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { DropwiseInspectionCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionCommitSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddCompletionCommitSchema, AddPostCleanCycleCommitSchema, AddPreCleanCycleCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
@@ -77,9 +78,9 @@ class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycl
   private readonly validator = createAddLifecycleValidator(AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddPostCleanCycleCommitSchema, AddCompletionCommitSchema, AddPreCleanCycleCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-class DropwiseInspectionValidator extends CommitValidator<JournalEventType.DropwiseLifecycleCommitted> {
+class DropwiseLifecycleValidator extends CommitValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createValidator(DropwiseInspectionCommitSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {
@@ -104,7 +105,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.WaterLifecycleCommitted]: new WaterLifecycleValidator(),
   [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionValidator(),
   [JournalEventType.AddLifecycleCommitted]: new AddLifecycleValidator(),
-  [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseInspectionValidator(),
+  [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));

@@ -1,0 +1,31 @@
+import type { Static, TSchema } from "@sinclair/typebox";
+import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import type { ValidationResult } from "../../../../contracts/src/validation.js";
+
+abstract class DropwiseOperationValidator<S extends TSchema> {
+  abstract readonly operation: DropwiseLifecycleOperation;
+  private readonly validator;
+  constructor(schema: S) { this.validator = createValidator(schema, true); }
+  validate(input: unknown): ValidationResult<Static<S>> { return this.validator(input); }
+}
+class InspectionValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.Inspect; }
+class IntakeValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.PrepareIntake; }
+enum DropwiseValidationIssue { UnsupportedOperation = "unsupported_dropwise_lifecycle_operation" }
+function operationOf(input: unknown): string | undefined {
+  if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
+  const payload = input.payload;
+  if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
+  return payload.operation;
+}
+export function createDropwiseLifecycleValidator<S extends TSchema, I extends TSchema>(inspection: S, intake: I) {
+  const branches = Object.freeze({
+    [DropwiseLifecycleOperation.Inspect]: new InspectionValidator(inspection), [DropwiseLifecycleOperation.PrepareIntake]: new IntakeValidator(intake),
+  } satisfies Record<DropwiseLifecycleOperation, DropwiseOperationValidator<S> | DropwiseOperationValidator<I>>);
+  const validators: ReadonlyMap<string, DropwiseOperationValidator<S> | DropwiseOperationValidator<I>> = new Map(Object.values(branches).map(branch => [branch.operation, branch]));
+  return (input: unknown): ValidationResult<Static<S> | Static<I>> => {
+    const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
+    return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation", code: DropwiseValidationIssue.UnsupportedOperation,
+      message: "Unsupported dropwise lifecycle operation." }] };
+  };
+}

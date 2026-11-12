@@ -12,7 +12,7 @@ Accepted 首次设置 started_at；Running 保留原值，支持后续动作交�
 
 ## 闭合契约与权威重算
 
-[滴加生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)目前只定义 Inspect，使用 dropwise_lifecycle_committed。提交与记录均闭合，payload 保存设备预期存储版本及父节点、暂停和时间，changes 仅有任务，原生发送字段从 correlation 移除。
+[滴加生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)的 Inspect 变体使用 dropwise_lifecycle_committed。提交与记录均闭合，payload 保存设备预期存储版本及父节点、暂停和时间，changes 仅有任务，原生发送字段从 correlation 移除。生命周期联合还装配[来源准备提交](<dropwise-intake-commit.md>)，原检查变体格式保持。
 
 [私存匹配器](<../../src/infrastructure/persistence/business-dropwise-inspection-matching.ts>)读取当前任务和设备，核对设备存储版本，调用相同入口重建完整候选再逐值比较。原任务 CAS 继续生效。闭合 Schema 通过与哈希正确都不能替代重算。
 
@@ -29,6 +29,6 @@ Accepted 首次设置 started_at；Running 保留原值，支持后续动作交�
 - 阶段、份量、预算、暂停与设备版本篡改在私存和合法哈希重放中拒绝。
 - 正式恢复将任务中断后拒绝旧候选，闭合契约拒绝库存字段和原生关联。
 
-关键验证通过：应用候选 7 项、持久化 9 项、原滴加纯检查 12 项、添加检查提交 9 项、模拟重放 1 项，共 38 项。类型检查与 135 份契约生成通过；lint 为 0 错误、138 条警告。滴加匹配使用独立方法，公共校验方法保持原复杂度。
+关键验证通过：应用候选 7 项、持久化 9 项、原滴加纯检查 12 项、添加检查提交 9 项、模拟重放 1 项，共 38 项。类型检查与契约生成通过；lint 为 0 错误、139 条警告。滴加匹配使用独立方法，公共校验方法保持原复杂度。
 
 正式服务仍保持现有 6 类动作准入；滴加定位、取排液、间隔和父完成继续接入。
