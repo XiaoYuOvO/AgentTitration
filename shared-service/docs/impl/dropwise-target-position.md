@@ -38,4 +38,4 @@
 
 类型检查、构建、141份契约生成通过；lint为0错误、148条警告，新增目标上下文3条复杂度警告。错误锚点负例不影响正常查询实例，成功链核对STATE Z、MZ、STATE PLATFORM、MXY、必要Z查询及下针顺序。
 
-目标阀及排液继续接入，正式服务保持现有6类动作准入。
+[目标排液阀](<dropwise-dispense-valve.md>)承接Target/valve，成功后进入Dispense/pump。实际排液继续接入，正式服务保持现有6类动作准入。

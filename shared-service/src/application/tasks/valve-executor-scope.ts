@@ -85,6 +85,15 @@ class DropwiseIntakeValveScope extends ValveExecutorScope<ActionType.Dropwise> {
   }
 }
 export const dropwiseIntakeValveScope = Object.freeze(new DropwiseIntakeValveScope());
+class DropwiseDispenseValveScope extends ValveExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.Target
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+}
+export const dropwiseDispenseValveScope = Object.freeze(new DropwiseDispenseValveScope());
 class AddDispenseValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;

@@ -100,7 +100,7 @@
 - [滴加目标份内排液准备](<../shared-service/docs/spec/dropwise-target-preparation.md>)复用可信内容，按当前份剩余量、针筒内容的完整脉冲和行程选择本次排液并预留预算。代码与验证见[目标准备说明](<../shared-service/docs/impl/dropwise-target-preparation.md>)。
 - [滴加目标准备提交](<../shared-service/docs/spec/dropwise-target-commit.md>)在私存和重放中重算份内排液量，同步发布单任务预算预留。代码与验证见[目标提交说明](<../shared-service/docs/impl/dropwise-target-commit.md>)。
 - [滴加目标定位](<../shared-service/docs/spec/dropwise-target-position.md>)保留份内预算和可信内容，复用查询、抬针、平移及下针推进到目标阀阶段。代码与验证见[目标定位说明](<../shared-service/docs/impl/dropwise-target-position.md>)。
-- [滴加目标排液阀](<../shared-service/docs/spec/dropwise-dispense-valve.md>)在目标深度切换排液输出，保留份内预算及可信内容，成功交接排液泵。
+- [滴加目标排液阀](<../shared-service/docs/spec/dropwise-dispense-valve.md>)在目标深度切换排液输出，保留份内预算及可信内容，成功交接排液泵。代码与验证见[排液阀说明](<../shared-service/docs/impl/dropwise-dispense-valve.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
