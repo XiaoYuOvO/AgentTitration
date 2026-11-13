@@ -14,6 +14,7 @@ class IntakeValidator<S extends TSchema> extends DropwiseOperationValidator<S> {
 class TargetValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.PrepareTarget; }
 class BatchFinishValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.FinishBatch; }
 class NextPortionValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.PrepareNextPortion; }
+class CompletionValidator<S extends TSchema> extends DropwiseOperationValidator<S> { override readonly operation = DropwiseLifecycleOperation.Complete; }
 enum DropwiseValidationIssue { UnsupportedOperation = "unsupported_dropwise_lifecycle_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -21,14 +22,14 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createDropwiseLifecycleValidator<S extends TSchema, I extends TSchema, T extends TSchema, B extends TSchema, N extends TSchema>(inspection: S, intake: I, target: T, batch: B, nextPortion: N) {
+export function createDropwiseLifecycleValidator<S extends TSchema, I extends TSchema, T extends TSchema, B extends TSchema, N extends TSchema, C extends TSchema>(inspection: S, intake: I, target: T, batch: B, nextPortion: N, completion: C) {
   const branches = Object.freeze({
     [DropwiseLifecycleOperation.Inspect]: new InspectionValidator(inspection), [DropwiseLifecycleOperation.PrepareIntake]: new IntakeValidator(intake),
     [DropwiseLifecycleOperation.PrepareTarget]: new TargetValidator(target), [DropwiseLifecycleOperation.FinishBatch]: new BatchFinishValidator(batch),
-    [DropwiseLifecycleOperation.PrepareNextPortion]: new NextPortionValidator(nextPortion),
-  } satisfies Record<DropwiseLifecycleOperation, DropwiseOperationValidator<S> | DropwiseOperationValidator<I> | DropwiseOperationValidator<T> | DropwiseOperationValidator<B> | DropwiseOperationValidator<N>>);
-  const validators: ReadonlyMap<string, DropwiseOperationValidator<S> | DropwiseOperationValidator<I> | DropwiseOperationValidator<T> | DropwiseOperationValidator<B> | DropwiseOperationValidator<N>> = new Map(Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<S> | Static<I> | Static<T> | Static<B> | Static<N>> => {
+    [DropwiseLifecycleOperation.PrepareNextPortion]: new NextPortionValidator(nextPortion), [DropwiseLifecycleOperation.Complete]: new CompletionValidator(completion),
+  } satisfies Record<DropwiseLifecycleOperation, DropwiseOperationValidator<S> | DropwiseOperationValidator<I> | DropwiseOperationValidator<T> | DropwiseOperationValidator<B> | DropwiseOperationValidator<N> | DropwiseOperationValidator<C>>);
+  const validators: ReadonlyMap<string, DropwiseOperationValidator<S> | DropwiseOperationValidator<I> | DropwiseOperationValidator<T> | DropwiseOperationValidator<B> | DropwiseOperationValidator<N> | DropwiseOperationValidator<C>> = new Map(Object.values(branches).map(branch => [branch.operation, branch]));
+  return (input: unknown): ValidationResult<Static<S> | Static<I> | Static<T> | Static<B> | Static<N> | Static<C>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation", code: DropwiseValidationIssue.UnsupportedOperation,
       message: "Unsupported dropwise lifecycle operation." }] };

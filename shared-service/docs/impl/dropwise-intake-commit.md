@@ -4,9 +4,9 @@
 
 ## 具体变体与静态分派
 
-[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)联合 Inspect 与 PrepareIntake，原检查提交及记录格式保持。取液准备变体只替换任务，payload 捕获设备和库存身份及预期存储版本、父节点、新传输节点和本次时间；关联清除原生单元、代次、Pico 编号和成员下标。
+[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)为各操作保留独立格式，完整集合见[完成提交说明](<dropwise-completion.md#闭合提交与重放>)，原检查提交及记录格式保持。取液准备变体只替换任务，payload 捕获设备和库存身份及预期存储版本、父节点、新传输节点和本次时间；关联清除原生单元、代次、Pico 编号和成员下标。
 
-[Schema 操作表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)在装配时创建两个具体校验类，提交与记录分别编译，未知操作返回不支持。公共业务联合及生成脚本导出新变体和生命周期联合。
+[Schema 操作表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)在装配时创建各操作的具体校验类，提交与记录分别编译，未知操作返回不支持。公共业务联合及生成脚本导出新变体和生命周期联合。
 
 [业务匹配表](<../../src/infrastructure/persistence/business-dropwise-lifecycle-matching.ts>)按固定操作选择具体匹配器。检查沿用原函数，来源准备读取私存当前任务、设备和库存，核对设备及库存存储版本，再从全部私存库存重建候选，逐值比较。来源、份量、预算、节点、传输选量和依赖均受同一次重算约束。
 

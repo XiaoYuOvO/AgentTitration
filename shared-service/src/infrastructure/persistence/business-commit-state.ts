@@ -33,6 +33,7 @@ import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
 import { isCleanCycle, cleanCycleMatches } from "./business-clean-cycle-matching.js";
 import { isCleanCompletion, cleanCompletionMatches } from "./business-clean-completion-matching.js";
@@ -91,7 +92,8 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
     ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
     : draft.event_type === JournalEventType.ShakeLifecycleCommitted || isCleanCompletion(draft) ? { event_id: draft.payload.completion_event_id, previous: null }
     : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
-       || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete))
+       || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete)
+        || (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.Complete))
       ? { event_id: draft.payload.completion_event_id, previous: null }
       : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };

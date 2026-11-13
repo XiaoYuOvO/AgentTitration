@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwiseCompletionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionRecordSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema, AddPreCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -129,10 +130,19 @@ class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
+enum DropwiseLifecycleRecordIssueCode { BindingMismatch = "dropwise_completion_binding_mismatch" }
 class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema);
-  override validate(input: unknown) { return this.validator(input); }
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwiseCompletionRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    const record = checked.value;
+    if (record.payload.operation === DropwiseLifecycleOperation.Complete && record.event_id !== record.payload.completion_event_id) {
+      return { valid: false as const, issues: [{ path: "/payload/completion_event_id", code: DropwiseLifecycleRecordIssueCode.BindingMismatch,
+        message: "Dropwise completion event identity does not match its record." }] };
+    }
+    return checked;
+  }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {

@@ -4,11 +4,11 @@
 
 ## 闭合分支与身份
 
-[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)包含Inspect、PrepareIntake、PrepareTarget、FinishBatch和PrepareNextPortion五个具体变体。FinishBatch只保存当前设备版本、父节点、已完成传输节点、可空清洗节点和本次时间，action_result为null。
+[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)为各操作保留独立变体，完整集合见[完成提交说明](<dropwise-completion.md#闭合提交与重放>)。FinishBatch只保存当前设备版本、父节点、已完成传输节点、可空清洗节点和本次时间，action_result为null。
 
 提交身份中的transfer_node_id是当前Done子节点，而非下一次传输节点。构造时核对父子身份，绑定当前任务、动作及操作，移除原生单元、通信代次、Pico编号和成员字段。
 
-草稿和记录分别通过[完整静态校验表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)编译五个具体Schema，未知操作保持未支持。新提交和记录纳入公共业务联合及契约生成。
+草稿和记录分别通过[完整静态校验表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)编译各具体Schema，未知操作保持未支持。新提交和记录纳入公共业务联合及契约生成。
 
 ## 私存重算和发布
 

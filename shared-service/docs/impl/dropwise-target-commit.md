@@ -4,7 +4,7 @@
 
 ## 契约与校验
 
-[滴加生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)包含Inspect、PrepareIntake、PrepareTarget及[FinishBatch](<dropwise-batch-commit.md>)四个具体变体。目标准备payload只保存设备身份与预期版本、父节点、新传输节点、操作和时间；库存不参与本次选择或替换。
+[滴加生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)为各操作保留独立变体，完整集合见[完成提交说明](<dropwise-completion.md#闭合提交与重放>)。目标准备payload只保存设备身份与预期版本、父节点、新传输节点、操作和时间；库存不参与本次选择或替换。
 
 提交身份绑定当前任务、动作和操作。原生单元、通信代次、Pico编号和成员字段在构造时移除，闭合Schema拒绝调用方额外注入字段。草稿和记录均保持具体操作的类型关联。
 

@@ -24,7 +24,7 @@ create仅允许Ready。原[泵工厂](<../../src/application/tasks/pump-reservat
 
 ## 闭合提交与恢复
 
-[生命周期草稿](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)新增PrepareNextPortion，限定当前父节点，清除原生关联字段，保存设备版本和now_ms。恰好一个任务替换，事实输入及结算键为空，action_result为null。[契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)、草稿校验、日志校验及生成入口完整覆盖五个具体变体。
+[生命周期草稿](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)新增PrepareNextPortion，限定当前父节点，清除原生关联字段，保存设备版本和now_ms。恰好一个任务替换，事实输入及结算键为空，action_result为null。[契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)、草稿校验、日志校验及生成入口完整覆盖各具体变体，联合见[完成提交说明](<dropwise-completion.md#闭合提交与重放>)。
 
 [私存匹配器](<../../src/infrastructure/persistence/business-dropwise-lifecycle-matching.ts>)按当前任务和设备重算完整草稿，逐值比较期限、路径、计量、预算及依赖。下一份提交不建立定位锚点，后续来源或目标准备继续建立原锚点。
 
