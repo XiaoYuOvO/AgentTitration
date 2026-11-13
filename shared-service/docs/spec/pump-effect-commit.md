@@ -1,10 +1,10 @@
-# 加水排液泵两实体提交与重放
+# 排液泵两实体提交与重放
 
 ## 范围与契约
 
-本功能将[排液泵候选](<water-pump-transition.md>)接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。[泵执行器](<water-pump-executor.md>)负责预留、派发及事实结算。服务准入保持全等待和单 UV。
+本功能将加水、添加及滴加排液泵候选接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。[泵执行器](<water-pump-executor.md>)负责预留、派发及事实结算。正式服务保持现有6类动作准入。
 
-SimulationEffectOperation 的 Pump 值为 pump。该操作接入加水排液及[添加首次排液](<add-dispense-pump.md>)。草稿和记录使用独立闭合 Schema，payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result 和 now_ms。
+SimulationEffectOperation 的 Pump 值为 pump。该操作接入[加水排液](<water-pump-transition.md>)、[添加排液](<add-dispense-pump.md>)及[滴加份内排液](<dropwise-dispense-pump.md>)。草稿和记录使用独立闭合 Schema，payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result 和 now_ms。
 
 changes 固定为任务、设备两个已有实体。correlation 要求任务、动作、单元及操作 UUID。settlement_keys 保存本操作的单成员阶段键。reserve 无事实输入，settle 恰好引用一个原终态。公共提交和记录联合包含新分支，分别生成泵草稿和记录 Schema。
 
@@ -12,7 +12,7 @@ changes 固定为任务、设备两个已有实体。correlation 要求任务、
 
 ## 私存基值与预留
 
-写入器在出队时从当前私存任务和设备调用 createPumpReservation。完整动作表为 Water 创建 WaterPumpReservation，Add 再按完整父阶段表选择[添加排液类](<add-dispense-pump.md#共用泵核心>)。身份须匹配当前动作，全部任务均无在途单元。调用方提供的完整替换值、事实输入和阶段键须与重算相同。
+写入器在出队时从当前私存任务和设备调用 createPumpReservation。完整动作表为Water创建WaterPumpReservation；Add和Dropwise分别经各自完整父阶段表，在Dispense选择[添加排液类](<add-dispense-pump.md#共用泵核心>)和[滴加份内排液类](<dropwise-dispense-pump.md>)，其余阶段保持未支持。身份须匹配当前动作，全部任务均无在途单元。调用方提供的完整替换值、事实输入和阶段键须与重算相同。
 
 同步成功后，任务、设备和预留索引一起发布。索引保存原预留、回执及排液前的两实体。精确余量、预算和物理基值来自私存，调用方不能替代。
 
