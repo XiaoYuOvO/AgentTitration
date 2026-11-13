@@ -6,7 +6,7 @@
 
 DropwiseTargetContext增加createDispense受控入口，原create仍只支持Target。两个入口内部捕获各自父阶段，共用固定分份、份内选量、零确认量、唯一预算、来源批次和标定检查。
 
-DropwiseDispensePumpContext消费createDispense，传输限定Pump。结构错误映射为WaterPumpError.InvalidState，实时前提不足使用PreconditionFailed。定义与当前任务、设备深复制冻结，保持原受控上下文模式。
+DropwiseDispensePumpContext消费createDispense，传输限定Pump，输入包含必需now_ms。inspectInterval只读返回Waiting或Ready，create经[实际排液门控](<dropwise-next-portion.md#只读等待与强制门控>)强制Ready；到期前不预留、不发送。结构错误映射为WaterPumpError.InvalidState，实时前提不足使用PreconditionFailed。定义与当前任务、设备深复制冻结，保持原受控上下文模式。
 
 ## 命令及实时前提
 

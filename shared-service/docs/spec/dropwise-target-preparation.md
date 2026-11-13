@@ -6,7 +6,7 @@
 
 DropwiseTargetContext 接收 task、device、now_ms 和可选固定定义，捕获冻结当前状态。沿用 DropwiseIntakeError 的 InvalidState、InvalidIdentity、PreconditionFailed。
 
-任务须为 Running，已有开始时间、无完成时间、暂停、取消或在途。动作身份和下标一致，父为未完成 Dropwise，pending、清洗子进度和 deadline 为空。固定量化总量、当前份下标和份量、份内及累计已送量满足 dropwisePortionMatches。唯一预算的请求、标定及版本正确，used_steps 等于 delivered_steps，所有预算无预留。
+任务须为 Running，已有开始时间、无完成时间、暂停、取消或在途。动作身份和下标一致，父为未完成 Dropwise，pending和清洗子进度为空，deadline遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)并保留至排液门控。固定量化总量、当前份下标和份量、份内及累计已送量满足 dropwisePortionMatches。唯一预算的请求、标定及版本正确，used_steps 等于 delivered_steps，所有预算无预留。
 
 完整 DropwiseStage 静态入口表只支持 Target 和 Aspirate，其余保持未支持。Target 要求 transfer_progress 为空，可从当前非零 Z 位置开始，后续原定位核心负责抬针。Aspirate 使用 DropwiseIntakeLiftContext.createDone 核对已确认完整补取、来源、分数余液和依赖，并要求 Z 已确认停止在安全高度0。抬针上下文原 create 仍限定 LiftAfter，两个入口通过内部阶段捕获各自限定。
 

@@ -10,9 +10,9 @@ prepareDropwiseTargetCommit 将[目标份内排液准备](<dropwise-target-prepa
 
 DropwiseLifecycleOperation 增加 PrepareTarget，值 prepare_target。DropwiseTargetCommitSchema 和 DropwiseTargetRecordSchema 沿用 dropwise_lifecycle_committed，payload 保存设备身份及预期存储版本、父节点、新传输节点、now_ms、具体操作和 null 的 action_result，不含库存字段。
 
-changes 恰好替换一个已有任务，input_event_ids 和 settlement_keys 为空。生命周期草稿与记录联合包含Inspect、PrepareIntake、PrepareTarget及[FinishBatch](<dropwise-batch-commit.md>)四个具体判别变体，各变体保持独立字段集合。公共业务联合沿用生命周期联合，新增契约同步加入生成脚本。
+changes 恰好替换一个已有任务，input_event_ids 和 settlement_keys 为空。生命周期草稿与记录联合包含Inspect、PrepareIntake、PrepareTarget、[FinishBatch](<dropwise-batch-commit.md>)及[PrepareNextPortion](<dropwise-next-portion.md#闭合下一份提交>)五个具体判别变体，各变体保持独立字段集合。公共业务联合沿用生命周期联合，新增契约同步加入生成脚本。
 
-业务草稿与日志记录校验通过完整静态操作表各自编译四个具体校验类，未知操作保持未支持语义。保留操作与payload的类型关联，不扩大为无判别字段集合。
+业务草稿与日志记录校验通过完整静态操作表各自编译五个具体校验类，未知操作保持未支持语义。保留操作与payload的类型关联，不扩大为无判别字段集合。
 
 ## 私存重算和发布
 

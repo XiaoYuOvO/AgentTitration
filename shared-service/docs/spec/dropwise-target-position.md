@@ -4,7 +4,7 @@
 
 [目标准备提交](<dropwise-target-commit.md>)发布 Target/lift 后，定位依次完成抬针、目标管平移和下针，进入 Target/valve。原两实体定位、零位移推进、新鲜位置查询、私存重算和重放继续复用，预算和固定份进度保持原值。
 
-新增 actions/dropwise-target-context.ts 捕获固定定义和当前任务设备。任务须Running、已开始且未结束，无暂停、取消、在途、清洗子进度及deadline；当前未完成Dropwise/Target身份和下标正确，两级pending为空。传输为Dispense/Target，目标管匹配动作，confirmed_steps为0。
+新增 actions/dropwise-target-context.ts 捕获固定定义和当前任务设备。任务须Running、已开始且未结束，无暂停、取消、在途和清洗子进度，deadline遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)；当前未完成Dropwise/Target身份和下标正确，两级pending为空。传输为Dispense/Target，目标管匹配动作，confirmed_steps为0。
 
 固定总量和当前份量、份内及累计已送量沿用dropwisePortionMatches。selected_steps为正，且不超过当前份剩余量及全动作剩余量。唯一预算匹配请求与标定，used_steps等于累计已送量，reserved_steps等于selected_steps，其余预算预留为0。传输标定匹配固定完整SYRINGE标定。
 

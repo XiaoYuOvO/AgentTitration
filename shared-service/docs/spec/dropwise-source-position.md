@@ -6,7 +6,7 @@
 
 ## 当前来源上下文
 
-DropwiseSourceContext 捕获固定定义与当前任务、设备的冻结副本。任务 Running，started_at 已有，finished_at、暂停、取消及在途为空；父和动作均为未完成 Dropwise，身份下标一致，父阶段 Source，父与传输在途为空，清洗及期限为空。
+DropwiseSourceContext 捕获固定定义与当前任务、设备的冻结副本。任务 Running，started_at 已有，finished_at、暂停、取消及在途为空；父和动作均为未完成 Dropwise，身份下标一致，父阶段Source，父与传输在途、清洗子进度为空；deadline遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)，定位时原值保留。
 
 传输为 Aspirate，Source 位置与 source_id 同值，selected_steps 为正整数、不超过整动作剩余脉冲，confirmed_steps 为 0。总量、当前份量及累计等式、当前预算遵守[来源准备](<dropwise-intake-preparation.md>)，本次不重新选量。
 

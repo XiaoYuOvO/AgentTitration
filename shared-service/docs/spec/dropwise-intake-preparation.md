@@ -8,7 +8,7 @@ prepareDropwiseIntake 接收 task、device、inventories、now_ms 和新的传�
 
 ## 固定分份与预算
 
-任务须为 Running，已有 started_at，finished_at、暂停及在途为空，无取消意图。当前动作与父进度均为未完成 Dropwise，动作身份与当前下标一致。父阶段为 Source，pending_unit_id、transfer_progress、clean_progress 和 deadline_at 为空。
+任务须为 Running，已有 started_at，finished_at、暂停及在途为空，无取消意图。当前动作与父进度均为未完成 Dropwise，动作身份与当前下标一致。父阶段为Source，pending_unit_id、transfer_progress和clean_progress为空；deadline遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)，补取全程保留。
 
 总脉冲由固定完整 SYRINGE 标定量化。份数取固定 dropwise_portions，当前 portion_steps 等于原 portionSteps(total, count, portion_index)。已完成前序份的脉冲为 floor(portion_index × total / count)，累计 delivered_steps 必须等于该值加 portion_delivered_steps，且当前份尚未送满。
 

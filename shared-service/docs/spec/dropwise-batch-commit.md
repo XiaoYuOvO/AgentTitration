@@ -10,9 +10,9 @@ prepareDropwiseBatchFinishCommit将[批次收尾](<dropwise-batch-finish.md>)的
 
 DropwiseLifecycleOperation增加FinishBatch，值finish_batch。DropwiseBatchFinishCommitSchema与RecordSchema沿用dropwise_lifecycle_committed，payload保存具体操作、null的action_result、设备身份及预期存储版本、父节点、已完成传输节点、可空清洗节点和now_ms。
 
-changes恰好替换一个已有任务，input_event_ids与settlement_keys为空，不含库存字段或设备替换。生命周期草稿、记录和业务联合纳入第四个具体判别变体；原Inspect、PrepareIntake和PrepareTarget格式保持。
+changes恰好替换一个已有任务，input_event_ids与settlement_keys为空，不含库存字段或设备替换。生命周期草稿、记录和业务联合纳入FinishBatch，并与Inspect、PrepareIntake、PrepareTarget及[PrepareNextPortion](<dropwise-next-portion.md#闭合下一份提交>)组成五个具体判别变体；各变体保持独立格式。
 
-草稿和日志校验由完整静态操作表编译四个具体校验类。生成脚本增加新草稿和记录，保留类型与payload的判别关联，未知操作保持未支持。
+草稿和日志校验由完整静态操作表编译五个具体校验类。生成脚本增加新草稿和记录，保留类型与payload的判别关联，未知操作保持未支持。
 
 ## 私存重算与发布
 
@@ -22,7 +22,7 @@ FinishBatchMatcher读取当前私存任务和设备，核对设备预期存储�
 
 同步前查询返回原Dispense/done及已用预算，成功后一次发布交接任务；设备、来源库存、针筒内容、液路和已用预算保持。相同内容重试返回原回执，排队旧收尾在前序发布后拒绝。同步失败保留此前发布状态，并冻结后续普通提交。
 
-收尾不新增定位查询锚点，原prepare_intake/prepare_target锚点规则保持。下一份准备和等待门控后续接入。
+收尾不新增定位查询锚点，原prepare_intake/prepare_target锚点规则保持。[下一份准备与排液门控](<dropwise-next-portion.md>)承接已发布Interval并保留期限。
 
 ## 重放与恢复
 

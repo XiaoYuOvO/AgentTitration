@@ -10,7 +10,7 @@ prepareDropwiseIntakeCommit 将[来源补取准备](<dropwise-intake-preparation
 
 DropwiseLifecycleOperation 增加 PrepareIntake，业务值 prepare_intake。DropwiseIntakeCommitSchema 与 DropwiseIntakeRecordSchema 沿用 dropwise_lifecycle_committed，闭合 payload 包含设备与库存的身份和预期存储版本、父节点、新传输节点、now_ms、操作及 null 的 action_result。
 
-changes 恰好一个已有任务替换，input_event_ids 和 settlement_keys 为空。correlation 绑定任务、动作和 operation_id，并移除原生 unit_id、communication_generation、pico_request_id、member_index。DropwiseLifecycleCommitSchema 与 DropwiseLifecycleRecordSchema 联合 Inspect、PrepareIntake 及[目标准备](<dropwise-target-commit.md>)的 PrepareTarget 三个具体变体，原变体格式保持原值。公共模拟业务联合及生成脚本使用生命周期联合，并输出各变体与联合。
+changes 恰好一个已有任务替换，input_event_ids 和 settlement_keys 为空。correlation 绑定任务、动作和 operation_id，并移除原生 unit_id、communication_generation、pico_request_id、member_index。DropwiseLifecycleCommitSchema与RecordSchema包含Inspect、PrepareIntake、PrepareTarget、FinishBatch及[PrepareNextPortion](<dropwise-next-portion.md#闭合下一份提交>)五个具体变体，分别保留闭合字段和判别关联。公共模拟业务联合及生成脚本使用生命周期联合，并输出各变体与联合。
 
 业务提交校验和日志校验按静态完整操作表装配各操作的具体校验类，分别编译草稿或记录。未知操作保留不支持语义。
 

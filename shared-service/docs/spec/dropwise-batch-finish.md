@@ -8,9 +8,9 @@
 
 DropwiseDispensePumpReservation.settle仅在当前份已送满且总量尚未完成时，将deadline_at设为本次结算now_ms加固定dropwise_interval_ms。部分份和最终份均保持null，第一份前和最后一份后无额外等待。期限必须是有效安全整数毫秒及日期。
 
-原unit.next_progress保留未决期限null，成功结算才确定时间。DropwiseTargetContext的已确认捕获相应核对：非最终满份须有有效期限，部分份和最终份须为null；原Target与Pump入口继续限定null。抬针及其零位移推进保留该期限，排队、抬针和暂停均不得重算期限。
+原unit.next_progress保留未决期限null，成功结算才确定时间。DropwiseTargetContext的已确认捕获相应核对：非最终满份须有有效期限，部分份和最终份须为null；未确认的Target与Pump遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)。抬针及其零位移推进保留该期限，排队、抬针和暂停均不得重算期限。
 
-后续驱动须携带同一期限跨下一份补取和定位，在下一份首次实际排液前门控；补取、排队及暂停耗时可抵扣。本增量只生成Interval交接，不声称已完成上述等待和补取抵扣。
+[下一份准备与门控](<dropwise-next-portion.md>)携带同一期限跨补取和定位，在下一份首次实际排液前检查；补取、排队及暂停耗时可抵扣。收尾仍只负责生成Interval，统一驱动另行接入。
 
 ## 交接上下文
 

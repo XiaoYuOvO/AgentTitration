@@ -6,7 +6,7 @@
 
 DropwiseSourceContext 增加 createIntakeLift，限定 Aspirate 且 confirmed_steps 等于 selected_steps。原 create 和 createAspirate 继续要求确认量为 0。内部捕获共用当前 Running、动作身份、固定分份、预算、来源、批次及标定核对。
 
-DropwiseIntakeLiftContext 浅继承来源上下文，限定 LiftAfter。暂停、取消、清洗子进度、deadline 和两级在途为空。份下标、份内及累计已送量、批次、原选量和预算保持。
+DropwiseIntakeLiftContext 浅继承来源上下文，限定 LiftAfter。暂停、取消、清洗子进度和两级在途为空，deadline遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)并原值保留。份下标、份内及累计已送量、批次、原选量和预算保持。
 
 ## 内容与运行前提
 
