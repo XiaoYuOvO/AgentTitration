@@ -6,7 +6,7 @@
 
 DropwiseTargetContext增加createDispenseLift，限定Dispense，确认量等于正选量；原create与createDispense继续要求零确认量。共用捕获仍核对Running、动作身份、无暂停/取消/在途、目标位置身份、固定来源批次及标定。
 
-抬针前当前份可部分送达或恰好送满。将份内和累计已送量各减本次选量，重建泵前进度并用原dropwisePortionMatches核对固定分份；减回值须非负，本次量不得超过该份或总量剩余。唯一预算used_steps等于当前累计已送量，所有reserved_steps为0。份下标、份量、批次与固定总量保持。
+抬针前当前份可部分送达或恰好送满。将份内和累计已送量各减本次选量，重建泵前进度并用原dropwisePortionMatches核对固定分份；减回值须非负，本次量不得超过该份或总量剩余。唯一预算used_steps等于当前累计已送量，所有reserved_steps为0。非最终满份须携带[泵结算保存的期限](<dropwise-batch-finish.md#范围与计时边界>)；部分份和最终份期限为null。抬针原值保留deadline_at，份下标、份量、批次与固定总量保持。
 
 DropwiseDispenseLiftContext浅继承目标上下文，create只接受LiftAfter，createDone供后续交接核对Done。结构失配抛TransferPositionError。
 

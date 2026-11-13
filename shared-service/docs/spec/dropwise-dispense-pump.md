@@ -28,6 +28,8 @@ unit.next_progress保存完整成功进度：父保持Dispense，node_index加1�
 
 使用settledDispenseDevice保存精确剩余内容和CommandDerived依据，保留来源批次、阀和其他液路字段，刷新完整intake依赖；唯一目标预算reserved_steps减本次量，used_steps加本次量。来源库存保持。回执幂等沿用原结算键，不重复计量。
 
+当前份送满且尚有下一份时，按[批次收尾计时边界](<dropwise-batch-finish.md#范围与计时边界>)，在成功结算中保存now_ms加固定间隔的deadline_at；部分份和最终份保存null。原unit.next_progress期限保持null，成功事实结算才确定截止点。
+
 ## 工厂、发送及恢复
 
 PumpAction纳入Dropwise。完整ActionType工厂为Dropwise装配完整DropwiseStage工厂，仅Dispense支持新类，其余保持未支持。薄DropwiseDispensePumpExecutor浅继承PumpExecutor，独立范围限定未完成Dispense、当前版本、动作身份和传输节点。
