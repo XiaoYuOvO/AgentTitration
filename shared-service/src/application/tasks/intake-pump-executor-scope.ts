@@ -1,4 +1,4 @@
-import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
@@ -58,6 +58,16 @@ class AddIntakePumpScope extends IntakePumpExecutorScope<ActionType.Add> {
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
 }
+class DropwiseIntakePumpScope extends IntakePumpExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.Aspirate
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
+  }
+  override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
+}
+export const dropwiseIntakePumpScope = Object.freeze(new DropwiseIntakePumpScope());
 export const addIntakePumpScope = Object.freeze(new AddIntakePumpScope());
 export const waterIntakePumpScope = Object.freeze(new WaterIntakePumpScope());
 export const postCleanIntakePumpScope = Object.freeze(new PostCleanIntakePumpScope());

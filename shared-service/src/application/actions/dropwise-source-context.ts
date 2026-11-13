@@ -28,10 +28,10 @@ export type DropwiseSourcePositionDecision = PositionMotionDecision & Readonly<{
 export type DropwiseSourceInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
-function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: DropwiseStage.Source | DropwiseStage.Aspirate) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed && parent.stage === DropwiseStage.Source);
+  check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed && parent.stage === stage);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null && parent.deadline_at === null);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Aspirate);
   check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
@@ -56,10 +56,12 @@ function validateSource(definition: ValidatedTaskDefinition, { parent, transfer,
 export class DropwiseSourceContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: DropwiseSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
-  static create(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext {
+  static create(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Source, fixed); }
+  static createAspirate(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Aspirate, fixed); }
+  private static capture(input: DropwiseSourceInput, stage: DropwiseStage.Source | DropwiseStage.Aspirate, fixed?: ValidatedTaskDefinition): DropwiseSourceContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition);
+    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
     validatePortion(copied.task, definition, state); validateSource(definition, state);
     return new DropwiseSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
