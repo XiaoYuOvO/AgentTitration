@@ -4,7 +4,7 @@
 
 ## 固定份量与当前前提
 
-DropwiseIntakeContext 以固定任务定义复核当前 Running/Source，要求暂停、取消、在途、传输、清洗和间隔期限均为空。总脉冲来自原固定标定量化，当前份量复用 portionSteps；累计已送量等于前序份总脉冲加本份已送量，本份尚未送满。预算请求与标定一致，used_steps 等于累计已送量，预留均为 0。
+DropwiseIntakeContext 以固定任务定义复核当前 Running/Source，要求无暂停、取消、在途、传输或清洗。期限沿[准备期限规则](<dropwise-next-portion.md#跨准备链传递期限>)保留至后续份首次排液。总脉冲来自原固定标定量化，当前份量复用 portionSteps；累计已送量等于前序份总脉冲加本份已送量，本份尚未送满。预算请求与标定一致，used_steps 等于累计已送量，预留均为 0。
 
 active 网格来源按固定格位唯一选择，停用历史来源可保留同一格位。来源下针深度使用原位置解析器。设备同步、许可、空闲及针筒参考、位置、停止、能力和版本前提在本次复核；捕获的 intakeDependencyVersions 必须与当前设备同值。
 

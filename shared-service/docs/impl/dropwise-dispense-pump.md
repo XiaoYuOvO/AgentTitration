@@ -6,7 +6,7 @@
 
 [共用目标上下文](<../../src/application/actions/dropwise-target-context.ts>)保留Target入口，增加限定Dispense的createDispense。两入口通过内部capture核对当前父阶段，复用固定分份、份内正选量、零确认量、唯一预算和来源批次标定检查。
 
-[泵上下文](<../../src/application/tasks/dropwise-dispense-pump-context.ts>)限定传输Pump，复核完整intake依赖、同来源批次可信内容及容量。XYZ须停止在固定目标管深度，原syringeDispenseCommand复核针筒能力、参考、行程、许可、阀输出与版本。
+[泵上下文](<../../src/application/tasks/dropwise-dispense-pump-context.ts>)限定传输Pump，复核完整intake依赖、同来源批次可信内容及容量。XYZ须停止在固定目标管深度，原syringeDispenseCommand复核针筒能力、参考、行程、许可、阀输出与版本。inspectInterval只读返回Waiting或Ready；create及原泵工厂强制要求Ready，早到零预留零发送且执行器可重试。期限传递见[下一份门控](<dropwise-next-portion.md>)。
 
 排液位移为选量乘负的固定资源方向。adjustVolumeNl使用完整固定标定计算精确余量，允许保留后续份量及不足一个脉冲的余液。
 
@@ -34,4 +34,4 @@
 
 本功能候选9项、实际发送及持久化8项通过，覆盖部分份、非最终满份和最终份的期限规则。预留与结算的10种合法结构篡改均在私存及合法哈希重放拒绝；联合回归和构建结果见[收尾验证说明](<dropwise-batch-finish.md#验证入口与范围>)。
 
-[排液后抬针](<dropwise-dispense-lift.md>)承接已确认的Dispense/lift_after，抬至安全高度后保存Done；份间交接继续接入，正式服务保持现有6类动作准入。
+[排液后抬针](<dropwise-dispense-lift.md>)承接已确认的Dispense/lift_after，抬至安全高度后保存Done；随后经[收尾提交](<dropwise-batch-commit.md>)和[下一份选择](<dropwise-next-portion.md>)继续准备。统一驱动继续接入，正式服务保持现有6类动作准入。

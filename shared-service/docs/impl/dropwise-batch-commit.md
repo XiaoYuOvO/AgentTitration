@@ -4,11 +4,11 @@
 
 ## 闭合分支与身份
 
-[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)包含Inspect、PrepareIntake、PrepareTarget与FinishBatch四个具体变体。FinishBatch只保存当前设备版本、父节点、已完成传输节点、可空清洗节点和本次时间，action_result为null。
+[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)包含Inspect、PrepareIntake、PrepareTarget、FinishBatch和PrepareNextPortion五个具体变体。FinishBatch只保存当前设备版本、父节点、已完成传输节点、可空清洗节点和本次时间，action_result为null。
 
 提交身份中的transfer_node_id是当前Done子节点，而非下一次传输节点。构造时核对父子身份，绑定当前任务、动作及操作，移除原生单元、通信代次、Pico编号和成员字段。
 
-草稿和记录分别通过[完整静态校验表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)编译四个具体Schema，未知操作保持未支持。新提交和记录纳入公共业务联合及契约生成。
+草稿和记录分别通过[完整静态校验表](<../../src/infrastructure/persistence/dropwise-lifecycle-validation.ts>)编译五个具体Schema，未知操作保持未支持。新提交和记录纳入公共业务联合及契约生成。
 
 ## 私存重算和发布
 
@@ -32,4 +32,4 @@
 
 联合验证覆盖5个文件、49项：收尾提交10项、纯收尾15项、目标准备提交9项、排液抬针执行8项、原添加收尾提交7项，均已通过。恢复用例在第三轮定向验证2项通过，其余已通过测试未重复运行。类型检查、构建及143份契约生成通过；lint为0错误、150条警告。
 
-实际份间等待门控、补取抵扣与统一驱动继续接入，正式服务保持现有6类动作准入。
+[下一份准备与门控](<dropwise-next-portion.md>)已携带原期限完成补取抵扣和实际排液前检查。统一滴加驱动继续接入，正式服务保持现有6类动作准入。

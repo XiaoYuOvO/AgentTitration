@@ -56,7 +56,7 @@ function fourth(fraction_only = false) {
 }
 function final(empty = false, post_clean_count = 0) {
   return done(true, pump => {
-    Object.assign(parent(pump), { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20", batch_index: 2 });
+    Object.assign(parent(pump), { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20", batch_index: 2, deadline_at: new Date(pump.now_ms).toISOString() });
     Reflect.set(parent(pump).transfer_progress!, "selected_steps", "3");
     Object.assign(pump.task.value.budgets[0]!, { used_steps: "20", reserved_steps: "3" });
     Reflect.set(action(pump), "post_clean_count", post_clean_count);

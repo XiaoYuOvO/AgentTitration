@@ -24,7 +24,7 @@ export class DropwiseDispensePumpReservation {
     const context = DropwiseDispensePumpContext.create(input, fixed), { before: { task, device, progress: parent, transfer }, path } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), success: DropwiseTargetParent = { ...parent, delivered_steps: (BigInt(parent.delivered_steps) + context.steps).toString(),
-      portion_delivered_steps: (BigInt(parent.portion_delivered_steps) + context.steps).toString(), node_index: next(parent.node_index), pending_unit_id: null,
+      portion_delivered_steps: (BigInt(parent.portion_delivered_steps) + context.steps).toString(), node_index: next(parent.node_index), pending_unit_id: null, deadline_at: null,
       transfer_progress: { ...transfer, stage: TransferStage.LiftAfter, confirmed_steps: transfer.selected_steps }, dependency_versions: dependencies };
     const unit: SyringePumpUnit<DropwiseTargetParent> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: transfer.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: success, dependency_versions: dependencies,

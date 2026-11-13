@@ -14,7 +14,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { remainingBudgetSteps } from "../../domain/dose-allowance.js";
-import { dropwisePortionMatches } from "../../domain/dropwise-portion.js";
+import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
 import { wholeStepsIn } from "../../domain/intake-volume.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
@@ -35,7 +35,7 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null && parent.deadline_at === null);
+  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null && dropwisePreparationDeadlineMatches(parent));
   const requested = volumeMlToNl(action.volume_ml), calibration = definition.snapshot.calibrations.SYRINGE;
   check(dropwisePortionMatches(parent, quantizeVolumeNl(requested, calibration), definition.snapshot.actions.dropwise_portions));
   const budget = findUnique(value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);

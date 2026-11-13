@@ -13,7 +13,7 @@ import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
-import { dropwisePortionMatches } from "../../domain/dropwise-portion.js";
+import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
 import { adjustVolumeNl, nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
@@ -46,7 +46,8 @@ function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDe
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
 }
 function validateDeadline(parent: DropwiseTargetParent, confirmed: boolean): void {
-  const interval = confirmed && parent.portion_delivered_steps === parent.portion_steps && BigInt(parent.delivered_steps) < BigInt(parent.total_steps);
+  if (!confirmed) { check(dropwisePreparationDeadlineMatches(parent)); return; }
+  const interval = parent.portion_delivered_steps === parent.portion_steps && BigInt(parent.delivered_steps) < BigInt(parent.total_steps);
   check(interval ? parent.deadline_at !== null && Number.isSafeInteger(Date.parse(parent.deadline_at)) : parent.deadline_at === null);
 }
 function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {

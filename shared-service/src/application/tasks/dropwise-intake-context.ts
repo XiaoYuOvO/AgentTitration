@@ -17,7 +17,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../domain/intake-volume.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
-import { dropwisePortionMatches } from "../../domain/dropwise-portion.js";
+import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -44,7 +44,7 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
-  check(parent.stage === DropwiseStage.Source && parent.clean_progress === null && parent.transfer_progress === null && parent.deadline_at === null);
+  check(parent.stage === DropwiseStage.Source && parent.clean_progress === null && parent.transfer_progress === null && dropwisePreparationDeadlineMatches(parent));
   return { parent, action };
 }
 function currentPortion(parent: Parent, definition: ValidatedTaskDefinition, action: Action): void {

@@ -55,7 +55,7 @@ describe("滴加份内实际排液泵候选", () => {
     }
   });
   it("最后一份成功不建立额外间隔", () => {
-    const input = fixture(); Object.assign(parent(input), { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20" });
+    const input = fixture(); Object.assign(parent(input), { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20", deadline_at: new Date(input.now_ms).toISOString() });
     Reflect.set(parent(input).transfer_progress!, "selected_steps", "3"); Object.assign(input.task.value.budgets[0]!, { used_steps: "20", reserved_steps: "3" });
     const reservation = DropwiseDispensePumpReservation.create(input), result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(7301));
     expect(result.changes[0].replacement.value.progress).toMatchObject({ portion_delivered_steps: "3", delivered_steps: "23", deadline_at: null });
