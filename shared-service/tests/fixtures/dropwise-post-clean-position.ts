@@ -45,8 +45,8 @@ export function createDropwisePostCleanPositionInput(stage = CleanStage.Inspect,
   return result;
 }
 
-export async function dropwisePostCleanPositionRuntime() {
-  const env = await dropwiseCompletionRuntime(false, false, 2);
+export async function dropwisePostCleanPositionRuntime(syringe_position = 100) {
+  const env = await dropwiseCompletionRuntime(false, false, 2, syringe_position);
   try {
     const position = new DropwisePostCleanPositionExecutor(env.options), query = new DropwisePostCleanPositionQueryExecutor(env.options);
     let anchor = { position_operation_id: "", position_commit_id: "" };

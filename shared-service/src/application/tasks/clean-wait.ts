@@ -10,6 +10,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { PreCleanContext, requireCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
 import { PostCleanContext } from "../actions/post-clean-position.js";
+import { DropwisePostCleanContext } from "../actions/dropwise-post-clean-context.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
@@ -19,7 +20,7 @@ export type CleanWaitInput = Pick<ActionContext, "task" | "device" | "inventorie
 export type CleanWaitDecision = Readonly<{ kind: CleanWaitDecisionKind.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ kind: CleanWaitDecisionKind.Advance; draft: SimulationCleanWaitDraft }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
-type CleanContext = PreCleanContext | PostCleanContext;
+type CleanContext = PreCleanContext | PostCleanContext | DropwisePostCleanContext;
 function sourceFor(context: CleanContext, inventories: CleanWaitInput["inventories"]) {
   const { definition } = context;
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
@@ -38,7 +39,7 @@ function contextFor(input: CleanWaitInput, context: CleanContext, steps: number)
   check(sameValue(progress.dependency_versions, dependencies) && device.value.unresolved_effects.length === 0);
   requireCleanContents(context, source, steps);
   const deadline = Date.parse(clean.deadline_at); check(Number.isSafeInteger(deadline));
-  return { ...context, inventory, deadline, deadline_at: clean.deadline_at };
+  return { task: context.task, device, progress, clean, inventory, deadline, deadline_at: clean.deadline_at };
 }
 export function prepareCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
   const context = PreCleanContext.create(input);
@@ -46,6 +47,10 @@ export function prepareCleanWait(input: CleanWaitInput, commit_id: string, corre
 }
 export function preparePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
   const context = PostCleanContext.createFilled(input);
+  return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
+}
+export function prepareDropwisePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
+  const context = DropwisePostCleanContext.createFilled(input);
   return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
 }
 function prepareWait(input: CleanWaitInput, context: ReturnType<typeof contextFor>, commit_id: string, correlation: Correlation): CleanWaitDecision {

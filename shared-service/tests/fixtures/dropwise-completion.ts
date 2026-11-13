@@ -36,10 +36,10 @@ export function createDropwiseCompletionInput(numerator = "0", denominator = "1"
   return structuredClone({ ...input, task: finished.changes[0].replacement, now_ms: 30000 });
 }
 
-export async function dropwiseCompletionRuntime(remainder = false, following_wait = false, post_clean_count = 0) {
+export async function dropwiseCompletionRuntime(remainder = false, following_wait = false, post_clean_count = 0, syringe_position = 100) {
   const seed = createDropwiseInspectionInput(remainder ? "1151" : "575", remainder ? "2" : "1");
   Reflect.set(seed.task.value.plan.move_list[0]!, "post_clean_count", post_clean_count);
-  const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: true, syringe_position: 100,
+  const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: true, syringe_position,
     accepted_only: true, following_wait }, seed);
   let clock = env.current().now_ms;
   const current = () => ({ ...env.current(), now_ms: clock });

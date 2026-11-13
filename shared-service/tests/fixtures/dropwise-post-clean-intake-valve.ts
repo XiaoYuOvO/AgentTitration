@@ -23,8 +23,8 @@ export function createDropwisePostCleanIntakeValveInput(completed_intake = false
   return result;
 }
 
-export async function dropwisePostCleanIntakeValveRuntime(at_valve = true) {
-  const env = await dropwisePostCleanPositionRuntime();
+export async function dropwisePostCleanIntakeValveRuntime(at_valve = true, syringe_position = 100) {
+  const env = await dropwisePostCleanPositionRuntime(syringe_position);
   const request = (): DropwisePostCleanIntakeValveExecutionRequest => env.request();
   async function toValve() {
     env.resumeHeartbeat();

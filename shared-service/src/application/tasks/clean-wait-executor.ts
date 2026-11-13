@@ -17,7 +17,8 @@ export enum CleanWaitStatus { Waiting = "waiting", Succeeded = "succeeded", Reje
 export enum CleanWaitCode { InvalidState = "invalid_state", ExecutorBusy = "executor_busy", ExecutorBlocked = "executor_blocked",
   StorageUnavailable = "storage_unavailable", CommitNotDurable = "commit_not_durable", StorageEpochChanged = "storage_epoch_changed", ExecutionFailed = "execution_failed" }
 type BlockedCode = CleanWaitCode.StorageUnavailable | CleanWaitCode.CommitNotDurable | CleanWaitCode.StorageEpochChanged | CleanWaitCode.ExecutionFailed;
-export type CleanWaitRequest<A extends ActionType.Add | ActionType.Clean = ActionType.Add> = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<A>;
+export type CleanWaitAction = ActionType.Add | ActionType.Clean | ActionType.Dropwise;
+export type CleanWaitRequest<A extends CleanWaitAction = ActionType.Add> = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<A>;
   commit_id: string; operation_id: string; correlation: Correlation }>;
 export type CleanWaitResult = Readonly<{ status: CleanWaitStatus.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ status: CleanWaitStatus.Succeeded; receipt: DurableReceipt }>
@@ -25,7 +26,7 @@ export type CleanWaitResult = Readonly<{ status: CleanWaitStatus.Waiting; deadli
   | Readonly<{ status: CleanWaitStatus.Blocked; code: BlockedCode | CleanWaitCode.ExecutorBlocked }>;
 type Options = Pick<WaterPumpExecutorOptions, "store" | "device_id" | "authorization" | "now">;
 const validId = createValidator(Uuid);
-export class CleanWaitExecutor<A extends ActionType.Add | ActionType.Clean = ActionType.Add> {
+export class CleanWaitExecutor<A extends CleanWaitAction = ActionType.Add> {
   private active = false;
   private blocked: BlockedCode | null = null;
   private readonly options: Options;

@@ -1,6 +1,7 @@
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
@@ -67,6 +68,18 @@ class DropwiseIntakePumpScope extends IntakePumpExecutorScope<ActionType.Dropwis
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
 }
+class DropwisePostCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
+      && progress.clean_progress?.stage === CleanStage.Aspirate;
+  }
+  override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPumpErrorCode.InvalidState : super.errorCode(error); }
+}
+export const dropwisePostCleanIntakePumpScope = Object.freeze(new DropwisePostCleanIntakePumpScope());
 export const dropwiseIntakePumpScope = Object.freeze(new DropwiseIntakePumpScope());
 export const addIntakePumpScope = Object.freeze(new AddIntakePumpScope());
 export const waterIntakePumpScope = Object.freeze(new WaterIntakePumpScope());

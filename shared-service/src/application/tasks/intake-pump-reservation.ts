@@ -1,5 +1,6 @@
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { AddIntakePumpReservation } from "./add-intake-pump-transition.js";
+import { DropwisePostCleanIntakePumpReservation } from "./dropwise-post-clean-intake-pump-transition.js";
 import { DropwiseIntakePumpReservation } from "./dropwise-intake-pump-transition.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionContext } from "../actions/action-command.js";
@@ -9,7 +10,7 @@ import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
 import { StandaloneCleanIntakePumpReservation } from "./standalone-clean-intake-pump-transition.js";
 
 export type IntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-export type IntakePumpReservation = DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
+export type IntakePumpReservation = DropwisePostCleanIntakePumpReservation | DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
 abstract class IntakePumpFactory { abstract create(input: IntakePumpInput): IntakePumpReservation; }
 class StandaloneCleanIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): StandaloneCleanIntakePumpReservation { return StandaloneCleanIntakePumpReservation.create(input); }
@@ -39,6 +40,9 @@ class AddIntakePumpFactory extends IntakePumpFactory {
 class DropwiseSourceIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): DropwiseIntakePumpReservation { return DropwiseIntakePumpReservation.create(input); }
 }
+class DropwisePostCleanIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): DropwisePostCleanIntakePumpReservation { return DropwisePostCleanIntakePumpReservation.create(input); }
+}
 class DropwiseIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): IntakePumpReservation {
     const progress = input.task.value.progress;
@@ -49,7 +53,7 @@ class DropwiseIntakePumpFactory extends IntakePumpFactory {
 const unsupported = new UnsupportedIntakePumpFactory();
 const dropwiseFactories: Readonly<Record<DropwiseStage, IntakePumpFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: unsupported, [DropwiseStage.Aspirate]: new DropwiseSourceIntakePumpFactory(),
-  [DropwiseStage.Target]: unsupported, [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: unsupported, [DropwiseStage.Done]: unsupported,
+  [DropwiseStage.Target]: unsupported, [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanIntakePumpFactory(), [DropwiseStage.Done]: unsupported,
 });
 function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.hasOwn(dropwiseFactories, stage); }
 const addFactories: Readonly<Record<AddStage, IntakePumpFactory>> = Object.freeze({
