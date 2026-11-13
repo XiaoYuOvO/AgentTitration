@@ -2,7 +2,7 @@
 
 ## 范围与受控入口
 
-[目标排液阀](<dropwise-dispense-valve.md>)成功后处于Dispense/pump。本入口只排出已预留的selected_steps，确认后进入Dispense/lift_after。份内及累计用量同时增加，剩余内容继续保留；安全抬针和份间交接后续接入。
+[目标排液阀](<dropwise-dispense-valve.md>)成功后处于Dispense/pump。本入口只排出已预留的selected_steps，确认后进入Dispense/lift_after。份内及累计用量同时增加，剩余内容继续保留；[安全抬针](<dropwise-dispense-lift.md>)承接已确认排液，份间交接后续接入。
 
 DropwiseTargetContext增加createDispense受控入口，原create仍只支持Target。两个入口内部捕获各自父阶段，共用固定分份、份内选量、零确认量、唯一预算、来源批次和标定检查。
 
