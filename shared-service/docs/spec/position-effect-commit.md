@@ -18,7 +18,14 @@ changes 为任务、设备两个已存在实体的固定元组。correlation 要
 
 ## 预留核对
 
-预留从私存任务与设备调用 createPositionReservation。工厂按当前固定动作使用完整静态处理器表。water 调用 WaterPositionReservation；clean 调用[独立清洗定位预留](<standalone-clean-position-transition.md>)，核对独立父进度与自身策略。add 再按父阶段分派，PreClean 调用 CleanPositionReservation，Source 调用 AddSourcePositionReservation。Aspirate 使用[取液后安全抬针](<add-intake-lift.md>)的专用预留。Target 使用[目标管定位](<add-target-position.md>)的专用预留。Dispense 使用[排液后安全抬针](<add-dispense-lift.md>)的专用预留。PostClean 按清洗阶段选择[初始定位](<post-clean-position.md>)或[末次抬针](<post-clean-lift-after.md>)。shake 使用[振荡半程预留](<shake-transition.md>)，固定起点并按成功往返推进循环。其他动作和添加阶段保持未支持语义。
+预留从私存任务与设备调用createPositionReservation，按当前固定动作使用完整静态处理器表：
+
+- Water调用WaterPositionReservation。
+- Clean调用[独立清洗定位预留](<standalone-clean-position-transition.md>)，核对独立父进度与自身策略。
+- Add按完整父阶段表分派。PreClean调用CleanPositionReservation，Source调用AddSourcePositionReservation；Aspirate、Target和Dispense分别使用[取液后抬针](<add-intake-lift.md>)、[目标定位](<add-target-position.md>)和[排液后抬针](<add-dispense-lift.md>)。PostClean按清洗阶段选择[初始定位](<post-clean-position.md>)或[末次抬针](<post-clean-lift-after.md>)。
+- Dropwise按完整父阶段表分派。Source、Aspirate、Target和Dispense分别使用[来源定位](<dropwise-source-position.md>)、[取液后抬针](<dropwise-intake-lift.md>)、[目标定位](<dropwise-target-position.md>)和[排液后抬针](<dropwise-dispense-lift.md>)。
+- Shake使用[振荡半程预留](<shake-transition.md>)，固定起点并按成功往返推进循环。
+- 其余动作和阶段保持未支持语义。
 
 任何任务已有在途单元时，拒绝新增定位预留。当前动作与草稿关联身份匹配后，重算结果须与草稿的全部替换值、事实输入和结算键相同。
 
