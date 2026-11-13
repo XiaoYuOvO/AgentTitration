@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionCommitSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionCommitSchema, AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddCompletionCommitSchema, AddPostCleanCycleCommitSchema, AddPreCleanCycleCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -80,7 +80,7 @@ class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycl
 }
 class DropwiseLifecycleValidator extends CommitValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {

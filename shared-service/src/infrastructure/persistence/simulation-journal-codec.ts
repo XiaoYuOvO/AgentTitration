@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionRecordSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema, AddPreCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -131,7 +131,7 @@ class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.
 }
 class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
