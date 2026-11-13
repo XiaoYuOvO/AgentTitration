@@ -11,7 +11,7 @@ import type { ValveExecutor } from "./valve-executor.js";
 import type { PumpExecutor } from "./pump-executor.js";
 import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
 
-export type DispenseAction = ActionType.Water | ActionType.Add;
+export type DispenseAction = ActionType.Water | ActionType.Add | ActionType.Dropwise;
 export type DispenseExecutionRequest<A extends DispenseAction> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export interface DispenseContext {
   readonly definition: ValidatedTaskDefinition;
