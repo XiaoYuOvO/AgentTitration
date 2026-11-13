@@ -40,7 +40,12 @@ export class DropwiseDispensePumpReservation {
     check(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity);
     const device = settledDispenseDevice(this.before, current.device, this.unit, binding, saved, commit_id);
-    const progress: DropwiseTargetParent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
+    const success = this.unit.next_progress; let deadline_at: string | null = null;
+    if (success.portion_delivered_steps === success.portion_steps && BigInt(success.delivered_steps) < BigInt(success.total_steps)) {
+      const deadline = current.now_ms + this.before.before.definition.snapshot.actions.dropwise_interval_ms, date = new Date(deadline);
+      check(Number.isSafeInteger(deadline) && Number.isFinite(date.getTime())); deadline_at = date.toISOString();
+    }
+    const progress: DropwiseTargetParent = { ...success, deadline_at, dependency_versions: this.before.dependencies(device) };
     const task = updatedSyringeTask(current.task, progress, null, current.now_ms), budgets = task.value.budgets.map((budget, index) => index === this.before.budget_index
       ? { ...budget, used_steps: (BigInt(budget.used_steps) + this.before.steps).toString(), reserved_steps: (BigInt(budget.reserved_steps) - this.before.steps).toString() } : budget);
     return transition(EffectCommitPhase.Settle, this.unit, current, { ...task, value: { ...task.value, budgets } }, device, [saved.fact.event_id]);

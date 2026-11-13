@@ -35,6 +35,8 @@ describe("滴加份内实际排液泵候选", () => {
     expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense, pending_unit_id: null,
       portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0, node_index: context.before.progress.node_index + 1,
       transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
+    expect(reservation.unit.next_progress.deadline_at).toBeNull();
+    expect(task.value.progress).toMatchObject({ deadline_at: new Date(pending.now_ms + input.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
     expect(task.value.progress?.dependency_versions).toEqual(context.dependencies(device));
     expect(device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { basis: PhysicalBasis.CommandDerived,
       value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: context.before.transfer.source_id, batch_id: context.before.transfer.batch_id } } });
@@ -47,9 +49,16 @@ describe("滴加份内实际排液泵候选", () => {
       const input = fixture(true); Object.assign(parent(input), { portion_index: 3, portion_steps: "3", portion_delivered_steps: "1", delivered_steps: "7", batch_index: 2 });
       Reflect.set(parent(input).transfer_progress!, "selected_steps", selected); Object.assign(input.task.value.budgets[0]!, { used_steps: "7", reserved_steps: selected });
       const reservation = DropwiseDispensePumpReservation.create(input), result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(7301)), amount = BigInt(selected);
+      expect(result.changes[0].replacement.value.progress).toMatchObject({ deadline_at: selected === "2" ? new Date(25000 + input.task.value.snapshot.actions.dropwise_interval_ms).toISOString() : null });
       expect(result.changes[0].replacement.value).toMatchObject({ budgets: [{ used_steps: (7n + amount).toString(), reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
         portion_index: 3, portion_steps: "3", portion_delivered_steps: (1n + amount).toString(), delivered_steps: (7n + amount).toString(), batch_index: 2, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: selected } } });
     }
+  });
+  it("最后一份成功不建立额外间隔", () => {
+    const input = fixture(); Object.assign(parent(input), { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20" });
+    Reflect.set(parent(input).transfer_progress!, "selected_steps", "3"); Object.assign(input.task.value.budgets[0]!, { used_steps: "20", reserved_steps: "3" });
+    const reservation = DropwiseDispensePumpReservation.create(input), result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(7301));
+    expect(result.changes[0].replacement.value.progress).toMatchObject({ portion_delivered_steps: "3", delivered_steps: "23", deadline_at: null });
   });
   it("等价有理数保留不足一脉冲余液，相反资源方向使用正位移", () => {
     const input = fixture(); Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "202", denominator: "4" });

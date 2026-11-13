@@ -58,6 +58,7 @@ describe("滴加份内实际排液发送与持久化", () => {
       expect(after.task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
         node_index: before.task.value.progress!.node_index + 1, pending_unit_id: null, portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0,
         transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
+      expect(after.task.value.progress).toMatchObject({ deadline_at: new Date(Date.parse(after.task.value.updated_at) + after.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: before.device.value.liquid_path.syringe_contents.value!.source_id, batch_id: before.device.value.liquid_path.syringe_contents.value!.batch_id } } });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(before.device.value.resources.SYRINGE.position.value! - 2);
@@ -84,19 +85,20 @@ describe("滴加份内实际排液发送与持久化", () => {
       released.release(); expect((await pending).status).toBe(Status.Succeeded); expect(submit).toHaveBeenCalledTimes(1); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("两阶段份内量、预算、内容和来源依赖篡改均在私存与合法哈希重放拒绝", async () => {
+  it("两阶段份内量、预算、内容、期限和来源依赖篡改均在私存与合法哈希重放拒绝", async () => {
     const env = await setup(true), cases: { draft: SimulationPumpEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
     try {
       const actor = new DropwiseDispensePumpExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) {
           try {
             const checked = validDraft(candidate); if (!checked.valid) throw new Error("Pump draft required.");
-            for (const field of ["portion_delivered_steps", "budget", "contents", "source"] as const) {
+            for (const field of ["portion_delivered_steps", "budget", "contents", "deadline", "source"] as const) {
               await env.command({ operation: NativeOperation.Ping, params: {} });
               const forged = structuredClone(checked.value), task = forged.changes[0].replacement, next = forged.payload.phase === EffectCommitPhase.Reserve ? task.value.inflight_unit?.next_progress : task.value.progress;
               if (!next) throw new Error("Next progress required.");
               if (field === "budget") Reflect.set(task.value.budgets[0]!, "used_steps", "1");
               else if (field === "source") Reflect.set(next.dependency_versions.sources[0]!, "inventory_version", 999);
+              else if (field === "deadline") Reflect.set(next, "deadline_at", new Date(50000).toISOString());
               else if (field === "contents") { const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents, value = contents.knowledge === PhysicalKnowledge.Known ? contents.value : contents.candidate?.value;
                 if (!value) throw new Error("Syringe contents required."); Reflect.set(value, "volume_nl", { numerator: "101", denominator: "2" }); }
               else Reflect.set(next, field, "0");
@@ -109,7 +111,7 @@ describe("滴加份内实际排液发送与持久化", () => {
       } });
       const result = await actor.execute(env.request()); if (failures.length) throw failures[0];
       if (result.status !== Status.Succeeded) throw new Error(JSON.stringify({ result, cases: cases.length, device: env.port.snapshot(), storage: env.writer.status() }));
-      expect(cases).toHaveLength(8); for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
+      expect(cases).toHaveLength(10); for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保持已发布状态并阻塞", async failedPhase => {

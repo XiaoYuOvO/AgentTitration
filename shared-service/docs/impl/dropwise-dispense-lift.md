@@ -6,7 +6,7 @@
 
 [共用目标上下文](<../../src/application/actions/dropwise-target-context.ts>)增加createDispenseLift，限定Dispense且确认量等于正选量。原Target及Pump入口继续限定零确认量。
 
-已确认入口把当前份内及累计已送量各减本次选量，重建排液前分份状态，用原dropwisePortionMatches核对固定分份。当前份可部分送达或恰好送满，选量仍受当前份及总量约束。唯一预算used等于当前累计量，全部预算无预留。
+已确认入口把当前份内及累计已送量各减本次选量，重建排液前分份状态，用原dropwisePortionMatches核对固定分份。当前份可部分送达或恰好送满，选量仍受当前份及总量约束。唯一预算used等于当前累计量，全部预算无预留。非最终满份保留[泵结算保存的期限](<dropwise-batch-finish.md#一次保存期限>)，部分份和最终份须无期限；抬针过程原值保留。
 
 DropwiseDispenseLiftContext浅继承目标上下文，create限定LiftAfter，createDone限定Done。内容只核对可信、同来源同批和容量上限，允许空、后续份量及不足一个脉冲的分数余液；不再扣除或要求覆盖已排出的选量。
 
@@ -32,6 +32,6 @@ DropwiseDispenseLiftContext浅继承目标上下文，create限定LiftAfter，cr
 
 [纯候选](<../../tests/application/dropwise-dispense-lift.test.ts>)与[实际发送及持久化](<../../tests/application/dropwise-dispense-lift-executor.test.ts>)从真实排液成功状态承接，覆盖份内计量保持、余液、MZ/MZ0/零位移、私存和合法哈希重放，以及关键同步失败与恢复路径。
 
-当前7个文件、55项关键测试首轮通过：本轮候选10项、实际发送与持久化8项、滴加排液泵候选及执行各8项、取液抬针执行8项、原添加抬针候选6项及执行7项。类型检查、构建及141份契约生成通过；lint为0错误、149条警告，新增抬针前提方法1条复杂度警告。
+本功能候选10项、实际发送及持久化8项通过，抬针保留已结算份间期限。联合回归和构建结果见[收尾验证说明](<dropwise-batch-finish.md#验证入口与范围>)。
 
-份间等待和下一份选择继续接入，正式服务保持现有6类动作准入。
+[批次收尾](<dropwise-batch-finish.md>)承接Dispense/done并选择份内续批、下一份或后置清洗；生命周期提交及份间等待门控继续接入，正式服务保持现有6类动作准入。

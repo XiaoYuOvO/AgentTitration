@@ -30,7 +30,7 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed && parent.stage === stage);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null && parent.deadline_at === null);
+  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube); return { parent, transfer, action };
 }
@@ -44,6 +44,10 @@ function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDe
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version
     && budget.used_steps === parent.delivered_steps && budget.reserved_steps === (confirmed ? "0" : transfer.selected_steps) && task.value.budgets.every(entry => entry === budget || entry.reserved_steps === "0"));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
+}
+function validateDeadline(parent: DropwiseTargetParent, confirmed: boolean): void {
+  const interval = confirmed && parent.portion_delivered_steps === parent.portion_steps && BigInt(parent.delivered_steps) < BigInt(parent.total_steps);
+  check(interval ? parent.deadline_at !== null && Number.isSafeInteger(Date.parse(parent.deadline_at)) : parent.deadline_at === null);
 }
 function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
@@ -67,7 +71,7 @@ export class DropwiseTargetContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
-    validatePortion(copied.task, definition, state, confirmed); validateSource(definition, state);
+    validatePortion(copied.task, definition, state, confirmed); validateDeadline(state.parent, confirmed); validateSource(definition, state);
     return new DropwiseTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
   get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
