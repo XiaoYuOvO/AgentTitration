@@ -37,10 +37,10 @@ function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefini
   check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
   return { parent, transfer, action };
 }
-function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>): void {
+function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>, confirmed: boolean): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration);
   check(dropwisePortionMatches(parent, total, definition.snapshot.actions.dropwise_portions));
-  check(transfer.confirmed_steps === "0" && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) + BigInt(parent.delivered_steps) <= total);
+  check(transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) + BigInt(parent.delivered_steps) <= total);
   const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id
     && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && task.value.budgets.every(value => value.reserved_steps === "0"));
@@ -58,11 +58,12 @@ export class DropwiseSourceContext {
     readonly progress: DropwiseSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
   static create(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Source, fixed); }
   static createAspirate(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Aspirate, fixed); }
-  private static capture(input: DropwiseSourceInput, stage: DropwiseStage.Source | DropwiseStage.Aspirate, fixed?: ValidatedTaskDefinition): DropwiseSourceContext {
+  static createIntakeLift(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Aspirate, fixed, true); }
+  private static capture(input: DropwiseSourceInput, stage: DropwiseStage.Source | DropwiseStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): DropwiseSourceContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
-    validatePortion(copied.task, definition, state); validateSource(definition, state);
+    validatePortion(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new DropwiseSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
   get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
