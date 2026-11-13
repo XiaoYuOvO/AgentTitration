@@ -34,13 +34,15 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube); return { parent, transfer, action };
 }
-function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
+function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration), selected = BigInt(transfer.selected_steps);
-  check(dropwisePortionMatches(parent, total, definition.snapshot.actions.dropwise_portions));
-  check(transfer.confirmed_steps === "0" && selected > 0n && selected <= BigInt(parent.portion_steps) - BigInt(parent.portion_delivered_steps) && selected + BigInt(parent.delivered_steps) <= total);
+  const priorPortion = BigInt(parent.portion_delivered_steps) - (confirmed ? selected : 0n), priorTotal = BigInt(parent.delivered_steps) - (confirmed ? selected : 0n);
+  check(selected > 0n && priorPortion >= 0n && priorTotal >= 0n && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0"));
+  check(dropwisePortionMatches({ ...parent, portion_delivered_steps: priorPortion.toString(), delivered_steps: priorTotal.toString() }, total, definition.snapshot.actions.dropwise_portions));
+  check(selected <= BigInt(parent.portion_steps) - priorPortion && selected + priorTotal <= total);
   const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version
-    && budget.used_steps === parent.delivered_steps && budget.reserved_steps === transfer.selected_steps && task.value.budgets.every(entry => entry === budget || entry.reserved_steps === "0"));
+    && budget.used_steps === parent.delivered_steps && budget.reserved_steps === (confirmed ? "0" : transfer.selected_steps) && task.value.budgets.every(entry => entry === budget || entry.reserved_steps === "0"));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
 }
 function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
@@ -58,11 +60,14 @@ export class DropwiseTargetContext {
   static createDispense(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
     return this.capture(input, DropwiseStage.Dispense, fixed);
   }
-  private static capture(input: DropwiseTargetInput, stage: DropwiseStage.Target | DropwiseStage.Dispense, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
+  static createDispenseLift(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
+    return this.capture(input, DropwiseStage.Dispense, fixed, true);
+  }
+  private static capture(input: DropwiseTargetInput, stage: DropwiseStage.Target | DropwiseStage.Dispense, fixed?: ValidatedTaskDefinition, confirmed = false): DropwiseTargetContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
-    validatePortion(copied.task, definition, state); validateSource(definition, state);
+    validatePortion(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new DropwiseTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
   get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
