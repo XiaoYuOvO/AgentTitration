@@ -36,9 +36,11 @@ export function createDropwiseCompletionInput(numerator = "0", denominator = "1"
   return structuredClone({ ...input, task: finished.changes[0].replacement, now_ms: 30000 });
 }
 
-export async function dropwiseCompletionRuntime(remainder = false, following_wait = false) {
+export async function dropwiseCompletionRuntime(remainder = false, following_wait = false, post_clean_count = 0) {
+  const seed = createDropwiseInspectionInput(remainder ? "1151" : "575", remainder ? "2" : "1");
+  Reflect.set(seed.task.value.plan.move_list[0]!, "post_clean_count", post_clean_count);
   const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: true, syringe_position: 100,
-    accepted_only: true, following_wait }, createDropwiseInspectionInput(remainder ? "1151" : "575", remainder ? "2" : "1"));
+    accepted_only: true, following_wait }, seed);
   let clock = env.current().now_ms;
   const current = () => ({ ...env.current(), now_ms: clock });
   const setNow = (value: number) => {
@@ -96,7 +98,8 @@ export async function dropwiseCompletionRuntime(remainder = false, following_wai
       if (!transfer) throw new Error("Completed real transfer required.");
       portions.push({ portion_index: delivered.portion_index, selected_steps: transfer.selected_steps, delivered_steps: delivered.delivered_steps });
       await commit(prepareDropwiseBatchFinishCommit(pumped, { commit_id: randomUUID(), operation_id: randomUUID(),
-        parent_node_id: delivered.node_id, transfer_node_id: transfer.node_id, clean_node_id: null, correlation: {} }));
+        parent_node_id: delivered.node_id, transfer_node_id: transfer.node_id,
+        clean_node_id: index === 9 && post_clean_count > 0 ? randomUUID() : null, correlation: {} }));
       if (dropwiseParent(current()).stage === DropwiseStage.Interval) await commit(nextPortionCandidate(current()));
     }
     if (dropwiseParent(current()).stage !== DropwiseStage.PostClean) throw new Error("Final PostClean required.");

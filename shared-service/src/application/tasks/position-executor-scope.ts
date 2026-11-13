@@ -3,6 +3,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
+import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -112,6 +113,25 @@ class DropwiseSourcePositionScope extends PositionExecutorScope<ActionType.Dropw
   }
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
+class DropwisePostCleanPositionScope extends PositionExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    if (progress?.action !== ActionType.Dropwise || progress.completed || progress.stage !== DropwiseStage.PostClean) return false;
+    const clean = progress.clean_progress;
+    return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
+      && (clean.stage === CleanStage.Inspect || clean.stage === CleanStage.Lift || clean.stage === CleanStage.Waste || clean.stage === CleanStage.Lower);
+  }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+class DropwisePostCleanQueryScope extends DropwisePostCleanPositionScope {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return super.matches(task, request) && progress?.action === ActionType.Dropwise && !progress.completed && progress.clean_progress?.stage !== CleanStage.Inspect;
+  }
+}
+export const dropwisePostCleanPositionScope = Object.freeze(new DropwisePostCleanPositionScope());
+export const dropwisePostCleanQueryScope = Object.freeze(new DropwisePostCleanQueryScope());
 export const dropwiseSourcePositionScope = Object.freeze(new DropwiseSourcePositionScope());
 class DropwiseTargetPositionScope extends PositionExecutorScope<ActionType.Dropwise> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
