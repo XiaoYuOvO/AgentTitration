@@ -10,13 +10,13 @@ prepareDropwiseIntakeCommit 将[来源补取准备](<dropwise-intake-preparation
 
 DropwiseLifecycleOperation 增加 PrepareIntake，业务值 prepare_intake。DropwiseIntakeCommitSchema 与 DropwiseIntakeRecordSchema 沿用 dropwise_lifecycle_committed，闭合 payload 包含设备与库存的身份和预期存储版本、父节点、新传输节点、now_ms、操作及 null 的 action_result。
 
-changes 恰好一个已有任务替换，input_event_ids 和 settlement_keys 为空。correlation 绑定任务、动作和 operation_id，并移除原生 unit_id、communication_generation、pico_request_id、member_index。DropwiseLifecycleCommitSchema 与 DropwiseLifecycleRecordSchema 联合 Inspect、PrepareIntake 两个具体变体；原检查变体格式保持原值。公共模拟业务联合及生成脚本同步改用生命周期联合，并输出新增变体与联合。
+changes 恰好一个已有任务替换，input_event_ids 和 settlement_keys 为空。correlation 绑定任务、动作和 operation_id，并移除原生 unit_id、communication_generation、pico_request_id、member_index。DropwiseLifecycleCommitSchema 与 DropwiseLifecycleRecordSchema 联合 Inspect、PrepareIntake 及[目标准备](<dropwise-target-commit.md>)的 PrepareTarget 三个具体变体，原变体格式保持原值。公共模拟业务联合及生成脚本使用生命周期联合，并输出各变体与联合。
 
-业务提交校验和日志校验按静态完整操作表装配两个具体校验类，分别编译草稿或记录。未知操作保留不支持语义；尚未实现的阶段不加入表。
+业务提交校验和日志校验按静态完整操作表装配各操作的具体校验类，分别编译草稿或记录。未知操作保留不支持语义。
 
 ## 私存与重放
 
-滴加生命周期匹配器按静态完整操作表选择具体 Inspect 或 PrepareIntake 匹配器。Inspect 复用原检查匹配函数。取液准备读取当前私存任务、设备与库存，核对设备和目标库存存储版本，从当前全部库存重建原候选并逐值比较。任务 CAS 沿用原规则；外部读取副本不能修改同版本库存基值后伪造更小或更大补取量。
+滴加生命周期匹配器按静态完整操作表选择 Inspect、PrepareIntake 或 PrepareTarget 的具体匹配器。Inspect 复用原检查匹配函数。取液准备读取当前私存任务、设备与库存，核对设备和目标库存存储版本，从当前全部库存重建原候选并逐值比较。目标准备读取当前任务和设备，按原份内选量入口重算。任务 CAS 沿用原规则；外部读取副本不能修改同版本基值后伪造选量。
 
 业务提交与日志重放均强制经过相同匹配。单任务内容、份量、预算、传输选量、来源依赖、身份与版本必须同值，合法哈希不能替代业务重算。
 
