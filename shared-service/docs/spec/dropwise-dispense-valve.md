@@ -2,7 +2,7 @@
 
 ## 范围与当前前提
 
-[目标定位](<dropwise-target-position.md>)完成后，滴加处于Target/valve。本入口使用固定取排液配置的排液输出，完整成功后进入Dispense/pump。本次只切阀，针筒内容、份进度、目标预算预留及来源库存保持原值，实际排液泵后续接入。
+[目标定位](<dropwise-target-position.md>)完成后，滴加处于Target/valve。本入口使用固定取排液配置的排液输出，完整成功后进入Dispense/pump。本次只切阀，针筒内容、份进度、目标预算预留及来源库存保持原值；[实际排液泵](<dropwise-dispense-pump.md>)承接份内选量与用量结算。
 
 DropwiseDispenseValveContext消费actions/DropwiseTargetContext，继续核对当前Running/Target、动作身份、固定分份、当前份内选量、零确认量、唯一目标预算与完整依赖、来源及批次和标定。内容至少覆盖本次名义排液量，允许包含后续份量及分数余液。
 
