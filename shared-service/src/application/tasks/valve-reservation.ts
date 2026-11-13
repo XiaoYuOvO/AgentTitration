@@ -2,6 +2,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { AddIntakeValveReservation } from "./add-intake-valve-transition.js";
+import { DropwisePostCleanIntakeValveReservation } from "./dropwise-post-clean-intake-valve-transition.js";
 import { DropwiseIntakeValveReservation } from "./dropwise-intake-valve-transition.js";
 import { DropwiseDispenseValveReservation } from "./dropwise-dispense-valve-transition.js";
 import { AddDispenseValveReservation } from "./add-dispense-valve-transition.js";
@@ -12,7 +13,7 @@ import { StandaloneCleanIntakeValveReservation } from "./standalone-clean-intake
 import { StandaloneCleanDispenseValveReservation } from "./standalone-clean-dispense-valve-transition.js";
 import type { ValveInput } from "./valve-transition-support.js";
 
-export type ValveReservation = DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;
+export type ValveReservation = DropwisePostCleanIntakeValveReservation | DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;
 abstract class ValveReservationFactory { abstract create(input: ValveInput): ValveReservation; }
 class WaterValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): WaterValveReservation { return WaterValveReservation.create(input); }
@@ -57,6 +58,16 @@ class DropwiseIntakeValveFactory extends ValveReservationFactory {
 class DropwiseDispenseValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): DropwiseDispenseValveReservation { return DropwiseDispenseValveReservation.create(input); }
 }
+class DropwisePostCleanIntakeValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): DropwisePostCleanIntakeValveReservation { return DropwisePostCleanIntakeValveReservation.create(input); }
+}
+class DropwisePostCleanValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): ValveReservation {
+    const progress = input.task.value.progress;
+    requireValve(progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean && progress.clean_progress !== null);
+    return dropwisePostCleanFactories[progress.clean_progress.stage].create(input);
+  }
+}
 class DropwiseValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): ValveReservation {
     const progress = input.task.value.progress;
@@ -77,9 +88,14 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const dropwiseFactories: Readonly<Record<DropwiseStage, ValveReservationFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: new DropwiseIntakeValveFactory(), [DropwiseStage.Aspirate]: unsupported,
-  [DropwiseStage.Target]: new DropwiseDispenseValveFactory(), [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: unsupported, [DropwiseStage.Done]: unsupported,
+  [DropwiseStage.Target]: new DropwiseDispenseValveFactory(), [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanValveFactory(), [DropwiseStage.Done]: unsupported,
 });
 function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.hasOwn(dropwiseFactories, stage); }
+const dropwisePostCleanFactories: Readonly<Record<CleanStage, ValveReservationFactory>> = Object.freeze({
+  [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
+  [CleanStage.IntakeValve]: new DropwisePostCleanIntakeValveFactory(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
+  [CleanStage.DispenseValve]: unsupported, [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+});
 const standaloneCleanFactories: Readonly<Record<CleanStage, ValveReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
   [CleanStage.IntakeValve]: new StandaloneCleanIntakeValveFactory(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,

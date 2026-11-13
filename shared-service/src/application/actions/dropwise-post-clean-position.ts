@@ -1,17 +1,13 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { DropwiseProgressSchema } from "../../../../contracts/src/action-progress.js";
-import { CleanStage, CleanStrategy, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
-import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
-import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
-import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { DropwiseDeliveredContext } from "../tasks/dropwise-delivered-context.js";
+import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
 import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
@@ -19,29 +15,21 @@ import type { PositionMotionDecision, PositionStage } from "./position-motion.js
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
-export type DropwisePostCleanPositionParent = DropwiseDeliveredContext["parent"];
+export type DropwisePostCleanPositionParent = DropwisePostCleanContext["progress"];
 type Decision = PositionMotionDecision & Readonly<{ next_progress: DropwisePostCleanPositionParent }>;
-const validDevice = createValidator(SimulationDeviceEntitySchema), validProgress = createValidator(DropwiseProgressSchema);
+const validProgress = createValidator(DropwiseProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
-function requireSource(context: DropwiseDeliveredContext): void {
-  const source = findUnique(context.definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active
-    && entry.grid.x === context.action.source.x && entry.grid.y === context.action.source.y), captured = context.parent.dependency_versions.sources;
-  check(source !== undefined && captured.length <= 1 && captured.every(entry => entry.source_id === source.source_id
-    && entry.batch_id === source.batch_id && entry.source_version === source.version && entry.inventory_id === source.source_id));
-}
 export class DropwisePostCleanPositionContext {
-  private constructor(private readonly delivered: DropwiseDeliveredContext, readonly device: SimulationDeviceEntity, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
-  get definition() { return this.delivered.definition; }
-  get task() { return this.delivered.task; }
-  get progress() { return this.delivered.parent; }
+  private constructor(private readonly current: DropwisePostCleanContext, readonly stage: Stage) { Object.freeze(this); }
+  get definition() { return this.current.definition; }
+  get task() { return this.current.task; }
+  get device() { return this.current.device; }
+  get progress() { return this.current.progress; }
+  get clean() { return this.current.clean; }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanPositionContext {
-    const context = DropwiseDeliveredContext.create(input.task, fixed), clean = context.parent.clean_progress, count = context.action.post_clean_count ?? 0;
-    check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index === 0 && count > 0 && clean.cycle_count === count
-      && clean.waste_id === context.definition.snapshot.actions.post_clean.waste_id && clean.deadline_at === null && clean.pending_unit_id === null && clean.node_id !== context.parent.node_id);
-    check(isStage(clean.stage)); requireSource(context);
-    return new DropwisePostCleanPositionContext(context, immutableCopy(input.device), clean, clean.stage);
+    const context = DropwisePostCleanContext.create(input, fixed); check(isStage(context.clean.stage));
+    return new DropwisePostCleanPositionContext(context, context.clean.stage);
   }
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
   preconditionFailure(): PauseReason.DeviceUnknown | PauseReason.PreconditionFailed | null {

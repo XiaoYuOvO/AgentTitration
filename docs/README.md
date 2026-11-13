@@ -111,7 +111,7 @@
 - [滴加父动作完成](<../shared-service/docs/spec/dropwise-completion.md>)在零次后置清洗时保留可信余液，原子保存任务结果和液路完成记录。代码与验证见[完成提交说明](<../shared-service/docs/impl/dropwise-completion.md>)。
 - [完整滴加驱动](<../shared-service/docs/spec/dropwise-driver.md>)串联零清洗检查、补取、固定分份排液、等待续接和父动作完成。代码与验证见[完整滴加说明](<../shared-service/docs/impl/dropwise-driver.md>)。
 - [滴加后置清洗定位](<../shared-service/docs/spec/dropwise-post-clean-position.md>)在总量送满后复核空针筒，使用固定后置废液位定位至清洗取液阀阶段。代码与验证见[后置定位说明](<../shared-service/docs/impl/dropwise-post-clean-position.md>)。
-- [滴加后置取液阀](<../shared-service/docs/spec/dropwise-post-clean-intake-valve.md>)在固定后置废液位切换取液输出，保持最终份及预算并进入清洗吸液阶段。
+- [滴加后置取液阀](<../shared-service/docs/spec/dropwise-post-clean-intake-valve.md>)在固定后置废液位切换取液输出，保持最终份及预算并进入清洗吸液阶段。代码与验证见[后置取液阀说明](<../shared-service/docs/impl/dropwise-post-clean-intake-valve.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。

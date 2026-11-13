@@ -4,6 +4,7 @@ import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progre
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
+import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { WaterValveError, WaterValveErrorCode } from "../actions/valve-context-support.js";
 import type { ValveAction, ValveIdentityRequest } from "./valve-execution.js";
 
@@ -93,6 +94,17 @@ class DropwiseDispenseValveScope extends ValveExecutorScope<ActionType.Dropwise>
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
   }
 }
+class DropwisePostCleanIntakeValveScope extends ValveExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
+      && progress.clean_progress?.stage === CleanStage.IntakeValve;
+  }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+}
+export const dropwisePostCleanIntakeValveScope = Object.freeze(new DropwisePostCleanIntakeValveScope());
 export const dropwiseDispenseValveScope = Object.freeze(new DropwiseDispenseValveScope());
 class AddDispenseValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
