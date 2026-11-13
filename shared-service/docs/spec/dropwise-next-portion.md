@@ -41,7 +41,7 @@ create和原createPumpReservation必须检查Ready，否则返回WaterPumpError.
 
 DropwiseLifecycleOperation增加PrepareNextPortion，值prepare_next_portion。新增DropwiseNextPortionCommitSchema与RecordSchema，payload包含设备身份及预期版本、当前父节点、now_ms、具体操作与null的action_result，不含传输或清洗节点。
 
-prepareDropwiseNextPortionCommit核对父节点并绑定当前任务、动作和操作，去除原生关联字段。changes恰好一个已有任务，事实输入及结算键为空。五个具体变体纳入完整静态草稿/记录校验器及生成入口。
+prepareDropwiseNextPortionCommit核对父节点并绑定当前任务、动作和操作，去除原生关联字段。changes恰好一个已有任务，事实输入及结算键为空。全部具体变体纳入完整静态草稿/记录校验器及生成入口，当前联合见[父动作完成契约](<dropwise-completion.md#两实体完成与液路记录>)。
 
 PrepareNextPortionMatcher读取当前私存任务和设备版本，以同一应用入口重算完整草稿。原期限、路径选择、批次、预算、计量及依赖都须逐值一致；同步发布、幂等、合法哈希重放、同步失败冻结和正式恢复拒旧沿用原生命周期提交。此提交不新增定位锚点，后续来源/目标准备仍建立原锚点。
 

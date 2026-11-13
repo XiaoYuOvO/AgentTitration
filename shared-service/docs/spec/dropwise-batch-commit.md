@@ -10,9 +10,9 @@ prepareDropwiseBatchFinishCommit将[批次收尾](<dropwise-batch-finish.md>)的
 
 DropwiseLifecycleOperation增加FinishBatch，值finish_batch。DropwiseBatchFinishCommitSchema与RecordSchema沿用dropwise_lifecycle_committed，payload保存具体操作、null的action_result、设备身份及预期存储版本、父节点、已完成传输节点、可空清洗节点和now_ms。
 
-changes恰好替换一个已有任务，input_event_ids与settlement_keys为空，不含库存字段或设备替换。生命周期草稿、记录和业务联合纳入FinishBatch，并与Inspect、PrepareIntake、PrepareTarget及[PrepareNextPortion](<dropwise-next-portion.md#闭合下一份提交>)组成五个具体判别变体；各变体保持独立格式。
+changes恰好替换一个已有任务，input_event_ids与settlement_keys为空，不含库存字段或设备替换。生命周期草稿、记录和业务联合为各操作保留独立判别变体，完整操作集合见[父动作完成契约](<dropwise-completion.md#两实体完成与液路记录>)。
 
-草稿和日志校验由完整静态操作表编译五个具体校验类。生成脚本增加新草稿和记录，保留类型与payload的判别关联，未知操作保持未支持。
+草稿和日志校验由完整静态操作表分别编译各具体校验类。生成脚本输出各草稿、记录及联合，保留类型与payload的判别关联，未知操作保持未支持。
 
 ## 私存重算与发布
 
