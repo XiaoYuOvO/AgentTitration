@@ -97,7 +97,7 @@
 - [滴加来源取液阀](<../shared-service/docs/spec/dropwise-intake-valve.md>)在固定来源深度切换取液输出，保留分数余液和固定分份，成功进入取液泵阶段。代码与验证见[取液阀说明](<../shared-service/docs/impl/dropwise-intake-valve.md>)。
 - [滴加来源取液泵](<../shared-service/docs/spec/dropwise-intake-pump.md>)在来源深度补取固定脉冲，分开结算新增库存体积和含分数余液的针筒内容，成功进入安全抬针阶段。代码与验证见[取液泵说明](<../shared-service/docs/impl/dropwise-intake-pump.md>)。
 - [滴加取液后安全抬针](<../shared-service/docs/spec/dropwise-intake-lift.md>)保留补取体积和原分数余液，抬至安全高度后完成来源传输。代码与验证见[安全抬针说明](<../shared-service/docs/impl/dropwise-intake-lift.md>)。
-- [滴加目标份内排液准备](<../shared-service/docs/spec/dropwise-target-preparation.md>)复用可信内容，按当前份剩余量、针筒内容的完整脉冲和行程选择本次排液并预留预算。
+- [滴加目标份内排液准备](<../shared-service/docs/spec/dropwise-target-preparation.md>)复用可信内容，按当前份剩余量、针筒内容的完整脉冲和行程选择本次排液并预留预算。代码与验证见[目标准备说明](<../shared-service/docs/impl/dropwise-target-preparation.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。
