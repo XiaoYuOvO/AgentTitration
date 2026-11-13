@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseIntakeCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseIntakeCommit, DropwiseTargetCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
@@ -10,9 +10,9 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
 
 export type PositionAnchor = Readonly<{ operation_id: string; commit_id: string; task: SimulationTaskEntity; device: SimulationDeviceEntity; receipt: DurableReceipt }>;
-type PositionCommit = SimulationPositionAdvanceDraft | SimulationPositionEffectDraft | TaskPositionRefreshDraft | DropwiseIntakeCommit;
+type PositionCommit = SimulationPositionAdvanceDraft | SimulationPositionEffectDraft | TaskPositionRefreshDraft | DropwiseIntakeCommit | DropwiseTargetCommit;
 function positionCommit(draft: SimulationBusinessCommit): draft is PositionCommit {
-  return (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.PrepareIntake)
+  return (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && (draft.payload.operation === DropwiseLifecycleOperation.PrepareIntake || draft.payload.operation === DropwiseLifecycleOperation.PrepareTarget))
     || draft.event_type === JournalEventType.TaskPositionRefreshed || (draft.event_type === JournalEventType.EffectCommitted
     && (draft.payload.operation === SimulationEffectOperation.PositionAdvance
       || (draft.payload.operation === SimulationEffectOperation.Position && draft.payload.phase === EffectCommitPhase.Settle)));

@@ -1,6 +1,8 @@
 import { ShakePositionReservation, prepareShakeDwellAdvance } from "./shake-position-transition.js";
 import { DropwiseSourcePositionReservation, prepareDropwiseSourcePositionAdvance } from "./dropwise-source-position-transition.js";
 import { DropwiseSourcePositionQueryContext } from "./dropwise-source-position-query.js";
+import { DropwiseTargetPositionReservation, prepareDropwiseTargetPositionAdvance } from "./dropwise-target-position-transition.js";
+import { DropwiseTargetPositionQueryContext } from "./dropwise-target-position-query.js";
 import { DropwiseIntakeLiftReservation } from "./dropwise-intake-lift-transition.js";
 import { prepareDropwiseIntakeLiftAdvance } from "./dropwise-intake-lift-advance.js";
 import { StandaloneCleanPositionReservation } from "./standalone-clean-position-transition.js";
@@ -36,7 +38,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -117,6 +119,11 @@ class DropwiseIntakeLiftFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwiseIntakeLiftAdvance(input, commit_id, correlation); }
   override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
 }
+class DropwiseTargetPositionFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): DropwiseTargetPositionReservation { return DropwiseTargetPositionReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwiseTargetPositionAdvance(input, commit_id, correlation); }
+  override query(input: PositionTransitionInput): DropwiseTargetPositionQueryContext { return DropwiseTargetPositionQueryContext.create(input); }
+}
 class DropwisePositionFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Dropwise && !progress.completed && isDropwiseStage(progress.stage)); return dropwiseFactories[progress.stage];
@@ -152,7 +159,7 @@ const unsupported = new UnsupportedPositionFactory(), initialPostClean = new Ini
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
 const dropwiseFactories: Readonly<Record<DropwiseStage, PositionReservationFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: new DropwiseSourcePositionFactory(), [DropwiseStage.Aspirate]: new DropwiseIntakeLiftFactory(),
-  [DropwiseStage.Target]: unsupported, [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: unsupported, [DropwiseStage.Done]: unsupported,
+  [DropwiseStage.Target]: new DropwiseTargetPositionFactory(), [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: unsupported, [DropwiseStage.Done]: unsupported,
 });
 function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.hasOwn(dropwiseFactories, stage); }
 const standaloneCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
