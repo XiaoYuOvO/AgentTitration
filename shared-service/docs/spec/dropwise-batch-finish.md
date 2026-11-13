@@ -2,7 +2,7 @@
 
 ## 范围与计时边界
 
-[排液后抬针](<dropwise-dispense-lift.md>)的Dispense/done承接本次实际排液传输。本增量保存整份完成的截止点，并生成后续单任务交接候选；生命周期提交、等待门控与统一驱动继续接入。
+[排液后抬针](<dropwise-dispense-lift.md>)的Dispense/done承接本次实际排液传输。本功能保存整份完成的截止点，并生成后续单任务交接候选；[收尾提交](<dropwise-batch-commit.md>)负责私存重算和发布，等待门控与统一驱动继续接入。
 
 依[动作行为](<action-behavior.md#滴加>)与[时间契约](<../../../docs/spec/numeric-contract.md#时间>)，逻辑份送达以最后一段排液完整成功且确认份内量为准。间隔起点采用该次业务成功结算的now_ms，沿用清洗结算计时惯例；这不是Pico物理完成时刻或终态observed_at。
 
