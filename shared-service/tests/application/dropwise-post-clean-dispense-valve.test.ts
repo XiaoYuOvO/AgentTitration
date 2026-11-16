@@ -93,7 +93,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
       input => Reflect.set(input.task.value.budgets[0]!, "used_steps", "22"),
       input => Reflect.set(dropwiseParent(input), "portion_steps", "2"),
       input => Reflect.set(dropwiseParent(input).clean_progress!, "stage", CleanStage.ParallelDispense),
-      input => Reflect.set(dropwiseParent(input).clean_progress!, "cycle_index", 1),
+      input => Reflect.set(dropwiseParent(input).clean_progress!, "cycle_index", 2),
     ];
     for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DropwisePostCleanDispenseValveReservation.create(input)).toThrow(); }
   });

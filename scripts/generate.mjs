@@ -29,7 +29,7 @@ import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } f
 import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
 import { ShakeCompletionCommitSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
-import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, DropwiseIntakeCommitSchema, DropwiseIntakeRecordSchema, DropwiseTargetCommitSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishCommitSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionCommitSchema, DropwiseNextPortionRecordSchema, DropwiseCompletionCommitSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleCommitSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, DropwiseIntakeCommitSchema, DropwiseIntakeRecordSchema, DropwiseTargetCommitSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishCommitSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionCommitSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleCommitSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionCommitSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleCommitSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
@@ -41,6 +41,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  DropwisePostCleanCycleCommit: DropwisePostCleanCycleCommitSchema,
+  DropwisePostCleanCycleRecord: DropwisePostCleanCycleRecordSchema,
   DropwiseCompletionCommit: DropwiseCompletionCommitSchema,
   DropwiseCompletionRecord: DropwiseCompletionRecordSchema,
   DropwiseNextPortionCommit: DropwiseNextPortionCommitSchema,

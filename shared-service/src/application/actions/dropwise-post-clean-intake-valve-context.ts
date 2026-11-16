@@ -16,7 +16,7 @@ export class DropwisePostCleanIntakeValveContext {
   get parent() { return this.current.progress; }
   get clean() { return this.current.clean; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanIntakeValveContext {
-    const context = DropwisePostCleanContext.create(input, fixed), { device, progress: parent, definition, clean } = context;
+    const context = DropwisePostCleanContext.createIntake(input, fixed), { device, progress: parent, definition, clean } = context;
     check(clean.stage === CleanStage.IntakeValve);
     const contents = device.value.liquid_path.syringe_contents, version = device.value.liquid_path.valve.valve_version;
     check(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);

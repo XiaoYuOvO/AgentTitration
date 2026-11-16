@@ -123,7 +123,7 @@ describe("滴加后置清洗首次双泵候选", () => {
     const mutations: ((input: Input) => unknown)[] = [
       input => Reflect.set(input.task.value.budgets[0]!, "used_steps", "22"),
       input => Reflect.set(dropwiseParent(input), "portion_delivered_steps", "2"),
-      input => Reflect.set(dropwiseParent(input).clean_progress!, "cycle_index", 1),
+      input => Reflect.set(dropwiseParent(input).clean_progress!, "cycle_index", 2),
       input => Reflect.set(dropwiseParent(input).clean_progress!, "deadline_at", "1970-01-01T00:00:37.000Z"),
       input => Reflect.set(dropwiseParent(input).clean_progress!, "stage", CleanStage.DispenseValve),
       input => Reflect.set(input.task.value.snapshot.actions.post_clean.syringe_dispense, "delta_steps", -9999),

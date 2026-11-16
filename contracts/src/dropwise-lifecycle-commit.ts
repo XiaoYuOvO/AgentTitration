@@ -9,7 +9,7 @@ import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "
 import { RecoveryInputSchema } from "./recovery-input.js";
 import { TaskEntityChangeSchema } from "./task-commit.js";
 
-export enum DropwiseLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", PrepareNextPortion = "prepare_next_portion", Complete = "complete" }
+export enum DropwiseLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", PrepareNextPortion = "prepare_next_portion", ContinuePostClean = "continue_post_clean", Complete = "complete" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -47,6 +47,13 @@ export const DropwiseNextPortionCommitSchema = closed({ event_type: Type.Literal
 const nextPortionEnvelope = createJournalRecordSchema(JournalEventType.DropwiseLifecycleCommitted, closed({ ...nextPortionPayload.properties, ...fields }));
 export const DropwiseNextPortionRecordSchema = closed({ ...nextPortionEnvelope.properties, correlation });
 export type DropwiseNextPortionCommit = DeepReadonly<Static<typeof DropwiseNextPortionCommitSchema>>;
+const cyclePayload = closed({ operation: Type.Literal(DropwiseLifecycleOperation.ContinuePostClean), action_result: Type.Null(),
+  device_id: Uuid, expected_device_version: PositiveInteger, inventory_id: Uuid, expected_inventory_version: PositiveInteger,
+  parent_node_id: Uuid, clean_node_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms });
+export const DropwisePostCleanCycleCommitSchema = closed({ event_type: Type.Literal(JournalEventType.DropwiseLifecycleCommitted), correlation, ...fields, payload: cyclePayload });
+const cycleEnvelope = createJournalRecordSchema(JournalEventType.DropwiseLifecycleCommitted, closed({ ...cyclePayload.properties, ...fields }));
+export const DropwisePostCleanCycleRecordSchema = closed({ ...cycleEnvelope.properties, correlation });
+export type DropwisePostCleanCycleCommit = DeepReadonly<Static<typeof DropwisePostCleanCycleCommitSchema>>;
 const completePayload = closed({ operation: Type.Literal(DropwiseLifecycleOperation.Complete), device_id: Uuid, expected_device_version: PositiveInteger,
   parent_node_id: Uuid, completion_event_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms,
   action_result: closed({ ...ActionResultSchema.properties, progress: DropwiseProgressSchema.anyOf[1] }) });
@@ -56,8 +63,8 @@ export const DropwiseCompletionCommitSchema = closed({ event_type: Type.Literal(
 const completeEnvelope = createJournalRecordSchema(JournalEventType.DropwiseLifecycleCommitted, closed({ ...completePayload.properties, ...completeFields }));
 export const DropwiseCompletionRecordSchema = closed({ ...completeEnvelope.properties, correlation });
 export type DropwiseCompletionCommit = DeepReadonly<Static<typeof DropwiseCompletionCommitSchema>>;
-export const DropwiseLifecycleCommitSchema: TUnion<[typeof DropwiseInspectionCommitSchema, typeof DropwiseIntakeCommitSchema, typeof DropwiseTargetCommitSchema, typeof DropwiseBatchFinishCommitSchema, typeof DropwiseNextPortionCommitSchema, typeof DropwiseCompletionCommitSchema]>
-  = Type.Union([DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwiseCompletionCommitSchema]);
-export const DropwiseLifecycleRecordSchema: TUnion<[typeof DropwiseInspectionRecordSchema, typeof DropwiseIntakeRecordSchema, typeof DropwiseTargetRecordSchema, typeof DropwiseBatchFinishRecordSchema, typeof DropwiseNextPortionRecordSchema, typeof DropwiseCompletionRecordSchema]>
-  = Type.Union([DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwiseCompletionRecordSchema]);
-export type DropwiseLifecycleCommit = DropwiseInspectionCommit | DropwiseIntakeCommit | DropwiseTargetCommit | DropwiseBatchFinishCommit | DropwiseNextPortionCommit | DropwiseCompletionCommit;
+export const DropwiseLifecycleCommitSchema: TUnion<[typeof DropwiseInspectionCommitSchema, typeof DropwiseIntakeCommitSchema, typeof DropwiseTargetCommitSchema, typeof DropwiseBatchFinishCommitSchema, typeof DropwiseNextPortionCommitSchema, typeof DropwisePostCleanCycleCommitSchema, typeof DropwiseCompletionCommitSchema]>
+  = Type.Union([DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwisePostCleanCycleCommitSchema, DropwiseCompletionCommitSchema]);
+export const DropwiseLifecycleRecordSchema: TUnion<[typeof DropwiseInspectionRecordSchema, typeof DropwiseIntakeRecordSchema, typeof DropwiseTargetRecordSchema, typeof DropwiseBatchFinishRecordSchema, typeof DropwiseNextPortionRecordSchema, typeof DropwisePostCleanCycleRecordSchema, typeof DropwiseCompletionRecordSchema]>
+  = Type.Union([DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema]);
+export type DropwiseLifecycleCommit = DropwiseInspectionCommit | DropwiseIntakeCommit | DropwiseTargetCommit | DropwiseBatchFinishCommit | DropwiseNextPortionCommit | DropwisePostCleanCycleCommit | DropwiseCompletionCommit;

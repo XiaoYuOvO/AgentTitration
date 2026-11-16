@@ -8,6 +8,7 @@ import { findUnique, immutableCopy } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwiseDeliveredContext } from "../tasks/dropwise-delivered-context.js";
 import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
+import { cleanLiftSourcesMatch } from "./clean-position.js";
 import type { CleanPositionInput } from "./clean-position.js";
 
 const validDevice = createValidator(SimulationDeviceEntitySchema);
@@ -23,8 +24,15 @@ export class DropwisePostCleanContext {
   get task() { return this.delivered.task; }
   get progress() { return this.delivered.parent; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
-    const context = DropwisePostCleanContext.capture(input, fixed); check(context.clean.deadline_at === null);
+    const context = DropwisePostCleanContext.capture(input, fixed); check(context.clean.cycle_index === 0 && context.clean.deadline_at === null);
     requireSource(context.delivered); return context;
+  }
+  static createIntake(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.capture(input, fixed);
+    if (context.clean.cycle_index === 0) requireSource(context.delivered);
+    else DropwisePostCleanContext.requireCleanSource(context);
+    check((context.clean.stage === CleanStage.IntakeValve || context.clean.stage === CleanStage.Aspirate) && context.clean.deadline_at === null);
+    return context;
   }
   static createFilled(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.captureClean(input, fixed);
@@ -38,17 +46,24 @@ export class DropwisePostCleanContext {
     const context = DropwisePostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
   }
+  static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.capture(input, fixed);
+    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count
+      && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
+  }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
-    const context = DropwisePostCleanContext.capture(input, fixed), { definition, progress } = context;
+    const context = DropwisePostCleanContext.capture(input, fixed); DropwisePostCleanContext.requireCleanSource(context); return context;
+  }
+  private static requireCleanSource(context: DropwisePostCleanContext): void {
+    const { definition, progress } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = progress.dependency_versions.sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && progress.dependency_versions.sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
-    return context;
   }
   private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwiseDeliveredContext.create(input.task, fixed), clean = context.parent.clean_progress, count = context.action.post_clean_count ?? 0;
     check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index === 0 && count > 0 && clean.cycle_count === count
+    check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index < clean.cycle_count && count > 0 && clean.cycle_count === count
       && clean.waste_id === context.definition.snapshot.actions.post_clean.waste_id && clean.pending_unit_id === null && clean.node_id !== context.parent.node_id);
     return new DropwisePostCleanContext(context, immutableCopy(input.device), clean);
   }
