@@ -41,7 +41,7 @@ flowchart TD
     EXEC --> PROGRESS
 ```
 
-`ActionRegistry` 按 ActionType 成员选择具体类。完整动作模型分别采用 `StartAction`、`AddAction`、`DropwiseAction`、`TitrateAction`、`CleanAction`、`WaterAction`、`UvAction`、`ShakeAction` 和 `WaitAction`。当前 M1 只实现并装配 WaitAction 与 UvAction；其余动作保持未支持状态。
+`ActionRegistry` 按 ActionType 成员选择具体类。完整动作模型分别采用 `StartAction`、`AddAction`、`DropwiseAction`、`TitrateAction`、`CleanAction`、`WaterAction`、`UvAction`、`ShakeAction` 和 `WaitAction`。当前 ActionRegistry 装配 WaitAction 与 UvAction；液路及振荡通过各自完整静态驱动表装配，正式范围见[滴加运行会话](<runtime-dropwise-service.md>)。[启动纯检查](<startup-inspection.md>)提供就绪复用入口，尚未作为完整 StartAction 加入注册表。
 
 `NativeCommandRegistry` 按 AT1 操作类型选择对应类，例如 `PMOVE`、`MXY`、`MZ`、`VALVE` 和 `HOME`。容器编号和体积先由共享服务转换，不直接作为固件原语。命令参数与应答字段见[Pico 主机协议](<../../../docs/spec/pico-protocol.md>)。
 
