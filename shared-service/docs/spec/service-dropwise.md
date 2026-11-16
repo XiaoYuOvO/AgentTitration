@@ -4,7 +4,7 @@
 
 ServiceApplication 接入仅含一条 Dropwise 的模拟计划，复用[完整父驱动](<dropwise-driver.md>)及可选[后置连续清洗](<dropwise-post-clean-driver.md>)。SupportedPlan.SingleDropwise 的公开值为 single_dropwise；装配方须显式加入 supported_plans 并提供 dropwise_factory，工厂接收原串行业务提交端口和固定快照，返回 DropwiseDriver 的 execute 方法。
 
-默认能力保留 AllWait、SingleUv，正式运行会话的六类装配保持。正常运行时能力和 CLI/MCP 验收随后按依赖接入；本轮交付可显式装配的服务应用入口。预览分析仍支持完整计划，受理由实际能力决定。
+默认能力保留 AllWait、SingleUv；正式能力及 CLI/MCP 验收遵守[滴加运行会话](<runtime-dropwise-service.md>)。应用入口仍要求显式工厂和支持集合，预览分析支持完整计划，受理由实际能力决定。
 
 ## 受理前纯检查
 

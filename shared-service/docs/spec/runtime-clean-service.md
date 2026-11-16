@@ -2,7 +2,7 @@
 
 ## 范围与能力
 
-正式 service run 的恢复宿主在完整设备准备成功后装配[单 Clean 服务](<service-clean.md>)，显式发布 AllWait、SingleUv、SingleWater、SingleAdd、SingleShake 和 SingleClean。single_clean 只表示一条独立 Clean，复用固定 standalone_clean 配置。hardware_verified 保持 false。
+正式 service run 的恢复宿主在完整设备准备成功后装配[单 Clean 服务](<service-clean.md>)。当前完整能力列表由[滴加运行会话](<runtime-dropwise-service.md>)规定，包含 SingleClean。single_clean 只表示一条独立 Clean，复用固定 standalone_clean 配置。hardware_verified 保持 false。
 
 已有未结束任务、设备未决影响或库存占用继续阻止设备准备，阻塞实例只发布 AllWait。恢复不自动驱动旧任务；原中断和名额门禁保持。
 
@@ -22,7 +22,7 @@ RuntimeSimulatedDevice 继续使用[原液路及 RACK 准备](<runtime-shake-ser
 
 MCP 使用正式 stdio、认证 HTTP 和同一运行时完成相同路径，包括去重、完成日志、重启查询及再次执行。沿用既有模拟运动时长钩子及临时目录清理，归属见[MCP 验收](<../../../dsh/docs/spec/mcp-runtime-acceptance.md>)。
 
-原等待、UV、加水、添加、振荡及中断门禁继续回归，能力列表断言更新为 6 类。源码位置为 infrastructure/runtime/recovered-wait-application.ts；关键测试为 tests/service/service-run.windows.test.ts 和 dsh/tests/mcp-runtime.windows.test.ts；单 Clean 应用服务作为回归。
+原等待、UV、加水、添加、振荡及中断门禁继续回归，能力列表断言遵守当前完整装配。源码位置为 infrastructure/runtime/recovered-wait-application.ts；关键测试为 tests/service/service-run.windows.test.ts 和 dsh/tests/mcp-runtime.windows.test.ts；单 Clean 应用服务作为回归。
 
 运行：
 

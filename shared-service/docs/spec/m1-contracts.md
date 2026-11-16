@@ -210,7 +210,7 @@ Fastify 工厂接收已完成初始化的应用、凭据权限对象、实例与
 
 响应顶层是 TObject，包含 service_instance_id，以及 data 或 error 中恰好一项。写响应另含可空 request_id 和 request_registered。有效请求的响应沿用小写 request_id；无法取得有效标识时返回 null。ApiError 保存 code、message 和 JSON details。通用 RequestRecord.result 保留原 JSON 结果，其他字段保持闭合。JSON 值共用固定标识 urn:agent-titration:json-value:v1，通过引用复用。共享校验器和 HTTP 装配各注册该定义一次；生成的 Schema 集合包含该定义。成功受理为 202，读取与预览为 200；错误分类沿用[客户端 API](<../../../docs/spec/client-api.md#错误结构与分类>)。
 
-ServiceSnapshot 分开保存 runtime_identity、startup_status、storage_status、storage_epoch、device_ready 和用途能力。device_mode 固定 simulated，hardware_verified 固定 false。可选 startup_blocked 使用 RuntimeStartupBlockReason 闭合枚举，保存只读启动原因。supported_plans 声明本实例显式装配的计划子集，受理服务使用完整静态驱动表。正常独立运行会话按[清洗装配](<runtime-clean-service.md>)发布六类能力，单滴加的正式运行时装配随后接入。对应操作是否可调用由能力位决定，服务查询成功不表示设备就绪。独立进程遵守[启动装配](<runtime-directory.md#m1-独立启动>)，软件等待分支只装配 all_wait。
+ServiceSnapshot 分开保存 runtime_identity、startup_status、storage_status、storage_epoch、device_ready 和用途能力。device_mode 固定 simulated，hardware_verified 固定 false。可选 startup_blocked 使用 RuntimeStartupBlockReason 闭合枚举，保存只读启动原因。supported_plans 声明本实例显式装配的计划子集，受理服务使用完整静态驱动表。正常独立运行会话按[滴加装配](<runtime-dropwise-service.md>)发布七类能力。对应操作是否可调用由能力位决定，服务查询成功不表示设备就绪。独立进程遵守[启动装配](<runtime-directory.md#m1-独立启动>)，软件等待分支只装配 all_wait。
 
 CLI 使用显式 --runtime 和 management 凭据，复用 readDiscovery 与 AuthenticatedHttpClient。目录预期身份由只读 Win32 查询取得，不尝试获取服务独占锁。每次调用仍核对发现文件、认证服务、目录和当前实例。令牌只在凭据适配内部读取，不接受命令行令牌值。写命令要求调用方提供原 service_instance_id，不能用新发现实例替换旧值。request_id 可省略，在首次发送前生成并保持；超时不重投。
 

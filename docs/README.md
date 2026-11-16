@@ -111,6 +111,7 @@
 - [滴加父动作完成](<../shared-service/docs/spec/dropwise-completion.md>)在零次后置清洗时保留可信余液，原子保存任务结果和液路完成记录。代码与验证见[完成提交说明](<../shared-service/docs/impl/dropwise-completion.md>)。
 - [完整滴加驱动](<../shared-service/docs/spec/dropwise-driver.md>)串联检查、补取、固定分份排液、等待续接、可选后置清洗和父动作完成。代码与验证见[完整滴加说明](<../shared-service/docs/impl/dropwise-driver.md>)。
 - [单滴加服务受理](<../shared-service/docs/spec/service-dropwise.md>)规定显式工厂、受理前纯检查、原期限继续及故障名额保留。代码与验证见[服务受理说明](<../shared-service/docs/impl/service-dropwise.md>)。
+- [正式单滴加运行时](<../shared-service/docs/spec/runtime-dropwise-service.md>)规定七类能力及真实CLI/MCP的23步、10份、后置清洗与重启累计库存验收。
 - [滴加后置清洗定位](<../shared-service/docs/spec/dropwise-post-clean-position.md>)在总量送满后复核空针筒，使用固定后置废液位定位至清洗取液阀阶段。代码与验证见[后置定位说明](<../shared-service/docs/impl/dropwise-post-clean-position.md>)。
 - [滴加后置取液阀](<../shared-service/docs/spec/dropwise-post-clean-intake-valve.md>)在固定后置废液位切换取液输出，保持最终份及预算并进入清洗吸液阶段。代码与验证见[后置取液阀说明](<../shared-service/docs/impl/dropwise-post-clean-intake-valve.md>)。
 - [滴加后置吸液与等待](<../shared-service/docs/spec/dropwise-post-clean-intake-pump.md>)按独立后置量结算清洗液库存，保存原期限并在到期后推进排液阀。代码与验证见[后置吸液说明](<../shared-service/docs/impl/dropwise-post-clean-intake-pump.md>)。

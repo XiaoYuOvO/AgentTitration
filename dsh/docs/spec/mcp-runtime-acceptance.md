@@ -2,7 +2,7 @@
 
 ## 目标
 
-MCP 通过正式 CLI 启动的共享服务完成等待、单 UV、单加水、单添加、单振荡及单独立清洗。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
+MCP 通过正式 CLI 启动的共享服务完成等待、单 UV、单加水、单添加、单振荡、单独立清洗及单滴加。客户端和服务分别运行于独立进程。接口行为沿用[MCP 工具契约](<mcp-tools.md>)，启动与恢复沿用[独立模拟 UV 服务](<../../../shared-service/docs/spec/runtime-uv-service.md>)。
 
 ## 装配
 
@@ -10,7 +10,7 @@ MCP 通过正式 CLI 启动的共享服务完成等待、单 UV、单加水、�
 
 MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具读取 mcp 用途凭据并经过认证 HTTP。测试通过工具提交和查询任务。执行阶段不直接取得应用、写入器或设备对象。
 
-测试加载钩子只把模拟传输的运动时长固定为 5000 ms。其余装配仍由正式入口完成。客户端退出前，工具必须读到 running 和非空在途单元，避免把退出前已完成的 UV 当成在途验收。
+既有测试加载钩子只把模拟传输的运动时长固定为5000ms。新增单滴加用例通过夹具 delayed_motion=false 跳过该钩子，使用正式默认100ms，其余装配均由正式入口完成。客户端退出前，工具必须读到 running 和非空在途单元，避免把退出前已完成的 UV 当成在途验收。
 
 服务退出使用现有测试子进程入口转交 SIGINT 或 SIGTERM。客户端和服务退出均等待进程关闭。测试完成后核对临时目录绝对路径，再删除测试目录。
 
@@ -18,7 +18,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 正常路径依次验证：
 
-1. 服务诊断披露 all_wait、single_uv、single_water、single_add、single_shake、single_clean 和 hardware_verified=false。
+1. 服务诊断披露 all_wait、single_uv、single_water、single_add、single_shake、single_clean、single_dropwise 和 hardware_verified=false。
 2. 默认预览只返回预览结果。
 3. 同步等待计划成功，再异步提交 500 步 UV。
 4. 同一 request_id 再次提交返回同一 task_id。
@@ -34,6 +34,8 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 单振荡路径使用[正式 RACK 准备](<../../../shared-service/docs/spec/runtime-shake-service.md>)。工具提交 2 次完整往返，重复请求返回同一任务；完成后核对父 Done、固定起点、循环数和权威日志。退出后重读完整发布链，确认 RACK 可信停止在起点，液路与来源库存保持；重启后查询旧任务并执行新振荡，初始化文件及凭据保持原字节。
 
 单独立清洗使用[正式清洗装配](<../../../shared-service/docs/spec/runtime-clean-service.md>)。工具提交 2 次清洗循环，重复请求返回同一任务；核对空预算、Clean Done 和权威日志。退出后完整发布链核对针筒为空、安全高度、液路完成事件与共享清洗/WATER 库存精确扣减。重启后查询原任务与日志并再次清洗，库存累计扣减，初始化文件及凭据保持原字节。
+
+单滴加使用[正式滴加装配](<../../../shared-service/docs/spec/runtime-dropwise-service.md>)。工具提交575nl/23步、固定10份及2次后置清洗，核对同请求去重、原期限继续、父 Done 和预算。退出后完整发布链核对药品575nl及共享清洗/WATER合计13500000nl扣减、空针筒、安全高度及液路完成事件。重启查询原任务和相同权威日志，再执行新滴加，库存累计扣减，初始化文件及凭据保持原字节。
 
 恢复路径使用 3600 秒等待任务。工具确认任务已运行后退出服务，再启动新实例。新 MCP 会话必须读到 interrupted、RECOVERY_REQUIRED 和原进度。诊断显示 all_wait，新的等待提交仍由实验名额门禁拒绝。原请求登记只属于旧实例，任务恢复不重建旧请求登记。
 
