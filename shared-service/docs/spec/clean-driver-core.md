@@ -2,9 +2,9 @@
 
 ## 范围与装配
 
-CleanDriver 共用前、后置及独立清洗的阶段循环。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)与[独立驱动](<standalone-clean-driver.md>)通过具体 CleanDriverScope 装配，已有公开入口保持原行为。
+CleanDriver 共用前、后置及独立清洗的阶段循环。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)、[独立驱动](<standalone-clean-driver.md>)与[滴加后置驱动](<dropwise-post-clean-driver.md>)通过具体 CleanDriverScope 装配，已有公开入口保持原行为。
 
-共用核心放在 application/tasks/clean-driver*.ts。执行契约使用 CleanDriverStatus、CleanDriverCode 和有限失败联合。请求、范围、执行器与阶段服务按 CleanDriverAction（ActionType.Add | ActionType.Clean）关联类型，默认 ActionType.Add。具体入口保留各自动作类型和原返回字段。
+共用核心放在 application/tasks/clean-driver*.ts。执行契约使用 CleanDriverStatus、CleanDriverCode 和有限失败联合。请求、范围、执行器与阶段服务按 CleanDriverAction（ActionType.Add | ActionType.Clean | ActionType.Dropwise）关联类型，默认 ActionType.Add。具体入口保留各自动作类型和原返回字段。
 
 CleanDriverScope 定义 initial、read、executors 和固定阶段表。受控上下文提供固定定义、当前任务、当前设备、保留动作判别的未完成父进度和共用清洗视图，并提供位置决策与查询资格。固定定义由各范围复核，实时实体每步读回。
 
