@@ -18,6 +18,7 @@ export const openErrorBoundaries = {
     "resource.fault_code": "资源观测接收设备扩展故障。",
     "terminalResult.reason": "拒绝结果保留协议原始原因。",
     "M1CapabilityResultSchema.reason": "CAPS 结果头接收 AT1 协议扩展原因，沿用 ResultHead 边界。",
+    "M1ArmResultSchema.reason": "ARM 原始结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1PlatformStateResultSchema.reason": "平台 STATE 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1IdleHaltResultSchema.reason": "无活动 HALT 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1PumpResultSchema.reason": "PMOVE 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",

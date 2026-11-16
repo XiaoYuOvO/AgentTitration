@@ -39,6 +39,7 @@ export const M1CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next
   can_halt: Type.Boolean(), can_report_executed_steps: Type.Boolean(), ref_required: Type.Boolean(), min_position: nullable(Steps), max_position: nullable(Steps),
   max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
 export const M1CapabilityResultSchema = terminal(NativeOperation.Capabilities, M1CapabilityPayloadSchema);
+export const M1ArmResultSchema = terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode }));
 export const M1PlatformStateResultSchema = terminal(NativeOperation.State, platform);
 export const M1IdleHaltPayloadSchema = closed({ target_id: Type.Literal(0), state_version: ProtocolVersion, mode,
   b1_stop_state: Type.Enum(StopState), b2_stop_state: Type.Enum(StopState), target_operation: Type.Literal(ResultPresence.None),
@@ -67,7 +68,7 @@ const terminalResult = Type.Union([
   M1CapabilityResultSchema, M1IdleHaltResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
-  terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode })),
+  M1ArmResultSchema,
   terminal(NativeOperation.Disarm, closed({ state_version: ProtocolVersion, mode })),
   terminal(NativeOperation.Recover, closed({ state_version: ProtocolVersion, mode })),
   terminal(NativeOperation.Enable, closed({ state_version: ProtocolVersion, board: BoardSchema, enable_status: enumeration([EnableStatus.Confirmed, EnableStatus.Unknown]) })),

@@ -181,6 +181,21 @@ class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabiliti
     return capabilityProjectors[result.payload.resource].project(context, result.payload);
   }
 }
+class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
+  override resource(): DeviceResource.System { return DeviceResource.System; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Arm], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.Arm && command.params.state_version === current.protocol_state_version
+      && result.payload.state_version > command.params.state_version;
+  }
+  override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.Arm]): SimulationDevice {
+    context.connected();
+    const current = context.input.device.value;
+    requireState(current.mode === MotionMode.Unarmed && current.armed.knowledge === PhysicalKnowledge.Known && current.armed.value === false
+      && current.protocol_state_version !== null && payload.state_version > current.protocol_state_version && current.unresolved_effects.length === 0);
+    return { ...current, device_state_version: context.version, protocol_state_version: payload.state_version, mode: payload.mode,
+      armed: context.known(true, PhysicalBasis.CommandDerived) };
+  }
+}
 class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
   override resource(): DeviceResource.Platform { return DeviceResource.Platform; }
   override matches(command: NativeCommandDescription): boolean {
@@ -357,6 +372,7 @@ class RackMotionProjector extends TerminalProjector<NativeOperation.RackMove> {
   }
 }
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
+  [NativeOperation.Arm]: new ArmStateProjector(),
   [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(), [NativeOperation.RackMove]: new RackMotionProjector(),
   [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });

@@ -3,7 +3,7 @@ import type { Static, TProperties } from "@sinclair/typebox";
 import { EntityKind, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { DeviceResource, PumpSchema, RequestId } from "./device.js";
-import { M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema, M1ValvePayloadSchema, M1ValveResultSchema, M1PumpResultSchema, M1PlatformStateResultSchema, M1XyResultSchema, M1ZResultSchema, M1RackResultSchema } from "./device-observation.js";
+import { M1ArmResultSchema, M1DeviceObservationSchema, M1CapabilityPayloadSchema, M1CapabilityResultSchema, M1IdleHaltPayloadSchema, M1IdleHaltResultSchema, M1ValvePayloadSchema, M1ValveResultSchema, M1PumpResultSchema, M1PlatformStateResultSchema, M1XyResultSchema, M1ZResultSchema, M1RackResultSchema } from "./device-observation.js";
 import { Effect, EvidenceBasis, MotionMode, StopState, TerminalCode } from "./device-results.js";
 import { ObservationKind } from "./journal.js";
 import { CorrelationSchema, FactIdentitySchema, JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
@@ -21,6 +21,9 @@ const platformState = closed({ kind: Type.Literal(ObservationKind.Terminal), res
 export type DeviceStatePositionResource = Static<typeof positionResource>;
 export type DeviceStateMotionResource = Static<typeof motionResource>;
 export type DeviceStateCapabilityResource = Static<typeof capabilityResource>;
+const arm = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1ArmResultSchema.properties,
+  result_code: Type.Literal(TerminalCode.Ok), effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Software),
+  payload: closed({ ...M1ArmResultSchema.properties.payload.properties, mode: Type.Literal(MotionMode.Idle) }) }) });
 const idleHalt = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1IdleHaltResultSchema.properties,
   result_code: Type.Literal(TerminalCode.Ok), effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Board),
   payload: closed({ ...M1IdleHaltPayloadSchema.properties, mode: Type.Union([Type.Literal(MotionMode.Hold), Type.Literal(MotionMode.Fault)]),
@@ -37,7 +40,7 @@ const zMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: c
 const rackMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...M1RackResultSchema.properties,
   result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
 export const DeviceStateObservationSchema = Type.Union([M1DeviceObservationSchema.anyOf[1],
-  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), capabilityObservation, idleHalt, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion]);
+  closed({ ...M1DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), capabilityObservation, idleHalt, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion, arm]);
 export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: DeviceStateObservationSchema }) });
 export const DeviceStatePreparationSchema = closed({ device: SimulationDeviceEntitySchema, evidence: DeviceStateEvidenceSchema, commit_id: Uuid });
