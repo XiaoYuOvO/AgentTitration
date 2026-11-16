@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
+import { StartupInspectionCommitSchema, StartupInspectionRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
@@ -73,6 +74,8 @@ const schemas = {
   AddBatchFinishRecord: AddBatchFinishRecordSchema,
   AddTargetCommit: AddTargetCommitSchema,
   AddTargetRecord: AddTargetRecordSchema,
+  StartupInspectionCommit: StartupInspectionCommitSchema,
+  StartupInspectionRecord: StartupInspectionRecordSchema,
   AddLifecycleCommit: AddLifecycleCommitSchema,
   AddLifecycleRecord: AddLifecycleRecordSchema,
   AddIntakeCommit: AddIntakeCommitSchema,

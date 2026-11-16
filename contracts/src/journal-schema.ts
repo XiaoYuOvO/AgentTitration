@@ -94,6 +94,7 @@ export enum JournalEventType {
   WaterLifecycleCommitted = "water_lifecycle_committed",
   AddLifecycleCommitted = "add_lifecycle_committed",
   DropwiseLifecycleCommitted = "dropwise_lifecycle_committed",
+  StartupLifecycleCommitted = "startup_lifecycle_committed",
   ShakeLifecycleCommitted = "shake_lifecycle_committed",
   EffectCommitted = "effect_committed",
   VisionContextCommitted = "vision_context_committed",
