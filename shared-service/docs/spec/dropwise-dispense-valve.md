@@ -36,4 +36,4 @@ unit.next_progress保存Dispense/pump，父node_index加1。本次选量、零�
 
 独立模拟Pico从真实检查、目标准备及目标定位，或完整来源补取抬针后定位开始切阀。验证实际排液输出、内容预算份状态库存原值、完整重放及回执幂等。关键持久化覆盖同步前零发送、旧版本/父节点/来源及添加范围拒绝、预留和结算的份状态/预算/下一阶段/来源依赖篡改在私存与合法哈希重放拒绝、两阶段同步失败、UNKNOWN及恢复后拒绝旧候选。
 
-先单独提交方案再编码，关键验证从第1轮最多3轮。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker、8GiB堆上限；回归滴加目标定位、来源阀和原添加/加水阀。保留用户文件和运行数据，正式服务保持6类动作准入；M1-G2全部验收后暂停供第二轮人工审查。
+先单独提交方案再编码，关键验证从第1轮最多3轮。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker、8GiB堆上限；回归滴加目标定位、来源阀和原添加/加水阀。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)；M1-G2全部验收后暂停供第二轮人工审查。

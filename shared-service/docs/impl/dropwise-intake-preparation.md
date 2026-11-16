@@ -29,4 +29,4 @@ prepareDropwiseIntake 使用区别于父节点的新 UUID，将传输建立为 S
 
 关键验证通过：本功能 10 项、滴加首次检查 12 项、检查提交持久化 9 项、添加取液准备 9 项、加水生命周期 16 项，共 56 项。类型检查、契约生成及 lint 通过；lint 为 0 错误、139 条警告，其中本上下文 currentParent 新增 1 条复杂度警告。
 
-[来源准备提交](<dropwise-intake-commit.md>)已接入单任务同步发布、私存重算与重放，[来源定位](<dropwise-source-position.md>)已接入三阶段及新鲜查询。来源取液阀和泵继续接入，正式服务保持现有 6 类动作准入。
+[来源准备提交](<dropwise-intake-commit.md>)已接入单任务同步发布、私存重算与重放，[来源定位](<dropwise-source-position.md>)已接入三阶段及新鲜查询。[连续取液驱动](<dropwise-intake-driver.md>)串联来源阀、泵及抬针，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

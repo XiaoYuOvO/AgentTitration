@@ -2,7 +2,7 @@
 
 ## 范围
 
-[批次收尾](<dropwise-batch-commit.md>)送满固定总量并发布PostClean后，completeDropwiseTaskCommit结束父滴加。0次后置清洗允许已知空内容或同来源同批的可信余液；正次数须经[末次抬针](<dropwise-post-clean-lift-after.md>)完成固定全部清洗并在废液位安全Z0确认精确空内容，符合[滴加行为](<action-behavior.md#滴加>)。完整正次数驱动及正式服务准入继续按依赖推进。
+[批次收尾](<dropwise-batch-commit.md>)送满固定总量并发布PostClean后，completeDropwiseTaskCommit结束父滴加。0次后置清洗允许已知空内容或同来源同批的可信余液；正次数由[后置清洗连续驱动](<dropwise-post-clean-driver.md>)完成固定全部清洗及[末次抬针](<dropwise-post-clean-lift-after.md>)，在废液位安全Z0确认精确空内容，符合[滴加行为](<action-behavior.md#滴加>)。[完整滴加驱动](<dropwise-driver.md>)调用本完成入口，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 受控上下文
 

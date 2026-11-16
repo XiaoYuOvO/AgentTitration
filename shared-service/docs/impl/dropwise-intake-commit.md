@@ -22,4 +22,4 @@
 
 关键验证通过：新增持久化 9 项、来源纯准备 10 项、检查应用提交 7 项、检查持久化 9 项、模拟重放 1 项，共 36 项。类型检查、139 份契约生成及 lint 通过；lint 为 0 错误、139 条警告。
 
-[来源定位](<dropwise-source-position.md>)已接入抬针、平移、下针与查询；来源取液阀与泵继续接入，正式服务保持现有 6 类动作准入。
+[来源定位](<dropwise-source-position.md>)已接入抬针、平移、下针与查询；[连续取液驱动](<dropwise-intake-driver.md>)串联来源阀、泵及抬针，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

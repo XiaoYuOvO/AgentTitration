@@ -2,7 +2,7 @@
 
 ## 范围与当前捕获
 
-[后置废液位定位](<dropwise-post-clean-position.md>)或[循环交接](<dropwise-post-clean-cycle.md>)停在PostClean/IntakeValve后，本入口按固定后置阀参数切换取液输出，成功进入清洗Aspirate。支持固定正次数内的液路循环，末次抬针和完整父驱动继续接入，正式服务准入保持。
+[后置废液位定位](<dropwise-post-clean-position.md>)或[循环交接](<dropwise-post-clean-cycle.md>)停在PostClean/IntakeValve后，本入口按固定后置阀参数切换取液输出，成功进入清洗Aspirate。固定正次数内的液路循环及末次抬针由[后置清洗连续驱动](<dropwise-post-clean-driver.md>)串联，父动作由[完整滴加驱动](<dropwise-driver.md>)完成；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 DropwisePostCleanContext.createIntake复用[已送量捕获](<dropwise-post-clean-position.md#已送量捕获>)，核对固定动作正次数及合法循环、固定废液位、父子无在途、空期限和不同节点。首循环使用原0/1药品来源捕获，后续使用唯一固定清洗液来源；原create和初始定位继续限定首循环及药品来源。
 

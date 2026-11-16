@@ -32,8 +32,8 @@ FinishBatchMatcher读取当前私存任务和设备，核对设备预期存储�
 
 扩展contracts/dropwise-lifecycle-commit、application/tasks/dropwise-lifecycle-draft、持久化dropwise-lifecycle-validation及business-dropwise-lifecycle-matching；接入现有业务草稿与日志Codec校验，更新scripts/generate.mjs，无新增依赖。
 
-独立模拟Pico通过直接复用和完整补取两条入口完成实际排液与抬针，再提交首份收尾。验证Interval固定下一份、期限及预算原值、零新增发送、完整重放和回执幂等。部分份Target/Source、最终余液PostClean与空内容清洗分支用真实纯泵及抬针结果核对同一私存匹配器，不伪称已完成多份统一驱动。
+独立模拟Pico通过直接复用和完整补取两条入口完成实际排液与抬针，再提交首份收尾。验证Interval固定下一份、期限及预算原值、零新增发送、完整重放和回执幂等。部分份Target/Source、最终余液PostClean与空内容清洗分支用真实纯泵及抬针结果核对同一私存匹配器；完整多份串联由[完整滴加驱动](<dropwise-driver.md>)覆盖。
 
 主要故障覆盖同步前旧值可见、排队旧候选、同步失败冻结，合法结构的份/期限/预算/依赖/身份/设备版本篡改在私存及合法哈希重放拒绝，同版本读取副本不能改变分支，闭合变体与本地任务模式拒绝，以及交接前后正式恢复拒绝旧候选。
 
-先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限，回归批次纯收尾、目标准备持久化、排液抬针发送和原添加收尾提交。关键验证最多3轮。保留用户文件与运行数据，正式服务保持6类准入，M1-G2全验收后暂停人工审查。
+先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限，回归批次纯收尾、目标准备持久化、排液抬针发送和原添加收尾提交。关键验证最多3轮。保留用户文件与运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)，M1-G2全验收后暂停人工审查。

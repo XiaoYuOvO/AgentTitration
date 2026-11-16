@@ -34,4 +34,4 @@
 
 本功能候选9项、实际发送及持久化8项通过，覆盖部分份、非最终满份和最终份的期限规则。预留与结算的10种合法结构篡改均在私存及合法哈希重放拒绝；联合回归和构建结果见[收尾验证说明](<dropwise-batch-finish.md#验证入口与范围>)。
 
-[排液后抬针](<dropwise-dispense-lift.md>)承接已确认的Dispense/lift_after，抬至安全高度后保存Done；随后经[收尾提交](<dropwise-batch-commit.md>)和[下一份选择](<dropwise-next-portion.md>)继续准备。统一驱动继续接入，正式服务保持现有6类动作准入。
+[排液后抬针](<dropwise-dispense-lift.md>)承接已确认的Dispense/lift_after，抬至安全高度后保存Done；随后经[收尾提交](<dropwise-batch-commit.md>)和[下一份选择](<dropwise-next-portion.md>)继续准备。各阶段由[完整滴加父驱动](<dropwise-driver.md>)串联，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

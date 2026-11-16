@@ -2,7 +2,7 @@
 
 ## 范围与能力发布
 
-正式 service run 在恢复宿主显式装配[单振荡服务受理](<service-shake.md>)，并按[清洗运行会话](<runtime-clean-service.md>)发布包含 SingleShake 的 6 类能力；hardware_verified 保持 false。原未结束任务、设备未知影响或库存占用仍阻止设备准备，阻塞实例只发布 AllWait。
+正式 service run 在恢复宿主显式装配[单振荡服务受理](<service-shake.md>)，本模块规定 RACK 准备与停止依据；当前能力发布及完整装配统一见[单滴加运行装配](<runtime-dropwise-service.md>)，hardware_verified 保持 false。原未结束任务、设备未知影响或库存占用仍阻止设备准备，阻塞实例只发布 AllWait。
 
 ## RACK 准备与停止依据
 

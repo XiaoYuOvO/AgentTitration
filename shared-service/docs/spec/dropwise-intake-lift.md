@@ -2,7 +2,7 @@
 
 ## 范围与当前前提
 
-[来源取液泵](<dropwise-intake-pump.md>)完整成功后，滴加处于 Aspirate/lift_after。本入口复用原定位运动、两实体提交及发送流程，将 Z 抬至安全高度 0。成功后保持 Aspirate，传输进入 Done，目标准备后续承接。
+[来源取液泵](<dropwise-intake-pump.md>)完整成功后，滴加处于 Aspirate/lift_after。本入口复用原定位运动、两实体提交及发送流程，将 Z 抬至安全高度 0。成功后保持 Aspirate，传输进入 Done，由[目标准备](<dropwise-target-commit.md>)承接；完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 DropwiseSourceContext 增加 createIntakeLift，限定 Aspirate 且 confirmed_steps 等于 selected_steps。原 create 和 createAspirate 继续要求确认量为 0。内部捕获共用当前 Running、动作身份、固定分份、预算、来源、批次及标定核对。
 
@@ -38,4 +38,4 @@ DropwiseIntakeLiftContext 浅继承来源上下文，限定 LiftAfter。暂停�
 
 独立模拟 Worker 串联真实 Accepted、检查、准备、来源定位、取液阀和泵，再执行抬针。覆盖空内容和分数余液的成功交接与完整重放；预留同步前零发送、旧版本/父节点/来源与添加范围拒绝；预留和结算的份状态或来源依赖篡改在私存及合法哈希重放中拒绝；两阶段同步失败、UNKNOWN、正式恢复与旧结算拒绝。
 
-先单独提交方案再编码。类型检查、构建、契约生成及 lint；Vitest 按文件 forks、单 Worker、8GiB 堆上限运行，回归滴加取液泵及原添加和清洗抬针。本功能关键验证从第1轮计数最多3轮。保留用户文件和运行数据，正式服务保持现有6类准入。
+先单独提交方案再编码。类型检查、构建、契约生成及 lint；Vitest 按文件 forks、单 Worker、8GiB 堆上限运行，回归滴加取液泵及原添加和清洗抬针。本功能关键验证从第1轮计数最多3轮。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。

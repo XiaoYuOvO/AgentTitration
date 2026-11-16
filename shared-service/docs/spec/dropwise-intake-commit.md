@@ -4,7 +4,7 @@
 
 prepareDropwiseIntakeCommit 将[来源补取准备](<dropwise-intake-preparation.md>)保存为单任务提交。输入为当前任务、设备、库存、now_ms，身份为 commit_id、operation_id、parent_node_id、transfer_node_id 和 correlation。父节点须匹配当前进度，新节点通过原准备入口验证。
 
-候选沿用 prepareDropwiseIntake，保留固定分份、已有精确分数内容和完整当前前提。只发布 Source/lift 任务及所选量和设备、来源库存依赖；预算、设备及库存保持原值，实际定位、阀泵与取液结算后续接入。
+候选沿用 prepareDropwiseIntake，保留固定分份、已有精确分数内容和完整当前前提。只发布 Source/lift 任务及所选量和设备、来源库存依赖；预算、设备及库存保持原值。实际定位、阀泵与取液结算由[来源连续驱动](<dropwise-intake-driver.md>)执行，完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 ## 闭合生命周期联合
 
@@ -16,7 +16,7 @@ changes 恰好一个已有任务替换，input_event_ids 和 settlement_keys 为
 
 ## 私存与重放
 
-滴加生命周期匹配器按静态完整操作表选择 Inspect、PrepareIntake 或 PrepareTarget 的具体匹配器。Inspect 复用原检查匹配函数。取液准备读取当前私存任务、设备与库存，核对设备和目标库存存储版本，从当前全部库存重建原候选并逐值比较。目标准备读取当前任务和设备，按原份内选量入口重算。任务 CAS 沿用原规则；外部读取副本不能修改同版本基值后伪造选量。
+滴加生命周期匹配器按静态完整操作表选择各操作的具体匹配器。Inspect 复用原检查匹配函数。取液准备读取当前私存任务、设备与库存，核对设备和目标库存存储版本，从当前全部库存重建原候选并逐值比较。目标准备读取当前任务和设备，按原份内选量入口重算。任务 CAS 沿用原规则；外部读取副本不能修改同版本基值后伪造选量。
 
 业务提交与日志重放均强制经过相同匹配。单任务内容、份量、预算、传输选量、来源依赖、身份与版本必须同值，合法哈希不能替代业务重算。
 
@@ -37,4 +37,4 @@ npm run lint
 node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/persistence/dropwise-intake-commit.test.ts --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192
 ```
 
-回归滴加来源纯准备、应用检查提交、检查持久化和模拟重放。沿用原生枚举、具体判别变体、受控上下文与冻结规则，无新增依赖。先单独提交方案再编码；本功能关键验证从第 1 轮计数，最多 3 轮，保留用户变更及旧运行数据。正式服务保持现有 6 类准入。
+回归滴加来源纯准备、应用检查提交、检查持久化和模拟重放。沿用原生枚举、具体判别变体、受控上下文与冻结规则，无新增依赖。先单独提交方案再编码；本功能关键验证从第 1 轮计数，最多 3 轮，保留用户变更及旧运行数据。正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。

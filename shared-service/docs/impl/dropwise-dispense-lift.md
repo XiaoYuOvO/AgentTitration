@@ -34,4 +34,4 @@ DropwiseDispenseLiftContext浅继承目标上下文，create限定LiftAfter，cr
 
 本功能候选10项、实际发送及持久化8项通过，抬针保留已结算份间期限。联合回归和构建结果见[收尾验证说明](<dropwise-batch-finish.md#验证入口与范围>)。
 
-[批次收尾](<dropwise-batch-finish.md>)承接Dispense/done并选择份内续批、下一份或后置清洗；生命周期提交及份间等待门控继续接入，正式服务保持现有6类动作准入。
+[批次收尾](<dropwise-batch-finish.md>)承接Dispense/done并选择份内续批、下一份或后置清洗；[完整滴加父驱动](<dropwise-driver.md>)串联原生命周期提交及份间等待门控，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

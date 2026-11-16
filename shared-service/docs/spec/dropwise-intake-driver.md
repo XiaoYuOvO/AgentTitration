@@ -4,7 +4,7 @@
 
 DropwiseIntakeDriver使用[共用阶段核心](<dispense-driver-core.md>)串联已准备来源批次的定位、查询、切阀、吸液和安全抬针。入口为Dropwise/Source且传输Lift，完成返回Aspirate/Done，父动作保持未完成，调用方再提交[目标准备](<dropwise-target-commit.md>)。
 
-请求按ActionType.Dropwise绑定任务版本、动作身份、动作下标和来源传输节点。结果、闭合错误及构造依赖沿用共用驱动；本轮不新增日志事件、业务提交或定位锚点。完整父驱动及目标排液等待另行接入，正式服务保持6类动作。
+请求按ActionType.Dropwise绑定任务版本、动作身份、动作下标和来源传输节点。结果、闭合错误及构造依赖沿用共用驱动，不新增日志事件、业务提交或定位锚点。[完整滴加驱动](<dropwise-driver.md>)调用本驱动，并通过[目标连续驱动](<dropwise-dispense-driver.md>)承接排液与等待；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 受控上下文
 

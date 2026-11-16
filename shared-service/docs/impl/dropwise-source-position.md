@@ -28,4 +28,4 @@ DropwiseSourceContext 核对当前 Running/Source、身份、空暂停及在途�
 
 当前验证通过：纯定位候选 7 项、模拟定位执行 9 项、补取准备 10 项、准备持久化 9 项、原添加来源定位 9 项及加水定位 13 项，共 57 项关键测试与回归。类型检查、139 份契约生成及 lint 通过；lint 为 0 错误、141 条警告，其中新增来源状态和前提检查各有 1 条复杂度警告。
 
-[来源取液阀](<dropwise-intake-valve.md>)已接入，成功后进入 Aspirate/pump。来源取液泵和安全抬针继续接入，正式服务保持现有 6 类动作准入。
+[来源取液阀](<dropwise-intake-valve.md>)已接入，成功后进入 Aspirate/pump。[连续取液驱动](<dropwise-intake-driver.md>)串联来源泵和安全抬针，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

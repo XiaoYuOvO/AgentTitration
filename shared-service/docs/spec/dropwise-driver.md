@@ -10,7 +10,7 @@ DropwiseExecutionCode包含DriverBusy、DriverBlocked、InvalidState、StateChan
 
 ## 受控初始与读回
 
-DropwiseDriverContext以固定ValidatedTaskDefinition捕获当前任务、结构有效的设备及now_ms。请求须绑定当前动作、下标和父节点。任务为Running，或未开始且空进度的Accepted；无暂停、取消、在途及完成时间。当前动作须为Dropwise，正次数沿已验证清洗及收尾入口执行，正式服务准入保持。
+DropwiseDriverContext以固定ValidatedTaskDefinition捕获当前任务、结构有效的设备及now_ms。请求须绑定当前动作、下标和父节点。任务为Running，或未开始且空进度的Accepted；无暂停、取消、在途及完成时间。当前动作须为Dropwise，正次数沿[后置清洗连续驱动](<dropwise-post-clean-driver.md>)及[父完成入口](<dropwise-completion.md>)执行；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 初始只接受空进度、Inspect，或当前已持久化Dispense/Pump、PostClean/Settle等待点；任务版本必须匹配请求，父节点为UUID。运行期间读回复用固定定义，保持原父身份，允许原阶段表推进。当前父进度须未完成且pending为空。传输和清洗子请求分别使用对应子节点及当前任务版本，不把父节点当子节点。
 
@@ -41,7 +41,7 @@ DropwiseDriverContext以固定ValidatedTaskDefinition捕获当前任务、结构
 
 请求及快照引用复制，忙碌调用拒绝。检查返回Paused时保存原普通/锁定权限。运行期间首个错误保留原代码并阻塞实例，UNKNOWN或未刷盘结算保留原预留并停止后续派发。跨等待两类代次变化同样阻塞。
 
-末动作完成使任务Succeeded；有后续动作时保持Running并交接下标，本驱动只完成请求绑定的当前滴加动作。后置清洗已通过具体子驱动装配，滴定及正式入口继续按各自方案接入。
+末动作完成使任务Succeeded；有后续动作时保持Running并交接下标，本驱动只完成请求绑定的当前滴加动作。后置清洗由[后置清洗连续驱动](<dropwise-post-clean-driver.md>)执行，正式单滴加入口按[单滴加运行装配](<runtime-dropwise-service.md>)调用本驱动；滴定沿独立方案推进。
 
 ## 文件与验收
 

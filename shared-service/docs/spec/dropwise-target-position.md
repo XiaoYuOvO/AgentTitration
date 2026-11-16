@@ -40,4 +40,4 @@ DropwiseTargetPositionQueryContext按完整定位阶段子集表选择查询，L
 
 独立模拟Pico测试从真实Accepted检查及目标提交、或完整来源补取抬针后目标提交开始，完成查询和定位至Valve，核对预算份状态、内容、库存及完整重放。直接入口验证非零Z缺版本从准备锚点查询。关键故障覆盖旧版本/父节点/来源及添加范围、同步前零发送、两阶段同步失败、UNKNOWN、错误锚点、私存及合法哈希重放对份量和来源依赖篡改的拒绝、正式恢复保留预算并拒绝旧预留。
 
-新增actions/dropwise-target-context.ts、dropwise-target-position.ts及tasks/dropwise-target-position-transition.ts、query.ts、executor.ts；仅扩原定位工厂、范围和锚点。沿用枚举、浅继承和静态完整表，无新增依赖。先单独提交方案再编码，关键验证从第1轮最多3轮。运行npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限，回归滴加来源定位、目标提交和原添加目标定位。保留用户文件和运行数据，正式服务保持6类准入；M1-G2全部验收后暂停供人工审查。
+新增actions/dropwise-target-context.ts、dropwise-target-position.ts及tasks/dropwise-target-position-transition.ts、query.ts、executor.ts；仅扩原定位工厂、范围和锚点。沿用枚举、浅继承和静态完整表，无新增依赖。先单独提交方案再编码，关键验证从第1轮最多3轮。运行npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限，回归滴加来源定位、目标提交和原添加目标定位。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)；M1-G2全部验收后暂停供人工审查。

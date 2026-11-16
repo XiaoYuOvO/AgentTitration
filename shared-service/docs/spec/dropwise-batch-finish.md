@@ -2,7 +2,7 @@
 
 ## 范围与计时边界
 
-[排液后抬针](<dropwise-dispense-lift.md>)的Dispense/done承接本次实际排液传输。本功能保存整份完成的截止点，并生成后续单任务交接候选；[收尾提交](<dropwise-batch-commit.md>)负责私存重算和发布，等待门控与统一驱动继续接入。
+[排液后抬针](<dropwise-dispense-lift.md>)的Dispense/done承接本次实际排液传输。本模块规定整份完成的截止点，并生成后续单任务交接候选；[收尾提交](<dropwise-batch-commit.md>)负责私存重算和发布，[下一份准备与门控](<dropwise-next-portion.md>)负责期限传递和排液门控，完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 依[动作行为](<action-behavior.md#滴加>)与[时间契约](<../../../docs/spec/numeric-contract.md#时间>)，逻辑份送达以最后一段排液完整成功且确认份内量为准。间隔起点采用该次业务成功结算的now_ms，沿用清洗结算计时惯例；这不是Pico物理完成时刻或终态observed_at。
 
@@ -10,7 +10,7 @@ DropwiseDispensePumpReservation.settle仅在当前份已送满且总量尚未完
 
 原unit.next_progress保留未决期限null，成功结算才确定时间。DropwiseTargetContext的已确认捕获相应核对：非最终满份须有有效期限，部分份和最终份须为null；未确认的Target与Pump遵守[下一份准备期限规则](<dropwise-next-portion.md#准备阶段期限传递>)。抬针及其零位移推进保留该期限，排队、抬针和暂停均不得重算期限。
 
-[下一份准备与门控](<dropwise-next-portion.md>)携带同一期限跨补取和定位，在下一份首次实际排液前检查；补取、排队及暂停耗时可抵扣。收尾仍只负责生成Interval，统一驱动另行接入。
+[下一份准备与门控](<dropwise-next-portion.md>)携带同一期限跨补取和定位，在下一份首次实际排液前检查；补取、排队及暂停耗时可抵扣。非最终满份收尾只负责生成Interval，[完整滴加驱动](<dropwise-driver.md>)负责调用下一份准备及目标排液等待。
 
 ## 交接上下文
 
@@ -38,4 +38,4 @@ prepareDropwiseBatchFinish(input, clean_node_id)只替换任务，清除已完�
 
 关键测试从真实排液及抬针成功构造，覆盖部分份继续复用、无完整脉冲补取、固定下一份、第四份中途与满份、最终份保留余液、空内容后置清洗与非空拒绝、期限在延迟交接中原值保留、错误身份/时间/计量/依赖/设备前提及捕获隔离。原泵测试增加部分/满份/最终份与期限断言，回归实际泵私存/重放、抬针候选和执行、目标准备及原添加批次收尾。
 
-先单独提交方案再编码；运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker和8GiB堆上限。关键验证最多3轮。保留用户文件和运行数据，正式服务保持6类动作准入；M1-G2全验收后暂停人工审查。
+先单独提交方案再编码；运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker和8GiB堆上限。关键验证最多3轮。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)；M1-G2全验收后暂停人工审查。

@@ -2,7 +2,7 @@
 
 ## 范围与当前前提
 
-[来源取液阀](<dropwise-intake-valve.md>)成功后，滴加处于 Aspirate/pump。本功能接入来源针筒取液、三实体私存重算、发送和重放。成功后父阶段保持 Aspirate，传输进入 LiftAfter，确认所选脉冲；安全抬针后续接入。
+[来源取液阀](<dropwise-intake-valve.md>)成功后，滴加处于 Aspirate/pump。本模块负责来源针筒取液、三实体私存重算、发送和重放。成功后父阶段保持 Aspirate，传输进入 LiftAfter，确认所选脉冲，由[取液后安全抬针](<dropwise-intake-lift.md>)承接；完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 DropwiseSourceContext 增加 createAspirate，原 create 继续限定 Source。两个入口由内部捕获函数限定固定父阶段，共用当前任务、来源和分份预算核对，传输确认量保持 0。
 
@@ -46,4 +46,4 @@ createIntakePumpReservation 增加完整 DropwiseStage 静态表，仅 Aspirate 
 
 独立模拟 Worker 从真实 Accepted、检查、准备、来源定位和取液阀开始执行 PMOVE，核对精确内容、库存和固定份原值，完整重放及原回执。关键持久化覆盖预留同步前三实体旧值与零发送、旧版本/父节点/添加范围、预留及结算的份进度和库存篡改在私存及合法哈希重放拒绝、结算同步失败、UNKNOWN 保留分数候选及库存占用、正式恢复和旧结算拒绝。
 
-先单独提交方案。共用逻辑提取单独验证并提交，再编码滴加行为。类型检查、构建、139份契约生成及 lint，测试按文件、Vitest forks、单 Worker、8GiB 堆上限运行。滴加关键验证从第1轮计数最多3轮，回归原添加、加水取液与滴加阀。保留用户文件和运行数据，正式服务保持6类动作准入。
+先单独提交方案。共用逻辑提取单独验证并提交，再编码滴加行为。类型检查、构建、139份契约生成及 lint，测试按文件、Vitest forks、单 Worker、8GiB 堆上限运行。滴加关键验证从第1轮计数最多3轮，回归原添加、加水取液与滴加阀。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。

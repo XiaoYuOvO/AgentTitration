@@ -1,6 +1,6 @@
 # 滴加后置清洗末次抬针与父完成实现
 
-本实现遵守[末次抬针规格](<../spec/dropwise-post-clean-lift-after.md>)。全部固定液路完成后，最后一次LiftAfter抬至安全Z0并进入清洗Done；父完成沿原Complete提交，完整正次数驱动和正式服务接入继续推进。
+本实现遵守[末次抬针规格](<../spec/dropwise-post-clean-lift-after.md>)。全部固定液路完成后，最后一次LiftAfter抬至安全Z0并进入清洗Done；父完成沿原Complete提交，完整串联见[后置连续驱动](<dropwise-post-clean-driver.md>)，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
 
 ## 末次捕获与原定位核心
 

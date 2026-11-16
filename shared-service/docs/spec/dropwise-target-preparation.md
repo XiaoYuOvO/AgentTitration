@@ -2,7 +2,7 @@
 
 ## 范围与入口
 
-本功能生成滴加 Target/lift 单任务候选，并按本次选量预留目标预算。承接[首次检查](<dropwise-inspection.md>)直接进入 Target 且无传输，以及[取液后抬针](<dropwise-intake-lift.md>)完成的 Aspirate/done。实际目标定位、切阀、排液及持久化生命周期提交继续接入。
+本入口生成滴加 Target/lift 单任务候选，并按本次选量预留目标预算。承接[首次检查](<dropwise-inspection.md>)直接进入 Target 且无传输，以及[取液后抬针](<dropwise-intake-lift.md>)完成的 Aspirate/done。[目标准备提交](<dropwise-target-commit.md>)负责持久化，[目标连续驱动](<dropwise-dispense-driver.md>)执行定位、切阀和排液；完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 DropwiseTargetContext 接收 task、device、now_ms 和可选固定定义，捕获冻结当前状态。沿用 DropwiseIntakeError 的 InvalidState、InvalidIdentity、PreconditionFailed。
 
@@ -32,7 +32,7 @@ prepareDropwiseTarget 接收新传输节点UUID，区别于父节点和原取液
 
 唯一目标预算 reserved_steps 设为本次选量，used_steps 保持原值。份下标、份量、份内及累计已送量、批次下标保持原值。任务存储 version、task_version、progress_seq 各加1，updated_at 为当前有效时间，且不早于原更新时间，创建/开始/更新时间有序。
 
-候选通过任务Schema后深复制冻结，携带设备身份、预期存储版本和本次时间。当前范围仅纯候选；后续生命周期提交以相同入口重算。
+候选通过任务Schema后深复制冻结，携带设备身份、预期存储版本和本次时间。本入口仅生成纯候选，[目标准备提交](<dropwise-target-commit.md>)以相同入口重算并发布。
 
 ## 实现与验证
 
@@ -42,4 +42,4 @@ prepareDropwiseTarget 接收新传输节点UUID，区别于父节点和原取液
 
 主要拒绝覆盖无完整脉冲、异来源或批次、容量不足、旧依赖、未知/未停止/无参考针筒、Aspirate未Done或未到安全高度、份量与预算失配、错误节点、已有目标传输及倒退时间。
 
-先单独提交方案再编码。类型检查、构建、契约生成及lint，Vitest按文件forks、单Worker、8GiB堆上限。回归原滴加取液准备与抬针、添加目标准备。本功能关键验证从第1轮计数最多3轮。保留用户文件和运行数据，正式服务保持现有6类动作准入。
+先单独提交方案再编码。类型检查、构建、契约生成及lint，Vitest按文件forks、单Worker、8GiB堆上限。回归原滴加取液准备与抬针、添加目标准备。本功能关键验证从第1轮计数最多3轮。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。

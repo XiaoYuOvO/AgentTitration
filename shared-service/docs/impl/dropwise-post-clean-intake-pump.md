@@ -1,6 +1,6 @@
 # 滴加后置清洗吸液与等待实现
 
-[吸液上下文](<../../src/application/tasks/dropwise-post-clean-intake-pump-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-pump.md>)承接当前后置Aspirate，复用prepareCleanIntake核对当前设备、固定后置量、空内容、阀输出、废液位及清洗液库存。成功后按原期限等待，再推进DispenseValve；固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，末次抬针继续接入。
+[吸液上下文](<../../src/application/tasks/dropwise-post-clean-intake-pump-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-pump.md>)承接当前后置Aspirate，复用prepareCleanIntake核对当前设备、固定后置量、空内容、阀输出、废液位及清洗液库存。成功后按原期限等待，再推进DispenseValve；固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，[后置连续驱动](<dropwise-post-clean-driver.md>)完成末次抬针，交给父驱动收尾。
 
 ## 三实体及来源切换
 

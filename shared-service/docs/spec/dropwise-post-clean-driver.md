@@ -2,7 +2,7 @@
 
 ## 范围
 
-DropwisePostCleanDriver按固定正post_clean_count串联后置定位、取液阀、吸液、原期限等待、排液阀、PAR、循环交接及末次抬针。成功时保持父PostClean未完成及清洗Done，父DropwiseDriver再沿原Complete收尾。复用[清洗共用核心](<clean-driver-core.md>)及[已验证末次收尾](<dropwise-post-clean-lift-after.md>)，正式服务准入保持。
+DropwisePostCleanDriver按固定正post_clean_count串联后置定位、取液阀、吸液、原期限等待、排液阀、PAR、循环交接及末次抬针。成功时保持父PostClean未完成及清洗Done，[完整滴加驱动](<dropwise-driver.md>)再沿原Complete收尾。复用[清洗共用核心](<clean-driver-core.md>)及[末次收尾](<dropwise-post-clean-lift-after.md>)，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 具体驱动与阶段读取
 

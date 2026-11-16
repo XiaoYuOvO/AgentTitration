@@ -2,7 +2,7 @@
 
 ## 范围与当前前提
 
-[来源定位](<dropwise-source-position.md>)完成后，滴加处于 Source/valve。本入口使用取排液阀配置，成功后进入 Aspirate/pump；预算、库存、针筒内容与固定分份进度保持原值，实际取液泵后续接入。
+[来源定位](<dropwise-source-position.md>)完成后，滴加处于 Source/valve。本入口使用取排液阀配置，成功后进入 Aspirate/pump；预算、库存、针筒内容与固定分份进度保持原值，由[来源取液泵](<dropwise-intake-pump.md>)承接。完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 DropwiseIntakeValveContext 接收当前任务和设备及可选固定定义，消费 DropwiseSourceContext 的冻结捕获。来源上下文继续核对 Running/Source、当前动作身份、完整分份和预算、补取量、零确认量、来源批次标定及唯一来源库存元数据。传输阶段须为 Valve。原 TransferPositionError 映射为 WaterValveError.InvalidState，实时前提不足使用 PreconditionFailed。
 
@@ -22,7 +22,7 @@ DropwiseIntakeValveReservation 复用原 ValveUnit 及两实体提交流程。�
 
 ## 静态工厂与发送
 
-原 createValveReservation 的完整 ActionType 表加入滴加工厂，完整 DropwiseStage 表目前仅 Source 使用新取液阀工厂，其余阶段保持未支持。阶段字符串先经静态表守卫收窄，保留具体枚举关联。
+createValveReservation 的完整 ActionType 表装配滴加工厂，完整 DropwiseStage 表在 Source 使用本取液阀工厂；目标排液阀及后置清洗阀由各自模块负责，完整串联见[完整滴加驱动](<dropwise-driver.md>)。阶段字符串先经静态表守卫收窄，保留具体枚举关联。
 
 ValveAction 增加单个 Dropwise 成员，DropwiseIntakeValveExecutor 浅继承原 ValveExecutor，独立范围核对 Source、当前任务版本、动作身份及传输节点。准备失败普通拒绝，发送后不确定结果保留两级预留并阻塞。
 
@@ -38,4 +38,4 @@ ValveAction 增加单个 Dropwise 成员，DropwiseIntakeValveExecutor 浅继承
 
 运行 npm run typecheck、npm run generate、npm run lint。关键测试位于 tests/application/dropwise-intake-valve.test.ts 和 dropwise-intake-valve-executor.test.ts，按文件运行 `node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run <测试文件> --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192`。回归来源定位及原添加、加水、清洗阀执行器。
 
-先单独提交方案再编码，本功能关键验证从第 1 轮计数，最多 3 轮。保留用户文件与运行数据，正式服务保持现有 6 类动作准入。
+先单独提交方案再编码，本功能关键验证从第 1 轮计数，最多 3 轮。保留用户文件与运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。

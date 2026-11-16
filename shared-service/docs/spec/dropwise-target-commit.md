@@ -24,7 +24,7 @@ business-dropwise-lifecycle-matching 增加具体 PrepareTargetMatcher。读取�
 
 ## 重放与恢复
 
-日志重放复用同一匹配器和当前私存重算。合法哈希不能替代目标选量、预算和依赖校验。新准备不新增日志事件，目标定位查询锚点待目标定位功能接入。
+日志重放复用同一匹配器和当前私存重算。合法哈希不能替代目标选量、预算和依赖校验。准备提交不新增日志事件，已发布的PrepareTarget提交为[目标定位查询](<dropwise-target-position.md#决策预留与查询>)提供初始锚点；完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 正式恢复中断任务，保留已发布的固定份状态、Target/lift和目标预算占用；未发布的旧准备及换新提交UUID的旧候选均不能推进。用恢复后实体重新构造候选也须因任务状态拒绝。
 
@@ -36,4 +36,4 @@ business-dropwise-lifecycle-matching 增加具体 PrepareTargetMatcher。读取�
 
 持久化测试覆盖同步前旧值可见、排队旧候选、同步失败冻结、私存及合法哈希重放拒绝份量/选量/预算/目标/来源依赖/版本篡改，同版本读取副本伪造内容，闭合Schema和本地模式拒绝，以及已发布/未发布准备的正式恢复与旧候选拒绝。
 
-先单独提交方案再编码。本功能关键验证从第1轮计数最多3轮。运行 npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限运行，回归滴加检查及来源准备持久化、目标纯准备和原添加目标准备提交。保留用户文件和运行数据，正式服务保持现有6类动作准入；M1-G2全部验收后暂停供第二轮人工审查。
+先单独提交方案再编码。本功能关键验证从第1轮计数最多3轮。运行 npm run typecheck、npm run generate、npm run lint；Vitest按文件forks、单Worker、8GiB堆上限运行，回归滴加检查及来源准备持久化、目标纯准备和原添加目标准备提交。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)；M1-G2全部验收后暂停供第二轮人工审查。

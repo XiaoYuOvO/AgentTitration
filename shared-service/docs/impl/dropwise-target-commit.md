@@ -32,4 +32,4 @@
 
 本功能9项持久化回归通过；第四生命周期分支接入后的联合验证及契约生成结果见[收尾提交说明](<dropwise-batch-commit.md#验证入口与范围>)。
 
-[目标定位](<dropwise-target-position.md>)从已发布目标准备建立查询锚点，依次定位至目标阀阶段；实际排液和抬针后由[收尾提交](<dropwise-batch-commit.md>)发布批次交接。正式服务保持现有6类动作准入。
+[目标定位](<dropwise-target-position.md>)从已发布目标准备建立查询锚点，依次定位至目标阀阶段；实际排液和抬针后由[收尾提交](<dropwise-batch-commit.md>)发布批次交接。完整串联见[滴加父驱动](<dropwise-driver.md>)，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

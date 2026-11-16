@@ -2,7 +2,7 @@
 
 ## 范围与当前捕获
 
-[后置排液阀](<dropwise-post-clean-dispense-valve.md>)进入ParallelDispense后，本入口发送单条同板PAR，成员固定为PMOVE SYRINGE及PMOVE WATER。完整成功确认空针筒、结算WATER库存并进入LiftAfter。[循环交接](<dropwise-post-clean-cycle.md>)支持固定正次数内的重复液路，末次交给[抬针与父完成](<dropwise-post-clean-lift-after.md>)，正式服务范围保持。
+[后置排液阀](<dropwise-post-clean-dispense-valve.md>)进入ParallelDispense后，本入口发送单条同板PAR，成员固定为PMOVE SYRINGE及PMOVE WATER。完整成功确认空针筒、结算WATER库存并进入LiftAfter。[后置清洗连续驱动](<dropwise-post-clean-driver.md>)串联固定正次数内的循环及末次抬针，[完整滴加驱动](<dropwise-driver.md>)在清洗Done后完成父动作；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 DropwisePostCleanContext新增createParallel，复用固定已送量、最终份、药品预算、正次数合法循环、固定后置废液位和唯一有效Fixed清洗液来源捕获，只接受ParallelDispense及空期限；原create、createFilled和createDispenseValve保持各自阶段及来源边界。
 

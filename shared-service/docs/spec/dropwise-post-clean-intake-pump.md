@@ -2,7 +2,7 @@
 
 ## 范围和上下文
 
-[取液阀](<dropwise-post-clean-intake-valve.md>)进入PostClean/Aspirate后，本入口按固定后置量取清洗液，成功三实体结算到Settle并保存期限；到期只推进任务到DispenseValve。[循环交接](<dropwise-post-clean-cycle.md>)支持固定正次数内的重复液路，末次抬针、完整父驱动及正式服务接入继续按依赖推进。
+[取液阀](<dropwise-post-clean-intake-valve.md>)进入PostClean/Aspirate后，本入口按固定后置量取清洗液，成功三实体结算到Settle并保存期限；到期只推进任务到DispenseValve。[后置清洗连续驱动](<dropwise-post-clean-driver.md>)串联固定正次数内的液路、循环及末次抬针，[完整滴加驱动](<dropwise-driver.md>)负责父动作完成；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 DropwisePostCleanContext.createIntake限定IntakeValve或Aspirate及空期限，首循环采用0/1药品来源，后续采用唯一固定清洗液来源。create保持初始定位边界。createFilled接受当前合法循环，只接受Settle及非空期限，来源依赖恰好匹配固定syringe_clean的来源、批次、版本和库存身份；已送量、正次数、废液位和父子无在途复用共同捕获。
 

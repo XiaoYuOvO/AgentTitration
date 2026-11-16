@@ -24,4 +24,4 @@ DropwiseIntakeValveContext 消费原 DropwiseSourceContext，继续核对固定�
 
 当前验证通过：纯候选 6 项、模拟取液阀执行 9 项、来源定位 9 项、原添加取液阀 7 项、加水阀 15 项及清洗取液阀 8 项，共 54 项关键测试与回归。首轮验证通过；类型检查、139 份契约生成及 lint 通过，lint 为 0 错误、141 条警告。
 
-[来源取液泵](<dropwise-intake-pump.md>)承接 Aspirate/pump，完整成功后进入安全抬针阶段。正式服务保持现有 6 类动作准入。
+[来源取液泵](<dropwise-intake-pump.md>)承接 Aspirate/pump，完整成功后进入安全抬针阶段。完整串联由[取液驱动](<dropwise-intake-driver.md>)负责，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

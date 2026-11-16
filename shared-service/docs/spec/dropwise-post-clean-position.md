@@ -2,7 +2,7 @@
 
 ## 范围
 
-[滴加收尾](<dropwise-batch-finish.md>)在总量送满且针筒精确为空时，为正post_clean_count创建PostClean/Inspect。本入口复用原定位、查询和私存重算，串联Inspect、Lift、Waste、Lower，成功停在IntakeValve。[完整父驱动](<dropwise-driver.md>)暂保持零清洗准入，后置液路、循环和父完成接齐后再开放正次数。
+[滴加收尾](<dropwise-batch-finish.md>)在总量送满且针筒精确为空时，为正post_clean_count创建PostClean/Inspect。本入口复用原定位、查询和私存重算，串联Inspect、Lift、Waste、Lower，成功停在IntakeValve。[后置清洗连续驱动](<dropwise-post-clean-driver.md>)串联液路、循环及末次抬针，[完整滴加驱动](<dropwise-driver.md>)在清洗Done后完成父动作，支持固定正次数后置清洗。
 
 ## 已送量捕获
 
@@ -32,4 +32,4 @@ DropwisePostCleanPositionExecutor与DropwisePostCleanPositionQueryExecutor浅继
 
 关键故障覆盖旧版本/父节点/旧发送器拒绝、预留同步前零发送、预留或结算失败、UNKNOWN，以及候选份量/预算/清洗阶段篡改在私存和合法哈希重放拒绝。回归零清洗完成、完整父驱动、原添加后置定位及滴加目标定位。
 
-先独立提交方案再编码。运行npm run typecheck、npm run generate、npm run lint；关键Vitest逐文件forks、单Worker、8GiB堆上限，最多3轮。保留用户文件及旧运行数据；正式服务仍6类动作，M1-G2全验收后立即暂停人工审查。
+先独立提交方案再编码。运行npm run typecheck、npm run generate、npm run lint；关键Vitest逐文件forks、单Worker、8GiB堆上限，最多3轮。保留用户文件及旧运行数据；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)，M1-G2全验收后立即暂停人工审查。

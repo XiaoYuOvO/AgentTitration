@@ -2,7 +2,7 @@
 
 ## 范围与依赖
 
-滴加遵守[动作行为](<action-behavior.md#滴加>)，整动作先量化再按固定份数均衡分份。复用原 numeric.portionSteps，不按容量批次重新分份。本入口只产生初始进度与首次阶段选择，定位、补取、发送、间隔、后置清洗和持久化另行接入。正式服务保持已装配的 6 类计划。
+滴加遵守[动作行为](<action-behavior.md#滴加>)，整动作先量化再按固定份数均衡分份。复用原 numeric.portionSteps，不按容量批次重新分份。本入口只产生初始进度与首次阶段选择，[检查提交](<dropwise-inspection-commit.md>)负责持久化；定位、补取、发送、间隔及可选后置清洗由[完整滴加驱动](<dropwise-driver.md>)串联。正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 代码位于 application/actions/dropwise-inspection-context.ts 和 dropwise-inspection.ts，关键测试为 tests/application/dropwise-inspection.test.ts。保留原 DropwiseProgress Schema、原生枚举、私有受控上下文和深复制冻结规则。
 

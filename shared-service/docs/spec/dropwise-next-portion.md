@@ -2,7 +2,7 @@
 
 ## 范围
 
-[收尾提交](<dropwise-batch-commit.md>)发布Interval后，立即选择下一份准备路径，允许补取和定位抵扣已保存间隔。实际排液泵在下一份首次排液前检查原deadline，到期前既不预留也不发送。完整滴加驱动和后置清洗收尾另行接入。
+[收尾提交](<dropwise-batch-commit.md>)发布Interval后，立即选择下一份准备路径，允许补取和定位抵扣已保存间隔。实际排液泵在下一份首次排液前检查原deadline，到期前既不预留也不发送。完整串联见[完整滴加驱动](<dropwise-driver.md>)，后置清洗由[后置清洗连续驱动](<dropwise-post-clean-driver.md>)执行。
 
 ## 受控下一份捕获
 
@@ -53,4 +53,4 @@ PrepareNextPortionMatcher读取当前私存任务和设备版本，以同一应�
 
 关键持久化故障覆盖下一份同步前旧值、旧候选、合法结构的期限/路径/计量/预算/依赖篡改在私存和合法哈希重放拒绝、同步失败冻结及恢复后不自动放行。保留原收尾、取液、目标和排液关键回归。
 
-先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker和8GiB堆上限；同一功能关键验证最多3轮。保留用户文件和运行数据，正式服务仍6类，M1-G2全部验收后暂停人工审查。
+先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker和8GiB堆上限；同一功能关键验证最多3轮。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)，M1-G2全部验收后暂停人工审查。

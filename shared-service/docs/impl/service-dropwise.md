@@ -6,7 +6,7 @@
 
 DropwiseServiceTaskDriver 先生成固定受理候选及父身份，再调用原 prepareDropwiseInspectionCommit。检查返回暂停时在登记前拒绝，候选保持未发布，不调用工厂。缺少工厂沿 DropwiseIntakeError.PreconditionFailed，检查结构错误沿 DropwiseInspectionError 映射有限公开码。
 
-[服务应用](<../../src/application/service-application.ts>)仅增加具体工厂和完整错误映射；权限、固定资源、请求登记及唯一名额沿原协调器。默认能力保留 AllWait 和 SingleUv。正式独立运行会话仍装配六类动作，滴加运行时和 CLI/MCP 验收随后接入。
+[服务应用](<../../src/application/service-application.ts>)仅增加具体工厂和完整错误映射；权限、固定资源、请求登记及唯一名额沿原协调器。默认能力保留 AllWait 和 SingleUv。[正式滴加运行会话](<runtime-dropwise-service.md>)已装配该工厂，能力和 CLI/MCP 验收由运行会话维护。
 
 ## 单实例与原期限
 

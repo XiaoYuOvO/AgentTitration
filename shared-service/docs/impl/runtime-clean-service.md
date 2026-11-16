@@ -1,6 +1,6 @@
 # 独立模拟服务的单清洗装配
 
-[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)按[运行时规格](<../spec/runtime-clean-service.md>)增加 clean_factory，将应用串行提交端口及本次设备、事实策略、快照引用、时间和 UUID 工厂交给 StandaloneCleanDriver。完整准备成功后发布包含 single_clean 的 6 类能力。
+[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)按[运行时规格](<../spec/runtime-clean-service.md>)增加 clean_factory，将应用串行提交端口及本次设备、事实策略、快照引用、时间和 UUID 工厂交给 StandaloneCleanDriver。完整准备成功后按[滴加运行会话](<runtime-dropwise-service.md>)发布当前完整能力，包含 single_clean。
 
 ## 准备、执行和恢复
 
@@ -24,4 +24,4 @@
 
 静态审查未发现生产装配缺陷，提出的完成事件日志覆盖缺口已补齐。第 2 轮定向验证中，MCP 首屏因扫描上限为空；测试改为沿游标读取完整日志后，第 3 轮 CLI 和 MCP 两项均通过。类型检查通过，生产代码沿用第 1 轮通过的构建及 133 份契约生成；lint 为 0 错误、136 条警告。
 
-其余 3 类动作、混合计划、模拟视觉、停止与恢复收尾及包验收继续按总目标推进。
+滴加复用同一设备会话并按[正式滴加规格](<../spec/runtime-dropwise-service.md>)验收。启动、滴定、混合计划、模拟视觉、停止与恢复收尾及包验收继续按总目标推进。

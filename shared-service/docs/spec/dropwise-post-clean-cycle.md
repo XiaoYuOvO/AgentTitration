@@ -2,7 +2,7 @@
 
 ## 范围与阶段
 
-[后置双泵](<dropwise-post-clean-parallel-pump.md>)完整成功后保持LiftAfter。仍有下一循环时，单任务生命周期提交将cycle_index加1并进入IntakeValve；XYZ保持固定后置废液位及下针深度，交接发送数为0。支持固定正post_clean_count内的连续液路循环；末次LiftAfter交给[末次抬针与父完成](<dropwise-post-clean-lift-after.md>)，正式服务准入保持。
+[后置双泵](<dropwise-post-clean-parallel-pump.md>)完整成功后保持LiftAfter。仍有下一循环时，单任务生命周期提交将cycle_index加1并进入IntakeValve；XYZ保持固定后置废液位及下针深度，交接发送数为0。[后置清洗连续驱动](<dropwise-post-clean-driver.md>)串联固定正post_clean_count内的循环及[末次抬针](<dropwise-post-clean-lift-after.md>)，[完整滴加驱动](<dropwise-driver.md>)在清洗Done后完成父动作；正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 专用上下文与来源
 

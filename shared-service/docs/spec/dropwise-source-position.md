@@ -2,7 +2,7 @@
 
 ## 目标与依赖
 
-[来源准备提交](<dropwise-intake-commit.md>)发布 Source/lift 后，通过原取排液定位核心完成安全抬针、网格平移和下针，进入 Source/valve。复用原两实体预留、成功结算、零位移推进、新鲜查询、私存重算及重放。选量、份进度、预算、库存和液路保持原值，阀泵及正式服务装配后续接入。
+[来源准备提交](<dropwise-intake-commit.md>)发布 Source/lift 后，通过原取排液定位核心完成安全抬针、网格平移和下针，进入 Source/valve。复用原两实体预留、成功结算、零位移推进、新鲜查询、私存重算及重放。选量、份进度、预算、库存和液路保持原值，随后由[来源取液阀](<dropwise-intake-valve.md>)承接；完整串联见[完整滴加驱动](<dropwise-driver.md>)，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 当前来源上下文
 
@@ -30,7 +30,7 @@ DropwiseSourcePositionQueryContext 复用原查询核心：Lift/Lower 缺少 Z �
 
 查询复核来源与针筒前提，当前任务、设备须与锚点同值，操作和提交身份须匹配；发送意图、登记及观测须依次位于锚点之后，发送意图恰好引用该锚点提交。刷新后保留完整取液依赖及原阶段。来源准备仍由完整私存重算保证，定位预留、纯进度和查询刷新从同一工厂重算，合法哈希不能绕过来源与份状态核对。
 
-定位工厂按 ActionType.Dropwise 和完整 DropwiseStage 静态表分派，目前只有 Source 使用新工厂，其余阶段保持不支持。PositionAction 加入单个 Dropwise 成员；定位与查询执行器使用独立来源范围，核任务版本、父阶段、动作身份与传输节点。
+定位工厂按 ActionType.Dropwise 和完整 DropwiseStage 静态表分派，Source 使用本模块的来源定位工厂；其他阶段由各自定位模块负责，完整串联见[完整滴加驱动](<dropwise-driver.md>)。PositionAction 包含单个 Dropwise 成员；本模块的定位与查询执行器使用独立来源范围，核任务版本、父阶段、动作身份与传输节点。
 
 发送顺序沿用预留刷盘、发送意图、登记、观测、成功结算。同步前零发送，存储失败阻止发送；UNKNOWN 或未持久化终态保留预留并阻塞执行器。恢复后旧候选继续由原任务状态、版本及在途门禁拒绝。
 

@@ -2,7 +2,7 @@
 
 ## 范围与受控入口
 
-[实际排液泵](<dropwise-dispense-pump.md>)成功后处于Dispense/lift_after。本入口复用原定位核心，将Z抬到安全高度0，成功后保持Dispense、传输进入Done。已结算份内及累计用量、预算、精确余液和来源库存保持，份间交接后续接入。
+[实际排液泵](<dropwise-dispense-pump.md>)成功后处于Dispense/lift_after。本入口复用原定位核心，将Z抬到安全高度0，成功后保持Dispense、传输进入Done。已结算份内及累计用量、预算、精确余液和来源库存保持，由[批次收尾](<dropwise-batch-commit.md>)交接；完整串联见[完整滴加驱动](<dropwise-driver.md>)。
 
 DropwiseTargetContext增加createDispenseLift，限定Dispense，确认量等于正选量；原create与createDispense继续要求零确认量。共用捕获仍核对Running、动作身份、无暂停/取消/在途、目标位置身份、固定来源批次及标定。
 
@@ -38,4 +38,4 @@ prepareDropwiseDispenseLiftAdvance复用原单任务候选；实际抬针只修�
 
 独立模拟Pico从完整检查、取液或直接复用、定位、切阀和实际排液后抬针，核对安全高度、完整重放、计量及库存原值。主要故障覆盖同步前零发送及范围拒绝、两阶段计量/预算/内容/来源依赖篡改在私存与合法哈希重放拒绝、两阶段同步失败、UNKNOWN及正式恢复后拒绝旧成功结算。篡改检查之间沿用PING保活。
 
-先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker、8GiB堆上限。回归滴加排液泵、取液抬针和原添加抬针；关键验证最多3轮。保留用户文件和运行数据，正式服务保持6类准入，M1-G2全验收后暂停人工审查。
+先单独提交方案再编码。运行npm run typecheck、npm run generate、npm run lint，Vitest按文件forks、单Worker、8GiB堆上限。回归滴加排液泵、取液抬针和原添加抬针；关键验证最多3轮。保留用户文件和运行数据，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)，M1-G2全验收后暂停人工审查。

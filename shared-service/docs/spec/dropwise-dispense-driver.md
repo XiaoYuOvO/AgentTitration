@@ -42,7 +42,7 @@ Waiting时读取当前已发布任务，核对任务及设备版本均未增加�
 
 ## 文件与验收
 
-新增application/tasks/dropwise-dispense-execution.ts、dropwise-dispense-context.ts、dropwise-dispense-driver-stages.ts和dropwise-dispense-driver.ts。原共用核心、协议Schema及持久化格式保持原值，不新增日志事件或定位锚点。完整父驱动和正式准入另行接入，正式服务仍6类动作。
+目标连续排液实现位于[执行契约](<../../src/application/tasks/dropwise-dispense-execution.ts>)、[受控上下文](<../../src/application/tasks/dropwise-dispense-context.ts>)、[阶段处理器](<../../src/application/tasks/dropwise-dispense-driver-stages.ts>)和[驱动](<../../src/application/tasks/dropwise-dispense-driver.ts>)。原共用核心、协议Schema及持久化格式保持原值，不新增日志事件或定位锚点。完整串联见[完整滴加驱动](<dropwise-driver.md>)，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 独立模拟Pico验证直接余液及实际来源补取后的目标连续排液，核对两层计量、预算、余液、来源库存、安全高度、末次关联、继续收尾及完整重放。真实下一份链核对deadline前1ms已定位切阀后Waiting、重复早到零日志零发送、同实例恰好到期成功、新实例接管等待点和完整补取耗时抵扣。
 

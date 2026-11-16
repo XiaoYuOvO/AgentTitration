@@ -36,4 +36,4 @@ UNKNOWN或同步失败保留此前发布状态，已预留预算和内容保持�
 
 类型检查、构建及141份契约生成通过；lint为0错误、148条警告。篡改压力测试在检查之间发送PING保活，沿用原添加阀测试安排；全部8种篡改均通过结构校验，随后由业务重算拒绝。
 
-[实际排液泵](<dropwise-dispense-pump.md>)承接Dispense/pump并结算份内用量和精确余液；排液后抬针及份间交接继续接入，正式服务保持现有6类动作准入。
+[实际排液泵](<dropwise-dispense-pump.md>)承接Dispense/pump并结算份内用量和精确余液；[完整滴加父驱动](<dropwise-driver.md>)继续串联抬针及份间交接，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。

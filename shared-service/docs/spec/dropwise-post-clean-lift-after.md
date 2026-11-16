@@ -2,7 +2,7 @@
 
 ## 范围
 
-[循环交接](<dropwise-post-clean-cycle.md>)完成固定全部液路后，仅最后一次LiftAfter允许将Z抬至安全高度0并进入清洗Done。父滴加仍为未完成PostClean；随后[父完成提交](<dropwise-completion.md>)接受正次数，发布滴加完成或交接下一动作。完整正次数驱动和正式服务准入继续按依赖推进。
+[循环交接](<dropwise-post-clean-cycle.md>)完成固定全部液路后，仅最后一次LiftAfter允许将Z抬至安全高度0并进入清洗Done。父滴加仍为未完成PostClean；[后置清洗连续驱动](<dropwise-post-clean-driver.md>)返回Done后，由[完整滴加驱动](<dropwise-driver.md>)调用[父完成提交](<dropwise-completion.md>)，发布滴加完成或交接下一动作。正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 ## 当前捕获与运动
 

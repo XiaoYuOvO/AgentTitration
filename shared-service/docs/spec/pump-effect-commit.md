@@ -2,7 +2,7 @@
 
 ## 范围与契约
 
-本功能将加水、添加及滴加排液泵候选接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。[泵执行器](<water-pump-executor.md>)负责预留、派发及事实结算。正式服务保持现有6类动作准入。
+本模块将加水、添加及滴加排液泵候选接入模拟业务写入器。预留和成功结算同时替换任务与设备，库存保持原值。[泵执行器](<water-pump-executor.md>)负责预留、派发及事实结算。滴加完整串联见[完整滴加驱动](<dropwise-driver.md>)，正式服务装配见[单滴加运行装配](<runtime-dropwise-service.md>)。
 
 SimulationEffectOperation 的 Pump 值为 pump。该操作接入[加水排液](<water-pump-transition.md>)、[添加排液](<add-dispense-pump.md>)及[滴加份内排液](<dropwise-dispense-pump.md>)。草稿和记录使用独立闭合 Schema，payload 保存 operation、reserve 或 settle 阶段、固定 null 的 action_result 和 now_ms。
 
