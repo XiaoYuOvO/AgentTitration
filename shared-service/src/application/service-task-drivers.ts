@@ -34,13 +34,18 @@ import { completeStandaloneCleanTaskCommit } from "./tasks/standalone-clean-comp
 import { createPositionReservation, preparePositionAdvance } from "./tasks/position-reservation.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
 import { prepareAddInspectionCommit } from "./tasks/add-inspection-commit.js";
+import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/dropwise-execution.js";
+import type { DropwiseExecutionFailure } from "./tasks/dropwise-execution.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/dropwise-intake-context.js";
+import { prepareDropwiseInspectionCommit } from "./tasks/dropwise-inspection-commit.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
 export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
 export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_durable" }
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode;
+export enum ServiceDropwiseTaskCode { TaskPaused = "task_paused" }
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -143,6 +148,31 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class DropwiseServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Dropwise; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.dropwise_factory;
+    if (!factory) throw new DropwiseIntakeError(DropwiseIntakeErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    const inspection = prepareDropwiseInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() },
+      { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.identity.node_id, pause_id: options.uuid(), correlation: prepared.draft.correlation });
+    if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new DropwiseIntakeError(DropwiseIntakeErrorCode.PreconditionFailed);
+    return { ...prepared, drive: async store => {
+      const actor = factory({ store, snapshot: task.value.snapshot });
+      for (;;) {
+        const published = store.readTask(task.entity_id); if (published === null) return DropwiseExecutionCode.InvalidState;
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        if (result.status === DropwiseExecutionStatus.Succeeded) return null;
+        if (result.status === DropwiseExecutionStatus.Paused) return ServiceDropwiseTaskCode.TaskPaused;
+        if (result.status !== DropwiseExecutionStatus.Waiting) return result.code;
+        const delay = Date.parse(result.deadline_at) - options.clock.now();
+        if (delay > 0) await options.clock.sleep(delay);
+      }
+    } };
+  }
+}
 class ShakeServiceTaskDriver extends ServiceTaskDriver {
   override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Shake; }
   override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
@@ -209,6 +239,7 @@ const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freez
   [SupportedPlan.SingleAdd]: new AddServiceTaskDriver(),
   [SupportedPlan.SingleShake]: new ShakeServiceTaskDriver(),
   [SupportedPlan.SingleClean]: new CleanServiceTaskDriver(),
+  [SupportedPlan.SingleDropwise]: new DropwiseServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));

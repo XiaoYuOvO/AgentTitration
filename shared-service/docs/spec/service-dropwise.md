@@ -29,8 +29,8 @@ Succeeded 结束后台驱动，父动作完成已由原驱动发布；服务不�
 公共 SupportedPlan 枚举增加 SingleDropwise，服务选项增加具体 dropwise_factory，完整静态表增加具体 DropwiseServiceTaskDriver。有限服务失败联合纳入 DropwiseExecutionFailure 和 ServiceDropwiseTaskCode。DropwiseIntakeError 使用完整静态公开错误映射，DropwiseInspectionError 映射 InvalidState，不把异常文本作为错误码。
 
 1. 单独提交本方案、应用契约引用与文档导航。
-2. 修改 contracts/src/service-requests.ts、application/service-application.ts 和 application/service-task-drivers.ts，装配具体驱动及公开错误映射。
-3. 新增 tests/fixtures/service-dropwise.ts 和 tests/application/service-dropwise.test.ts，使用独立模拟 Pico、真实参考/阀准备、设备库存播种及受控单调逻辑时钟；不预建任务。
+2. 修改[公共契约](<../../../contracts/src/service-requests.ts>)、[服务应用](<../../src/application/service-application.ts>)和[动作驱动表](<../../src/application/service-task-drivers.ts>)，装配具体驱动及公开错误映射。
+3. 新增[设备夹具](<../../tests/fixtures/service-dropwise.ts>)和[服务测试](<../../tests/application/service-dropwise.test.ts>)，使用独立模拟 Pico、真实参考/阀准备、设备库存播种及受控单调逻辑时钟；不预建任务。
 4. 只读审查、关键验证后提交实现及 impl 说明。保留用户文件与旧运行数据，M1-G2 全部验收后暂停人工审查。
 
 ## 关键验证
