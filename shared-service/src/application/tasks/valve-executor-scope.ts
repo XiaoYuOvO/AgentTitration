@@ -104,6 +104,17 @@ class DropwisePostCleanIntakeValveScope extends ValveExecutorScope<ActionType.Dr
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
 }
+class DropwisePostCleanDispenseValveScope extends ValveExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
+      && progress.clean_progress?.stage === CleanStage.DispenseValve;
+  }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError || error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+}
+export const dropwisePostCleanDispenseValveScope = Object.freeze(new DropwisePostCleanDispenseValveScope());
 export const dropwisePostCleanIntakeValveScope = Object.freeze(new DropwisePostCleanIntakeValveScope());
 export const dropwiseDispenseValveScope = Object.freeze(new DropwiseDispenseValveScope());
 class AddDispenseValveScope extends ValveExecutorScope<ActionType.Add> {

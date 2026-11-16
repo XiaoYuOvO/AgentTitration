@@ -27,8 +27,15 @@ export class DropwisePostCleanContext {
     requireSource(context.delivered); return context;
   }
   static createFilled(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.captureClean(input, fixed);
+    check(context.clean.stage === CleanStage.Settle && context.clean.deadline_at !== null); return context;
+  }
+  static createDispenseValve(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.captureClean(input, fixed);
+    check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
+  }
+  private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.capture(input, fixed), { definition, progress } = context;
-    check(context.clean.stage === CleanStage.Settle && context.clean.deadline_at !== null);
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = progress.dependency_versions.sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && progress.dependency_versions.sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
