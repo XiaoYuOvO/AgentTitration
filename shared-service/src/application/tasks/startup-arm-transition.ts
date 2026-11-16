@@ -1,0 +1,104 @@
+import { StartupStage } from "../../../../contracts/src/action-progress.js";
+import type { StartupProgress } from "../../../../contracts/src/action-progress.js";
+import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
+import { CommunicationState, MotionMode } from "../../../../contracts/src/device-results.js";
+import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import type { NativeCommandOf } from "../../../../contracts/src/device.js";
+import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
+import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
+import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
+import type { DurableReceipt, SavedDeviceFact } from "../../../../contracts/src/journal.js";
+import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
+import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
+import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
+import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import type { StartupInspectionInput } from "../actions/startup-inspection-context.js";
+import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
+import { nextStartupVersion as next, startupTaskTimestamp, StartupTaskContext } from "./startup-task-context.js";
+
+export enum StartupArmErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }
+export class StartupArmError extends Error {
+  constructor(readonly code: StartupArmErrorCode) { super(code); this.name = "StartupArmError"; }
+}
+function check(condition: boolean, code = StartupArmErrorCode.InvalidState): asserts condition { if (!condition) throw new StartupArmError(code); }
+export type StartupArmInput = StartupInspectionInput & Readonly<{ parent_node_id: string; arm_node_id: string; execution_identity: Readonly<{ unit_id: string; operation_id: string }> }>;
+export type StartupArmDispatchBinding = Readonly<{ operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number }>;
+export type SavedStartupArmObservation = Readonly<{ fact: SavedDeviceFact; receipt: DurableReceipt }>;
+export type StartupArmTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string];
+  changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>] }>;
+type Parent = Extract<StartupProgress, { completed: false }>;
+type ArmUnit = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.Arm>; next_progress: Parent }>;
+const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);
+const validUnit = createValidator(DeviceUnitSchema), validEvidence = createValidator(DeviceStateEvidenceSchema);
+function readyDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
+  check(validDevice(device).valid && device.entity_id === device.value.device_id);
+  const current = device.value;
+  check(current.comm_state === CommunicationState.Synced && current.communication_generation !== null && current.protocol_state_version !== null
+    && current.mode === MotionMode.Unarmed && current.armed.knowledge === PhysicalKnowledge.Known && current.armed.value === false
+    && current.unresolved_effects.length === 0, StartupArmErrorCode.PreconditionFailed);
+  return immutableCopy(device);
+}
+function reservedDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
+  const armed = device.value.armed, version = next(device.value.device_state_version); check(armed.knowledge === PhysicalKnowledge.Known);
+  return { ...device, version: next(device.version), value: { ...device.value, device_state_version: version, protocol_state_version: null, mode: null,
+    armed: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
+      unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: armed.value, basis: armed.basis,
+        evidence_ids: armed.evidence_ids, device_state_version: armed.device_state_version } } } };
+}
+function unit(context: StartupTaskContext, device: SimulationDeviceEntity, input: StartupArmInput): ArmUnit {
+  const identity = input.execution_identity;
+  check([identity.unit_id, identity.operation_id, input.arm_node_id].every(id => validId(id).valid), StartupArmErrorCode.InvalidIdentity);
+  check(device.value.protocol_state_version !== null);
+  const result: ArmUnit = { schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id, node_id: input.arm_node_id,
+    plan_revision: context.task.value.plan_revision, dependency_versions: { ...context.progress.dependency_versions, device_state_version: device.value.device_state_version },
+    command: { operation: NativeOperation.Arm, params: { state_version: device.value.protocol_state_version, profile_version: context.definition.snapshot.profile_version } },
+    next_progress: context.progress, member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.None, source_id: null, batch_id: null,
+      calibration_id: null, calibration_version: null, requested_steps: "0", destination: { kind: EffectDestinationKind.None }, liquid_path_effect: LiquidPathEffect.Preserve }] };
+  check(validUnit(result).valid); return immutableCopy(result);
+}
+function updatedTask(task: SimulationTaskEntity, progress: Parent, inflight_unit: ArmUnit | null, now: string): SimulationTaskEntity {
+  return { ...task, version: next(task.version), value: { ...task.value, progress, inflight_unit, updated_at: now,
+    task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq) } };
+}
+function transition(phase: EffectCommitPhase, execution: ArmUnit, before: Pick<StartupInspectionInput, "task" | "device">,
+  task: SimulationTaskEntity, device: SimulationDeviceEntity, event_ids: readonly string[]): StartupArmTransition {
+  check(validTask(task).valid && validDevice(device).valid);
+  return immutableCopy({ phase, action_result: null, input_event_ids: event_ids, settlement_keys: [singleMemberSettlementKey(execution.operation_id, phase)], changes: [
+    { entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: task },
+    { entity_kind: EntityKind.Device, entity_id: before.device.entity_id, expected_version: before.device.version, replacement: device },
+  ] });
+}
+export class StartupArmReservation {
+  readonly resources = Object.freeze([DeviceResource.System] as const);
+  private constructor(private readonly before: Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>, readonly unit: ArmUnit,
+    readonly reservation: StartupArmTransition) { Object.freeze(this); }
+  static create(input: StartupArmInput, fixed?: ValidatedTaskDefinition): StartupArmReservation {
+    const context = StartupTaskContext.create(input, input.parent_node_id, fixed), device = readyDevice(input.device), execution = unit(context, device, input);
+    const before = immutableCopy({ task: context.task, device });
+    const pending: Parent = { ...context.progress, stage: StartupStage.Arm, pending_unit_id: execution.unit_id, dependency_versions: execution.dependency_versions };
+    return new StartupArmReservation(before, execution, transition(EffectCommitPhase.Reserve, execution, before,
+      updatedTask(context.running, pending, execution, context.now), reservedDevice(device), []));
+  }
+  settle(current: StartupInspectionInput, binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string): StartupArmTransition {
+    check(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
+    const now = startupTaskTimestamp(current.task, current.now_ms); check(validId(commit_id).valid, StartupArmErrorCode.InvalidIdentity);
+    const baseline = { ...this.before.device, version: current.device.version, value: { ...this.before.device.value, device_state_version: current.device.value.device_state_version } };
+    const { event_id, ...fact } = saved.fact, checked = validEvidence({ event_id, fact });
+    check(checked.valid && saved.receipt.event_id === event_id, StartupArmErrorCode.InvalidFact);
+    check(binding.unit_id === this.unit.unit_id && binding.operation_id === this.unit.operation_id
+      && binding.communication_generation === baseline.value.communication_generation, StartupArmErrorCode.InvalidIdentity);
+    check(fact.operation_id === binding.operation_id && fact.originating_service_instance_id === binding.service_instance_id
+      && fact.originating_communication_generation === binding.communication_generation && fact.observed_communication_generation === binding.communication_generation
+      && fact.pico_request_id === binding.pico_request_id, StartupArmErrorCode.InvalidFact);
+    check(deviceStateCommandMatches(this.unit.command, checked.value.fact.observation, baseline.value), StartupArmErrorCode.InvalidFact);
+    const device = prepareDeviceStateCommit({ device: baseline, evidence: checked.value, commit_id }).changes[0].replacement;
+    return transition(EffectCommitPhase.Settle, this.unit, current, updatedTask(current.task, this.unit.next_progress, null, now), device, [event_id]);
+  }
+}

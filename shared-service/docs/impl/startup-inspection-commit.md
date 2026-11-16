@@ -6,7 +6,7 @@
 
 [提交类型](<../../../contracts/src/startup-lifecycle-commit.ts>)以独立StartupLifecycleCommitted事件保存单Task替换，operation固定为Inspect。完成结果限定为Start/Done，evidence_ids为空；原生执行关联、输入事件和结算键均为空。结果依赖来自当前持久设备，设备、库存和预算原值保持。
 
-[原子候选](<../../src/application/tasks/startup-inspection-commit.ts>)先从固定任务恢复规范Inspect，核对首动作、入口状态、预算零占用及时间顺序，再调用原[纯检查](<startup-inspection.md>)。
+[原子候选](<../../src/application/tasks/startup-inspection-commit.ts>)通过[共享任务捕获](<../../src/application/tasks/startup-task-context.ts>)恢复规范Inspect，核对首动作、入口状态、预算零占用及时间顺序，再调用原[纯检查](<startup-inspection.md>)。该捕获也供[ARM任务候选](<startup-arm-transition.md>)复用。
 
 - Accepted同时建立开始时间与检查结果。
 - Running复用原开始时间和空或规范Inspect。

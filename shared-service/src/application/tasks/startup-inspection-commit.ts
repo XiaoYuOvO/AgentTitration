@@ -4,43 +4,25 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
-import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { initialStartupProgress, requireStartupInspection as check } from "../actions/startup-inspection-context.js";
+import { requireStartupInspection as check } from "../actions/startup-inspection-context.js";
+import { nextStartupVersion as next, StartupTaskContext } from "./startup-task-context.js";
 import type { StartupInspectionInput } from "../actions/startup-inspection-context.js";
 import { inspectStartup } from "../actions/startup-inspection.js";
 import type { StartupInspectionDecision } from "../actions/startup-inspection.js";
 
 export type StartupInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
 const validCommit = createValidator(StartupInspectionCommitSchema);
-function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
-function timestamp(task: SimulationTaskEntity, now_ms: number): string {
-  const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
-  check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
-  check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
-}
-function runningTask(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, node_id: string, now: string): SimulationTaskEntity {
-  const value = task.value, progress = initialStartupProgress(definition, node_id);
-  check(value.action_index === 0 && (value.status === TaskStatus.Accepted || value.status === TaskStatus.Running));
-  check(value.pause === null && value.inflight_unit === null && !value.cancel_intent && value.finished_at === null
-    && value.budgets.every(budget => budget.used_steps === "0" && budget.reserved_steps === "0"));
-  if (value.status === TaskStatus.Accepted) check(value.started_at === null && value.progress === null);
-  else check(value.started_at !== null && (value.progress === null || sameValue(value.progress, progress)));
-  return { ...task, value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? now, progress } };
-}
 function pause(decision: Extract<StartupInspectionDecision, { kind: ActionDecisionKind.Pause }>, pause_id: string): TaskPause {
   const fields = { pause_id, action_id: decision.next_progress.action_id, reason: decision.reason, required_items: [], reconciliation_id: null };
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
 export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity): StartupInspectionCommit {
-  const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
-  const task = definition.current(input.task); check(task !== undefined);
-  const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity.parent_node_id, now);
+  const { definition, task, running, now } = StartupTaskContext.create(input, identity.parent_node_id);
   const decision = inspectStartup({ task: running, device: input.device, now_ms: input.now_ms }, definition);
   const paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const result = decision.kind === ActionDecisionKind.Pause ? null : { schema_version: 1, completed_at: now, progress: decision.next_progress, evidence_ids: [] };
