@@ -1,0 +1,26 @@
+import { randomUUID } from "node:crypto";
+import { DropwisePostCleanDriver } from "../../src/application/tasks/dropwise-post-clean-driver.js";
+import type { DropwisePostCleanDriverOptions, DropwisePostCleanDriverRequest } from "../../src/application/tasks/dropwise-post-clean-driver-execution.js";
+import { fixtureId } from "./action-context.js";
+import { completionIdentity, dropwiseCompletionRuntime } from "./dropwise-completion.js";
+import { completeDropwiseTaskCommit } from "../../src/application/tasks/dropwise-completion.js";
+import { dropwiseParent } from "./dropwise-next-portion.js";
+
+export async function dropwisePostCleanDriverRuntime(independent = false) {
+  const env = await dropwiseCompletionRuntime(false, false, 2, 23, {
+    water_position: 0, water_source_id: fixtureId(independent ? 44 : 43),
+  });
+  try {
+    const options: DropwisePostCleanDriverOptions = { ...env.options, snapshot_refs: { ...env.options.snapshot_refs }, next_id: randomUUID };
+    const actor = new DropwisePostCleanDriver(options);
+    const currentRequest = (): DropwisePostCleanDriverRequest => {
+      const input = env.current(), parent = dropwiseParent(input), child = parent.clean_progress;
+      if (!child) throw new Error("Post-clean child required.");
+      return { task_id: input.task.entity_id, expected_task_version: input.task.value.task_version,
+        identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: child.node_id },
+        correlation: { request_id: randomUUID() } };
+    };
+    const completeCandidate = () => completeDropwiseTaskCommit(env.current(), completionIdentity(env.current()));
+    return { ...env, options, actor, currentRequest, completeCandidate };
+  } catch (error) { await env.close(); throw error; }
+}

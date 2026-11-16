@@ -191,12 +191,12 @@ describe("零清洗完整滴加父驱动", () => {
     } finally { await env.close(); }
   }, 60000);
 
-  it("正清洗、旧版本和错误动作下标及父身份均在首次发布前Rejected", async () => {
+  it("零次及正次数计划的旧版本、错误动作下标和父身份均在首次发布前Rejected", async () => {
     for (const post_count of [0, 1]) {
       const env = await setup({ post_count });
       try {
         await env.pauseHeartbeat(); const before = views(env), bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit"), request = env.currentRequest();
-        const candidates = post_count > 0 ? [request] : [{ ...request, expected_task_version: request.expected_task_version + 1 },
+        const candidates = [{ ...request, expected_task_version: request.expected_task_version + 1 },
           { ...request, identity: { ...request.identity, node_id: "bad" } },
           { ...request, identity: { ...request.identity, action_id: randomUUID() } },
           { ...request, identity: { ...request.identity, action_index: 1 } }];

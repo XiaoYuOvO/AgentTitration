@@ -1,6 +1,6 @@
 # 清洗连续驱动共用核心
 
-[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/clean-driver-core.md>)组织前、后置及独立清洗。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)与[独立驱动](<standalone-clean-driver.md>)分别装配所属领域上下文与执行器。
+[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/clean-driver-core.md>)组织前、后置及独立清洗。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)、[独立驱动](<standalone-clean-driver.md>)与[滴加后置驱动](<dropwise-post-clean-driver.md>)分别装配所属领域上下文与执行器。
 
 ## 固定范围和处理器
 
@@ -10,7 +10,7 @@
 
 循环提交分别保留在[后置阶段模块](<../../src/application/tasks/post-clean-driver-stages.ts>)和[独立阶段模块](<../../src/application/tasks/standalone-clean-driver-stages.ts>)。非末次交接至下一取液阀，末次复用位置处理器。前置直接使用位置处理器。
 
-[共用执行契约](<../../src/application/tasks/clean-driver-execution.ts>)维护状态、有限失败联合及错误类。请求、范围、阶段服务与执行器保留 Add/Clean 类型关联，默认 Add。各范围的契约按所属名称导出同一枚举及具体请求类型。
+[共用执行契约](<../../src/application/tasks/clean-driver-execution.ts>)维护状态、有限失败联合及错误类。请求、范围、阶段服务与执行器保留 Add/Clean/Dropwise 类型关联，默认 Add。各范围的契约按所属名称导出同一枚举及具体请求类型。
 
 ## 会话与发布检查
 

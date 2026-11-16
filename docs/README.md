@@ -116,7 +116,7 @@
 - [滴加后置排液阀](<../shared-service/docs/spec/dropwise-post-clean-dispense-valve.md>)在原等待到期后复核清洗液并切换后置排液输出，保持最终份和预算。代码与验证见[后置排液阀说明](<../shared-service/docs/impl/dropwise-post-clean-dispense-valve.md>)。
 - [滴加后置双泵](<../shared-service/docs/spec/dropwise-post-clean-parallel-pump.md>)发送同板PAR排空清洗液并结算WATER库存，保持最终份和预算。代码与验证见[后置双泵说明](<../shared-service/docs/impl/dropwise-post-clean-parallel-pump.md>)。
 - [滴加后置循环交接](<../shared-service/docs/spec/dropwise-post-clean-cycle.md>)在双泵成功后零发送地进入下一次取液阀，保持废液位深度和最终份预算。代码与验证见[循环交接说明](<../shared-service/docs/impl/dropwise-post-clean-cycle.md>)。
-- [滴加后置连续驱动](<../shared-service/docs/spec/dropwise-post-clean-driver.md>)复用清洗核心串联全部后置阶段，原期限等待后继续并由父驱动完成。
+- [滴加后置连续驱动](<../shared-service/docs/spec/dropwise-post-clean-driver.md>)复用清洗核心串联全部后置阶段，原期限等待后继续并由父驱动完成。代码与验证见[后置驱动说明](<../shared-service/docs/impl/dropwise-post-clean-driver.md>)。
 - [滴加末次抬针与正次数完成](<../shared-service/docs/spec/dropwise-post-clean-lift-after.md>)在最后一次清洗后抬至安全Z0，再保留最终份和预算完成父动作。代码与验证见[末次抬针说明](<../shared-service/docs/impl/dropwise-post-clean-lift-after.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。

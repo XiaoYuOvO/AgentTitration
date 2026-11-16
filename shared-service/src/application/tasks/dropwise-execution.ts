@@ -5,6 +5,7 @@ import type { DispenseExecutionRequest } from "./dispense-driver-scope.js";
 import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
 import type { DropwiseDispenseFailure } from "./dropwise-dispense-execution.js";
 import type { DropwiseIntakeErrorCode } from "./dropwise-intake-context.js";
+import type { CleanDriverFailure } from "./clean-driver-execution.js";
 import type { DropwiseInspectionErrorCode } from "../actions/dropwise-inspection-context.js";
 
 export enum DropwiseExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", Rejected = "rejected", Blocked = "blocked" }
@@ -15,7 +16,7 @@ export enum DropwiseExecutionCode {
 }
 export type DropwiseExecutionRequest = DispenseExecutionRequest<ActionType.Dropwise>;
 export type DropwiseExecutorOptions = WaterDispenseExecutorOptions;
-export type DropwiseExecutionFailure = DropwiseExecutionCode | DropwiseDispenseFailure | DropwiseIntakeErrorCode | DropwiseInspectionErrorCode;
+export type DropwiseExecutionFailure = DropwiseExecutionCode | DropwiseDispenseFailure | DropwiseIntakeErrorCode | DropwiseInspectionErrorCode | CleanDriverFailure;
 export type DropwiseExecutionResult = Readonly<{ status: DropwiseExecutionStatus.Succeeded; task: SimulationTaskEntity; receipt: DurableReceipt }>
   | Readonly<{ status: DropwiseExecutionStatus.Waiting; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ status: DropwiseExecutionStatus.Paused; task: SimulationTaskEntity; receipt: DurableReceipt }>

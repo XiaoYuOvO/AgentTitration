@@ -1,6 +1,6 @@
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import type { DropwiseProgress } from "../../../../contracts/src/action-progress.js";
-import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../contracts/src/common.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -36,14 +36,22 @@ export class DropwiseDriverContext {
   static initial(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, fixed?: ValidatedTaskDefinition): DropwiseDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
     const context = this.read(options, request, definition);
-    const waiting = context.stage === DropwiseStage.Dispense && context.parent?.transfer_progress?.stage === TransferStage.Pump;
+    const waiting = (context.stage === DropwiseStage.Dispense && context.parent?.transfer_progress?.stage === TransferStage.Pump)
+      || (context.stage === DropwiseStage.PostClean && context.parent?.clean_progress?.stage === CleanStage.Settle);
     check(context.task.value.task_version === request.expected_task_version && (context.stage === DropwiseStage.Inspect || waiting)); return context;
   }
   static read(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, definition: ValidatedTaskDefinition): DropwiseDriverContext {
     const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id); check(task !== undefined && device !== null && validDevice(device).valid);
     running(task); const parent = currentParent(task, request), action = definition.plan.move_list[task.value.action_index];
-    check(action?.action === ActionType.Dropwise && (action.post_clean_count ?? 0) === 0 && device.entity_id === device.value.device_id);
+    check(action?.action === ActionType.Dropwise && device.entity_id === device.value.device_id);
     return new DropwiseDriverContext(definition, task, immutableCopy(device), parent, options.now());
+  }
+  get postCleanCount(): number {
+    const action = this.definition.plan.move_list[this.task.value.action_index]; check(action?.action === ActionType.Dropwise); return action.post_clean_count ?? 0;
+  }
+  cleanRequest(request: DropwiseExecutionRequest): DropwiseExecutionRequest {
+    const node_id = this.parent?.clean_progress?.node_id; check(node_id !== undefined);
+    return { ...request, expected_task_version: this.task.value.task_version, identity: { ...request.identity, node_id } };
   }
   childRequest(request: DropwiseExecutionRequest): DropwiseExecutionRequest {
     const node_id = this.parent?.transfer_progress?.node_id; check(node_id !== undefined);

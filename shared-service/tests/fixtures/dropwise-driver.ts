@@ -11,14 +11,16 @@ import { createDropwiseInspectionInput } from "./dropwise-inspection.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 
 type Configuration = Readonly<{ empty?: boolean; capacity_nl?: string; following_wait?: boolean;
-  other_source?: boolean; unknown_contents?: boolean; post_count?: number }>;
+  other_source?: boolean; unknown_contents?: boolean; post_count?: number; water_position?: number; water_source_id?: string }>;
 
 export async function dropwiseDriverRuntime(configuration: Configuration = {}) {
   const base = createDropwiseInspectionInput(configuration.empty ? "0" : "1151", configuration.empty ? "1" : "2",
     configuration.other_source ? fixtureId(42) : fixtureId(41));
   const { content_hash: _hash, ...snapshot } = base.task.value.snapshot, transfer = snapshot.actions.transfer_valve;
   if (!transfer) throw new Error("Transfer valve fixture required.");
-  const content = { ...snapshot, actions: { ...snapshot.actions,
+  const content = { ...snapshot,
+    ...(configuration.water_source_id === undefined ? {} : { bindings: { ...snapshot.bindings, water_pump: configuration.water_source_id } }),
+    actions: { ...snapshot.actions,
     syringe_capacity_nl: configuration.capacity_nl ?? snapshot.actions.syringe_capacity_nl,
     transfer_valve: { ...transfer, settle_ms: 0 } } };
   const task = { ...base.task, value: { ...base.task.value,
@@ -30,7 +32,9 @@ export async function dropwiseDriverRuntime(configuration: Configuration = {}) {
   const device: typeof base.device = configuration.unknown_contents ? { ...base.device, value: { ...base.device.value,
     liquid_path: { ...base.device.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: unknown } } } : base.device;
   const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: !configuration.unknown_contents,
-    syringe_position: configuration.empty ? 0 : 100, accepted_only: true, following_wait: configuration.following_wait ?? false }, { ...base, task, device });
+    syringe_position: configuration.empty ? 0 : 100,
+    ...(configuration.water_position === undefined ? {} : { water_position: configuration.water_position }),
+    accepted_only: true, following_wait: configuration.following_wait ?? false }, { ...base, task, device });
   let clock = env.current().now_ms;
   const current = () => ({ ...env.current(), now_ms: clock });
   const setNow = (value: number) => {

@@ -1,5 +1,5 @@
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
-import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { DropwiseExecutionStatus as Status, DropwiseExecutionCode as Code, DropwiseExecutionError, requireDropwiseExecution as check } from "./dropwise-execution.js";
 import type { DropwiseExecutionResult } from "./dropwise-execution.js";
@@ -53,7 +53,9 @@ class DispenseHandler extends Handler {
       const result = await runtime.child(current, session, runtime.dispense); if (result.waiting) return waiting(result); current = result.context;
     }
     const transfer = current.parent?.transfer_progress; check(transfer !== null && transfer !== undefined && transfer.stage === TransferStage.Done);
-    const draft = prepareDropwiseBatchFinishCommit(runtime.input(current), { ...runtime.identity(session), transfer_node_id: transfer.node_id, clean_node_id: null });
+    const parent = current.parent; check(parent !== null);
+    const clean_node_id = current.postCleanCount > 0 && parent.delivered_steps === parent.total_steps ? runtime.options.next_id() : null;
+    const draft = prepareDropwiseBatchFinishCommit(runtime.input(current), { ...runtime.identity(session), transfer_node_id: transfer.node_id, clean_node_id });
     await runtime.publish(current, session, draft); return next(runtime.read(session));
   }
 }
@@ -64,8 +66,13 @@ class IntervalHandler extends Handler {
 }
 class PostCleanHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
-    const draft = completeDropwiseTaskCommit(runtime.input(context), { ...runtime.identity(session), completion_event_id: runtime.options.next_id() });
-    return { continue: false, result: { status: Status.Succeeded, ...await runtime.publish(context, session, draft) } };
+    let current = context;
+    if (current.postCleanCount > 0 && current.parent?.clean_progress?.stage !== CleanStage.Done) {
+      const result = await runtime.child(current, session, runtime.postClean, current.cleanRequest(session.request));
+      if (result.waiting) return waiting(result); current = result.context;
+    }
+    const draft = completeDropwiseTaskCommit(runtime.input(current), { ...runtime.identity(session), completion_event_id: runtime.options.next_id() });
+    return { continue: false, result: { status: Status.Succeeded, ...await runtime.publish(current, session, draft) } };
   }
 }
 class DoneHandler extends Handler { override async run(): Promise<DropwiseDriverStep> { throw new DropwiseExecutionError(Code.InvalidState); } }
