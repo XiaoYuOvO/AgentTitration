@@ -28,6 +28,9 @@ import { ServiceConfigSchema } from "../../../contracts/src/service-config.js";
 import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simulation-liquid-reset.js";
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
+import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseStage } from "../../../contracts/src/action-progress.js";
+import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
@@ -130,7 +133,8 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const observations = records.flatMap(record => { const checked = createValidator(M1DeviceObservationRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const clean_records = records.flatMap(record => { const checked = createValidator(SimulationCleanCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records };
+    const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
     expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
@@ -216,7 +220,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -429,6 +433,85 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
+  it("真实CLI滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
+    if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized dropwise fixture.");
+    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id,
+      source = snapshot.value.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0), clean_id = snapshot.value.bindings.syringe_clean;
+    if (!source) throw new Error("Drug source unavailable.");
+    expect(clean_id).toBe(snapshot.value.bindings.water_pump);
+    const plan = join(runtime, "dropwise-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Dropwise, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.000575, target_tube: 0, post_clean_count: 2 }], initial_volumes_ml: { "0": 0 } }));
+    const submissions = new Map<string, unknown>();
+    const submit = async (instance: string, request_id: string) => {
+      const result = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
+      const task_id = acceptedTaskId(result);
+      expect(result.value).toMatchObject({ status: 202, value: { request_id, request_registered: true, data: { task_id,
+        result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1, progress_seq: 0 } } } });
+      if (!result.value || typeof result.value !== "object" || !("value" in result.value)) throw new Error("Invalid CLI response envelope.");
+      const response = result.value.value;
+      if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
+      return task_id;
+    };
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
+    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_dropwise"]) } });
+    const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id), completed = await task(found, token, first_id, TaskStatus.Succeeded, 60000);
+    expect(completed).toMatchObject({ budgets: [{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }], progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true,
+      total_steps: "23", delivered_steps: "23", portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", deadline_at: null,
+      clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } } });
+    expect(await submit(found.service_instance_id, request_id)).toBe(first_id);
+    const logs = await allTaskLogs(runtime, first_id);
+    await stopped(running);
+    const first = await state(runtime, device_id, source.source_id, first_id), first_clean = await state(runtime, device_id, clean_id);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id); await ready(next, token);
+    expect(next.service_instance_id).not.toBe(found.service_instance_id);
+    expect(await task(next, token, first_id, TaskStatus.Succeeded)).toEqual(completed);
+    expect((await allTaskLogs(runtime, first_id)).items).toEqual(logs.items);
+    const next_id = await submit(next.service_instance_id, randomUUID()); expect(next_id).not.toBe(first_id);
+    const next_completed = await task(next, token, next_id, TaskStatus.Succeeded, 60000), next_logs = await allTaskLogs(runtime, next_id);
+    expect(next_completed.budgets).toMatchObject([{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }]);
+    expect(next_completed.budgets[0]?.action_id).not.toBe(completed.budgets[0]?.action_id);
+    await stopped(restarted);
+    const second = await state(runtime, device_id, source.source_id, next_id), second_clean = await state(runtime, device_id, clean_id);
+    expect(first.inventory.value.remaining).toEqual({ numerator: "9999425", denominator: "1" }); expect(second.inventory.value.remaining).toEqual({ numerator: "9998850", denominator: "1" });
+    expect(first_clean.inventory.value.remaining).toEqual({ numerator: "86500000", denominator: "1" }); expect(second_clean.inventory.value.remaining).toEqual({ numerator: "73000000", denominator: "1" });
+    for (const [index, saved] of [first, second].entries()) {
+      preparedLiquid(saved); expect(saved.reset_records).toHaveLength(1);
+      const reset = saved.reset_records[0]!, saved_task = saved.task!, task_id = [first_id, next_id][index]!, saved_logs = [logs, next_logs][index]!;
+      expect(reset.service_instance_id).toBe([found, next][index]!.service_instance_id); expect(reset.event_id).toBe(reset.payload.reset_event_id);
+      expect(reset.payload.communication_generation).toBe(saved.device.value.communication_generation);
+      expect(reset.payload.changes[0].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: "known", basis: "simulation_declared", evidence_ids: [reset.event_id],
+        value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
+      expect(saved_task.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: [completed, next_completed][index]!.budgets, snapshot: { actions: { dropwise_portions: 10 } },
+        progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true, delivered_steps: "23", portion_index: 9, portion_steps: "3", portion_delivered_steps: "3",
+          clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } } });
+      expect(saved.device.value).toMatchObject({ hardware_verified: false, resources: { SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 200000 } }, Z: { position: { value: 0 } } },
+        liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Dropwise, action_id: saved_task.value.action_ids[0] } } });
+      const complete = saved.dropwise_records.filter(record => record.correlation.task_id === task_id); expect(complete).toHaveLength(1);
+      expect(complete[0]!.payload.completion_event_id).toBe(complete[0]!.event_id);
+      expect(complete[0]!.payload.action_result).toMatchObject({ evidence_ids: [complete[0]!.event_id], progress: saved_task.value.progress });
+      expect(saved.device.value.liquid_path.last_completed_action?.event_id).toBe(complete[0]!.event_id);
+      expect(saved_logs.items.map(item => item.event_id)).toContain(complete[0]!.event_id);
+      expect(saved_logs.items.filter(item => item.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
+      expect(saved_logs.items.map(item => item.record_seq)).toEqual(saved_logs.items.map(item => item.record_seq).sort((left, right) => left - right));
+      const commands = saved.intents.filter(record => record.correlation.task_id === task_id).map(record => record.payload.command),
+        pumps = commands.filter(command => command.operation === NativeOperation.PumpMove);
+      expect(pumps.filter(command => command.params.delta_steps > 0).map(command => command.params.delta_steps)).toEqual([23, 200000, 200000]);
+      expect(pumps.filter(command => command.params.delta_steps < 0).map(command => command.params.delta_steps)).toEqual([-2, -2, -2, -3, -2, -2, -3, -2, -2, -3]);
+      const parallel = commands.filter(command => command.operation === NativeOperation.Parallel); expect(parallel).toHaveLength(2);
+      for (const command of parallel) expect(command.params.members).toMatchObject([
+        { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -200000 } },
+        { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Water, delta_steps: 100000 } },
+      ]);
+      expect(saved.inventory.value.reserved).toEqual({ numerator: "0", denominator: "1" }); expect([first_clean, second_clean][index]!.inventory.value.reserved).toEqual({ numerator: "0", denominator: "1" });
+    }
+    expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
+    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+  }, 240000);
   it("在途UV退出期间持续保活，结算后关闭设备并释放目录", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config", "service.json"), "utf8")));

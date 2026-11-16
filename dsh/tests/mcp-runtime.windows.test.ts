@@ -8,6 +8,9 @@ import { ActionType } from "../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
 import { SimulationSnapshotSchema } from "../../contracts/src/simulation-snapshot.js";
+import { SimulationLiquidResetRecordSchema } from "../../contracts/src/simulation-liquid-reset.js";
+import { DropwiseStage } from "../../contracts/src/action-progress.js";
+import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { JournalEventType } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
@@ -39,8 +42,11 @@ async function persisted(runtime: string, task_id: string) {
   if (session.status !== FileStatus.Ok) throw new Error("Read session unavailable.");
   try {
     const reader = new PublishedJournalReader(session.value, 3);
-    expect((await reader.read()).status).toBe("verified_prefix");
-    return { task: reader.readTask(task_id), device: reader.readDevice(config.value.data.simulation_device_id),
+    const loaded = await reader.read(); expect(loaded.status).toBe("verified_prefix");
+    if (!loaded.publication) throw new Error("Publication unavailable.");
+    const records: unknown[] = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trimEnd().split("\n").map(line => JSON.parse(line));
+    const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { task: reader.readTask(task_id), device: reader.readDevice(config.value.data.simulation_device_id), reset_records,
       inventory: reader.readInventory(snapshot.value.bindings.uv_pump), water_inventory: reader.readInventory(snapshot.value.bindings.valve_water),
       clean_inventory: reader.readInventory(snapshot.value.bindings.syringe_clean),
       drug_inventory: reader.readInventory(snapshot.value.sources.find(source => source.kind === SourceContainerKind.Grid && source.grid.x === 0 && source.grid.y === 0)!.source_id) };
@@ -80,7 +86,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
     expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
-      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean"] } } });
+      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise"] } } });
     const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
@@ -226,6 +232,62 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     }
     expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation); await env.unchanged();
   }, 360000);
+  it("MCP真实滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
+    const env = current(), running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
+    expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data)
+      .toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_dropwise"]) } });
+    const plan = { move_list: [{ action: ActionType.Dropwise, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.000575, target_tube: 0, post_clean_count: 2 }], initial_volumes_ml: { "0": 0 } };
+    const submissions = new Map<string, unknown>();
+    const submit = async (connection: Client, instance: string, request_id: string) => {
+      const accepted = await callMcp(connection, McpToolName.ExecuteMoves, { ...plan, confirm: true, async_exec: true, service_instance_id: instance, request_id });
+      expect(accepted.result.isError).toBe(false);
+      const task_id = taskId(accepted.body);
+      const response = envelope(accepted.body, TaskSubmitResponseSchema);
+      expect(response).toMatchObject({ request_id, request_registered: true, data: { task_id,
+        result: { task_id, mock: true, status: "accepted", task_version: 1, plan_revision: 1, progress_seq: 0 } } });
+      if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
+      return task_id;
+    };
+    const readTask = async (connection: Client, task_id: string) => envelope((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const expected = { status: "succeeded", budgets: [{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }], progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true,
+      total_steps: "23", delivered_steps: "23", portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", deadline_at: null,
+      clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } } };
+    const request_id = randomUUID(), task_id = await submit(client, running.found.service_instance_id, request_id);
+    expect(await submit(client, running.found.service_instance_id, request_id)).toBe(task_id);
+    await expect.poll(() => readTask(client, task_id), { timeout: 90000, interval: 200 }).toMatchObject(expected);
+    const completed = await readTask(client, task_id), logs = await allTaskLogs(client, task_id);
+    await env.stop(running); const first = await persisted(env.runtime, task_id);
+    const restarted = await env.start(running.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect(); await ready(fresh);
+    expect(restarted.found.service_instance_id).not.toBe(running.found.service_instance_id);
+    expect(await readTask(fresh, task_id)).toEqual(completed);
+    expect((await allTaskLogs(fresh, task_id)).items).toEqual(logs.items);
+    const next_id = await submit(fresh, restarted.found.service_instance_id, randomUUID()); expect(next_id).not.toBe(task_id);
+    await expect.poll(() => readTask(fresh, next_id), { timeout: 90000, interval: 200 }).toMatchObject(expected);
+    const next_logs = await allTaskLogs(fresh, next_id);
+    await env.stop(restarted); const second = await persisted(env.runtime, next_id);
+    expect(first.drug_inventory?.value.remaining).toEqual({ numerator: "9999425", denominator: "1" }); expect(second.drug_inventory?.value.remaining).toEqual({ numerator: "9998850", denominator: "1" });
+    expect(first.clean_inventory?.value.remaining).toEqual({ numerator: "86500000", denominator: "1" }); expect(second.clean_inventory?.value.remaining).toEqual({ numerator: "73000000", denominator: "1" });
+    for (const [index, saved] of [first, second].entries()) {
+      expect(saved.task?.value).toMatchObject({ ...expected, snapshot: { actions: { dropwise_portions: 10 } } });
+      expect(saved.device?.value).toMatchObject({ hardware_verified: false, resources: { Z: { position: { value: 0 } }, SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 200000 } } },
+        liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Dropwise, action_id: saved.task!.value.action_ids[0] } } });
+      const event_id = saved.device?.value.liquid_path.last_completed_action?.event_id; expect(event_id).toBeDefined();
+      const saved_logs = [logs, next_logs][index]!;
+      expect(saved_logs.items.filter(item => item.event_id === event_id)).toHaveLength(1);
+      expect(saved_logs.items.find(item => item.event_id === event_id)?.event_type).toBe(JournalEventType.DropwiseLifecycleCommitted);
+      expect(saved_logs.items.filter(item => item.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
+      expect(saved_logs.items.map(item => item.record_seq)).toEqual(saved_logs.items.map(item => item.record_seq).sort((left, right) => left - right));
+      expect(saved.reset_records).toHaveLength(1); const reset = saved.reset_records[0]!;
+      expect(reset.service_instance_id).toBe([running, restarted][index]!.found.service_instance_id); expect(reset.event_id).toBe(reset.payload.reset_event_id);
+      expect(reset.payload.communication_generation).toBe(saved.device?.value.communication_generation);
+      expect(reset.payload.changes[0].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: "known", basis: "simulation_declared", evidence_ids: [reset.event_id],
+        value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
+      expect(saved.water_inventory).toEqual(saved.clean_inventory); expect(saved.clean_inventory?.value.reserved).toEqual({ numerator: "0", denominator: "1" });
+      expect(saved.drug_inventory?.value.reserved).toEqual({ numerator: "0", denominator: "1" });
+    }
+    expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); await env.unchanged();
+  }, 240000);
   it("正式服务重启后MCP读到中断及原进度，实验名额继续保留", async () => {
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const request_id = randomUUID();

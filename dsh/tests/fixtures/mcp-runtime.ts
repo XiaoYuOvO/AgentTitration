@@ -20,8 +20,8 @@ const mcp_entry = fileURLToPath(new URL("../../../dist/dsh/src/mcp/stdio.js", im
 const delay_preload = new URL("./mcp-runtime-delay.mjs", import.meta.url).href;
 const data_paths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json",
   "credentials/access.json", "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
-function launch(args: string[], controlled: boolean) {
-  const child = spawn(process.execPath, controlled ? ["--import", delay_preload, controlled_entry, cli_entry, ...args] : [cli_entry, ...args],
+function launch(args: string[], controlled: boolean, delayed_motion: boolean) {
+  const child = spawn(process.execPath, controlled ? [...(delayed_motion ? ["--import", delay_preload] : []), controlled_entry, cli_entry, ...args] : [cli_entry, ...args],
     { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"], windowsHide: true });
   const result = new Promise<{ code: number | null; text: string; errors: string }>((done, reject) => {
     const output: Buffer[] = [], errors: Buffer[] = [];
@@ -86,8 +86,8 @@ export async function createMcpRuntime() {
       await rm(target, { recursive: true, force: true });
     }
   }
-  function run(args: string[], controlled = false) {
-    const running = launch(args, controlled); children.add(running.child);
+  function run(args: string[], controlled = false, delayed_motion = true) {
+    const running = launch(args, controlled, delayed_motion); children.add(running.child);
     void running.result.then(() => children.delete(running.child), () => children.delete(running.child));
     return running;
   }
@@ -104,8 +104,8 @@ export async function createMcpRuntime() {
     original = await Promise.all(data_paths.map(path => readFile(join(runtime, path))));
   } catch (error) { await close(); throw error; }
   return { runtime,
-    async start(previous?: string) {
-      const running = run(["service", "run", "--runtime", runtime], true);
+    async start(previous?: string, options: Readonly<{ delayed_motion?: boolean }> = {}) {
+      const running = run(["service", "run", "--runtime", runtime], true, options.delayed_motion ?? true);
       return { ...running, found: await discovery(runtime, running, previous) };
     },
     async stop(running: Running) {
