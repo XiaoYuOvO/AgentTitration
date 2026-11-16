@@ -8,6 +8,7 @@ import { CleanWaitDecisionKind, prepareDropwisePostCleanWait } from "../../src/a
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
+import type { DropwiseCompletionInitial } from "./dropwise-completion.js";
 import { dropwiseParent } from "./dropwise-next-portion.js";
 import { createDropwisePostCleanIntakePumpInput, dropwisePostCleanIntakePumpRuntime } from "./dropwise-post-clean-intake-pump.js";
 import { createWaterPumpObservation, waterPumpBinding } from "./water-pump.js";
@@ -32,8 +33,8 @@ export function createDropwisePostCleanDispenseValveInput(completed_intake = fal
   return result;
 }
 
-export async function dropwisePostCleanDispenseValveRuntime(at_valve = true) {
-  const env = await dropwisePostCleanIntakePumpRuntime();
+export async function dropwisePostCleanDispenseValveRuntime(at_valve = true, initial: DropwiseCompletionInitial = {}) {
+  const env = await dropwisePostCleanIntakePumpRuntime(true, initial);
   const request = (): DropwisePostCleanDispenseValveExecutionRequest => env.request();
   try {
     env.resumeHeartbeat();

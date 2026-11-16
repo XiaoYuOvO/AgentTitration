@@ -1,11 +1,12 @@
-import { AddStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
 import { CleanParallelReservation } from "./clean-parallel-transition.js";
 import { StandaloneCleanParallelReservation } from "./standalone-clean-parallel-transition.js";
+import { DropwisePostCleanParallelReservation } from "./dropwise-post-clean-parallel-transition.js";
 import type { CleanParallelInput } from "./clean-parallel-support.js";
 
-export type CleanParallelReservationLike = CleanParallelReservation | StandaloneCleanParallelReservation;
+export type CleanParallelReservationLike = CleanParallelReservation | StandaloneCleanParallelReservation | DropwisePostCleanParallelReservation;
 abstract class CleanParallelFactory { abstract create(input: CleanParallelInput): CleanParallelReservationLike; }
 class PreCleanParallelFactory extends CleanParallelFactory {
   override create(input: CleanParallelInput): CleanParallelReservation { return CleanParallelReservation.create(input); }
@@ -29,8 +30,23 @@ class AddCleanParallelFactory extends CleanParallelFactory {
 class StandaloneCleanParallelFactory extends CleanParallelFactory {
   override create(input: CleanParallelInput): StandaloneCleanParallelReservation { return StandaloneCleanParallelReservation.create(input); }
 }
+class DropwisePostCleanParallelFactory extends CleanParallelFactory {
+  override create(input: CleanParallelInput): DropwisePostCleanParallelReservation { return DropwisePostCleanParallelReservation.create(input); }
+}
+const dropwiseFactories: Readonly<Record<DropwiseStage, CleanParallelFactory>> = Object.freeze({
+  [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: unsupported,
+  [DropwiseStage.Aspirate]: unsupported, [DropwiseStage.Target]: unsupported, [DropwiseStage.Dispense]: unsupported,
+  [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanParallelFactory(), [DropwiseStage.Done]: unsupported,
+});
+function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.hasOwn(dropwiseFactories, stage); }
+class DropwiseCleanParallelFactory extends CleanParallelFactory {
+  override create(input: CleanParallelInput): CleanParallelReservationLike {
+    const progress = input.task.value.progress; requirePump(progress?.action === ActionType.Dropwise && !progress.completed && isDropwiseStage(progress.stage));
+    return dropwiseFactories[progress.stage].create(input);
+  }
+}
 const actions: Readonly<Record<ActionType, CleanParallelFactory>> = Object.freeze({
-  [ActionType.Start]: unsupported, [ActionType.Add]: new AddCleanParallelFactory(), [ActionType.Dropwise]: unsupported,
+  [ActionType.Start]: unsupported, [ActionType.Add]: new AddCleanParallelFactory(), [ActionType.Dropwise]: new DropwiseCleanParallelFactory(),
   [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanParallelFactory(), [ActionType.Water]: unsupported,
   [ActionType.Uv]: unsupported, [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
 });

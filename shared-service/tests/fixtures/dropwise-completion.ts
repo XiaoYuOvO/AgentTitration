@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
@@ -9,6 +9,7 @@ import type { DropwiseDispenseExecutionRequest } from "../../src/application/tas
 import { prepareDropwiseBatchFinish } from "../../src/application/tasks/dropwise-batch-finish.js";
 import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/dropwise-inspection-commit.js";
 import { prepareDropwiseBatchFinishCommit, prepareDropwiseTargetCommit } from "../../src/application/tasks/dropwise-lifecycle-draft.js";
+import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { createDropwiseBatchFinishInput } from "./dropwise-batch-finish.js";
 import { createDropwiseInspectionInput, dropwiseInspectionIdentity } from "./dropwise-inspection.js";
@@ -36,11 +37,18 @@ export function createDropwiseCompletionInput(numerator = "0", denominator = "1"
   return structuredClone({ ...input, task: finished.changes[0].replacement, now_ms: 30000 });
 }
 
-export async function dropwiseCompletionRuntime(remainder = false, following_wait = false, post_clean_count = 0, syringe_position = 100) {
+export type DropwiseCompletionInitial = Readonly<{ water_position?: number; water_source_id?: string }>;
+
+export async function dropwiseCompletionRuntime(remainder = false, following_wait = false, post_clean_count = 0, syringe_position = 100, initial: DropwiseCompletionInitial = {}) {
   const seed = createDropwiseInspectionInput(remainder ? "1151" : "575", remainder ? "2" : "1");
   Reflect.set(seed.task.value.plan.move_list[0]!, "post_clean_count", post_clean_count);
+  if (initial.water_source_id !== undefined) {
+    const { content_hash: _hash, ...snapshot } = seed.task.value.snapshot;
+    const content = { ...snapshot, bindings: { ...snapshot.bindings, water_pump: initial.water_source_id } };
+    Reflect.set(seed.task.value, "snapshot", { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") });
+  }
   const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: true, syringe_position,
-    accepted_only: true, following_wait }, seed);
+    ...(initial.water_position === undefined ? {} : { water_position: initial.water_position }), accepted_only: true, following_wait }, seed);
   let clock = env.current().now_ms;
   const current = () => ({ ...env.current(), now_ms: clock });
   const setNow = (value: number) => {

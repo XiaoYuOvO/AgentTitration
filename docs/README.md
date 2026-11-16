@@ -114,7 +114,7 @@
 - [滴加后置取液阀](<../shared-service/docs/spec/dropwise-post-clean-intake-valve.md>)在固定后置废液位切换取液输出，保持最终份及预算并进入清洗吸液阶段。代码与验证见[后置取液阀说明](<../shared-service/docs/impl/dropwise-post-clean-intake-valve.md>)。
 - [滴加后置吸液与等待](<../shared-service/docs/spec/dropwise-post-clean-intake-pump.md>)按独立后置量结算清洗液库存，保存原期限并在到期后推进排液阀。代码与验证见[后置吸液说明](<../shared-service/docs/impl/dropwise-post-clean-intake-pump.md>)。
 - [滴加后置排液阀](<../shared-service/docs/spec/dropwise-post-clean-dispense-valve.md>)在原等待到期后复核清洗液并切换后置排液输出，保持最终份和预算。代码与验证见[后置排液阀说明](<../shared-service/docs/impl/dropwise-post-clean-dispense-valve.md>)。
-- [滴加后置双泵](<../shared-service/docs/spec/dropwise-post-clean-parallel-pump.md>)发送同板PAR排空清洗液并结算WATER库存，保持最终份和预算。
+- [滴加后置双泵](<../shared-service/docs/spec/dropwise-post-clean-parallel-pump.md>)发送同板PAR排空清洗液并结算WATER库存，保持最终份和预算。代码与验证见[后置双泵说明](<../shared-service/docs/impl/dropwise-post-clean-parallel-pump.md>)。
 - [完整添加驱动](<../shared-service/docs/spec/add-driver.md>)串联检查、前后清洗及多批取排液。代码与验证见[添加驱动说明](<../shared-service/docs/impl/add-driver.md>)。
 - [添加启动与检查提交](<../shared-service/docs/spec/add-inspection-commit.md>)规定初始阶段选择、普通或锁定暂停，以及私存重算和重放。代码与验证见[检查提交说明](<../shared-service/docs/impl/add-inspection-commit.md>)。
 - [添加目标排液驱动](<../shared-service/docs/spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和安全抬针。代码与验证见[连续排液说明](<../shared-service/docs/impl/add-dispense-driver.md>)。

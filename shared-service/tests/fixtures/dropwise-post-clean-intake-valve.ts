@@ -7,6 +7,7 @@ import { DropwisePostCleanPositionReservation } from "../../src/application/task
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
+import type { DropwiseCompletionInitial } from "./dropwise-completion.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";
 import { createDropwisePostCleanPositionInput, dropwisePostCleanPositionRuntime } from "./dropwise-post-clean-position.js";
 import { waterPositionBinding } from "./water-position.js";
@@ -23,8 +24,8 @@ export function createDropwisePostCleanIntakeValveInput(completed_intake = false
   return result;
 }
 
-export async function dropwisePostCleanIntakeValveRuntime(at_valve = true, syringe_position = 100) {
-  const env = await dropwisePostCleanPositionRuntime(syringe_position);
+export async function dropwisePostCleanIntakeValveRuntime(at_valve = true, syringe_position = 100, initial: DropwiseCompletionInitial = {}) {
+  const env = await dropwisePostCleanPositionRuntime(syringe_position, initial);
   const request = (): DropwisePostCleanIntakeValveExecutionRequest => env.request();
   async function toValve() {
     env.resumeHeartbeat();

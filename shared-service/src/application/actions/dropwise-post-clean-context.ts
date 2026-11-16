@@ -34,6 +34,10 @@ export class DropwisePostCleanContext {
     const context = DropwisePostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
   }
+  static createParallel(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.captureClean(input, fixed);
+    check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
+  }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.capture(input, fixed), { definition, progress } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = progress.dependency_versions.sources[0];

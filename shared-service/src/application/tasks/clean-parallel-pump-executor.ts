@@ -20,11 +20,11 @@ import type { SyringeIntakeCurrent } from "./water-syringe-motion.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "./water-pump-execution.js";
 import type { WaterPumpBlockedCode, WaterPumpExecutionResult, WaterPumpExecutorOptions } from "./water-pump-execution.js";
 
-export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean = ActionType.Add> = IntakePumpExecutionRequest<A>;
+export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise = ActionType.Add> = IntakePumpExecutionRequest<A>;
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
-type Stage<A extends ActionType.Add | ActionType.Clean> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; reservation: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
+type Stage<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; reservation: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
-export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean = ActionType.Add> {
+export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
   private blocked: WaterPumpBlockedCode | null = null;

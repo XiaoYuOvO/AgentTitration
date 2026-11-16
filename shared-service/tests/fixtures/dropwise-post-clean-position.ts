@@ -11,6 +11,7 @@ import { canonicalJson } from "../../src/infrastructure/persistence/canonical-js
 import { fixtureId } from "./action-context.js";
 import { createDropwiseBatchFinishInput } from "./dropwise-batch-finish.js";
 import { dropwiseCompletionRuntime } from "./dropwise-completion.js";
+import type { DropwiseCompletionInitial } from "./dropwise-completion.js";
 import { dropwiseParent } from "./dropwise-next-portion.js";
 
 export function createDropwisePostCleanPositionInput(stage = CleanStage.Inspect, completed_intake = false) {
@@ -45,8 +46,8 @@ export function createDropwisePostCleanPositionInput(stage = CleanStage.Inspect,
   return result;
 }
 
-export async function dropwisePostCleanPositionRuntime(syringe_position = 100) {
-  const env = await dropwiseCompletionRuntime(false, false, 2, syringe_position);
+export async function dropwisePostCleanPositionRuntime(syringe_position = 100, initial: DropwiseCompletionInitial = {}) {
+  const env = await dropwiseCompletionRuntime(false, false, 2, syringe_position, initial);
   try {
     const position = new DropwisePostCleanPositionExecutor(env.options), query = new DropwisePostCleanPositionQueryExecutor(env.options);
     let anchor = { position_operation_id: "", position_commit_id: "" };
