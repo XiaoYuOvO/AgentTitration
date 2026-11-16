@@ -1,6 +1,6 @@
 # 滴加后置清洗循环交接实现
 
-本实现遵守[循环交接规格](<../spec/dropwise-post-clean-cycle.md>)。双泵成功后仍有下一循环时，零发送地将LiftAfter推进IntakeValve，XYZ保持废液位深度；末次抬针和正次数父完成继续接入。
+本实现遵守[循环交接规格](<../spec/dropwise-post-clean-cycle.md>)。双泵成功后仍有下一循环时，零发送地将LiftAfter推进IntakeValve，XYZ保持废液位深度；最后一次交给[末次抬针与父完成](<dropwise-post-clean-lift-after.md>)。
 
 ## 来源与受控上下文
 

@@ -1,14 +1,14 @@
-# 滴加零清洗父动作完成
+# 滴加父动作完成
 
-[完成提交](<../../src/application/tasks/dropwise-completion.ts>)按[父完成规格](<../spec/dropwise-completion.md>)结束已送满全部固定份的Dropwise/PostClean。零次后置清洗允许保留已知空内容或同来源同批的可信余液，完成只发布任务和设备，不再取排液。
+[完成提交](<../../src/application/tasks/dropwise-completion.ts>)按[父完成规格](<../spec/dropwise-completion.md>)结束已送满全部固定份的Dropwise/PostClean。零次后置清洗允许保留已知空内容或同来源同批的可信余液；正次数须经过[全部清洗及末次抬针](<../spec/dropwise-post-clean-lift-after.md>)确认精确空内容和安全Z0。完成只发布任务和设备，不再取排液。
 
 ## 当前捕获与计量
 
-[受控上下文](<../../src/application/tasks/dropwise-completion-context.ts>)捕获固定定义与冻结实体，要求Running、已开始未结束、无暂停取消及在途、当前父身份正确，传输、清洗、期限及pending均为空，清洗次数为零。
+[受控上下文](<../../src/application/tasks/dropwise-completion-context.ts>)捕获固定定义与冻结实体，要求Running、已开始未结束、无暂停取消及在途、当前父身份正确，传输、父期限及pending为空。零次要求清洗进度为空；正次数要求固定Post/Done、末次下标及废液位、空清洗期限和pending、不同清洗节点及完整清洗液/WATER来源。
 
 末份下标、固定末份量、份内量及累计量必须全部闭合。固定总量来自完整标定量化，唯一预算匹配请求及标定，used等于全部已送量，所有reserved为0。计量辅助函数的NumericError在此边界转换为InvalidState，其他领域错误保留原代码。
 
-设备须同步空闲且许可开启，针筒位置、参考、能力和停止依据有效，液路及容量内内容可信。XY在固定目标管且Z停止在0。来源捕获可为空或唯一固定来源，非空余液同来源同批，完整intake依赖与当前设备同值。任务时间从创建、开始、更新至本次时间有序。
+设备须同步空闲且许可开启，针筒位置、参考、能力和停止依据有效。零次XY在固定目标管，来源捕获为空或唯一原药品来源，容量内可信余液同来源同批，完整intake依赖与当前设备同值。正次数XY在固定后置废液位、内容精确为空，另核对WATER就绪和完整parallel依赖。两路径Z均停止在0，任务时间从创建、开始、更新至本次时间有序。
 
 ## 两实体完成
 
@@ -18,7 +18,7 @@
 
 ## 闭合提交与重放
 
-[生命周期契约](<../../../../contracts/src/dropwise-lifecycle-commit.ts>)增加独立Complete变体，限定两个替换及Dropwise完成结果。原五个单任务操作保持格式；全部变体分别编译并进入生成入口。
+[生命周期契约](<../../../contracts/src/dropwise-lifecycle-commit.ts>)的独立Complete变体限定两个替换及Dropwise完成结果。原单任务操作保持格式；全部变体分别编译并进入生成入口。
 
 [CompleteMatcher](<../../src/infrastructure/persistence/business-dropwise-lifecycle-matching.ts>)从当前私存重建完整草稿并逐值比较。[事件身份](<../../src/infrastructure/persistence/business-commit-state.ts>)绑定completion_event_id，[日志校验](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)拒绝不一致的event_id。原检查匹配器通过具体类型守卫保留完整提交关联，不裁剪替换列表。
 
@@ -34,4 +34,4 @@
 
 关键验证6个文件、59项通过：第二轮持久化完成9项、连续排液14项、收尾提交10项、下一份提交9项及原添加完成8项通过；第三轮定向纯候选9项通过。类型检查、构建及147份契约生成通过，lint为0错误、157条警告，新增上下文4条复杂度警告均在20上限内。省略清洗次数的测试先经原fillPlanDefaults进入固定计划，不扩大受控入口的结构准入。
 
-[完整滴加父驱动](<dropwise-driver.md>)已串联零清洗检查、补取、分份、等待和完成。正次数后置清洗继续接入。正式服务仍保持6类动作，M1-G2全部验收后暂停人工审查。
+[完整滴加父驱动](<dropwise-driver.md>)已串联零清洗检查、补取、分份、等待和完成。正次数清洗和父完成已具备受控入口，完整正次数连续驱动及正式服务接入继续按依赖推进，M1-G2全部验收后暂停人工审查。

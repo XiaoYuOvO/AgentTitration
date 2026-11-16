@@ -124,6 +124,17 @@ class DropwisePostCleanPositionScope extends PositionExecutorScope<ActionType.Dr
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
+class DropwisePostCleanLiftAfterScope extends PositionExecutorScope<ActionType.Dropwise> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+      && progress.clean_progress?.stage === CleanStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
+      && progress.clean_progress.node_id === request.identity.node_id;
+  }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+export const dropwisePostCleanLiftAfterScope = Object.freeze(new DropwisePostCleanLiftAfterScope());
 class DropwisePostCleanQueryScope extends DropwisePostCleanPositionScope {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;

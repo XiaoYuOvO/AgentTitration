@@ -1,3 +1,4 @@
+import { DropwisePostCleanLiftAfterReservation, prepareDropwisePostCleanLiftAdvance } from "./dropwise-post-clean-lift-after-transition.js";
 import { DropwisePostCleanPositionReservation, prepareDropwisePostCleanPositionAdvance } from "./dropwise-post-clean-position-transition.js";
 import { DropwisePostCleanPositionQueryContext } from "./dropwise-post-clean-position-query.js";
 import { ShakePositionReservation, prepareShakeDwellAdvance } from "./shake-position-transition.js";
@@ -42,7 +43,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -138,6 +139,20 @@ class DropwisePostCleanPositionFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwisePostCleanPositionAdvance(input, commit_id, correlation); }
   override query(input: PositionTransitionInput): DropwisePostCleanPositionQueryContext { return DropwisePostCleanPositionQueryContext.create(input); }
 }
+class DropwisePostCleanLiftFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): DropwisePostCleanLiftAfterReservation { return DropwisePostCleanLiftAfterReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwisePostCleanLiftAdvance(input, commit_id, correlation); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+}
+class DropwisePostCleanStageFactory extends PositionReservationFactory {
+  private factory(input: PositionTransitionInput): PositionReservationFactory {
+    const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Dropwise && !progress.completed && progress.clean_progress !== null);
+    return dropwisePostCleanFactories[progress.clean_progress.stage];
+  }
+  override create(input: PositionTransitionInput): PositionReservation { return this.factory(input).create(input); }
+  override query(input: PositionTransitionInput): PositionQueryContext { return this.factory(input).query(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return this.factory(input).advance(input, commit_id, correlation); }
+}
 class DropwisePositionFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Dropwise && !progress.completed && isDropwiseStage(progress.stage)); return dropwiseFactories[progress.stage];
@@ -173,9 +188,15 @@ const unsupported = new UnsupportedPositionFactory(), initialPostClean = new Ini
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
 const dropwiseFactories: Readonly<Record<DropwiseStage, PositionReservationFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: new DropwiseSourcePositionFactory(), [DropwiseStage.Aspirate]: new DropwiseIntakeLiftFactory(),
-  [DropwiseStage.Target]: new DropwiseTargetPositionFactory(), [DropwiseStage.Dispense]: new DropwiseDispenseLiftFactory(), [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanPositionFactory(), [DropwiseStage.Done]: unsupported,
+  [DropwiseStage.Target]: new DropwiseTargetPositionFactory(), [DropwiseStage.Dispense]: new DropwiseDispenseLiftFactory(), [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanStageFactory(), [DropwiseStage.Done]: unsupported,
 });
 function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.hasOwn(dropwiseFactories, stage); }
+const initialDropwisePostClean = new DropwisePostCleanPositionFactory();
+const dropwisePostCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
+  [CleanStage.Inspect]: initialDropwisePostClean, [CleanStage.Lift]: initialDropwisePostClean, [CleanStage.Waste]: initialDropwisePostClean, [CleanStage.Lower]: initialDropwisePostClean,
+  [CleanStage.IntakeValve]: unsupported, [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported, [CleanStage.DispenseValve]: unsupported,
+  [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: new DropwisePostCleanLiftFactory(), [CleanStage.Done]: unsupported,
+});
 const standaloneCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: initialStandaloneClean, [CleanStage.Lift]: initialStandaloneClean, [CleanStage.Waste]: initialStandaloneClean, [CleanStage.Lower]: initialStandaloneClean,
   [CleanStage.IntakeValve]: unsupported, [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported, [CleanStage.DispenseValve]: unsupported,

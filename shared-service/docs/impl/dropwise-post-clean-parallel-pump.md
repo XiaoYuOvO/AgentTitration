@@ -1,6 +1,6 @@
 # 滴加后置清洗首次双泵实现
 
-本实现遵守[后置双泵规格](<../spec/dropwise-post-clean-parallel-pump.md>)。入口把已持清洗液排至固定后置废液位，同时由WATER冲洗，完整成功后交接LiftAfter。正次数完整清洗和正式服务接入仍按后续依赖推进。
+本实现遵守[后置双泵规格](<../spec/dropwise-post-clean-parallel-pump.md>)。入口把已持清洗液排至固定后置废液位，同时由WATER冲洗，完整成功后交接LiftAfter。循环及最后一次抬针分别交给[循环交接](<dropwise-post-clean-cycle.md>)和[末次抬针与父完成](<dropwise-post-clean-lift-after.md>)，完整驱动和正式服务接入继续推进。
 
 ## 当前捕获与转换
 

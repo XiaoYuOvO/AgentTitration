@@ -46,6 +46,11 @@ export class DropwisePostCleanContext {
     const context = DropwisePostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
   }
+  static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
+    const context = DropwisePostCleanContext.capture(input, fixed);
+    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count
+      && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
+  }
   static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count

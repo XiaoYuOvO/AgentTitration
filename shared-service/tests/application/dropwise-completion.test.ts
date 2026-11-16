@@ -134,7 +134,7 @@ describe("滴加父动作完成候选", () => {
       expect(() => completeDropwiseTaskCommit(input, invalid)).toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));
   });
 
-  it("正次数后置清洗入口本轮拒绝", () => {
+  it("正次数缺少清洗Done时拒绝完成", () => {
     const input = fixture(); Reflect.set(input.task.value.plan.move_list[0]!, "post_clean_count", 1);
     expect(() => candidate(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
   });
