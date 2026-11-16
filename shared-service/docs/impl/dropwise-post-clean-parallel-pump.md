@@ -4,7 +4,7 @@
 
 ## 当前捕获与转换
 
-- [DropwisePostCleanContext](<../../src/application/actions/dropwise-post-clean-context.ts>)的createParallel只接受首循环ParallelDispense和空期限，沿已送量与清洗液捕获复核最终份、预算及来源。
+- [DropwisePostCleanContext](<../../src/application/actions/dropwise-post-clean-context.ts>)的createParallel只接受合法循环ParallelDispense和空期限，沿已送量与清洗液捕获复核最终份、预算及来源。
 - [CleanParallelContext](<../../src/application/tasks/clean-parallel-context.ts>)的createDropwisePost固定post_clean参数，复用精确内容、废液深度、阀输出、两泵参考与能力、行程和库存核心。
 - [DropwisePostCleanParallelReservation](<../../src/application/tasks/dropwise-post-clean-parallel-transition.ts>)预留任务、设备及WATER库存，保持药品预算和清洗液既有消费。两个成员及组终态完整匹配后投影已知空内容、结算WATER库存并进入LiftAfter。同源依赖合并为最新库存版本，独立清洗液库存保持。
 

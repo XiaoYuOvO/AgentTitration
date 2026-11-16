@@ -1,6 +1,6 @@
 # 滴加后置清洗吸液与等待实现
 
-[吸液上下文](<../../src/application/tasks/dropwise-post-clean-intake-pump-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-pump.md>)承接首次后置Aspirate，复用prepareCleanIntake核对当前设备、固定后置量、空内容、阀输出、废液位及清洗液库存。成功后按原期限等待，再推进DispenseValve；后置排液及双泵继续接入。
+[吸液上下文](<../../src/application/tasks/dropwise-post-clean-intake-pump-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-pump.md>)承接当前后置Aspirate，复用prepareCleanIntake核对当前设备、固定后置量、空内容、阀输出、废液位及清洗液库存。成功后按原期限等待，再推进DispenseValve；固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，末次抬针继续接入。
 
 ## 三实体及来源切换
 
@@ -8,7 +8,7 @@
 
 完整成功核对原实体与PMOVE SYRINGE事实。结算扣清洗液库存并仅释放本次占用，确认精确内容和清洗液来源，更新last_source、清空skip_basis并保存SourceChanged；last_completed_action保持。Settle期限由业务结算now_ms加固定后置等待时长生成，单元预告不提前生成期限。
 
-[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)保留原create的药品来源及空期限，新增createFilled专门核对Settle非空期限和唯一固定清洗液来源。两入口复用相同的已送量、最终份、预算、正次数及首循环约束。
+[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)的createIntake按首循环药品来源或后续清洗液来源捕获取液阶段。createFilled专门核对Settle非空期限和唯一固定清洗液来源。两入口复用相同的已送量、最终份、预算及固定正次数合法循环约束；create继续保留初始定位边界。
 
 ## 原期限等待与装配
 

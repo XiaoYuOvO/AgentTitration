@@ -1,10 +1,10 @@
-# 滴加后置清洗首次吸液与原期限等待
+# 滴加后置清洗吸液与原期限等待
 
 ## 范围和上下文
 
-[首次取液阀](<dropwise-post-clean-intake-valve.md>)进入PostClean/Aspirate后，本入口按固定后置量取清洗液，成功三实体结算到Settle并保存期限；到期只推进任务到DispenseValve。仅支持首循环，后置排液、双泵、后续循环及末次抬针继续接入，完整父驱动和正式服务准入保持原范围。
+[取液阀](<dropwise-post-clean-intake-valve.md>)进入PostClean/Aspirate后，本入口按固定后置量取清洗液，成功三实体结算到Settle并保存期限；到期只推进任务到DispenseValve。[循环交接](<dropwise-post-clean-cycle.md>)支持固定正次数内的重复液路，末次抬针、完整父驱动及正式服务接入继续按依赖推进。
 
-DropwisePostCleanContext.create保持首循环空期限及0/1药品来源捕获，供定位、首次阀和吸液准备使用。新增createFilled使用同一已送量、正次数、废液位、父子无在途和固定设备捕获，只接受Settle及非空期限，来源依赖恰好匹配固定syringe_clean的来源、批次、版本和库存身份。两入口各自保留具体前提，不放宽当前阶段和来源语义。
+DropwisePostCleanContext.createIntake限定IntakeValve或Aspirate及空期限，首循环采用0/1药品来源，后续采用唯一固定清洗液来源。create保持初始定位边界。createFilled接受当前合法循环，只接受Settle及非空期限，来源依赖恰好匹配固定syringe_clean的来源、批次、版本和库存身份；已送量、正次数、废液位和父子无在途复用共同捕获。
 
 ## 固定后置吸液
 

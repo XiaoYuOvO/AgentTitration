@@ -1,10 +1,10 @@
 # 滴加后置清洗首次排液阀实现
 
-[排液阀上下文](<../../src/application/actions/dropwise-post-clean-dispense-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-dispense-valve.md>)承接原等待后的DispenseValve，切换固定后置排液输出并进入ParallelDispense。实际双泵、后续循环和末次抬针继续接入，完整父驱动仍限定零清洗，正式服务仍6类动作。
+[排液阀上下文](<../../src/application/actions/dropwise-post-clean-dispense-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-dispense-valve.md>)承接原等待后的DispenseValve，切换固定后置排液输出并进入ParallelDispense。固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，末次抬针、完整父驱动及正式服务接入继续按依赖推进。
 
 ## 已填充捕获与当前设备
 
-[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)通过captureClean复用唯一有效Fixed清洗液来源及捕获身份检查。createFilled保持Settle及非空期限；createDispenseValve限定DispenseValve及空期限，已送量、最终份、药品预算、固定正次数首循环和无在途条件保持。
+[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)通过captureClean复用唯一有效Fixed清洗液来源及捕获身份检查。createFilled保持Settle及非空期限；createDispenseValve限定DispenseValve及空期限，已送量、最终份、药品预算、固定正次数合法循环和无在途条件保持。
 
 排液阀准备复用requireCleanContents，核对已知清洗液来源、批次与固定后置吸液精确量。设备同步、空闲、许可、阀能力和无未决影响、完整当前依赖、已知阀版本及XYZ参考/位置/停止条件均沿原阀规则复核。阀不读取库存，保留原清洗液库存版本捕获。
 

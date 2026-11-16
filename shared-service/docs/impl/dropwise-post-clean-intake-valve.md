@@ -1,12 +1,12 @@
 # 滴加后置清洗首次取液阀实现
 
-[取液阀上下文](<../../src/application/actions/dropwise-post-clean-intake-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-valve.md>)承接后置IntakeValve，在固定废液位切换后置取液输出，成功停在清洗Aspirate。吸液、等待、双泵及后续循环继续接入，完整父驱动仍限定零清洗，正式服务仍6类动作。
+[取液阀上下文](<../../src/application/actions/dropwise-post-clean-intake-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-valve.md>)承接后置IntakeValve，在固定废液位切换后置取液输出，成功停在清洗Aspirate。固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，末次抬针、完整父驱动及正式服务接入继续按依赖推进。
 
 ## 首循环与实时捕获
 
-[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)复用原已送量捕获，保存固定正次数、Post首循环、固定后置废液位、空父子在途和deadline，以及0或1条原药品来源。原[后置定位上下文](<../../src/application/actions/dropwise-post-clean-position.ts>)使用相同捕获，并保留四阶段静态表。
+[共用后置上下文](<../../src/application/actions/dropwise-post-clean-context.ts>)的createIntake复用已送量及固定正次数合法循环捕获，限定取液阶段、固定后置废液位、空父子在途和deadline。首循环采用0/1药品来源，后续采用固定清洗液来源。原[后置定位上下文](<../../src/application/actions/dropwise-post-clean-position.ts>)继续限定首循环及四阶段静态表。
 
-阀准备再检查已知精确空内容、完整当前依赖、同步/许可/空闲/能力/无未决影响及已知阀版本。XYZ须有有效参考、已知位置与确认停止依据，位置等于固定后置废液位。命令直接使用actions.post_clean.intake_us和valve_settle_ms，原药品来源捕获保持。
+阀准备再检查已知精确空内容、完整当前依赖、同步/许可/空闲/能力/无未决影响及已知阀版本。XYZ须有有效参考、已知位置与确认停止依据，位置等于固定后置废液位。命令直接使用actions.post_clean.intake_us和valve_settle_ms，当前来源捕获保持。
 
 ## 预留与成功结算
 
@@ -16,7 +16,7 @@
 
 ## 装配与验证
 
-[执行器](<../../src/application/tasks/dropwise-post-clean-intake-valve-executor.ts>)浅继承原ValveExecutor。独立作用域绑定任务版本、动作和清洗节点；原阀工厂在DropwiseStage.PostClean按完整CleanStage表装配首次取液阀，其余阶段保持未支持。原私存与重放沿同一工厂重算预留及结算，旧来源、目标及添加后置入口继续隔离。
+[执行器](<../../src/application/tasks/dropwise-post-clean-intake-valve-executor.ts>)浅继承原ValveExecutor。独立作用域绑定任务版本、动作和清洗节点；原阀工厂在DropwiseStage.PostClean按完整CleanStage表分别装配取液阀与排液阀，其余阶段保持未支持。原私存与重放沿同一工厂重算预留及结算，旧来源、目标及添加后置入口继续隔离。
 
 [纯候选测试](<../../tests/application/dropwise-post-clean-intake-valve.test.ts>)覆盖来源0/1、独立800us及650ms后置参数、两级预留、最终份和预算保持、业务错误及严格成功事实。[执行测试](<../../tests/application/dropwise-post-clean-intake-valve-executor.test.ts>)通过[夹具](<../../tests/fixtures/dropwise-post-clean-intake-valve.ts>)从Accepted真实10份及完整后置定位执行VALVE，再核对全日志重放。
 

@@ -1,10 +1,10 @@
-# 滴加后置清洗首次排液阀
+# 滴加后置清洗排液阀
 
 ## 范围与已填充捕获
 
-[后置吸液及等待](<dropwise-post-clean-intake-pump.md>)推进PostClean/DispenseValve后，本入口切换固定后置排液输出，成功进入ParallelDispense。仅支持首循环；实际双泵、循环交接及末次抬针继续接入，完整父驱动和正式服务准入保持原范围。
+[后置吸液及等待](<dropwise-post-clean-intake-pump.md>)推进PostClean/DispenseValve后，本入口切换固定后置排液输出，成功进入ParallelDispense。[循环交接](<dropwise-post-clean-cycle.md>)支持固定正次数内的重复液路，末次抬针和完整父驱动继续接入，正式服务准入保持。
 
-DropwisePostCleanContext新增createDispenseValve，与createFilled共用固定清洗液来源捕获：来源依赖恰好匹配syringe_clean的有效Fixed来源、批次、来源版本和库存身份。库存版本保持原捕获，阀操作不读取库存。已送量、最终份、药品预算、正次数首循环、固定废液位、父子无在途及设备捕获复用原规则。
+DropwisePostCleanContext新增createDispenseValve，与createFilled共用固定清洗液来源捕获：来源依赖恰好匹配syringe_clean的有效Fixed来源、批次、来源版本和库存身份。库存版本保持原捕获，阀操作不读取库存。已送量、最终份、药品预算、正次数合法循环、固定废液位、父子无在途及设备捕获复用原规则。
 
 createDispenseValve只接受DispenseValve及空期限；createFilled继续只接受Settle及非空期限，原create保持空期限和0/1药品来源。准备排液阀须使用requireCleanContents复核已知清洗液来源、批次及post_clean.aspirate精确名义量，等价分数按交叉乘接受。
 
