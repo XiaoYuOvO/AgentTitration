@@ -2,23 +2,23 @@
 
 ## 范围
 
-[批次收尾](<dropwise-batch-commit.md>)送满固定总量并发布PostClean后，completeDropwiseTaskCommit结束零次后置清洗的父滴加。已知空内容或同来源同批的可信余液均可正常结束，符合[滴加行为](<action-behavior.md#滴加>)。本轮只接受post_clean_count为0（包括原默认值），正次数清洗及其完成入口另行接入；正式服务保持6类动作。
+[批次收尾](<dropwise-batch-commit.md>)送满固定总量并发布PostClean后，completeDropwiseTaskCommit结束父滴加。0次后置清洗允许已知空内容或同来源同批的可信余液；正次数须经[末次抬针](<dropwise-post-clean-lift-after.md>)完成固定全部清洗并在废液位安全Z0确认精确空内容，符合[滴加行为](<action-behavior.md#滴加>)。完整正次数驱动及正式服务准入继续按依赖推进。
 
 ## 受控上下文
 
-DropwiseCompletionContext接收task、device、now_ms，可复用固定ValidatedTaskDefinition。捕获与候选均深复制冻结。任务须Running且已开始未结束，无暂停、取消、在途；当前动作为未完成Dropwise/PostClean，动作身份、下标和父节点正确，父pending、传输、清洗及期限为空。
+DropwiseCompletionContext接收task、device、now_ms，可复用固定ValidatedTaskDefinition。捕获与候选均深复制冻结。任务须Running且已开始未结束，无暂停、取消、在途；当前动作为未完成Dropwise/PostClean，动作身份、下标和父节点正确，父pending、传输及期限为空。0次要求清洗进度为空；正次数要求Post/Done、固定次数和末次下标、固定废液位、不同清洗节点、空清洗期限及pending，完整清洗液/WATER来源捕获有效。
 
 固定总脉冲按完整SYRINGE标定量化，份数及末份须有效。portion_index等于固定份数减1，portion_steps等于原portionSteps的末份量，portion_delivered_steps等于该份量，delivered_steps等于total_steps及固定量化总量。batch_index保留且小于正总脉冲。唯一动作预算的请求、标定身份版本及used须匹配，全部预算reserved为0。
 
-设备结构与身份有效，同步、空闲、许可开启且无未决影响。XY停止在固定目标管、Z停止在安全高度0，XYZ参考及停止依据沿原valveAt检查。针筒能力、参考、资源版本、已知位置和停止依据有效，位置在固定行程内；液路已知、阀版本有效、精确内容在容量内。
+设备结构与身份有效，同步、空闲、许可开启且无未决影响。0次XY停止在固定目标管，正次数XY停止在固定后置废液位，Z均停止在安全高度0；XYZ参考及停止依据沿原valveAt检查。针筒能力、参考、资源版本、已知位置和停止依据有效，位置在固定行程内；正次数另复核WATER相同前提。液路已知、阀版本有效，0次精确内容在容量内，正次数精确为空。
 
-固定active网格来源按source坐标唯一匹配。原来源依赖允许空或唯一匹配来源/批次/版本/库存身份，完整intake依赖与当前设备同值；空依赖保留直接余液复用的依据，不伪造库存捕获。非空余液须同来源同批，零体积允许已知空内容。完成不读取或更改来源库存。
+0次固定active网格来源按source坐标唯一匹配，原来源依赖允许空或唯一匹配来源/批次/版本/库存身份，完整intake依赖与当前设备同值；空依赖保留直接余液复用依据，非空余液须同来源同批。正次数按清洗液/WATER绑定合并1或2份来源，完整parallel依赖与当前设备同值。完成均不读取或更改库存。
 
 now_ms为有效安全整数，任务时间满足创建≤开始≤更新≤本次时间。结构/阶段/计量错误使用原DropwiseIntakeError.InvalidState，设备、内容、来源或依赖不足使用PreconditionFailed，身份错误使用InvalidIdentity。
 
 ## 两实体完成与液路记录
 
-DropwiseLifecycleOperation新增Complete，值complete。闭合DropwiseCompletionCommitSchema及RecordSchema沿用DropwiseLifecycleCommitted，payload保存设备身份与预期版本、父节点、completion_event_id、now_ms及完整Dropwise完成ActionResult。changes恰好按任务、设备顺序替换，事实输入及结算键为空，移除原生关联字段。全部六个具体变体进入静态草稿/日志校验及生成入口。
+DropwiseLifecycleOperation新增Complete，值complete。闭合DropwiseCompletionCommitSchema及RecordSchema沿用DropwiseLifecycleCommitted，payload保存设备身份与预期版本、父节点、completion_event_id、now_ms及完整Dropwise完成ActionResult。changes恰好按任务、设备顺序替换，事实输入及结算键为空，移除原生关联字段。完成变体沿完整生命周期静态草稿/日志校验及生成入口装配。
 
 父进度转Done、completed为true、node_index加1，分份、批次、两层计量、预算和来源捕获保持。ActionResult的completed_at为本次时间，证据为completion_event_id。末动作使任务Succeeded并设置finished_at；尚有下一动作则保持Running、动作下标加1，progress和finished_at为空，日志保留完整动作结果。任务version、task_version及progress_seq各加1。
 
@@ -34,7 +34,7 @@ snapshotBusinessCommit将Complete的completion_event_id绑定为日志event_id�
 
 新增application/tasks/dropwise-completion-context.ts及dropwise-completion.ts；扩展生命周期契约、静态变体校验、业务匹配、事件身份绑定、日志codec与scripts/generate.mjs。具体类及完整静态表沿原添加完成写法，不改原添加或加水行为。
 
-纯候选验证空内容/可信分数余液、下一动作交接、完整计量及预算、版本和液路完成记录、SameSource/WaterCompleted依据、当前身份/依赖/时间/位置拒绝与捕获隔离。正次数清洗入口本轮拒绝。
+纯候选验证空内容/可信分数余液、下一动作交接、完整计量及预算、版本和液路完成记录、SameSource/WaterCompleted依据、当前身份/依赖/时间/位置拒绝与捕获隔离。正次数须完成全部清洗及末次抬针，关键验证见[末次抬针规格](<dropwise-post-clean-lift-after.md>)。
 
 独立模拟Pico从真实检查和目标准备开始，通过现有来源/目标连续驱动、批次收尾及下一份准备实际排完全部10份后发布最终PostClean，完成提交零发送，核对预算、余液、库存、物理资源、ActionResult和全日志重放。覆盖最后动作及后续等待动作，精确空及1/2nl余液。
 
