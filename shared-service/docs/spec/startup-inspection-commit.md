@@ -15,7 +15,7 @@ Schema 位于 contracts/src/startup-lifecycle-commit.ts。接入模拟业务类�
 
 ## 原子开始与结果
 
-新增 prepareStartupInspectionCommit(input,identity)，输入使用 task、device、now_ms，身份包含 commit_id、operation_id、parent_node_id、pause_id、correlation。先捕获固定定义并核对首动作 Start，全部预算已用及预留为0；时间不早于更新时间，并保持 created_at、started_at、updated_at 的合法顺序。
+prepareStartupInspectionCommit(input,identity)输入使用task、device、now_ms，身份包含commit_id、operation_id、parent_node_id、pause_id、correlation。与[ARM任务候选](<startup-arm-transition.md>)共用StartupTaskContext，捕获固定定义及首Start，全部预算已用及预留为0；时间不早于更新时间，并保持created_at、started_at、updated_at的合法顺序。
 
 Accepted 必须为空进度、首下标0且尚未开始。Running 必须已有开始时间，进度为空或与原 initialStartupProgress 逐值相等。两者均要求无暂停、取消、在途及完成时间。准备只在候选中建立 Running 和规范Inspect，再调用原 inspectStartup；发布前原任务保持原值。
 
