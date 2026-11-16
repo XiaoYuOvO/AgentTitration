@@ -8,7 +8,7 @@ Start 的原生使能、可靠回零、ARM 及其持久化推进由后续增量�
 
 ## 参考资源规划
 
-新增 domain/startup-resources.ts，使用 ActionType 完整静态表和具体策略类，保留动作与参数的具体成员关联。输入为受信任 FixedPlan，应用边界先通过 ValidatedTaskDefinition 捕获固定任务。规划读取 Start 后面的动作，不从当前针筒内容删减可能执行的固定策略。
+[资源规划](<../../src/domain/startup-resources.ts>)使用 ActionType 完整静态表和具体策略类，保留动作与参数的具体成员关联。输入为受信任 FixedPlan，应用边界先通过 ValidatedTaskDefinition 捕获固定任务。规划读取 Start 后面的动作，不从当前针筒内容删减可能执行的固定策略。
 
 | 后续动作 | 必须准备的参考资源 |
 |---|---|
@@ -25,13 +25,13 @@ Start 的原生使能、可靠回零、ARM 及其持久化推进由后续增量�
 
 ## 初始进度与受控上下文
 
-新增 application/actions/startup-inspection-context.ts。initialStartupProgress(definition, node_id) 要求首动作 Start、有效节点 UUID，使用固定首动作身份及下标0，生成 StartupStage.Inspect、未完成、node_index/resource_index/board_index均0、pending为空和空依赖。
+[检查上下文](<../../src/application/actions/startup-inspection-context.ts>)提供 initialStartupProgress(definition, node_id) 要求首动作 Start、有效节点 UUID，使用固定首动作身份及下标0，生成 StartupStage.Inspect、未完成、node_index/resource_index/board_index均0、pending为空和空依赖。
 
 StartupInspectionContext.create(input,fixed?) 使用固定定义及当前任务读回，捕获任务、设备和 now_ms 的冻结副本。仅接受 Running 的首动作 Start、无暂停/取消/在途/完成时间，全部预算预留0，当前进度逐值等于规范初始进度；设备结构及实体身份须有效，时间为安全整数且不早于任务更新时间。错误使用有限 StartupInspectionErrorCode.InvalidInput。
 
 ## 当前就绪与结果
 
-新增 application/actions/startup-inspection.ts。inspectStartup(input,fixed?) 只通过受控上下文读取当前前提：
+[纯检查入口](<../../src/application/actions/startup-inspection.ts>)提供 inspectStartup(input,fixed?) 只通过受控上下文读取当前前提：
 
 - 设备已同步，有本次通信代次及正协议状态版本，处于 Idle，armed 为可信 true，无设备未决影响。
 - 所需资源的固定 motion/counter 能力及本次 capability 为可信 true，资源版本存在，参考为可信 Home 或 Manual，逻辑与板端位置可信，计数来源已知，当前位置在固定行程内。
