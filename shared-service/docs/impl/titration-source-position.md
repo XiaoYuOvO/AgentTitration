@@ -18,4 +18,4 @@
 
 第三轮4个文件共31项通过：新纯候选7项、Worker8项，原滴加来源Worker9项及滴定来源准备持久化7项。类型检查、构建和163份契约生成通过；lint为0错误、174条警告，新增来源门禁复杂度17/11/15，均在硬上限20内。前两轮停在新增测试类型检查，主Agent补齐Titrate收窄及ActionType导入后通过，生产代码保持原值。只读审查未发现确定Required或主路径漏项。
 
-本入口完成至Source/Valve，仍未取液或开启视觉窗口。阀泵、后续目标定位及视觉协作继续接入；正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。
+本入口完成至Source/Valve，由[来源取液阀](<titration-intake-valve.md>)承接至Aspirate/Pump。实际吸液、后续目标定位及视觉协作继续接入；正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。
