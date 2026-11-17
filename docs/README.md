@@ -77,7 +77,7 @@
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [启动ARM任务候选](<../shared-service/docs/spec/startup-arm-transition.md>)规定共享捕获、双实体预留、显式ARM节点及成功后重检，代码与验证见[候选实现](<../shared-service/docs/impl/startup-arm-transition.md>)。[ARM业务提交](<../shared-service/docs/spec/startup-arm-commit.md>)规定私存原预留重算、刷盘及恢复门禁，代码与验证见[原预留重放](<../shared-service/docs/impl/startup-arm-commit.md>)；[ARM端口执行](<../shared-service/docs/spec/startup-arm-executor.md>)规定预留先刷盘、原终态保存及成功结算，代码与Worker验证见[执行器实现](<../shared-service/docs/impl/startup-arm-executor.md>)。
 - [启动父驱动](<../shared-service/docs/spec/startup-driver.md>)串联ARM及检查的完成、交接和暂停，代码与Worker验证见[父推进实现](<../shared-service/docs/impl/startup-driver.md>)。任务级使能、可靠回零及正式Start入口按后续增量接入。
-- [运行会话双板使能](<../shared-service/docs/spec/runtime-board-enable.md>)在确认停止和RECOVER后建立本次B1/B2使能基线，再刷新SYSTEM并ARM。
+- [运行会话双板使能](<../shared-service/docs/spec/runtime-board-enable.md>)在确认停止和RECOVER后建立本次B1/B2使能基线，再刷新SYSTEM并ARM，代码与正式CLI重启验证见[准备器实现](<../shared-service/docs/impl/runtime-board-enable.md>)。
 - [ARM成功许可投影](<../shared-service/docs/spec/arm-state-commit.md>)规定原生成功事实、当前门禁及私存重放匹配，代码与验证见[许可持久化](<../shared-service/docs/impl/arm-state-commit.md>)，供启动准备复用。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
 - [平台与三轴状态投影](<../shared-service/docs/spec/platform-state-commit.md>)发布汇总与单轴明细，保存版本及未知候选。代码与验证见[平台投影实现](<../shared-service/docs/impl/platform-state-commit.md>)。[管理 XY/Z 结果投影](<../shared-service/docs/spec/platform-motion-commit.md>)建立运动依据，并保留未报告版本的未知性。代码见[运动投影实现](<../shared-service/docs/impl/platform-motion-commit.md>)。

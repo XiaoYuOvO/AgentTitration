@@ -11,7 +11,8 @@ import { CredentialsSchema, DiscoverySchema } from "../../../contracts/src/runti
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
-import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { Effect, EnableStatus, EvidenceBasis, MotionMode, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
@@ -140,6 +141,34 @@ async function state(runtime: string, device_id: string, source_id: string, task
     expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
   }
 }
+type PreparedState = Awaited<ReturnType<typeof state>>;
+type PreparedIntent = PreparedState["intents"][number];
+function preparedBoards(saved: PreparedState, halt: PreparedIntent, recover: PreparedIntent, arm: PreparedIntent) {
+  const enables = saved.intents.filter(record => record.record_seq < arm.record_seq && record.payload.command.operation === NativeOperation.Enable);
+  expect(enables).toHaveLength(2);
+  const stopped = saved.observations.find(record => record.correlation.operation_id === halt.correlation.operation_id
+    && record.payload.observation.kind === ObservationKind.Terminal)!;
+  expect(stopped).toMatchObject({ payload: { observation: { kind: ObservationKind.Terminal, result: { operation: NativeOperation.Halt,
+    result_code: TerminalCode.Ok, effect: Effect.Full, basis: EvidenceBasis.Board,
+    payload: { target_id: 0, b1_stop_state: StopState.Confirmed, b2_stop_state: StopState.Confirmed } } } } });
+  expect(recover.record_seq).toBeGreaterThan(stopped.record_seq);
+  let previous = 0, last = recover.record_seq;
+  for (const [index, board] of [Board.B1, Board.B2].entries()) {
+    const intent = enables[index]!; expect(intent.record_seq).toBeGreaterThan(last);
+    expect(intent.payload.command).toEqual({ operation: NativeOperation.Enable, params: { board } });
+    const terminal = saved.observations.find(record => record.correlation.operation_id === intent.correlation.operation_id
+      && record.payload.observation.kind === ObservationKind.Terminal)!;
+    const observation = terminal.payload.observation;
+    if (observation.kind !== ObservationKind.Terminal || observation.result.operation !== NativeOperation.Enable || observation.result.result_code !== TerminalCode.Ok) throw new Error("ENABLE terminal required.");
+    expect(observation.result).toMatchObject({ effect: Effect.Full, basis: EvidenceBasis.Software, payload: { board, enable_status: EnableStatus.Confirmed } });
+    expect(terminal.record_seq).toBeGreaterThan(intent.record_seq); expect(observation.result.payload.state_version).toBeGreaterThan(previous);
+    expect(terminal.correlation).toMatchObject({ communication_generation: intent.payload.communication_generation, pico_request_id: intent.payload.pico_request_id });
+    previous = observation.result.payload.state_version; last = terminal.record_seq;
+  }
+  const system = saved.observations.find(record => record.record_seq > last && record.record_seq < arm.record_seq && record.payload.observation.kind === ObservationKind.SystemState)!;
+  expect(system).toMatchObject({ payload: { observation: { kind: ObservationKind.SystemState, state: { state_version: previous, mode: MotionMode.Unarmed, armed: false } } } });
+  expect(arm.payload.command).toEqual({ operation: NativeOperation.Arm, params: { state_version: previous, profile_version: 1 } });
+}
 function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
   const reset = saved.reset_records[0]!; expect(reset).toBeDefined();
   const intents = saved.intents.filter(record => record.record_seq < reset.record_seq), current = reset.payload.changes[0].replacement.value;
@@ -151,7 +180,8 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
   const halt = intents.find(record => record.payload.command.operation === NativeOperation.Halt)!, recover = intents.find(record => record.payload.command.operation === NativeOperation.Recover)!,
     arm = intents.find(record => record.payload.command.operation === NativeOperation.Arm)!, valve = intents.find(record => record.payload.command.operation === NativeOperation.Valve)!;
   expect(halt.record_seq).toBeGreaterThan(lastReference.record_seq); expect(recover.record_seq).toBeGreaterThan(halt.record_seq);
-  expect(arm.record_seq).toBeGreaterThan(recover.record_seq); expect(valve.record_seq).toBeGreaterThan(arm.record_seq); expect(reset.record_seq).toBeGreaterThan(valve.record_seq);
+  expect(arm.record_seq).toBeGreaterThan(recover.record_seq); preparedBoards(saved, halt, recover, arm);
+  expect(valve.record_seq).toBeGreaterThan(arm.record_seq); expect(reset.record_seq).toBeGreaterThan(valve.record_seq);
   for (const intent of intents) expect(intent.payload.communication_generation).toBe(reset.payload.communication_generation);
   for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water] as const) {
     const record = saved.observations.findLast(record => record.record_seq < halt.record_seq && record.payload.observation.kind === ObservationKind.ResourceState && record.payload.observation.resource === resource);

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
@@ -14,6 +13,7 @@ import { createSimulatedByteTransport } from "../simulation/simulated-byte-trans
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeLiquidPreparation } from "./runtime-liquid-preparation.js";
+import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: JournalWriter; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
@@ -71,9 +71,7 @@ export class RuntimeSimulatedDevice {
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Uv } }, true);
     await rack.reference();
     await liquid.references();
-    await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: this.current().protocol_state_version! } }, true, DeviceStateOperation.ConfirmPumpStop);
-    await this.commands.execute({ operation: NativeOperation.Recover, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
-    await this.system();
+    await new RuntimeBoardPreparation({ commands: this.commands, current: () => this.current() }).prepare();
     await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
     await this.system();
     await rack.confirmStop();

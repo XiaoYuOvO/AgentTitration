@@ -4,7 +4,7 @@ CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV、[
 
 ## 本次连接与设备依据
 
-[设备会话](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)创建新模拟 Worker、唯一发送端口与 JournalDevicePolicy。会话依次查询当前状态和能力，建立 UV、RACK、WATER、针筒及三轴零点，再通过[三泵确认](<pump-stop-commit.md>)提交无活动停止。RECOVER 和 ARM 后，SYSTEM 查询发布本次许可和模式；[RACK 准备](<runtime-shake-service.md>)用零步运动完整成功建立停止依据。阀输出与空针筒依据由[液路准备](<runtime-water-service.md>)提交。
+[设备会话](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)创建新模拟Worker、唯一发送端口与JournalDevicePolicy。会话依次查询当前状态和能力，建立UV、RACK、WATER、针筒及三轴零点，再由[双板准备器](<runtime-board-enable.md>)提交原[三泵确认](<pump-stop-commit.md>)，执行RECOVER和两板ENABLE。新鲜SYSTEM核对Unarmed及末次使能版本后才ARM，再由SYSTEM发布本次许可和模式；[RACK准备](<runtime-shake-service.md>)用零步运动完整成功建立停止依据。阀输出与空针筒依据由[液路准备](<runtime-water-service.md>)提交。
 
 [命令协调](<../../src/infrastructure/runtime/runtime-device-commands.ts>)只订阅当前操作的观测。发送意图由事实策略刷盘，协调器随后保存登记和观测。要求状态投影的命令通过正式 Schema 取得证据，再交[状态提交](<device-state-commit.md>)核对并发布。原始管理终态不能代替当前状态查询。
 
