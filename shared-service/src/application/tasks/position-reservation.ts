@@ -1,3 +1,5 @@
+import { TitrationSourcePositionReservation, prepareTitrationSourcePositionAdvance } from "./titration-source-position-transition.js";
+import { TitrationSourcePositionQueryContext } from "./titration-source-position-query.js";
 import { DropwisePostCleanLiftAfterReservation, prepareDropwisePostCleanLiftAdvance } from "./dropwise-post-clean-lift-after-transition.js";
 import { DropwisePostCleanPositionReservation, prepareDropwisePostCleanPositionAdvance } from "./dropwise-post-clean-position-transition.js";
 import { DropwisePostCleanPositionQueryContext } from "./dropwise-post-clean-position-query.js";
@@ -24,7 +26,7 @@ import { AddIntakeLiftReservation } from "./add-intake-lift-transition.js";
 import { prepareAddIntakeLiftAdvance } from "./add-intake-lift-advance.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { preparePostCleanLiftAdvance } from "./post-clean-lift-advance.js";
 import { AddSourcePositionReservation } from "./add-source-position-transition.js";
@@ -43,7 +45,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = TitrationSourcePositionReservation | DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -119,6 +121,19 @@ class DropwiseSourcePositionFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwiseSourcePositionAdvance(input, commit_id, correlation); }
   override query(input: PositionTransitionInput): DropwiseSourcePositionQueryContext { return DropwiseSourcePositionQueryContext.create(input); }
 }
+class TitrationSourcePositionFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): TitrationSourcePositionReservation { return TitrationSourcePositionReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationSourcePositionAdvance(input, commit_id, correlation); }
+  override query(input: PositionTransitionInput): TitrationSourcePositionQueryContext { return TitrationSourcePositionQueryContext.create(input); }
+}
+class TitrationPositionFactory extends PositionReservationFactory {
+  private factory(input: PositionTransitionInput): PositionReservationFactory {
+    const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Titrate && !progress.completed && isTitrationStage(progress.stage)); return titrationFactories[progress.stage];
+  }
+  override create(input: PositionTransitionInput): PositionReservation { return this.factory(input).create(input); }
+  override query(input: PositionTransitionInput): PositionQueryContext { return this.factory(input).query(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return this.factory(input).advance(input, commit_id, correlation); }
+}
 class DropwiseIntakeLiftFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): DropwiseIntakeLiftReservation { return DropwiseIntakeLiftReservation.create(input); }
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwiseIntakeLiftAdvance(input, commit_id, correlation); }
@@ -186,6 +201,12 @@ class AddPositionFactory extends PositionReservationFactory {
 }
 const unsupported = new UnsupportedPositionFactory(), initialPostClean = new InitialPostCleanPositionFactory();
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
+const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
+  [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: unsupported,
+  [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported, [TitrationStage.FinalReview]: unsupported,
+  [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
+});
+function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }
 const dropwiseFactories: Readonly<Record<DropwiseStage, PositionReservationFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: new DropwiseSourcePositionFactory(), [DropwiseStage.Aspirate]: new DropwiseIntakeLiftFactory(),
   [DropwiseStage.Target]: new DropwiseTargetPositionFactory(), [DropwiseStage.Dispense]: new DropwiseDispenseLiftFactory(), [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanStageFactory(), [DropwiseStage.Done]: unsupported,
@@ -215,7 +236,7 @@ const addFactories: Readonly<Record<AddStage, PositionReservationFactory>> = Obj
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, PositionReservationFactory>> = Object.freeze({
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddPositionFactory(),
-  [ActionType.Dropwise]: new DropwisePositionFactory(), [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanStageFactory(),
+  [ActionType.Dropwise]: new DropwisePositionFactory(), [ActionType.Titrate]: new TitrationPositionFactory(), [ActionType.Clean]: new StandaloneCleanStageFactory(),
   [ActionType.Water]: new WaterPositionFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: new ShakePositionFactory(), [ActionType.Wait]: unsupported,
 });

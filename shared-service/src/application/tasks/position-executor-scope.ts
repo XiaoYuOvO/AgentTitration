@@ -1,7 +1,7 @@
 import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanPositionError } from "../actions/clean-position.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
@@ -144,6 +144,17 @@ class DropwisePostCleanQueryScope extends DropwisePostCleanPositionScope {
 export const dropwisePostCleanPositionScope = Object.freeze(new DropwisePostCleanPositionScope());
 export const dropwisePostCleanQueryScope = Object.freeze(new DropwisePostCleanQueryScope());
 export const dropwiseSourcePositionScope = Object.freeze(new DropwiseSourcePositionScope());
+class TitrationSourcePositionScope extends PositionExecutorScope<ActionType.Titrate> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Source
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
+      && progress.vision_session_id === request.identity.vision_session_id;
+  }
+  override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+export const titrationSourcePositionScope = Object.freeze(new TitrationSourcePositionScope());
 class DropwiseTargetPositionScope extends PositionExecutorScope<ActionType.Dropwise> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;
