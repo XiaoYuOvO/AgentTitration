@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-按[滴定行为](<action-behavior.md#滴定>)及[视觉协作](<../../../docs/spec/vision-collaboration.md>)建立首次机械阶段候选。复用已有TitrationProgress、固定受理资源及精确预算，不增加视觉消息或设备发送旁路。本增量只计算候选；提交、取排液、绑定及窗口由后续执行链接入。正式服务继续使用[8类装配](<../impl/service-start.md>)。
+按[滴定行为](<action-behavior.md#滴定>)及[视觉协作](<../../../docs/spec/vision-collaboration.md>)建立首次机械阶段候选。复用已有TitrationProgress、固定受理资源及精确预算，不增加视觉消息或设备发送旁路。本入口只计算候选；[检查提交](<titration-inspection-commit.md>)负责原子启动、持久化及重放，取排液、绑定及窗口由后续执行链接入。正式服务继续使用[8类装配](<../impl/service-start.md>)。
 
 ## 初始进度
 
