@@ -2,7 +2,7 @@
 
 ## 范围及当前前提
 
-承接[来源取液阀](<titration-intake-valve.md>)发布的Aspirate/Pump，复用原针筒取液三实体预留、发送、完整成功结算及重放。成功后父仍为Aspirate，传输进入LiftAfter，confirmed_steps等于selected_steps。实际抬针、目标定位及视觉窗口由后续入口承接，正式服务仍为8类。
+承接[来源取液阀](<titration-intake-valve.md>)发布的Aspirate/Pump，复用原针筒取液三实体预留、发送、完整成功结算及重放。成功后父仍为Aspirate，传输进入LiftAfter，confirmed_steps等于selected_steps。[取液后安全抬针](<titration-intake-lift.md>)承接至传输Done，目标定位及视觉窗口由后续入口承接，正式服务仍为8类。
 
 TitrationSourceContext新增createAspirate，原create继续限定Source。内部捕获按入口限定Source或Aspirate；固定会话、预算、资源、空段/窗口、来源和选量前提共用原校验，confirmed_steps仍为0。
 
