@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
@@ -155,7 +155,7 @@ class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventT
 }
 class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }

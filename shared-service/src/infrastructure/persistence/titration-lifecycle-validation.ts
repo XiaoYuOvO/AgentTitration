@@ -11,6 +11,7 @@ abstract class TitrationOperationValidator<S extends TSchema> {
 }
 class InspectValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.Inspect; }
 class IntakeValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PrepareIntake; }
+class TargetValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PrepareTarget; }
 enum TitrationValidationIssue { UnsupportedOperation = "unsupported_titration_lifecycle_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -18,14 +19,15 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema>(inspect: I, intake: T) {
+export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema, R extends TSchema>(inspect: I, intake: T, target: R) {
   const branches = Object.freeze({
     [TitrationLifecycleOperation.Inspect]: new InspectValidator(inspect),
     [TitrationLifecycleOperation.PrepareIntake]: new IntakeValidator(intake),
-  } satisfies Record<TitrationLifecycleOperation, TitrationOperationValidator<I> | TitrationOperationValidator<T>>);
-  const validators: ReadonlyMap<string, TitrationOperationValidator<I> | TitrationOperationValidator<T>> = new Map(
+    [TitrationLifecycleOperation.PrepareTarget]: new TargetValidator(target),
+  } satisfies Record<TitrationLifecycleOperation, TitrationOperationValidator<I> | TitrationOperationValidator<T> | TitrationOperationValidator<R>>);
+  const validators: ReadonlyMap<string, TitrationOperationValidator<I> | TitrationOperationValidator<T> | TitrationOperationValidator<R>> = new Map(
     Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<I> | Static<T>> => {
+  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<R>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: TitrationValidationIssue.UnsupportedOperation, message: "Unsupported titration lifecycle operation." }] };

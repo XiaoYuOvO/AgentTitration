@@ -2,7 +2,7 @@ import { mkdir, open } from "node:fs/promises";
 import { writeSchemaIndex } from "./write-schema-index.mjs";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
 import { StartupInspectionCommitSchema, StartupInspectionRecordSchema, StartupArmReserveCommitSchema, StartupArmReserveRecordSchema, StartupArmSettleCommitSchema, StartupArmSettleRecordSchema, StartupLifecycleCommitSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
-import { TitrationInspectionCommitSchema, TitrationInspectionRecordSchema, TitrationIntakeCommitSchema, TitrationIntakeRecordSchema, TitrationLifecycleCommitSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionCommitSchema, TitrationInspectionRecordSchema, TitrationIntakeCommitSchema, TitrationIntakeRecordSchema, TitrationTargetCommitSchema, TitrationTargetRecordSchema, TitrationLifecycleCommitSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
@@ -44,6 +44,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  TitrationTargetCommit: TitrationTargetCommitSchema,
+  TitrationTargetRecord: TitrationTargetRecordSchema,
   TitrationIntakeCommit: TitrationIntakeCommitSchema,
   TitrationIntakeRecord: TitrationIntakeRecordSchema,
   TitrationInspectionCommit: TitrationInspectionCommitSchema,
