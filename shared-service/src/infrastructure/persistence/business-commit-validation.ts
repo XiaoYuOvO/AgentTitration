@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { TitrationInspectionCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionCommitSchema, TitrationIntakeCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwisePostCleanCycleCommitSchema, DropwiseCompletionCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -98,7 +99,7 @@ class StartupLifecycleValidator extends CommitValidator<JournalEventType.Startup
 }
 class TitrationLifecycleValidator extends CommitValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createValidator(TitrationInspectionCommitSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionCommitSchema, TitrationIntakeCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
