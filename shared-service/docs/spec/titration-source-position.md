@@ -2,7 +2,7 @@
 
 ## 范围与前提
 
-承接[来源准备](<titration-intake-preparation.md>)发布的Source/Aspirate/Lift，通过原定位核心完成安全抬针、来源平移及下针，进入Source/Valve。复用原预留、成功结算、零位移推进、新鲜查询、私存重算及重放，无新增事件或依赖。选量可以超过目标预算，定位不重新选量，也不修改预算、库存和液路。
+承接[来源准备](<titration-intake-preparation.md>)发布的Source/Aspirate/Lift，通过原定位核心完成安全抬针、来源平移及下针，进入Source/Valve。复用原预留、成功结算、零位移推进、新鲜查询、私存重算及重放，无新增事件或依赖。选量可以超过目标预算，定位不重新选量，也不修改预算、库存和液路；完成后由[来源取液阀](<titration-intake-valve.md>)承接。
 
 application/actions/titration-source-context.ts提供浅继承用的受控TitrationSourceContext。当前任务Running，已有开始时间，空暂停/取消/完成/在途；父为未完成Titrate/Source，身份下标匹配，node_index至少2。父与传输无在途；transfer为Aspirate/Source、正selected_steps、confirmed_steps=0，来源位置和source_id同值。
 
