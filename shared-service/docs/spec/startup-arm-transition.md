@@ -2,7 +2,7 @@
 
 ## 范围
 
-本模块为[启动检查](<startup-inspection.md>)增加显式ARM执行节点的纯候选。预留将任务开始、在途单元和许可未知同时表达；结算以同源成功事实恢复设备许可并回到规范Inspect，再由原[检查提交](<startup-inspection-commit.md>)完成或暂停。[ARM业务提交](<startup-arm-commit.md>)接入闭合草稿、私存重算及刷盘发布，实际派发按后续增量接入；本模块保持纯候选职责。正式服务保持七类能力。
+本模块为[启动检查](<startup-inspection.md>)增加显式ARM执行节点的纯候选。预留将任务开始、在途单元和许可未知同时表达；结算以同源成功事实恢复设备许可并回到规范Inspect，再由原[检查提交](<startup-inspection-commit.md>)完成或暂停。[ARM业务提交](<startup-arm-commit.md>)负责闭合草稿、私存重算及刷盘发布，[端口执行](<startup-arm-executor.md>)负责实际派发；本模块保持纯候选职责。正式Start服务按后续增量接入，正式服务保持七类能力。
 
 ## 共享任务捕获
 

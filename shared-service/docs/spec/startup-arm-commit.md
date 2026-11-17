@@ -2,7 +2,7 @@
 
 ## 范围
 
-[ARM双实体候选](<startup-arm-transition.md>)接入闭合业务草稿、刷盘发布及重放。原Inspect记录及检查结果保持原值，实际设备派发和正式Start服务在后续增量接入；当前测试使用纯内存日志，不声称真实Native执行链。
+[ARM双实体候选](<startup-arm-transition.md>)接入闭合业务草稿、刷盘发布及重放。原Inspect记录及检查结果保持原值；[ARM执行器](<startup-arm-executor.md>)接入实际端口派发，正式Start服务按后续增量接入。本模块测试使用纯内存日志，端口链由执行器验证。
 
 ## 闭合契约
 

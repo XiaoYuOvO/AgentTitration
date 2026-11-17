@@ -4,7 +4,7 @@
 
 本模块实现[启动行为](<action-behavior.md#启动>)的首个受控纯入口：根据固定后续计划计算参考资源，在当前设备已同步、空闲且运动许可可信时复用已有参考，返回完成进度候选。检查不派发命令、不建立人工参考、不声明空针筒，也不发布任务或设备。
 
-当前纯入口仅提供已准备设备的复用分支，准备不足返回普通暂停；未决设备影响返回锁定暂停。检查结果的原子开始、完成/交接及暂停由[启动检查提交](<startup-inspection-commit.md>)发布。Start 的原生使能、可靠回零和ARM及其执行推进仍由后续增量接入，不把当前检查包装成完整 StartAction。正式服务继续保持[七类装配](<runtime-dropwise-service.md>)，ActionRegistry 和服务准入不变。
+当前纯入口仅提供已准备设备的复用分支，准备不足返回普通暂停；未决设备影响返回锁定暂停。检查结果的原子开始、完成/交接及暂停由[启动检查提交](<startup-inspection-commit.md>)发布。[ARM端口执行](<startup-arm-executor.md>)在检查之外准备运动许可；使能、可靠回零及正式Start服务按后续增量接入。正式服务继续保持[七类装配](<runtime-dropwise-service.md>)，ActionRegistry和服务准入不变。
 
 ## 参考资源规划
 
