@@ -23,4 +23,4 @@
 
 本模块4个文件共65项关键测试已通过：启动纯检查11项、计划分析41项、固定计划10项、UV动作3项。资源策略和测试表显式使用ReferenceResource子集，保持参考资源与具体参数关联。纯检查已随[原子提交验证](<startup-inspection-commit.md#验证入口>)再次回归；最新构建、契约及lint结果见该入口。生产和测试只读审查未发现确定缺陷。
 
-检查结果已由[原子提交](<startup-inspection-commit.md>)接入持久化与重放。StartAction及原生命令准备仍按后续增量接入；当前入口保持纯检查职责，正式服务保持[七类装配](<runtime-dropwise-service.md>)。M1-G2尚未完成。
+检查结果已由[原子提交](<startup-inspection-commit.md>)接入持久化与重放，[ARM端口执行](<startup-arm-executor.md>)准备运动许可后回到本检查。使能、可靠回零及正式Start入口按后续增量接入；当前入口保持纯检查职责，正式服务保持[七类装配](<runtime-dropwise-service.md>)。M1-G2尚未完成。
