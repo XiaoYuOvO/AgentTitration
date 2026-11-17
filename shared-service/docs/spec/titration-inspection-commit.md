@@ -2,7 +2,7 @@
 
 ## 范围
 
-将[滴定首次检查](<titration-inspection.md>)的Source/Target或暂停候选写入原权威日志。复用原业务CAS、同步发布、幂等和重放；本入口只替换任务，不发送设备命令，不开放加液窗口。正式服务仍为[8类装配](<../impl/service-start.md>)，机械执行和视觉绑定继续接入。
+将[滴定首次检查](<titration-inspection.md>)的Source/Target或暂停候选写入原权威日志。复用原业务CAS、同步发布、幂等和重放；本入口只替换任务，不发送设备命令，不开放加液窗口。正式服务仍为[8类装配](<../impl/service-start.md>)，Source由[首次来源准备](<titration-intake-preparation.md>)承接，机械执行和视觉绑定继续接入。
 
 ## 输入与原子启动
 
@@ -27,7 +27,7 @@ Advance保存Source或Target；Pause保留原Inspect并将状态改为Paused，p
 
 ## 契约及装配
 
-contracts/src/titration-lifecycle-commit.ts新增TitrationLifecycleOperation.Inspect（inspect）与JournalEventType.TitrationLifecycleCommitted（titration_lifecycle_committed）。TitrationInspectionCommitSchema及TitrationInspectionRecordSchema闭合；当前TitrationLifecycleCommitSchema/RecordSchema及类型为该单操作的别名，为后续明确变体保留组件入口。
+contracts/src/titration-lifecycle-commit.ts新增TitrationLifecycleOperation.Inspect（inspect）与JournalEventType.TitrationLifecycleCommitted（titration_lifecycle_committed）。TitrationInspectionCommitSchema及TitrationInspectionRecordSchema闭合；TitrationLifecycleCommitSchema/RecordSchema及类型联合本Inspect与[首次来源准备](<titration-intake-preparation.md#纯候选及提交>)，各变体保持精确操作关联。
 
 payload包含operation、空action_result、device_id、expected_device_version、parent_node_id、vision_session_id、pause_id、now_ms。单任务替换的expected_version必须为正；input_event_ids和settlement_keys为空。correlation绑定当前task/action/operation，剔除unit_id、communication_generation、pico_request_id、member_index。
 
