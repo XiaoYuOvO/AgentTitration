@@ -2,7 +2,7 @@
 
 ## 范围及当前条件
 
-[来源定位](<titration-source-position.md>)完成Source/Valve后，使用固定取液阀配置，成功进入Aspirate/Pump。原200000或199999选量、固定视觉会话、项目资源、零目标预算占用、来源库存及针筒内容保持。实际吸液和视觉绑定继续接入，正式能力仍为8类。
+[来源定位](<titration-source-position.md>)完成Source/Valve后，使用固定取液阀配置，成功进入Aspirate/Pump。原200000或199999选量、固定视觉会话、项目资源、零目标预算占用、来源库存及针筒内容保持。实际吸液由[来源取液泵](<titration-intake-pump.md>)承接，视觉绑定继续接入，正式能力仍为8类。
 
 TitrationIntakeValveContext消费原TitrationSourceContext，继续校验Running/Source、来源批次和标定、完整库存依赖、固定预算与资源、空窗口及无在途；传输阶段须为Valve。同来源同批不足一个完整脉冲的已知余液允许保留。TransferPositionError在阀边界映射WaterValveError.InvalidState，实时前提不足为PreconditionFailed。
 

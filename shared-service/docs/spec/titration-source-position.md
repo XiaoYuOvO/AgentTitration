@@ -4,7 +4,7 @@
 
 承接[来源准备](<titration-intake-preparation.md>)发布的Source/Aspirate/Lift，通过原定位核心完成安全抬针、来源平移及下针，进入Source/Valve。复用原预留、成功结算、零位移推进、新鲜查询、私存重算及重放，无新增事件或依赖。选量可以超过目标预算，定位不重新选量，也不修改预算、库存和液路；完成后由[来源取液阀](<titration-intake-valve.md>)承接。
 
-application/actions/titration-source-context.ts提供浅继承用的受控TitrationSourceContext。当前任务Running，已有开始时间，空暂停/取消/完成/在途；父为未完成Titrate/Source，身份下标匹配，node_index至少2。父与传输无在途；transfer为Aspirate/Source、正selected_steps、confirmed_steps=0，来源位置和source_id同值。
+application/actions/titration-source-context.ts提供浅继承用的受控TitrationSourceContext。当前任务Running，已有开始时间，空暂停/取消/完成/在途；父为未完成Titrate/Source，身份下标匹配，node_index至少2。父与传输无在途；transfer为Aspirate/Source、正selected_steps、confirmed_steps=0，来源位置和source_id同值。原create保持Source范围，createAspirate供[来源取液泵](<titration-intake-pump.md>)使用并限定Aspirate；共用固定会话、预算、资源、来源和选量捕获。
 
 复用原initialTitrationProgress及TitrationInspectionContext校验固定会话、修订、请求预算、零已用/预留、完整项目资源及空窗口/段/补取/结论。临时Inspect只作纯校验，Source状态不回退。传输标定、来源批次须与固定快照一致，恰好捕获该来源/库存身份、来源版本及库存版本。选量不超过固定容量可容纳的完整标定脉冲；本次定位保留原准备量，不以目标预算限制。非法结构、身份或固定数据使用原TransferPositionError。
 
