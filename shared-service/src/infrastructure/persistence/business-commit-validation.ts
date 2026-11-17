@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { TitrationInspectionCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwisePostCleanCycleCommitSchema, DropwiseCompletionCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -95,6 +96,11 @@ class StartupLifecycleValidator extends CommitValidator<JournalEventType.Startup
   private readonly validator = createStartupLifecycleValidator(StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class TitrationLifecycleValidator extends CommitValidator<JournalEventType.TitrationLifecycleCommitted> {
+  override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
+  private readonly validator = createValidator(TitrationInspectionCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
 type LocalEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const local = Object.freeze({
@@ -114,6 +120,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.AddLifecycleCommitted]: new AddLifecycleValidator(),
   [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleValidator(),
   [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleValidator(),
+  [JournalEventType.TitrationLifecycleCommitted]: new TitrationLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));

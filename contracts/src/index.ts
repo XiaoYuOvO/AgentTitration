@@ -23,6 +23,7 @@ export * from "./simulation.js";
 export * from "./simulation-snapshot.js";
 export * from "./action-subprogress.js";
 export * from "./titration-progress.js";
+export * from "./titration-lifecycle-commit.js";
 export * from "./action-progress.js";
 export * from "./execution-unit.js";
 export * from "./task-state.js";

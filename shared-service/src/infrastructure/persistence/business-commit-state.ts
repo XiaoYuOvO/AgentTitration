@@ -31,6 +31,7 @@ import { shakeCompletionMatches } from "./business-shake-completion-matching.js"
 import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
+import { titrationInspectionMatches } from "./business-titration-inspection-matching.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -266,6 +267,15 @@ export class BusinessCommitState {
     }
     return null;
   }
+  private titrationLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationInspectionMatches(this.entities, draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Titration inspection does not match the current task, device and fixed resources.");
+    }
+    return null;
+  }
+  private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    return this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
+  }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean wait does not match its original deadline and current dependencies.");
@@ -294,7 +304,7 @@ export class BusinessCommitState {
     if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Effect reservation or durable fact identities do not match.");
     }
-    return this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft);
+    return this.lifecycleConflict(draft);
   }
   private versionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized;

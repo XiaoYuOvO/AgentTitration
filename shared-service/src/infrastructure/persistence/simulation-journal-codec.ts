@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { TitrationInspectionRecordSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -151,6 +152,11 @@ class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventT
   private readonly validator = createStartupLifecycleValidator(StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
+  override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
+  private readonly validator = createValidator(TitrationInspectionRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {
   override readonly event_type = JournalEventType.RecoveryCommitted;
@@ -183,7 +189,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
   }
 }
 type SimulationJournalEvent = JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -200,6 +206,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.AddLifecycleCommitted]: new AddLifecycleEventValidator(),
     [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleEventValidator(),
     [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleEventValidator(),
+    [JournalEventType.TitrationLifecycleCommitted]: new TitrationLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));
