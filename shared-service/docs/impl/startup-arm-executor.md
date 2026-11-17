@@ -8,7 +8,7 @@ prepare从私存读取当前任务及设备，核对首动作身份、任务版�
 
 run等待预留的Durable或AlreadyCommitted回执，复核epoch及完整已发布预留后才安装监听并派发。dispatch使用原命令、SYSTEM资源、None成员、快照及原预留ID，顺序保存登记和原终态；登记保存失败仍尝试保留原终态。票据、原监听结果及事实回执均通过后，settle使用原预留及实际Pico编号重建完整结算。
 
-成功只回到规范Inspect，后续[检查提交](<startup-inspection-commit.md>)决定完成或交接。预留后的失败保留最后已发布值并阻塞本实例；预留未结算时，未知许可和在途单元保持。finally解除监听和清除active。
+成功只回到规范Inspect，[启动父驱动](<startup-driver.md>)串联后续[检查提交](<startup-inspection-commit.md>)决定完成、交接或暂停。预留后的失败保留最后已发布值并阻塞本实例；预留未结算时，未知许可和在途单元保持。finally解除监听和清除active。
 
 ## 诊断与验证
 
