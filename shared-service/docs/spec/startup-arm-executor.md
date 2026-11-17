@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-本执行器将[ARM私存提交](<startup-arm-commit.md>)接入原DevicePort和DeviceFactRecorder，完成预留→派发→登记及原终态保存→结算。成功只恢复规范Inspect，后续[检查提交](<startup-inspection-commit.md>)决定完成、交接或暂停。正式Start服务、使能和可靠回零仍按后续增量接入，正式服务保持七类能力。
+本执行器将[ARM私存提交](<startup-arm-commit.md>)接入原DevicePort和DeviceFactRecorder，完成预留→派发→登记及原终态保存→结算。成功只恢复规范Inspect，[启动父驱动](<startup-driver.md>)串联后续[检查提交](<startup-inspection-commit.md>)决定完成、交接或暂停。正式Start服务、使能和可靠回零仍按后续增量接入，正式服务保持七类能力。
 
 依赖现有TypeScript、TypeBox、Vitest、AT1端口及模拟Pico Worker，不新增依赖，不改变公开日志、Schema或普通执行器。仅新增application/tasks/startup-arm-execution.ts与startup-arm-executor.ts、同名fixture/application测试及impl说明。
 
