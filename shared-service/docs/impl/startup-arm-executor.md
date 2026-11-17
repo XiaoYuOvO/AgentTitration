@@ -1,6 +1,6 @@
 # 启动ARM端口执行器
 
-[StartupArmExecutor](<../../src/application/tasks/startup-arm-executor.ts>)按[端口规格](<../spec/startup-arm-executor.md>)串联原预留、AT1端口、事实记录及结算；[执行类型](<../../src/application/tasks/startup-arm-execution.ts>)定义独立有限状态、错误码和请求/结果联合。正式Start入口、使能及可靠回零仍待接入。
+[StartupArmExecutor](<../../src/application/tasks/startup-arm-executor.ts>)按[端口规格](<../spec/startup-arm-executor.md>)串联原预留、AT1端口、事实记录及结算；[执行类型](<../../src/application/tasks/startup-arm-execution.ts>)定义独立有限状态、错误码和请求/结果联合。[单Start服务](<service-start.md>)通过父驱动复用本执行器；任务级使能及可靠回零仍待接入。
 
 ## 刷盘与原事实
 
@@ -18,4 +18,4 @@ run等待预留的Durable或AlreadyCommitted回执，复核epoch及完整已发�
 
 第二轮5个文件共61项通过：新增执行器17项、ARM私存11项、ARM纯候选10项、Inspect持久化8项及普通阀执行器15项。独立Worker完整ARM链通过；类型检查、构建及157份契约生成通过，lint为0错误、169条警告，新执行器无新增复杂度警告。只读审查未发现生产Required；审查提出的幂等回执与异常清理漏测已补齐并通过。
 
-正式服务保持[七类能力](<runtime-dropwise-service.md>)，M1-G2尚未完成。
+正式装配见[单Start服务](<service-start.md>)；M1-G2尚未完成。

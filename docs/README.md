@@ -76,7 +76,7 @@
 - [振荡有限运动决策](<../shared-service/docs/spec/shake-motion.md>)固定往返起点、RACK 方向与实时版本。[运动核心](<../shared-service/docs/impl/shake-motion.md>)已接入持久化往返和[正式运行会话](<../shared-service/docs/impl/runtime-shake-service.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
 - [启动ARM任务候选](<../shared-service/docs/spec/startup-arm-transition.md>)规定共享捕获、双实体预留、显式ARM节点及成功后重检，代码与验证见[候选实现](<../shared-service/docs/impl/startup-arm-transition.md>)。[ARM业务提交](<../shared-service/docs/spec/startup-arm-commit.md>)规定私存原预留重算、刷盘及恢复门禁，代码与验证见[原预留重放](<../shared-service/docs/impl/startup-arm-commit.md>)；[ARM端口执行](<../shared-service/docs/spec/startup-arm-executor.md>)规定预留先刷盘、原终态保存及成功结算，代码与Worker验证见[执行器实现](<../shared-service/docs/impl/startup-arm-executor.md>)。
-- [启动父驱动](<../shared-service/docs/spec/startup-driver.md>)串联ARM及检查的完成、交接和暂停，代码与Worker验证见[父推进实现](<../shared-service/docs/impl/startup-driver.md>)。[单Start正式受理](<../shared-service/docs/spec/service-start.md>)复用本次已准备会话，任务级使能、可靠回零及混合计划按后续增量接入。
+- [启动父驱动](<../shared-service/docs/spec/startup-driver.md>)串联ARM及检查的完成、交接和暂停，代码与Worker验证见[父推进实现](<../shared-service/docs/impl/startup-driver.md>)。[单Start正式受理](<../shared-service/docs/spec/service-start.md>)复用本次已准备会话，代码与CLI/MCP验证见[受理实现](<../shared-service/docs/impl/service-start.md>)。任务级使能、可靠回零及混合计划按后续增量接入。
 - [运行会话双板使能](<../shared-service/docs/spec/runtime-board-enable.md>)在确认停止和RECOVER后建立本次B1/B2使能基线，再刷新SYSTEM并ARM，代码与正式CLI重启验证见[准备器实现](<../shared-service/docs/impl/runtime-board-enable.md>)。
 - [ARM成功许可投影](<../shared-service/docs/spec/arm-state-commit.md>)规定原生成功事实、当前门禁及私存重放匹配，代码与验证见[许可持久化](<../shared-service/docs/impl/arm-state-commit.md>)，供启动准备复用。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
@@ -116,7 +116,7 @@
 - [滴加父动作完成](<../shared-service/docs/spec/dropwise-completion.md>)在零次后置清洗时保留可信余液，原子保存任务结果和液路完成记录。代码与验证见[完成提交说明](<../shared-service/docs/impl/dropwise-completion.md>)。
 - [完整滴加驱动](<../shared-service/docs/spec/dropwise-driver.md>)串联检查、补取、固定分份排液、等待续接、可选后置清洗和父动作完成。代码与验证见[完整滴加说明](<../shared-service/docs/impl/dropwise-driver.md>)。
 - [单滴加服务受理](<../shared-service/docs/spec/service-dropwise.md>)规定显式工厂、受理前纯检查、原期限继续及故障名额保留。代码与验证见[服务受理说明](<../shared-service/docs/impl/service-dropwise.md>)。
-- [正式单滴加运行时](<../shared-service/docs/spec/runtime-dropwise-service.md>)规定七类能力及真实CLI/MCP的23步、10份、后置清洗与重启累计库存验收。代码与结果见[滴加运行会话](<../shared-service/docs/impl/runtime-dropwise-service.md>)。
+- [正式单滴加运行时](<../shared-service/docs/spec/runtime-dropwise-service.md>)规定滴加装配及真实CLI/MCP的23步、10份、后置清洗与重启累计库存验收。代码与结果见[滴加运行会话](<../shared-service/docs/impl/runtime-dropwise-service.md>)。
 - [滴加后置清洗定位](<../shared-service/docs/spec/dropwise-post-clean-position.md>)在总量送满后复核空针筒，使用固定后置废液位定位至清洗取液阀阶段。代码与验证见[后置定位说明](<../shared-service/docs/impl/dropwise-post-clean-position.md>)。
 - [滴加后置取液阀](<../shared-service/docs/spec/dropwise-post-clean-intake-valve.md>)在固定后置废液位切换取液输出，保持最终份及预算并进入清洗吸液阶段。代码与验证见[后置取液阀说明](<../shared-service/docs/impl/dropwise-post-clean-intake-valve.md>)。
 - [滴加后置吸液与等待](<../shared-service/docs/spec/dropwise-post-clean-intake-pump.md>)按独立后置量结算清洗液库存，保存原期限并在到期后推进排液阀。代码与验证见[后置吸液说明](<../shared-service/docs/impl/dropwise-post-clean-intake-pump.md>)。

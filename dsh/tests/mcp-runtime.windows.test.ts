@@ -9,10 +9,13 @@ import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
 import { SimulationSnapshotSchema } from "../../contracts/src/simulation-snapshot.js";
 import { SimulationLiquidResetRecordSchema } from "../../contracts/src/simulation-liquid-reset.js";
-import { DropwiseStage } from "../../contracts/src/action-progress.js";
+import { DropwiseStage, StartupStage } from "../../contracts/src/action-progress.js";
+import { Board, NativeOperation } from "../../contracts/src/device.js";
+import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
+import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { JournalEventType } from "../../contracts/src/journal-schema.js";
+import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
@@ -31,7 +34,7 @@ async function ready(client: Client) {
   await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data,
     { timeout: 15000, interval: 100 }).toMatchObject({ capabilities: { task_submit: true } });
 }
-async function persisted(runtime: string, task_id: string) {
+async function persisted(runtime: string, task_id?: string) {
   const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
   const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
   if (!config.valid || !snapshot.valid) throw new Error("Invalid initialized runtime configuration.");
@@ -46,7 +49,10 @@ async function persisted(runtime: string, task_id: string) {
     if (!loaded.publication) throw new Error("Publication unavailable.");
     const records: unknown[] = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trimEnd().split("\n").map(line => JSON.parse(line));
     const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { task: reader.readTask(task_id), device: reader.readDevice(config.value.data.simulation_device_id), reset_records,
+    const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { task: task_id ? reader.readTask(task_id) : null, device: reader.readDevice(config.value.data.simulation_device_id), reset_records, intents, startup_records,
+      inventories: snapshot.value.sources.map(source => reader.readInventory(source.source_id)),
       inventory: reader.readInventory(snapshot.value.bindings.uv_pump), water_inventory: reader.readInventory(snapshot.value.bindings.valve_water),
       clean_inventory: reader.readInventory(snapshot.value.bindings.syringe_clean),
       drug_inventory: reader.readInventory(snapshot.value.sources.find(source => source.kind === SourceContainerKind.Grid && source.grid.x === 0 && source.grid.y === 0)!.source_id) };
@@ -86,7 +92,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
     expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
-      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise"] } } });
+      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start"] } } });
     const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
@@ -133,6 +139,66 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     await env.stop(restarted);
     expect((await persisted(env.runtime, task_id)).inventory?.value.remaining).toEqual(saved.inventory?.value.remaining);
     await env.unchanged();
+  }, 180000);
+  it("MCP真实单Start固定受理并去重，重启保留单次Inspect日志且库存液路保持", async () => {
+    const env = current(), initial = await persisted(env.runtime);
+    expect(initial.inventories.every(inventory => inventory !== null)).toBe(true);
+    const running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
+    expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data)
+      .toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_start"]) } });
+    const plan = { move_list: [{ action: ActionType.Start }] }, submissions = new Map<string, unknown>();
+    const submit = async (connection: Client, instance: string, request_id: string) => {
+      const accepted = await callMcp(connection, McpToolName.ExecuteMoves, { ...plan, confirm: true, async_exec: true, service_instance_id: instance, request_id });
+      expect(accepted.result.isError).toBe(false);
+      expect(accepted.body).toMatchObject({ status: 202 });
+      const task_id = taskId(accepted.body), response = envelope(accepted.body, TaskSubmitResponseSchema);
+      expect(response).toMatchObject({ request_id, request_registered: true, data: { task_id,
+        result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1, progress_seq: 0 } } });
+      if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
+      return task_id;
+    };
+    const readTask = async (connection: Client, task_id: string) => envelope((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const expected = { status: TaskStatus.Succeeded, budgets: [], progress: { action: ActionType.Start, stage: StartupStage.Done, completed: true,
+      required_resources: [], resource_index: 0, board_index: 0 } };
+    const request_id = randomUUID(), task_id = await submit(client, running.found.service_instance_id, request_id);
+    await expect.poll(() => readTask(client, task_id), { timeout: 15000, interval: 100 }).toMatchObject(expected);
+    expect(await submit(client, running.found.service_instance_id, request_id)).toBe(task_id);
+    const completed = await readTask(client, task_id), logs = await allTaskLogs(client, task_id);
+    await env.disconnect(client); await env.stop(running); const first = await persisted(env.runtime, task_id);
+    const restarted = await env.start(running.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect(); await ready(fresh);
+    expect(restarted.found.service_instance_id).not.toBe(running.found.service_instance_id);
+    expect(await readTask(fresh, task_id)).toEqual(completed);
+    expect((await allTaskLogs(fresh, task_id)).items).toEqual(logs.items);
+    const next_request = randomUUID(), next_id = await submit(fresh, restarted.found.service_instance_id, next_request); expect(next_id).not.toBe(task_id);
+    await expect.poll(() => readTask(fresh, next_id), { timeout: 15000, interval: 100 }).toMatchObject(expected);
+    expect(await submit(fresh, restarted.found.service_instance_id, next_request)).toBe(next_id);
+    const next_logs = await allTaskLogs(fresh, next_id);
+    await env.disconnect(fresh); await env.stop(restarted); const second = await persisted(env.runtime, next_id);
+    for (const [index, saved] of [first, second].entries()) {
+      expect(saved.reset_records).toHaveLength(1);
+      const reset = saved.reset_records[0]!, saved_id = [task_id, next_id][index]!, saved_logs = [logs, next_logs][index]!;
+      expect(reset.service_instance_id).toBe([running, restarted][index]!.found.service_instance_id);
+      expect(reset.payload.communication_generation).toBe(saved.device?.value.communication_generation);
+      expect(saved.task?.value).toMatchObject({ ...expected, plan }); expect(saved.task?.value.plan.move_list).toHaveLength(1);
+      expect(saved.device?.value.resources).toEqual(reset.payload.changes[0].replacement.value.resources);
+      expect(saved.device?.value.liquid_path).toEqual(reset.payload.changes[0].replacement.value.liquid_path);
+      expect(saved.inventories).toEqual(initial.inventories);
+      expect(saved.intents.filter(record => record.correlation.task_id === saved_id)).toHaveLength(0);
+      const enables = saved.intents.filter(record => record.record_seq < reset.record_seq && record.payload.command.operation === NativeOperation.Enable);
+      expect(enables.map(record => record.payload.command)).toEqual([Board.B1, Board.B2].map(board => ({ operation: NativeOperation.Enable, params: { board } })));
+      for (const intent of enables) expect(intent.payload.communication_generation).toBe(reset.payload.communication_generation);
+      const inspections = saved.startup_records.filter(record => record.correlation.task_id === saved_id); expect(inspections).toHaveLength(1);
+      const inspection = inspections[0]!;
+      expect(inspection.payload.operation).toBe(StartupLifecycleOperation.Inspect);
+      expect(inspection.payload.changes).toHaveLength(1);
+      expect(inspection.payload.action_result?.progress).toEqual(saved.task?.value.progress);
+      expect(inspection.correlation.action_id).toBe(saved.task?.value.action_ids[0]);
+      expect(saved_logs.items.map(item => item.event_type)).toEqual([JournalEventType.TaskAccepted, JournalEventType.StartupLifecycleCommitted]);
+      expect(saved_logs.items[0]!.record_seq).toBeGreaterThan(reset.record_seq);
+      expect(saved_logs.items[1]!.event_id).toBe(inspection.event_id);
+    }
+    expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); await env.unchanged();
   }, 180000);
   it("MCP通过正式准备的空针筒完成单加水，去重与权威库存一致", async () => {
     const env = current(), running = await env.start(), client = await env.connect(); await ready(client);

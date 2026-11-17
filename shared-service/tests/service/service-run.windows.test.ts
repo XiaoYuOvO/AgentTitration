@@ -30,7 +30,8 @@ import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simula
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { DropwiseStage } from "../../../contracts/src/action-progress.js";
+import { DropwiseStage, StartupStage } from "../../../contracts/src/action-progress.js";
+import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
@@ -119,7 +120,7 @@ async function available(runtime: string) {
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
   expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
 }
-async function state(runtime: string, device_id: string, source_id: string, task_id?: string) {
+async function state(runtime: string, device_id: string, source_id: string, task_id?: string, source_ids: readonly string[] = [source_id]) {
   const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
   const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
@@ -135,7 +136,9 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const observations = records.flatMap(record => { const checked = createValidator(M1DeviceObservationRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const clean_records = records.flatMap(record => { const checked = createValidator(SimulationCleanCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records };
+    const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, inventories: source_ids.map(id => reader.readInventory(id)),
+      task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
     expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
@@ -250,7 +253,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -312,6 +315,71 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.resources.SYRINGE.stopped.evidence_ids).not.toEqual(first.device.value.resources.SYRINGE.stopped.evidence_ids);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
+  }, 180000);
+  it("真实CLI单Start固定受理并去重，重启保留单次Inspect日志且库存液路保持", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
+    if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized Start fixture.");
+    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id, source_id = snapshot.value.bindings.valve_water,
+      source_ids = snapshot.value.sources.map(source => source.source_id);
+    const initial = await state(runtime, device_id, source_id, undefined, source_ids);
+    expect(initial.inventories.every(inventory => inventory !== null)).toBe(true);
+    const plan = join(runtime, "start-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Start }] }));
+    const submissions = new Map<string, unknown>();
+    const submit = async (instance: string, request_id: string) => {
+      const result = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
+      const task_id = acceptedTaskId(result);
+      expect(result.value).toMatchObject({ status: 202, value: { request_id, request_registered: true, data: { task_id,
+        result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1, progress_seq: 0 } } } });
+      if (!result.value || typeof result.value !== "object" || !("value" in result.value)) throw new Error("Invalid CLI response envelope.");
+      const response = result.value.value;
+      if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
+      return task_id;
+    };
+    const expected = { status: TaskStatus.Succeeded, budgets: [], progress: { action: ActionType.Start, stage: StartupStage.Done, completed: true,
+      required_resources: [], resource_index: 0, board_index: 0 } };
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
+    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_start"]) } });
+    const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id);
+    const completed = await task(found, token, first_id, TaskStatus.Succeeded); expect(completed).toMatchObject(expected);
+    expect(await submit(found.service_instance_id, request_id)).toBe(first_id);
+    const logs = await allTaskLogs(runtime, first_id);
+    await stopped(running); const first = await state(runtime, device_id, source_id, first_id, source_ids);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id); await ready(next, token);
+    expect(next.service_instance_id).not.toBe(found.service_instance_id);
+    expect(await task(next, token, first_id, TaskStatus.Succeeded)).toEqual(completed);
+    expect((await allTaskLogs(runtime, first_id)).items).toEqual(logs.items);
+    const next_request = randomUUID(), next_id = await submit(next.service_instance_id, next_request); expect(next_id).not.toBe(first_id);
+    expect(await task(next, token, next_id, TaskStatus.Succeeded)).toMatchObject(expected);
+    expect(await submit(next.service_instance_id, next_request)).toBe(next_id);
+    const next_logs = await allTaskLogs(runtime, next_id);
+    await stopped(restarted); const second = await state(runtime, device_id, source_id, next_id, source_ids);
+    for (const [index, saved] of [first, second].entries()) {
+      preparedLiquid(saved); expect(saved.reset_records).toHaveLength(1);
+      const reset = saved.reset_records[0]!, task_id = [first_id, next_id][index]!, saved_logs = [logs, next_logs][index]!;
+      expect(reset.service_instance_id).toBe([found, next][index]!.service_instance_id);
+      expect(reset.payload.communication_generation).toBe(saved.device.value.communication_generation);
+      expect(saved.task?.value).toMatchObject({ ...expected, plan: { move_list: [{ action: ActionType.Start }] } });
+      expect(saved.task?.value.plan.move_list).toHaveLength(1);
+      expect(saved.device.value.resources).toEqual(reset.payload.changes[0].replacement.value.resources);
+      expect(saved.device.value.liquid_path).toEqual(reset.payload.changes[0].replacement.value.liquid_path);
+      expect(saved.inventories).toEqual(initial.inventories);
+      expect(saved.intents.filter(record => record.correlation.task_id === task_id)).toHaveLength(0);
+      const inspections = saved.startup_records.filter(record => record.correlation.task_id === task_id); expect(inspections).toHaveLength(1);
+      const inspection = inspections[0]!;
+      expect(inspection.payload.operation).toBe(StartupLifecycleOperation.Inspect);
+      expect(inspection.payload.changes).toHaveLength(1);
+      expect(inspection.payload.action_result?.progress).toEqual(saved.task?.value.progress);
+      expect(inspection.correlation.action_id).toBe(saved.task?.value.action_ids[0]);
+      expect(saved_logs.items.map(item => item.event_type)).toEqual([JournalEventType.TaskAccepted, JournalEventType.StartupLifecycleCommitted]);
+      expect(saved_logs.items[0]!.record_seq).toBeGreaterThan(reset.record_seq);
+      expect(saved_logs.items[1]!.event_id).toBe(inspection.event_id);
+    }
+    expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
+    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
   it("真实CLI单加水完成并去重，重启在新代次声明空针筒且累计扣库存", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

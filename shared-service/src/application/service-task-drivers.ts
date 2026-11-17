@@ -38,6 +38,10 @@ import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/dropwise
 import type { DropwiseExecutionFailure } from "./tasks/dropwise-execution.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/dropwise-intake-context.js";
 import { prepareDropwiseInspectionCommit } from "./tasks/dropwise-inspection-commit.js";
+import { StartupDriverCode, StartupDriverStatus } from "./tasks/startup-driver-execution.js";
+import type { StartupDriverFailure } from "./tasks/startup-driver-execution.js";
+import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "./tasks/startup-arm-transition.js";
+import { prepareStartupInspectionCommit } from "./tasks/startup-inspection-commit.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
@@ -45,7 +49,8 @@ type PreparedTaskData = Readonly<{
 export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
 export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_durable" }
 export enum ServiceDropwiseTaskCode { TaskPaused = "task_paused" }
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode;
+export enum ServiceStartTaskCode { TaskPaused = "task_paused" }
+export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -173,6 +178,29 @@ class DropwiseServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+class StartServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Start; }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.start_factory;
+    if (!factory) throw new StartupArmError(StartupArmErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+    const input = { ...options.context(task), task, now_ms: options.clock.now() };
+    const inspection = prepareStartupInspectionCommit(input, { commit_id: options.uuid(), operation_id: options.uuid(),
+      pause_id: options.uuid(), parent_node_id: request.identity.node_id, correlation: prepared.draft.correlation });
+    if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) {
+      StartupArmReservation.create({ ...input, parent_node_id: request.identity.node_id, arm_node_id: options.uuid(),
+        execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
+    }
+    return { ...prepared, drive: async store => {
+      const published = store.readTask(task.entity_id); if (published === null) return StartupDriverCode.InvalidState;
+      const result = await factory({ store, snapshot: task.value.snapshot }).execute({ ...request, expected_task_version: published.value.task_version });
+      if (result.status === StartupDriverStatus.Succeeded) return null;
+      return result.status === StartupDriverStatus.Paused ? ServiceStartTaskCode.TaskPaused : result.code;
+    } };
+  }
+}
 class ShakeServiceTaskDriver extends ServiceTaskDriver {
   override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Shake; }
   override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
@@ -240,6 +268,7 @@ const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freez
   [SupportedPlan.SingleShake]: new ShakeServiceTaskDriver(),
   [SupportedPlan.SingleClean]: new CleanServiceTaskDriver(),
   [SupportedPlan.SingleDropwise]: new DropwiseServiceTaskDriver(),
+  [SupportedPlan.SingleStart]: new StartServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));

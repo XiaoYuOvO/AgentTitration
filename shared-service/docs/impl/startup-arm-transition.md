@@ -22,4 +22,4 @@
 
 两轮内5个文件共44项通过：新增候选10项、原检查候选7项、检查持久化8项、ARM投影8项及纯检查11项。类型检查、构建及151份契约生成通过；lint为0错误、169条警告，原复杂度12的捕获函数随共享提取移动，警告总数保持。生产及基线只读审查未发现确定Required问题，测试经主Agent静态核对和实际运行。
 
-本模块测试只验证纯候选，私存及重放结果见[ARM业务提交](<startup-arm-commit.md#发布恢复与验证>)，实际端口链见[ARM执行器](<startup-arm-executor.md>)。正式服务保持[七类能力](<runtime-dropwise-service.md>)。
+本模块测试只验证纯候选，私存及重放结果见[ARM业务提交](<startup-arm-commit.md#发布恢复与验证>)，实际端口链见[ARM执行器](<startup-arm-executor.md>)。正式装配见[单Start服务](<service-start.md>)。

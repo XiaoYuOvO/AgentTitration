@@ -4,7 +4,7 @@
 
 [进程夹具](<../../tests/fixtures/mcp-runtime.ts>)跟踪 CLI 与客户端进程。服务发现按新实例核对，MCP 诊断确认提交入口就绪。退出信号通过[既有测试入口](<../../../shared-service/tests/fixtures/service-run-child.mjs>)转交正式 runCli。客户端清理在 SDK close 返回后继续等待传输的真实 onclose。
 
-[加载钩子](<../../tests/fixtures/mcp-runtime-delay.mjs>)默认把模拟运动时长固定为5000ms。UV 退出前必须读到 running 和在途单元；新增滴加用例通过夹具 delayed_motion=false 跳过钩子，使用正式默认100ms。添加包含完整前后清洗，轮询上限为 180 秒，测试上限为 240 秒。任务执行只经过工具与认证 HTTP。
+[加载钩子](<../../tests/fixtures/mcp-runtime-delay.mjs>)默认把模拟运动时长固定为5000ms。UV 退出前必须读到 running 和在途单元；滴加及单Start用例通过夹具 delayed_motion=false 跳过钩子，使用正式默认100ms。添加包含完整前后清洗，轮询上限为 180 秒，测试上限为 240 秒。任务执行只经过工具与认证 HTTP。
 
 正常路径完成等待与 500 步 UV。相同请求返回相同任务，新的 stdio 会话可查询原终态及请求。等待任务通过 logs 详情读取 TaskAccepted，并续页核对递增序号。服务重启后，新客户端重新读取相同旧记录，旧游标返回 INVALID_REQUEST；旧客户端的写请求报告 DISCOVERY_CHANGED 和 not_sent。新客户端读取旧任务并完成新等待。
 
@@ -22,6 +22,8 @@
 
 服务退出后，测试取得目录只读会话，用 PublishedJournalReader 验证完整发布链。任务预算、UV 位置及 8750 nL 扣减均由权威记录核对。两次服务运行后，初始化文件和凭据仍保持原字节。
 
-完整验证覆盖等待/UV、单加水、单添加、单振荡、单独立清洗、单滴加及中断恢复。当前 CLI/MCP 与应用服务的共同验证见[滴加运行会话](<../../../shared-service/docs/impl/runtime-dropwise-service.md>)，CLI/MCP 的阶段证据见[M1-G1 验收](<../../../docs/impl/m1-g1-acceptance.md>)。
+单Start复用[正式启动装配](<../../../shared-service/docs/impl/service-start.md>)。两次新服务会话均通过工具受理一条Start，固定Accepted结果保持去重，查询得到Done和空预算。重启后旧任务及完整权威日志保持，新请求可再次执行。退出后的PublishedJournalReader确认每任务恰好一条Inspect、零任务设备意图，全部来源库存及本次资源、液路基线保持，初始化文件与凭据仍为原字节。
+
+完整验证覆盖8类已装配动作及中断恢复。本次定向单Start用例通过，其余7项未选中；CLI/MCP与应用服务的共同验证见[单Start服务](<../../../shared-service/docs/impl/service-start.md>)，CLI/MCP的阶段证据见[M1-G1验收](<../../../docs/impl/m1-g1-acceptance.md>)。
 
 源码构建产物的该项验收不替代安装包验收。正式工具入口和使用方式见[MCP 入口](<README.md>)。

@@ -38,6 +38,9 @@ import { AddInspectionError } from "./actions/add-inspection-context.js";
 import type { DropwiseDriver } from "./tasks/dropwise-driver.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/dropwise-intake-context.js";
 import { DropwiseInspectionError } from "./actions/dropwise-inspection-context.js";
+import type { StartupDriver } from "./tasks/startup-driver.js";
+import { StartupArmError, StartupArmErrorCode } from "./tasks/startup-arm-transition.js";
+import { StartupInspectionError } from "./actions/startup-inspection-context.js";
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
@@ -52,6 +55,7 @@ export type ServiceApplicationOptions = Readonly<{
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
+  start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
@@ -148,6 +152,12 @@ const dropwiseApiErrors: Readonly<Record<DropwiseIntakeErrorCode, ServicePrepara
   [DropwiseIntakeErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
+const startupApiErrors: Readonly<Record<StartupArmErrorCode, ServicePreparationErrorCode | ApiErrorCode>> = Object.freeze({
+  [StartupArmErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
+  [StartupArmErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
+  [StartupArmErrorCode.InvalidFact]: ServicePreparationErrorCode.InvalidFact,
+  [StartupArmErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
+});
 const positionApiErrors: Readonly<Record<WaterPositionErrorCode, ServicePreparationErrorCode | ApiErrorCode>> = Object.freeze({
   [WaterPositionErrorCode.InvalidState]: ServicePreparationErrorCode.InvalidState,
   [WaterPositionErrorCode.InvalidIdentity]: ServicePreparationErrorCode.InvalidIdentity,
@@ -232,6 +242,8 @@ export class ServiceApplication implements ServiceApplicationPort {
           if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
           if (failure instanceof DropwiseIntakeError) return error(dropwiseApiErrors[failure.code], "滴加执行前提未满足。");
           if (failure instanceof DropwiseInspectionError) return error(ServicePreparationErrorCode.InvalidState, "滴加检查输入无效。");
+          if (failure instanceof StartupArmError) return error(startupApiErrors[failure.code], "启动执行前提未满足。");
+          if (failure instanceof StartupInspectionError) return error(ServicePreparationErrorCode.InvalidState, "启动检查输入无效。");
           if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "定位动作执行前提未满足。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }

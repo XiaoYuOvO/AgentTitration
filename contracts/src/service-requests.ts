@@ -25,6 +25,7 @@ export enum SupportedPlan {
   SingleShake = "single_shake",
   SingleClean = "single_clean",
   SingleDropwise = "single_dropwise",
+  SingleStart = "single_start",
 }
 export enum QueryStatus {
   Ok = "ok",

@@ -14,7 +14,7 @@
 
 [原事实匹配器](<../../src/infrastructure/persistence/business-device-state-matching.ts>)核对意图、登记和终态的身份与顺序，并调用原投影重算完整替换。已有任务在途单元时保留门禁。刷盘后发布、同内容幂等及存储故障冻结沿用原写入器；重放使用同一领域匹配。
 
-本增量保持DeviceStateOperation.Observe及SYSTEM资源，复用原提交、日志验证器和重放处理器。正式运行准备仍使用原显式命令和查询，服务能力保持[七类](<runtime-dropwise-service.md>)。
+本增量保持DeviceStateOperation.Observe及SYSTEM资源，复用原提交、日志验证器和重放处理器。正式运行准备使用原显式命令和查询，当前装配见[单Start服务](<service-start.md>)。
 
 ## 验证入口
 

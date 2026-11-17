@@ -1,6 +1,6 @@
 # 启动ARM与Inspect父推进
 
-[StartupDriver](<../../src/application/tasks/startup-driver.ts>)按[父驱动规格](<../spec/startup-driver.md>)复用原ARM执行器和检查提交。当前范围为已有准备复用及Unarmed建立运动许可；使能、可靠回零和正式Start服务仍待接入。
+[StartupDriver](<../../src/application/tasks/startup-driver.ts>)按[父驱动规格](<../spec/startup-driver.md>)复用原ARM执行器和检查提交。当前范围为已有准备复用及Unarmed建立运动许可，[单Start正式服务](<service-start.md>)显式复用该入口。任务级使能、可靠回零和混合计划仍待接入。
 
 ## 捕获与推进
 
@@ -18,4 +18,4 @@ status.stage区分Inspect、Arm及Done，status.code保存有限阻塞原因。�
 
 首轮4个文件共50项通过：新增父驱动14项、原ARM执行器17项、Inspect持久化8项及启动纯检查11项。新增用例包含真实Writer上的其他调用方并发Inspect，父驱动返回StateChanged并保留外部已发布交接，不再提交自身检查。独立Worker完整父推进及日志重放通过；类型检查、构建及157份契约生成通过，lint为0错误、169条警告，新父驱动无新增复杂度警告。生产只读审查未发现确定Required，测试由主Agent核对并统一运行。
 
-正式服务保持[七类能力](<runtime-dropwise-service.md>)，M1-G2尚未完成。
+正式装配见[单Start服务](<service-start.md>)；M1-G2尚未完成。

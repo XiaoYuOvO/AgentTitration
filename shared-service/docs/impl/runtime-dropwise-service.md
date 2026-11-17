@@ -1,6 +1,6 @@
 # 独立模拟服务的单滴加装配
 
-[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)按[运行规格](<../spec/runtime-dropwise-service.md>)增加 DropwiseDriver 工厂，复用应用串行提交端口、本次设备和事实策略、固定快照引用、服务及设备身份、时间和 UUID 工厂。正常设备会话发布7类能力，末项为 single_dropwise；阻塞恢复仍只发布 all_wait。
+[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)按[运行规格](<../spec/runtime-dropwise-service.md>)增加 DropwiseDriver 工厂，复用应用串行提交端口、本次设备和事实策略、固定快照引用、服务及设备身份、时间和 UUID 工厂。当前正常会话的完整能力由[单Start装配](<service-start.md>)维护；本模块负责 single_dropwise，阻塞恢复仍只发布 all_wait。
 
 ## 设备准备及受理
 

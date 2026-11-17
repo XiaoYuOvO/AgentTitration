@@ -24,4 +24,4 @@ SettleArm从原预留重建单元，再由[原事实匹配器](<../../src/infras
 
 第三轮5个Vitest文件共38项通过：新增私存11项、纯ARM候选10项、Inspect持久化8项、ARM投影8项及真实文件模拟日志重放1项。另有2项Schema汇总生成回归通过。类型检查、构建及157份契约生成通过；lint为0错误、169条警告，原领域门禁及发布复杂度保持。生产、接入和测试只读审查未发现确定Required问题。
 
-[Schema汇总生成](<../../../docs/impl/schema-index-generation.md>)按单根写入，保持公开内容和格式。正式服务保持[七类能力](<runtime-dropwise-service.md>)，M1-G2尚未完成。
+[Schema汇总生成](<../../../docs/impl/schema-index-generation.md>)按单根写入，保持公开内容和格式。正式装配见[单Start服务](<service-start.md>)；M1-G2尚未完成。
