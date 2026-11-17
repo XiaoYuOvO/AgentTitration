@@ -4,7 +4,7 @@
 
 StartupDriver串联[ARM端口执行](<startup-arm-executor.md>)与[Inspect原子提交](<startup-inspection-commit.md>)，覆盖已有可信准备的复用及Unarmed设备建立运动许可后的再次检查。成功表示首Start完成，任务可能结束或交接后续动作；暂停保存原规范Inspect及原权限。
 
-当前模拟配置与CAPS均声明home=false，本轮保持缺参考时暂停，不创建人工参考。使能、可靠回零、完整StartAction及正式服务准入仍按后续增量接入，正式服务保持七类能力。本父驱动不作为完整Start准备的验收声明。
+当前模拟配置与CAPS均声明home=false，缺参考时保持暂停，不创建人工参考。[单Start正式受理](<service-start.md>)复用当前已准备会话及本父驱动。任务级使能、可靠回零及完整混合StartAction按后续增量接入；本父驱动不作为任意未准备设备的完整启动验收声明。
 
 ## 文件、类型与边界
 

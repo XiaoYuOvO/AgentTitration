@@ -2,7 +2,7 @@
 
 ## 范围与能力
 
-正式 service run 的恢复宿主装配[单滴加受理](<service-dropwise.md>)和[完整父驱动](<dropwise-driver.md>)。完整设备准备后按固定顺序发布 AllWait、SingleUv、SingleWater、SingleAdd、SingleShake、SingleClean、SingleDropwise，共7类能力。single_dropwise 表示仅一条 Dropwise，固定分份、份间期限及可选后置清洗沿原驱动，hardware_verified 保持 false。
+正式service run的恢复宿主装配[单滴加受理](<service-dropwise.md>)和[完整父驱动](<dropwise-driver.md>)。完整设备准备后发布原七类及[SingleStart](<service-start.md>)共8类能力。single_dropwise仍表示仅一条Dropwise，固定分份、份间期限及可选后置清洗沿原驱动，hardware_verified保持false。
 
 旧未结束任务、设备未决影响或库存占用继续阻止设备准备，阻塞实例只发布 AllWait。恢复保持原中断状态和名额，不重新执行旧任务。
 

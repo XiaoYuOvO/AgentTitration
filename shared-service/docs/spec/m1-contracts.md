@@ -185,6 +185,7 @@ TaskSubmitInput 沿用 move_list、initial_volumes_ml、mock、confirm。confirm
 - [单加水](<service-water.md>)与[单添加](<service-add.md>)。
 - [单振荡](<service-shake.md>)与[独立清洗](<service-clean.md>)。
 - [单滴加](<service-dropwise.md>)，复用完整父驱动及可选后置清洗。
+- [单启动](<service-start.md>)，复用当前已准备基线及ARM/Inspect父推进。
 
 mock=false 和支持集合之外的计划返回明确拒绝。静态规范化补 initial_volumes_ml={}，并展开动作的既定缺省值。规范内容不包含会话、随机身份或当前快照。相同请求直接返回原记录，不重新取得配置、分配身份或检查设备。
 
