@@ -15,7 +15,7 @@
 
 | intent：目标与约束 | spec：设计与契约 | impl：当前代码 |
 |---|---|---|
-| [TypeScript 枚举与处理器](<intent/typescript-enums-and-dispatch.md>) | [枚举与静态分派](<spec/typescript-domain-model.md>) | [枚举与处理器入口](<../shared-service/docs/impl/domain-objects-and-contexts.md#枚举与静态分派>)、[Schema 共享编译](<impl/schema-compilation.md>) |
+| [TypeScript 枚举与处理器](<intent/typescript-enums-and-dispatch.md>) | [枚举与静态分派](<spec/typescript-domain-model.md>) | [枚举与处理器入口](<../shared-service/docs/impl/domain-objects-and-contexts.md#枚举与静态分派>)、[Schema 共享编译](<impl/schema-compilation.md>)、[汇总生成](<impl/schema-index-generation.md>) |
 | [Axis 领域对象与坐标规则](<../shared-service/docs/intent/002-axis-domain-model.md>) | [Axis 接口与坐标规则](<../shared-service/docs/spec/domain-objects-and-contexts.md#axis>) | [轴对象与调用方](<../shared-service/docs/impl/domain-objects-and-contexts.md#axis>) |
 | [执行前置校验与专用上下文](<../shared-service/docs/intent/003-validated-execution-contexts.md>) | [固定任务与执行上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md#固定任务保证>) | [固定任务与本次决策](<../shared-service/docs/impl/domain-objects-and-contexts.md#固定任务与本次决策>) |
 | [原生调用内存分配登记](<../shared-service/docs/intent/004-native-allocation-scope.md>) | [原生文件原语与生命周期](<../shared-service/docs/spec/windows-platform.md#原生文件原语>) | [原生内存登记](<../shared-service/docs/impl/domain-objects-and-contexts.md#原生内存登记>) |
@@ -75,7 +75,7 @@
 - [模拟双泵 PAR](<../shared-service/docs/spec/simulated-pump-parallel.md>)提供清洗的同板双泵执行与成员事实。代码入口见[双泵 PAR 实现](<../shared-service/docs/impl/simulated-pump-parallel.md>)。
 - [振荡有限运动决策](<../shared-service/docs/spec/shake-motion.md>)固定往返起点、RACK 方向与实时版本。[运动核心](<../shared-service/docs/impl/shake-motion.md>)已接入持久化往返和[正式运行会话](<../shared-service/docs/impl/runtime-shake-service.md>)。
 - [任务生命周期](<../shared-service/docs/spec/task-lifecycle.md>)。
-- [启动ARM任务候选](<../shared-service/docs/spec/startup-arm-transition.md>)规定共享捕获、双实体预留、显式ARM节点及成功后重检，代码与验证见[候选实现](<../shared-service/docs/impl/startup-arm-transition.md>)。[ARM业务提交](<../shared-service/docs/spec/startup-arm-commit.md>)规定私存原预留重算、刷盘及恢复门禁；实际派发按后续增量接入。
+- [启动ARM任务候选](<../shared-service/docs/spec/startup-arm-transition.md>)规定共享捕获、双实体预留、显式ARM节点及成功后重检，代码与验证见[候选实现](<../shared-service/docs/impl/startup-arm-transition.md>)。[ARM业务提交](<../shared-service/docs/spec/startup-arm-commit.md>)规定私存原预留重算、刷盘及恢复门禁，代码与验证见[原预留重放](<../shared-service/docs/impl/startup-arm-commit.md>)；实际派发按后续增量接入。
 - [ARM成功许可投影](<../shared-service/docs/spec/arm-state-commit.md>)规定原生成功事实、当前门禁及私存重放匹配，代码与验证见[许可持久化](<../shared-service/docs/impl/arm-state-commit.md>)，供启动准备复用。
 - [三泵状态与能力投影](<../shared-service/docs/spec/pump-state-commit.md>)建立新鲜参考及位置依据。代码与兼容验证见[三泵投影实现](<../shared-service/docs/impl/pump-state-commit.md>)。
 - [平台与三轴状态投影](<../shared-service/docs/spec/platform-state-commit.md>)发布汇总与单轴明细，保存版本及未知候选。代码与验证见[平台投影实现](<../shared-service/docs/impl/platform-state-commit.md>)。[管理 XY/Z 结果投影](<../shared-service/docs/spec/platform-motion-commit.md>)建立运动依据，并保留未报告版本的未知性。代码见[运动投影实现](<../shared-service/docs/impl/platform-motion-commit.md>)。

@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { StartupInspectionRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
@@ -145,9 +146,9 @@ class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEvent
     return checked;
   }
 }
-class StartupInspectionEventValidator extends JournalEventValidator<JournalEventType.StartupLifecycleCommitted> {
+class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventType.StartupLifecycleCommitted> {
   override readonly event_type = JournalEventType.StartupLifecycleCommitted;
-  private readonly validator = createValidator(StartupInspectionRecordSchema);
+  private readonly validator = createStartupLifecycleValidator(StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
@@ -198,7 +199,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionEventValidator(),
     [JournalEventType.AddLifecycleCommitted]: new AddLifecycleEventValidator(),
     [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleEventValidator(),
-    [JournalEventType.StartupLifecycleCommitted]: new StartupInspectionEventValidator(),
+    [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));

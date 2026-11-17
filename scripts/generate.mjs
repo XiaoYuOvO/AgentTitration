@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
+import { writeSchemaIndex } from "./write-schema-index.mjs";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
-import { StartupInspectionCommitSchema, StartupInspectionRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionCommitSchema, StartupInspectionRecordSchema, StartupArmReserveCommitSchema, StartupArmReserveRecordSchema, StartupArmSettleCommitSchema, StartupArmSettleRecordSchema, StartupLifecycleCommitSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
@@ -76,6 +77,12 @@ const schemas = {
   AddTargetRecord: AddTargetRecordSchema,
   StartupInspectionCommit: StartupInspectionCommitSchema,
   StartupInspectionRecord: StartupInspectionRecordSchema,
+  StartupArmReserveCommit: StartupArmReserveCommitSchema,
+  StartupArmReserveRecord: StartupArmReserveRecordSchema,
+  StartupArmSettleCommit: StartupArmSettleCommitSchema,
+  StartupArmSettleRecord: StartupArmSettleRecordSchema,
+  StartupLifecycleCommit: StartupLifecycleCommitSchema,
+  StartupLifecycleRecord: StartupLifecycleRecordSchema,
   AddLifecycleCommit: AddLifecycleCommitSchema,
   AddLifecycleRecord: AddLifecycleRecordSchema,
   AddIntakeCommit: AddIntakeCommitSchema,
@@ -196,9 +203,6 @@ const schemas = {
 };
 for (const schema of Object.values(schemas)) createValidator(schema);
 await mkdir(new URL("../dist/contracts/", import.meta.url), { recursive: true });
-await writeFile(
-  new URL("../dist/contracts/schemas.json", import.meta.url),
-  `${JSON.stringify({ schema_version: 1, schemas }, null, 2)}\n`,
-  "utf8",
-);
+const schemaFile = await open(new URL("../dist/contracts/schemas.json", import.meta.url), "w");
+try { await writeSchemaIndex(schemaFile, schemas); } finally { await schemaFile.close(); }
 console.log(`Generated ${Object.keys(schemas).length} validated contract schemas.`);

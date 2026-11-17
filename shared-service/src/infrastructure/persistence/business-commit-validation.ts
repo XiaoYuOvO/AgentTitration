@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
-import { StartupInspectionCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseInspectionCommitSchema, DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwisePostCleanCycleCommitSchema, DropwiseCompletionCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionCommitSchema } from "../../../../contracts/src/shake-completion-commit.js";
@@ -89,9 +90,9 @@ class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.Si
   private readonly validator = createValidator(SimulationLiquidResetDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-class StartupInspectionValidator extends CommitValidator<JournalEventType.StartupLifecycleCommitted> {
+class StartupLifecycleValidator extends CommitValidator<JournalEventType.StartupLifecycleCommitted> {
   override readonly event_type = JournalEventType.StartupLifecycleCommitted;
-  private readonly validator = createValidator(StartupInspectionCommitSchema);
+  private readonly validator = createStartupLifecycleValidator(StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
@@ -112,7 +113,7 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.ShakeLifecycleCommitted]: new ShakeCompletionValidator(),
   [JournalEventType.AddLifecycleCommitted]: new AddLifecycleValidator(),
   [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleValidator(),
-  [JournalEventType.StartupLifecycleCommitted]: new StartupInspectionValidator(),
+  [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleValidator(),
 } satisfies ValidatorTable<CommitEvent>);
 const localValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(local));
 const simulationValidators: ReadonlyMap<string, CommitValidator> = new Map(Object.entries(simulation));
