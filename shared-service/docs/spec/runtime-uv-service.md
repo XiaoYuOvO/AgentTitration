@@ -14,13 +14,13 @@ service run 在已恢复的权威状态上装配模拟设备，开放全等待�
 2. 查询并提交 SYSTEM、UV 能力页和 UV 状态。
 3. 使用当前 UV 资源版本显式发送 REF UV,0,resource_version。
 4. 重新查询并提交 UV 状态，核对本次 MANUAL 参考与零点。
-5. 按[液路准备顺序](<runtime-water-service.md#准备顺序与依据>)查询能力，建立针筒及三轴零点参考，刷新平台与资源明细。
-6. 使用新鲜状态版本发送无活动 HALT，通过 confirm_pump_stop 提交[三泵停止依据](<pump-stop-commit.md>)。
-7. 显式 RECOVER，再查询并提交 SYSTEM。
-8. 按当前状态版本与 profile_version=1 发送 ARM，再查询并提交 SYSTEM。
-9. 按液路准备顺序建立本次阀输出，提交独立空针筒声明。
+5. 按[振荡准备](<runtime-shake-service.md>)建立RACK参考，再按[液路准备顺序](<runtime-water-service.md#准备顺序与依据>)查询能力，建立针筒及三轴零点参考，刷新平台与资源明细。
+6. 使用新鲜状态版本发送无活动HALT，通过confirm_pump_stop提交[三泵停止依据](<pump-stop-commit.md>)，核对两板停止均已确认。
+7. 显式RECOVER并提交SYSTEM，按[双板使能准备](<runtime-board-enable.md>)依次ENABLE B1、B2；确认状态及递增版本后，再查询并提交SYSTEM。
+8. 按该新鲜状态版本与profile_version=1发送ARM，再查询并提交SYSTEM。
+9. 按液路准备顺序建立本次RACK停止、阀输出及独立空针筒声明。
 
-准备使用[能力查询](<simulated-capabilities.md>)、[无活动停止](<idle-halt.md>)和[设备状态提交](<device-state-commit.md>)。REF、RECOVER 与 ARM 的原始结果保存为事实，设备当前状态由后续查询发布。参考仅属于新模拟 Pico，不声明实机参考。
+准备使用[能力查询](<simulated-capabilities.md>)、[无活动停止](<idle-halt.md>)和[设备状态提交](<device-state-commit.md>)。REF、RECOVER、ENABLE与ARM的原始结果保存为事实，设备当前状态由后续查询发布。参考及使能仅属于新模拟Pico，不声明实机验证。
 
 固定命令与实际结果仍通过原生注册表和正式解析器核对。发送意图先刷盘，随后依次保存登记与该操作的观测。要求投影的命令必须形成有效设备状态证据并成功提交。非成功终态、通信失败或未确认写入均使准备失败。
 
