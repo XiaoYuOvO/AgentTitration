@@ -1,7 +1,8 @@
-import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { AddIntakePumpReservation } from "./add-intake-pump-transition.js";
 import { DropwisePostCleanIntakePumpReservation } from "./dropwise-post-clean-intake-pump-transition.js";
 import { DropwiseIntakePumpReservation } from "./dropwise-intake-pump-transition.js";
+import { TitrationIntakePumpReservation } from "./titration-intake-pump-transition.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
@@ -10,7 +11,7 @@ import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
 import { StandaloneCleanIntakePumpReservation } from "./standalone-clean-intake-pump-transition.js";
 
 export type IntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-export type IntakePumpReservation = DropwisePostCleanIntakePumpReservation | DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
+export type IntakePumpReservation = TitrationIntakePumpReservation | DropwisePostCleanIntakePumpReservation | DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
 abstract class IntakePumpFactory { abstract create(input: IntakePumpInput): IntakePumpReservation; }
 class StandaloneCleanIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): StandaloneCleanIntakePumpReservation { return StandaloneCleanIntakePumpReservation.create(input); }
@@ -50,7 +51,23 @@ class DropwiseIntakePumpFactory extends IntakePumpFactory {
     return dropwiseFactories[progress.stage].create(input);
   }
 }
+class TitrationSourceIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): TitrationIntakePumpReservation { return TitrationIntakePumpReservation.create(input); }
+}
+class TitrationIntakePumpFactory extends IntakePumpFactory {
+  override create(input: IntakePumpInput): IntakePumpReservation {
+    const progress = input.task.value.progress;
+    requirePump(progress?.action === ActionType.Titrate && !progress.completed && isTitrationStage(progress.stage));
+    return titrationFactories[progress.stage].create(input);
+  }
+}
 const unsupported = new UnsupportedIntakePumpFactory();
+const titrationFactories: Readonly<Record<TitrationStage, IntakePumpFactory>> = Object.freeze({
+  [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: unsupported, [TitrationStage.Aspirate]: new TitrationSourceIntakePumpFactory(),
+  [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
+  [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
+});
+function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }
 const dropwiseFactories: Readonly<Record<DropwiseStage, IntakePumpFactory>> = Object.freeze({
   [DropwiseStage.Inspect]: unsupported, [DropwiseStage.Source]: unsupported, [DropwiseStage.Aspirate]: new DropwiseSourceIntakePumpFactory(),
   [DropwiseStage.Target]: unsupported, [DropwiseStage.Dispense]: unsupported, [DropwiseStage.Interval]: unsupported, [DropwiseStage.PostClean]: new DropwisePostCleanIntakePumpFactory(), [DropwiseStage.Done]: unsupported,
@@ -63,7 +80,7 @@ const addFactories: Readonly<Record<AddStage, IntakePumpFactory>> = Object.freez
 function isAddStage(stage: string): stage is AddStage { return Object.hasOwn(addFactories, stage); }
 const factories: Readonly<Record<ActionType, IntakePumpFactory>> = Object.freeze({
   [ActionType.Start]: unsupported, [ActionType.Add]: new AddIntakePumpFactory(),
-  [ActionType.Dropwise]: new DropwiseIntakePumpFactory(), [ActionType.Titrate]: unsupported, [ActionType.Clean]: new StandaloneCleanIntakePumpFactory(),
+  [ActionType.Dropwise]: new DropwiseIntakePumpFactory(), [ActionType.Titrate]: new TitrationIntakePumpFactory(), [ActionType.Clean]: new StandaloneCleanIntakePumpFactory(),
   [ActionType.Water]: new WaterIntakePumpFactory(), [ActionType.Uv]: unsupported,
   [ActionType.Shake]: unsupported, [ActionType.Wait]: unsupported,
 });

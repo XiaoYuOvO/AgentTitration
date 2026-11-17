@@ -18,4 +18,4 @@
 
 首轮4个文件共32项通过：新纯候选7项、Worker8项，滴定来源定位Worker8项及原滴加阀Worker9项。类型检查、构建和163份契约生成通过；lint为0错误、174条警告，本轮生产增量没有新增复杂度警告。来源定位与原滴加阀Worker作为定向回归。独立只读审查核对来源前提、视觉身份、完整事实、私存与重放重算，未发现确定Required或关键漏项。
 
-本入口完成至Aspirate/Pump，尚未实际取液或开启视觉窗口。正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。
+本入口完成至Aspirate/Pump，由[来源取液泵](<titration-intake-pump.md>)承接至LiftAfter。取液后抬针、目标传输及视觉窗口继续接入；正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。

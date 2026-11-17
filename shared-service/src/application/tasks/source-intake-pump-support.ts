@@ -11,12 +11,13 @@ import { adjustVolumeNl } from "../../domain/numeric.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { AddSourceContext } from "../actions/add-source-context.js";
 import type { DropwiseSourceContext } from "../actions/dropwise-source-context.js";
+import type { TitrationSourceContext } from "../actions/titration-source-context.js";
 import { valveAt } from "../actions/valve-context-support.js";
 import { WaterPumpErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
 
 export type KnownSourcePath = Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>;
 export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
-type SourceContext = AddSourceContext | DropwiseSourceContext;
+type SourceContext = AddSourceContext | DropwiseSourceContext | TitrationSourceContext;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function sourceIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;

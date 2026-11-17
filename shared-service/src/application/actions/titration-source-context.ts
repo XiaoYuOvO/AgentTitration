@@ -28,10 +28,10 @@ export type TitrationSourcePositionDecision = PositionMotionDecision & Readonly<
 export type TitrationSourceInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
-function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: TitrationStage.Source | TitrationStage.Aspirate) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Source);
+  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && parent.stage === stage);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.node_index >= 2);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Aspirate);
   check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
@@ -41,7 +41,7 @@ function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinit
   try {
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id,
       vision_session_id: parent.vision_session_id }, task.value.plan_revision);
-    check(sameValue(parent, { ...initial, stage: TitrationStage.Source, node_index: parent.node_index,
+    check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
     TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
@@ -60,10 +60,12 @@ function validateSource(definition: ValidatedTaskDefinition, { parent, transfer,
 export class TitrationSourceContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: TitrationSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
-  static create(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext {
+  static create(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Source, fixed); }
+  static createAspirate(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Aspirate, fixed); }
+  private static capture(input: TitrationSourceInput, stage: TitrationStage.Source | TitrationStage.Aspirate, fixed?: ValidatedTaskDefinition): TitrationSourceContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition);
+    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
     fixedState(copied.task, definition, copied.device, state.parent); validateSource(definition, state);
     return new TitrationSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
