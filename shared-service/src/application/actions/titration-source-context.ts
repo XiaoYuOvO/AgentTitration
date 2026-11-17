@@ -46,9 +46,9 @@ function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinit
     TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
 }
-function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>): void {
+function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>, confirmed: boolean): void {
   const calibration = definition.snapshot.calibrations.SYRINGE;
-  check(transfer.confirmed_steps === "0" && BigInt(transfer.selected_steps) > 0n
+  check(transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && BigInt(transfer.selected_steps) > 0n
     && BigInt(transfer.selected_steps) <= wholeStepsIn({ numerator: definition.snapshot.actions.syringe_capacity_nl, denominator: "1" }, nominalVolumeNl(1n, calibration)));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
@@ -62,11 +62,12 @@ export class TitrationSourceContext {
     readonly progress: TitrationSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
   static create(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Source, fixed); }
   static createAspirate(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Aspirate, fixed); }
-  private static capture(input: TitrationSourceInput, stage: TitrationStage.Source | TitrationStage.Aspirate, fixed?: ValidatedTaskDefinition): TitrationSourceContext {
+  static createIntakeLift(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Aspirate, fixed, true); }
+  private static capture(input: TitrationSourceInput, stage: TitrationStage.Source | TitrationStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): TitrationSourceContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
-    fixedState(copied.task, definition, copied.device, state.parent); validateSource(definition, state);
+    fixedState(copied.task, definition, copied.device, state.parent); validateSource(definition, state, confirmed);
     return new TitrationSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
   get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }

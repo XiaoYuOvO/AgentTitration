@@ -1,3 +1,5 @@
+import { TitrationIntakeLiftReservation } from "./titration-intake-lift-transition.js";
+import { prepareTitrationIntakeLiftAdvance } from "./titration-intake-lift-advance.js";
 import { TitrationSourcePositionReservation, prepareTitrationSourcePositionAdvance } from "./titration-source-position-transition.js";
 import { TitrationSourcePositionQueryContext } from "./titration-source-position-query.js";
 import { DropwisePostCleanLiftAfterReservation, prepareDropwisePostCleanLiftAdvance } from "./dropwise-post-clean-lift-after-transition.js";
@@ -45,7 +47,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = TitrationSourcePositionReservation | DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = TitrationIntakeLiftReservation | TitrationSourcePositionReservation | DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -126,6 +128,11 @@ class TitrationSourcePositionFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationSourcePositionAdvance(input, commit_id, correlation); }
   override query(input: PositionTransitionInput): TitrationSourcePositionQueryContext { return TitrationSourcePositionQueryContext.create(input); }
 }
+class TitrationIntakeLiftFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): TitrationIntakeLiftReservation { return TitrationIntakeLiftReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationIntakeLiftAdvance(input, commit_id, correlation); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+}
 class TitrationPositionFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Titrate && !progress.completed && isTitrationStage(progress.stage)); return titrationFactories[progress.stage];
@@ -202,7 +209,7 @@ class AddPositionFactory extends PositionReservationFactory {
 const unsupported = new UnsupportedPositionFactory(), initialPostClean = new InitialPostCleanPositionFactory();
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
 const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
-  [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: unsupported,
+  [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: new TitrationIntakeLiftFactory(),
   [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported, [TitrationStage.FinalReview]: unsupported,
   [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
