@@ -30,7 +30,7 @@ Settle必须找到同task/action/unit/operation的原ReserveArm及对应节点�
 
 关键测试覆盖：预留与结算的sync前原值→原子发布、幂等、完整链重放及fork；最终Inspect正常完成/交接；同步失败保留原值及冻结；错误原预留、节点/进度/预算/替换及精确意图/登记顺序/快照绑定在私存和合法哈希重放拒绝；恢复Interrupted即使调整当前版本也拒绝；已用键及local未支持。只补主要调用路径和实际安全规则。
 
-执行npm run typecheck、npm run generate、npm run lint；定向运行新增persistence、原ARM候选、原Inspect持久化、ARM投影及模拟日志重放。逐文件使用：
+执行npm run typecheck、npm run generate、npm run lint；Schema汇总采用[工程交付的逐根写入](<../../../docs/spec/engineering-delivery.md#schema-与类型生成>)，补充node --test tooling/schema-index.test.mjs验证格式与写入顺序。定向运行新增persistence、原ARM候选、原Inspect持久化、ARM投影及模拟日志重放。逐文件使用：
 
 ```powershell
 node --max-old-space-size=8192 node_modules/vitest/vitest.mjs run shared-service/tests/persistence/startup-arm-commit.test.ts --pool=forks --maxWorkers=1 --execArgv=--max-old-space-size=8192

@@ -82,7 +82,7 @@ TypeBox 定义公共 API、计划、项目及数据编辑的 JSON Schema。闭�
 
 十进制输入、整数范围、脉冲与名义量遵守[数值契约](<numeric-contract.md>)。JSON 安全整数以外的内部数值通过规定的文本形式序列化，不直接写入 BigInt。
 
-DSH 生成物与公共 Schema 均在构建阶段产生并检查。普通 TypeScript 转译通过，不能替代 Remote 注册和浏览器加载验收。
+DSH生成物与公共Schema均在构建阶段产生并检查。公开Schema保持定义原值；汇总文件保留schema_version=1、schemas字典、名称顺序及两空格缩进。生成器先验证全部Schema，再逐根序列化并写入文件，避免将整个汇总转换为单个V8字符串；小型等价用例核对原格式及逐根写入顺序。普通TypeScript转译通过，不能替代Remote注册和浏览器加载验收。
 
 ## 构建与发布命令
 
