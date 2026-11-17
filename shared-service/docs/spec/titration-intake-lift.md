@@ -2,7 +2,7 @@
 
 ## 范围及捕获
 
-承接[来源取液泵](<titration-intake-pump.md>)的Aspirate/LiftAfter，通过原定位核心将Z抬至安全高度0，成功后父仍为Aspirate、传输进入Done。选量、完整确认量、结算后库存版本、固定视觉会话、项目资源和零目标预算占用保持。目标准备与视觉窗口由后续入口承接，正式服务仍为8类。
+承接[来源取液泵](<titration-intake-pump.md>)的Aspirate/LiftAfter，通过原定位核心将Z抬至安全高度0，成功后父仍为Aspirate、传输进入Done。选量、完整确认量、结算后库存版本、固定视觉会话、项目资源和零目标预算占用保持。[首次目标准备](<titration-target-preparation.md>)以零选量、零预算预留构造目标机械传输，视觉窗口由后续入口承接，正式服务仍为8类。
 
 TitrationSourceContext新增createIntakeLift，限定Aspirate且confirmed_steps=selected_steps；原create/createAspirate保持confirmed_steps=0。内部捕获共用Running、动作身份、固定初值预算与项目资源、来源/批次/标定及选量范围校验。
 

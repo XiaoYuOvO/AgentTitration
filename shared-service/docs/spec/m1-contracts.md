@@ -83,7 +83,7 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 `clean_progress` 为 null 或清洗子对象。子对象保存 strategy、stage、cycle_index、cycle_count、waste_id、deadline_at、node_id、pending_unit_id。strategy 为 pre、post、standalone；stage 使用清洗动作阶段。清洗动作复用该形状并补充共同字段。三类清洗各有独立策略。组合遵守[动作行为](<action-behavior.md>)的用量和余液条件。
 
-滴定额外保存 active_segment、refill_request、final_review 和 endpoint，缺省均为 null。调用方在建立本步进度时分配 vision_session_id UUID；[首次检查](<titration-inspection.md>)复核固定资源与预算后选择机械准备入口，[检查提交](<titration-inspection-commit.md>)原子发布启动、会话及检查结果。dose_epoch 为开放窗口 UUID；窗口关闭时为 null。已受理段保留原窗口 UUID，停止请求继续匹配该值。
+滴定额外保存 active_segment、refill_request、final_review 和 endpoint，缺省均为 null。调用方在建立本步进度时分配 vision_session_id UUID；[首次检查](<titration-inspection.md>)复核固定资源与预算后选择机械准备入口，[检查提交](<titration-inspection-commit.md>)原子发布启动、会话及检查结果。[首次目标准备](<titration-target-preparation.md>)的目标机械传输保存selected_steps=confirmed_steps=0，并保持预算零预留，具体加液量由后续视觉段受理决定。dose_epoch 为开放窗口 UUID；窗口关闭时为 null。已受理段保留原窗口 UUID，停止请求继续匹配该值。
 
 | 对象 | 闭合字段 |
 |---|---|
