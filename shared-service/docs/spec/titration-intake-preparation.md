@@ -2,7 +2,7 @@
 
 ## 范围
 
-承接[检查提交](<titration-inspection-commit.md>)的首个Source，为滴定构造来源取液传输并持久化。遵守[动作行为](<action-behavior.md#滴定>)和[视觉补取规则](<../../../docs/spec/vision-collaboration.md#自动补取与披露>)：在容量、库存和行程内尽量取满，来源取液不占用目标预算。本入口仅准备首个来源传输；Refill、实际定位/阀/泵及视觉绑定由后续增量接入，正式能力保持8类。
+承接[检查提交](<titration-inspection-commit.md>)的首个Source，为滴定构造来源取液传输并持久化。遵守[动作行为](<action-behavior.md#滴定>)和[视觉补取规则](<../../../docs/spec/vision-collaboration.md#自动补取与披露>)：在容量、库存和行程内尽量取满，来源取液不占用目标预算。本入口仅准备首个来源传输；[来源定位](<titration-source-position.md>)承接安全抬针、平移和下针，Refill、阀/泵及视觉绑定由后续增量接入，正式能力保持8类。
 
 ## 受控前提
 
