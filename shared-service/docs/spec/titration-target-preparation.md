@@ -2,7 +2,7 @@
 
 ## 范围与机械传输
 
-按[视觉协作](<../../../docs/spec/vision-collaboration.md#上下文与就绪>)，目标定位和液路准备之后才发布机械就绪，预算只在受理具体视觉加液段时预留。本入口承接首次检查的Target/无传输，或[取液后抬针](<titration-intake-lift.md>)的Aspirate/Done，构造Target/Lift机械传输并以单任务生命周期提交持久化。目标定位、切排液阀及视觉窗口由后续入口承接，正式服务仍为8类。
+按[视觉协作](<../../../docs/spec/vision-collaboration.md#上下文与就绪>)，目标定位和液路准备之后才发布机械就绪，预算只在受理具体视觉加液段时预留。本入口承接首次检查的Target/无传输，或[取液后抬针](<titration-intake-lift.md>)的Aspirate/Done，构造Target/Lift机械传输并以单任务生命周期提交持久化。[目标定位及新鲜查询](<titration-target-position.md>)承接至Target/Valve，切排液阀及视觉窗口由后续入口承接，正式服务仍为8类。
 
 与添加和滴加的固定排液批次不同，本目标传输的selected_steps和confirmed_steps均为0，表示尚无视觉加液段，不能据此派发泵。保持所有目标预算及父used_steps/reserved_steps=0、固定vision_session_id、项目资源、空窗口/段/补取/结论；不将针筒余量或剩余预算预先变成加液单元。现有TransferProgressSchema允许0，无需扩大通用字段。
 
