@@ -135,6 +135,16 @@ class TitrationIntakeValveScope extends ValveExecutorScope<ActionType.Titrate> {
   }
 }
 export const titrationIntakeValveScope = Object.freeze(new TitrationIntakeValveScope());
+class TitrationDispenseValveScope extends ValveExecutorScope<ActionType.Titrate> {
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Titrate>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Target
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
+      && progress.vision_session_id === request.identity.vision_session_id;
+  }
+}
+export const titrationDispenseValveScope = Object.freeze(new TitrationDispenseValveScope());
 export const addDispenseValveScope = Object.freeze(new AddDispenseValveScope());
 export const addIntakeValveScope = Object.freeze(new AddIntakeValveScope());
 export const waterValveScope = Object.freeze(new WaterValveScope());

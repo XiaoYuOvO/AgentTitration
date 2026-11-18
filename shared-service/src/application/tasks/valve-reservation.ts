@@ -5,6 +5,7 @@ import { AddIntakeValveReservation } from "./add-intake-valve-transition.js";
 import { DropwisePostCleanDispenseValveReservation } from "./dropwise-post-clean-dispense-valve-transition.js";
 import { DropwisePostCleanIntakeValveReservation } from "./dropwise-post-clean-intake-valve-transition.js";
 import { DropwiseIntakeValveReservation } from "./dropwise-intake-valve-transition.js";
+import { TitrationDispenseValveReservation } from "./titration-dispense-valve-transition.js";
 import { TitrationIntakeValveReservation } from "./titration-intake-valve-transition.js";
 import { DropwiseDispenseValveReservation } from "./dropwise-dispense-valve-transition.js";
 import { AddDispenseValveReservation } from "./add-dispense-valve-transition.js";
@@ -15,7 +16,7 @@ import { StandaloneCleanIntakeValveReservation } from "./standalone-clean-intake
 import { StandaloneCleanDispenseValveReservation } from "./standalone-clean-dispense-valve-transition.js";
 import type { ValveInput } from "./valve-transition-support.js";
 
-export type ValveReservation = TitrationIntakeValveReservation | DropwisePostCleanDispenseValveReservation | DropwisePostCleanIntakeValveReservation | DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;
+export type ValveReservation = TitrationDispenseValveReservation | TitrationIntakeValveReservation | DropwisePostCleanDispenseValveReservation | DropwisePostCleanIntakeValveReservation | DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;
 abstract class ValveReservationFactory { abstract create(input: ValveInput): ValveReservation; }
 class WaterValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): WaterValveReservation { return WaterValveReservation.create(input); }
@@ -83,6 +84,9 @@ class DropwiseValveFactory extends ValveReservationFactory {
 class TitrationIntakeValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): TitrationIntakeValveReservation { return TitrationIntakeValveReservation.create(input); }
 }
+class TitrationDispenseValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): TitrationDispenseValveReservation { return TitrationDispenseValveReservation.create(input); }
+}
 class TitrationValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): ValveReservation {
     const progress = input.task.value.progress;
@@ -103,7 +107,7 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const titrationFactories: Readonly<Record<TitrationStage, ValveReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationIntakeValveFactory(), [TitrationStage.Aspirate]: unsupported,
-  [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
+  [TitrationStage.Target]: new TitrationDispenseValveFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }
