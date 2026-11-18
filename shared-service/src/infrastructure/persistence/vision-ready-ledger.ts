@@ -7,6 +7,9 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
 import type { SavedVisionReady, VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
+import { visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
+import type { SavedVisionWindow, VisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
+import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { TitrationVisionContext } from "../../application/actions/titration-vision-context.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 
@@ -30,11 +33,34 @@ function matchesEntities(entities: Entities, ready: VisionReady, service_instanc
 export class VisionReadyLedger {
   private observations = new Map<string, SavedVisionReady>();
   private latest = new Map<string, string>();
+  private windows = new Map<string, SavedVisionWindow>();
+  private latestWindow = new Map<string, string>();
+  private keys = new Set<string>();
+  private epochs = new Set<string>();
+  has(key: string): boolean { return this.keys.has(key); }
+  readWindow(commit_id: string): SavedVisionWindow | null { const value = this.windows.get(commit_id); return value ? structuredClone(value) : null; }
+  readLatestWindow(task_id: string): SavedVisionWindow | null { const id = this.latestWindow.get(task_id); return id === undefined ? null : this.readWindow(id); }
+  matchesWindow(entities: Entities, draft: VisionWindowCommit): boolean {
+    try {
+      const binding = draft.payload.binding, saved = this.observations.get(binding.binding_id);
+      if (saved === undefined || this.latest.get(binding.task_id) !== binding.binding_id || this.keys.has(visionWindowSettlementKey(binding.binding_id))
+        || this.epochs.has(draft.payload.dose_epoch) || saved.receipt.event_id !== draft.payload.ready_event_id) return false;
+      const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
+      if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
+      return sameValue(draft, prepareVisionWindowCommit({ task, device }, saved, { commit_id: draft.commit_id,
+        operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms }));
+    } catch { return false; }
+  }
+  rememberWindow(draft: VisionWindowCommit, receipt: DurableReceipt): void {
+    this.windows.set(draft.commit_id, immutableCopy({ draft, receipt })); this.latestWindow.set(draft.payload.binding.task_id, draft.commit_id);
+    this.keys.add(visionWindowSettlementKey(draft.payload.binding.binding_id)); this.epochs.add(draft.payload.dose_epoch);
+  }
   read(binding_id: string): SavedVisionReady | null { const value = this.observations.get(binding_id); return value ? structuredClone(value) : null; }
   readLatest(task_id: string): SavedVisionReady | null { const binding = this.latest.get(task_id); return binding === undefined ? null : this.read(binding); }
   fork(): VisionReadyLedger {
     const copy = new VisionReadyLedger(); copy.observations = new Map([...this.observations].map(([key, value]) => [key, immutableCopy(value)]));
-    copy.latest = new Map(this.latest); return copy;
+    copy.latest = new Map(this.latest); copy.windows = new Map([...this.windows].map(([key, value]) => [key, immutableCopy(value)]));
+    copy.latestWindow = new Map(this.latestWindow); copy.keys = new Set(this.keys); copy.epochs = new Set(this.epochs); return copy;
   }
   prepare(entities: Entities, ready: VisionReady, service_instance_id: string): PreparedVisionObservation | WriteResult {
     try {

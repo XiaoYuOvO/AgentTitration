@@ -124,6 +124,8 @@ export class BusinessCommitState {
 
   readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
   readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
+  readVisionWindow(commit_id: string) { return this.visionLedger.readWindow(commit_id); }
+  readLatestVisionWindow(task_id: string) { return this.visionLedger.readLatestWindow(task_id); }
   prepareVisionReady(ready: VisionReady, service_instance_id: string) { return this.visionLedger.prepare(this.entities, ready, service_instance_id); }
   replayVisionReady(draft: VisionReadyObservationDraft, receipt: DurableReceipt, service_instance_id: string): void {
     this.visionLedger.replay(this.entities, draft, receipt, service_instance_id);
@@ -195,7 +197,7 @@ export class BusinessCommitState {
     return { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt };
   }
   private settlementConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key))) {
+    if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key))) {
       return reject(WriteRejectionCode.IdentityConflict, "Settlement identity already committed.");
     }
     return null;
@@ -286,6 +288,8 @@ export class BusinessCommitState {
     return null;
   }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, draft))
+      return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
     return this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
@@ -364,6 +368,7 @@ export class BusinessCommitState {
     const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
+    if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
     this.entities = entities;
     this.commits = commits;
     this.settlements = settlements;

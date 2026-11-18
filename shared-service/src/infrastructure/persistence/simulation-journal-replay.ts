@@ -23,7 +23,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+type BusinessEvent = JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -72,6 +72,7 @@ class WaterLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType
 class ShakeCompletionReplayHandler extends BusinessReplayHandler<JournalEventType.ShakeLifecycleCommitted> { override readonly event_type = JournalEventType.ShakeLifecycleCommitted; }
 class AddLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.AddLifecycleCommitted> { override readonly event_type = JournalEventType.AddLifecycleCommitted; }
 class DropwiseLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.DropwiseLifecycleCommitted> { override readonly event_type = JournalEventType.DropwiseLifecycleCommitted; }
+class VisionWindowReplayHandler extends BusinessReplayHandler<JournalEventType.VisionContextCommitted> { override readonly event_type = JournalEventType.VisionContextCommitted; }
 class TitrationLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.TitrationLifecycleCommitted> { override readonly event_type = JournalEventType.TitrationLifecycleCommitted; }
 class StartupLifecycleReplayHandler extends BusinessReplayHandler<JournalEventType.StartupLifecycleCommitted> { override readonly event_type = JournalEventType.StartupLifecycleCommitted; }
 class RecoveryReplayHandler extends BusinessReplayHandler<JournalEventType.RecoveryCommitted> {
@@ -93,6 +94,7 @@ class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsol
 }
 const handlers = Object.freeze({
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
+  [JournalEventType.VisionContextCommitted]: new VisionWindowReplayHandler(),
   [JournalEventType.SendIntent]: new SendIntentReplayHandler(),
   [JournalEventType.ProtocolRegistered]: new ProtocolRegisteredReplayHandler(),
   [JournalEventType.DeviceObservation]: new DeviceObservationReplayHandler(),
@@ -174,6 +176,8 @@ export class SimulationJournalReplay {
       error: this.#failure ? { code: this.#failure.code, message: this.#failure.message } : null };
   }
   readVisionReady(binding_id: string) { return this.#business.readVisionReady(binding_id); }
+  readVisionWindow(commit_id: string) { return this.#business.readVisionWindow(commit_id); }
+  readLatestVisionWindow(task_id: string) { return this.#business.readLatestVisionWindow(task_id); }
   readLatestVisionReady(task_id: string) { return this.#business.readLatestVisionReady(task_id); }
   readTask(task_id: string) { return this.#business.readTask(task_id); }
   readDevice(device_id: string) { return this.#business.readDevice(device_id); }

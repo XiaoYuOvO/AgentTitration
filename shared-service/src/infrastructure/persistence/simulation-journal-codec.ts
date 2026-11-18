@@ -2,6 +2,7 @@ import { Type } from "@sinclair/typebox";
 import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
+import { VisionWindowEventValidator } from "./vision-window-journal-validator.js";
 import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -190,12 +191,13 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
-type SimulationJournalEvent = JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+type SimulationJournalEvent = JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
     [JournalEventType.VisionReadyObserved]: new VisionReadyEventValidator(),
+    [JournalEventType.VisionContextCommitted]: new VisionWindowEventValidator(),
     [JournalEventType.TaskAccepted]: new TaskAcceptedEventValidator(),
     [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),

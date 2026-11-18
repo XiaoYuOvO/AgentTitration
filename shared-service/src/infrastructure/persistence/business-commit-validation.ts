@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { VisionWindowCommitSchema } from "../../../../contracts/src/vision-window-commit.js";
 import { TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
@@ -102,6 +103,11 @@ class TitrationLifecycleValidator extends CommitValidator<JournalEventType.Titra
   private readonly validator = createTitrationLifecycleValidator(TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class VisionWindowValidator extends CommitValidator<JournalEventType.VisionContextCommitted> {
+  override readonly event_type = JournalEventType.VisionContextCommitted;
+  private readonly validator = createValidator(VisionWindowCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 type ValidatorTable<E extends CommitEvent> = { readonly [K in E]: CommitValidator<K> };
 type LocalEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const local = Object.freeze({
@@ -110,6 +116,7 @@ const local = Object.freeze({
   [JournalEventType.EffectCommitted]: new ProgressValidator(),
 } satisfies ValidatorTable<LocalEvent>);
 const simulation = Object.freeze({ ...local,
+  [JournalEventType.VisionContextCommitted]: new VisionWindowValidator(),
   [JournalEventType.EffectCommitted]: new SimulationEffectValidator(),
   [JournalEventType.SimulationInitialized]: new InitializationValidator(),
   [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetValidator(),

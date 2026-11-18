@@ -13,7 +13,11 @@ import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
 import { TitrationVisionSession } from "../../application/tasks/titration-vision-session.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
-import type { VisionReady } from "../../../../contracts/src/vision-session.js";
+import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { VisionWindowIdentitySchema } from "../../../../contracts/src/vision-window-commit.js";
+import type { VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -64,6 +68,12 @@ function validateBusinessStart(options: JournalWriterOptions): void {
   if (options.recovery_source && (options.enable_simulation_commits !== true || options.enable_local_task_commits === true || options.initial_offset !== 0)) {
     throw new Error("Recovery requires a fresh simulation journal segment.");
   }
+}
+const validWindowIdentity = createValidator(VisionWindowIdentitySchema);
+function ownedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
+  if (!(session instanceof TitrationVisionSession)) return null;
+  try { const binding = TitrationVisionSession.prototype.status.call(session).binding; return binding?.binding_id === binding_id ? binding : null; }
+  catch { return null; }
 }
 function currentVisionReady(session: TitrationVisionSession, binding_id: string): VisionReady | null {
   if (!(session instanceof TitrationVisionSession)) return null;
@@ -130,6 +140,32 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   readVisionReady(binding_id: string) { return this.business.readVisionReady(binding_id); }
   readLatestVisionReady(task_id: string) { return this.business.readLatestVisionReady(task_id); }
+  readVisionWindow(commit_id: string) { return this.business.readVisionWindow(commit_id); }
+  readLatestVisionWindow(task_id: string) { return this.business.readLatestVisionWindow(task_id); }
+  openVisionWindow(session: TitrationVisionSession, binding_id: string, input: VisionWindowIdentity): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Vision windows require an active simulation journal."));
+    const checked = validWindowIdentity(input), binding = ownedVisionBinding(session, binding_id);
+    if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return Promise.resolve(this.rejected("Valid vision window identity and genuine session are required."));
+    const identity = immutableCopy(checked.value), prior = this.business.readVisionWindow(identity.commit_id);
+    if (prior !== null) {
+      const draft = prior.draft, expected = { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms };
+      return Promise.resolve(sameValue(identity, expected) && sameValue(binding, draft.payload.binding)
+        ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt }
+        : this.rejected("Vision window commit identity already has different content."));
+    }
+    const ready = currentVisionReady(session, binding_id), saved = this.business.readLatestVisionReady(binding.task_id);
+    if (ready === null || saved === null || !sameValue(ready, saved.ready) || saved.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current vision readiness and latest durable fact must match."));
+    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    if (task === null || device === null) return Promise.resolve(this.rejected("Vision window entities are unavailable."));
+    try {
+      const draft = prepareVisionWindowCommit({ task, device }, saved, identity), snapshot = snapshotBusinessCommit(draft, true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid vision window.")); }
+  }
+
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
     if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Vision observations require an active simulation journal."));
@@ -213,12 +249,23 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
     }
+    return this.#commitSnapshot(snapshot);
+  }
+
+  #commitSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean): Promise<CommitResult> {
+    if (snapshot.draft.event_type === JournalEventType.VisionContextCommitted && visionGuard === undefined)
+      return Promise.resolve(this.rejected("Vision windows require their dedicated live-session entry."));
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
+      if (visionGuard !== undefined && !visionGuard()) {
+        const prior = this.business.prepare(snapshot);
+        return prior.status === WriteStatus.AlreadyCommitted ? prior : this.rejected("Vision readiness changed before window preparation.");
+      }
       const prepared = this.business.prepare(snapshot);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
       if (this.recoveryPending && snapshot.draft.event_type !== JournalEventType.RecoveryCommitted) return this.rejected("A recovery commit is required before business writes.");
       if (this.isolation.pending > 0) return this.rejected("Tail isolation records are required before recovery.");
+      if (visionGuard !== undefined && !visionGuard()) return this.rejected("Vision readiness changed before window append.");
       const result = await this.append(prepared.record_draft, prepared.record_identity);
       if (result.status === WriteStatus.Durable) {
         prepared.publish(result.receipt);
