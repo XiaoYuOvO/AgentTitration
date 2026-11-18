@@ -30,7 +30,7 @@ JournalWriter.reserveTitrationSegment(session,binding_id,input)是Reserve唯一�
 
 ## 执行器
 
-TitrationSegmentExecutor通过结构化Store接口使用原writer、device、recorder、authorization及固定快照引用。execute(session,binding_id,{request,execution_identity,reserve_commit_id,settle_commit_id})串行处理一个段。已登记同请求只查询专用Reserve去重结果，已结算返回原成功回执，未结算返回Pending；均不重新派发。
+TitrationSegmentExecutor通过结构化Store接口使用原writer、device、recorder、authorization及固定快照引用；Store.status提供当前storage_epoch与fault。发送许可随实时连接变化，登记/终态回执及成功结算按存储健康、同代次和原设备事实判断；视觉连接在设备完整完成后失效时，仍保存已确认量并保持窗口关闭。execute(session,binding_id,{request,execution_identity,reserve_commit_id,settle_commit_id})串行处理一个段。已登记同请求只查询专用Reserve去重结果，已结算返回原成功回执，未结算返回Pending；均不重新派发。
 
 新段先保存纯预留，再经专用入口刷盘；回执同存储代次且当前两实体仍匹配后，复核实时连接、通信代次和发送授权，再submit原单元。原发送器负责意图刷盘和最终授权，执行器保存真实登记和终态后构造Settle；结算成功才返回Succeeded。存储故障、未知结果或事实不符阻塞本实例并保留占用，后续故障停止/明确未发送释放由对应处置流程接入。
 
@@ -38,6 +38,6 @@ TitrationSegmentExecutor通过结构化Store接口使用原writer、device、rec
 
 主Agent维护契约、私存和writer；执行器及新测试可并行在分离文件中编写，含主Agent最多3个活跃Agent。静态审查只报确定Required/Critical，命令验证统一由主Agent执行。
 
-关键路径覆盖原两条真实Worker机械准备、真实模拟视觉和窗口，再实际执行有限段，检查精确预算/针筒及来源库存、整链重放和去重零重复运动；伪造会话/通用DTO/旧窗口拒绝；排队或意图刷盘期间失去连接时零发送；两阶段sync失败、合法结构/hash篡改与正式恢复保留未知预算及旧候选拒绝。
+关键路径覆盖原两条真实Worker机械准备、真实模拟视觉和窗口，再实际执行有限段，检查精确预算/针筒及来源库存、整链重放和去重零重复运动；伪造会话/通用DTO/旧窗口拒绝；排队或意图刷盘期间失去连接时零发送；运动完整完成后断连仍保存确认量；两阶段sync失败、合法结构/hash篡改与正式恢复保留未知预算及旧候选拒绝。
 
 统一typecheck、generate（含构建）、lint；Vitest新有限段持久化/执行器及原候选、窗口回归按文件forks、单Worker、8GiB。同功能最多3轮关键验证，方案与代码分别提交，保留用户既有变更与旧运行数据。M1-G2全部验收后暂停交用户人工审查。
