@@ -36,6 +36,7 @@ import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, Dropwis
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
+import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema } from "../dist/contracts/src/titration-segment.js";
 import { VisionWindowIdentitySchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
@@ -47,6 +48,8 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
 const schemas = {
+  TitrationSegmentRequest: TitrationSegmentRequestSchema,
+  TitrationSegmentIdentity: TitrationSegmentIdentitySchema,
   VisionWindowIdentity: VisionWindowIdentitySchema,
   VisionWindowCommit: VisionWindowCommitSchema,
   VisionWindowRecord: VisionWindowRecordSchema,

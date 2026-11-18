@@ -4,7 +4,7 @@
 
 ## 固定资源与当前任务
 
-上下文从当前Running任务复核固定定义、完整初始进度和唯一预算；预算及SYRINGE标定须一致。固定资源复用原analyzeTaskAcceptanceResources，检查精确项目版本、所属模型标签及来源批次浓度。结构或语义失配抛有限InvalidInput；项目内容哈希仍在原受理资源输入边界验证。返回的固定项目与任务、设备均为冻结副本。
+上下文从当前Running任务复核固定定义、完整初始进度和唯一预算；预算及SYRINGE标定须一致。固定资源由共用fixedTitrationProject复用原analyzeTaskAcceptanceResources，检查精确项目版本、所属模型标签及来源批次浓度，并供[有限段上下文](<titration-segment.md>)复核固定资源。结构或语义失配抛有限InvalidInput；项目内容哈希仍在原受理资源输入边界验证。返回的固定项目与任务、设备均为冻结副本。
 
 ## 首次阶段选择
 

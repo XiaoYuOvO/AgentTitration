@@ -56,7 +56,7 @@ function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefi
   checkBudget(task, definition, parent);
   return { action, parent };
 }
-function fixedProject(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, action: Readonly<ActionOf<ActionType.Titrate>>): VisionProjectSnapshot {
+export function fixedTitrationProject(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, action: Readonly<ActionOf<ActionType.Titrate>>): VisionProjectSnapshot {
   const resources = task.value.acceptance_resources; check(resources !== undefined);
   const analyzed = analyzeTaskAcceptanceResources(definition.plan, definition.snapshot, resources, createDefaultPlanLimits()); check(analyzed.valid);
   const project = findUnique(analyzed.value.resources.projects, entry => entry.vision_project_id === action.vision_project_id
@@ -70,6 +70,6 @@ export class TitrationInspectionContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), { action, parent } = currentParent(copied.task, definition);
-    return new TitrationInspectionContext(definition, copied.task, copied.device, parent, action, fixedProject(copied.task, definition, action));
+    return new TitrationInspectionContext(definition, copied.task, copied.device, parent, action, fixedTitrationProject(copied.task, definition, action));
   }
 }
