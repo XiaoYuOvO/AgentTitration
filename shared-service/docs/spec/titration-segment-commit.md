@@ -1,0 +1,43 @@
+# 滴定有限段持久化与派发
+
+## 范围
+
+将[有限段候选](<titration-segment.md>)接入原日志队列、真实模拟Pico及完整重放。成功链为当前真实视觉绑定复核、任务/设备预留刷盘、发送意图刷盘、原登记和终态保存、完整成功两实体结算。段完成后窗口保持关闭，后续新窗口、补取、急刹、最终判断及正式滴定服务分别接入。待用户决策事项：无。
+
+## 严格契约
+
+TitrationSegmentWriteSchema保存request、execution_identity、commit_id和now_ms；身份与规范请求复用原模型。SimulationEffectOperation增加TitrationSegment=titration_segment，事件仍为effect_committed，分Reserve和Settle两种闭合草稿/记录Schema并加入模拟联合、生成及静态操作表。changes固定任务/设备两个已有实体，action_result=null，payload保留request、binding、window_commit_id和now_ms；两阶段input_event_ids恰为一个原窗口或原终态event_id，settlement_keys沿用本单元的单成员阶段键。
+
+correlation固定task_id、action_id、request_id、vision_session_id、logical_operation_id、unit_id、operation_id、member_index=0及当前communication_generation，settle增加本次pico_request_id。原请求内容不能在结算时改变。codec核对外壳service_instance_id与request实例；完整业务匹配重建全部关联和替换。通用pump仍不装配Titrate。
+
+SavedTitrationSegment按request_id保存原Reserve草稿/回执及可空Settle草稿/回执。readTitrationSegment返回独立历史副本，不构成发送授权。重复request_id、相同规范request和原真实绑定返回原处理结果；内部重新分配的提交/单元身份不能触发重复运动，内容冲突拒绝。
+
+## 私存与完整事实
+
+独立TitrationSegmentLedger保存原预留前任务/设备、原窗口、请求、阶段记录与已消费窗口。Reserve从实际私存实体和该任务最后窗口重建TitrationSegmentReservation，并要求窗口仍为latest、原绑定一致、请求/操作/窗口未消费且全部任务无在途单元。重建完整草稿逐值比较；公开DTO不能替代私存。
+
+Settle从原私存基值重建同一个预留，实际当前两实体仍须相同。事实先按request_id、vision_session_id及logical_operation_id过滤，再由reservedEffectEvidence核对原预留、命令、成员影响、快照哈希、资源、服务/代次/编号及意图→登记→终态的严格日志顺序。复用纯成功结算重建全部草稿。UNKNOWN、部分量、事实缺失及篡改不产生成功计量。
+
+索引和基值在append+sync成功后与实体一起发布，fork深复制；同步失败保持旧实体/索引及持久边界。完整replay沿用同一重算。正式恢复保留段历史、在途与预算占用，任务中断及物理失效后不能用旧候选继续结算或自动重发。
+
+## 实时入口和发送门禁
+
+TitrationVisionSession增加connectedBinding(binding_id)，仅从真实私有状态确认项目已Ready、未取消且仍独占原连接，返回加载绑定；该方法允许任务/设备随正常提交推进，不代替当前机械状态检查。ready仍采用原实体逐值校验。所有可信读取均通过原型方法，覆盖实例方法或伪造原型不能生成授权。
+
+JournalWriter.reserveTitrationSegment(session,binding_id,input)是Reserve唯一写入口。通用commit拒绝该阶段DTO，Settle可经通用commit但仍须完整私存事实。专用入口先核对身份、服务和历史请求，再读取当前connectedBinding、latest窗口及实际实体构造草稿；进入原私有提交队列后，准备和追加前再次检查实时绑定。相同请求仅返回原回执，不能重派发。
+
+首次Reserve成功返回前在写入器私有内存保存该操作的连接guard，成功Settle发布后移除。allowDeviceSend只读复核全部活动guard；恢复不复制旧进程guard。JournalDevicePolicy对具备该能力的写入器同时核对guard和原故障/存储代次，未具备视觉段能力的事实源保持原授权范围。该检查由原AT1发送器在意图刷盘后、实际写入前再次调用，绑定失效仅允许受限停止。guard不作为可序列化客户端字段或运行时类型处理器注册。
+
+## 执行器
+
+TitrationSegmentExecutor通过结构化Store接口使用原writer、device、recorder、authorization及固定快照引用。execute(session,binding_id,{request,execution_identity,reserve_commit_id,settle_commit_id})串行处理一个段。已登记同请求只查询专用Reserve去重结果，已结算返回原成功回执，未结算返回Pending；均不重新派发。
+
+新段先保存纯预留，再经专用入口刷盘；回执同存储代次且当前两实体仍匹配后，复核实时连接、通信代次和发送授权，再submit原单元。原发送器负责意图刷盘和最终授权，执行器保存真实登记和终态后构造Settle；结算成功才返回Succeeded。存储故障、未知结果或事实不符阻塞本实例并保留占用，后续故障停止/明确未发送释放由对应处置流程接入。
+
+## 验证
+
+主Agent维护契约、私存和writer；执行器及新测试可并行在分离文件中编写，含主Agent最多3个活跃Agent。静态审查只报确定Required/Critical，命令验证统一由主Agent执行。
+
+关键路径覆盖原两条真实Worker机械准备、真实模拟视觉和窗口，再实际执行有限段，检查精确预算/针筒及来源库存、整链重放和去重零重复运动；伪造会话/通用DTO/旧窗口拒绝；排队或意图刷盘期间失去连接时零发送；两阶段sync失败、合法结构/hash篡改与正式恢复保留未知预算及旧候选拒绝。
+
+统一typecheck、generate（含构建）、lint；Vitest新有限段持久化/执行器及原候选、窗口回归按文件forks、单Worker、8GiB。同功能最多3轮关键验证，方案与代码分别提交，保留用户既有变更与旧运行数据。M1-G2全部验收后暂停交用户人工审查。

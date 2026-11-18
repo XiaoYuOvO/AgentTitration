@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-承接[已发布机械就绪窗口](<vision-window-commit.md>)，将[视觉有限体积请求](<../../../docs/spec/vision-collaboration.md#体积请求>)转为单个PMOVE SYRINGE及精确预算预留，完整成功后确认目标管交付量。本轮实现严格请求、受控上下文、不透明预留及成功结算纯候选；持久化私存、真实会话复核、请求登记和设备派发由后续入口装配。现有通用泵工厂继续对Titrate保持未支持。
+承接[已发布机械就绪窗口](<vision-window-commit.md>)，将[视觉有限体积请求](<../../../docs/spec/vision-collaboration.md#体积请求>)转为单个PMOVE SYRINGE及精确预算预留，完整成功后确认目标管交付量。本模块提供严格请求、受控上下文、不透明预留及成功结算纯候选；持久化私存、真实会话复核、请求登记和设备派发遵守[有限段提交与派发](<titration-segment-commit.md>)。现有通用泵工厂继续对Titrate保持未支持。
 
 分段不增加视觉专用用量或期限上限。普通泵行程、容量、速度、期限及[数值规则](<../../../docs/spec/numeric-contract.md#视觉段的最大可用量>)继续有效。补取、受控急刹、最终判断和新窗口发布分别由对应主流程接入，待用户决策事项：无。
 
@@ -10,7 +10,7 @@
 
 新增contracts/titration-segment.ts。TitrationSegmentRequestSchema为服务内部规范请求，包含service_instance_id、request_id、task_id、action_id、vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml。WS适配层后续将公共封装及连接上下文转换为该请求；该Schema不直接启用WS路由。身份Schema固定unit_id和operation_id。字段严格关闭；UUID、正修订和正JSON体积先校验，再按1nl步长精确转换和量化。
 
-TitrationSegmentInput保存task、device、私存窗口的SavedVisionWindow视图、request、execution_identity和now_ms。TitrationSegmentContext复核严格窗口草稿、有效原回执身份、当前任务与窗口replacement逐值一致及全部请求范围。保存的窗口在应用层只作为重建输入，真实性、最新性和一次消费由后续持久化私存入口证明。
+TitrationSegmentInput保存task、device、私存窗口的SavedVisionWindow视图、request、execution_identity和now_ms。TitrationSegmentContext复核严格窗口草稿、有效原回执身份、当前任务与窗口replacement逐值一致及全部请求范围。保存的窗口在应用层只作为重建输入，真实性、最新性和一次消费由专用持久化私存入口证明。
 
 任务须Running、已开始、无暂停/取消、无在途/待发送单元，处于未完成Vision/Done，dose_epoch开放且匹配请求。动作、下标、修订、固定视觉会话、项目版本/哈希、模型资源和目标管匹配。原固定项目检查从滴定检查上下文提取为共用函数，复用原资源语义检查。source/batch、传输标定和固定配置一致。
 
