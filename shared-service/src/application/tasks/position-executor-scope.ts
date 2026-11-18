@@ -166,6 +166,17 @@ class TitrationIntakeLiftScope extends PositionExecutorScope<ActionType.Titrate>
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
 export const titrationIntakeLiftScope = Object.freeze(new TitrationIntakeLiftScope());
+class TitrationTargetPositionScope extends PositionExecutorScope<ActionType.Titrate> {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
+    const progress = task.value.progress;
+    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Target
+      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+      && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
+      && progress.vision_session_id === request.identity.vision_session_id;
+  }
+  override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
+}
+export const titrationTargetPositionScope = Object.freeze(new TitrationTargetPositionScope());
 class DropwiseTargetPositionScope extends PositionExecutorScope<ActionType.Dropwise> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;
