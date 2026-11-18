@@ -38,4 +38,5 @@ export * from "./simulation-commit.js";
 export * from "./snapshot-validation.js";
 export * from "./plan-analysis.js";
 export * from "./vision-project.js";
+export * from "./vision-session.js";
 export * from "./task-acceptance-resources.js";
