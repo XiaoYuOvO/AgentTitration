@@ -175,6 +175,7 @@ export class SimulationJournalReplay {
       last_verified_boundary: this.#boundary ? { ...this.#boundary } : null,
       error: this.#failure ? { code: this.#failure.code, message: this.#failure.message } : null };
   }
+  readTitrationRefill(request_id: string) { return this.#business.readTitrationRefill(request_id); }
   readTitrationSegment(request_id: string) { return this.#business.readTitrationSegment(request_id); }
   readVisionReady(binding_id: string) { return this.#business.readVisionReady(binding_id); }
   readVisionWindow(commit_id: string) { return this.#business.readVisionWindow(commit_id); }

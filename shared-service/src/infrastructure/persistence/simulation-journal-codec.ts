@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
-import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionWindowEventValidator } from "./vision-window-journal-validator.js";
@@ -164,10 +164,20 @@ class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventT
   private readonly validator = createStartupLifecycleValidator(StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+enum TitrationRefillRecordIssueCode { BindingMismatch = "titration_refill_service_instance_mismatch" }
 class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema);
-  override validate(input: unknown) { return this.validator(input); }
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema);
+  override validate(input: unknown) {
+    const checked = this.validator(input); if (!checked.valid) return checked;
+    const record = checked.value;
+    if (record.payload.operation === TitrationLifecycleOperation.PrepareRefill
+      && (record.service_instance_id !== record.payload.request.service_instance_id || record.service_instance_id !== record.payload.binding.service_instance_id)) {
+      return { valid: false as const, issues: [{ path: "/payload", code: TitrationRefillRecordIssueCode.BindingMismatch,
+        message: "Titration refill request or binding belongs to another service instance." }] };
+    }
+    return checked;
+  }
 }
 enum RecoveryRecordIssueCode { BindingMismatch = "recovery_binding_mismatch" }
 class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEventType.RecoveryCommitted> {

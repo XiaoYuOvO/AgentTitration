@@ -20,8 +20,11 @@ import type { VisionWindowIdentity } from "../../../../contracts/src/vision-wind
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
+import { TitrationRefillWriteSchema } from "../../../../contracts/src/titration-refill.js";
+import type { TitrationRefillWriteInput } from "../../../../contracts/src/titration-refill.js";
+import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration-refill-commit.js";
 import { TitrationSegmentWriteSchema } from "../../../../contracts/src/titration-segment.js";
-import type { TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
+import type { TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
 import { TitrationSegmentReservation } from "../../application/tasks/titration-segment-transition.js";
 import { isTitrationSegmentEffect, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
@@ -76,12 +79,12 @@ function validateBusinessStart(options: JournalWriterOptions): void {
     throw new Error("Recovery requires a fresh simulation journal segment.");
   }
 }
-const validWindowIdentity = createValidator(VisionWindowIdentitySchema), validSegmentWrite = createValidator(TitrationSegmentWriteSchema);
+const validWindowIdentity = createValidator(VisionWindowIdentitySchema), validSegmentWrite = createValidator(TitrationSegmentWriteSchema), validRefillWrite = createValidator(TitrationRefillWriteSchema);
 function connectedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
   try { return TitrationVisionSession.prototype.connectedBinding.call(session, binding_id); } catch { return null; }
 }
 function requiresVisionGuard(snapshot: CommitSnapshot): boolean {
-  return snapshot.draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(snapshot.draft);
+  return snapshot.draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(snapshot.draft) || isTitrationRefill(snapshot.draft);
 }
 function ownedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
   if (!(session instanceof TitrationVisionSession)) return null;
@@ -153,16 +156,22 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
 
   allowDeviceSend(): boolean { return [...this.#segmentGuards.values()].every(guard => guard()); }
+  private priorSegmentRequest(binding: VisionBinding, request: TitrationSegmentRequest): CommitResult | null {
+    if (this.business.readTitrationRefill(request.request_id) !== null) return this.rejected("Request is already registered for refill.");
+    const prior = this.business.readTitrationSegment(request.request_id); if (prior === null) return null;
+    return sameValue(request, prior.reserve.draft.payload.request) && sameVisionScope(binding, prior.reserve.draft.payload.binding)
+      ? { status: WriteStatus.AlreadyCommitted, commit_id: prior.reserve.draft.commit_id, receipt: prior.reserve.receipt }
+      : this.rejected("Finite segment request already has different content or binding.");
+  }
+  readTitrationRefill(request_id: string) { return this.business.readTitrationRefill(request_id); }
   readTitrationSegment(request_id: string) { return this.business.readTitrationSegment(request_id); }
   async reserveTitrationSegment(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentWriteInput): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return denied;
     if (this.options.enable_simulation_commits !== true || this.recoveryPending) return this.rejected("Finite segments require an active simulation journal.");
     const checked = validSegmentWrite(input), binding = ownedVisionBinding(session, binding_id);
     if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return this.rejected("Valid finite segment input and genuine binding are required.");
-    const captured = immutableCopy(checked.value), prior = this.business.readTitrationSegment(captured.request.request_id);
-    if (prior !== null) return sameValue(captured.request, prior.reserve.draft.payload.request) && sameVisionScope(binding, prior.reserve.draft.payload.binding)
-      ? { status: WriteStatus.AlreadyCommitted, commit_id: prior.reserve.draft.commit_id, receipt: prior.reserve.receipt }
-      : this.rejected("Finite segment request already has different content or binding.");
+    const captured = immutableCopy(checked.value), prior = this.priorSegmentRequest(binding, captured.request);
+    if (prior !== null) return prior;
     if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return this.rejected("Current connected vision binding is required.");
     const window = this.business.readLatestVisionWindow(captured.request.task_id), task = this.business.readTask(captured.request.task_id), device = this.business.readDevice(binding.device_id);
     if (!window || !task || !device || !sameVisionScope(binding, window.draft.payload.binding) || window.receipt.storage_epoch !== this.epoch) return this.rejected("Current private window and entities are required.");
@@ -177,6 +186,29 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
       return result;
     } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid finite segment reservation."); }
+  }
+  startTitrationRefill(session: TitrationVisionSession, binding_id: string, input: TitrationRefillWriteInput): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Refill requests require an active simulation journal."));
+    const checked = validRefillWrite(input), binding = ownedVisionBinding(session, binding_id);
+    if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return Promise.resolve(this.rejected("Valid refill identity and genuine binding are required."));
+    const captured = immutableCopy(checked.value), prior = this.business.readTitrationRefill(captured.request.request_id);
+    if (prior !== null) return Promise.resolve(sameValue(captured.request, prior.draft.payload.request) && sameVisionScope(binding, prior.draft.payload.binding)
+      ? { status: WriteStatus.AlreadyCommitted, commit_id: prior.draft.commit_id, receipt: prior.receipt } : this.rejected("Refill request has different content or binding."));
+    if (this.business.readTitrationSegment(captured.request.request_id) !== null) return Promise.resolve(this.rejected("Request is already registered as a finite segment."));
+    return this.prepareRefill(session, binding_id, captured, binding);
+  }
+  private prepareRefill(session: TitrationVisionSession, binding_id: string, input: TitrationRefillWriteInput, binding: VisionBinding): Promise<CommitResult> {
+    if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return Promise.resolve(this.rejected("Current connected vision binding is required."));
+    const window = this.business.readLatestVisionWindow(input.request.task_id), task = this.business.readTask(input.request.task_id), device = this.business.readDevice(binding.device_id);
+    if (!window || !task || !device || !sameVisionScope(binding, window.draft.payload.binding) || window.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current private window and entities are required for refill."));
+    try {
+      const inventories = task.value.snapshot.sources.map(source => this.business.readInventory(source.source_id)).filter(value => value !== null);
+      const draft = prepareTitrationRefillCommit({ task, device, inventories, window, request: input.request, now_ms: input.now_ms }, input), snapshot = snapshotBusinessCommit(draft, true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)), () => sameVisionScope(binding, ownedVisionBinding(session, binding_id)));
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid refill request.")); }
   }
   readVisionReady(binding_id: string) { return this.business.readVisionReady(binding_id); }
   readLatestVisionReady(task_id: string) { return this.business.readLatestVisionReady(task_id); }
@@ -326,12 +358,19 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       || !sameValue(draft.payload.binding, prior.reserve.draft.payload.binding)) return this.rejected("Finite segment request has different content or original binding.");
     return { status: WriteStatus.AlreadyCommitted, commit_id: prior.reserve.draft.commit_id, receipt: prior.reserve.receipt };
   }
+  #priorRefill(snapshot: CommitSnapshot, ownerGuard: (() => boolean) | undefined): CommitResult | null {
+    const draft = snapshot.draft; if (!isTitrationRefill(draft)) return null;
+    const prior = this.business.readTitrationRefill(draft.payload.request.request_id); if (!prior) return null;
+    if (ownerGuard === undefined || !ownerGuard() || !sameValue(draft.payload.request, prior.draft.payload.request)
+      || !sameValue(draft.payload.binding, prior.draft.payload.binding)) return this.rejected("Refill request has different content or original binding.");
+    return { status: WriteStatus.AlreadyCommitted, commit_id: prior.draft.commit_id, receipt: prior.receipt };
+  }
   #commitSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean, ownerGuard?: () => boolean): Promise<CommitResult> {
     if (requiresVisionGuard(snapshot) && visionGuard === undefined)
       return Promise.resolve(this.rejected("Vision windows and finite reservations require their dedicated live-session entry."));
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
-      const historical = this.#priorSegment(snapshot, ownerGuard); if (historical) return historical;
+      const historical = this.#priorSegment(snapshot, ownerGuard) ?? this.#priorRefill(snapshot, ownerGuard); if (historical) return historical;
       if (visionGuard !== undefined && !visionGuard()) {
         const prior = this.business.prepare(snapshot);
         return prior.status === WriteStatus.AlreadyCommitted ? prior : this.rejected("Vision readiness changed before window preparation.");

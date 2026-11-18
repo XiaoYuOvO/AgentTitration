@@ -42,4 +42,5 @@ export * from "./vision-session.js";
 export * from "./vision-ready-observation.js";
 export * from "./vision-window-commit.js";
 export * from "./titration-segment.js";
+export * from "./titration-refill.js";
 export * from "./task-acceptance-resources.js";

@@ -1,6 +1,6 @@
 # 滴定补取纯准备实现
 
-[规格](<../spec/titration-refill-preparation.md>)由titration-refill-preparation.ts实现。当前候选适用于请求量符合容量和剩余预算、当前可信余液不足的开放窗口，输出segment_accepted=false和单任务Refill/Lift替换，保留已用量。专用持久化、请求去重和实际补取派发继续接入。
+[规格](<../spec/titration-refill-preparation.md>)由titration-refill-preparation.ts实现。当前候选适用于请求量符合容量和剩余预算、当前可信余液不足的开放窗口，输出segment_accepted=false和单任务Refill/Lift替换，保留已用量。[专用登记与私存](<titration-refill-commit.md>)已接通处理记录和请求去重，实际补取派发继续接入。
 
 ## 请求与机械检查
 
