@@ -2,9 +2,9 @@
 
 ## 范围与交接
 
-承接[目标排液阀](<titration-dispense-valve.md>)的Vision/Done。本轮提供受控机械上下文、独占视觉绑定、固定项目交付、就绪回显校验及模拟视觉适配器，遵守[视觉协作](<../../../docs/spec/vision-collaboration.md>)和[项目契约](<../../../docs/spec/vision-projects.md>)。协调器只产生进程内就绪结果，任务、设备、预算和dose_epoch保持原值。后续权威记录与窗口提交消费当前仍有效的结果，再发布mechanical_ready；本轮结果本身不授权泵运动。
+承接[目标排液阀](<titration-dispense-valve.md>)的Vision/Done，提供受控机械上下文、独占视觉绑定、固定项目交付、就绪回显校验及模拟视觉适配器，遵守[视觉协作](<../../../docs/spec/vision-collaboration.md>)和[项目契约](<../../../docs/spec/vision-projects.md>)。协调器产生的进程内就绪结果由[可信就绪记录](<vision-ready-observation.md>)专用入口复核并保存为日志事实；任务、设备、预算和dose_epoch保持原值。后续窗口提交引用原事实并复核当前绑定后发布mechanical_ready。
 
-正式服务尚未装配滴定。真实WS认证、进程启动、实验写请求登记、绑定事实持久化、失联处置和加液段由后续入口接入。本轮使用明确的VisionPort及模拟适配器，模拟和预览均不启动真实C#。待用户决策事项：无。
+正式服务尚未装配滴定。真实WS认证、进程启动、实验写请求登记、失联处置、加液窗口和段由后续入口接入。模拟与预览使用明确的VisionPort和模拟适配器，不启动真实C#。待用户决策事项：无。
 
 ## 受控机械上下文
 
