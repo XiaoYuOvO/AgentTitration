@@ -8,6 +8,8 @@ import type { RecordData } from "./journal-codec.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
 import type { TailIsolationEvidence } from "../../../../contracts/src/tail-isolation.js";
 import { TailIsolationJournalState } from "./tail-isolation-journal.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
 
 export enum JournalReplayStatus {
   VerifiedPrefix = "verified_prefix",
@@ -22,7 +24,7 @@ export class JournalReplayError extends Error {
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
 type BusinessEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
-type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated;
+type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
@@ -44,6 +46,16 @@ abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHand
     const prepared = business.prepare(snapshot);
     if (prepared.status === BusinessCommitPreparationStatus.Ready) prepared.publish(receipt);
     else if (prepared.status !== WriteStatus.AlreadyCommitted) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, prepared.message);
+  }
+}
+class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionReadyObserved> {
+  override readonly event_type = JournalEventType.VisionReadyObserved;
+  private readonly validate = createValidator(VisionReadyObservationDraftSchema);
+  override apply(record: RecordData, { business, receipt }: ReplayContext): void {
+    const checked = this.validate({ event_type: this.event_type, correlation: record.correlation, payload: record.payload });
+    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, "Invalid vision readiness observation.");
+    try { business.replayVisionReady(checked.value, receipt, record.service_instance_id); }
+    catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, error instanceof Error ? error.message : "Invalid vision readiness prefix."); }
   }
 }
 class SendIntentReplayHandler extends FactReplayHandler<JournalEventType.SendIntent> { override readonly event_type = JournalEventType.SendIntent; }
@@ -80,6 +92,7 @@ class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsol
   }
 }
 const handlers = Object.freeze({
+  [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
   [JournalEventType.SendIntent]: new SendIntentReplayHandler(),
   [JournalEventType.ProtocolRegistered]: new ProtocolRegisteredReplayHandler(),
   [JournalEventType.DeviceObservation]: new DeviceObservationReplayHandler(),
@@ -160,6 +173,8 @@ export class SimulationJournalReplay {
       last_verified_boundary: this.#boundary ? { ...this.#boundary } : null,
       error: this.#failure ? { code: this.#failure.code, message: this.#failure.message } : null };
   }
+  readVisionReady(binding_id: string) { return this.#business.readVisionReady(binding_id); }
+  readLatestVisionReady(task_id: string) { return this.#business.readLatestVisionReady(task_id); }
   readTask(task_id: string) { return this.#business.readTask(task_id); }
   readDevice(device_id: string) { return this.#business.readDevice(device_id); }
   readInventory(source_id: string) { return this.#business.readInventory(source_id); }

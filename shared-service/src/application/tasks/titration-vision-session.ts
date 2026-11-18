@@ -22,96 +22,96 @@ type Session = { request: VisionPreparationRequest; context: TitrationVisionCont
 const validId = createValidator(Uuid), validReady = createValidator(VisionReadySchema);
 function errorFor(error: unknown): TitrationVisionError { return error instanceof TitrationVisionError ? error : new TitrationVisionError(Code.Unavailable); }
 export class TitrationVisionSession {
-  private readonly options: TitrationVisionSessionOptions;
-  private session: Session | null = null;
+  readonly #options: TitrationVisionSessionOptions;
+  #session: Session | null = null;
   constructor(options: TitrationVisionSessionOptions) {
     requireVision(validId(options.service_instance_id).valid && Number.isSafeInteger(options.vision_ready_timeout_ms)
       && options.vision_ready_timeout_ms > 0 && options.vision_ready_timeout_ms <= 2147483647, Code.InvalidInput);
-    this.options = { ...options };
+    this.#options = { ...options };
   }
-  status() { return immutableCopy({ phase: this.session?.phase ?? null, binding: this.session?.binding ?? null, code: this.session?.error?.code ?? null }); }
+  status() { return immutableCopy({ phase: this.#session?.phase ?? null, binding: this.#session?.binding ?? null, code: this.#session?.error?.code ?? null }); }
   prepare(input: VisionPreparationRequest): Promise<VisionReady> {
     try {
-      const request = immutableCopy(input), existing = this.session;
+      const request = immutableCopy(input), existing = this.#session;
       if (existing !== null) {
         requireVision(sameValue(request, existing.request), Code.Busy);
         if (existing.error !== null) throw existing.error;
-        if (existing.phase === VisionSessionPhase.Ready) this.checkedReady(existing);
+        if (existing.phase === VisionSessionPhase.Ready) this.#checkedReady(existing);
         return existing.promise;
       }
-      const current = this.options.read(request.task_id); requireVision(current !== null);
+      const current = this.#options.read(request.task_id); requireVision(current !== null);
       const context = TitrationVisionContext.create(current), parent = context.progress;
       requireVision(validId(request.binding_id).valid && request.task_id === context.task.entity_id
         && request.expected_task_version === context.task.value.task_version && request.identity.action_id === parent.action_id
         && request.identity.action_index === parent.action_index && request.identity.node_id === parent.node_id
         && request.identity.vision_session_id === parent.vision_session_id, Code.InvalidInput);
-      const session: Session = { request, context, controller: new AbortController(), deadline_ms: this.options.clock.monotonicNow() + this.options.vision_ready_timeout_ms,
-        binding: null, phase: VisionSessionPhase.Loading, error: null, value: null, promise: Promise.resolve().then(() => this.run(session)) };
-      this.session = session; return session.promise;
+      const session: Session = { request, context, controller: new AbortController(), deadline_ms: this.#options.clock.monotonicNow() + this.#options.vision_ready_timeout_ms,
+        binding: null, phase: VisionSessionPhase.Loading, error: null, value: null, promise: Promise.resolve().then(() => this.#run(session)) };
+      this.#session = session; return session.promise;
     } catch (error) { return Promise.reject(errorFor(error)); }
   }
   ready(binding_id: string): VisionReady | null {
-    const session = this.session;
+    const session = this.#session;
     if (session === null || session.request.binding_id !== binding_id || session.phase !== VisionSessionPhase.Ready) return null;
-    try { this.checkedReady(session); return session.value; } catch { return null; }
+    try { this.#checkedReady(session); return session.value; } catch { return null; }
   }
   release(binding_id: string): boolean {
-    const session = this.session; if (session === null || session.request.binding_id !== binding_id) return false;
+    const session = this.#session; if (session === null || session.request.binding_id !== binding_id) return false;
     session.controller.abort(new TitrationVisionError(Code.Cancelled));
-    if (session.binding !== null) this.options.vision.release(session.binding);
-    this.session = null; return true;
+    if (session.binding !== null) this.#options.vision.release(session.binding);
+    this.#session = null; return true;
   }
-  private active(session: Session): void {
-    session.controller.signal.throwIfAborted(); requireVision(this.session === session, Code.Cancelled);
-    if (session.phase === VisionSessionPhase.Loading) requireVision(this.options.clock.monotonicNow() < session.deadline_ms, Code.Timeout);
+  #active(session: Session): void {
+    session.controller.signal.throwIfAborted(); requireVision(this.#session === session, Code.Cancelled);
+    if (session.phase === VisionSessionPhase.Loading) requireVision(this.#options.clock.monotonicNow() < session.deadline_ms, Code.Timeout);
   }
-  private unchanged(session: Session): void {
-    const current = this.options.read(session.request.task_id);
+  #unchanged(session: Session): void {
+    const current = this.#options.read(session.request.task_id);
     requireVision(current !== null && sameValue(current.task, session.context.task) && sameValue(current.device, session.context.device), Code.StaleContext);
   }
-  private owned(session: Session): void {
+  #owned(session: Session): void {
     const binding = session.binding;
-    requireVision(binding !== null && findUnique(this.options.vision.connections(), connection => connection.connection_id === binding.connection_id
+    requireVision(binding !== null && findUnique(this.#options.vision.connections(), connection => connection.connection_id === binding.connection_id
       && connection.state === VisionConnectionState.Occupied && connection.binding_id === binding.binding_id) !== undefined, Code.Unavailable);
   }
-  private fail(session: Session, cause: unknown): TitrationVisionError {
+  #fail(session: Session, cause: unknown): TitrationVisionError {
     const error = errorFor(cause); session.phase = VisionSessionPhase.Failed; session.error = error; session.controller.abort(error); return error;
   }
-  private checkedReady(session: Session): void {
-    try { this.active(session); this.unchanged(session); this.owned(session); this.active(session); } catch (error) { throw this.fail(session, error); }
+  #checkedReady(session: Session): void {
+    try { this.#active(session); this.#unchanged(session); this.#owned(session); this.#active(session); } catch (error) { throw this.#fail(session, error); }
   }
-  private async perform(session: Session): Promise<VisionReady> {
-    this.active(session); this.unchanged(session);
-    const connections = this.options.vision.connections();
+  async #perform(session: Session): Promise<VisionReady> {
+    this.#active(session); this.#unchanged(session);
+    const connections = this.#options.vision.connections();
     let connection = connections.find(value => value.state === VisionConnectionState.Available && value.binding_id === null);
     if (connection === undefined) {
       requireVision(!connections.some(value => value.state === VisionConnectionState.Occupied), Code.ConnectionOccupied);
-      const connection_id = await this.options.vision.start(session.controller.signal); this.active(session); this.unchanged(session);
-      connection = findUnique(this.options.vision.connections().filter(value => value.state === VisionConnectionState.Available), value => value.connection_id === connection_id);
+      const connection_id = await this.#options.vision.start(session.controller.signal); this.#active(session); this.#unchanged(session);
+      connection = findUnique(this.#options.vision.connections().filter(value => value.state === VisionConnectionState.Available), value => value.connection_id === connection_id);
       requireVision(connection !== undefined, Code.Unavailable);
     }
-    this.unchanged(session); this.active(session);
-    session.binding = session.context.binding(this.options.service_instance_id, session.request.binding_id, connection.connection_id);
-    const delivery = session.context.delivery(session.binding); this.active(session);
-    const returned = await this.options.vision.deliver(delivery, session.controller.signal); this.active(session);
+    this.#unchanged(session); this.#active(session);
+    session.binding = session.context.binding(this.#options.service_instance_id, session.request.binding_id, connection.connection_id);
+    const delivery = session.context.delivery(session.binding); this.#active(session);
+    const returned = await this.#options.vision.deliver(delivery, session.controller.signal); this.#active(session);
     const checked = validReady(returned);
     requireVision(checked.valid && checked.value.camera_ready && checked.value.model_ready && sameValue(checked.value.binding, session.binding), Code.InvalidReady);
-    this.unchanged(session); this.owned(session); return immutableCopy(checked.value);
+    this.#unchanged(session); this.#owned(session); return immutableCopy(checked.value);
   }
-  private async run(session: Session): Promise<VisionReady> {
+  async #run(session: Session): Promise<VisionReady> {
     const timer = new AbortController(), signal = session.controller.signal;
     let abort = () => {};
     const cancelled = new Promise<never>((_resolve, reject) => { abort = () => reject(signal.reason);
       if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true }); });
-    const remaining = Math.max(0, session.deadline_ms - this.options.clock.monotonicNow());
-    void Promise.resolve().then(() => this.options.clock.sleep(Math.max(0, session.deadline_ms - this.options.clock.monotonicNow()), timer.signal)).then(() => session.controller.abort(new TitrationVisionError(Code.Timeout)), error => {
+    const remaining = Math.max(0, session.deadline_ms - this.#options.clock.monotonicNow());
+    void Promise.resolve().then(() => this.#options.clock.sleep(Math.max(0, session.deadline_ms - this.#options.clock.monotonicNow()), timer.signal)).then(() => session.controller.abort(new TitrationVisionError(Code.Timeout)), error => {
       if (!timer.signal.aborted) session.controller.abort(errorFor(error));
     });
     try {
       if (remaining <= 0) session.controller.abort(new TitrationVisionError(Code.Timeout));
-      const value = await Promise.race([this.perform(session), cancelled]); this.checkedReady(session);
+      const value = await Promise.race([this.#perform(session), cancelled]); this.#checkedReady(session);
       session.value = value; session.phase = VisionSessionPhase.Ready; return value;
-    } catch (error) { throw this.fail(session, error); }
+    } catch (error) { throw this.#fail(session, error); }
     finally { timer.abort(); signal.removeEventListener("abort", abort); }
   }
 }

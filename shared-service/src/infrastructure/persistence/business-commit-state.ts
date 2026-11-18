@@ -33,6 +33,9 @@ import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
+import { VisionReadyLedger } from "./vision-ready-ledger.js";
+import type { VisionReady } from "../../../../contracts/src/vision-session.js";
+import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -117,6 +120,14 @@ export class BusinessCommitState {
   private positionAnchors = new Map<string, PositionAnchor>();
   private simulationLiquidGenerations = new Set<string>();
   private startupLedger = new StartupLifecycleLedger();
+  private visionLedger = new VisionReadyLedger();
+
+  readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
+  readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
+  prepareVisionReady(ready: VisionReady, service_instance_id: string) { return this.visionLedger.prepare(this.entities, ready, service_instance_id); }
+  replayVisionReady(draft: VisionReadyObservationDraft, receipt: DurableReceipt, service_instance_id: string): void {
+    this.visionLedger.replay(this.entities, draft, receipt, service_instance_id);
+  }
 
   unfinishedTaskIds(): string[] {
     return [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Task
@@ -148,6 +159,7 @@ export class BusinessCommitState {
     copy.positionAnchors = snapshot.positionAnchors;
     copy.simulationLiquidGenerations = snapshot.simulationLiquidGenerations;
     copy.startupLedger = this.startupLedger.fork();
+    copy.visionLedger = this.visionLedger.fork();
     for (const index of [copy.commits, copy.settlements, copy.facts, copy.positionAnchors]) {
       for (const entry of index.values()) Object.freeze(entry.receipt);
     }

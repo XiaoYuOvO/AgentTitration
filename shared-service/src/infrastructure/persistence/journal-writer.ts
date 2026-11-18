@@ -10,6 +10,10 @@ export enum JournalWriterPhase {
   Sync = "sync",
 }
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
+import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
+import { TitrationVisionSession } from "../../application/tasks/titration-vision-session.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
+import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -60,6 +64,11 @@ function validateBusinessStart(options: JournalWriterOptions): void {
   if (options.recovery_source && (options.enable_simulation_commits !== true || options.enable_local_task_commits === true || options.initial_offset !== 0)) {
     throw new Error("Recovery requires a fresh simulation journal segment.");
   }
+}
+function currentVisionReady(session: TitrationVisionSession, binding_id: string): VisionReady | null {
+  if (!(session instanceof TitrationVisionSession)) return null;
+  try { const ready = TitrationVisionSession.prototype.ready.call(session, binding_id); return ready ? immutableCopy(ready) : null; }
+  catch { return null; }
 }
 function writerState(options: JournalWriterOptions) {
   return options.recovery_source === undefined ? { business: new BusinessCommitState(), isolation: new TailIsolationJournalState() }
@@ -117,6 +126,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   readInventory(source_id: string): SimulationInventoryEntity | null {
     return this.business.readInventory(source_id);
+  }
+
+  readVisionReady(binding_id: string) { return this.business.readVisionReady(binding_id); }
+  readLatestVisionReady(task_id: string) { return this.business.readLatestVisionReady(task_id); }
+  recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Vision observations require an active simulation journal."));
+    const ready = currentVisionReady(session, binding_id);
+    if (ready === null) return Promise.resolve(this.rejected("Current trusted vision readiness is required."));
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      if (this.recoveryPending || !sameValue(ready, currentVisionReady(session, binding_id))) return this.rejected("Vision readiness changed before recording.");
+      const prepared = this.business.prepareVisionReady(ready, this.options.service_instance_id);
+      if (prepared.status !== VisionObservationPreparationStatus.Prepared) return prepared;
+      const result = await this.append(prepared.draft);
+      if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
+      return result;
+    });
   }
 
   recordTailIsolation(evidence_id: string): Promise<WriteResult> {

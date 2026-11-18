@@ -98,6 +98,7 @@ export enum JournalEventType {
   StartupLifecycleCommitted = "startup_lifecycle_committed",
   ShakeLifecycleCommitted = "shake_lifecycle_committed",
   EffectCommitted = "effect_committed",
+  VisionReadyObserved = "vision_ready_observed",
   VisionContextCommitted = "vision_context_committed",
   VisionConclusionCommitted = "vision_conclusion_committed",
   BudgetRevisionCommitted = "budget_revision_committed",
