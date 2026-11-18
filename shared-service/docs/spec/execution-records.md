@@ -57,7 +57,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 | device_state_committed | 已刷盘 STATE 事实支持的当前模拟设备状态，见[状态提交](<device-state-commit.md>) |
 | effect_committed | 设备影响或纯任务进度的完整业务状态更新；phase 区分 reserve、settle、release、mark_unknown、progress |
 | vision_ready_observed | [可信视觉就绪记录](<vision-ready-observation.md>)保存已确认绑定、固定项目回显及相机/模型就绪，保持实体和空窗口 |
-| vision_context_committed | 绑定、窗口和最终判断上下文 |
+| vision_context_committed | 绑定、[加液窗口](<vision-window-commit.md>)和最终判断上下文 |
 | vision_conclusion_committed | 视觉结论与有效范围 |
 | budget_revision_committed | 授权、现场量、新预算与可选恢复 |
 | lab_data_committed | 数据实体、库存人工修改、版本、授权及编辑基线 |

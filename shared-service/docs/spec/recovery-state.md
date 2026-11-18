@@ -2,7 +2,7 @@
 
 ## 范围与接口
 
-prepareSimulationRecovery 接收同一已验证前缀中的设备、任务和库存，生成完整实体替换候选。当前范围覆盖既有等待与单 UV 任务，并保留执行单元中的来源影响。输入包含 recovery_event_id、now_ms、device、tasks、inventories。
+prepareSimulationRecovery 接收同一已验证前缀中的设备、任务和库存，生成完整实体替换候选。恢复覆盖模拟任务的中断、旧物理依据失效、执行单元中的来源影响及滴定窗口关闭。输入包含 recovery_event_id、now_ms、device、tasks、inventories。
 
 恢复输入 Schema 位于 contracts 的内部模型中，不加入客户端消息集合。应用层只引用模型与公共校验器。恢复上下文在入口验证闭合 Schema、实体身份与唯一性，再复制并冻结输入。
 
@@ -12,7 +12,7 @@ now_ms 使用四位年份内的安全整数毫秒。版本达到安全整数上�
 
 ## 任务
 
-accepted、running、pausing、paused 和 cancelling 转为 interrupted。每项增加存储 version 和 task_version。progress_seq、plan_revision、固定计划、进度、预算、取消意图和在途单元保持原值。暂停原因和待处置项保留，allowed_operations 清空。
+accepted、running、pausing、paused 和 cancelling 转为 interrupted。每项增加存储 version 和 task_version。progress_seq、plan_revision、固定计划、预算、取消意图和在途单元保持原值。动作进度保留，滴定的非空dose_epoch置null，关闭旧加液窗口；active_segment及其原窗口身份、确认量和占用继续保留以供核对。暂停原因和待处置项保留，allowed_operations 清空。
 
 updated_at 和 finished_at 使用 now_ms 与原 updated_at 中较晚的时刻。终态任务保持原值，不生成任务替换。保留在途单元用于关联未决操作，不能作为重新派发依据。
 
