@@ -55,6 +55,12 @@ export class TitrationVisionSession {
     if (session === null || session.request.binding_id !== binding_id || session.phase !== VisionSessionPhase.Ready) return null;
     try { this.#checkedReady(session); return session.value; } catch { return null; }
   }
+  connectedBinding(binding_id: string): VisionBinding | null {
+    const session = this.#session;
+    if (session === null || session.request.binding_id !== binding_id || session.phase !== VisionSessionPhase.Ready || session.value === null) return null;
+    try { this.#active(session); this.#owned(session); this.#active(session); return session.binding; }
+    catch (error) { this.#fail(session, error); return null; }
+  }
   release(binding_id: string): boolean {
     const session = this.#session; if (session === null || session.request.binding_id !== binding_id) return false;
     session.controller.abort(new TitrationVisionError(Code.Cancelled));

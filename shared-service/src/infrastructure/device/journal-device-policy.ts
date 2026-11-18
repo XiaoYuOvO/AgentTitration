@@ -13,7 +13,7 @@ type Failure = Exclude<WriteResult, { status: WriteStatus.Durable }>;
 type UnpersistedEvidence = DeviceEvidence | SendIntentPayload | FactDraft;
 export type SavedObservationResult = Readonly<{ status: SavedObservationStatus.Saved; fact: SavedActionFact; receipt: DurableReceipt }> | Failure;
 export type JournalDevicePolicyOptions = Readonly<{
-  writer: Pick<JournalWriter, "recordFact" | "status">; service_instance_id: string; now?: () => number;
+  writer: Pick<JournalWriter, "recordFact" | "status"> & Partial<Pick<JournalWriter, "allowDeviceSend">>; service_instance_id: string; now?: () => number;
 }>;
 
 export class JournalDevicePolicy implements DeviceSendPolicy {
@@ -27,7 +27,8 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
 
   authorization(): SendAuthorization {
     const storage = this.options.writer.status();
-    return { mode: this.failure || storage.fault ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal, storage_epoch: storage.storage_epoch };
+    return { mode: this.failure || storage.fault || this.options.writer.allowDeviceSend?.() === false
+      ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal, storage_epoch: storage.storage_epoch };
   }
 
   async beforeSend(intent: SendIntentPayload, correlation: Correlation): Promise<WriteResult> {

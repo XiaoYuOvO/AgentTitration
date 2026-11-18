@@ -24,7 +24,7 @@ import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcce
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema, TailIsolationRecordSchema } from "../dist/contracts/src/tail-isolation.js";
 import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
-import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectDraftSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpDraftSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitDraftSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelDraftSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleDraftSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionDraftSchema, SimulationCleanCompletionRecordSchema } from "../dist/contracts/src/simulation-commit.js";
+import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectDraftSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpDraftSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitDraftSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelDraftSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleDraftSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionDraftSchema, SimulationCleanCompletionRecordSchema, SimulationTitrationSegmentReserveDraftSchema, SimulationTitrationSegmentSettleDraftSchema, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "../dist/contracts/src/task-position-refresh.js";
 import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
@@ -36,7 +36,7 @@ import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, Dropwis
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
-import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema } from "../dist/contracts/src/titration-segment.js";
+import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema, TitrationSegmentWriteSchema } from "../dist/contracts/src/titration-segment.js";
 import { VisionWindowIdentitySchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
@@ -50,6 +50,11 @@ import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-servic
 const schemas = {
   TitrationSegmentRequest: TitrationSegmentRequestSchema,
   TitrationSegmentIdentity: TitrationSegmentIdentitySchema,
+  TitrationSegmentWrite: TitrationSegmentWriteSchema,
+  SimulationTitrationSegmentReserveDraft: SimulationTitrationSegmentReserveDraftSchema,
+  SimulationTitrationSegmentSettleDraft: SimulationTitrationSegmentSettleDraftSchema,
+  SimulationTitrationSegmentDraft: SimulationTitrationSegmentDraftSchema,
+  SimulationTitrationSegmentRecord: SimulationTitrationSegmentRecordSchema,
   VisionWindowIdentity: VisionWindowIdentitySchema,
   VisionWindowCommit: VisionWindowCommitSchema,
   VisionWindowRecord: VisionWindowRecordSchema,

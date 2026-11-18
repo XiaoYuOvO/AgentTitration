@@ -1,0 +1,334 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TitrationStage } from "../../../contracts/src/action-progress.js";
+import { TransferStage } from "../../../contracts/src/action-subprogress.js";
+import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
+import { NativeOperation } from "../../../contracts/src/device.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { ObservationKind, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { createValidator } from "../../../contracts/src/validation.js";
+import { TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
+import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-segment-executor.js";
+import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
+import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/water-pump-execution.js";
+import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
+import { SendAuthorizationMode } from "../../src/ports/device.js";
+import type { DeviceEvidence } from "../../src/ports/device.js";
+import { MemoryJournalFiles } from "../fixtures/journal-files.js";
+import { segmentParent } from "../fixtures/titration-segment.js";
+import { restoreSegmentWindow, segmentReservationDraft, segmentWriteInput, titrationSegmentRuntime } from "../fixtures/titration-segment-runtime.js";
+import { createVisionObservationSession, replayVisionObservation, visionObservationGate, visionObservationViews } from "../fixtures/vision-ready-observation.js";
+import type { VisionObservationJournal } from "../fixtures/vision-ready-observation.js";
+import { rehashVisionWindowRecord, visionWindowBlockingFact } from "../fixtures/vision-window.js";
+
+type Runtime = Awaited<ReturnType<typeof titrationSegmentRuntime>>;
+const runtimes: Runtime[] = [];
+const syncFault = { operation: "sync", phase: "flush", code: "segment_sync_fault", platform_code: null,
+  message: "Injected segment sync failure.", write_outcome: WriteOutcome.Uncertain };
+function records(bytes: Buffer): Record<string, unknown>[] { return bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line) as Record<string, unknown>); }
+function lastRecord(env: Pick<VisionObservationJournal, "files">) { return records(env.files.bytes).at(-1)!; }
+function expectReplay(env: VisionObservationJournal) {
+  const replay = replayVisionObservation(env), current = visionObservationViews(env);
+  expect(replay.readTask(current.task.entity_id)).toEqual(current.task); expect(replay.readDevice(current.device.entity_id)).toEqual(current.device);
+  for (const inventory of current.inventories) {
+    if (!inventory) throw new Error("Inventory required.");
+    expect(replay.readInventory(inventory.entity_id)).toEqual(inventory);
+  }
+  expect(replay.status().last_verified_boundary).toEqual(env.writer.status().last_durable_boundary);
+  return replay;
+}
+async function setup() { return restoreSegmentWindow(runtimes[0]!.seed); }
+function expectReserved(env: VisionObservationJournal, request_id: string) {
+  const saved = env.writer.readTitrationSegment(request_id);
+  if (!saved) throw new Error("Published segment reservation required.");
+  const current = env.current(), parent = segmentParent(current);
+  expect(current.task).toEqual(saved.reserve.draft.changes[0].replacement); expect(current.device).toEqual(saved.reserve.draft.changes[1].replacement);
+  expect(current.task.value.budgets[0]).toMatchObject({ used_steps: "0", reserved_steps: "4" });
+  expect(parent).toMatchObject({ dose_epoch: null, used_steps: "0", reserved_steps: "4", active_segment: { request_id, reserved_steps: "4" } });
+  expect(current.task.value.inflight_unit).not.toBeNull(); expect(saved.settle).toBeNull();
+  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  return saved;
+}
+
+describe("滴定有限段持久化与真实派发", () => {
+  beforeAll(async () => { for (const completed of [false, true]) runtimes.push(await titrationSegmentRuntime(completed)); }, 120000);
+  afterAll(async () => { for (const env of runtimes) { env.session.release(env.binding_id); await env.port.close(); } });
+
+  it.each([false, true])("真实Worker完成4步有限段，精确预算、余量、库存及整链重放，同req更换内部身份零新发送（完整取液=%s）", async completed => {
+    const env = runtimes[Number(completed)]!, before = visionObservationViews(env), input = env.request(), parent = segmentParent(before);
+    const result = await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, input);
+    expect(result.status).toBe(Status.Succeeded);
+    const current = env.current(), after = segmentParent(current), saved = env.writer.readTitrationSegment(input.request.request_id)!;
+    expect(current.task.value.budgets[0]).toMatchObject({ budget_nl: parent.budget_nl, used_steps: "4", reserved_steps: "0" });
+    expect(after).toMatchObject({ stage: TitrationStage.Vision, used_steps: "4", reserved_steps: "0", dose_epoch: null,
+      active_segment: null, pending_unit_id: null, node_index: parent.node_index + 1, transfer_progress: { stage: TransferStage.Done } });
+    expect(current.task.value.inflight_unit).toBeNull();
+    const originalPosition = before.device.value.resources.SYRINGE.position;
+    if (originalPosition.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe position required.");
+    expect(current.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: originalPosition.value - 4 });
+    const previous = before.device.value.liquid_path.syringe_contents, contents = current.device.value.liquid_path.syringe_contents;
+    if (previous.knowledge !== PhysicalKnowledge.Known || contents.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe contents required.");
+    const volume = previous.value.volume_nl, remaining = contents.value.volume_nl;
+    expect(BigInt(remaining.numerator) * BigInt(volume.denominator)).toBe((BigInt(volume.numerator) - 100n * BigInt(volume.denominator)) * BigInt(remaining.denominator));
+    expect(visionObservationViews(env).inventories).toEqual(before.inventories);
+    expect(saved.settle?.receipt).toEqual("receipt" in result ? result.receipt : null);
+    expect(saved.reserve.draft.correlation.pico_request_id).toBeUndefined(); expect(saved.settle?.draft.correlation.pico_request_id).toBeTypeOf("number");
+    expect(saved.settle?.draft.payload.request).toEqual(input.request);
+    const chain = records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === input.execution_identity.operation_id);
+    expect(chain.map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.SendIntent,
+      JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation, JournalEventType.EffectCommitted]);
+    expect(chain[3]).toMatchObject({ payload: { observation: { kind: ObservationKind.Terminal, result: { operation: NativeOperation.PumpMove,
+      result_code: TerminalCode.Ok, effect: Effect.Full, payload: { requested_steps: -4, sent_steps: -4, board_delta: -4 } } } } });
+    const bytes = Buffer.from(env.files.bytes), calls = env.files.calls.length;
+    const repeated = { ...input, execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() }, reserve_commit_id: randomUUID(), settle_commit_id: randomUUID() };
+    expect(await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, repeated)).toEqual(result);
+    expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id,
+      { ...repeated, request: { ...input.request, volume_ml: 0.0002 } })).status).toBe(Status.Rejected);
+    expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, env.request())).status).toBe(Status.Rejected);
+    expect(env.files.bytes).toEqual(bytes); expect(env.files.calls).toHaveLength(calls);
+    const replay = expectReplay(env); expect(replay.readTitrationSegment(input.request.request_id)).toEqual(saved);
+    const copy = env.writer.readTitrationSegment(input.request.request_id)!; Reflect.set(copy.reserve.draft.payload.request, "volume_ml", 1);
+    expect(env.writer.readTitrationSegment(input.request.request_id)).toEqual(saved);
+  }, 30000);
+
+  it("通用Reserve DTO、伪造原型及可覆盖实例读取均不能授权，旧窗口请求拒绝", async () => {
+    const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
+    try {
+      expect(createValidator(SimulationTitrationSegmentDraftSchema)(stage.draft).valid).toBe(true);
+      expect((await env.writer.commit(stage.draft)).status).toBe(WriteStatus.Rejected);
+      const forged = Object.setPrototypeOf({ connectedBinding: () => env.window.draft.payload.binding }, TitrationVisionSession.prototype);
+      const idle = createVisionObservationSession(env);
+      Reflect.set(idle.session, "connectedBinding", () => env.window.draft.payload.binding);
+      for (const session of [forged, idle.session, stage.draft])
+        expect((await env.writer.reserveTitrationSegment(session as TitrationVisionSession, env.binding_id, stage.write)).status).toBe(WriteStatus.Rejected);
+      const old = { ...stage.write, request: { ...stage.write.request, dose_epoch: randomUUID() } };
+      expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, old)).status).toBe(WriteStatus.Rejected);
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.draft.payload.binding);
+      expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write)).status).toBe(WriteStatus.Rejected);
+      expect(env.files.bytes).toEqual(bytes); expect(visionObservationViews(env)).toEqual(before);
+      expect(env.writer.readTitrationSegment(stage.input.request.request_id)).toBeNull();
+    } finally { env.session.release(env.binding_id); }
+  });
+
+  it("历史未结算同req先鉴权再返回原Pending，Task改变后也不重建候选或submit", async () => {
+    const env = await setup(), stage = segmentReservationDraft(env);
+    try {
+      const result = await env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
+      if (result.status !== WriteStatus.Durable) throw new Error("Durable reserve required.");
+      const original = runtimes[0]!, bytes = Buffer.from(env.files.bytes), calls = env.files.calls.length;
+      let submitted = 0;
+      const actor = new TitrationSegmentExecutor({ ...original.options, store: env.writer,
+        device: { ...original.options.device, submit() { submitted++; throw new Error("Duplicate submit."); },
+          snapshot: () => { throw new Error("Duplicate snapshot."); }, observe: () => { throw new Error("Duplicate observe."); },
+          withdraw: original.port.withdraw.bind(original.port), synchronize: original.port.synchronize.bind(original.port), close: original.port.close.bind(original.port) } });
+      const repeated = { ...stage.input, reserve_commit_id: randomUUID(), settle_commit_id: randomUUID(), execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() } };
+      expect(await actor.execute(env.session, env.binding_id, repeated)).toEqual({ status: Status.Pending, receipt: result.receipt });
+      expect(submitted).toBe(0); expect(env.files.bytes).toEqual(bytes); expect(env.files.calls).toHaveLength(calls); expectReserved(env, stage.input.request.request_id);
+      env.session.release(env.binding_id);
+      expect((await actor.execute(env.session, env.binding_id, repeated)).status).toBe(Status.Rejected);
+    } finally { env.session.release(env.binding_id); }
+  });
+
+  it("Reserve队列等待期间释放或断开，追加前拒绝且不产生发送意图", async () => {
+    for (const disconnect of [false, true]) {
+      const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env);
+      const entered = visionObservationGate(), released = visionObservationGate(), calls = env.files.calls.length;
+      env.files.beforeSync = async () => { entered.release(); await released.promise; };
+      const blocker = env.writer.recordFact(visionWindowBlockingFact(env, runtimes[0]!.seed));
+      let pending: ReturnType<JournalWriter["reserveTitrationSegment"]> | undefined;
+      try {
+        await Promise.race([entered.promise, blocker.then(() => { throw new Error("Queue blocker missed sync."); })]);
+        pending = env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
+        if (disconnect) env.vision.disconnect(); else env.session.release(env.binding_id);
+        released.release(); expect((await blocker).status).toBe(WriteStatus.Durable); expect((await pending).status).toBe(WriteStatus.Rejected);
+        expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]); expect(visionObservationViews(env)).toEqual(before);
+        expect(env.writer.readTitrationSegment(stage.input.request.request_id)).toBeNull(); expectReplay(env);
+      } finally { released.release(); await blocker; if (pending) await pending; env.session.release(env.binding_id); }
+    }
+  });
+
+  it("首个Reserve刷盘期间同req更换内部身份的并发重试返回原回执且只预留一次", async () => {
+    const env = await setup(), stage = segmentReservationDraft(env), calls = env.files.calls.length;
+    const entered = visionObservationGate(), released = visionObservationGate();
+    env.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const first = env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
+    let second: ReturnType<JournalWriter["reserveTitrationSegment"]> | undefined;
+    try {
+      await Promise.race([entered.promise, first.then(() => { throw new Error("Reserve missed sync."); })]);
+      second = env.writer.reserveTitrationSegment(env.session, env.binding_id, { ...stage.write, commit_id: randomUUID(),
+        execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() } });
+      released.release(); const original = await first, repeated = await second;
+      if (original.status !== WriteStatus.Durable) throw new Error("Durable original reserve required.");
+      expect(repeated).toEqual({ status: WriteStatus.AlreadyCommitted, commit_id: stage.write.commit_id, receipt: original.receipt });
+      expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
+      expectReserved(env, stage.input.request.request_id); expectReplay(env);
+    } finally { released.release(); await first; if (second) await second; env.session.release(env.binding_id); }
+  });
+
+  it("Reserve同步成功前不发布实体或索引，成功后同req保留唯一4步占用", async () => {
+    const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), status = env.writer.status();
+    const entered = visionObservationGate(), released = visionObservationGate();
+    env.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const pending = env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
+    try {
+      await Promise.race([entered.promise, pending.then(() => { throw new Error("Reserve missed sync."); })]);
+      expect(visionObservationViews(env)).toEqual(before); expect(env.writer.readTitrationSegment(stage.input.request.request_id)).toBeNull();
+      expect(env.writer.status().last_durable_boundary).toEqual(status.last_durable_boundary);
+      released.release(); const result = await pending; expect(result.status).toBe(WriteStatus.Durable);
+      const saved = expectReserved(env, stage.input.request.request_id); expectReplay(env);
+      expect(await env.writer.reserveTitrationSegment(env.session, env.binding_id, { ...stage.write, commit_id: randomUUID(),
+        execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() } })).toEqual({ status: WriteStatus.AlreadyCommitted,
+        commit_id: stage.input.reserve_commit_id, receipt: saved.reserve.receipt });
+    } finally { released.release(); await pending; env.session.release(env.binding_id); }
+  });
+
+  it("同实例仅允许一个active，Reserve刷盘期间断连后原型复核阻止submit并保留占用", async () => {
+    const env = await setup(), input = segmentReservationDraft(env).input, original = runtimes[0]!;
+    const entered = visionObservationGate(), released = visionObservationGate();
+    let submitted = 0;
+    const actor = new TitrationSegmentExecutor({ ...original.options, store: env.writer,
+      authorization: () => ({ mode: SendAuthorizationMode.Normal, storage_epoch: env.writer.status().storage_epoch }),
+      device: { submit() { submitted++; throw new Error("Disconnected submit."); },
+        snapshot: () => ({ communication_generation: env.current().device.value.communication_generation, system: null }),
+        observe: original.port.observe.bind(original.port), withdraw: original.port.withdraw.bind(original.port),
+        synchronize: original.port.synchronize.bind(original.port), close: original.port.close.bind(original.port) } });
+    env.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const pending = actor.execute(env.session, env.binding_id, input);
+    try {
+      await Promise.race([entered.promise, pending.then(() => { throw new Error("Reserve missed sync."); })]);
+      expect(await actor.execute(env.session, env.binding_id, input)).toMatchObject({ status: Status.Rejected, code: Code.ExecutorBusy });
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.draft.payload.binding);
+      released.release(); expect((await pending).status).toBe(Status.Blocked);
+      expect(submitted).toBe(0); expectReserved(env, input.request.request_id); expectReplay(env);
+    } finally { released.release(); await pending; env.session.release(env.binding_id); }
+  });
+
+  it("Reserve同步故障保持旧实体、历史和持久边界", async () => {
+    const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), status = env.writer.status();
+    try {
+      env.files.syncFault = syncFault;
+      expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write)).status).toBe(WriteStatus.StorageFault);
+      expect(visionObservationViews(env)).toEqual(before); expect(env.writer.readTitrationSegment(stage.input.request.request_id)).toBeNull();
+      expect(env.writer.status()).toMatchObject({ durable_offset: status.durable_offset, last_durable_boundary: status.last_durable_boundary,
+        storage_epoch: status.storage_epoch + 1 });
+      const replay = replayVisionObservation(env, env.files.bytes.subarray(0, status.durable_offset));
+      expect(replay.readTask(before.task.entity_id)).toEqual(before.task); expect(replay.readTitrationSegment(stage.input.request.request_id)).toBeNull();
+    } finally { env.session.release(env.binding_id); }
+  });
+
+  it("发送意图sync期间断连，NativePort最终授权拒绝且零运动发送，保留占用", async () => {
+    const env = await titrationSegmentRuntime(false), input = env.request(), evidence: DeviceEvidence[] = [];
+    const unsubscribe = env.port.observe(value => { if (value.operation_id === input.execution_identity.operation_id) evidence.push(value); });
+    try {
+      env.files.beforeSync = async () => {
+        if (lastRecord(env).event_type === JournalEventType.SendIntent) env.vision.disconnect();
+      };
+      const actor = new TitrationSegmentExecutor(env.options), result = await actor.execute(env.session, env.binding_id, input);
+      expect(result).toMatchObject({ status: Status.Blocked, code: Code.DeviceNotRegistered });
+      expect(evidence.filter(value => value.observation.kind === ObservationKind.Transport && value.observation.phase === TransportPhase.WriteStarted)).toHaveLength(0);
+      expect(env.policy.authorization().mode).toBe(SendAuthorizationMode.RestrictedStop); expectReserved(env, input.request.request_id);
+      expect(records(env.files.bytes).filter(record => record.event_type === JournalEventType.ProtocolRegistered
+        && (record.correlation as { operation_id?: string }).operation_id === input.execution_identity.operation_id)).toHaveLength(0);
+      expect(await actor.execute(env.session, env.binding_id, input)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); expectReplay(env);
+    } finally { unsubscribe(); env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
+  it("运动完整完成后视觉断连仍确认实际用量并保持窗口关闭", async () => {
+    const env = await titrationSegmentRuntime(false), input = env.request();
+    try {
+      env.files.beforeSync = async () => {
+        const record = lastRecord(env), payload = record.payload as { operation_id?: string; observation?: { kind?: ObservationKind } };
+        if (record.event_type === JournalEventType.DeviceObservation && payload.operation_id === input.execution_identity.operation_id
+          && payload.observation?.kind === ObservationKind.Terminal) env.vision.disconnect();
+      };
+      const actor = new TitrationSegmentExecutor(env.options), result = await actor.execute(env.session, env.binding_id, input);
+      expect(result.status).toBe(Status.Succeeded);
+      expect(env.writer.readTitrationSegment(input.request.request_id)?.settle).not.toBeNull();
+      expect(env.current().task.value.budgets[0]).toMatchObject({ used_steps: "4", reserved_steps: "0" });
+      expect(segmentParent(env.current())).toMatchObject({ used_steps: "4", reserved_steps: "0", active_segment: null, dose_epoch: null });
+      expect(env.session.connectedBinding(env.binding_id)).toBeNull(); expect(env.writer.allowDeviceSend()).toBe(true); expectReplay(env);
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
+  it("Settle同步故障保存原事实但保持两实体预留、预算及旧持久边界", async () => {
+    const env = await titrationSegmentRuntime(false), input = env.request();
+    let status = env.writer.status();
+    try {
+      env.files.beforeSync = async () => {
+        const payload = lastRecord(env).payload as { operation?: string; phase?: string };
+        if (payload.operation === SimulationEffectOperation.TitrationSegment && payload.phase === EffectCommitPhase.Settle) {
+          status = env.writer.status(); env.files.syncFault = syncFault;
+        }
+      };
+      const actor = new TitrationSegmentExecutor(env.options);
+      expect(await actor.execute(env.session, env.binding_id, input)).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
+      const saved = expectReserved(env, input.request.request_id);
+      expect(env.writer.status()).toMatchObject({ durable_offset: status.durable_offset, last_durable_boundary: status.last_durable_boundary });
+      const replay = replayVisionObservation(env, env.files.bytes.subarray(0, status.durable_offset));
+      expect(replay.readTitrationSegment(input.request.request_id)).toEqual(saved); expect(replay.readTask(input.request.task_id)).toEqual(env.current().task);
+      expect(await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, input)).toMatchObject({ status: Status.Blocked });
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
+  it("合法Schema和重算hash的请求量、窗口、预算和事实关联篡改均在重放拒绝", () => {
+    const env = runtimes[0]!, lines = env.files.bytes.toString("utf8").trimEnd().split("\n");
+    let phases = 0;
+    for (let index = 0; index < lines.length; index++) {
+      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(lines[index]!));
+      if (!checked.valid) continue;
+      phases++;
+      const template = checked.value, prefix = Buffer.from(`${lines.slice(0, index).join("\n")}\n`);
+      const edits: ((record: typeof template) => void)[] = [
+        record => { Reflect.set(record.payload.request, "volume_ml", 0.0002); },
+        record => { Reflect.set(record.payload, "window_commit_id", randomUUID()); },
+        record => { Reflect.set(record.payload.changes[0].replacement.value.budgets[0]!, "reserved_steps", "3"); },
+        record => { Reflect.set(record.payload, "input_event_ids", [randomUUID()]); },
+        record => { Reflect.set(record.correlation, "request_id", randomUUID()); },
+      ];
+      for (const edit of edits) {
+        const record = structuredClone(template); edit(record); const line = rehashVisionWindowRecord(record);
+        expect(createValidator(SimulationTitrationSegmentRecordSchema)(record).valid).toBe(true);
+        const replay = replayVisionObservation(env, prefix), before = replay.status().last_verified_boundary;
+        expect(() => replay.consumeLine(line, env.segment)).toThrow();
+        expect(replay.status()).toMatchObject({ status: JournalReplayStatus.Rejected, last_verified_boundary: before });
+      }
+    }
+    expect(phases).toBe(2);
+  });
+
+  it("正式恢复保留在途预算与历史，物理失效后拒绝旧Settle且不自动重发", async () => {
+    const env = runtimes[0]!, lines = env.files.bytes.toString("utf8").trimEnd().split("\n");
+    const settleIndex = lines.findIndex(line => {
+      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(line));
+      return checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle;
+    });
+    expect(settleIndex).toBeGreaterThan(0);
+    const source = replayVisionObservation(env, Buffer.from(`${lines.slice(0, settleIndex).join("\n")}\n`), 2);
+    const settle = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(lines[settleIndex]!));
+    if (!settle.valid) throw new Error("Original settle record required.");
+    const request_id = settle.value.payload.request.request_id, saved = env.writer.readTitrationSegment(request_id)!;
+    if (!saved.settle) throw new Error("Original successful settle required.");
+    const files = new MemoryJournalFiles(), segment = randomUUID(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+      initial_offset: 0, storage_epoch: 2, last_durable_boundary: source.status().last_verified_boundary,
+      service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+    expect((await writer.commit(saved.settle.draft)).status).toBe(WriteStatus.Rejected);
+    expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() + 10000 })).status).toBe(WriteStatus.Durable);
+    const task = writer.readTask(saved.reserve.draft.payload.request.task_id)!, device = writer.readDevice(env.current().device.entity_id)!;
+    expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "4" }],
+      progress: { dose_epoch: null, reserved_steps: "4", active_segment: { request_id } } });
+    expect(task.value.inflight_unit).not.toBeNull(); expect(device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    const bytes = Buffer.from(files.bytes);
+    expect((await writer.commit(saved.settle.draft)).status).toBe(WriteStatus.Rejected);
+    expect((await writer.reserveTitrationSegment(env.session, env.binding_id, segmentWriteInput({ request: saved.reserve.draft.payload.request,
+      execution_identity: { unit_id: saved.reserve.draft.correlation.unit_id, operation_id: saved.reserve.draft.correlation.operation_id },
+      reserve_commit_id: randomUUID(), settle_commit_id: randomUUID() }, Date.now() + 10000))).status).toBe(WriteStatus.Rejected);
+    expect(files.bytes).toEqual(bytes); expect(writer.readTitrationSegment(request_id)?.reserve).toEqual(source.readTitrationSegment(request_id)?.reserve);
+    const replay = replayVisionObservation(env, Buffer.from(`${lines.slice(0, settleIndex).join("\n")}\n`), 2);
+    for (const line of files.bytes.toString("utf8").trimEnd().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
+    expect(replay.readTask(task.entity_id)).toEqual(task); expect(replay.readDevice(device.entity_id)).toEqual(device);
+  });
+});

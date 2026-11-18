@@ -41,6 +41,9 @@ class CleanCycleValidator<S extends TSchema> extends EffectOperationValidator<S>
 class CleanCompletionValidator<S extends TSchema> extends EffectOperationValidator<S> {
   override readonly operation = SimulationEffectOperation.CleanComplete;
 }
+class TitrationSegmentEffectValidator<S extends TSchema> extends EffectOperationValidator<S> {
+  override readonly operation = SimulationEffectOperation.TitrationSegment;
+}
 enum EffectValidationIssue { UnsupportedOperation = "unsupported_effect_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -48,7 +51,7 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createEffectOperationValidator<A extends TSchema, P extends TSchema, Z extends TSchema, V extends TSchema, M extends TSchema, I extends TSchema, W extends TSchema, G extends TSchema, C extends TSchema, F extends TSchema>(advance: A, position: P, zero: Z, valve: V, pump: M, intake: I, wait: W, parallel: G, cycle: C, completion: F) {
+export function createEffectOperationValidator<A extends TSchema, P extends TSchema, Z extends TSchema, V extends TSchema, M extends TSchema, I extends TSchema, W extends TSchema, G extends TSchema, C extends TSchema, F extends TSchema, T extends TSchema>(advance: A, position: P, zero: Z, valve: V, pump: M, intake: I, wait: W, parallel: G, cycle: C, completion: F, titration: T) {
   const branches = Object.freeze({
     [TaskCommitOperation.Advance]: new AdvanceEffectValidator(advance),
     [SimulationEffectOperation.Position]: new PositionEffectValidator(position),
@@ -60,10 +63,11 @@ export function createEffectOperationValidator<A extends TSchema, P extends TSch
     [SimulationEffectOperation.CleanParallelPump]: new CleanParallelValidator(parallel),
     [SimulationEffectOperation.CleanCycle]: new CleanCycleValidator(cycle),
     [SimulationEffectOperation.CleanComplete]: new CleanCompletionValidator(completion),
-  } satisfies Record<EffectOperation, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I> | EffectOperationValidator<W> | EffectOperationValidator<G> | EffectOperationValidator<C> | EffectOperationValidator<F>>);
-  const validators: ReadonlyMap<string, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I> | EffectOperationValidator<W> | EffectOperationValidator<G> | EffectOperationValidator<C> | EffectOperationValidator<F>> = new Map(
+    [SimulationEffectOperation.TitrationSegment]: new TitrationSegmentEffectValidator(titration),
+  } satisfies Record<EffectOperation, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I> | EffectOperationValidator<W> | EffectOperationValidator<G> | EffectOperationValidator<C> | EffectOperationValidator<F> | EffectOperationValidator<T>>);
+  const validators: ReadonlyMap<string, EffectOperationValidator<A> | EffectOperationValidator<P> | EffectOperationValidator<Z> | EffectOperationValidator<V> | EffectOperationValidator<M> | EffectOperationValidator<I> | EffectOperationValidator<W> | EffectOperationValidator<G> | EffectOperationValidator<C> | EffectOperationValidator<F> | EffectOperationValidator<T>> = new Map(
     Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<A> | Static<P> | Static<Z> | Static<V> | Static<M> | Static<I> | Static<W> | Static<G> | Static<C> | Static<F>> => {
+  return (input: unknown): ValidationResult<Static<A> | Static<P> | Static<Z> | Static<V> | Static<M> | Static<I> | Static<W> | Static<G> | Static<C> | Static<F> | Static<T>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: EffectValidationIssue.UnsupportedOperation, message: "Unsupported effect operation." }] };

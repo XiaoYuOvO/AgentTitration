@@ -34,6 +34,8 @@ import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
+import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
+import { isTitrationSegmentEffect } from "../../application/tasks/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -121,7 +123,9 @@ export class BusinessCommitState {
   private simulationLiquidGenerations = new Set<string>();
   private startupLedger = new StartupLifecycleLedger();
   private visionLedger = new VisionReadyLedger();
+  private segmentLedger = new TitrationSegmentLedger();
 
+  readTitrationSegment(request_id: string) { return this.segmentLedger.read(request_id); }
   readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
   readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
   readVisionWindow(commit_id: string) { return this.visionLedger.readWindow(commit_id); }
@@ -162,6 +166,7 @@ export class BusinessCommitState {
     copy.simulationLiquidGenerations = snapshot.simulationLiquidGenerations;
     copy.startupLedger = this.startupLedger.fork();
     copy.visionLedger = this.visionLedger.fork();
+    copy.segmentLedger = this.segmentLedger.fork();
     for (const index of [copy.commits, copy.settlements, copy.facts, copy.positionAnchors]) {
       for (const entry of index.values()) Object.freeze(entry.receipt);
     }
@@ -197,7 +202,7 @@ export class BusinessCommitState {
     return { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt };
   }
   private settlementConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key))) {
+    if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key) || this.segmentLedger.has(key))) {
       return reject(WriteRejectionCode.IdentityConflict, "Settlement identity already committed.");
     }
     return null;
@@ -287,10 +292,15 @@ export class BusinessCommitState {
     }
     return null;
   }
+  private segmentConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (isTitrationSegmentEffect(draft) && !this.segmentLedger.matches({ entities: this.entities, facts: this.facts, windows: this.visionLedger }, draft))
+      return reject(WriteRejectionCode.IdentityConflict, "Finite segment does not match its private window, reservation and durable facts.");
+    return null;
+  }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
-    return this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
+    return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
@@ -368,6 +378,7 @@ export class BusinessCommitState {
     const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
+    this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
     if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
     this.entities = entities;
     this.commits = commits;
