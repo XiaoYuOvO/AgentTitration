@@ -87,6 +87,8 @@ function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   check(Date.parse(value.created_at) <= Date.parse(value.started_at) && Date.parse(value.started_at) <= Date.parse(value.updated_at) && Date.parse(value.updated_at) <= now_ms);
   return date.toISOString();
 }
+export { sourceFor as titrationIntakeSource, readyDevice as requireTitrationIntakeDevice, readyPump as requireTitrationIntakePump,
+  inventoryFor as titrationIntakeInventory, sourceTarget as titrationIntakeTarget, timestamp as titrationIntakeTimestamp };
 export class TitrationIntakeContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Parent, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
