@@ -20,4 +20,4 @@
 
 首轮4个文件共37项通过：新应用10项、持久化7项，原滴定检查持久化10项及滴加来源准备10项。类型检查、构建及163份契约生成通过；lint为0错误、171条警告，新增父状态门禁复杂度11，保持硬上限20。只读审查未发现确定Required或主路径漏项，主Agent核对测试并统一验证。
 
-本入口仅准备首次Source；[来源定位](<titration-source-position.md>)已接通原端口链至Valve，阀泵、Refill及视觉绑定继续接入，正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。
+本入口保持首次Source门禁，设备/来源/库存检查也供[补取纯准备](<titration-refill-preparation.md>)使用。[来源定位](<titration-source-position.md>)、[取液阀](<titration-intake-valve.md>)、[取液泵](<titration-intake-pump.md>)及[取液后抬针](<titration-intake-lift.md>)已接通首次实际链；补取持久化及实际派发继续接入。正式服务仍为[8类装配](<service-start.md>)，M1-G2尚未完成。
