@@ -4,7 +4,7 @@
 
 承接[视觉会话核心](<titration-vision-session.md>)的当前有效VisionReady。新增专用写入口，把已确认绑定、固定项目回显及相机/模型就绪保存为权威日志事实，并支持私有索引、完整重放和恢复换代。任务、设备、预算、进度与dose_epoch保持原值；后续窗口提交引用原事实event_id并重新核对实时绑定，不以任意DTO直接开放窗口。
 
-通用recordFact仍仅允许设备意图、登记和原观测。recordVisionReady(session,binding_id)要求真实TitrationVisionSession实例，读取其当前ready结果；调用方只传会话与绑定ID。真实WS认证与C#启动适配、加液窗口及泵段仍由后续入口接入。模拟入口使用原SimulatedVisionPort，用户待决事项：无。
+通用recordFact仍仅允许设备意图、登记和原观测。recordVisionReady(session,binding_id)要求真实TitrationVisionSession实例，通过原型入口读取ECMAScript私有状态及私有校验方法取得当前ready结果；伪造原型、同名普通属性和实例方法覆盖不能替代真实构造与就绪。调用方只传会话与绑定ID。真实WS认证与C#启动适配、加液窗口及泵段仍由后续入口接入。模拟入口使用原SimulatedVisionPort，用户待决事项：无。
 
 ## 日志契约
 
