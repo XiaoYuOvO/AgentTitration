@@ -2,7 +2,7 @@
 
 ## 范围与固定前提
 
-承接[首次目标准备](<titration-target-preparation.md>)的Target/Lift，通过原定位核心依次抬针、目标平移和下针，进入Target/Valve。目标传输selected_steps=confirmed_steps=0，预算保持零预留；实际加液由后续视觉段决定。固定视觉会话、项目资源及空窗口/段/补取/结论保持，目标阀及视觉窗口由后续入口承接，正式服务仍为8类。
+承接[首次目标准备](<titration-target-preparation.md>)的Target/Lift，通过原定位核心依次抬针、目标平移和下针，进入Target/Valve。目标传输selected_steps=confirmed_steps=0，预算保持零预留；实际加液由后续视觉段决定。固定视觉会话、项目资源及空窗口/段/补取/结论保持，[目标排液阀](<titration-dispense-valve.md>)承接至Vision/Done，视觉窗口由后续入口发布，正式服务仍为8类。
 
 新增actions/titration-target-context.ts提供受控TitrationTargetContext，与tasks下首次准备上下文职责不同。当前任务Running、已开始、未结束，无暂停/取消/在途；父未完成Titrate/Target，动作身份和下标匹配，node_index至少2，两级pending为空。传输为Dispense/Target，目标管匹配固定动作，零选量/确认量，固定SYRINGE标定一致。
 
