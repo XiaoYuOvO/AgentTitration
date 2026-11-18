@@ -15,9 +15,11 @@ import { TitrationVisionSession } from "../../application/tasks/titration-vision
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { VisionWindowIdentitySchema } from "../../../../contracts/src/vision-window-commit.js";
+import { VisionContextOperation, VisionWindowIdentitySchema } from "../../../../contracts/src/vision-window-commit.js";
 import type { VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
+import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
+import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationSegmentWriteSchema } from "../../../../contracts/src/titration-segment.js";
 import type { TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
 import { TitrationSegmentReservation } from "../../application/tasks/titration-segment-transition.js";
@@ -158,20 +160,20 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const checked = validSegmentWrite(input), binding = ownedVisionBinding(session, binding_id);
     if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return this.rejected("Valid finite segment input and genuine binding are required.");
     const captured = immutableCopy(checked.value), prior = this.business.readTitrationSegment(captured.request.request_id);
-    if (prior !== null) return sameValue(captured.request, prior.reserve.draft.payload.request) && sameValue(binding, prior.reserve.draft.payload.binding)
+    if (prior !== null) return sameValue(captured.request, prior.reserve.draft.payload.request) && sameVisionScope(binding, prior.reserve.draft.payload.binding)
       ? { status: WriteStatus.AlreadyCommitted, commit_id: prior.reserve.draft.commit_id, receipt: prior.reserve.receipt }
       : this.rejected("Finite segment request already has different content or binding.");
-    if (!sameValue(binding, connectedVisionBinding(session, binding_id))) return this.rejected("Current connected vision binding is required.");
+    if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return this.rejected("Current connected vision binding is required.");
     const window = this.business.readLatestVisionWindow(captured.request.task_id), task = this.business.readTask(captured.request.task_id), device = this.business.readDevice(binding.device_id);
-    if (!window || !task || !device || !sameValue(binding, window.draft.payload.binding) || window.receipt.storage_epoch !== this.epoch) return this.rejected("Current private window and entities are required.");
+    if (!window || !task || !device || !sameVisionScope(binding, window.draft.payload.binding) || window.receipt.storage_epoch !== this.epoch) return this.rejected("Current private window and entities are required.");
     try {
       const reservation = TitrationSegmentReservation.create({ task, device, window, request: captured.request, execution_identity: captured.execution_identity, now_ms: captured.now_ms });
       const generation = device.value.communication_generation; if (generation === null) return this.rejected("Finite segment communication generation is unavailable.");
-      const draft = titrationSegmentEffectDraft(reservation.reservation, { ...captured, window_commit_id: window.draft.commit_id, binding, communication_generation: generation });
+      const draft = titrationSegmentEffectDraft(reservation.reservation, { ...captured, window_commit_id: window.draft.commit_id, binding: window.draft.payload.binding, communication_generation: generation });
       const snapshot = snapshotBusinessCommit(draft, true), { event_type, correlation, payload, ...fields } = snapshot.draft;
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
-      const guard = () => sameValue(binding, connectedVisionBinding(session, binding_id));
-      const result = await this.#commitSnapshot(snapshot, guard, () => sameValue(binding, ownedVisionBinding(session, binding_id)));
+      const guard = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+      const result = await this.#commitSnapshot(snapshot, guard, () => sameVisionScope(binding, ownedVisionBinding(session, binding_id)));
       if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
       return result;
     } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid finite segment reservation."); }
@@ -188,7 +190,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const identity = immutableCopy(checked.value), prior = this.business.readVisionWindow(identity.commit_id);
     if (prior !== null) {
       const draft = prior.draft, expected = { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms };
-      return Promise.resolve(sameValue(identity, expected) && sameValue(binding, draft.payload.binding)
+      return Promise.resolve(draft.payload.operation === VisionContextOperation.OpenWindow && sameValue(identity, expected) && sameValue(binding, draft.payload.binding)
         ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt }
         : this.rejected("Vision window commit identity already has different content."));
     }
@@ -202,6 +204,33 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid vision window.")); }
+  }
+
+  openNextVisionWindow(session: TitrationVisionSession, binding_id: string, segment_request_id: string, input: VisionWindowIdentity): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Next vision windows require an active simulation journal."));
+    const checked = validWindowIdentity(input), binding = ownedVisionBinding(session, binding_id);
+    if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return Promise.resolve(this.rejected("Valid next window identity and genuine session are required."));
+    const identity = immutableCopy(checked.value), prior = this.business.readVisionWindow(identity.commit_id);
+    if (prior !== null) {
+      const draft = prior.draft, expected = { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms };
+      return Promise.resolve(draft.payload.operation === VisionContextOperation.NextWindow && draft.payload.segment_request_id === segment_request_id
+        && sameValue(identity, expected) && sameVisionScope(binding, draft.payload.binding)
+        ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt } : this.rejected("Next window commit has different content."));
+    }
+    return this.prepareNextWindow(session, binding_id, segment_request_id, identity, binding);
+  }
+  private prepareNextWindow(session: TitrationVisionSession, binding_id: string, segment_request_id: string, identity: VisionWindowIdentity, binding: VisionBinding): Promise<CommitResult> {
+    if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return Promise.resolve(this.rejected("Current connected vision binding is required."));
+    const saved = this.business.readTitrationSegment(segment_request_id), task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    if (!saved?.settle || !task || !device || saved.settle.receipt.storage_epoch !== this.epoch
+      || !sameVisionScope(binding, saved.settle.draft.payload.binding)) return Promise.resolve(this.rejected("Current complete private segment and entities are required."));
+    try {
+      const draft = prepareNextVisionWindowCommit({ task, device }, saved, identity), snapshot = snapshotBusinessCommit(draft, true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)));
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid next vision window.")); }
   }
 
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {

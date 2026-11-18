@@ -14,6 +14,7 @@ import { TitrationVisionSession } from "../../src/application/tasks/titration-vi
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
+import { TitrationSegmentLedger } from "../../src/infrastructure/persistence/titration-segment-ledger.js";
 import { VisionReadyLedger } from "../../src/infrastructure/persistence/vision-ready-ledger.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { visionBindingId, visionParent } from "../fixtures/titration-vision.js";
@@ -230,18 +231,18 @@ describe("首次视觉窗口持久化", () => {
   it("私存只接受latest Ready，每binding结算一次、nonce唯一，fork复制窗口索引", async () => {
     const env = await setup(), input = env.current(), first = prepareVisionWindowCommit(input, env.saved, env.identity);
     const entities = new Map<string, SimulationBusinessEntity>([[`task/${input.task.entity_id}`, input.task], [`device/${input.device.entity_id}`, input.device]]);
-    const ledger = new VisionReadyLedger();
-    expect(ledger.matchesWindow(entities, first)).toBe(false);
+    const ledger = new VisionReadyLedger(), segments = new TitrationSegmentLedger();
+    expect(ledger.matchesWindow(entities, segments, first)).toBe(false);
     ledger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(env.ready) }, env.saved.receipt, env.service_instance_id);
-    expect(ledger.matchesWindow(entities, first)).toBe(true);
+    expect(ledger.matchesWindow(entities, segments, first)).toBe(true);
     const next = await recordVisionWindowReady(env, randomUUID()), candidate = prepareVisionWindowCommit(input, next.saved, next.identity);
     ledger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(next.ready) }, next.saved.receipt, env.service_instance_id);
-    expect(ledger.matchesWindow(entities, first)).toBe(false); expect(ledger.matchesWindow(entities, candidate)).toBe(true);
+    expect(ledger.matchesWindow(entities, segments, first)).toBe(false); expect(ledger.matchesWindow(entities, segments, candidate)).toBe(true);
     const opened = await env.writer.openVisionWindow(next.session, next.request.binding_id, next.identity);
     if (opened.status !== WriteStatus.Durable) throw new Error("Durable latest window required.");
     ledger.rememberWindow(candidate, opened.receipt);
     const reopened = prepareVisionWindowCommit(input, next.saved, visionWindowIdentity());
-    expect(ledger.matchesWindow(entities, reopened)).toBe(false);
+    expect(ledger.matchesWindow(entities, segments, reopened)).toBe(false);
     const fork = ledger.fork(), saved = env.writer.readVisionWindow(next.identity.commit_id);
     expect(fork.readWindow(next.identity.commit_id)).toEqual(saved); expect(fork.readLatestWindow(input.task.entity_id)).toEqual(saved);
     expect(fork.has(candidate.settlement_keys[0])).toBe(true);
@@ -249,10 +250,10 @@ describe("首次视觉窗口持久化", () => {
     expect(fork.readWindow(next.identity.commit_id)).toEqual(saved); expect(ledger.readWindow(next.identity.commit_id)).toEqual(saved);
     const epochLedger = new VisionReadyLedger(); epochLedger.rememberWindow(candidate, opened.receipt);
     epochLedger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(env.ready) }, env.saved.receipt, env.service_instance_id);
-    expect(epochLedger.matchesWindow(entities, first)).toBe(true);
+    expect(epochLedger.matchesWindow(entities, segments, first)).toBe(true);
     const reused = prepareVisionWindowCommit(input, env.saved, { ...env.identity, dose_epoch: next.identity.dose_epoch });
-    expect(epochLedger.matchesWindow(entities, reused)).toBe(false);
-    expect(epochLedger.fork().matchesWindow(entities, reused)).toBe(false);
+    expect(epochLedger.matchesWindow(entities, segments, reused)).toBe(false);
+    expect(epochLedger.fork().matchesWindow(entities, segments, reused)).toBe(false);
     env.session.release(visionBindingId); next.session.release(next.request.binding_id);
   });
 

@@ -298,7 +298,7 @@ export class BusinessCommitState {
     return null;
   }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, draft))
+    if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }

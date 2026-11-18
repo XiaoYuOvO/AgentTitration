@@ -22,8 +22,8 @@ export async function createTitrationDispenseValveInput(completed_intake = false
   return structuredClone({ ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement,
     execution_identity: { unit_id: waterValveBinding.unit_id, operation_id: waterValveBinding.operation_id }, now_ms: 22000 });
 }
-export async function titrationDispenseValveRuntime(completed_intake = false) {
-  const env = await titrationTargetPositionRuntime(completed_intake);
+export async function titrationDispenseValveRuntime(completed_intake = false, remaining_numerator = "1151") {
+  const env = await titrationTargetPositionRuntime(completed_intake, 0, remaining_numerator);
   try {
     await env.advance();
     if (env.current().device.value.platform_version === null && (await env.query.execute(env.queryRequest())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Target platform query required.");

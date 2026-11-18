@@ -6,6 +6,7 @@ import type { SavedTitrationSegment, TitrationSegmentWriteInput } from "../../..
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { sameVisionScope } from "../../domain/vision-binding.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
 import { WaterPumpError } from "../actions/pump-context-support.js";
@@ -37,7 +38,7 @@ export class TitrationSegmentExecutor {
     finally { this.active = false; }
   }
   private connected(session: TitrationVisionSession, binding_id: string, binding: VisionBinding): boolean {
-    try { return sameValue(TitrationVisionSession.prototype.connectedBinding.call(session, binding_id), binding); } catch { return false; }
+    try { return sameVisionScope(TitrationVisionSession.prototype.connectedBinding.call(session, binding_id), binding); } catch { return false; }
   }
   private current(input: TitrationSegmentExecutionRequest) {
     const task = this.options.store.readTask(input.request.task_id), device = this.options.store.readDevice(this.options.device_id);

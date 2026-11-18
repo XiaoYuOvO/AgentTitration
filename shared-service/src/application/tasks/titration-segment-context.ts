@@ -101,7 +101,7 @@ function requestedSteps(input: TitrationSegmentInput, definition: ValidatedTaskD
     return quantizeVolumeNl(requested, definition.snapshot.calibrations.SYRINGE);
   } catch (error) { if (error instanceof NumericError) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidInput); throw error; }
 }
-function available(input: TitrationSegmentInput, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent): DoseAllowance {
+export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "device">, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent): DoseAllowance {
   const calibration = definition.snapshot.calibrations.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE, position = input.device.value.resources.SYRINGE.position;
   check(position.knowledge === PhysicalKnowledge.Known, TitrationSegmentErrorCode.PreconditionFailed);
   const budget = remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration);
@@ -128,7 +128,7 @@ export class TitrationSegmentContext {
     windowMatches(copied); check(copied.now_ms >= Date.parse(copied.task.value.updated_at));
     try { scopeMatches(copied, state, definition); } catch (error) { if (error instanceof TitrationInspectionError) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidState); throw error; }
     const budget = budgetFor(copied, definition, state.parent); sourceMatches(copied, definition, state);
-    const steps = requestedSteps(copied, definition), allowance = available(copied, definition, state.parent);
+    const steps = requestedSteps(copied, definition), allowance = titrationSegmentAllowance(copied, definition, state.parent);
     if (steps > remainingBudgetSteps(BigInt(state.parent.budget_nl), BigInt(state.parent.used_steps), 0n, definition.snapshot.calibrations.SYRINGE))
       throw new TitrationSegmentError(TitrationSegmentErrorCode.BudgetExceeded, allowance);
     const path = copied.device.value.liquid_path;
