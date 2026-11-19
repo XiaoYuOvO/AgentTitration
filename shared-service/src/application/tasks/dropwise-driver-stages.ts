@@ -9,7 +9,7 @@ import { prepareDropwiseInspectionCommit } from "./dropwise-inspection-commit.js
 import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit, prepareDropwiseBatchFinishCommit, prepareDropwiseNextPortionCommit } from "./dropwise-lifecycle-draft.js";
 import { completeDropwiseTaskCommit } from "./dropwise-completion.js";
 
-type Outcome = Extract<DropwiseExecutionResult, { status: Status.Succeeded | Status.Waiting | Status.Paused }>;
+type Outcome = Extract<DropwiseExecutionResult, { status: Status.Succeeded | Status.Waiting | Status.Paused | Status.BoundaryPaused | Status.Cancelled }>;
 export type DropwiseDriverStep = Readonly<{ continue: true; context: DropwiseDriverContext }> | Readonly<{ continue: false; result: Outcome }>;
 type Services = Readonly<{ runtime: DropwiseDriverRuntime; session: DropwiseDriverSession }>;
 function next(context: DropwiseDriverContext): DropwiseDriverStep { return { continue: true, context }; }
@@ -32,7 +32,7 @@ class SourceHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
     const draft = prepareDropwiseIntakeCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: runtime.options.next_id() });
     await runtime.publish(context, session, draft); const result = await runtime.child(runtime.read(session), session, runtime.intake);
-    check(!result.waiting); return next(result.context);
+    check(!("control" in result) && !result.waiting); return next(result.context);
   }
 }
 class AspirateHandler extends Handler {
@@ -43,6 +43,7 @@ class TargetHandler extends Handler {
     check(context.parent !== null);
     const current = context.parent.transfer_progress === null ? await prepareTarget(context, services) : context;
     const result = await services.runtime.child(current, services.session, services.runtime.dispense);
+    check(!("control" in result));
     return result.waiting ? waiting(result) : next(result.context);
   }
 }
@@ -50,7 +51,9 @@ class DispenseHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
     let current = context;
     if (current.parent?.transfer_progress?.stage === TransferStage.Pump) {
-      const result = await runtime.child(current, session, runtime.dispense); if (result.waiting) return waiting(result); current = result.context;
+      const result = await runtime.child(current, session, runtime.dispense); if ("control" in result) return { continue: false, result: result.control };
+      if (result.waiting) return waiting(result);
+      current = result.context;
     }
     const transfer = current.parent?.transfer_progress; check(transfer !== null && transfer !== undefined && transfer.stage === TransferStage.Done);
     const parent = current.parent; check(parent !== null);
@@ -69,7 +72,9 @@ class PostCleanHandler extends Handler {
     let current = context;
     if (current.postCleanCount > 0 && current.parent?.clean_progress?.stage !== CleanStage.Done) {
       const result = await runtime.child(current, session, runtime.postClean, current.cleanRequest(session.request));
-      if (result.waiting) return waiting(result); current = result.context;
+      if ("control" in result) return { continue: false, result: result.control };
+      if (result.waiting) return waiting(result);
+      current = result.context;
     }
     const draft = completeDropwiseTaskCommit(runtime.input(current), { ...runtime.identity(session), completion_event_id: runtime.options.next_id() });
     return { continue: false, result: { status: Status.Succeeded, ...await runtime.publish(current, session, draft) } };

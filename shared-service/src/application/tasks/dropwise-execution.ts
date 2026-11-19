@@ -8,7 +8,7 @@ import type { DropwiseIntakeErrorCode } from "./dropwise-intake-context.js";
 import type { CleanDriverFailure } from "./clean-driver-execution.js";
 import type { DropwiseInspectionErrorCode } from "../actions/dropwise-inspection-context.js";
 
-export enum DropwiseExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", Rejected = "rejected", Blocked = "blocked" }
+export enum DropwiseExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", BoundaryPaused = "boundary_paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum DropwiseExecutionCode {
   DriverBusy = "driver_busy", DriverBlocked = "driver_blocked", InvalidState = "invalid_state", StateChanged = "state_changed",
   StorageUnavailable = "storage_unavailable", StorageEpochChanged = "storage_epoch_changed", CommunicationGenerationChanged = "communication_generation_changed",
@@ -20,6 +20,7 @@ export type DropwiseExecutionFailure = DropwiseExecutionCode | DropwiseDispenseF
 export type DropwiseExecutionResult = Readonly<{ status: DropwiseExecutionStatus.Succeeded; task: SimulationTaskEntity; receipt: DurableReceipt }>
   | Readonly<{ status: DropwiseExecutionStatus.Waiting; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ status: DropwiseExecutionStatus.Paused; task: SimulationTaskEntity; receipt: DurableReceipt }>
+  | Readonly<{ status: DropwiseExecutionStatus.BoundaryPaused | DropwiseExecutionStatus.Cancelled; task: SimulationTaskEntity }>
   | Readonly<{ status: DropwiseExecutionStatus.Rejected; code: DropwiseExecutionCode.DriverBusy | DropwiseExecutionCode.InvalidState }>
   | Readonly<{ status: DropwiseExecutionStatus.Blocked; code: DropwiseExecutionFailure }>;
 export class DropwiseExecutionError extends Error {

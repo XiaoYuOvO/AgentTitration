@@ -3,6 +3,7 @@ import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { cleanPausedGroup } from "./standalone-clean-task-control.js";
 import { addPausedCleanGroup } from "./add-clean-task-control.js";
+import { dropwisePausedCleanGroup } from "./dropwise-clean-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
@@ -65,7 +66,7 @@ export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
       if (!step.ok) return this.block(step.code);
       const published = this.options.store.readTask(context.task.entity_id);
       if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
-      if (published && (cleanPausedGroup(published) || addPausedCleanGroup(published))) {
+      if (published && (cleanPausedGroup(published) || addPausedCleanGroup(published) || dropwisePausedCleanGroup(published))) {
         this.continuation = session;
         return { status: Status.Paused, task: published };
       }

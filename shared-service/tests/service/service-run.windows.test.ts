@@ -921,9 +921,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
       return task_id;
     };
-    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
+    const preload = new URL("../fixtures/service-run-group-registration.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload, 120000), found = await discovery(runtime, running);
+    await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_dropwise"]) } });
-    const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id), completed = await task(found, token, first_id, TaskStatus.Succeeded, 60000);
+    const registration = once(running.child, "message", { signal: AbortSignal.timeout(60000) });
+    const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id);
+    expect((await registration)[0]).toBe("clean_group_registered");
+    await controlTask(runtime, found, "pause", await task(found, token, first_id, TaskStatus.Running), TaskStatus.Pausing);
+    const paused = await task(found, token, first_id, TaskStatus.Paused);
+    expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "23", reserved_steps: "0" }],
+      progress: { stage: DropwiseStage.PostClean, delivered_steps: "23", clean_progress: { stage: CleanStage.LiftAfter } } });
+    await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
+    const completed = await task(found, token, first_id, TaskStatus.Succeeded, 60000);
     expect(completed).toMatchObject({ budgets: [{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }], progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true,
       total_steps: "23", delivered_steps: "23", portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", deadline_at: null,
       clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } } });

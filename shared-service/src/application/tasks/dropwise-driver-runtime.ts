@@ -6,7 +6,8 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { sameValue } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { DropwiseDriverContext } from "./dropwise-driver-context.js";
-import { DropwiseExecutionError, DropwiseExecutionCode as Code, requireDropwiseExecution as check } from "./dropwise-execution.js";
+import { DropwiseExecutionError, DropwiseExecutionStatus, DropwiseExecutionCode as Code, requireDropwiseExecution as check } from "./dropwise-execution.js";
+import { CleanDriverStatus } from "./clean-driver-execution.js";
 import type { DropwiseExecutionRequest, DropwiseExecutorOptions } from "./dropwise-execution.js";
 import { DropwisePostCleanDriver } from "./dropwise-post-clean-driver.js";
 import { DropwiseIntakeDriver } from "./dropwise-intake-driver.js";
@@ -14,7 +15,8 @@ import { DropwiseDispenseDriver } from "./dropwise-dispense-driver.js";
 
 export type DropwiseDriverSession = Readonly<{ request: DropwiseExecutionRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
 export type DropwiseChildResult = Readonly<{ waiting: true; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
-  | Readonly<{ waiting: false; context: DropwiseDriverContext }>;
+  | Readonly<{ waiting: false; context: DropwiseDriverContext }>
+  | Readonly<{ control: { status: DropwiseExecutionStatus.BoundaryPaused | DropwiseExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
 type Child = Pick<DropwiseIntakeDriver, "execute"> | Pick<DropwiseDispenseDriver, "execute"> | Pick<DropwisePostCleanDriver, "execute">;
 export class DropwiseDriverRuntime {
   readonly options: DropwiseExecutorOptions;
@@ -50,6 +52,11 @@ export class DropwiseDriverRuntime {
   async child(context: DropwiseDriverContext, session: DropwiseDriverSession, actor: Child, request = context.childRequest(session.request)): Promise<DropwiseChildResult> {
     this.ready(session); const result = await actor.execute(request);
     if ("code" in result) throw new DropwiseExecutionError(result.code);
+    if (result.status === CleanDriverStatus.Paused || result.status === CleanDriverStatus.Cancelled) {
+      check(sameValue(this.options.store.readTask(context.task.entity_id), result.task), Code.StateChanged);
+      const status = result.status === CleanDriverStatus.Paused ? DropwiseExecutionStatus.BoundaryPaused : DropwiseExecutionStatus.Cancelled;
+      return { control: { status, task: result.task } };
+    }
     const current = this.read(session); check(sameValue(current.task, result.task), Code.StateChanged);
     if ("deadline_at" in result) return { waiting: true, task: current.task, deadline_at: result.deadline_at, remaining_ms: result.remaining_ms };
     check(current.task.version > context.task.version, Code.StateChanged); return { waiting: false, context: current };

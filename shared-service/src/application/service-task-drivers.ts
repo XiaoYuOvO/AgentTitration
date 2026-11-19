@@ -227,15 +227,25 @@ class DropwiseServiceTaskDriver extends ServiceTaskDriver {
     if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new DropwiseIntakeError(DropwiseIntakeErrorCode.PreconditionFailed);
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
-      for (;;) {
-        const published = store.readTask(task.entity_id); if (published === null) return DropwiseExecutionCode.InvalidState;
+      while (!options.shutdown_signal?.aborted) {
+        const published = store.readTask(task.entity_id);
+        if (published === null) return DropwiseExecutionCode.InvalidState;
+        if (published.value.status === TaskStatus.Cancelled) return null;
         const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
-        if (result.status === DropwiseExecutionStatus.Succeeded) return null;
+        if (result.status === DropwiseExecutionStatus.Succeeded || result.status === DropwiseExecutionStatus.Cancelled) return null;
         if (result.status === DropwiseExecutionStatus.Paused) return ServiceDropwiseTaskCode.TaskPaused;
-        if (result.status !== DropwiseExecutionStatus.Waiting) return result.code;
-        const delay = Date.parse(result.deadline_at) - options.clock.now();
-        if (delay > 0) await options.clock.sleep(delay);
+        if (result.status === DropwiseExecutionStatus.BoundaryPaused) {
+          if (!options.wait_for_device_control) return DropwiseExecutionCode.InvalidState;
+          await options.wait_for_device_control(result.task);
+          continue;
+        }
+        if ("code" in result) return result.code;
+        if (result.status === DropwiseExecutionStatus.Waiting) {
+          const delay = Date.parse(result.deadline_at) - options.clock.now();
+          if (delay > 0) await options.clock.sleep(delay);
+        }
       }
+      return null;
     } };
   }
 }

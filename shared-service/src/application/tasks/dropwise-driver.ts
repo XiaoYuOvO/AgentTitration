@@ -51,6 +51,7 @@ export class DropwiseDriver {
         const stage = parent.stage; check(isDropwiseDriverStage(stage));
         this.continuation = session; this.deadline = result.deadline_at; this.stage = stage;
       }
+      else if (result.status === Status.BoundaryPaused) this.continuation = session;
       else { this.continuation = null; if (result.status === Status.Succeeded) this.stage = DropwiseStage.Done; }
       return structuredClone(result);
     }

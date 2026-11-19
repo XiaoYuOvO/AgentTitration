@@ -11,7 +11,10 @@ import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
 
 import { prepareAddCleanControl } from "../../application/tasks/add-clean-task-control.js";
 
-const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl, [ActionType.Add]: prepareAddCleanControl });
+import { prepareDropwiseCleanControl } from "../../application/tasks/dropwise-clean-task-control.js";
+
+const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl,
+  [ActionType.Add]: prepareAddCleanControl, [ActionType.Dropwise]: prepareDropwiseCleanControl });
 function hasBoundaryControl(action: ActionType | undefined): action is keyof typeof prepareControls {
   return action !== undefined && Object.hasOwn(prepareControls, action);
 }

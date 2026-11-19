@@ -37,7 +37,8 @@ export class DropwiseDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
     const context = this.read(options, request, definition);
     const waiting = (context.stage === DropwiseStage.Dispense && context.parent?.transfer_progress?.stage === TransferStage.Pump)
-      || (context.stage === DropwiseStage.PostClean && context.parent?.clean_progress?.stage === CleanStage.Settle);
+      || (context.stage === DropwiseStage.PostClean && (context.parent?.clean_progress?.stage === CleanStage.Settle
+        || (fixed !== undefined && context.parent?.clean_progress?.stage === CleanStage.LiftAfter)));
     check(context.task.value.task_version === request.expected_task_version && (context.stage === DropwiseStage.Inspect || waiting)); return context;
   }
   static read(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, definition: ValidatedTaskDefinition): DropwiseDriverContext {
