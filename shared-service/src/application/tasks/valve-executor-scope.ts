@@ -1,5 +1,6 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { matchesTitrationSourcePhase } from "../actions/titration-refill-source-state.js";
+import { matchesTitrationTargetPhase } from "../actions/titration-refill-target-state.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
@@ -139,7 +140,7 @@ export const titrationIntakeValveScope = Object.freeze(new TitrationIntakeValveS
 class TitrationDispenseValveScope extends ValveExecutorScope<ActionType.Titrate> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Target
+    return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationTargetPhase(progress)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
       && progress.vision_session_id === request.identity.vision_session_id;

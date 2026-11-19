@@ -9,6 +9,7 @@ import { TitrationTargetContext } from "./titration-target-context.js";
 import type { TitrationTargetInput, TitrationTargetPositionDecision } from "./titration-target-context.js";
 import { TransferPositionError, positionDependencyVersions } from "./position-motion.js";
 import { nextTransferPosition } from "./transfer-position.js";
+import { refillTargetStage } from "./titration-refill-target-state.js";
 
 const validProgress = createValidator(TitrationProgressSchema);
 export class TitrationTargetPositionContext extends TitrationTargetContext {
@@ -23,7 +24,8 @@ export class TitrationTargetPositionContext extends TitrationTargetContext {
     try { decision = nextTransferPosition(this.definition, { device: this.device, progress: this.transfer, request: this.request, expected_dependencies: positionDependencyVersions(this.device) }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);
-    const checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1, dependency_versions: this.dependencies(), transfer_progress: decision.next_progress });
+    const checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1, dependency_versions: this.dependencies(),
+      refill_stage: refillTargetStage(this.progress, decision.next_progress.stage), transfer_progress: decision.next_progress });
     if (!checked.valid || checked.value.completed) throw new TransferPositionError();
     return immutableCopy({ ...decision, dependency_versions: this.dependencies(), next_progress: checked.value });
   }

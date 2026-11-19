@@ -22,6 +22,7 @@ import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
 import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "./titration-inspection-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
+import { matchesTitrationTargetPhase, requireTitrationRefillTargetState } from "./titration-refill-target-state.js";
 
 export type TitrationTargetParent = Extract<TitrationProgress, { completed: false }>;
 export type TitrationTargetPositionDecision = PositionMotionDecision & Readonly<{ next_progress: TitrationTargetParent }>;
@@ -31,7 +32,7 @@ function check(condition: boolean): asserts condition { if (!condition) throw ne
 function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Target);
+  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && matchesTitrationTargetPhase(parent));
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.node_index >= 2);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
@@ -39,6 +40,7 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
 }
 function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: TitrationTargetParent): void {
   try {
+    if (parent.stage === TitrationStage.Refill) { requireTitrationRefillTargetState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: TitrationStage.Target, node_index: parent.node_index,
@@ -53,7 +55,7 @@ function validateTransfer(definition: ValidatedTaskDefinition, { parent, transfe
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
   check(source !== undefined && source.source_id === transfer.source_id && source.batch_id === transfer.batch_id);
   const captured = parent.dependency_versions.sources;
-  check(captured.length <= 1 && captured.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id
+  check((parent.stage === TitrationStage.Refill ? captured.length === 1 : captured.length <= 1) && captured.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id
     && entry.source_version === source.version && entry.inventory_id === source.source_id));
 }
 export class TitrationTargetContext {

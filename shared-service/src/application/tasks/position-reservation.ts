@@ -226,11 +226,11 @@ class AddPositionFactory extends PositionReservationFactory {
 }
 const unsupported = new UnsupportedPositionFactory(), initialPostClean = new InitialPostCleanPositionFactory();
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
-const refillSource = new TitrationSourcePositionFactory();
+const refillSource = new TitrationSourcePositionFactory(), refillTarget = new TitrationTargetPositionFactory();
 const titrationRefillFactories: Readonly<Record<RefillStage, PositionReservationFactory>> = Object.freeze({
   [RefillStage.Inspect]: unsupported, [RefillStage.Lift]: refillSource, [RefillStage.Source]: refillSource, [RefillStage.LowerSource]: refillSource,
   [RefillStage.IntakeValve]: unsupported, [RefillStage.Aspirate]: unsupported, [RefillStage.LiftAfter]: new TitrationIntakeLiftFactory(),
-  [RefillStage.Target]: unsupported, [RefillStage.LowerTarget]: unsupported, [RefillStage.DispenseValve]: unsupported, [RefillStage.Done]: unsupported,
+  [RefillStage.Target]: refillTarget, [RefillStage.LowerTarget]: refillTarget, [RefillStage.DispenseValve]: unsupported, [RefillStage.Done]: unsupported,
 });
 const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: new TitrationIntakeLiftFactory(),

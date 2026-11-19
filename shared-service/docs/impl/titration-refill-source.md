@@ -4,7 +4,7 @@
 
 ## 代码入口
 
-- [补取来源状态](<../../src/application/actions/titration-refill-source-state.ts>)核对当前累计预算与任务预算一致、零预留、固定项目资源、Refilling请求及refill_stage/传输阶段映射。[原来源捕获](<../../src/application/actions/titration-source-context.ts>)分别保留首次零已用规则与补取累计量规则。补取允许同来源同批次完整脉冲余液，余液加新增取液量须在容量内。
+- [补取共用状态](<../../src/application/actions/titration-refill-state.ts>)核对当前累计预算与任务预算一致、零预留、固定项目资源及Refilling请求；[来源状态](<../../src/application/actions/titration-refill-source-state.ts>)校验refill_stage/传输阶段映射。[原来源捕获](<../../src/application/actions/titration-source-context.ts>)分别保留首次零已用规则与补取累计量规则。补取允许同来源同批次完整脉冲余液，余液加新增取液量须在容量内。
 - [来源定位](<../../src/application/actions/titration-source-position.ts>)成功候选同步更新refill_stage。[取液阀转换](<../../src/application/tasks/titration-intake-valve-transition.ts>)在补取时保持Refill，子阶段进入Pump、refill_stage进入Aspirate。
 - [取液泵转换](<../../src/application/tasks/titration-intake-pump-transition.ts>)复用原三实体精确计量；新增量单独占用、扣除并释放库存，针筒内容保留原余液。成功进入LiftAfter。[安全抬针](<../../src/application/actions/titration-intake-lift.ts>)允许减去新增量后仍有完整脉冲余液，来源、批次、非负差额及总容量继续检查。
 - [定位工厂](<../../src/application/tasks/position-reservation.ts>)按完整RefillStage表选择原来源定位或原安全抬针；[阀工厂](<../../src/application/tasks/valve-reservation.ts>)及[取液泵工厂](<../../src/application/tasks/intake-pump-reservation.ts>)接入Refill，由具体受控上下文校验子阶段。[定位scope](<../../src/application/tasks/position-executor-scope.ts>)、[阀scope](<../../src/application/tasks/valve-executor-scope.ts>)及[泵scope](<../../src/application/tasks/intake-pump-executor-scope.ts>)继续核对当前版本、动作、传输节点和视觉会话。
@@ -22,4 +22,4 @@
 
 首轮只在类型检查阶段发现测试options.store的静态类型缺readInventory，改为显式传入真实writer；第二轮真实全链及恢复通过，唯一失败为纯测试误要求名义体积约分。改为整数交叉相乘核对精确值后，第三轮新增3项全部通过，生产代码保持第二轮版本。
 
-返回目标、新窗口、最终判断和正式滴定驱动继续接入；M1-G2目标保持进行中。
+[返回目标与机械就绪](<titration-refill-target.md>)承接来源Done；新窗口、最终判断和正式滴定驱动继续接入，M1-G2目标保持进行中。

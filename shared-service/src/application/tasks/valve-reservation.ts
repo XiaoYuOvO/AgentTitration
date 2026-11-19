@@ -1,6 +1,7 @@
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
+import { RefillStage } from "../../../../contracts/src/titration-progress.js";
 import { AddIntakeValveReservation } from "./add-intake-valve-transition.js";
 import { DropwisePostCleanDispenseValveReservation } from "./dropwise-post-clean-dispense-valve-transition.js";
 import { DropwisePostCleanIntakeValveReservation } from "./dropwise-post-clean-intake-valve-transition.js";
@@ -87,6 +88,13 @@ class TitrationIntakeValveFactory extends ValveReservationFactory {
 class TitrationDispenseValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): TitrationDispenseValveReservation { return TitrationDispenseValveReservation.create(input); }
 }
+class TitrationRefillValveFactory extends ValveReservationFactory {
+  override create(input: ValveInput): ValveReservation {
+    const progress = input.task.value.progress;
+    requireValve(progress?.action === ActionType.Titrate && !progress.completed && progress.refill_stage !== null);
+    return refillFactories[progress.refill_stage].create(input);
+  }
+}
 class TitrationValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): ValveReservation {
     const progress = input.task.value.progress;
@@ -105,9 +113,14 @@ class AddValveFactory extends ValveReservationFactory {
   }
 }
 const unsupported = new UnsupportedValveFactory();
+const refillFactories: Readonly<Record<RefillStage, ValveReservationFactory>> = Object.freeze({
+  [RefillStage.Inspect]: unsupported, [RefillStage.Lift]: unsupported, [RefillStage.Source]: unsupported, [RefillStage.LowerSource]: unsupported,
+  [RefillStage.IntakeValve]: new TitrationIntakeValveFactory(), [RefillStage.Aspirate]: unsupported, [RefillStage.LiftAfter]: unsupported,
+  [RefillStage.Target]: unsupported, [RefillStage.LowerTarget]: unsupported, [RefillStage.DispenseValve]: new TitrationDispenseValveFactory(), [RefillStage.Done]: unsupported,
+});
 const titrationFactories: Readonly<Record<TitrationStage, ValveReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationIntakeValveFactory(), [TitrationStage.Aspirate]: unsupported,
-  [TitrationStage.Target]: new TitrationDispenseValveFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationIntakeValveFactory(),
+  [TitrationStage.Target]: new TitrationDispenseValveFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationRefillValveFactory(),
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }

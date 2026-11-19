@@ -21,6 +21,7 @@ import { TitrationIntakeLiftContext } from "../actions/titration-intake-lift.js"
 import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "../actions/titration-inspection-context.js";
 import type { TitrationSourceInput } from "../actions/titration-source-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
+import { requireTitrationRefillSourceState } from "../actions/titration-refill-source-state.js";
 import { valveAt } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { TitrationIntakeError, TitrationIntakeErrorCode as Code, requireTitrationIntake as check } from "./titration-intake-context.js";
@@ -31,12 +32,13 @@ type TargetPosition = ResolvedTransferPosition & Readonly<{ location: Extract<Re
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function fixedParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: Parent): void {
   try {
+    if (parent.stage === TitrationStage.Refill) { requireTitrationRefillSourceState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
     TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
-  } catch (error) { if (error instanceof TitrationInspectionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
+  } catch (error) { if (error instanceof TitrationInspectionError || error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
 function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
@@ -63,7 +65,7 @@ class UnsupportedTargetEntry extends TargetEntry { override verify(): never { th
 const unsupported = new UnsupportedTargetEntry();
 const entries: Readonly<Record<TitrationStage, TargetEntry>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: unsupported, [TitrationStage.Aspirate]: new CompletedIntakeEntry(),
-  [TitrationStage.Target]: new ExistingTargetEntry(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
+  [TitrationStage.Target]: new ExistingTargetEntry(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new CompletedIntakeEntry(),
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTargetStage(stage: string): stage is TitrationStage { return Object.hasOwn(entries, stage); }

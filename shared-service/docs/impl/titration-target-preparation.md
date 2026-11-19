@@ -4,7 +4,7 @@
 
 ## 代码入口
 
-- [目标上下文](<../../src/application/tasks/titration-target-context.ts>)复用原固定初值、预算与项目资源校验。完整阶段表仅支持首次Target/无传输和Aspirate/Done；后者消费已确认取液及Z=0停止依据。实时核对针筒能力、参考、位置、停止、可信同来源内容及完整取液依赖。
+- [目标上下文](<../../src/application/tasks/titration-target-context.ts>)复用原固定初值、预算与项目资源校验。首次入口为Target/无传输和Aspirate/Done；后者消费已确认取液及Z=0停止依据。Refill第三入口按[补取返回目标](<titration-refill-target.md>)核对累计预算和来源完成，复用同一准备与提交。实时核对针筒能力、参考、位置、停止、可信同来源内容及完整取液依赖。
 - [单任务纯候选](<../../src/application/tasks/titration-target-preparation.ts>)保存目标管、来源批次、针筒标定及新传输子节点，仅增加任务版本及进度，设备、库存、液路、预算和固定会话资源保持。
 - [提交入口](<../../src/application/tasks/titration-target-commit.ts>)使用原身份结构，绑定当前任务/动作/父节点并去除原生通信关联。[公共契约](<../../../contracts/src/titration-lifecycle-commit.ts>)在原生命周期事件增加PrepareTarget闭合草稿与记录，无库存字段。
 
