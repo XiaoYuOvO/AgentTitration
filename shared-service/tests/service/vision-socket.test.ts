@@ -9,6 +9,10 @@ import { ReadOnlyServiceApplication } from "../../src/application/read-only-serv
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { createM1HttpService } from "../../src/service/m1-http-service.js";
 import { M1VisionSocket } from "../../src/service/m1-vision-socket.js";
+import { SocketVisionPort } from "../../src/service/socket-vision-port.js";
+import { TitrationVisionContext } from "../../src/application/actions/titration-vision-context.js";
+import { VisionConnectionState } from "../../src/ports/vision.js";
+import { createTitrationVisionInput } from "../fixtures/titration-vision.js";
 
 const path = "/v1/events";
 const headers = (token: string) => ({ headers: { authorization: `Bearer ${token.repeat(43)}` } });
@@ -28,7 +32,7 @@ async function serverFor(heartbeat_timeout_ms: number) {
     const socket = await server.injectWS(path, headers(token), { onInit(ws) { initial = message(ws); } });
     return { socket, snapshot: await initial };
   }
-  return { server, authority, credentials, service_instance_id, connect };
+  return { server, authority, credentials, service_instance_id, connect, vision };
 }
 async function message(socket: WebSocket) {
   const [data] = await once(socket, "message");
@@ -59,6 +63,32 @@ describe("模拟视觉 WebSocket", () => {
       expect(next.snapshot.stream_id).not.toBe(snapshot.stream_id);
     } finally { await env.server.close(); }
   });
+
+  it("向新连接交付固定项目，拒绝旧哈希并接受匹配就绪", async () => {
+    const context = TitrationVisionContext.create(await createTitrationVisionInput());
+    const env = await serverFor(5000);
+    try {
+      const port = new SocketVisionPort(env.vision), signal = AbortSignal.timeout(4000);
+      const connected = port.start(signal);
+      const { socket, snapshot } = await env.connect();
+      expect(await connected).toBe(snapshot.stream_id);
+      const binding = context.binding(env.service_instance_id, randomUUID(), snapshot.stream_id);
+      const delivery = context.delivery(binding);
+      const sent = message(socket), ready = port.deliver(delivery, signal);
+      expect(await sent).toEqual({ ...snapshot, type: "event", event_seq: 1, data: { event: "context", payload: delivery } });
+      expect(port.connections()).toEqual([{ connection_id: binding.connection_id, state: VisionConnectionState.Occupied, binding_id: binding.binding_id }]);
+      const { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = binding;
+      const payload = { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true };
+      const request = { type: "request", operation: "vision_ready", service_instance_id: env.service_instance_id };
+      const error = message(socket);
+      socket.send(JSON.stringify({ ...request, request_id: randomUUID(), payload: { ...payload, project_hash: "0".repeat(64) } }));
+      expect(await error).toMatchObject({ type: "error", event_seq: 2, data: { request_registered: false } });
+      socket.send(JSON.stringify({ ...request, request_id: randomUUID(), payload }));
+      expect(await ready).toEqual({ binding, camera_ready: true, model_ready: true });
+      port.release(binding);
+      expect(port.connections()).toEqual([{ connection_id: binding.connection_id, state: VisionConnectionState.Available, binding_id: null }]);
+    } finally { await env.server.close(); }
+  }, 60000);
 
   it("在心跳期限到期后释放连接", async () => {
     const env = await serverFor(200);
