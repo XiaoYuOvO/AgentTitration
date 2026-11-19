@@ -175,6 +175,36 @@ describe("滴定有限段持久化与真实派发", () => {
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
+  it("预留刷盘期间收到急刹时按零步结算，且拒绝该段的迟到发送意图", async () => {
+    const env = await titrationSegmentRuntime(false), input = env.request(), brake = new AbortController();
+    const before = env.current();
+    try {
+      env.files.beforeSync = async () => {
+        const record = lastRecord(env), correlation = record.correlation as { operation_id?: string };
+        if (correlation.operation_id === input.execution_identity.operation_id && record.event_type === JournalEventType.EffectCommitted) brake.abort();
+      };
+      const actor = new TitrationSegmentExecutor(env.options);
+      const result = await actor.execute(env.session, env.binding_id, input, { signal: brake.signal });
+      expect(result.status).toBe(Status.Succeeded);
+      const saved = env.writer.readTitrationSegment(input.request.request_id)!;
+      expect(saved.settle?.draft.input_event_ids).toEqual([saved.reserve.receipt.event_id]);
+      expect(saved.settle?.draft.correlation.pico_request_id).toBeUndefined();
+      expect(env.current().task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
+        progress: { dose_epoch: null, active_segment: null } });
+      expect(env.current().device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
+      expect(env.current().device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
+      const { operation_id, unit_id, communication_generation } = saved.reserve.draft.correlation;
+      const unit = saved.reserve.draft.changes[0].replacement.value.inflight_unit!;
+      const intent = { operation_id, unit_id, communication_generation, pico_request_id: 500, command: unit.command,
+        frame: "test", resources: [], member_effects: unit.member_effects, snapshot_refs: env.options.snapshot_refs,
+        reservation_commit_ids: [saved.reserve.draft.commit_id], target_operation_id: null };
+      expect(await env.writer.recordFact({ event_type: JournalEventType.SendIntent, correlation: saved.reserve.draft.correlation, payload: intent })).toMatchObject({ status: WriteStatus.Rejected });
+      expect(records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === operation_id)
+        .map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.EffectCommitted]);
+      expectReplay(env);
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
   it("通用Reserve DTO、伪造原型及可覆盖实例读取均不能授权，旧窗口请求拒绝", async () => {
     const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     try {

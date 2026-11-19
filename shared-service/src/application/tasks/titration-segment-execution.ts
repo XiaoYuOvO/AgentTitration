@@ -1,5 +1,6 @@
 import type { CommitResult, DurableReceipt, StorageFault } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment, TitrationSegmentIdentity, TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
+import type { SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
 import type { WaterPumpErrorCode } from "../actions/pump-context-support.js";
@@ -10,6 +11,7 @@ import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "./water-p
 export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "readTask" | "readDevice" | "commit"> {
   status(): Readonly<{ storage_epoch: number; fault: StorageFault | null }>;
   reserveTitrationSegment(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentWriteInput): Promise<CommitResult>;
+  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult>;
   readTitrationSegment(request_id: string): SavedTitrationSegment | null;
   readLatestVisionWindow(task_id: string): SavedVisionWindow | null;
 }

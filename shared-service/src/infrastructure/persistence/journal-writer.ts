@@ -34,7 +34,7 @@ import { isTitrationRefill, prepareTitrationRefillCommit } from "../../applicati
 import { TitrationSegmentWriteSchema } from "../../../../contracts/src/titration-segment.js";
 import type { TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
 import { TitrationSegmentReservation } from "../../application/tasks/titration-segment-transition.js";
-import { isTitrationSegmentEffect, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
+import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
@@ -45,7 +45,7 @@ import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, Stor
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import type { SimulationBusinessEntity, SimulationBusinessPayload } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessEntity, SimulationBusinessPayload, SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { AtomicFilePort, FileHandle } from "../../ports/platform.js";
 import type { AuthoritativeFactPort, SimulationBusinessPort } from "../../ports/storage.js";
 import { BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
@@ -93,7 +93,7 @@ function connectedVisionBinding(session: TitrationVisionSession, binding_id: str
 }
 function requiresVisionGuard(snapshot: CommitSnapshot): boolean {
   const draft = snapshot.draft;
-  return draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(draft) || isTitrationRefill(draft)
+  return draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(draft) || isTitrationSegmentNotSent(draft) || isTitrationRefill(draft)
     || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
       && draft.payload.outcome !== FinalReviewOutcome.Timeout);
 }
@@ -197,6 +197,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
       return result;
     } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid finite segment reservation."); }
+  }
+  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || !isTitrationSegmentNotSent(draft)) {
+      return Promise.resolve(this.rejected("An unsent simulation settlement is required."));
+    }
+    try {
+      const snapshot = snapshotBusinessCommit(draft, true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      const binding = immutableCopy(draft.payload.binding);
+      const guard = () => binding.service_instance_id === this.options.service_instance_id
+        && sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+      return this.#commitSnapshot(snapshot, guard);
+    } catch (error) {
+      return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid unsent segment settlement."));
+    }
   }
   startTitrationRefill(session: TitrationVisionSession, binding_id: string, input: TitrationRefillWriteInput): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
@@ -416,6 +434,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
     }
     return this.enqueue(async () => {
+      if (fact && !this.business.acceptsFact(fact)) return this.rejected("A withdrawn segment cannot have device facts.");
       const result = await this.append(snapshot);
       if (result.status === WriteStatus.Durable && fact) this.business.rememberDurableFact(fact, result.receipt, this.options.service_instance_id);
       return result;

@@ -52,12 +52,29 @@ export class TitrationSegmentReservation {
     const { device, steps, eventIds } = projectTitrationAbort(this.before, current.device, binding, facts);
     return this.settled(current, device, steps, eventIds);
   }
-  private requireCurrent(current: SegmentCurrent, binding: PumpDispatchBinding, commit_id: string): void {
+  settleNotSent(current: SegmentCurrent, reserve_event_id: string, commit_id: string): PumpTransition {
+    this.requireReserved(current, commit_id);
+    requirePump(validId(reserve_event_id).valid, WaterPumpErrorCode.InvalidFact);
+    const before = this.before.device.value, previous = before.liquid_path;
+    const pathVersion = nextPumpVersion(current.device.value.liquid_path.version);
+    const skip_basis = previous.skip_basis?.liquid_path_version === previous.version && previous.invalidated_by === null
+      ? { ...previous.skip_basis, liquid_path_version: pathVersion } : previous.skip_basis;
+    const device: SegmentCurrent["device"] = { ...current.device, version: nextPumpVersion(current.device.version), value: {
+      ...before, device_state_version: nextPumpVersion(current.device.value.device_state_version),
+      liquid_path: { ...previous, version: pathVersion, skip_basis },
+    } };
+    return this.settled(current, device, 0n, [reserve_event_id]);
+  }
+  private requireReserved(current: SegmentCurrent, commit_id: string): void {
     requirePump(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
-    requirePump(validId(commit_id).valid && binding.service_instance_id === this.before.input.window.draft.payload.binding.service_instance_id
+    requirePump(validId(commit_id).valid, WaterPumpErrorCode.InvalidIdentity);
+    requirePump(validTime(current.now_ms).valid && current.now_ms >= Date.parse(current.task.value.updated_at));
+  }
+  private requireCurrent(current: SegmentCurrent, binding: PumpDispatchBinding, commit_id: string): void {
+    this.requireReserved(current, commit_id);
+    requirePump(binding.service_instance_id === this.before.input.window.draft.payload.binding.service_instance_id
       && binding.unit_id === this.unit.unit_id && binding.operation_id === this.unit.operation_id
       && binding.communication_generation === current.device.value.communication_generation, WaterPumpErrorCode.InvalidIdentity);
-    requirePump(validTime(current.now_ms).valid && current.now_ms >= Date.parse(current.task.value.updated_at));
   }
   private settled(current: SegmentCurrent, device: SegmentCurrent["device"], steps: bigint, eventIds: readonly string[]): PumpTransition {
     const used = (BigInt(this.before.progress.used_steps) + steps).toString();

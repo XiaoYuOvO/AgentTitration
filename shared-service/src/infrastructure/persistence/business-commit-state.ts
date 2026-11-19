@@ -201,7 +201,11 @@ export class BusinessCommitState {
     }
     return copy;
   }
+  acceptsFact(draft: DurableFactDraft): boolean {
+    return !this.segmentLedger.withdrawnOperation(draft.payload.operation_id);
+  }
   rememberDurableFact(draft: DurableFactDraft, receipt: DurableReceipt, service_instance_id: string): void {
+    if (!this.acceptsFact(draft)) throw new Error("A withdrawn segment cannot have device facts.");
     this.facts.set(receipt.event_id, { draft, receipt, service_instance_id });
   }
 

@@ -4,7 +4,7 @@ import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationTitr
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
-import { isTitrationSegmentEffect, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
+import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
 import { TitrationSegmentReservation } from "../../application/tasks/titration-segment-transition.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
@@ -40,7 +40,9 @@ export class TitrationSegmentLedger {
   private operations = new Set<string>();
   private consumedWindows = new Set<string>();
   private keys = new Set<string>();
+  private withdrawn = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
+  withdrawnOperation(operation_id: string): boolean { return this.withdrawn.has(operation_id); }
   read(request_id: string): SavedTitrationSegment | null {
     const value = this.records.get(request_id); return value ? structuredClone({ reserve: value.reserve, settle: value.settle }) : null;
   }
@@ -62,6 +64,7 @@ export class TitrationSegmentLedger {
   matchesSettle(state: State, draft: SimulationTitrationSegmentDraft): boolean {
     const entry = this.records.get(draft.payload.request.request_id); if (!entry || entry.settle !== null) return false;
     const original = entry.reserve.draft, request = original.payload.request, reservation = reservationFor(entry.before, entry.window, original);
+    if (isTitrationSegmentNotSent(draft)) return this.matchesNotSent(state, draft, entry, reservation);
     const facts = new Map([...state.facts].filter(([, value]) => value.draft.correlation.request_id === request.request_id
       && value.draft.correlation.vision_session_id === request.vision_session_id && value.draft.correlation.logical_operation_id === request.logical_operation_id));
     const evidence = reservedEffectEvidence(facts, original.correlation, draft.input_event_ids[0], { commit_id: original.commit_id,
@@ -79,6 +82,16 @@ export class TitrationSegmentLedger {
       communication_generation: evidence.binding.communication_generation, pico_request_id: evidence.binding.pico_request_id, now_ms: draft.payload.now_ms });
     return sameValue(expected, draft);
   }
+  private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, reservation: TitrationSegmentReservation): boolean {
+    const { draft: original, receipt } = entry.reserve;
+    if ([...state.facts.values()].some(fact => fact.draft.payload.operation_id === original.correlation.operation_id)) return false;
+    const current = { ...beforeFor(state.entities, original), now_ms: draft.payload.now_ms };
+    const transition = reservation.settleNotSent(current, receipt.event_id, draft.commit_id);
+    const expected = titrationSegmentEffectDraft(transition, { ...original.payload, commit_id: draft.commit_id, now_ms: current.now_ms,
+      execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id },
+      communication_generation: original.correlation.communication_generation });
+    return sameValue(expected, draft);
+  }
   remember(entities: State["entities"], windows: WindowReader, draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
     if (!isTitrationSegmentEffect(draft)) return;
     const request_id = draft.payload.request.request_id;
@@ -89,11 +102,13 @@ export class TitrationSegmentLedger {
     } else {
       const entry = this.records.get(request_id); if (!entry) throw new Error("Validated finite segment reservation is unavailable.");
       this.records.set(request_id, immutableCopy({ ...entry, settle: { draft, receipt } }));
+      if (isTitrationSegmentNotSent(draft)) this.withdrawn.add(draft.correlation.operation_id);
     }
     for (const key of draft.settlement_keys) this.keys.add(key);
   }
   fork(): TitrationSegmentLedger {
     const copy = new TitrationSegmentLedger(); copy.records = new Map([...this.records].map(([key, value]) => [key, immutableCopy(value)]));
-    copy.operations = new Set(this.operations); copy.consumedWindows = new Set(this.consumedWindows); copy.keys = new Set(this.keys); return copy;
+    copy.operations = new Set(this.operations); copy.consumedWindows = new Set(this.consumedWindows); copy.keys = new Set(this.keys);
+    copy.withdrawn = new Set(this.withdrawn); return copy;
   }
 }

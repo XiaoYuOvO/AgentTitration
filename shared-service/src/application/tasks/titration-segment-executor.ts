@@ -110,14 +110,30 @@ export class TitrationSegmentExecutor {
     if (result?.status === WriteStatus.Rejected) return { status: Status.Rejected, code: Code.InvalidState };
     if (result?.status === WriteStatus.AlreadyCommitted) return this.recordedResult(input.request.request_id, null);
     const reserve = this.receipt(result, stage, Code.ReserveNotDurable); if ("status" in reserve) return reserve;
+    return this.runReserved(session, binding_id, stage, reserve, brake);
+  }
+  private async runReserved(session: TitrationVisionSession, binding_id: string, stage: Stage, reserve: DurableReceipt,
+    brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
     if (!this.currentReservation(stage)) return this.block(Code.ReservationInvalidated);
     if (!this.connected(session, binding_id, stage.binding)) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
     if (!this.authorized(stage.epoch)) return this.block(Code.StorageEpochChanged);
+    if (brake?.signal.aborted) return this.settleNotSent(session, binding_id, stage, reserve);
     const observations: DeviceEvidence[] = [];
     const unsubscribe = this.options.device.observe(evidence => {
       if (evidence.operation_id === stage.reservation.unit.operation_id && evidence.observation.kind === ObservationKind.Terminal && observations.length === 0) observations.push(immutableCopy(evidence));
     });
     try { return await this.dispatch(stage, observations, session.connectionLoss(binding_id), brake); } finally { unsubscribe(); }
+  }
+  private async settleNotSent(session: TitrationVisionSession, binding_id: string, stage: Stage, reserve: DurableReceipt): Promise<TitrationSegmentExecutionResult> {
+    const current = this.current(stage.input);
+    if (!current) return this.block(Code.ReservationInvalidated);
+    const commit_id = stage.input.settle_commit_id;
+    const transition = stage.reservation.settleNotSent(current, reserve.event_id, commit_id);
+    const draft = titrationSegmentEffectDraft(transition, { ...stage.draft.payload, commit_id, now_ms: current.now_ms,
+      execution_identity: stage.input.execution_identity, communication_generation: stage.generation });
+    const result = await this.options.store.settleNotSentTitrationSegment(session, binding_id, draft);
+    const receipt = this.receipt(result, stage, Code.SettleNotDurable);
+    return "status" in receipt ? receipt : { status: Status.Succeeded, receipt };
   }
   private async registration(stage: Stage, ticket: DeviceTicket): Promise<Readonly<{ registered: Registered; durable: boolean }> | null> {
     const registered = await ticket.registered;

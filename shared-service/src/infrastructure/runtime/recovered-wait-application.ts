@@ -74,6 +74,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
         readLatestVisionWindow: writer.readLatestVisionWindow.bind(writer), readTitrationSegment: writer.readTitrationSegment.bind(writer),
         readTitrationRefill: writer.readTitrationRefill.bind(writer), reserveTitrationSegment: writer.reserveTitrationSegment.bind(writer),
+        settleNotSentTitrationSegment: writer.settleNotSentTitrationSegment.bind(writer),
         startTitrationRefill: writer.startTitrationRefill.bind(writer), openRefillVisionWindow: writer.openRefillVisionWindow.bind(writer),
         openNextVisionWindow: writer.openNextVisionWindow.bind(writer), resolveTitrationFinalReview: writer.resolveTitrationFinalReview.bind(writer),
         timeoutTitrationFinalReview: writer.timeoutTitrationFinalReview.bind(writer), checkTitrationResidue: writer.checkTitrationResidue.bind(writer),

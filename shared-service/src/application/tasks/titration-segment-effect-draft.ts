@@ -25,6 +25,9 @@ export function titrationSegmentEffectDraft(transition: PumpTransition, input: T
 export function isTitrationSegmentEffect(draft: SimulationBusinessCommit): draft is SimulationTitrationSegmentDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.TitrationSegment;
 }
+export function isTitrationSegmentNotSent(draft: SimulationBusinessCommit): boolean {
+  return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Settle && draft.correlation.pico_request_id === undefined;
+}
 export function isTitrationSegmentReserve(draft: SimulationBusinessCommit): draft is SimulationTitrationSegmentReserveDraft {
   return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve;
 }
