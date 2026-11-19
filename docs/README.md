@@ -92,7 +92,7 @@
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)覆盖运行目录、固定资源和用途凭据。参见[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)。
 - [模拟视觉连接](<../shared-service/docs/spec/simulated-vision-connection.md>)规定视觉用途握手、快照、应用心跳与连接释放。
-- [模拟单泵受控急刹](<../shared-service/docs/spec/simulated-abort.md>)规定 ABORT 与原 PMOVE 终态的解码及计量核对。
+- [模拟单泵受控急刹](<../shared-service/docs/spec/simulated-abort.md>)规定 ABORT 与原 PMOVE 终态的解码及计量核对。[单 UV 在途单元控制](<../shared-service/docs/spec/service-uv-unit-control.md>)规定普通控制和最终计量的串行边界。
 - 滴定预算修订包括现场液量声明、容量校验和恢复后的新窗口。见[修订提交](<../shared-service/docs/spec/titration-budget-revision.md>)、[恢复规格](<../shared-service/docs/spec/titration-budget-resume.md>)、[管理入口](<../shared-service/docs/spec/titration-budget-management.md>)和[一并修订与恢复](<../shared-service/docs/spec/titration-budget-atomic-resume.md>)。
 - [独立模拟单添加](<../shared-service/docs/spec/runtime-add-service.md>)补齐 WATER 和双泵能力依据，并通过正式 CLI/MCP 执行添加。代码与验证见[添加运行会话](<../shared-service/docs/impl/runtime-add-service.md>)。
 - [单添加服务受理](<../shared-service/docs/spec/service-add.md>)显式装配原添加驱动，按原期限继续清洗。代码与验证见[单添加受理说明](<../shared-service/docs/impl/service-add.md>)。

@@ -34,7 +34,7 @@
 | `pausing` | 在途单元的全部成员结果明确 | `paused` |
 | `running`、`pausing`、`cancelling` | 任一成员执行故障、发生故障中断、超时或结果不确定 | `paused`，禁止原位续跑 |
 | `running` | 需要用户处置或等待视觉失败 | `paused` |
-| `paused` | 普通恢复且前置条件满足 | `running` |
+| `paused` | 普通恢复且前置条件满足 | `running`，全部执行节点已确认时直接 `succeeded` |
 | `paused` | 预算修订通过，未请求同时继续 | `paused`，提交新版本与修订 |
 | `paused` | 预算修订与继续的全部检查通过 | `running` |
 | `accepted`、`running`、`pausing`、`paused` | 接受有效取消请求 | `cancelling`，无在途单元且条件满足时直接 `cancelled` |
