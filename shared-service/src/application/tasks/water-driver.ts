@@ -18,8 +18,8 @@ import { WaterIntakePumpExecutor } from "./water-intake-pump-executor.js";
 import { runWaterIntakeLift } from "./water-intake-lift-driver.js";
 import { WaterDispenseDriver } from "./water-dispense-driver.js";
 
-type WaitForIntakeControl = (task: SimulationTaskEntity) => Promise<void>;
-type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string; wait_for_control?: WaitForIntakeControl }>;
+type WaitForPumpControl = (task: SimulationTaskEntity) => Promise<void>;
+type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string; wait_for_control?: WaitForPumpControl }>;
 export class WaterDriver {
   private readonly options: WaterExecutorOptions;
   private readonly position: WaterPositionExecutor;
@@ -35,7 +35,7 @@ export class WaterDriver {
     this.intakePump = new WaterIntakePumpExecutor(this.options); this.dispense = new WaterDispenseDriver(this.options);
   }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage }; }
-  async execute(input: WaterExecutionRequest, wait_for_control?: WaitForIntakeControl): Promise<WaterExecutionResult> {
+  async execute(input: WaterExecutionRequest, wait_for_control?: WaitForPumpControl): Promise<WaterExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
@@ -82,16 +82,20 @@ export class WaterDriver {
     context = this.read(context, session, 2, 2);
     this.stage = WaterStage.Aspirate;
     const pump = await this.intakePump.execute(this.effectRequest(context, session)); if ("code" in pump) throw new WaterExecutionError(pump.code);
+    const control = await this.afterPump(context.task, pump.receipt, session);
+    return typeof control === "number" ? this.read(context, session, control, 2) : control;
+  }
+  private async afterPump(before: SimulationTaskEntity, receipt: DurableReceipt, session: Session) {
     this.ready(session);
-    let published = this.options.store.readTask(context.task.entity_id);
-    if (published?.value.status === TaskStatus.Paused) {
-      await session.wait_for_control?.(published);
-      published = this.options.store.readTask(context.task.entity_id);
-      if (published?.value.status === TaskStatus.Paused) return { status: Status.Paused, task: published, receipt: pump.receipt };
+    let task = this.options.store.readTask(before.entity_id);
+    if (task?.value.status === TaskStatus.Paused) {
+      await session.wait_for_control?.(task);
+      task = this.options.store.readTask(before.entity_id);
+      if (task?.value.status === TaskStatus.Paused) return { status: Status.Paused, task, receipt } as const;
     }
-    if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published, receipt: pump.receipt };
-    const resumed = published?.version === context.task.version + 4;
-    return this.read(context, session, resumed ? 4 : 2, 2);
+    if (task?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task, receipt } as const;
+    this.ready(session);
+    return task?.version === before.version + 4 ? 4 : 2;
   }
   private async run(initial: WaterContext, session: Session): Promise<WaterExecutionResult> {
     let context = initial; this.stage = WaterStage.Inspect;
@@ -109,7 +113,9 @@ export class WaterDriver {
         continue;
       }
       await this.publish(context, session, batch.draft); context = this.read(context, session, 1, 0); this.stage = WaterStage.Target;
-      const result = await this.dispense.execute(context.childRequest(session.request)); if ("code" in result) throw new WaterExecutionError(result.code);
+      const result = await this.dispense.execute(context.childRequest(session.request), (before, receipt) => this.afterPump(before, receipt, session));
+      if ("code" in result) throw new WaterExecutionError(result.code);
+      if (!("position_anchor" in result)) return result;
       context = this.read(context, session); check(sameValue(context.task, result.task), Code.StateChanged);
       if (context.parent?.delivered_steps !== context.parent?.total_steps) continue;
       const draft = completeWaterTaskCommit(context, { ...this.identity(session), ...result.position_anchor, completion_event_id: this.options.next_id() });

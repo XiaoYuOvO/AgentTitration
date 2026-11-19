@@ -4,7 +4,9 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { positionDependencyVersions } from "../actions/transfer-position.js";
@@ -36,12 +38,15 @@ export class WaterPumpReservation {
     return new WaterPumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, context, updatedTask(task, pending, unit, input.now_ms), reservedSyringeDevice(context.device, context.path), []));
   }
   settle(current: Pick<WaterPumpInput, "task" | "device" | "now_ms">, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): WaterPumpTransition {
-    requirePump(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
+    const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
+    requirePump(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
     requirePump(validId(commit_id).valid, WaterPumpErrorCode.InvalidIdentity);
     const device = settledDevice(this.before, current.device, this.unit, binding, saved, commit_id);
     const progress: WaterPumpParent = { ...this.unit.next_progress, dependency_versions: positionDependencyVersions(device) };
     const updated = updatedTask(current.task, progress, null, current.now_ms), budgets = updated.value.budgets.map((budget, index) => index === this.before.budget_index
       ? { ...budget, used_steps: (BigInt(budget.used_steps) + this.before.steps).toString(), reserved_steps: (BigInt(budget.reserved_steps) - this.before.steps).toString() } : budget);
-    return transition(EffectCommitPhase.Settle, this.unit, current, { ...updated, value: { ...updated.value, budgets } }, device, [saved.fact.event_id]);
+    const task = { ...updated, value: { ...updated.value, status, budgets,
+      finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return transition(EffectCommitPhase.Settle, this.unit, current, task, device, [saved.fact.event_id]);
   }
 }

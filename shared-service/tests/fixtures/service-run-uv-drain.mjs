@@ -5,6 +5,7 @@ if (isMainThread) {
   const transport = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-byte-transport.js", import.meta.url).href;
   const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
   const journal = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
+  const observeDispense = new URL(import.meta.url).searchParams.has("water-dispense");
   registerHooks({ load(url, context, next) {
     if (url === journal && process.send) {
       const original = `${journal}?original`;
@@ -42,7 +43,9 @@ if (isMainThread) {
               const notice = input.command.operation === 'PAR' ? 'clean_group_registered'
                 : input.command.operation === 'RMOVE' ? 'shake_half_registered'
                 : input.command.params.pump === 'UV' ? 'uv_registered' : 'water_pump_registered';
-              globalThis.atFixtureRegistrationNotices.set(input.operation_id, notice);
+              if (!${observeDispense} || (notice === 'water_pump_registered' && input.command.params.delta_steps < 0)) {
+                globalThis.atFixtureRegistrationNotices.set(input.operation_id, notice);
+              }
             }
             if (input.command.operation === 'PMOVE' && !process.send) {
               const unsubscribe = device.observe(evidence => {

@@ -1,6 +1,7 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { TransferPositionDecisionKind } from "../actions/transfer-position.js";
 import { isPositionStage } from "../actions/position-motion.js";
@@ -14,7 +15,7 @@ import type { WaterPumpExecutionResult } from "./water-pump-execution.js";
 
 export type WaterDispenseStep = Readonly<{ done: true }>
   | Readonly<{ done: false; ok: false; code: WaterDispenseFailureCode }>
-  | Readonly<{ done: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null }>;
+  | Readonly<{ done: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null; pump_receipt?: DurableReceipt }>;
 export type WaterDispenseServices<A extends DispenseAction> = DispenseExecutors<A> & Readonly<{ options: WaterDispenseExecutorOptions;
   request: DispenseExecutionRequest<A>; anchor: WaterDispensePositionAnchor | null }>;
 type Result = WaterPositionExecutionResult | WaterValveExecutionResult | WaterPumpExecutionResult;
@@ -74,7 +75,9 @@ class ValveStageHandler extends StageHandler {
 }
 class PumpStageHandler extends StageHandler {
   override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
-    return published(await services.pump.execute(effectRequest(context, services)), 2, 2, null);
+    const result = await services.pump.execute(effectRequest(context, services));
+    return "code" in result ? failed(result.code)
+      : { done: false, ok: true, task_delta: 2, device_delta: 2, anchor: null, pump_receipt: result.receipt };
   }
 }
 class DoneStageHandler extends StageHandler {

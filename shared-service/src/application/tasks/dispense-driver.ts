@@ -1,3 +1,6 @@
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import type { WaterExecutionStatus } from "./water-execution.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "./water-dispense-execution.js";
 import type { WaterDispenseExecutionResult, WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
@@ -6,6 +9,9 @@ import { waterDispenseStages } from "./water-dispense-stages.js";
 import type { WaterDispenseStep } from "./water-dispense-stages.js";
 import type { DispenseAction } from "./dispense-driver-scope.js";
 import type { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+
+type PumpControlOutcome = Readonly<{ status: WaterExecutionStatus.Paused | WaterExecutionStatus.Cancelled; task: SimulationTaskEntity; receipt: DurableReceipt }>;
+export type SettledPumpControl = (before: SimulationTaskEntity, receipt: DurableReceipt) => Promise<2 | 4 | PumpControlOutcome>;
 
 export abstract class DispenseDriver<A extends DispenseAction> {
   private readonly options: WaterDispenseExecutorOptions;
@@ -18,7 +24,9 @@ export abstract class DispenseDriver<A extends DispenseAction> {
     this.executors = scope.executors(this.options);
   }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage }; }
-  async execute(input: DispenseExecutionRequest<A>): Promise<WaterDispenseExecutionResult> {
+  execute(input: DispenseExecutionRequest<A>): Promise<WaterDispenseExecutionResult>;
+  execute(input: DispenseExecutionRequest<A>, afterPump: SettledPumpControl): Promise<WaterDispenseExecutionResult | PumpControlOutcome>;
+  async execute(input: DispenseExecutionRequest<A>, afterPump?: SettledPumpControl): Promise<WaterDispenseExecutionResult | PumpControlOutcome> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
@@ -26,18 +34,21 @@ export abstract class DispenseDriver<A extends DispenseAction> {
       let context: DispenseContext;
       try { context = this.scope.initial(this.options, request); }
       catch (error) { if (error instanceof WaterDispenseError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
-      return await this.run(request, context);
+      return await this.run(request, context, afterPump);
     } catch (error) { return this.block(error instanceof WaterDispenseError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
-  private async run(request: DispenseExecutionRequest<A>, initial: DispenseContext): Promise<WaterDispenseExecutionResult> {
+  private async run(request: DispenseExecutionRequest<A>, initial: DispenseContext, afterPump?: SettledPumpControl): Promise<WaterDispenseExecutionResult | PumpControlOutcome> {
     let context = initial, anchor: WaterDispensePositionAnchor | null = null;
     for (;;) {
       this.stage = context.transfer.stage;
       const step: WaterDispenseStep = await waterDispenseStages[this.stage].run(context, { options: this.options, request, anchor, ...this.executors });
       if (!step.done && !step.ok) return this.block(step.code);
+      const pumpControl = !step.done && step.pump_receipt && afterPump
+        ? await afterPump(context.task, step.pump_receipt) : null;
+      if (pumpControl !== null && typeof pumpControl !== "number") return pumpControl;
       const next = this.scope.read(this.options, request, context.definition);
-      const task_delta = step.done ? 0 : step.task_delta, device_delta = step.done ? 0 : step.device_delta;
+      const task_delta = pumpControl ?? (step.done ? 0 : step.task_delta), device_delta = step.done ? 0 : step.device_delta;
       if (next.task.version !== context.task.version + task_delta || next.task.value.task_version !== context.task.value.task_version + task_delta
         || next.device.version !== context.device.version + device_delta) return this.block(Code.StateChanged);
       if (step.done) return anchor === null ? this.block(Code.StateChanged)

@@ -18,19 +18,21 @@ import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
 type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
-export function waterIntakeUnit(task: SimulationTaskEntity) {
+export function waterControlUnit(task: SimulationTaskEntity) {
   const { progress, inflight_unit: unit } = task.value;
-  if (progress?.action !== ActionType.Water || progress.stage !== WaterStage.Aspirate || progress.transfer_progress?.stage !== TransferStage.Pump) return null;
+  if (progress?.action !== ActionType.Water || (progress.stage !== WaterStage.Aspirate && progress.stage !== WaterStage.Dispense)
+    || progress.transfer_progress?.stage !== TransferStage.Pump) return null;
   if (unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
   return progress.pending_unit_id === unit.unit_id && progress.transfer_progress.pending_unit_id === unit.unit_id ? unit : null;
 }
-export function settledWaterIntakePause(task: SimulationTaskEntity): boolean {
+export function settledWaterPumpPause(task: SimulationTaskEntity): boolean {
   const { progress, pause, inflight_unit, status, cancel_intent } = task.value;
-  return status === TaskStatus.Paused && inflight_unit === null && !cancel_intent
-    && progress?.action === ActionType.Water && progress.stage === WaterStage.Aspirate
-    && progress.pending_unit_id === null && progress.transfer_progress?.stage === TransferStage.Done
-    && progress.transfer_progress.pending_unit_id === null && pause?.reason === PauseReason.ManualPause
-    && !pause.locked && pause.action_id === progress.action_id;
+  if (status !== TaskStatus.Paused || inflight_unit !== null || cancel_intent || progress?.action !== ActionType.Water
+    || progress.pending_unit_id !== null || pause?.reason !== PauseReason.ManualPause || pause.locked || pause.action_id !== progress.action_id) return false;
+  const transfer = progress.transfer_progress;
+  if (!transfer || transfer.pending_unit_id !== null) return false;
+  return (progress.stage === WaterStage.Aspirate && transfer.stage === TransferStage.Done)
+    || (progress.stage === WaterStage.Dispense && transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps);
 }
 function cancelling(task: SimulationTaskEntity, now: string): SimulationTaskEntity {
   return { ...task, version: next(task.version), value: { ...task.value, status: TaskStatus.Cancelling,
@@ -57,7 +59,7 @@ export function waterIntakePauseMatches(reserved: SimulationTaskEntity, current:
     && sameValue(current, pausing(reserved, updated_at, pause.pause_id, action_id));
 }
 function runningIntake(task: SimulationTaskEntity): boolean {
-  return waterIntakeUnit(task) !== null && task.value.status === TaskStatus.Running && !task.value.cancel_intent && task.value.pause === null;
+  return waterControlUnit(task) !== null && task.value.status === TaskStatus.Running && !task.value.cancel_intent && task.value.pause === null;
 }
 function settlePauseControl(task: SimulationTaskEntity, now: string, status: TaskStatus.Running | TaskStatus.Cancelled): SimulationTaskEntity {
   const cancelled = status === TaskStatus.Cancelled;
@@ -75,13 +77,13 @@ class PauseIntake extends WaterIntakeControl<TaskCommitOperation.Pause> {
 }
 class ResumeIntake extends WaterIntakeControl<TaskCommitOperation.Resume> {
   override apply(task: SimulationTaskEntity, now: string) {
-    checkLocal(settledWaterIntakePause(task) && task.value.pause?.allowed_operations.some(operation => operation === TaskAllowedOperation.Resume) === true, Code.InvalidState);
+    checkLocal(settledWaterPumpPause(task) && task.value.pause?.allowed_operations.some(operation => operation === TaskAllowedOperation.Resume) === true, Code.InvalidState);
     return settlePauseControl(task, now, TaskStatus.Running);
   }
 }
 class CancelIntake extends WaterIntakeControl<TaskCommitOperation.Cancel> {
   override apply(task: SimulationTaskEntity, now: string) {
-    if (settledWaterIntakePause(task) && task.value.pause?.allowed_operations.includes(TaskAllowedOperation.Cancel)) {
+    if (settledWaterPumpPause(task) && task.value.pause?.allowed_operations.includes(TaskAllowedOperation.Cancel)) {
       return settlePauseControl(task, now, TaskStatus.Cancelled);
     }
     checkLocal(runningIntake(task), Code.InvalidState);
@@ -94,12 +96,12 @@ const handlers: { readonly [K in WaitTaskControlOperation]: WaterIntakeControl<K
 function dispatch<K extends WaitTaskControlOperation>(kind: K, task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>) {
   return handlers[kind].apply(task, now, action_id, operation);
 }
-export function prepareWaterIntakeControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{
+export function prepareWaterPumpControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{
   correlation: Correlation & { operation_id: string }; commit_id: string; now_ms: number;
 }>): Control {
   const { correlation, commit_id, now_ms } = identity, { value } = task, { kind } = operation;
   checkLocal(value.task_version === operation.expected_task_version, Code.VersionConflict);
-  const unit = waterIntakeUnit(task), action_id = value.action_ids[value.action_index];
+  const unit = waterControlUnit(task), action_id = value.action_ids[value.action_index];
   checkLocal(action_id !== undefined && value.started_at !== null && value.finished_at === null, Code.InvalidState);
   const { purpose, session_id, request_id, operation_id } = correlation;
   checkLocal((purpose === ClientPurpose.Management || purpose === ClientPurpose.Mcp) && session_id !== undefined && request_id !== undefined, Code.InvalidOperation);

@@ -1154,16 +1154,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(final.device.value.resources.UV.position.value).toBe(500);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 90000);
-  it.each(["shutdown", "cancel", "pause-resume", "pause-cancel"] as const)("加水取液在途结算（%s）", async mode => {
+  it.each(["shutdown", "cancel", "pause-resume", "pause-cancel", "dispense-cancel", "dispense-pause-resume"] as const)("加水针筒泵在途结算（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
       credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
-    const pausedControl = mode === "pause-resume" || mode === "pause-cancel";
-    const cancel = mode === "cancel" || mode === "pause-cancel";
+    const pausedControl = mode.includes("pause");
+    const cancel = mode.endsWith("cancel");
+    const dispense = mode.startsWith("dispense-");
     const controlled = mode !== "shutdown";
-    const running = cli(["service", "run", "--runtime", runtime], controlled, new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href), found = await discovery(runtime, running);
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    if (dispense) preload.searchParams.set("water-dispense", "");
+    const running = cli(["service", "run", "--runtime", runtime], controlled, preload.href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
     const registered = controlled ? once(running.child, "message", { signal: AbortSignal.timeout(30000) }) : null;
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -1179,8 +1182,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       if (pausedControl) {
         await controlTask(runtime, found, "pause", active, TaskStatus.Pausing);
         const paused = await task(found, token, task_id, TaskStatus.Paused);
-        expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
-          progress: { action: ActionType.Water, stage: WaterStage.Aspirate, transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
+        expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: dispense ? "100" : "0", reserved_steps: "0" }],
+          progress: { action: ActionType.Water, stage: dispense ? WaterStage.Dispense : WaterStage.Aspirate,
+            transfer_progress: { stage: dispense ? TransferStage.LiftAfter : TransferStage.Done, confirmed_steps: "100" } } });
         await controlTask(runtime, found, cancel ? "cancel" : "resume", paused, cancel ? TaskStatus.Cancelled : TaskStatus.Running);
       } else {
         await controlTask(runtime, found, "cancel", active, TaskStatus.Cancelling);
@@ -1196,13 +1200,16 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
     expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
-    expect(saved.task?.value.budgets[0]).toMatchObject({ used_steps: cancel ? "0" : "100", reserved_steps: "0" });
+    expect(saved.task?.value.budgets[0]).toMatchObject({ used_steps: cancel && !dispense ? "0" : "100", reserved_steps: "0" });
     expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
-    expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: cancel ? "2500" : "0", denominator: "1" });
-    if (cancel) expect(saved.intents.filter(record => record.correlation.task_id === task_id).at(-1)?.payload.command).toMatchObject({
-      operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 100 },
-    });
-    expect(saved.device.value.resources.Z.position.value).toBe(0);
+    expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: cancel && !dispense ? "2500" : "0", denominator: "1" });
+    const taskIntents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    const pumps = taskIntents.filter(record => record.payload.command.operation === NativeOperation.PumpMove);
+    expect(pumps.map(record => record.payload.command.params)).toEqual((cancel && !dispense ? [100] : [100, -100])
+      .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
+    if (cancel) expect(taskIntents.at(-1)).toEqual(pumps.at(-1));
+    if (cancel && dispense) expect(saved.device.value.resources.Z.position.value).not.toBe(0);
+    else expect(saved.device.value.resources.Z.position.value).toBe(0);
     await expect(readFile(join(runtime, "discovery/service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 120000);
   it("仅库存占用时跳过设备准备，保留占用并继续软件等待", async () => {

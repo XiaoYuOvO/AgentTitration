@@ -3,7 +3,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareWaterIntakeControl, waterIntakeUnit } from "../../application/tasks/water-intake-cancel.js";
+import { prepareWaterPumpControl, waterControlUnit } from "../../application/tasks/water-intake-cancel.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
@@ -14,12 +14,12 @@ export function waterControlMatches(entities: ReadonlyMap<string, SimulationBusi
   if (task?.entity_kind !== EntityKind.Task || task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Water) return true;
   const kind = draft.payload.operation, expected_task_version = task.value.task_version;
   if (kind !== TaskCommitOperation.Pause && kind !== TaskCommitOperation.Resume && kind !== TaskCommitOperation.Cancel) return false;
-  if (waterIntakeUnit(task) !== null && !hasTaskUnitRegistration(facts, task)) return false;
+  if (waterControlUnit(task) !== null && !hasTaskUnitRegistration(facts, task)) return false;
   const pause_id = change.replacement.value.pause?.pause_id;
   if (kind === TaskCommitOperation.Pause && pause_id === undefined) return false;
   try {
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: pause_id! } : { kind, expected_task_version };
-    return sameValue(draft, prepareWaterIntakeControl(task, operation, {
+    return sameValue(draft, prepareWaterPumpControl(task, operation, {
       commit_id: draft.commit_id, correlation: draft.correlation, now_ms: Date.parse(change.replacement.value.updated_at),
     }));
   } catch { return false; }

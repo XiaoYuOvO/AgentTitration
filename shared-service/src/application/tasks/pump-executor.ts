@@ -19,6 +19,7 @@ import type { WaterPumpBlockedCode, WaterPumpExecutionResult, WaterPumpExecutorO
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
 type Stage<A extends PumpAction> = Readonly<{ request: PumpExecutionRequest<A>; reservation: PumpReservation; draft: SimulationPumpEffectDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
+class PumpGenerationChanged extends Error {}
 export abstract class PumpExecutor<A extends PumpAction> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
@@ -103,17 +104,28 @@ export abstract class PumpExecutor<A extends PumpAction> {
       || terminal.communication_generation !== stage.generation || terminal.pico_request_id !== registration.registered.pico_request_id
       || evidence.observation.kind !== ObservationKind.Terminal || !sameValue(terminal.result, evidence.observation.result)) return this.block(Code.DeviceTerminalUnavailable);
     if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.authorized(stage.epoch)) return this.block(Code.ObservationNotDurable);
-    const current = this.context(stage.request);
-    if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
-    try {
+    return this.settleRegistered(stage, registration.registered, saved);
+  }
+  private async settleRegistered(stage: Stage<A>, registered: Registered,
+    saved: Extract<Awaited<ReturnType<WaterPumpExecutorOptions["recorder"]["recordObservation"]>>, { status: SavedObservationStatus.Saved }>): Promise<WaterPumpExecutionResult> {
+    const { unit } = stage.reservation;
+    const build = () => {
+      const current = this.context(stage.request);
+      if (!current || this.options.device.snapshot().communication_generation !== stage.generation) throw new PumpGenerationChanged();
       const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
         service_instance_id: this.options.service_instance_id, communication_generation: stage.generation,
-        pico_request_id: registration.registered.pico_request_id }, saved, stage.request.settle_commit_id);
-      const draft = pumpEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
-      const receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
+        pico_request_id: registered.pico_request_id }, saved, stage.request.settle_commit_id);
+      return pumpEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
+    };
+    try {
+      const store = this.options.store;
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
+      const receipt = this.receipt(result, stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
-      if (error instanceof WaterPumpError) return this.block(error.code); throw error;
+      if (error instanceof PumpGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      if (error instanceof WaterPumpError) return this.block(error.code);
+      return this.block(Code.SettleNotDurable);
     }
   }
   private block(code: WaterPumpBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }
