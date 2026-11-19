@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
+if (!["complete", "brake-and-continue", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
 if (discovery.host !== "127.0.0.1" || entries.vision.status !== "active") throw new Error("Invalid simulator connection configuration.");
 const { service_instance_id, port } = discovery;
 const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/events`, { headers: { Authorization: `Bearer ${entries.vision.token}` } });
-let stream_id, heartbeat, seq = 0, completed = false;
+let stream_id, heartbeat, seq = 0, completed = false, brakeTarget, brakeComplete = false;
 if (scenario === "disconnect-during-dose") process.once("message", message => {
   if (message !== "dose_registered") throw new Error("Expected dispense registration.");
   completed = true;
@@ -27,13 +27,26 @@ const events = Object.freeze({
     if (project.content_hash !== project_hash) throw new Error("Fixed project hash mismatch.");
     request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
   },
-  mechanical_ready({ binding, dose_epoch }) {
+  mechanical_ready({ binding, dose_epoch, used_steps }) {
     if (scenario === "disconnect-before-dose") {
       completed = true;
       socket.close();
       return;
     }
-    request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml: Number(volume) });
+    if (scenario === "brake-and-continue" && brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
+    const volume_ml = scenario === "brake-and-continue" ? (Number(volume) * 1e6 - Number(used_steps) * 25) / 1e6 : Number(volume);
+    request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
+  },
+  segment_registered({ binding, dose_epoch, request_id }) {
+    if (scenario !== "brake-and-continue" || brakeTarget) return;
+    brakeTarget = request_id;
+    request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
+  },
+  brake_completed({ target_request_id, confirmed_steps, event_id }) {
+    if (target_request_id !== brakeTarget || !event_id || !(confirmed_steps <= 0 && confirmed_steps > -200000)) {
+      throw new Error("Unexpected brake completion.");
+    }
+    brakeComplete = true;
   },
   final_review_required({ binding, final_review_id }) {
     request("vision_completed", binding, { final_review_id, reason: "all_endpoints_completed" });

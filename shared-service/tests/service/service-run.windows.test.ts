@@ -559,7 +559,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
-  it("真实 CLI 和独立视觉进程完成单滴定，停止后验证库存和液路重放", async () => {
+  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan: staged, resources, source } = await stageTitrationRuntime(runtime);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
@@ -569,11 +569,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const plan = join(runtime, "titration-plan.json");
     await writeFile(plan, JSON.stringify(staged));
 
-    const running = cli(["service", "run", "--runtime", runtime], true);
+    const brake = scenario === SimulatedVisionScenario.BrakeAndContinue;
+    const preload = brake ? new URL("../fixtures/service-run-titration-halt.mjs", import.meta.url).href : undefined;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload);
     const found = await discovery(runtime, running);
     await ready(found, token);
     expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_titrate");
-    const vision = launchSimulatedVision(runtime, 5);
+    const vision = launchSimulatedVision(runtime, 5, scenario);
     children.add(vision.child);
     vision.child.once("close", () => children.delete(vision.child));
     await vision.ready;
@@ -586,6 +588,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await vision.exited)[0]).toBe(0);
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
     expect(saved.task?.value).toMatchObject({ status: TaskStatus.Succeeded, acceptance_resources: resources });
+    const aborts = saved.intents.filter(intent => intent.payload.command.operation === NativeOperation.Abort);
+    expect(aborts).toHaveLength(brake ? 1 : 0);
+    if (brake) expect(saved.observations.find(fact => fact.correlation.operation_id === aborts[0]?.correlation.operation_id)).toMatchObject({
+      payload: { observation: { result: { operation: NativeOperation.Abort, result_code: TerminalCode.Ok,
+        payload: { target_result_code: TerminalCode.Aborted } } } },
+    });
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
     expect(saved.device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 0 } }, Z: { position: { value: 0 } } },
       liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Titrate } } });

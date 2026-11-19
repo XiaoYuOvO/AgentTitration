@@ -162,7 +162,7 @@ describe("滴定有限段持久化与真实派发", () => {
         if (record.event_type === (natural ? JournalEventType.DeviceObservation : JournalEventType.ProtocolRegistered)) brake.abort();
       };
       const result = await new TitrationSegmentExecutor({ ...env.options, next_id: () => controlId })
-        .execute(env.session, env.binding_id, input, brake.signal);
+        .execute(env.session, env.binding_id, input, { signal: brake.signal });
       expect(result.status).toBe(Status.Succeeded);
       const saved = env.writer.readTitrationSegment(input.request.request_id);
       expect(saved?.settle?.draft.input_event_ids).toHaveLength(natural ? 1 : 2);

@@ -56,6 +56,26 @@ async function exerciseDoseAndReview(port: SocketVisionPort, socket: WebSocket, 
   send("titration_segment", segment, request_id);
   expect(await dose).toEqual({ request_id, logical_operation_id: segment.logical_operation_id, volume_ml: segment.volume_ml });
 
+  const brake = port.watchBrake({ ...segment, service_instance_id, vision_session_id, plan_revision, request_id,
+    task_id: binding.task_id, action_id: binding.action_id });
+  const registration = message(socket);
+  brake.control.registered?.();
+  expect(await registration).toMatchObject({ type: "event", data: { event: "segment_registered", payload: { request_id } } });
+  const oldBrake = message(socket);
+  send("brake_segment", { dose_epoch: window.dose_epoch, target_request_id: randomUUID() });
+  expect(await oldBrake).toMatchObject({ type: "error", data: { request_registered: false } });
+  expect(brake.control.signal.aborted).toBe(false);
+  const acceptedBrakeId = randomUUID(), requestedBrake = once(brake.control.signal, "abort", { signal });
+  const brakePayload = { dose_epoch: window.dose_epoch, target_request_id: request_id };
+  send("brake_segment", brakePayload, acceptedBrakeId);
+  await requestedBrake;
+  const failed = message(socket);
+  brake.finish(null);
+  expect(await failed).toMatchObject({ type: "error", data: { request_id: acceptedBrakeId, request_registered: true } });
+  const lateBrake = message(socket);
+  send("brake_segment", brakePayload);
+  expect(await lateBrake).toMatchObject({ type: "error", data: { request_registered: false } });
+
   const review = { final_review_id: randomUUID(), progress_seq: window.progress_seq + 1, deadline_at: "2040-01-01T00:00:00.000Z" };
   const offered = message(socket), reply = port.review(review, signal);
   expect(await offered).toMatchObject({ type: "event", data: { event: "final_review_required", payload: { ...review, binding } } });

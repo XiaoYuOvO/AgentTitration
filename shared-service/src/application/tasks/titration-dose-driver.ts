@@ -11,7 +11,7 @@ import { prepareNextVisionWindowCommit } from "./prepare-next-vision-window.js";
 import { prepareTitrationFinalReview } from "./prepare-titration-final-review.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import { TitrationSegmentExecutionStatus } from "./titration-segment-execution.js";
-import type { TitrationSegmentCode, TitrationSegmentStore } from "./titration-segment-execution.js";
+import type { TitrationBrakeControl, TitrationSegmentCode, TitrationSegmentStore } from "./titration-segment-execution.js";
 import { TitrationSegmentExecutor } from "./titration-segment-executor.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver } from "./titration-transfer-driver.js";
@@ -53,20 +53,20 @@ export class TitrationDoseDriver {
     this.segment = new TitrationSegmentExecutor(options);
     this.transfer = new TitrationTransferDriver(options);
   }
-  async execute(binding: Binding, input: TitrationSegmentRequest): Promise<TitrationDoseResult> {
+  async execute(binding: Binding, input: TitrationSegmentRequest, brake?: TitrationBrakeControl): Promise<TitrationDoseResult> {
     if (this.active) return { status: TitrationDoseStatus.Rejected, code: TitrationDoseCode.Busy };
     this.active = true;
-    try { return await this.run(binding, immutableCopy(input)); }
+    try { return await this.run(binding, immutableCopy(input), brake); }
     catch (error) { return { status: TitrationDoseStatus.Blocked, code: error instanceof DoseError || error instanceof TitrationSegmentError ? error.code : TitrationDoseCode.ExecutionFailed }; }
     finally { this.active = false; }
   }
-  private async run({ session, binding_id }: Binding, request: TitrationSegmentRequest): Promise<TitrationDoseResult> {
+  private async run({ session, binding_id }: Binding, request: TitrationSegmentRequest, brake?: TitrationBrakeControl): Promise<TitrationDoseResult> {
     const { store, next_id: id } = this.options, binding = { session, binding_id };
     if (store.readTitrationRefill(request.request_id) !== null) return this.refill(binding, request);
     const reserve_commit_id = id();
     const result = await this.segment.execute(session, binding_id, {
       request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id, settle_commit_id: id(),
-    });
+    }, brake);
     if (result.status === TitrationSegmentExecutionStatus.Rejected) {
       if (result.code === TitrationSegmentErrorCode.RefillRequired) return this.refill(binding, request);
       return { status: TitrationDoseStatus.Rejected, code: result.code };

@@ -18,7 +18,7 @@ import type { TitrationSegmentInput } from "./titration-segment-context.js";
 import { watchTitrationVisionLoss } from "./titration-fault-halt.js";
 import { titrationSegmentEffectDraft } from "./titration-segment-effect-draft.js";
 import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "./titration-segment-execution.js";
-import type { TitrationSegmentCode, TitrationSegmentExecutionRequest, TitrationSegmentExecutionResult, TitrationSegmentExecutorOptions } from "./titration-segment-execution.js";
+import type { TitrationBrakeControl, TitrationSegmentCode, TitrationSegmentExecutionRequest, TitrationSegmentExecutionResult, TitrationSegmentExecutorOptions } from "./titration-segment-execution.js";
 import { TitrationSegmentReservation } from "./titration-segment-transition.js";
 import { TitrationVisionSession } from "./titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "./water-pump-execution.js";
@@ -34,7 +34,7 @@ export class TitrationSegmentExecutor {
   private blocked: TitrationSegmentCode | null = null;
   constructor(options: TitrationSegmentExecutorOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked }; }
-  async execute(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: AbortSignal): Promise<TitrationSegmentExecutionResult> {
+  async execute(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.ExecutorBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.ExecutorBusy };
     this.active = true;
@@ -89,7 +89,7 @@ export class TitrationSegmentExecutor {
     const saved = this.options.store.readTitrationSegment(request_id) ?? fallback; if (!saved) return this.block(Code.ReservationInvalidated);
     return { status: saved.settle ? Status.Succeeded : Status.Pending, receipt: structuredClone(saved.settle?.receipt ?? saved.reserve.receipt) };
   }
-  private async run(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: AbortSignal): Promise<TitrationSegmentExecutionResult> {
+  private async run(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
     const existing = this.options.store.readTitrationSegment(input.request.request_id);
     const write: TitrationSegmentWriteInput = { request: input.request, execution_identity: input.execution_identity, commit_id: input.reserve_commit_id, now_ms: this.options.now() };
     if (existing) {
@@ -140,16 +140,19 @@ export class TitrationSegmentExecutor {
       && fact.observed_communication_generation === stage.generation && fact.pico_request_id === registered.pico_request_id
       && sameValue(fact.observation, evidence.observation);
   }
-  private watchBrake(stage: Stage, registered: Registered, observations: readonly DeviceEvidence[], brake?: AbortSignal, loss?: AbortSignal) {
+  private watchBrake(stage: Stage, registered: Registered, observations: readonly DeviceEvidence[], brake?: TitrationBrakeControl, loss?: AbortSignal) {
     const { device, recorder, snapshot_refs, next_id } = this.options;
     const capabilities = stage.draft.changes[0].replacement.value.snapshot.resource_profiles.SYRINGE.capabilities;
     if (!brake || !next_id || !capabilities.abort || !capabilities.stop_feedback || !capabilities.counter) return;
-    return watchRegisteredTitrationBrake({ device, recorder, snapshot_refs, next_id }, {
+    if (observations.length > 0 || loss?.aborted) return;
+    const finish = watchRegisteredTitrationBrake({ device, recorder, snapshot_refs, next_id }, {
       target: registered, correlation: stage.draft.correlation, storage_epoch: stage.epoch,
       allowed: () => observations.length === 0 && !loss?.aborted && this.storageHealthy(stage.epoch) && this.authorized(stage.epoch),
-    }, brake);
+    }, brake.signal);
+    brake.registered?.();
+    return finish;
   }
-  private async observeDispatch(stage: Stage, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: AbortSignal) {
+  private async observeDispatch(stage: Stage, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl) {
     const { unit } = stage.reservation, { device, recorder, snapshot_refs, next_id } = this.options;
     const ticket = device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id,
       command: unit.command, resources: stage.reservation.resources, member_effects: unit.member_effects, correlation: stage.draft.correlation,
@@ -167,7 +170,7 @@ export class TitrationSegmentExecutor {
     const control = abort && await recorder.recordObservation(abort.evidence, abort.correlation);
     return { registration, terminal, evidence, saved, control };
   }
-  private async dispatch(stage: Stage, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: AbortSignal): Promise<TitrationSegmentExecutionResult> {
+  private async dispatch(stage: Stage, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
     if (loss?.aborted) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
     const { registration, terminal, evidence, saved, control } = await this.observeDispatch(stage, observations, loss, brake);
     if (!registration) return this.block(Code.DeviceNotRegistered);
@@ -177,7 +180,7 @@ export class TitrationSegmentExecutor {
     if (!this.savedMatches(stage, saved.fact, saved.receipt, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     const code = terminal.status === DeviceTicketStatus.Terminal ? terminal.result.result_code : undefined;
     const settledControl = control?.status === SavedObservationStatus.Saved ? control : undefined;
-    return this.finishSegment(stage, registration.registered, saved, code, settledControl, loss?.aborted || brake?.aborted);
+    return this.finishSegment(stage, registration.registered, saved, code, settledControl, loss?.aborted || brake?.signal.aborted);
   }
   private finishSegment(stage: Stage, registered: Registered, saved: SavedPumpObservation, code?: TerminalCode,
     control?: SavedPumpObservation, stopping?: boolean): Promise<TitrationSegmentExecutionResult> {

@@ -11,7 +11,10 @@ import type { CredentialAuthority } from "./credentials.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 
 export enum VisionFrameType { Snapshot = "snapshot", Heartbeat = "heartbeat", Event = "event", Request = "request", Error = "error" }
-export enum VisionSocketEvent { Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required" }
+export enum VisionSocketEvent {
+  Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required",
+  SegmentRegistered = "segment_registered", BrakeCompleted = "brake_completed",
+}
 export type VisionSocketLimits = Readonly<{ message_bytes: number; ws_frames: number; ws_bytes: number; heartbeat_timeout_ms: number }>;
 const heartbeat = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Heartbeat), service_instance_id: Uuid, stream_id: Uuid }, { additionalProperties: false }));
 const businessRequest = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Request), service_instance_id: Uuid, request_id: Uuid,
@@ -21,6 +24,9 @@ export interface VisionSocketPeer {
   readonly stream_id: string;
   readonly connection_loss: AbortSignal;
   exchange<T>(event: VisionSocketEvent, data: object, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T>;
+  watch(match: (request: VisionSocketRequest) => boolean): () => void;
+  publish(event: VisionSocketEvent, payload: object): void;
+  fail(request_id: string, request_registered: boolean): void;
 }
 
 export class M1VisionSocket {
@@ -63,6 +69,7 @@ class VisionSocketConnection implements VisionSocketPeer {
   private readonly disconnected = new AbortController();
   readonly connection_loss = this.disconnected.signal;
   private pending: ((request: VisionSocketRequest) => boolean) | null = null;
+  private watched: ((request: VisionSocketRequest) => boolean) | null = null;
   private event_seq = 0;
   private frames = 0;
   private bytes = 0;
@@ -108,10 +115,26 @@ class VisionSocketConnection implements VisionSocketPeer {
     });
   }
 
+  watch(match: (request: VisionSocketRequest) => boolean): () => void {
+    if (!this.active() || this.watched) throw new Error("Vision request handler unavailable.");
+    this.watched = match;
+    return () => { if (this.watched === match) this.watched = null; };
+  }
+
+  publish(event: VisionSocketEvent, payload: object): void {
+    if (this.active()) this.send(VisionFrameType.Event, { event, payload });
+  }
+
+  fail(request_id: string, request_registered: boolean): void {
+    if (this.active()) this.send(VisionFrameType.Error, { request_id, request_registered,
+      error: { code: ApiErrorCode.PreconditionFailed, message: "视觉请求与当前操作不匹配。", details: null } });
+  }
+
   private dispose(): void {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
+    this.watched = null;
     this.disconnected.abort(new Error("Vision connection closed."));
     this.onClosed();
   }
@@ -153,9 +176,8 @@ class VisionSocketConnection implements VisionSocketPeer {
       return;
     }
     const request = { ...parsed.value, request_id: parsed.value.request_id.toLowerCase() };
-    if (this.pending?.(request)) return;
-    this.send(VisionFrameType.Error, { request_id: request.request_id, request_registered: false,
-      error: { code: ApiErrorCode.PreconditionFailed, message: "视觉请求与当前操作不匹配。", details: null } });
+    if (this.watched?.(request) || this.pending?.(request)) return;
+    this.fail(request.request_id, false);
   }
 
   private send(type: VisionFrameType, data: object | null): void {

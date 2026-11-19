@@ -3,7 +3,8 @@ import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { pauseTitrationVisionWindow } from "./pause-titration-vision-window.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
+import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
+import type { TitrationBrakeControl } from "./titration-segment-execution.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
@@ -16,8 +17,10 @@ import type { TitrationStartOptions, TitrationStartRequest, TitrationStartResult
 
 export type TitrationRunWindow = Readonly<{ binding: VisionBinding; dose_epoch: string; progress_seq: number;
   budget_nl: string; used_steps: string; reserved_steps: string }>;
+export type TitrationRunBrake = Readonly<{ control: TitrationBrakeControl; finish(segment: SavedTitrationSegment | null): void }>;
 export interface TitrationRunVision extends TitrationReviewPort {
   nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<Pick<TitrationSegmentRequest, "request_id" | "logical_operation_id" | "volume_ml">>;
+  watchBrake?(request: TitrationSegmentRequest): TitrationRunBrake;
 }
 export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void> }>;
 export enum TitrationRunStatus { Blocked = "blocked" }
@@ -79,12 +82,20 @@ export class TitrationRunDriver {
         throw error;
       }
       signal.throwIfAborted();
-      const step = await this.dose.execute(ready, request);
+      const step = await this.executeDose(ready, request);
       if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
       if (step.status === TitrationDoseStatus.FinalReview) return this.finish.execute(ready.session, ready.binding_id, step, signal);
       if ("code" in step) return step;
       const code = step.status === TitrationDoseStatus.Historical ? TitrationRunCode.HistoricalRequest : TitrationRunCode.RefillRequired;
       return { status: TitrationRunStatus.Blocked, code };
+    }
+  }
+  private async executeDose(ready: Ready, request: TitrationSegmentRequest): Promise<TitrationDoseResult> {
+    const brake = this.options.client.watchBrake?.(request);
+    try {
+      return await this.dose.execute(ready, request, brake?.control);
+    } finally {
+      if (brake) brake.finish(this.options.store.readTitrationSegment(request.request_id));
     }
   }
   private async pauseWindow(task_id: string): Promise<void> {
