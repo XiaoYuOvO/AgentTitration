@@ -78,9 +78,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 
 ## query_lab_layout
 
-可传 task_id 查询任务固定的布局；省略时查询当前有效布局。支持 limit 和 cursor。返回布局版本、字段单位、来源格位、目标位置及查询范围。
-
-当前布局读取不改变在途任务。字段与规范化结果遵守[数据契约](<../../../docs/spec/lab-data.md>)。
+使用 `task_id` 查询任务固定布局，省略时查询当前有效布局。`limit` 与 `cursor` 使用[布局查询契约](<../../../docs/spec/client-api.md#http-路由>)，响应保留服务实例、查询范围和下一页游标。
 
 ## execute_moves
 
