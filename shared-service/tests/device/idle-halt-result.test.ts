@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { M1DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
+import { ObservationKind } from "../../../contracts/src/journal.js";
+import { createValidator } from "../../../contracts/src/validation.js";
 import { FrameKind } from "../../src/ports/device.js";
 import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 
@@ -28,10 +31,17 @@ describe("指定 PMOVE 目标的 HALT 结果", () => {
   const control = "5,4,FAULT,CONFIRMED,CONFIRMED,PMOVE,TERMINAL,UNKNOWN";
   const original = "HALT_REQUESTED,U,UNKNOWN,7,100,100,?";
   it("分别保留两板停止确认和原单元的未知执行量", () => {
-    expect(decode("OK", `${control};${original}`)).toMatchObject({ ok: true, result: { result_code: "OK", payload: {
+    const decoded = decode("OK", `${control};${original}`);
+    expect(decoded).toMatchObject({ ok: true, result: { result_code: "OK", payload: {
       target_id: 5, target_operation: "PMOVE", target_phase: "TERMINAL", target_result_code: "UNKNOWN",
       target_data: { effect: "U", basis: "UNKNOWN", payload: { resource_version: 7, requested_steps: 100, sent_steps: 100, board_delta: null } },
     } } });
+    if (!decoded.ok) throw new Error("Missing HALT result.");
+    const validate = createValidator(M1DeviceObservationSchema);
+    expect(validate({ kind: ObservationKind.Terminal, result: decoded.result }).valid).toBe(true);
+    const unconfirmed = decode("FAILED", `${control.replace("CONFIRMED,CONFIRMED", "CONFIRMED,UNKNOWN")};${original}`, "BOARD_TIMEOUT,P,BOARD");
+    if (!unconfirmed.ok) throw new Error("Missing failed HALT result.");
+    expect(validate({ kind: ObservationKind.Terminal, result: unconfirmed.result }).valid).toBe(false);
   });
   it("拒绝缺失的原终态，其他普通目标仍返回未支持", () => {
     expect(decode("OK", `${control};-`)).toEqual({ ok: false, code: "BAD_RESULT" });

@@ -50,6 +50,13 @@ export const M1ValvePayloadSchema = closed({ valve_version: ProtocolVersion, app
 export const M1ValveResultSchema = terminal(NativeOperation.Valve, M1ValvePayloadSchema);
 const pumpPayload = closed({ resource_version: ProtocolVersion, requested_steps: Steps, sent_steps: nullable(Steps), board_delta: nullable(Steps) });
 export const M1PumpResultSchema = terminal(NativeOperation.PumpMove, pumpPayload);
+const confirmedPumpHalt = closed({ operation: Type.Literal(NativeOperation.Halt), result_code: Type.Literal(TerminalCode.Ok),
+  reason: Identifier, effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Board),
+  payload: closed({ target_id: ProtocolVersion, state_version: ProtocolVersion, mode: Type.Literal(MotionMode.Fault),
+    b1_stop_state: Type.Literal(StopState.Confirmed), b2_stop_state: Type.Literal(StopState.Confirmed),
+    target_operation: Type.Literal(NativeOperation.PumpMove), target_phase: Type.Literal(OperationPhase.Terminal), target_result_code: Type.Literal(TerminalCode.Unknown),
+    target_data: closed({ reason: Identifier, effect: Type.Literal(Effect.Unknown), basis: Type.Literal(EvidenceBasis.Unknown),
+      payload: closed({ ...pumpPayload.properties, board_delta: Type.Null() }) }) }) });
 export const M1ZResultSchema = terminal(NativeOperation.MoveZ, pumpPayload);
 export const M1RackResultSchema = terminal(NativeOperation.RackMove, pumpPayload);
 export const M1XyResultSchema = terminal(NativeOperation.MoveXy, closed({ platform_version: ProtocolVersion, dx_requested: Steps, dy_requested: Steps,
@@ -65,7 +72,7 @@ const terminalResult = Type.Union([
   M1PumpResultSchema, M1ZResultSchema, M1RackResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema, M1XyResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
-  M1CapabilityResultSchema, M1IdleHaltResultSchema,
+  M1CapabilityResultSchema, M1IdleHaltResultSchema, confirmedPumpHalt,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
   M1ArmResultSchema,

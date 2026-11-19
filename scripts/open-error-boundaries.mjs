@@ -21,6 +21,8 @@ export const openErrorBoundaries = {
     "M1ArmResultSchema.reason": "ARM 原始结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1PlatformStateResultSchema.reason": "平台 STATE 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1IdleHaltResultSchema.reason": "无活动 HALT 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
+    "confirmedPumpHalt.reason": "指定 PMOVE 的 HALT 结果头保留 AT1 扩展原因。",
+    "confirmedPumpHalt.payload.target_data.reason": "原 PMOVE 终态保留 AT1 扩展原因。",
     "M1PumpResultSchema.reason": "PMOVE 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1XyResultSchema.reason": "MXY 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
     "M1ZResultSchema.reason": "MZ 结果头保留 AT1 扩展原因，沿用 ResultHead 边界。",
