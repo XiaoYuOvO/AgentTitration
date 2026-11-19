@@ -112,7 +112,7 @@ function waterAction(options: ServiceApplicationOptions, prepared: PreparedTaskD
   if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
   return async (store: SimulationBusinessPort) => {
     const result = await factory({ store, snapshot: task.value.snapshot }).execute({ task_id: task.entity_id, expected_task_version: task_version,
-      identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation });
+      identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation }, options.wait_for_device_control);
     return "code" in result ? result.code : null;
   };
 }
@@ -264,14 +264,27 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
       execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
-      for (;;) {
-        const published = store.readTask(task.entity_id); if (published === null) return ShakeDriverCode.InvalidState;
+      while (!options.shutdown_signal?.aborted) {
+        const published = store.readTask(task.entity_id);
+        if (published === null) return ShakeDriverCode.InvalidState;
+        if (published.value.status === TaskStatus.Cancelled) return null;
         const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
-        if (result.status === ShakeDriverStatus.Succeeded) return null;
-        if (result.status !== ShakeDriverStatus.Waiting) return result.code;
-        const delay = Date.parse(result.deadline_at) - options.clock.now();
-        if (delay > 0) await options.clock.sleep(delay);
+        if (result.status === ShakeDriverStatus.Succeeded || result.status === ShakeDriverStatus.Cancelled) return null;
+        if (result.status === ShakeDriverStatus.Paused) {
+          if (!options.wait_for_device_control) return ShakeDriverCode.InvalidState;
+          await options.wait_for_device_control(result.task);
+          continue;
+        }
+        if ("code" in result) return result.code;
+        if (result.status === ShakeDriverStatus.Waiting) {
+          const delay = Date.parse(result.deadline_at) - options.clock.now();
+          if (delay > 0) {
+            try { await options.clock.sleep(delay, options.shutdown_signal); }
+            catch (error) { if (!options.shutdown_signal?.aborted) throw error; }
+          }
+        }
       }
+      return null;
     } };
   }
 }

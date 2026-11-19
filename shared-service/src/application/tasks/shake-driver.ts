@@ -1,4 +1,5 @@
 import { ShakeStage } from "../../../../contracts/src/action-progress.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { completeShakeTaskCommit, ShakeCompletionError } from "./shake-completion.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -63,7 +64,14 @@ export class ShakeDriver {
       if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = session; this.deadline = step.deadline_at;
         return { status: Status.Waiting, task: structuredClone(next.task), deadline_at: step.deadline_at, remaining_ms: step.remaining_ms }; }
       if (!step.ok) return this.block(step.code);
-      context = this.read(context, session, step.task_delta, step.device_delta);
+      const published = this.options.store.readTask(context.task.entity_id);
+      if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
+      if (published?.value.status === TaskStatus.Paused) {
+        this.continuation = session;
+        return { status: Status.Paused, task: published };
+      }
+      const resumed = step.device_delta === 2 && published?.version === context.task.version + 4;
+      context = this.read(context, session, resumed ? 4 : step.task_delta, step.device_delta);
     }
   }
   private async complete(context: ShakeDriverContext, session: Session): Promise<ShakeDriverResult> {

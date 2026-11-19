@@ -13,6 +13,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { nextShakeMotion } from "../actions/shake-motion.js";
 import { initialShakeTask } from "./shake-start.js";
+import { shakeHalfSettlement } from "./shake-task-control.js";
 import { positionAdvanceDraft } from "./position-effect-draft.js";
 import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition, projectPositionDevice,
   requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
@@ -107,12 +108,15 @@ export class ShakePositionReservation {
   }
   settle(current: Pick<PositionTransitionInput, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
     const [task, device] = this.reservation.changes;
-    check(sameValue(current.task, task.replacement) && sameValue(current.device, device.replacement));
+    const status = shakeHalfSettlement(task.replacement, current.task);
+    check(status !== null && sameValue(current.device, device.replacement));
     const nextDevice = projectPositionDevice(this.context.input.device, current.device, this.unit, binding, saved, commit_id);
     const next = halves[this.context.stage].settled(this.unit.next_progress, current.now_ms, this.context.definition.snapshot.actions.shake.dwell_ms);
     const progress: ShakeProgress = { ...next, dependency_versions: shakeDependencyVersions(nextDevice) };
-    return positionTransition(EffectCommitPhase.Settle, this.unit, current,
-      updatedPositionTask(current.task, progress, null, current.now_ms), nextDevice, [saved.fact.event_id]);
+    const updated = updatedPositionTask(current.task, progress, null, current.now_ms);
+    const replacement = { ...updated, value: { ...updated.value, status,
+      finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return positionTransition(EffectCommitPhase.Settle, this.unit, current, replacement, nextDevice, [saved.fact.event_id]);
   }
 }
 export function prepareShakeDwellAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation) {

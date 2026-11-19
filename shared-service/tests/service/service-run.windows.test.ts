@@ -34,7 +34,7 @@ import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simula
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { DropwiseStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
+import { DropwiseStage, ShakeStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
@@ -504,6 +504,45 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       .not.toEqual(first.reset_records[0]!.payload.changes[0].replacement.value.resources.RACK.stopped.evidence_ids);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
+  it.each(["pause-resume", "cancel"] as const)("真实 CLI 控制振荡半程（%s）", async mode => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid shake fixture.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(30000) });
+    const plan = join(runtime, "shake-control.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Shake, cycles: 2 }] }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    expect((await registered)[0]).toBe("shake_half_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    const cancel = mode === "cancel", terminal = cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded;
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    const boundary = await task(found, token, task_id, cancel ? terminal : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Shake, stage: ShakeStage.Dwell,
+      cycle_index: 0, origin_steps: 0, deadline_at: expect.any(String) } });
+    if (!cancel) {
+      const deadline = boundary.progress?.action === ActionType.Shake ? boundary.progress.deadline_at : null;
+      expect(deadline).not.toBeNull();
+      await new Promise(done => setTimeout(done, Math.max(0, Date.parse(deadline!) - Date.now()) + 20));
+      expect((await task(found, token, task_id, TaskStatus.Paused)).progress).toEqual(boundary.progress);
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      expect((await task(found, token, task_id, terminal, 40000)).progress).toMatchObject({ stage: ShakeStage.Done, cycle_index: 2 });
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    const moves = saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.RackMove);
+    expect(moves).toHaveLength(cancel ? 1 : 4);
+    expect(saved.task?.value.status).toBe(terminal);
+    expect(saved.device.value.resources.RACK.stopped.value).toBe(true);
+    const outward = snapshot.value.actions.shake.half_stroke_steps * snapshot.value.resource_profiles.RACK.direction;
+    expect(saved.device.value.resources.RACK.position.value).toBe(cancel ? outward : 0);
+  }, 120000);
   it("真实CLI独立清洗完成两次循环，重启保留完成事件与累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

@@ -14,8 +14,8 @@ if (isMainThread) {
         export class JournalDevicePolicy extends Actual {
           async recordRegistered(registered, correlation) {
             const result = await super.recordRegistered(registered, correlation);
-            const pump = globalThis.atFixturePumps?.get(registered.operation_id);
-            if (correlation.task_id && pump && result.status === 'durable') process.send?.(pump === 'UV' ? 'uv_registered' : 'water_pump_registered');
+            const notice = globalThis.atFixtureRegistrationNotices?.get(registered.operation_id);
+            if (correlation.task_id && notice && result.status === 'durable') process.send?.(notice);
             return result;
           }
         }
@@ -37,9 +37,11 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
-            if (input.command.operation === 'PMOVE' && process.send) {
-              globalThis.atFixturePumps ??= new Map();
-              globalThis.atFixturePumps.set(input.operation_id, input.command.params.pump);
+            if (process.send && (input.command.operation === 'PMOVE' || input.command.operation === 'RMOVE')) {
+              globalThis.atFixtureRegistrationNotices ??= new Map();
+              const notice = input.command.operation === 'RMOVE' ? 'shake_half_registered'
+                : input.command.params.pump === 'UV' ? 'uv_registered' : 'water_pump_registered';
+              globalThis.atFixtureRegistrationNotices.set(input.operation_id, notice);
             }
             if (input.command.operation === 'PMOVE' && !process.send) {
               const unsubscribe = device.observe(evidence => {
