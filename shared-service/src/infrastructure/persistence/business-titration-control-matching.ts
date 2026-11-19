@@ -5,6 +5,7 @@ import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../.
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { cancelPausedTitration } from "../../application/tasks/cancel-paused-titration.js";
 import { prepareTitrationSegmentControl, titrationActiveSegment } from "../../application/tasks/titration-segment-control.js";
+import { idleTitrationWindow, prepareTitrationWindowControl } from "../../application/tasks/titration-window-control.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
@@ -20,13 +21,13 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
   const identity = { commit_id: draft.commit_id, correlation: { purpose, request_id, session_id, operation_id },
     now_ms: Date.parse(change.replacement.value.updated_at) };
   try {
+    const pause_id = change.replacement.value.pause?.pause_id;
+    if (kind !== TaskCommitOperation.Cancel && (kind !== TaskCommitOperation.Pause || !pause_id)) return false;
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: pause_id! } : { kind, expected_task_version };
     if (titrationActiveSegment(task)) {
-      if (!hasTaskUnitRegistration(facts, task)) return false;
-      if (kind === TaskCommitOperation.Cancel) return sameValue(draft, prepareTitrationSegmentControl(task, { kind, expected_task_version }, identity));
-      const pause_id = change.replacement.value.pause?.pause_id;
-      return kind === TaskCommitOperation.Pause && !!pause_id
-        && sameValue(draft, prepareTitrationSegmentControl(task, { kind, expected_task_version, pause_id }, identity));
+      return hasTaskUnitRegistration(facts, task) && sameValue(draft, prepareTitrationSegmentControl(task, operation, identity));
     }
+    if (idleTitrationWindow(task)) return sameValue(draft, prepareTitrationWindowControl(task, operation, identity));
     return kind === TaskCommitOperation.Cancel && sameValue(draft, cancelPausedTitration(task, expected_task_version, identity));
   } catch { return false; }
 }

@@ -96,7 +96,9 @@ export class ServiceTitrationManagement {
     const deferred: { run?: () => void } = {};
     const result = await this.admit(context, operation, request, task => {
       requireManagement(titration_factory !== undefined, ApiErrorCode.TaskStateConflict, "滴定恢复不可用。");
-      const driver = titration_factory({ store: this.driverStore, snapshot: task.value.snapshot }), start = prepare(task, driver);
+      const control_signal = this.options.next_titration_control_signal?.();
+      const driver = titration_factory({ store: this.driverStore, serial: this.serial, snapshot: task.value.snapshot,
+        ...(control_signal ? { control_signal } : {}) }), start = prepare(task, driver);
       return async () => {
         try {
           const ready = await start(signal, () => this.permission(context.principal) === null && this.options.storage().writable);

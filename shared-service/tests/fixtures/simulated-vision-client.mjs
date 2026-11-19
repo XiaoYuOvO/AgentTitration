@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "brake-and-continue", "brake-before-dispatch", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
+if (!["complete", "brake-and-continue", "brake-before-dispatch", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose", "wait-for-window-control"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -11,6 +11,12 @@ if (discovery.host !== "127.0.0.1" || entries.vision.status !== "active") throw 
 const { service_instance_id, port } = discovery;
 const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/events`, { headers: { Authorization: `Bearer ${entries.vision.token}` } });
 let stream_id, heartbeat, seq = 0, completed = false, brakeTarget, brakeComplete = false;
+let firstWindow, staleRequest;
+if (scenario === "wait-for-window-control") process.once("message", message => {
+  if (message !== "send_stale_dose" || !firstWindow) throw new Error("Expected a closed dose window.");
+  const { binding, dose_epoch } = firstWindow;
+  staleRequest = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml: Number(volume) });
+});
 if (scenario === "disconnect-during-dose") process.once("message", message => {
   if (message !== "dose_registered") throw new Error("Expected dispense registration.");
   completed = true;
@@ -34,6 +40,14 @@ const events = Object.freeze({
       completed = true;
       socket.close();
       return;
+    }
+    if (scenario === "wait-for-window-control") {
+      if (!firstWindow) {
+        firstWindow = { binding, dose_epoch };
+        process.send?.("dose_window_open");
+        return;
+      }
+      if (dose_epoch === firstWindow.dose_epoch || binding.binding_id === firstWindow.binding.binding_id) throw new Error("Expected a fresh dose window and binding.");
     }
     if (brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
     let volume_ml = Number(volume);
@@ -78,6 +92,10 @@ socket.addEventListener("message", ({ data }) => {
   } else if (frame.type === "event" && Object.hasOwn(events, frame.data.event)) {
     events[frame.data.event](frame.data.payload);
   } else if (frame.type === "error") {
+    if (staleRequest && frame.data.request_id === staleRequest && !frame.data.request_registered && frame.data.error.code === "PRECONDITION_FAILED") {
+      process.send?.("stale_dose_rejected");
+      return;
+    }
     throw new Error(`Vision request rejected: ${frame.data.error.code}.`);
   }
 });

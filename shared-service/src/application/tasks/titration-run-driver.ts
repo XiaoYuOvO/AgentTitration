@@ -3,6 +3,7 @@ import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { pauseTitrationVisionWindow } from "./pause-titration-vision-window.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import type { TitrationBrakeControl } from "./titration-segment-execution.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -26,8 +27,8 @@ export type TitrationRunDose = Pick<TitrationSegmentRequest, "request_id" | "log
 export interface TitrationRunVision extends TitrationReviewPort {
   nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<TitrationRunDose>;
 }
-export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void> }>;
-export enum TitrationRunStatus { Blocked = "blocked" }
+export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void>; control_signal?: AbortSignal }>;
+export enum TitrationRunStatus { Blocked = "blocked", Controlled = "controlled" }
 export enum TitrationRunCode {
   Busy = "busy", Cancelled = "cancelled", InvalidWindow = "invalid_window", VisionUnavailable = "vision_unavailable",
   RefillRequired = "refill_required", HistoricalRequest = "historical_request", PauseNotDurable = "pause_not_durable",
@@ -36,7 +37,7 @@ export type ReadyTitrationRun = Extract<TitrationStartResult, { status: Titratio
 type Ready = ReadyTitrationRun;
 type DoseFailure = Extract<TitrationDoseResult, { status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked }>;
 export type TitrationRunResult = Exclude<TitrationStartResult, Ready> | TitrationFinishResult | DoseFailure
-  | Extract<TitrationDoseResult, { status: TitrationDoseStatus.Controlled }>
+  | Readonly<{ status: TitrationRunStatus.Controlled; task_status: TaskStatus.Paused | TaskStatus.Cancelled }>
   | Readonly<{ status: TitrationRunStatus.Blocked; code: TitrationRunCode }>;
 class RunError extends Error { constructor(readonly code: TitrationRunCode) { super(code); } }
 function readWindow(task: SimulationTaskEntity | null, binding: VisionBinding, dose_epoch: string): TitrationRunWindow {
@@ -79,8 +80,13 @@ export class TitrationRunDriver {
       const started = await prepare();
       if (started.status !== TitrationStartStatus.Ready) return started;
       ready = started;
-      return await this.run(ready, signal);
+      const { control_signal } = this.options;
+      const waitSignal = control_signal ? AbortSignal.any([signal, control_signal]) : signal;
+      const outcome = await this.run(ready, waitSignal);
+      return this.windowControlOutcome(ready.task.entity_id) ?? outcome;
     } catch (error) {
+      const controlled = ready && this.windowControlOutcome(ready.task.entity_id);
+      if (controlled) return controlled;
       const code = signal.aborted ? TitrationRunCode.Cancelled
         : error instanceof RunError ? error.code : TitrationRunCode.VisionUnavailable;
       return { status: TitrationRunStatus.Blocked, code };
@@ -88,6 +94,12 @@ export class TitrationRunDriver {
       ready?.session.release(ready.binding_id);
       this.active = false;
     }
+  }
+  private windowControlOutcome(task_id: string): Extract<TitrationRunResult, { status: TitrationRunStatus.Controlled }> | null {
+    if (!this.options.control_signal?.aborted) return null;
+    const task_status = this.options.store.readTask(task_id)?.value.status;
+    return task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled
+      ? { status: TitrationRunStatus.Controlled, task_status } : null;
   }
   private async run(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
     for (;;) {
@@ -101,7 +113,7 @@ export class TitrationRunDriver {
       signal.throwIfAborted();
       const step = await this.executeDose(ready, next.request, next.brake);
       if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
-      if (step.status === TitrationDoseStatus.Controlled) return step;
+      if (step.status === TitrationDoseStatus.Controlled) return { status: TitrationRunStatus.Controlled, task_status: step.task_status };
       if (step.status === TitrationDoseStatus.FinalReview) return this.finish.execute(ready.session, ready.binding_id, step, signal);
       if ("code" in step) return step;
       const code = step.status === TitrationDoseStatus.Historical ? TitrationRunCode.HistoricalRequest : TitrationRunCode.RefillRequired;

@@ -30,6 +30,7 @@ export enum SimulatedVisionScenario {
   ReviseBudgetAndResume = "revise-budget-and-resume",
   DisconnectBeforeDose = "disconnect-before-dose",
   DisconnectDuringDose = "disconnect-during-dose",
+  WaitForWindowControl = "wait-for-window-control",
 }
 
 export function launchSimulatedVision(runtime: string, volume_ml: number, scenario = SimulatedVisionScenario.Complete) {

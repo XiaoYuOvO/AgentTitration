@@ -12,6 +12,7 @@ import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
 import { prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration-segment-control.js";
+import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration-window-control.js";
 import { prepareWaterIntakeControl, settledWaterIntakePause, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
 import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
@@ -104,7 +105,8 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
+  next_titration_control_signal?: () => AbortSignal;
   shutdown_signal?: AbortSignal;
   wait_for_device_control?: (task: SimulationTaskEntity) => Promise<void>;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
@@ -285,6 +287,8 @@ export class ServiceApplication implements ServiceApplicationPort {
   private active: string | null;
   private wait: Readonly<{ task_id: string; runner: ServiceWaitRun }> | null = null;
   private deviceControlWake = new AbortController();
+  private titrationControlWake = new AbortController();
+  private titrationClosing: string | null = null;
   private readonly blocked = new Map<string, ServiceExecutionBlockedCode>();
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
@@ -295,7 +299,8 @@ export class ServiceApplication implements ServiceApplicationPort {
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]),
-      wait_for_device_control: task => this.waitDeviceControl(task) };
+      wait_for_device_control: task => this.waitDeviceControl(task),
+      next_titration_control_signal: () => (this.titrationControlWake = new AbortController()).signal };
     this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
@@ -377,7 +382,7 @@ export class ServiceApplication implements ServiceApplicationPort {
         if (published === null) return { status: RequestStatus.Unknown, task_id, result: null,
           error: error(ApiErrorCode.StorageUnavailable, "任务管理结果尚未确认。") };
         const { task_version, plan_revision, progress_seq, status } = published.value;
-        if (terminal(published) && this.active === task_id) {
+        if (terminal(published) && this.active === task_id && this.titrationClosing !== task_id) {
           this.active = null;
           this.blocked.delete(task_id);
         }
@@ -427,21 +432,32 @@ export class ServiceApplication implements ServiceApplicationPort {
         return current;
       };
     }
-    if (action === ActionType.Titrate && kind !== TaskCommitOperation.Resume) {
-      const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
-      const { expected_task_version } = input;
-      if (titrationActiveSegment(task)) {
-        if (!this.options.hasTaskUnitRegistration?.(task)) return null;
-        const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
-        const draft = prepareTitrationSegmentControl(task, operation, identity);
-        return () => this.publishControl(draft);
-      }
-      if (kind === TaskCommitOperation.Cancel) {
-        const draft = cancelPausedTitration(task, expected_task_version, identity);
-        return () => this.publishControl(draft);
-      }
+    return action === ActionType.Titrate && kind !== TaskCommitOperation.Resume
+      ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation) : null;
+  }
+  private prepareTitrationControl(task: SimulationTaskEntity, kind: TaskCommitOperation.Pause | TaskCommitOperation.Cancel,
+    expected_task_version: number, correlation: Correlation & { operation_id: string }) {
+    const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+    if (titrationActiveSegment(task)) {
+      if (!this.options.hasTaskUnitRegistration?.(task)) return null;
+      const draft = prepareTitrationSegmentControl(task, operation, identity);
+      return () => this.publishControl(draft);
     }
-    return null;
+    if (idleTitrationWindow(task)) {
+      const draft = prepareTitrationWindowControl(task, operation, identity);
+      return async () => {
+        const current = await this.publishControl(draft);
+        if (current) {
+          this.titrationClosing = task.entity_id;
+          this.titrationControlWake.abort();
+        }
+        return current;
+      };
+    }
+    if (kind !== TaskCommitOperation.Cancel) return null;
+    const draft = cancelPausedTitration(task, expected_task_version, identity);
+    return () => this.publishControl(draft);
   }
   private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
     correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
@@ -535,7 +551,9 @@ export class ServiceApplication implements ServiceApplicationPort {
     const pending = drive().catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
       const task = this.options.store.readTask(task_id);
       if (this.wait?.task_id === task_id) this.wait = null;
-      if (code === null && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
+      const closedWindow = this.titrationClosing === task_id;
+      if (closedWindow) this.titrationClosing = null;
+      if ((code === null || closedWindow) && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
       else if (code !== null || task?.value.status !== TaskStatus.Paused) this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
     })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);
