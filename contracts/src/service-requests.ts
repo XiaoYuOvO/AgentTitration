@@ -8,6 +8,8 @@ export enum ServiceOperation {
   LayoutGet = "layout.get",
   VisionProjectGet = "vision_project.get",
   VisionProjectPreview = "vision_project.preview",
+  VisionModelsList = "vision_models.list",
+  VisionModelGet = "vision_model.get",
 }
 export enum ServiceCapability {
   ServiceRead = "service_read", VisionContextRead = "vision_context_read", TaskRead = "task_read", TaskManage = "task_manage",
@@ -50,7 +52,8 @@ import { SimulationTaskSchema } from "./simulation-task.js";
 import { SimulationDeviceSchema } from "./simulation-device.js";
 import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
 import type { LayoutGetInput, LayoutPage } from "./layout-query.js";
-import type { VisionProjectGetInput, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "./vision-project.js";
+import type { VisionModelSnapshot, VisionProjectGetInput, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "./vision-project.js";
+import type { VisionModelGetInput, VisionModelListInput, VisionModelPage } from "./vision-model-query.js";
 
 export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
   mock: Type.Optional(Type.Boolean()), confirm: Type.Literal(true) }, { additionalProperties: false });
@@ -102,6 +105,8 @@ export type OperationMap = {
   [ServiceOperation.LayoutGet]: { input: LayoutGetInput; output: LayoutPage };
   [ServiceOperation.VisionProjectGet]: { input: VisionProjectGetInput; output: VisionProjectSnapshot };
   [ServiceOperation.VisionProjectPreview]: { input: VisionProjectInput; output: VisionProjectPreview };
+  [ServiceOperation.VisionModelsList]: { input: VisionModelListInput; output: VisionModelPage };
+  [ServiceOperation.VisionModelGet]: { input: VisionModelGetInput; output: VisionModelSnapshot };
 };
 export type SubmitOperation = ServiceOperation.TaskSubmit;
 export type QueryOperation = Exclude<ServiceOperation, SubmitOperation>;

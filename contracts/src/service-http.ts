@@ -4,7 +4,8 @@ import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
 import { TaskLogsPageSchema } from "./task-log.js";
 import { LayoutPageSchema } from "./layout-query.js";
-import { VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
+import { VisionModelSnapshotSchema, VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
+import { VisionModelPageSchema } from "./vision-model-query.js";
 import { DeviceListViewSchema, PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
 
 const exactlyOne = [
@@ -27,6 +28,8 @@ export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.prope
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
 export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = response(LayoutPageSchema);
+export const VisionModelResponseSchema: ApiResponseSchema<typeof VisionModelSnapshotSchema> = response(VisionModelSnapshotSchema);
+export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModelPageSchema> = response(VisionModelPageSchema);
 export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProjectSnapshotSchema> = response(VisionProjectSnapshotSchema);
 export const VisionProjectPreviewResponseSchema: ApiResponseSchema<typeof VisionProjectPreviewSchema> = response(VisionProjectPreviewSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);

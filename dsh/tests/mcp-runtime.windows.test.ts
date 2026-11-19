@@ -14,7 +14,7 @@ import { Board, NativeOperation } from "../../contracts/src/device.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
@@ -379,6 +379,28 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     }
     expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation); await env.unchanged();
   }, 360000);
+  it("CLI 和 MCP 分页读取模型目录与完整标签", async () => {
+    const env = current(), { resources } = await stageTitrationRuntime(env.runtime);
+    const model = resources.models[0]!;
+    const second = { ...model, model_id: randomUUID(), name: "第二个模型" };
+    await writeFile(join(env.runtime, "data/vision-resources.json"), JSON.stringify({ ...resources, models: [model, second] }));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const section = McpLabDataSection.VisionModels;
+    const first = envelope((await callMcp(client, McpToolName.QueryLabData, { section, limit: 1 })).body, VisionModelListResponseSchema).data;
+    if (!first?.next_cursor) throw new Error("Missing model catalog cursor.");
+    expect(first.items).toEqual([{ model_id: model.model_id, name: model.name, model_type: model.model_type,
+      input_size: model.input_size, label_count: model.labels.length }]);
+    const page = envelope((await callMcp(client, McpToolName.QueryLabData, { section, cursor: first.next_cursor })).body, VisionModelListResponseSchema).data;
+    expect(page).toMatchObject({ items: [{ model_id: second.model_id }], next_cursor: null });
+    const rejected = await env.runCli(["vision", "model", "list", "--cursor", first.next_cursor]);
+    expect(rejected.code).toBe(1);
+    const cli = await env.runCli(["vision", "model", "get", "--model-id", model.model_id]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), VisionModelResponseSchema).data).toEqual(model);
+    expect(envelope((await callMcp(client, McpToolName.QueryLabData, { section, model_id: model.model_id })).body, VisionModelResponseSchema).data).toEqual(model);
+    await env.stop(run);
+  }, 60000);
   it("CLI 和 MCP 读取同一固定视觉项目版本", async () => {
     const env = current(), { resources } = await stageTitrationRuntime(env.runtime);
     const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();

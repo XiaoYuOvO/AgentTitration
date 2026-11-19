@@ -7,6 +7,7 @@ import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/tit
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
+import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -22,7 +23,7 @@ export enum McpToolName {
   SaveVisionProject = "save_vision_project",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
-export enum McpLabDataSection { VisionProjects = "vision_projects" }
+export enum McpLabDataSection { VisionProjects = "vision_projects", VisionModels = "vision_models" }
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({
   mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),
@@ -38,8 +39,18 @@ export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionPr
     reason: Type.Optional(createProject.reason), authorization_source: Type.Optional(createProject.authorization_source),
     service_instance_id: Type.Optional(Uuid) },
 }), { type: PreviewVisionProjectSchema.type });
-export const QueryLabDataSchema = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
+const projectQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
   ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
+const modelGet = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
+  ...VisionModelGetInputSchema.properties }, { additionalProperties: false });
+const modelList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
+  ...VisionModelListInputSchema.properties }, { additionalProperties: false });
+export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, modelGet, modelList], {
+  additionalProperties: false, properties: { section: Type.Enum(McpLabDataSection),
+    vision_project_id: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_id),
+    vision_project_version: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_version),
+    model_id: Type.Optional(VisionModelGetInputSchema.properties.model_id), ...VisionModelListInputSchema.properties },
+}), { type: projectQuery.type });
 export enum McpReturnReason {
   Preview = "preview", Accepted = "accepted", Status = "status", Paused = "paused", Terminal = "terminal",
   Blocked = "blocked", WaitTimeout = "wait_timeout", ConnectionLost = "connection_lost",

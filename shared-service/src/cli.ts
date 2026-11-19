@@ -18,12 +18,13 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
+import { VisionModelListInputSchema } from "../../contracts/src/vision-model-query.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -52,6 +53,8 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   DeviceStatus = "device status",
   LayoutGet = "layout get",
+  VisionModelList = "vision model list",
+  VisionModelGet = "vision model get",
   VisionProjectGet = "vision project get",
   VisionProjectPreview = "vision project preview",
   VisionProjectCreate = "vision project create",
@@ -71,6 +74,8 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
+  [CliCommandKind.VisionModelList]: ["limit", "cursor"],
+  [CliCommandKind.VisionModelGet]: ["model-id"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
   [CliCommandKind.VisionProjectPreview]: ["project"],
   [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
@@ -88,7 +93,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -213,6 +218,30 @@ class LayoutGetCommand extends ConnectedCliCommand {
     if (limit !== undefined) query.set("limit", String(limit));
     if (cursor !== undefined) query.set("cursor", cursor);
     return client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`, response_schema: LayoutResponseSchema, timeout_ms });
+  }
+}
+const validateVisionModelList = createValidator(VisionModelListInputSchema);
+class VisionModelListCommand extends ConnectedCliCommand {
+  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
+  private input(options: Map<string, string>) {
+    const limit = options.get("limit"), cursor = options.get("cursor");
+    if (limit !== undefined && !/^[1-9][0-9]{0,15}$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateVisionModelList({ ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const { limit, cursor } = this.input(options);
+    const params = new URLSearchParams();
+    if (limit !== undefined) params.set("limit", String(limit));
+    if (cursor !== undefined) params.set("cursor", cursor);
+    return client.request({ method: HttpMethod.Get, path: `/vision/models${params.size ? `?${params}` : ""}`,
+      response_schema: VisionModelListResponseSchema, timeout_ms });
+  }
+}
+class VisionModelGetCommand extends ConnectedCliCommand {
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const id = uuid(required(options, "model-id"));
+    return client.request({ method: HttpMethod.Get, path: `/vision/models/${id}`, response_schema: VisionModelResponseSchema, timeout_ms });
   }
 }
 const validateVisionProjectGet = createValidator(VisionProjectGetInputSchema);
@@ -360,6 +389,8 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
+  [CliCommandKind.VisionModelList]: new VisionModelListCommand(),
+  [CliCommandKind.VisionModelGet]: new VisionModelGetCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
   [CliCommandKind.VisionProjectPreview]: new VisionProjectPreviewCommand(),
   [CliCommandKind.VisionProjectCreate]: new VisionProjectCreateCommand(),

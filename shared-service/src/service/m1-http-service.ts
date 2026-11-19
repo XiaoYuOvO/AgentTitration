@@ -8,7 +8,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { TObject } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
-import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
+import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
+import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateHttpSchema } from "../../../contracts/src/vision-project-create.js";
 import type { VisionProjectCreateHttp } from "../../../contracts/src/vision-project-create.js";
@@ -17,7 +18,7 @@ import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
@@ -129,6 +130,19 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.get<{ Querystring: { limit?: string; cursor?: string } }>("/v1/vision/models", {
+    onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({ limit: logQuerySchema.properties.limit,
+      cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false }) },
+  }, async (request, reply) => {
+    const { limit, cursor } = request.query;
+    return query(request, reply, VisionModelListResponseSchema, await options.application.query(ServiceOperation.VisionModelsList, principal(request), {
+      ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit: Number(limit) }),
+    }));
+  });
+  app.get<{ Params: { model_id: string } }>("/v1/vision/models/:model_id", {
+    onRequest: guard(Capability.TaskRead), schema: { params: VisionModelGetInputSchema },
+  }, async (request, reply) => query(request, reply, VisionModelResponseSchema,
+    await options.application.query(ServiceOperation.VisionModelGet, principal(request), request.params)));
   app.post<{ Body: VisionProjectCreateHttp }>(projectCreatePath, {
     onRequest: guard(Capability.DataEdit), schema: { body: VisionProjectCreateHttpSchema },
   }, async (request, reply) => {

@@ -40,7 +40,7 @@ export class ServiceLayoutQuery extends ServiceQuery<ServiceOperation.LayoutGet>
     if (denied) return { status: QueryStatus.Rejected, error: denied };
     const checked = validate(input);
     if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "布局查询参数无效。");
-    const config = this.options.layout_query;
+    const config = this.options.pagination;
     if (!config) return rejected(ApiErrorCode.InvalidConfiguration, "当前布局查询不可用。");
     const { page_default, page_max } = config;
     const { limit = page_default, cursor } = checked.value;

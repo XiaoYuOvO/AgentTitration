@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
@@ -12,7 +12,7 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
   McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
-import { CreateVisionProjectSchema, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
+import { CreateVisionProjectSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { waitForTask } from "./task-wait.js";
@@ -140,14 +140,37 @@ class LayoutTool extends ToolHandler<typeof LayoutGetInputSchema> {
       response_schema: LayoutResponseSchema, timeout_ms: 10000 }));
   }
 }
-class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
-  readonly name = McpToolName.QueryLabData;
-  readonly description = "读取指定版本的视觉项目。";
-  constructor(connect: Connect) { super(QueryLabDataSchema, connect); }
-  override async execute(input: Static<typeof QueryLabDataSchema>): Promise<CallToolResult> {
-    const { client } = await this.connect();
+type LabDataInput = Static<typeof QueryLabDataSchema>;
+abstract class LabDataCall<S extends McpLabDataSection> {
+  abstract execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: S }>): Promise<CallToolResult>;
+}
+class ProjectDataCall extends LabDataCall<McpLabDataSection.VisionProjects> {
+  override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
     const path = `/vision/projects/${input.vision_project_id.toLowerCase()}/versions/${input.vision_project_version}`;
     return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class ModelDataCall extends LabDataCall<McpLabDataSection.VisionModels> {
+  override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionModels }>): Promise<CallToolResult> {
+    if ("model_id" in input) return response(await client.request({ method: HttpMethod.Get, path: `/vision/models/${input.model_id.toLowerCase()}`,
+      response_schema: VisionModelResponseSchema, timeout_ms: 10000 }));
+    const params = new URLSearchParams();
+    if (input.limit !== undefined) params.set("limit", String(input.limit));
+    if (input.cursor !== undefined) params.set("cursor", input.cursor);
+    return response(await client.request({ method: HttpMethod.Get, path: `/vision/models${params.size ? `?${params}` : ""}`,
+      response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
+  readonly name = McpToolName.QueryLabData;
+  readonly description = "读取视觉项目固定版本或模型目录与标签。";
+  private readonly sections = Object.freeze({ [McpLabDataSection.VisionProjects]: new ProjectDataCall(),
+    [McpLabDataSection.VisionModels]: new ModelDataCall() });
+  constructor(connect: Connect) { super(QueryLabDataSchema, connect); }
+  override async execute(input: LabDataInput): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    return input.section === McpLabDataSection.VisionProjects ? this.sections[input.section].execute(client, input)
+      : this.sections[input.section].execute(client, input);
   }
 }
 abstract class VisionProjectCall<T> {
