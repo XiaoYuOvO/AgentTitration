@@ -11,7 +11,7 @@ import type { CredentialAuthority } from "./credentials.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 
 export enum VisionFrameType { Snapshot = "snapshot", Heartbeat = "heartbeat", Event = "event", Request = "request", Error = "error" }
-export enum VisionSocketEvent { Context = "context" }
+export enum VisionSocketEvent { Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required" }
 export type VisionSocketLimits = Readonly<{ message_bytes: number; ws_frames: number; ws_bytes: number; heartbeat_timeout_ms: number }>;
 const heartbeat = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Heartbeat), service_instance_id: Uuid, stream_id: Uuid }, { additionalProperties: false }));
 const businessRequest = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Request), service_instance_id: Uuid, request_id: Uuid,

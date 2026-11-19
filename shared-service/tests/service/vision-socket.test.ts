@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { CredentialStatus, StartupStatus } from "../../../contracts/src/runtime.js";
 import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
+import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
+import type { VisionBinding } from "../../../contracts/src/vision-session.js";
 import { ReadOnlyServiceApplication } from "../../src/application/read-only-service-application.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { createM1HttpService } from "../../src/service/m1-http-service.js";
@@ -37,6 +39,31 @@ async function serverFor(heartbeat_timeout_ms: number) {
 async function message(socket: WebSocket) {
   const [data] = await once(socket, "message");
   return JSON.parse(data.toString());
+}
+
+async function exerciseDoseAndReview(port: SocketVisionPort, socket: WebSocket, binding: VisionBinding, signal: AbortSignal) {
+  const { service_instance_id, vision_session_id, plan_revision } = binding;
+  const window = { binding, dose_epoch: randomUUID(), progress_seq: binding.progress_seq + 1, budget_nl: "575", used_steps: "0", reserved_steps: "0" };
+  const send = (operation: string, payload: object, request_id = randomUUID()) => socket.send(JSON.stringify({ type: "request", operation,
+    service_instance_id, request_id, payload: { vision_session_id, plan_revision, ...payload } }));
+  const opened = message(socket), dose = port.nextDose(window, signal);
+  expect(await opened).toMatchObject({ type: "event", data: { event: "mechanical_ready", payload: window } });
+  const segment = { dose_epoch: window.dose_epoch, logical_operation_id: randomUUID(), volume_ml: 0.000575 };
+  const oldDose = message(socket);
+  send("titration_segment", { ...segment, dose_epoch: randomUUID() });
+  expect(await oldDose).toMatchObject({ type: "error", data: { request_registered: false } });
+  const request_id = randomUUID();
+  send("titration_segment", segment, request_id);
+  expect(await dose).toEqual({ request_id, logical_operation_id: segment.logical_operation_id, volume_ml: segment.volume_ml });
+
+  const review = { final_review_id: randomUUID(), progress_seq: window.progress_seq + 1, deadline_at: "2040-01-01T00:00:00.000Z" };
+  const offered = message(socket), reply = port.review(review, signal);
+  expect(await offered).toMatchObject({ type: "event", data: { event: "final_review_required", payload: { ...review, binding } } });
+  const oldReview = message(socket);
+  send("vision_needs_more", { final_review_id: randomUUID() });
+  expect(await oldReview).toMatchObject({ type: "error", data: { request_registered: false } });
+  send("vision_completed", { final_review_id: review.final_review_id, reason: "all_endpoints_completed" });
+  expect(await reply).toEqual({ final_review_id: review.final_review_id, outcome: FinalReviewOutcome.Completed });
 }
 
 describe("模拟视觉 WebSocket", () => {
@@ -85,6 +112,7 @@ describe("模拟视觉 WebSocket", () => {
       expect(await error).toMatchObject({ type: "error", event_seq: 2, data: { request_registered: false } });
       socket.send(JSON.stringify({ ...request, request_id: randomUUID(), payload }));
       expect(await ready).toEqual({ binding, camera_ready: true, model_ready: true });
+      await exerciseDoseAndReview(port, socket, binding, signal);
       port.release(binding);
       expect(port.connections()).toEqual([{ connection_id: binding.connection_id, state: VisionConnectionState.Available, binding_id: null }]);
     } finally { await env.server.close(); }
