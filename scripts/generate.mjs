@@ -52,7 +52,12 @@ import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-servic
 
 import { TitrationBudgetRevisionInputSchema, TitrationBudgetRevisionCommitSchema, TitrationBudgetRevisionRecordSchema } from "../dist/contracts/src/titration-budget-revision.js";
 
+import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema, TitrationBudgetManagementInputSchema } from "../dist/contracts/src/titration-management.js";
+
 const schemas = {
+  TaskResumeHttp: TaskResumeHttpSchema,
+  TitrationBudgetManagementHttp: TitrationBudgetManagementHttpSchema,
+  TitrationBudgetManagementInput: TitrationBudgetManagementInputSchema,
   TitrationBudgetRevisionInput: TitrationBudgetRevisionInputSchema,
   TitrationBudgetRevisionCommit: TitrationBudgetRevisionCommitSchema,
   TitrationBudgetRevisionRecord: TitrationBudgetRevisionRecordSchema,

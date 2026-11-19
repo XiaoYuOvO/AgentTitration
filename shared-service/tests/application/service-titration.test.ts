@@ -6,6 +6,9 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { QueryStatus, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
+import type { RequestContext } from "../../../contracts/src/runtime.js";
+import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { TitrationRunDriver } from "../../src/application/tasks/titration-run-driver.js";
 import { RuntimeWaitClock } from "../../src/infrastructure/runtime/runtime-wait-clock.js";
@@ -18,16 +21,41 @@ import { createTitrationInspectionInput } from "../fixtures/titration-inspection
 import { replayVisionObservation } from "../fixtures/vision-ready-observation.js";
 import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
 
-it("应用受理单滴定后只启动一次运行，完成后释放实验名额", async () => {
-  const seed = createTitrationInspectionInput("1150", "2");
+async function reviseAndResume(app: ServiceApplication, task: SimulationTaskEntity, request: RequestContext) {
+  const revision = { task_id: task.entity_id, expected_task_version: task.value.task_version, expected_plan_revision: task.value.plan_revision,
+    pause_id: task.value.pause!.pause_id, declared_current_volume_ml: 0.000575, additional_budget_ml: 0.0001,
+    reason: "复核目标管液量", authorization_source: "操作者授权" };
+  const call = { ...request, request_id: randomUUID() };
+  const vision = { ...call, principal: { ...call.principal, purpose: ClientPurpose.Vision } };
+  expect(await app.reviseTitrationBudget(vision, revision)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.PermissionDenied } });
+  const result = await app.reviseTitrationBudget(call, revision);
+  expect(result).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded, result: { status: TaskStatus.Paused, plan_revision: 2 } } });
+  expect(await app.reviseTitrationBudget(call, { ...revision, resume_after_revision: false })).toMatchObject({ status: AdmissionStatus.Duplicate });
+  expect(await app.reviseTitrationBudget({ ...call, request_id: randomUUID() }, revision)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.TaskVersionConflict } });
+  const view = await app.query(ServiceOperation.TaskGet, request.principal, { task_id: task.entity_id });
+  if (view.status !== QueryStatus.Ok || !view.data.pause) throw new Error(JSON.stringify(view));
+  const resume = { task_id: task.entity_id, expected_task_version: view.data.task_version, expected_plan_revision: view.data.plan_revision, pause_id: view.data.pause.pause_id };
+  const context = { ...request, request_id: randomUUID() };
+  const resumed = await app.resumeTitration(context, resume);
+  expect(resumed, JSON.stringify(resumed)).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded, result: { status: TaskStatus.Running, plan_revision: 2 } } });
+  expect(await app.resumeTitration(context, resume)).toMatchObject({ status: AdmissionStatus.Duplicate });
+}
+
+it.each([false, true])("应用完成单滴定并释放实验名额，修订预算 %s", async revise => {
+  const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), clock = new RuntimeWaitClock();
   const instance = env.options.service_instance_id, device_id = seed.device.entity_id;
   const vision = new SimulatedVisionPort({ clock, connection_id: randomUUID() });
+  let reviews = 0;
   const factory = vi.fn(() => new TitrationRunDriver({ ...env.options, store: env.writer, next_id: randomUUID, clock, vision,
     vision_ready_timeout_ms: 1000, client: {
-      async nextDose() { return { request_id: randomUUID(), logical_operation_id: randomUUID(), volume_ml: 0.000575 }; },
-      async review({ final_review_id }) { return { final_review_id, outcome: FinalReviewOutcome.Completed }; },
+      async nextDose(window) {
+        return { request_id: randomUUID(), logical_operation_id: randomUUID(), volume_ml: window.binding.plan_revision === 1 ? 0.000575 : 0.0001 };
+      },
+      async review({ final_review_id }) {
+        return { final_review_id, outcome: ++reviews === 1 && revise ? FinalReviewOutcome.NeedsMore : FinalReviewOutcome.Completed };
+      },
     } }));
   const app = new ServiceApplication({ service_instance_id: instance, initial_active_task_id: null, admission: new RequestAdmission(instance),
     authorize: () => null, validateCurrentIdentity: () => null, clock, uuid: randomUUID, store: env.writer,
@@ -45,9 +73,13 @@ it("应用受理单滴定后只启动一次运行，完成后释放实验名额"
     expect(accepted).toMatchObject({ record: { result: { status: TaskStatus.Accepted, task_version: 1 } } });
     expect(await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan))).toMatchObject({ record: accepted.record });
     await app.drain();
-    expect(factory).toHaveBeenCalledTimes(1);
+    if (revise) {
+      await reviseAndResume(app, env.writer.readTask(task_id)!, request);
+      await app.drain();
+    }
+    expect(factory).toHaveBeenCalledTimes(revise ? 2 : 1);
     expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok, data: {
-      status: TaskStatus.Succeeded, execution_blocked: null, progress: { stage: TitrationStage.Done, used_steps: "23" },
+      status: TaskStatus.Succeeded, execution_blocked: null, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" },
     } });
     const replay = replayVisionObservation(env);
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));

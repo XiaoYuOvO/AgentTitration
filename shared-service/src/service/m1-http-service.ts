@@ -22,10 +22,15 @@ import type { M1VisionSocket } from "./m1-vision-socket.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { WaitTaskControlHttpSchema } from "../../../contracts/src/wait-task-control.js";
 import type { WaitTaskControlHttp } from "../../../contracts/src/wait-task-control.js";
+import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema } from "../../../contracts/src/titration-management.js";
+import type { TaskResumeHttp, TitrationBudgetManagementHttp } from "../../../contracts/src/titration-management.js";
+import type { AdmissionResult } from "../ports/admission.js";
+import type { WaitTaskControlView } from "../../../contracts/src/wait-task-control.js";
 
-const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Resume, TaskCommitOperation.Cancel] as const;
+const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
-const writePaths = new Set(["/v1/tasks", ...waitControls.map(waitControlPath)]);
+const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
+const writePaths = new Set(["/v1/tasks", resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
@@ -147,6 +152,30 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         });
       });
   }
+  function controlResponse(request: FastifyRequest, reply: FastifyReply, request_id: string, result: AdmissionResult<WaitTaskControlView>) {
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  }
+  app.post<{ Params: TaskGetInput; Body: TaskResumeHttp }>(resumePath,
+    { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: TaskResumeHttpSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const context = { service_instance_id, request_id, principal: principal(request) }, task_id = request.params.task_id;
+      const application = options.application;
+      const result = "pause_id" in input
+        ? await application.resumeTitration?.(context, { task_id, ...input })
+        : await application.controlWait?.(TaskCommitOperation.Resume, context, { task_id, ...input });
+      return result ? controlResponse(request, reply, request_id, result)
+        : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "任务恢复不可用。"));
+    });
+  app.post<{ Params: TaskGetInput; Body: TitrationBudgetManagementHttp }>(budgetPath,
+    { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: TitrationBudgetManagementHttpSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.reviseTitrationBudget?.({ service_instance_id, request_id, principal: principal(request) },
+        { task_id: request.params.task_id, ...input });
+      return result ? controlResponse(request, reply, request_id, result)
+        : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "滴定预算修订不可用。"));
+    });
   if (vision) {
     app.get("/v1/events", { websocket: true, onRequest: guard(Capability.VisionBusiness), preHandler: async (request, reply) => {
       if (request.ws && !vision.available()) return sendError(request, reply, failure(ApiErrorCode.ResourceLimit, "视觉连接已占用。"));

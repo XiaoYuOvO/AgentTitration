@@ -5,7 +5,7 @@ import type { CommitResult, Correlation, WriteResult } from "../../../../contrac
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import type { VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import type { ResumeVisionWindowIdentity, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy } from "../../domain/collections.js";
 import type { Clock } from "../../ports/clock.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
@@ -23,6 +23,7 @@ import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js
 export interface TitrationStartStore extends SimulationBusinessPort {
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult>;
   openVisionWindow(session: TitrationVisionSession, binding_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
+  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity): Promise<CommitResult>;
 }
 export type TitrationStartOptions = WaterDispenseExecutorOptions & Readonly<{
   store: TitrationStartStore; vision: VisionPort; clock: Clock; vision_ready_timeout_ms: number;
@@ -113,18 +114,40 @@ export class TitrationStartDriver {
       position_anchor: { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id }, correlation: request.correlation });
     if (result.status !== WaterDispenseExecutionStatus.Succeeded) throw new StartError(TitrationStartCode.TransferFailed, { cause: result.code });
   }
-  private async open(request: TitrationStartRequest): Promise<TitrationStartResult> {
-    const options = this.options, id = options.next_id, binding_id = id(), { task } = this.read(request.task_id), parent = activeParent(task, request);
+  async resume(identity: ResumeVisionWindowIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
+    const task = this.read(identity.input.task_id).task, parent = task.value.progress;
+    check(task.value.status === TaskStatus.Paused && parent?.action === ActionType.Titrate && !parent.completed);
+    check(task.value.task_version === identity.input.expected_task_version && task.value.plan_revision === identity.input.expected_plan_revision
+      && task.value.pause?.pause_id === identity.input.pause_id);
+    check(this.options.authorization().mode === SendAuthorizationMode.Normal && authorize(), TitrationStartCode.StorageUnavailable);
+    return this.openSession(task, parent, async (session, binding_id) => {
+      signal.throwIfAborted();
+      check(authorize(), TitrationStartCode.StorageUnavailable);
+      return this.options.store.resumeTitrationWindow(session, binding_id, { ...identity, now_ms: this.options.now() });
+    }, signal);
+  }
+  private open(request: TitrationStartRequest): Promise<TitrationStartResult> {
+    const { task } = this.read(request.task_id), parent = activeParent(task, request), { store, next_id: id, now } = this.options;
+    return this.openSession(task, parent, (session, binding_id) => store.openVisionWindow(session, binding_id, {
+      commit_id: id(), operation_id: id(), dose_epoch: id(), now_ms: now(),
+    }));
+  }
+  private async openSession(task: SimulationTaskEntity, parent: ReturnType<typeof activeParent>,
+    commit: (session: TitrationVisionSession, binding_id: string) => Promise<CommitResult>, signal?: AbortSignal): Promise<TitrationStartResult> {
+    const options = this.options, binding_id = options.next_id();
+    signal?.throwIfAborted();
     const session = new TitrationVisionSession({ vision: options.vision, clock: options.clock, service_instance_id: options.service_instance_id,
       vision_ready_timeout_ms: options.vision_ready_timeout_ms, read: task_id => this.current(task_id) });
+    const cancel = () => { session.release(binding_id); };
+    signal?.addEventListener("abort", cancel, { once: true });
     try {
       await session.prepare({ task_id: task.entity_id, expected_task_version: task.value.task_version, binding_id,
         identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id } });
       const ready = await options.store.recordVisionReady(session, binding_id);
       check(ready.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
-      const opened = await options.store.openVisionWindow(session, binding_id, { commit_id: id(), operation_id: id(), dose_epoch: id(), now_ms: options.now() });
-      check(opened.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
+      check((await commit(session, binding_id)).status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
       return { status: TitrationStartStatus.Ready, task: this.read(task.entity_id).task, session, binding_id };
-    } catch (error) { session.release(binding_id); throw error; }
+    } catch (error) { cancel(); throw error; }
+    finally { signal?.removeEventListener("abort", cancel); }
   }
 }

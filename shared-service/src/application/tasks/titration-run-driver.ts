@@ -6,6 +6,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import type { TitrationBrakeControl } from "./titration-segment-execution.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
+import type { ResumeVisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationDoseDriver, TitrationDoseStatus } from "./titration-dose-driver.js";
@@ -29,7 +30,8 @@ export enum TitrationRunCode {
   Busy = "busy", Cancelled = "cancelled", InvalidWindow = "invalid_window", VisionUnavailable = "vision_unavailable",
   RefillRequired = "refill_required", HistoricalRequest = "historical_request", PauseNotDurable = "pause_not_durable",
 }
-type Ready = Extract<TitrationStartResult, { status: TitrationStartStatus.Ready }>;
+export type ReadyTitrationRun = Extract<TitrationStartResult, { status: TitrationStartStatus.Ready }>;
+type Ready = ReadyTitrationRun;
 type DoseFailure = Extract<TitrationDoseResult, { status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked }>;
 export type TitrationRunResult = Exclude<TitrationStartResult, Ready> | TitrationFinishResult | DoseFailure
   | Readonly<{ status: TitrationRunStatus.Blocked; code: TitrationRunCode }>;
@@ -54,13 +56,21 @@ export class TitrationRunDriver {
     this.dose = new TitrationDoseDriver(options);
     this.finish = new TitrationFinishDriver({ ...options, reviewer: options.client });
   }
-  async execute(input: TitrationStartRequest, signal: AbortSignal): Promise<TitrationRunResult> {
+  prepareResume(identity: ResumeVisionWindowIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
+    return this.start.resume(identity, signal, authorize);
+  }
+  execute(input: TitrationStartRequest, signal: AbortSignal): Promise<TitrationRunResult> {
+    return this.executeFrom(async () => { signal.throwIfAborted(); return this.start.execute(input); }, signal);
+  }
+  continueResumed(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
+    return this.executeFrom(async () => ready, signal);
+  }
+  private async executeFrom(prepare: () => Promise<TitrationStartResult>, signal: AbortSignal): Promise<TitrationRunResult> {
     if (this.active) return { status: TitrationRunStatus.Blocked, code: TitrationRunCode.Busy };
     this.active = true;
     let ready: Ready | undefined;
     try {
-      signal.throwIfAborted();
-      const started = await this.start.execute(input);
+      const started = await prepare();
       if (started.status !== TitrationStartStatus.Ready) return started;
       ready = started;
       return await this.run(ready, signal);

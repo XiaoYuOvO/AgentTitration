@@ -43,6 +43,10 @@ import { StartupArmError, StartupArmErrorCode } from "./tasks/startup-arm-transi
 import { StartupInspectionError } from "./actions/startup-inspection-context.js";
 import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
 import type { TitrationRunDriver } from "./tasks/titration-run-driver.js";
+import { TitrationFinishStatus } from "./tasks/titration-finish-driver.js";
+import { ServiceTitrationTaskCode } from "./service-task-drivers.js";
+import { ServiceTitrationManagement } from "./service-titration-management.js";
+import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { ServiceWaitRun } from "./service-wait-run.js";
 import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
 import type { LocalTaskRequest } from "./tasks/local-task-runner.js";
@@ -67,7 +71,7 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "continueResumed">;
   shutdown_signal?: AbortSignal;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
@@ -202,6 +206,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly blocked = new Map<string, ServiceExecutionBlockedCode>();
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
+  private readonly titrationManagement: ServiceTitrationManagement;
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
@@ -217,6 +222,23 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
+    this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial,
+      task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
+      (driver, ready, signal) => {
+        const task_id = ready.task.entity_id;
+        this.blocked.delete(task_id);
+        this.track(task_id, async () => {
+          const result = await driver.continueResumed(ready, signal);
+          if ("code" in result) return result.code;
+          return result.status === TitrationFinishStatus.Completed ? null : ServiceTitrationTaskCode.TaskPaused;
+        });
+      });
+  }
+  reviseTitrationBudget(context: RequestContext, input: TitrationBudgetManagementInput) {
+    return this.titrationManagement.revise(context, input);
+  }
+  resumeTitration(context: RequestContext, input: TitrationResumeInput) {
+    return this.titrationManagement.resume(context, input);
   }
   async query<K extends QueryOperation>(operation: K, principal: Principal, input: OperationInput<K>): Promise<QueryResult<OperationOutput<K>>> {
     const invalid = this.options.validateCurrentIdentity(principal);
@@ -327,7 +349,10 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private start(prepared: PreparedServiceTask): void {
     const task_id = prepared.draft.changes[0].entity_id;
-    const pending = prepared.drive(this.commits, this.serial).catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
+    this.track(task_id, () => prepared.drive(this.commits, this.serial));
+  }
+  private track(task_id: string, drive: () => Promise<ServiceTaskFailureCode | null>): void {
+    const pending = drive().catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
       const task = this.options.store.readTask(task_id);
       if (this.wait?.task_id === task_id) this.wait = null;
       if (code === null && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
