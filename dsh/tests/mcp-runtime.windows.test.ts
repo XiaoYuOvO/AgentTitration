@@ -108,6 +108,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect((await callMcp(client, McpToolName.ResumeExecution, stale)).body).toMatchObject({ status: 409,
       value: { request_registered: false, error: { code: "TASK_VERSION_CONFLICT" } } });
     const request = { ...stale, expected_task_version: before.task_version + 1, request_id: randomUUID() };
+    const pausedTask = (await currentTask())!;
+    const budgetScope = { task_id, service_instance_id, expected_task_version: pausedTask.task_version,
+      expected_plan_revision: pausedTask.plan_revision, pause_id: pausedTask.pause!.pause_id };
+    expect((await callMcp(client, McpToolName.ReviseTitrationBudget, { ...budgetScope, declared_current_volume_ml: 0,
+      additional_budget_ml: 0.01, reason: "测试任务类型检查", authorization_source: "测试授权" })).body).toMatchObject({ status: 409,
+      value: { request_registered: false, error: { code: "TASK_STATE_CONFLICT" } } });
+    expect((await callMcp(client, McpToolName.ResumeExecution, budgetScope)).body).toMatchObject({ status: 409,
+      value: { request_registered: false, error: { code: "TASK_STATE_CONFLICT" } } });
     const restored = await callMcp(client, McpToolName.ResumeExecution, request);
     expect(restored.body).toMatchObject({ status: 202, value: { data: { result: { status: TaskStatus.Running } } } });
     expect((await callMcp(client, McpToolName.ResumeExecution, request)).body["value"]).toEqual(restored.body["value"]);

@@ -3,6 +3,8 @@ import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../contracts/src/wait-task-control.js";
+import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
+import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -12,6 +14,7 @@ export enum McpToolName {
   PauseExecution = "pause_execution",
   ResumeExecution = "resume_execution",
   CancelExecution = "cancel_execution",
+  ReviseTitrationBudget = "revise_titration_budget",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export enum McpReturnReason {
@@ -54,5 +57,13 @@ export const RequestStatusSchema = Type.Object({ request_id: Uuid,
 export const WaitControlSchema = Type.Object({ ...WaitTaskControlInputSchema.properties,
   service_instance_id: WaitTaskControlHttpSchema.properties.service_instance_id, request_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
+const resumeProperties = { ...WaitControlSchema.properties, ...TitrationResumeInputSchema.properties };
+const titrationResume = Type.Object(resumeProperties, { additionalProperties: false });
+export const ResumeControlSchema = Object.assign(Type.Union([WaitControlSchema, titrationResume], {
+  additionalProperties: false, properties: { ...resumeProperties, expected_plan_revision: Type.Optional(resumeProperties.expected_plan_revision),
+    pause_id: Type.Optional(resumeProperties.pause_id) },
+}), { type: WaitControlSchema.type });
+export const ReviseTitrationBudgetSchema = Type.Object({ ...TitrationBudgetManagementInputSchema.properties,
+  service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, { additionalProperties: false });
 export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Literal(McpDiagnosticSection.Service, { default: McpDiagnosticSection.Service })) },
   { additionalProperties: false });

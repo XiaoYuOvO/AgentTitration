@@ -30,11 +30,17 @@ import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.j
 
 import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
 import { WaitTaskControlInputSchema } from "../../contracts/src/wait-task-control.js";
+import { TitrationBudgetManagementInputSchema } from "../../contracts/src/titration-management.js";
+import { TitrationResumeInputSchema } from "../../contracts/src/vision-window-commit.js";
 import type { WaitTaskControlOperation } from "../../contracts/src/wait-task-control.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 const validateWaitControl = createValidator(WaitTaskControlInputSchema);
 const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
+const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
+const budgetOptions = ["declared-current-volume-ml", "additional-budget-ml", "reason", "authorization-source"] as const;
+const validateTitrationResume = createValidator(TitrationResumeInputSchema);
+const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
 export enum CliCommandKind {
   Init = "init",
   ServiceStatus = "service status",
@@ -45,6 +51,7 @@ export enum CliCommandKind {
   TaskLogs = "task logs",
   TaskPause = "task pause",
   TaskResume = "task resume",
+  TaskReviseBudget = "task revise-budget",
   TaskCancel = "task cancel",
   RequestStatus = "request status",
 }
@@ -57,7 +64,8 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskStatus]: ["task-id"],
   [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskPause]: controlOptions,
-  [CliCommandKind.TaskResume]: controlOptions,
+  [CliCommandKind.TaskResume]: [...controlOptions, ...resumeOptions],
+  [CliCommandKind.TaskReviseBudget]: [...controlOptions, ...resumeOptions, ...budgetOptions],
   [CliCommandKind.TaskCancel]: controlOptions,
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
 });
@@ -65,7 +73,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", ...controlOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock"]);
 class CliError extends Error {
@@ -208,10 +216,10 @@ class TaskLogsCommand extends ConnectedCliCommand {
       response_schema: TaskLogsResponseSchema, timeout_ms });
   }
 }
-class WaitControlCommand extends ConnectedCliCommand {
-  constructor(private readonly operation: WaitTaskControlOperation) { super(); }
+class TaskControlCommand extends ConnectedCliCommand {
+  constructor(private readonly operation: WaitTaskControlOperation | "budget-revisions") { super(); }
 
-  private input(options: Map<string, string>) {
+  protected input(options: Map<string, string>) {
     const version = required(options, "expected-task-version");
     if (!/^[1-9]\d*$/u.test(version)) fail(CliErrorCode.InvalidArguments);
     const checked = validateWaitControl({ task_id: uuid(required(options, "task-id")), expected_task_version: Number(version) });
@@ -227,9 +235,33 @@ class WaitControlCommand extends ConnectedCliCommand {
 
   override request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
-    const { task_id, expected_task_version } = this.input(options);
-    return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id}/${this.operation}`, body: { expected_task_version },
+    const { task_id, ...body } = this.input(options);
+    return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id}/${this.operation}`, body,
       request_id: uuid(options.get("request-id") ?? randomUUID()), response_schema: TaskSubmitResponseSchema, timeout_ms });
+  }
+}
+function resumeFields(options: Map<string, string>) {
+  const revision = required(options, "expected-plan-revision");
+  if (!/^[1-9]\d*$/u.test(revision)) fail(CliErrorCode.InvalidArguments);
+  return { expected_plan_revision: Number(revision), pause_id: uuid(required(options, "pause-id")) };
+}
+class ResumeCommand extends TaskControlCommand {
+  constructor() { super(TaskCommitOperation.Resume); }
+  override input(options: Map<string, string>) {
+    const base = super.input(options);
+    if (!options.has("expected-plan-revision") && !options.has("pause-id")) return base;
+    const checked = validateTitrationResume({ ...base, ...resumeFields(options) });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+}
+class BudgetRevisionCommand extends TaskControlCommand {
+  constructor() { super("budget-revisions"); }
+  override input(options: Map<string, string>) {
+    const checked = validateBudgetRevision({ ...super.input(options), ...resumeFields(options),
+      declared_current_volume_ml: Number(required(options, "declared-current-volume-ml")),
+      additional_budget_ml: Number(required(options, "additional-budget-ml")),
+      reason: required(options, "reason"), authorization_source: required(options, "authorization-source") });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
   }
 }
 class RequestStatusCommand extends ConnectedCliCommand {
@@ -248,9 +280,10 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
   [CliCommandKind.TaskLogs]: new TaskLogsCommand(),
-  [CliCommandKind.TaskPause]: new WaitControlCommand(TaskCommitOperation.Pause),
-  [CliCommandKind.TaskResume]: new WaitControlCommand(TaskCommitOperation.Resume),
-  [CliCommandKind.TaskCancel]: new WaitControlCommand(TaskCommitOperation.Cancel),
+  [CliCommandKind.TaskPause]: new TaskControlCommand(TaskCommitOperation.Pause),
+  [CliCommandKind.TaskResume]: new ResumeCommand(),
+  [CliCommandKind.TaskReviseBudget]: new BudgetRevisionCommand(),
+  [CliCommandKind.TaskCancel]: new TaskControlCommand(TaskCommitOperation.Cancel),
   [CliCommandKind.RequestStatus]: new RequestStatusCommand(),
 });
 async function execute(argv: readonly string[]): Promise<CliCommandResult> {

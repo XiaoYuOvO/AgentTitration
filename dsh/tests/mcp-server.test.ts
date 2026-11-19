@@ -16,7 +16,7 @@ describe("MCP 工具发现与输入边界", () => {
     await client.connect(clientTransport);
     return client;
   }
-  it("只公布4个已接入工具，Schema可直接校验，记录首轮工具上下文", async () => {
+  it("公布已接入工具和可直接校验的参数 Schema", async () => {
     const client = await connect(), { tools } = await client.listTools();
     expect(tools.map(tool => tool.name)).toEqual(Object.values(McpToolName));
     expect(tools.every(tool => tool.inputSchema.additionalProperties === false)).toBe(true);
