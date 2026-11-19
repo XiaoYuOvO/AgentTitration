@@ -11,6 +11,7 @@ import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
 import { VisionProjectCreateRecordSchema } from "../../../../contracts/src/vision-project-create.js";
+import { ReconciliationSubmitRecordSchema } from "../../../../contracts/src/reconciliation-submit.js";
 
 export enum JournalReplayStatus {
   VerifiedPrefix = "verified_prefix",
@@ -25,7 +26,8 @@ export class JournalReplayError extends Error {
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
 type BusinessEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
-type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved | JournalEventType.VisionProjectCommitted;
+type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+  | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
@@ -70,6 +72,17 @@ class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionPr
     business.publishVisionProject(checked.value.payload.project);
   }
 }
+class ReconciliationReplayHandler extends ReplayHandler<JournalEventType.ReconciliationCommitted> {
+  override readonly event_type = JournalEventType.ReconciliationCommitted;
+  private readonly validate = createValidator(ReconciliationSubmitRecordSchema);
+  override apply(record: RecordData, { business, receipt }: ReplayContext): void {
+    const checked = this.validate(record);
+    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid reconciliation record.");
+    try { business.publishReconciliation(checked.value.payload, receipt); }
+    catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit,
+      error instanceof Error ? error.message : "Invalid reconciliation history."); }
+  }
+}
 class SendIntentReplayHandler extends FactReplayHandler<JournalEventType.SendIntent> { override readonly event_type = JournalEventType.SendIntent; }
 class ProtocolRegisteredReplayHandler extends FactReplayHandler<JournalEventType.ProtocolRegistered> { override readonly event_type = JournalEventType.ProtocolRegistered; }
 class DeviceObservationReplayHandler extends FactReplayHandler<JournalEventType.DeviceObservation> { override readonly event_type = JournalEventType.DeviceObservation; }
@@ -108,6 +121,7 @@ class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsol
 const handlers = Object.freeze({
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
+  [JournalEventType.ReconciliationCommitted]: new ReconciliationReplayHandler(),
   [JournalEventType.VisionContextCommitted]: new VisionWindowReplayHandler(),
   [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionReplayHandler(),
   [JournalEventType.SendIntent]: new SendIntentReplayHandler(),

@@ -13,6 +13,9 @@ import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
 import { VisionProjectCreateDraftSchema } from "../../../../contracts/src/vision-project-create.js";
 import type { VisionProjectCreateDraft } from "../../../../contracts/src/vision-project-create.js";
+import { ReconciliationSubmitDraftSchema } from "../../../../contracts/src/reconciliation-submit.js";
+import type { ReconciliationSubmitDraft } from "../../../../contracts/src/reconciliation-submit.js";
+import { checkReconciliationSubmission } from "../../domain/reconciliation-submission.js";
 import { TitrationVisionSession } from "../../application/tasks/titration-vision-session.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -63,6 +66,7 @@ import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
 
 const validateVisionProjectDraft = createValidator(VisionProjectCreateDraftSchema);
+const validateReconciliationDraft = createValidator(ReconciliationSubmitDraftSchema);
 
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
@@ -473,6 +477,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   readVisionProjects() { return this.business.readVisionProjects(); }
   readReconciliation() { return this.business.readReconciliation(); }
+
+  recordReconciliation(draft: ReconciliationSubmitDraft, authorized: () => boolean): Promise<WriteResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    const checked = validateReconciliationDraft(structuredClone(draft));
+    if (!checked.valid || this.options.enable_simulation_commits !== true) return Promise.resolve(this.rejected("Invalid reconciliation draft."));
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      if (this.recoveryPending || !authorized()) return this.rejected("Reconciliation requires current authorization and verified storage.");
+      const input = checked.value.payload;
+      if (checkReconciliationSubmission(this.business.readReconciliation(), input) !== null) {
+        return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
+      }
+      const result = await this.append(checked.value);
+      if (result.status === WriteStatus.Durable) this.business.publishReconciliation(input, result.receipt);
+      return result;
+    });
+  }
 
   recordTailIsolation(evidence_id: string): Promise<WriteResult> {
     const denied = this.admissionError();

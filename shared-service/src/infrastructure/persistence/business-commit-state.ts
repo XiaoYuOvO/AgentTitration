@@ -42,6 +42,7 @@ import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
+import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
@@ -151,6 +152,9 @@ export class BusinessCommitState {
   private reconciliation = new ReconciliationCaseLedger();
 
   readReconciliation() { return this.reconciliation.read(this.entities, this.facts.values()); }
+  publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt): void {
+    this.reconciliation.apply(input, this.entities, this.facts.values(), receipt);
+  }
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
 

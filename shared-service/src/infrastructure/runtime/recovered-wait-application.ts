@@ -95,7 +95,8 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: visionProjects.resources() }), supported_plans: this.supportedPlans,
       vision_projects: visionProjects,
-      reconciliation: () => writer.readReconciliation(),
+      reconciliation: () => writer.readReconciliation(), record_reconciliation: writer.recordReconciliation.bind(writer),
+      reconciliation_writable: () => this.journalWritable(),
       pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
@@ -108,9 +109,12 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });
   }
-  private writable(): boolean {
+  private journalWritable(): boolean {
     const state = this.recovery.writer.status();
-    return this.enabled && !state.fault && !state.recovery_pending && (this.device?.healthy() ?? true);
+    return this.enabled && !state.fault && !state.recovery_pending;
+  }
+  private writable(): boolean {
+    return this.journalWritable() && (this.device?.healthy() ?? true);
   }
   override visionSocket(): M1VisionSocket | undefined { return this.vision; }
   override activate(): void { this.enabled = true; }

@@ -16,7 +16,7 @@ import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
-import { ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
+import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
@@ -604,6 +604,16 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const denied = await fetch(`http://127.0.0.1:${restarted.found.port}/v1/reconciliations/${reconciliation_id}`,
       { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` }, signal: AbortSignal.timeout(10000) });
     expect(denied.status).toBe(403);
+    const stale = await callMcp(fresh, McpToolName.SubmitDeviceReconciliation, {
+      reconciliation_id, service_instance_id: restarted.found.service_instance_id,
+      expected_reconciliation_version: cases!.items[0]!.version + 1, expected_device_state_version: cases!.items[0]!.device_state_version,
+      observations: [{ kind: ReconciliationItemKind.HistoricalEffect, operation_id: randomUUID(),
+        basis: ReconciliationBasis.OperatorDeclared, disposition: HistoricalEffectDisposition.UnreconstructableAcknowledged,
+        observed_at: new Date().toISOString(), note: "过期版本验证", evidence_ids: [] }],
+      reason: "核对版本验证", authorization_source: "测试授权",
+    });
+    expect(stale.result.isError).toBe(true);
+    expect(stale.body).toMatchObject({ status: 409, value: { request_registered: false, error: { code: "PRECONDITION_FAILED" } } });
     const busy = await callMcp(fresh, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: restarted.found.service_instance_id });
     expect(busy.result.isError).toBe(true);
     expect(busy.body).toMatchObject({ value: { request_registered: false, error: { code: "EXPERIMENT_BUSY" } } });

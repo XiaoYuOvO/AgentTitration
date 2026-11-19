@@ -26,6 +26,7 @@ import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../con
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
 import { VisionModelListInputSchema } from "../../contracts/src/vision-model-query.js";
 import { ReconciliationListInputSchema } from "../../contracts/src/reconciliation-query.js";
+import { ReconciliationSubmitInputSchema } from "../../contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
@@ -56,6 +57,7 @@ export enum CliCommandKind {
   DeviceStatus = "device status",
   LayoutGet = "layout get",
   ReconciliationGet = "reconciliation get",
+  ReconciliationSubmit = "reconciliation submit",
   VisionModelList = "vision model list",
   VisionModelGet = "vision model get",
   VisionProjectGet = "vision project get",
@@ -78,6 +80,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
+  [CliCommandKind.ReconciliationSubmit]: ["reconciliation-id", "observations", "service-instance-id", "request-id"],
   [CliCommandKind.VisionModelList]: ["limit", "cursor"],
   [CliCommandKind.VisionModelGet]: ["model-id"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
@@ -97,7 +100,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", "observations", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -269,6 +272,20 @@ class ReconciliationGetCommand extends ConnectedCliCommand {
       response_schema: ReconciliationListResponseSchema, timeout_ms });
   }
 }
+const validateReconciliationSubmit = createValidator(ReconciliationSubmitInputSchema);
+class ReconciliationSubmitCommand extends ConnectedCliCommand {
+  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
+    const request_id = uuid(required(options, "request-id"));
+    const raw = await readJsonInput(required(options, "observations"), CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateReconciliationSubmit({ ...raw, reconciliation_id: uuid(required(options, "reconciliation-id")) });
+    if (!checked.valid) fail(CliErrorCode.InvalidArguments);
+    const { reconciliation_id, ...body } = checked.value;
+    return client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id}/observations`, request_id, body,
+      response_schema: TaskSubmitResponseSchema, timeout_ms });
+  }
+}
 class VisionModelGetCommand extends ConnectedCliCommand {
   override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const id = uuid(required(options, "model-id"));
@@ -421,6 +438,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),
+  [CliCommandKind.ReconciliationSubmit]: new ReconciliationSubmitCommand(),
   [CliCommandKind.VisionModelList]: new VisionModelListCommand(),
   [CliCommandKind.VisionModelGet]: new VisionModelGetCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),

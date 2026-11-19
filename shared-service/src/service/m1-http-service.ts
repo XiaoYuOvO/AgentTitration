@@ -11,6 +11,8 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationGetInput, ReconciliationScope } from "../../../contracts/src/reconciliation-query.js";
+import { ReconciliationSubmitHttpSchema } from "../../../contracts/src/reconciliation-submit.js";
+import type { ReconciliationSubmitHttp } from "../../../contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
@@ -39,7 +41,8 @@ const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as 
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
 const projectCreatePath = "/v1/vision/projects";
-const writePaths = new Set(["/v1/tasks", projectCreatePath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
+const writePaths = new Set(["/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
@@ -172,6 +175,18 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     const { limit, ...input } = request.query;
     return query(request, reply, ReconciliationListResponseSchema, await options.application.query(ServiceOperation.ReconciliationsList, principal(request),
       { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+  });
+  app.post<{ Params: ReconciliationGetInput; Body: ReconciliationSubmitHttp }>(reconciliationSubmitPath, {
+    onRequest: guard(Capability.ReconciliationSubmit),
+    schema: { params: ReconciliationGetInputSchema, body: ReconciliationSubmitHttpSchema },
+  }, async (request, reply) => {
+    const { service_instance_id, request_id, ...input } = request.body;
+    const result = await options.application.submitReconciliation?.({ service_instance_id, request_id, principal: principal(request) },
+      { ...input, reconciliation_id: request.params.reconciliation_id });
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "核对登记不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.get<{ Params: ReconciliationGetInput }>("/v1/reconciliations/:reconciliation_id", {
     onRequest: guard(Capability.TaskRead), schema: { params: ReconciliationGetInputSchema },

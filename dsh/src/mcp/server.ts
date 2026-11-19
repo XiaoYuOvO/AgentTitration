@@ -13,7 +13,7 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
-  ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
+  ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
 import { waitForTask } from "./task-wait.js";
@@ -159,6 +159,23 @@ class ReconciliationTool extends ToolHandler<typeof GetDeviceReconciliationSchem
       response_schema: ReconciliationListResponseSchema, timeout_ms: 10000 }));
   }
 }
+class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconciliationSchema> {
+  readonly name = McpToolName.SubmitDeviceReconciliation;
+  readonly description = "登记历史影响的人工处置。";
+  constructor(connect: Connect) { super(SubmitDeviceReconciliationSchema, connect); }
+  override async execute(input: Static<typeof SubmitDeviceReconciliationSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    const { reconciliation_id, service_instance_id: expected, request_id: provided, ...body } = input;
+    const request_id = (provided ?? randomUUID()).toLowerCase();
+    try {
+      const { client, service_instance_id } = await this.connect();
+      if (expected.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      const result = await client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id.toLowerCase()}/observations`,
+        request_id, body, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+      return response({ ...result, request_id });
+    } catch (error) { return failure(error, request_id); }
+  }
+}
 type LabDataInput = Static<typeof QueryLabDataSchema>;
 abstract class LabDataCall<S extends McpLabDataSection> {
   abstract execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: S }>): Promise<CallToolResult>;
@@ -288,6 +305,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
+    [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
   });
   const names = createValidator(McpToolNameSchema);
   const closed = new AbortController();

@@ -3,7 +3,9 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectDestinationKind, JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { ReconciliationItemKind, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
-import type { ReconciliationCase, ReconciliationItem } from "../../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationCase, ReconciliationItem, SavedReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
+import { checkReconciliationSubmission } from "../../domain/reconciliation-submission.js";
 import type { DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
@@ -56,18 +58,34 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
 
 export class ReconciliationCaseLedger {
   private anchor: { reconciliation_id: string; version: number; versions: readonly (readonly [string, number])[] } | null = null;
+  private observations: SavedReconciliationObservation[] = [];
+
   remember(entities: Entities, receipt: DurableReceipt): void {
     const sources = collect(entities);
-    if (!sources) { this.anchor = null; return; }
+    if (!sources) {
+      this.anchor = null;
+      this.observations = [];
+      return;
+    }
     const { device, tasks, inventories } = sources;
     const versions = [device, ...tasks, ...inventories].map(entity => [entity.entity_id, entity.version] as const);
     if (this.anchor && sameValue(this.anchor.versions, versions)) return;
     this.anchor = { reconciliation_id: this.anchor?.reconciliation_id ?? receipt.event_id,
       version: (this.anchor?.version ?? 0) + 1, versions };
   }
+  apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt): void {
+    const anchor = this.anchor;
+    if (!anchor || checkReconciliationSubmission(this.read(entities, facts), input) !== null) {
+      throw new Error("Reconciliation submission does not match the published case.");
+    }
+    this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id })));
+    this.anchor = { ...anchor, version: anchor.version + 1 };
+  }
+
   fork(): ReconciliationCaseLedger {
     const copy = new ReconciliationCaseLedger();
     copy.anchor = structuredClone(this.anchor);
+    copy.observations = structuredClone(this.observations);
     return copy;
   }
   read(entities: Entities, facts: Iterable<DurableFact>): ReconciliationCase | null {
@@ -91,8 +109,10 @@ export class ReconciliationCaseLedger {
     return structuredClone({ reconciliation_id, version, status: ReconciliationStatus.Open,
       device_id: device.entity_id, device_state_version: device.value.device_state_version, device: device.value,
       tasks: tasks.map(({ value }) => ({ task_id: value.task_id, task_version: value.task_version, status: value.status })),
-      inventories: inventories.map(({ value }) => value), operations,
-      remaining_items: remaining(sources, ids, [...intents.values()].map(entry => entry.draft.payload)),
+      inventories: inventories.map(({ value }) => value), operations, observations: this.observations,
+      remaining_items: remaining(sources, ids, [...intents.values()].map(entry => entry.draft.payload)).filter(item =>
+        item.kind !== ReconciliationItemKind.HistoricalEffect || !this.observations.some(({ observation }) =>
+          observation.operation_id.toLowerCase() === item.operation_id.toLowerCase())),
     });
   }
 }

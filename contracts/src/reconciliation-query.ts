@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, Uuid, type DeepReadonly } from "./common.js";
+import { NonNegativeInteger, PositiveInteger, Timestamp, Uuid, type DeepReadonly } from "./common.js";
 import { DeviceResource, StateResourceSchema } from "./device.js";
 import { SimulationInventorySchema } from "./inventory.js";
 import { PageCursorSchema, PageInputSchema } from "./layout-query.js";
@@ -12,6 +12,18 @@ export enum ReconciliationItemKind {
   Stopped = "stopped", AxisReference = "axis_reference", ValveState = "valve_state", SyringeContents = "syringe_contents",
   TargetContents = "target_contents", SourceStock = "source_stock", HistoricalEffect = "historical_effect",
 }
+export enum ReconciliationBasis { OperatorDeclared = "operator_declared" }
+export enum HistoricalEffectDisposition {
+  OperatorAccounted = "operator_accounted",
+  UnreconstructableAcknowledged = "unreconstructable_acknowledged",
+}
+export const HistoricalEffectObservationSchema = Type.Object({
+  kind: Type.Literal(ReconciliationItemKind.HistoricalEffect), operation_id: Uuid,
+  basis: Type.Literal(ReconciliationBasis.OperatorDeclared), disposition: Type.Enum(HistoricalEffectDisposition),
+  observed_at: Timestamp, note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]),
+}, { additionalProperties: false });
+const savedObservation = Type.Object({ observation: HistoricalEffectObservationSchema, event_id: Uuid }, { additionalProperties: false });
+export type SavedReconciliationObservation = DeepReadonly<Static<typeof savedObservation>>;
 const nullableId = Type.Union([Uuid, Type.Null()]);
 const item = Type.Union([
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.Stopped), resource_id: StateResourceSchema }, { additionalProperties: false }),
@@ -30,7 +42,7 @@ export const ReconciliationCaseSchema = Type.Object({ ...summary.properties, dev
   tasks: Type.Array(Type.Object({ task_id: Uuid, task_version: PositiveInteger, status: TaskStatusSchema }, { additionalProperties: false })),
   inventories: Type.Array(SimulationInventorySchema),
   operations: Type.Array(Type.Object({ operation_id: Uuid, event_id: nullableId, request_id: nullableId, task_id: nullableId }, { additionalProperties: false })),
-  remaining_items: Type.Array(item),
+  observations: Type.Array(savedObservation), remaining_items: Type.Array(item),
 }, { additionalProperties: false });
 export const ReconciliationGetInputSchema = Type.Object({ reconciliation_id: Uuid }, { additionalProperties: false });
 export const ReconciliationListInputSchema = Type.Object({ scope: Type.Optional(Type.Enum(ReconciliationScope)), ...PageInputSchema.properties },

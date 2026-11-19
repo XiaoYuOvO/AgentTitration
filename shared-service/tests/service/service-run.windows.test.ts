@@ -20,7 +20,8 @@ import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-o
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
-import { ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
+import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
+import { ReconciliationSubmittedSchema } from "../../../contracts/src/reconciliation-submit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -721,6 +722,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       return detail.value.data;
     };
     const beforeRestart = await readCase(found);
+    const operation_id = paused.inflight_unit!.operation_id;
+    const observation = { kind: ReconciliationItemKind.HistoricalEffect, operation_id, basis: ReconciliationBasis.OperatorDeclared,
+      disposition: HistoricalEffectDisposition.UnreconstructableAcknowledged, observed_at: new Date().toISOString(),
+      note: "已核对现场，原段执行量无法重建。", evidence_ids: [] };
+    const input = { expected_reconciliation_version: beforeRestart.version, expected_device_state_version: beforeRestart.device_state_version,
+      expected_task_version: paused.task_version, observations: [observation], reason: "登记现场核对", authorization_source: "测试授权" };
+    const request_id = randomUUID(), file = join(runtime, "reconciliation-observations.json");
+    await writeFile(file, JSON.stringify(input));
+    const submit = (id: string) => cli(["reconciliation", "submit", "--runtime", runtime, "--observations", file,
+      "--reconciliation-id", beforeRestart.reconciliation_id, "--service-instance-id", found.service_instance_id, "--request-id", id]).result;
+    const denied = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations/${beforeRestart.reconciliation_id}/observations`, {
+      method: "POST", headers: { Authorization: `Bearer ${credentials.value.entries.vision.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, service_instance_id: found.service_instance_id, request_id }), signal: AbortSignal.timeout(10000),
+    });
+    expect(denied.status).toBe(403);
+    const recorded = await submit(request_id);
+    expect(recorded.code, recorded.text).toBe(0);
+    expect(recorded.value).toMatchObject({ value: { request_registered: true, data: { status: "succeeded" } } });
+    const receipt = recorded.value as { value: { data: { result: unknown } } };
+    const result = createValidator(ReconciliationSubmittedSchema)(receipt.value.data.result);
+    expect(result.valid).toBe(true);
+    expect(receipt.value.data.result).toMatchObject({ version: beforeRestart.version + 1,
+      device_state_version: beforeRestart.device_state_version });
+    expect((await submit(request_id)).value).toMatchObject({ value: receipt.value });
+    expect((await submit(randomUUID())).value).toMatchObject({ status: 409, value: { request_registered: false,
+      error: { code: "PRECONDITION_FAILED" } } });
     await stopped(running);
     const device_id = config.value.data.simulation_device_id;
     const saved = await state(runtime, device_id, source.source_id, task_id);
@@ -732,7 +759,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered).toMatchObject({ progress: paused.progress, budgets: paused.budgets, inflight_unit: paused.inflight_unit,
       pause: { reason: "device_unknown", locked: true }, execution_blocked: "RECOVERY_REQUIRED" });
-    const operation_id = paused.inflight_unit!.operation_id;
     const intent = saved.intents.find(record => record.payload.operation_id === operation_id);
     expect(intent).toBeDefined();
     const afterRestart = await readCase(next);
@@ -740,7 +766,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(afterRestart.version).toBeGreaterThan(beforeRestart.version);
     expect(afterRestart.operations).toContainEqual({ operation_id, task_id, event_id: intent!.event_id,
       request_id: intent!.correlation.request_id ?? null });
-    expect(afterRestart.remaining_items).toContainEqual({ kind: ReconciliationItemKind.HistoricalEffect, operation_id });
+    expect(afterRestart.observations).toEqual([{ observation, event_id: expect.any(String) }]);
+    expect(afterRestart.remaining_items).not.toContainEqual({ kind: ReconciliationItemKind.HistoricalEffect, operation_id });
     await stopped(restarted);
     const replayed = await state(runtime, device_id, source.source_id, task_id);
     expect(replayed.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });

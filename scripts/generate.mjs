@@ -20,6 +20,7 @@ import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskA
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
+import { ReconciliationSubmitHttpSchema, ReconciliationSubmittedSchema, ReconciliationSubmitRecordSchema } from "../dist/contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../dist/contracts/src/service-http.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
 import { VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
@@ -234,6 +235,9 @@ const schemas = {
   ReconciliationListInput: ReconciliationListInputSchema,
   ReconciliationResponse: ReconciliationResponseSchema,
   ReconciliationListResponse: ReconciliationListResponseSchema,
+  ReconciliationSubmitHttp: ReconciliationSubmitHttpSchema,
+  ReconciliationSubmitted: ReconciliationSubmittedSchema,
+  ReconciliationSubmitRecord: ReconciliationSubmitRecordSchema,
   PlanPreviewResponse: PlanPreviewResponseSchema,
   TaskResponse: TaskResponseSchema,
   RequestResponse: RequestResponseSchema,

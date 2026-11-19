@@ -35,6 +35,9 @@ import { resolveServiceTaskDriver } from "./service-task-drivers.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
+import { ServiceReconciliationSubmission } from "./service-reconciliation-submit.js";
+import type { RecordReconciliation } from "./service-reconciliation-submit.js";
+import type { ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
 import type { ReconciliationCase } from "../../../contracts/src/reconciliation-query.js";
 import { ServiceQuery } from "./service-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
@@ -77,7 +80,7 @@ const validateWaitOperation = createValidator(WaitTaskControlOperationSchema);
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
-  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit) => ApiError | null;
+  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
@@ -86,6 +89,8 @@ export type ServiceApplicationOptions = Readonly<{
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
   reconciliation?: () => ReconciliationCase | null;
+  record_reconciliation?: RecordReconciliation;
+  reconciliation_writable?: () => boolean;
   pagination?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
@@ -267,6 +272,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly queries: Queries;
   private readonly titrationManagement: ServiceTitrationManagement;
   private readonly visionProjectCreation: ServiceVisionProjectCreation;
+  private readonly reconciliationSubmission: ServiceReconciliationSubmission;
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
@@ -292,6 +298,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
+    this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial);
     this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
       task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
       (driver, ready, signal) => {
@@ -310,6 +317,10 @@ export class ServiceApplication implements ServiceApplicationPort {
   resumeTitration(context: RequestContext, input: TitrationResumeInput) {
     return this.titrationManagement.resume(context, input);
   }
+  submitReconciliation(context: RequestContext, input: ReconciliationSubmitInput) {
+    return this.reconciliationSubmission.execute(context, input);
+  }
+
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);
   }
