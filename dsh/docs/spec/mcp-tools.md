@@ -141,7 +141,7 @@ request_id 必填。purpose 默认 mcp，可明确查询获准用途的脱敏结
 
 ## get_lab_diagnostics
 
-section 选择 service、devices、config 或 logs。service 包含诊断健康、丢失计数和有界耗时统计。设备与配置返回脱敏结果，日志支持筛选、limit 和 cursor。任务记录也可用 get_execution_status 详情模式读取。
+`section` 缺省为 `service`，返回当前实例、存储状态和实际支持的计划。`devices` 返回[设备查询](<../../../docs/spec/client-api.md#http-路由>)中的已发布状态、版本和锁定信息。配置与诊断日志的查询分区前提分别见服务配置与日志契约。任务记录可用 `get_execution_status` 的详情模式读取。
 
 诊断查询只读取状态。配置、凭据和格式迁移写入由 management 客户端或 CLI 调用。人工核对使用专用工具。
 

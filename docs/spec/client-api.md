@@ -64,7 +64,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | GET /service | 当前实例、服务状态、用途能力及设备就绪摘要 |
 | POST /service/shutdown | management 用途请求服务退出，前置条件见下文 |
 | GET /layout | 当前有效完整布局，支持有界分页 |
-| GET /devices | 已知设备、资源、参考、device_state_version 和锁定状态 |
+| GET /devices | 读取已发布的模拟设备状态、资源、参考、device_state_version 和锁定状态 |
 | GET /reconciliations | 有界案例列表，默认 open |
 | GET /reconciliations/{reconciliation_id} | 核对项、依据、版本与缺失项 |
 | POST /reconciliations/{reconciliation_id}/observations | 保存一组现场核对结果，全部满足后完成案例 |
@@ -98,6 +98,8 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 单任务查询必须提供 task_id。wait_timeout_ms 缺省 0，表示立即返回；大于 0 时等待至任务暂停、终态或指定上限。已处于暂停或终态时立即返回。服务只结束本次等待，任务生命周期保持原规则。
 
 分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。任务日志从已刷盘边界分页读取关联事件元数据，具体规则见[任务日志查询](<../../shared-service/docs/spec/task-log-query.md>)。
+
+`GET /devices` 向 MCP 和管理用途返回 `devices` 数组。M1 模拟运行目录最多包含一个已发布设备。每项含设备状态和 `locked`，表示存在未决影响或关联任务已锁定。状态包含参考、位置、停止依据、资源与设备状态版本。查询使用已发布实体。服务尚未完成只读恢复时返回存储不可用。CLI 使用 `device status --runtime <目录>` 查询，MCP 通过诊断工具的 `devices` 分区查询。
 
 设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理线协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
 
