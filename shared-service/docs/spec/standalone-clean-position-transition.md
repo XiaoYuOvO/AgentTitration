@@ -14,7 +14,7 @@ StandaloneCleanPositionReservation.create 接收 PositionTransitionInput 和可�
 
 ## 成功结算与私存
 
-不透明预留对象保存运动前上下文。当前任务和设备须等于原预留替换值。projectPositionDevice 核对派发身份、刷盘回执及完整 OK 终态，并从运动前位置投影成功值，沿用零步结果和版本规则。
+不透明预留对象保存运动前上下文。[定位两实体提交](<position-effect-commit.md#事实与成功结算>)核对原预留和已持久化的管理意图。成功投影核对派发身份、刷盘回执及完整 OK 终态，从运动前位置投影成功值，沿用零步结果和版本规则。
 
 结算采用单元保存的下一进度，清空在途标记，并以投影后的设备重新计算 intakeDependencyVersions(device, [])。任务与设备版本再次增加。循环次数、循环下标、预算、库存和液路保持原值。
 
