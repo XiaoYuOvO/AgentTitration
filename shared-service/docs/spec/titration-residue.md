@@ -4,7 +4,7 @@
 
 | 当前依据 | 任务状态 |
 |---|---|
-| 已确认停止，针筒内容可信且精确为空 | 进入 `PostClean`，等待收尾编排 |
+| 已确认停止，针筒内容可信且精确为空 | 进入 `PostClean`，等待[安全抬针](<titration-endpoint-lift.md>) |
 | 已确认停止，针筒内容可信且有余液 | 保持 `Residue`，以 `residue_remaining` 普通暂停，等待处置后明确恢复 |
 | 停止、液路或针筒内容未知，或存在未解决影响 | 保持 `Residue`，以 `device_unknown` 锁定暂停 |
 
