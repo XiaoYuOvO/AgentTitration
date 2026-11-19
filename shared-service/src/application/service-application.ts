@@ -11,6 +11,7 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
+import { prepareWaterIntakeCancel, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
@@ -74,7 +75,7 @@ export type ServiceApplicationOptions = Readonly<{
   task_logs?: TaskLogQueryPort;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
-  hasUvRegistration?: (task: SimulationTaskEntity) => boolean;
+  hasTaskUnitRegistration?: (task: SimulationTaskEntity) => boolean;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
@@ -228,6 +229,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
+      commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
     this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
@@ -313,6 +315,13 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
+    if (kind === TaskCommitOperation.Cancel && action === ActionType.Water) {
+      if (!waterIntakeUnit(task) || !this.options.hasTaskUnitRegistration?.(task)) return null;
+      const draft = prepareWaterIntakeCancel(task, input.expected_task_version, {
+        correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
+      });
+      return () => this.publishControl(draft);
+    }
     if (action === ActionType.Titrate && kind === TaskCommitOperation.Cancel) {
       const draft = cancelPausedTitration(task, input.expected_task_version, {
         correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
@@ -323,7 +332,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
     correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
-    if (uvActiveUnit(task.value) !== null && !this.options.hasUvRegistration?.(task)) return null;
+    if (uvActiveUnit(task.value) !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
     const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
     const draft = prepareUvTaskControl(task, operation, identity);

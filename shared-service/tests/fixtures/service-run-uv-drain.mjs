@@ -14,7 +14,8 @@ if (isMainThread) {
         export class JournalDevicePolicy extends Actual {
           async recordRegistered(registered, correlation) {
             const result = await super.recordRegistered(registered, correlation);
-            if (correlation.task_id && result.status === 'durable') process.send?.('uv_registered');
+            const pump = globalThis.atFixturePumps?.get(registered.operation_id);
+            if (correlation.task_id && pump && result.status === 'durable') process.send?.(pump === 'UV' ? 'uv_registered' : 'water_pump_registered');
             return result;
           }
         }
@@ -36,6 +37,10 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
+            if (input.command.operation === 'PMOVE' && process.send) {
+              globalThis.atFixturePumps ??= new Map();
+              globalThis.atFixturePumps.set(input.operation_id, input.command.params.pump);
+            }
             if (input.command.operation === 'PMOVE' && !process.send) {
               const unsubscribe = device.observe(evidence => {
                 if (evidence.operation_id === input.operation_id && evidence.observation.kind === 'transport'

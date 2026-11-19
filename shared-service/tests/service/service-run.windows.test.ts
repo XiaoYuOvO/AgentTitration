@@ -853,25 +853,42 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(final.device.value.resources.UV.position.value).toBe(500);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 90000);
-  it("加水取液在途退出后持续保活，完成后续排液并结算", async () => {
+  it.each(["shutdown", "cancel"] as const)("加水取液在途结算（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
       credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
-    const running = cli(["service", "run", "--runtime", runtime], false, new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href), found = await discovery(runtime, running);
+    const cancel = mode === "cancel";
+    const running = cli(["service", "run", "--runtime", runtime], cancel, new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = cancel ? once(running.child, "message", { signal: AbortSignal.timeout(30000) }) : null;
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }), signal: AbortSignal.timeout(10000) });
     const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
     if (!accepted.valid || !accepted.value.data?.task_id) throw new Error(`Missing accepted water task: ${JSON.stringify(accepted)}`);
-    const result = await running.result; expect(result.code, result.text).toBe(0);
-    expect(result.value).toMatchObject({ status: "stopped", code: "ok" });
-    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, accepted.value.data.task_id);
-    expect(saved.task?.value.status).toBe(TaskStatus.Succeeded); expect(saved.task?.value.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" });
+    const task_id = accepted.value.data.task_id;
+    if (registered) {
+      const [notice] = await registered;
+      expect(notice).toBe("water_pump_registered");
+      await controlTask(runtime, found, "cancel", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Cancelling);
+      expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
+        progress: { action: ActionType.Water, transfer_progress: { confirmed_steps: "100" } } });
+      await stopped(running);
+    } else {
+      const result = await running.result;
+      expect(result.code, result.text).toBe(0);
+      expect(result.value).toMatchObject({ status: "stopped", code: "ok" });
+    }
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    expect(saved.task?.value.budgets[0]).toMatchObject({ used_steps: cancel ? "0" : "100", reserved_steps: "0" });
     expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
-    expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
+    expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: cancel ? "2500" : "0", denominator: "1" });
+    if (cancel) expect(saved.intents.filter(record => record.correlation.task_id === task_id).at(-1)?.payload.command).toMatchObject({
+      operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 100 },
+    });
     expect(saved.device.value.resources.Z.position.value).toBe(0);
     await expect(readFile(join(runtime, "discovery/service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 120000);

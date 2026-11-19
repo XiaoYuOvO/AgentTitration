@@ -1,4 +1,5 @@
 import { WaterStage } from "../../../../contracts/src/action-progress.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
@@ -72,13 +73,16 @@ export class WaterDriver {
     if (inventory) check(sameValue(this.options.store.readInventory(inventory.entity_id), inventory), Code.StateChanged);
     return result.receipt;
   }
-  private async intake(initial: WaterContext, session: Session): Promise<WaterContext> {
+  private async intake(initial: WaterContext, session: Session): Promise<WaterContext | WaterExecutionResult> {
     const delta = await runWaterIntakeLift({ context: initial, position: this.position, request: this.effectRequest(initial, session) });
     let context = this.read(initial, session, delta.task_delta, delta.device_delta);
     const valve = await this.valve.execute(this.effectRequest(context, session)); if ("code" in valve) throw new WaterExecutionError(valve.code);
     context = this.read(context, session, 2, 2);
     this.stage = WaterStage.Aspirate;
     const pump = await this.intakePump.execute(this.effectRequest(context, session)); if ("code" in pump) throw new WaterExecutionError(pump.code);
+    this.ready(session);
+    const published = this.options.store.readTask(context.task.entity_id);
+    if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published, receipt: pump.receipt };
     return this.read(context, session, 2, 2);
   }
   private async run(initial: WaterContext, session: Session): Promise<WaterExecutionResult> {
@@ -91,7 +95,10 @@ export class WaterDriver {
         const inventory = this.options.store.readInventory(context.task.value.snapshot.bindings.valve_water); check(inventory !== null);
         const draft = prepareWaterIntakeCommit({ ...context, inventories: [inventory] }, identity);
         await this.publish(context, session, draft, inventory); context = this.read(context, session, 1, 0); this.stage = WaterStage.Source;
-        context = await this.intake(context, session); continue;
+        const intake = await this.intake(context, session);
+        if (!(intake instanceof WaterContext)) return intake;
+        context = intake;
+        continue;
       }
       await this.publish(context, session, batch.draft); context = this.read(context, session, 1, 0); this.stage = WaterStage.Target;
       const result = await this.dispense.execute(context.childRequest(session.request)); if ("code" in result) throw new WaterExecutionError(result.code);

@@ -21,7 +21,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
-import { hasUvRegistration, uvControlMatches } from "./business-uv-control-matching.js";
+import { hasTaskUnitRegistration, uvControlMatches } from "./business-uv-control-matching.js";
 import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js";
 import { isIntakePumpEffect, intakePumpEffectMatches } from "./business-intake-pump-matching.js";
 import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-clean-parallel-matching.js";
@@ -34,6 +34,7 @@ import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { titrationControlMatches } from "./business-titration-control-matching.js";
+import { waterControlMatches } from "./business-water-control-matching.js";
 import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
 import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/titration-budget-revision.js";
@@ -180,8 +181,8 @@ export class BusinessCommitState {
     const entity = this.entities.get(`task/${task_id}`);
     return entity?.entity_kind === EntityKind.Task ? structuredClone(entity) : null;
   }
-  hasUvRegistration(task: SimulationTaskEntity, service_instance_id: string): boolean {
-    return hasUvRegistration(this.facts, task, service_instance_id);
+  hasTaskUnitRegistration(task: SimulationTaskEntity, service_instance_id: string): boolean {
+    return hasTaskUnitRegistration(this.facts, task, service_instance_id);
   }
 
   readDevice(device_id: string): SimulationDeviceEntity | null {
@@ -350,7 +351,8 @@ export class BusinessCommitState {
     }
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
-    if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, draft))
+    if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, draft)
+      || !waterControlMatches(this.entities, this.facts, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Task control does not match the current action and durable evidence.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }

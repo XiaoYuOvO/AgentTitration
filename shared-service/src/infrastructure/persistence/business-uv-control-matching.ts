@@ -4,15 +4,16 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareUvTaskControl, uvActiveUnit } from "../../application/tasks/uv-task-control.js";
+import { prepareUvTaskControl } from "../../application/tasks/uv-task-control.js";
+import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { prepareUvFaultPause } from "../../application/tasks/uv-fault-pause.js";
 import type { UvControlCommit } from "../../application/tasks/uv-task-control.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
-export function hasUvRegistration(facts: ReadonlyMap<string, DurableFact>, task: SimulationTaskEntity, service_instance_id?: string): boolean {
-  const unit = uvActiveUnit(task.value);
-  if (!unit) return false;
+export function hasTaskUnitRegistration(facts: ReadonlyMap<string, DurableFact>, task: SimulationTaskEntity, service_instance_id?: string): boolean {
+  const unit = task.value.inflight_unit;
+  if (unit?.kind !== ExecutionUnitKind.Device) return false;
   for (const fact of facts.values()) {
     if (fact.draft.event_type !== JournalEventType.ProtocolRegistered) continue;
     if (service_instance_id !== undefined && fact.service_instance_id !== service_instance_id) continue;
@@ -56,7 +57,7 @@ export function uvControlMatches(entities: ReadonlyMap<string, SimulationBusines
     return kind !== TaskCommitOperation.Lock;
   if (kind === TaskCommitOperation.Lock) return faultMatches(facts, task, draft);
   const expected_task_version = task.value.task_version;
-  if (kind === TaskCommitOperation.Advance || (task.value.inflight_unit !== null && !hasUvRegistration(facts, task))) return false;
+  if (kind === TaskCommitOperation.Advance || (task.value.inflight_unit !== null && !hasTaskUnitRegistration(facts, task))) return false;
   const pause_id = change.replacement.value.pause?.pause_id;
   if (kind === TaskCommitOperation.Pause && pause_id === undefined) return false;
   try {

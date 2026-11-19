@@ -169,8 +169,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return this.business.readDevice(device_id);
   }
 
-  hasUvRegistration(task: SimulationTaskEntity): boolean {
-    return this.business.hasUvRegistration(task, this.options.service_instance_id);
+  hasTaskUnitRegistration(task: SimulationTaskEntity): boolean {
+    return this.business.hasTaskUnitRegistration(task, this.options.service_instance_id);
   }
 
   readInventory(source_id: string): SimulationInventoryEntity | null {

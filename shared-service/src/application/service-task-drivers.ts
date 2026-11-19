@@ -15,7 +15,6 @@ import type { UvExecutionFailureCode } from "./tasks/uv-task-executor.js";
 import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
 import { reserveUvTask } from "./tasks/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
-import { WaterExecutionStatus } from "./tasks/water-execution.js";
 import type { WaterExecutionFailureCode } from "./tasks/water-execution.js";
 import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/water-lifecycle-draft.js";
 import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
@@ -114,7 +113,7 @@ function waterAction(options: ServiceApplicationOptions, prepared: PreparedTaskD
   return async (store: SimulationBusinessPort) => {
     const result = await factory({ store, snapshot: task.value.snapshot }).execute({ task_id: task.entity_id, expected_task_version: task_version,
       identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation });
-    return result.status === WaterExecutionStatus.Succeeded ? null : result.code;
+    return "code" in result ? result.code : null;
   };
 }
 class WaterServiceTaskDriver extends ServiceTaskDriver {

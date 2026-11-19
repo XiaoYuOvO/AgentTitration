@@ -91,7 +91,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
-      hasUvRegistration: task => writer.hasUvRegistration(task),
+      hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
