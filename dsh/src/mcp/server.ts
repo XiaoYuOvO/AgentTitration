@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
@@ -12,7 +12,7 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
   McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
-import { QueryLabDataSchema, ResumeControlSchema, ReviseTitrationBudgetSchema, WaitControlSchema } from "./schemas.js";
+import { QueryLabDataSchema, ResumeControlSchema, ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
@@ -149,6 +149,16 @@ class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
     return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
   }
 }
+class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
+  readonly name = McpToolName.SaveVisionProject;
+  readonly description = "校验视觉项目并展开默认值。";
+  constructor(connect: Connect) { super(SaveVisionProjectSchema, connect); }
+  override async execute(input: Static<typeof SaveVisionProjectSchema>): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    return response(await client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: input.project,
+      response_schema: VisionProjectPreviewResponseSchema, timeout_ms: 10000 }));
+  }
+}
 class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
   constructor(connect: Connect, readonly name: McpToolName, private readonly operation: WaitTaskControlOperation, readonly description: string) {
     super(WaitControlSchema, connect);
@@ -205,6 +215,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
+    [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
   });
   const names = createValidator(McpToolNameSchema);
   const closed = new AbortController();

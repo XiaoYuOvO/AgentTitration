@@ -34,7 +34,8 @@ import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { ServiceQuery } from "./service-query.js";
-import { VisionProjectGetInputSchema } from "../../../contracts/src/vision-project.js";
+import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
+import { previewVisionProject } from "../domain/vision-project-validation.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
@@ -177,6 +178,17 @@ class VisionProjectQuery extends ServiceQuery<ServiceOperation.VisionProjectGet>
       : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "视觉项目版本不存在。") };
   }
 }
+const validateVisionProjectInput = createValidator(VisionProjectInputSchema);
+class VisionProjectPreviewQuery extends ServiceQuery<ServiceOperation.VisionProjectPreview> {
+  override execute(principal: Principal, input: OperationInput<ServiceOperation.VisionProjectPreview>): QueryResult<OperationOutput<ServiceOperation.VisionProjectPreview>> {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    const checked = validateVisionProjectInput(input);
+    const preview = checked.valid ? previewVisionProject(checked.value, this.options.resources().resources.models) : checked;
+    return preview.valid ? { status: QueryStatus.Ok, data: preview.value }
+      : { status: QueryStatus.Rejected, error: error(ApiErrorCode.ValidationFailed, "视觉项目配置无效。", preview.issues) };
+  }
+}
 type Queries = { readonly [K in ServiceQueryOperation]: ServiceQuery<K> };
 enum ServicePreparationErrorCode {
   InvalidState = "INVALID_STATE",
@@ -259,6 +271,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
       [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),
+      [ServiceOperation.VisionProjectPreview]: new VisionProjectPreviewQuery(this.options),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),

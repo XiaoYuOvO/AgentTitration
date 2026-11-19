@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Static, TObject } from "@sinclair/typebox";
@@ -14,7 +14,7 @@ import { Board, NativeOperation } from "../../contracts/src/device.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
@@ -400,6 +400,31 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
       { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` }, signal: AbortSignal.timeout(10000) });
     expect(denied.status).toBe(403);
     await env.stop(run);
+  }, 60000);
+  it("CLI 和 MCP 预览视觉项目默认值与标签校验", async () => {
+    const env = current(), { resources } = await stageTitrationRuntime(env.runtime);
+    const resourcePath = join(env.runtime, "data/vision-resources.json"), baseline = await readFile(resourcePath);
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const { schema_version, name, end_points } = resources.projects[0]!.content;
+    const project = { schema_version, name, end_points, recording: { save_images: true } };
+    const expected = { ...resources.projects[0]!.content, recording: { ...resources.projects[0]!.content.recording, save_images: true } };
+    const result = await callMcp(client, McpToolName.SaveVisionProject, { project });
+    expect(result.result.isError).toBe(false);
+    const preview = envelope(result.body, VisionProjectPreviewResponseSchema);
+    expect(preview).toEqual({ service_instance_id: run.found.service_instance_id,
+      data: { content: expected, model_ids: [resources.models[0]!.model_id] } });
+    const file = join(env.runtime, "project-preview.json");
+    await writeFile(file, JSON.stringify(project));
+    const cli = await env.runCli(["vision", "project", "preview", "--project", file]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), VisionProjectPreviewResponseSchema)).toEqual(preview);
+    const invalid = await callMcp(client, McpToolName.SaveVisionProject, { project: { ...project,
+      end_points: [{ ...end_points[0], end_point_label_id: "absent" }] } });
+    expect(invalid.body).toMatchObject({ status: 422, value: { error: { code: "VALIDATION_FAILED",
+      details: [{ path: "/end_points/0/end_point_label_id", code: "INVALID_REFERENCE" }] } } });
+    await env.stop(run);
+    expect(await readFile(resourcePath)).toEqual(baseline);
   }, 60000);
   it("MCP 提交固定项目滴定并通过独立视觉进程完成", async () => {
     const env = current(), { plan, resources } = await stageTitrationRuntime(env.runtime);

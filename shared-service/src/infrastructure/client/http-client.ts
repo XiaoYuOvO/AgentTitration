@@ -25,6 +25,7 @@ const validatePurpose = createValidator(Purpose);
 const validateToken = createValidator(CredentialEntrySchema.anyOf[0].properties.token);
 const validateDiscovery = createValidator(DiscoverySchema);
 const validateIdentity = createValidator(RuntimeIdentitySchema);
+const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview"]);
 
 export enum ClientFailureCode {
   DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",
@@ -133,10 +134,11 @@ export class AuthenticatedHttpClient<S extends TObject> {
     }
     const requestId = options.request_id ?? null;
     if (requestId !== null && !validateUuid(requestId).valid) throw new TypeError("请求标识必须为 UUID。");
-    if (options.method === HttpMethod.Post && requestId === null && options.path !== "/plans/preview") {
+    const preview = previewPaths.has(options.path);
+    if (options.method === HttpMethod.Post && requestId === null && !preview) {
       throw new TypeError("业务写请求必须提供原请求标识。");
     }
-    if (options.path === "/plans/preview" && requestId !== null) throw new TypeError("预览不登记写请求。");
+    if (preview && requestId !== null) throw new TypeError("预览不登记写请求。");
     if (options.method === HttpMethod.Post && (Object.hasOwn(options.body, "request_id") || Object.hasOwn(options.body, "service_instance_id"))) {
       throw new TypeError("业务字段不得覆盖请求标识或绑定实例。");
     }

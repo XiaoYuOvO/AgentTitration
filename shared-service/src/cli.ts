@@ -5,6 +5,8 @@ export enum CliErrorCode {
   PlanUnavailable = "PLAN_UNAVAILABLE",
   RequestTooLarge = "REQUEST_TOO_LARGE",
   InvalidPlan = "INVALID_PLAN",
+  ProjectUnavailable = "PROJECT_UNAVAILABLE",
+  InvalidProject = "INVALID_PROJECT",
   ConfirmationRequired = "CONFIRMATION_REQUIRED",
   UnsupportedMode = "UNSUPPORTED_MODE",
   InstanceMismatch = "INSTANCE_MISMATCH",
@@ -16,11 +18,11 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
-import { VisionProjectGetInputSchema } from "../../contracts/src/vision-project.js";
+import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -50,6 +52,7 @@ export enum CliCommandKind {
   DeviceStatus = "device status",
   LayoutGet = "layout get",
   VisionProjectGet = "vision project get",
+  VisionProjectPreview = "vision project preview",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -67,6 +70,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
+  [CliCommandKind.VisionProjectPreview]: ["project"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
@@ -81,7 +85,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -130,14 +134,16 @@ function uuid(input: string): string {
   const checked = validateUuid(input);
   return checked.valid ? checked.value.toLowerCase() : fail(CliErrorCode.InvalidArguments);
 }
-async function readPlan(path: string) {
+async function readJsonInput(path: string, unavailable: CliErrorCode, invalid: CliErrorCode): Promise<unknown> {
   let bytes: Buffer;
   try { bytes = await readFile(path); }
-  catch { return fail(CliErrorCode.PlanUnavailable); }
+  catch { return fail(unavailable); }
   if (bytes.byteLength > 1024 * 1024) fail(CliErrorCode.RequestTooLarge);
-  let input: unknown;
-  try { input = decodeUtf8Json(bytes); }
-  catch { return fail(CliErrorCode.InvalidPlan); }
+  try { return decodeUtf8Json(bytes); }
+  catch { return fail(invalid); }
+}
+async function readPlan(path: string) {
+  const input = await readJsonInput(path, CliErrorCode.PlanUnavailable, CliErrorCode.InvalidPlan);
   const checked = validatePlan(input);
   return checked.valid ? checked.value : fail(CliErrorCode.InvalidPlan);
 }
@@ -219,6 +225,17 @@ class VisionProjectGetCommand extends ConnectedCliCommand {
     const { vision_project_id, vision_project_version } = this.input(options);
     const path = `/vision/projects/${vision_project_id}/versions/${vision_project_version}`;
     return client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms });
+  }
+}
+const validateVisionProjectInput = createValidator(VisionProjectInputSchema);
+class VisionProjectPreviewCommand extends ConnectedCliCommand {
+  override validate(options: Map<string, string>): void { super.validate(options); required(options, "project"); }
+  override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const raw = await readJsonInput(required(options, "project"), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
+    const checked = validateVisionProjectInput(raw);
+    if (!checked.valid) fail(CliErrorCode.InvalidProject);
+    return client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: checked.value,
+      response_schema: VisionProjectPreviewResponseSchema, timeout_ms });
   }
 }
 class TaskPreviewCommand extends ConnectedCliCommand {
@@ -328,6 +345,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
+  [CliCommandKind.VisionProjectPreview]: new VisionProjectPreviewCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),

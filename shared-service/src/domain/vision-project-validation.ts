@@ -9,8 +9,9 @@ export enum VisionResourceCode {
 }
 import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
 import type { BatchConcentrationSnapshot, TaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
-import type { VisionProjectSnapshot } from "../../../contracts/src/vision-project.js";
-import type { SchemaIssue } from "../../../contracts/src/validation.js";
+import { createDefaultVisionRecording } from "../../../contracts/src/vision-project.js";
+import type { VisionModelSnapshot, VisionProjectContent, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "../../../contracts/src/vision-project.js";
+import type { SchemaIssue, ValidationResult } from "../../../contracts/src/validation.js";
 import { NumericError, secondsToMs, volumeMlToNl } from "./numeric.js";
 
 export function validateVisionResourceConfigurations(resources: TaskAcceptanceResources): SchemaIssue[] {
@@ -26,33 +27,60 @@ export function validateVisionResourceConfigurations(resources: TaskAcceptanceRe
       ids.add(label.label_id); classes.add(label.class_index);
     });
   });
-  resources.projects.forEach((project, index) => {
-    const names = new Set<string>();
-    project.content.end_points.forEach((endpoint, position) => {
-      const path = `/resources/projects/${index}/content/end_points/${position}`;
-      if (names.has(endpoint.name)) add(`${path}/name`, VisionResourceCode.DuplicateId, "同一项目的终点名称必须唯一。");
-      names.add(endpoint.name);
-      try {
-        if (secondsToMs(endpoint.end_point_hold_seconds) > BigInt(Number.MAX_SAFE_INTEGER)) {
-          add(`${path}/end_point_hold_seconds`, VisionResourceCode.OutOfRange, "保持时长超出安全整数毫秒范围。");
-        }
-      } catch (error) {
+  resources.projects.forEach((project, index) => issues.push(...validateProjectContent(project.content, `/resources/projects/${index}/content`)));
+  return issues;
+}
+
+function validateProjectContent(content: VisionProjectContent, root: string): SchemaIssue[] {
+  const issues: SchemaIssue[] = [], names = new Set<string>();
+  const add = (path: string, code: VisionResourceCode, message: string): void => { issues.push({ path, code, message }); };
+  content.end_points.forEach((endpoint, position) => {
+    const path = `${root}/end_points/${position}`;
+    if (names.has(endpoint.name)) add(`${path}/name`, VisionResourceCode.DuplicateId, "同一项目的终点名称必须唯一。");
+    names.add(endpoint.name);
+    try {
+      if (secondsToMs(endpoint.end_point_hold_seconds) > BigInt(Number.MAX_SAFE_INTEGER)) {
+        add(`${path}/end_point_hold_seconds`, VisionResourceCode.OutOfRange, "保持时长超出安全整数毫秒范围。");
+      }
+    } catch (error) {
+      if (!(error instanceof NumericError)) throw error;
+      add(`${path}/end_point_hold_seconds`, VisionResourceCode.InvalidPrecision, "保持时长必须能精确转换为整数毫秒。");
+    }
+    if (endpoint.sample_volume_ml !== null) {
+      try { volumeMlToNl(endpoint.sample_volume_ml); }
+      catch (error) {
         if (!(error instanceof NumericError)) throw error;
-        add(`${path}/end_point_hold_seconds`, VisionResourceCode.InvalidPrecision, "保持时长必须能精确转换为整数毫秒。");
+        add(`${path}/sample_volume_ml`, VisionResourceCode.InvalidPrecision, "样品体积必须能精确转换为整数纳升。");
       }
-      if (endpoint.sample_volume_ml !== null) {
-        try { volumeMlToNl(endpoint.sample_volume_ml); }
-        catch (error) {
-          if (!(error instanceof NumericError)) throw error;
-          add(`${path}/sample_volume_ml`, VisionResourceCode.InvalidPrecision, "样品体积必须能精确转换为整数纳升。");
-        }
-      }
-      if (endpoint.speed_provider.params.slow_speed_ml_min > endpoint.speed_provider.params.fast_speed_ml_min) {
-        add(`${path}/speed_provider/params/slow_speed_ml_min`, VisionResourceCode.InvalidConfiguration, "慢速不得超过快速。");
-      }
-    });
+    }
+    if (endpoint.speed_provider.params.slow_speed_ml_min > endpoint.speed_provider.params.fast_speed_ml_min) {
+      add(`${path}/speed_provider/params/slow_speed_ml_min`, VisionResourceCode.InvalidConfiguration, "慢速不得超过快速。");
+    }
   });
   return issues;
+}
+
+export function previewVisionProject(input: VisionProjectInput, models: readonly VisionModelSnapshot[]): ValidationResult<VisionProjectPreview> {
+  const content: VisionProjectContent = { ...input, notes: input.notes ?? null, concentration_basis: input.concentration_basis ?? null,
+    recording: { ...createDefaultVisionRecording(), ...input.recording } };
+  const issues = validateProjectContent(content, "");
+  const indexed = new Map<string, VisionModelSnapshot | null>();
+  for (const model of models) indexed.set(model.model_id, indexed.has(model.model_id) ? null : model);
+  const model_ids = new Set<string>();
+  content.end_points.forEach((endpoint, index) => {
+    const model = indexed.get(endpoint.model_id), path = `/end_points/${index}`;
+    if (!model) {
+      issues.push({ path: `${path}/model_id`, code: VisionResourceCode.InvalidReference, message: "终点模型不存在或不唯一。" });
+      return;
+    }
+    model_ids.add(model.model_id);
+    const labels = new Set(model.labels.map(label => label.label_id));
+    if (!labels.has(endpoint.end_point_label_id)) issues.push({ path: `${path}/end_point_label_id`,
+      code: VisionResourceCode.InvalidReference, message: "终点标签不属于指定模型。" });
+    if (!labels.has(endpoint.speed_provider.params.critical_label_id)) issues.push({ path: `${path}/speed_provider/params/critical_label_id`,
+      code: VisionResourceCode.InvalidReference, message: "临界标签不属于指定模型。" });
+  });
+  return issues.length > 0 ? { valid: false, issues } : { valid: true, value: { content, model_ids: [...model_ids] } };
 }
 
 export function validateProjectConcentration(

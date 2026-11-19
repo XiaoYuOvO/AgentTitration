@@ -5,7 +5,7 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../contracts/src/wait-task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
-import { VisionProjectGetInputSchema } from "../../../contracts/src/vision-project.js";
+import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -18,9 +18,15 @@ export enum McpToolName {
   ReviseTitrationBudget = "revise_titration_budget",
   QueryLabLayout = "query_lab_layout",
   QueryLabData = "query_lab_data",
+  SaveVisionProject = "save_vision_project",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export enum McpLabDataSection { VisionProjects = "vision_projects" }
+export enum McpVisionProjectMode { Preview = "preview" }
+export const SaveVisionProjectSchema = Type.Object({
+  mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),
+  project: VisionProjectInputSchema,
+}, { additionalProperties: false });
 export const QueryLabDataSchema = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
   ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
 export enum McpReturnReason {
