@@ -202,7 +202,7 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
         const published = store.readTask(task.entity_id);
         if (published === null) return AddExecutionCode.InvalidState;
         if (published.value.status === TaskStatus.Cancelled) return null;
-        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version }, options.wait_for_device_control);
         if (result.status === AddExecutionStatus.Succeeded || result.status === AddExecutionStatus.Cancelled) return null;
         if (result.status === AddExecutionStatus.Paused) return ServiceAddTaskCode.TaskPaused;
         if (result.status === AddExecutionStatus.BoundaryPaused) {

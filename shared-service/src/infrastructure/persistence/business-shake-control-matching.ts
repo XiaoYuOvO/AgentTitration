@@ -9,14 +9,14 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
 
-import { prepareAddCleanControl } from "../../application/tasks/add-clean-task-control.js";
+import { prepareAddBoundaryControl } from "../../application/tasks/add-clean-task-control.js";
 
 import { prepareDropwiseCleanControl } from "../../application/tasks/dropwise-clean-task-control.js";
 
 import { prepareStartupControl } from "../../application/tasks/startup-task-control.js";
 
 const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl,
-  [ActionType.Add]: prepareAddCleanControl, [ActionType.Dropwise]: prepareDropwiseCleanControl, [ActionType.Start]: prepareStartupControl });
+  [ActionType.Add]: prepareAddBoundaryControl, [ActionType.Dropwise]: prepareDropwiseCleanControl, [ActionType.Start]: prepareStartupControl });
 function hasBoundaryControl(action: ActionType | undefined): action is keyof typeof prepareControls {
   return action !== undefined && Object.hasOwn(prepareControls, action);
 }

@@ -34,7 +34,7 @@ import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simula
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { DropwiseStage, ShakeStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage, ShakeStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
@@ -668,6 +668,54 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
   }, 240000);
+  it("真实 CLI 在添加取液后恢复并在药品排液结算后取消", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid add fixture.");
+    const source = snapshot.value.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0);
+    if (!source) throw new Error("Drug source unavailable.");
+    const token = credentials.value.entries.management.token!;
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload, 170000), found = await discovery(runtime, running);
+    await ready(found, token);
+    const events = on(running.child, "message", { signal: AbortSignal.timeout(145000) });
+    const plan = join(runtime, "add-pump-control.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Add, source: { x: 0, y: 0, depth_z: 1 },
+      volume_ml: 0.0025, target_tube: 0, post_clean_count: 1 }], initial_volumes_ml: { "0": 0 } }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    const registered = async (stage: AddStage) => {
+      for (;;) {
+        const item = await events.next();
+        if (item.done) throw new Error("Pump registration not observed.");
+        if (item.value[0] !== "water_pump_registered") continue;
+        const active = await task(found, token, task_id, TaskStatus.Running);
+        if (active.progress?.action === ActionType.Add && active.progress.stage === stage && active.inflight_unit) return active;
+      }
+    };
+    try {
+      await controlTask(runtime, found, "pause", await registered(AddStage.Aspirate), TaskStatus.Pausing);
+      const paused = await task(found, token, task_id, TaskStatus.Paused);
+      expect(paused).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0",
+        transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
+      await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
+      await controlTask(runtime, found, "cancel", await registered(AddStage.Dispense), TaskStatus.Cancelling);
+      expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
+        budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { delivered_steps: "100",
+          transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
+    } finally { await events.return?.(); }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    const taskIntents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    const drugPumps = taskIntents.filter(record => record.payload.member_effects.some(member => member.source_id === source.source_id));
+    expect(drugPumps.map(record => record.payload.command)).toEqual([100, -100].map(delta_steps =>
+      expect.objectContaining({ operation: NativeOperation.PumpMove, params: expect.objectContaining({ delta_steps }) })));
+    expect(taskIntents.at(-1)).toEqual(drugPumps.at(-1));
+    expect(saved.task?.value.status).toBe(TaskStatus.Cancelled);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "9997500", denominator: "1" });
+  }, 170000);
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

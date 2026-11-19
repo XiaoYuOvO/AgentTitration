@@ -35,8 +35,11 @@ class PreCleanHandler extends Handler {
 class SourceHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     const draft = prepareAddIntakeCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: runtime.options.next_id() });
-    await runtime.publish(context, session, draft); const result = await runtime.child(runtime.read(session), session, runtime.intake);
-    check(!("control" in result) && !result.waiting, Code.InvalidState); return next(result.context);
+    await runtime.publish(context, session, draft);
+    const result = await runtime.pumpChild(runtime.read(session), session, runtime.intake);
+    if ("control" in result) return { continue: false, result: result.control };
+    check(!result.waiting, Code.InvalidState);
+    return next(result.context);
   }
 }
 class AspirateHandler extends Handler {
@@ -47,7 +50,10 @@ class AspirateHandler extends Handler {
 }
 class TargetHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
-    const result = await runtime.child(context, session, runtime.dispense); check(!("control" in result) && !result.waiting, Code.InvalidState); return next(result.context);
+    const result = await runtime.pumpChild(context, session, runtime.dispense);
+    if ("control" in result) return { continue: false, result: result.control };
+    check(!result.waiting, Code.InvalidState);
+    return next(result.context);
   }
 }
 class DispenseHandler extends Handler {
