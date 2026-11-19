@@ -11,6 +11,9 @@ import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } fr
 import { FinalReviewOutcome, TitrationFinalReviewResolutionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedFinalReviewResolution } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { prepareTitrationResidue } from "../../src/application/tasks/prepare-titration-residue.js";
+import { prepareTitrationEndpointLiftAdvance } from "../../src/application/tasks/titration-endpoint-lift.js";
+import { TitrationEndpointLiftExecutor } from "../../src/application/tasks/titration-endpoint-lift-executor.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { TitrationConclusion } from "../../../contracts/src/titration-progress.js";
 import type { SavedTitrationSegment } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -65,6 +68,30 @@ function expectReplay(env: VisionObservationJournal) {
   expect(replay.status().last_verified_boundary).toEqual(env.writer.status().last_durable_boundary);
   return replay;
 }
+async function verifyEndpointLift(env: Runtime) {
+  const before = visionObservationViews(env), parent = segmentParent(before), z = before.device.value.resources.Z.position;
+  if (z.knowledge !== PhysicalKnowledge.Known) throw new Error("Known target depth required.");
+  expect(z.value).not.toBe(0);
+  const operation_id = id(), node_id = parent.node_id, now_ms = identity(env).now_ms;
+  const atZero = structuredClone(before.device);
+  Reflect.set(atZero.value.resources.Z, "position", { ...z, value: 0 });
+  const zero = prepareTitrationEndpointLiftAdvance({ task: before.task, device: atZero, now_ms, parent_node_id: node_id }, id(), { operation_id });
+  expect(segmentParent({ task: zero.changes[0].replacement }).transfer_progress).toBeNull();
+  expect((await env.writer.commit(zero)).status).toBe(WriteStatus.Rejected);
+  const executor = new TitrationEndpointLiftExecutor({ ...env.options, store: env.writer, now: () => Math.max(Date.now(), Date.parse(env.current().task.value.updated_at)) });
+  const result = await executor.execute({ task_id: before.task.entity_id, expected_task_version: before.task.value.task_version,
+    identity: { action_id: parent.action_id, action_index: parent.action_index, node_id, vision_session_id: parent.vision_session_id },
+    execution_identity: { unit_id: id(), operation_id }, reserve_commit_id: id(), settle_commit_id: id(), correlation: {} });
+  expect(result, JSON.stringify(result)).toMatchObject({ status: WaterPositionExecutionStatus.Succeeded });
+  const after = visionObservationViews(env);
+  expect(segmentParent(after)).toMatchObject({ stage: TitrationStage.PostClean, transfer_progress: null, endpoint: parent.endpoint });
+  expect(after.device.value.resources.Z).toMatchObject({ position: { knowledge: PhysicalKnowledge.Known, value: 0 },
+    stopped: { knowledge: PhysicalKnowledge.Known, value: true } });
+  expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+  expect(after.inventories).toEqual(before.inventories);
+  expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
+  expectReplay(env);
+}
 async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, empty: boolean) {
   const before = visionObservationViews(env), eventId = saved.receipt.event_id;
   const input = { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: identity(env).now_ms };
@@ -84,6 +111,7 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
   expectReplay(env);
+  if (empty) await verifyEndpointLift(env);
 }
 async function settledPrefix() {
   const source = runtimes[0]!, seed = source.seed, bytes = chains[0]!.first_bytes, files = new MemoryJournalFiles();

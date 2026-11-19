@@ -1,3 +1,4 @@
+import { TitrationEndpointLiftReservation, prepareTitrationEndpointLiftAdvance } from "./titration-endpoint-lift.js";
 import { TitrationTargetPositionReservation, prepareTitrationTargetPositionAdvance } from "./titration-target-position-transition.js";
 import { TitrationTargetPositionQueryContext } from "./titration-target-position-query.js";
 import { TitrationIntakeLiftReservation } from "./titration-intake-lift-transition.js";
@@ -50,7 +51,7 @@ import { requirePosition, WaterPositionError, WaterPositionErrorCode } from "./p
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionReservation } from "./water-position-transition.js";
 
-export type PositionReservation = TitrationTargetPositionReservation | TitrationIntakeLiftReservation | TitrationSourcePositionReservation | DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = TitrationEndpointLiftReservation | TitrationTargetPositionReservation | TitrationIntakeLiftReservation | TitrationSourcePositionReservation | DropwisePostCleanLiftAfterReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanLiftAfterReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
 abstract class PositionReservationFactory {
   abstract create(input: PositionTransitionInput): PositionReservation;
   abstract query(input: PositionTransitionInput): PositionQueryContext;
@@ -134,6 +135,11 @@ class TitrationSourcePositionFactory extends PositionReservationFactory {
 class TitrationIntakeLiftFactory extends PositionReservationFactory {
   override create(input: PositionTransitionInput): TitrationIntakeLiftReservation { return TitrationIntakeLiftReservation.create(input); }
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationIntakeLiftAdvance(input, commit_id, correlation); }
+  override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
+}
+class TitrationEndpointLiftFactory extends PositionReservationFactory {
+  override create(input: PositionTransitionInput): TitrationEndpointLiftReservation { return TitrationEndpointLiftReservation.create(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationEndpointLiftAdvance(input, commit_id, correlation); }
   override query(): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
 }
 class TitrationTargetPositionFactory extends PositionReservationFactory {
@@ -235,7 +241,7 @@ const titrationRefillFactories: Readonly<Record<RefillStage, PositionReservation
 const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: new TitrationIntakeLiftFactory(),
   [TitrationStage.Target]: new TitrationTargetPositionFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationRefillPositionFactory(), [TitrationStage.FinalReview]: unsupported,
-  [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
+  [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: new TitrationEndpointLiftFactory(), [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }
 const dropwiseFactories: Readonly<Record<DropwiseStage, PositionReservationFactory>> = Object.freeze({
