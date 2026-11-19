@@ -86,7 +86,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
     const factories = device === null ? {} : deviceFactories(device, context.service_instance_id, config.data.simulation_device_id);
-    this.application = new ServiceApplication({ service_instance_id: context.service_instance_id,
+    this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),

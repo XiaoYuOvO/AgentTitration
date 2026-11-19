@@ -4,6 +4,7 @@ export enum ServiceOperation {
   TaskGet = "task.get",
   TaskLogsGet = "task.logs.get",
   RequestGet = "request.get",
+  DevicesGet = "devices.get",
 }
 export enum ServiceCapability {
   ServiceRead = "service_read", VisionContextRead = "vision_context_read", TaskRead = "task_read", TaskManage = "task_manage",
@@ -43,6 +44,7 @@ import { PlanAnalysisSchema } from "./plan-analysis.js";
 import { ApiErrorSchema, JsonValueSchema, RuntimeIdentitySchema } from "./runtime.js";
 import type { ApiError, RequestRecord } from "./runtime.js";
 import { SimulationTaskSchema } from "./simulation-task.js";
+import { SimulationDeviceSchema } from "./simulation-device.js";
 import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
 
 export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
@@ -50,6 +52,11 @@ export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
 export const PlanPreviewInputSchema = PlanSchema;
 export const TaskGetInputSchema = Type.Object({ task_id: Uuid }, { additionalProperties: false });
 export const RequestGetInputSchema = Type.Object({ purpose: Purpose, request_id: Uuid }, { additionalProperties: false });
+export const DeviceListInputSchema = Type.Object({}, { additionalProperties: false });
+export const DeviceListViewSchema = Type.Object({ devices: Type.Array(Type.Object({
+  state: SimulationDeviceSchema, locked: Type.Boolean(),
+}, { additionalProperties: false }), { maxItems: 1 }) }, { additionalProperties: false });
+export type DeviceListView = DeepReadonly<Static<typeof DeviceListViewSchema>>;
 export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Literal(true), status: Type.Literal(TaskStatus.Accepted),
   task_version: Type.Literal(1), plan_revision: Type.Literal(1), progress_seq: Type.Literal(0), created_at: Timestamp },
 { additionalProperties: false });
@@ -86,8 +93,9 @@ export type OperationMap = {
   [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView };
   [ServiceOperation.TaskLogsGet]: { input: TaskLogsGetInput; output: TaskLogsPage };
   [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
+  [ServiceOperation.DevicesGet]: { input: Static<typeof DeviceListInputSchema>; output: DeviceListView };
 };
 export type SubmitOperation = ServiceOperation.TaskSubmit;
-export type QueryOperation = ServiceOperation.PlanPreview | ServiceOperation.TaskGet | ServiceOperation.TaskLogsGet | ServiceOperation.RequestGet;
+export type QueryOperation = Exclude<ServiceOperation, SubmitOperation>;
 export type OperationInput<K extends keyof OperationMap> = OperationMap[K]["input"];
 export type OperationOutput<K extends keyof OperationMap> = OperationMap[K]["output"];

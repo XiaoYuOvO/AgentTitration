@@ -11,9 +11,9 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
-import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
+import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
@@ -117,6 +117,9 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
     async (request, reply) => query(request, reply, PlanPreviewResponseSchema,
       await options.application.query(ServiceOperation.PlanPreview, principal(request), request.body)));
+  app.get<{ Querystring: Record<string, never> }>("/v1/devices", { onRequest: guard(Capability.TaskRead), schema: { querystring: DeviceListInputSchema } },
+    async (request, reply) => query(request, reply, DeviceListResponseSchema,
+      await options.application.query(ServiceOperation.DevicesGet, principal(request), request.query)));
   app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema } },
     async (request, reply) => query(request, reply, TaskResponseSchema,
       await options.application.query(ServiceOperation.TaskGet, principal(request), request.params)));

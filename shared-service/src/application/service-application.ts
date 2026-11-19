@@ -14,7 +14,7 @@ import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
 import { prepareWaterIntakeCancel, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
+import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation, TaskAcceptedView, TaskSubmitInput, TaskView } from "../../../contracts/src/service-requests.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
@@ -73,6 +73,7 @@ export type ServiceApplicationOptions = Readonly<{
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
+  simulation_device_id?: string;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   hasTaskUnitRegistration?: (task: SimulationTaskEntity) => boolean;
@@ -145,6 +146,21 @@ class RequestGetQuery extends ServiceQuery<ServiceOperation.RequestGet> {
     }
     const found = this.options.admission.get(checked.value.purpose, checked.value.request_id);
     return found ? { status: QueryStatus.Ok, data: found } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "请求不存在。") };
+  }
+}
+const validateDeviceList = createValidator(DeviceListInputSchema);
+class DeviceListQuery extends ServiceQuery<ServiceOperation.DevicesGet> {
+  constructor(options: ServiceApplicationOptions, private readonly active: () => string | null) { super(options); }
+  override execute(principal: Principal, input: OperationInput<ServiceOperation.DevicesGet>): QueryResult<OperationOutput<ServiceOperation.DevicesGet>> {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    if (!validateDeviceList(input).valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "设备查询参数无效。") };
+    const device_id = this.options.simulation_device_id;
+    const device = device_id ? this.options.store.readDevice(device_id) : null;
+    if (!device) return { status: QueryStatus.Ok, data: { devices: [] } };
+    const active = this.active(), task = active ? this.options.store.readTask(active) : null;
+    const locked = device.value.unresolved_effects.length > 0 || task?.value.pause?.locked === true;
+    return { status: QueryStatus.Ok, data: { devices: [{ state: device.value, locked }] } };
   }
 }
 type Queries = { readonly [K in ServiceQueryOperation]: ServiceQuery<K> };
@@ -226,6 +242,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task) => this.view(task)),
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
+      [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),

@@ -3,7 +3,7 @@ import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, T
 import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
 import { TaskLogsPageSchema } from "./task-log.js";
-import { PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
+import { DeviceListViewSchema, PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
 
 const exactlyOne = [
   { properties: { data: {} }, required: ["data"] },
@@ -23,6 +23,7 @@ function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
 export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.properties, service_instance_id: Uuid, request_id: Uuid },
   { additionalProperties: false });
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
+export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
 export const TaskResponseSchema: ApiResponseSchema<typeof TaskViewSchema> = response(TaskViewSchema);
 export const TaskLogsResponseSchema: ApiResponseSchema<typeof TaskLogsPageSchema> = response(TaskLogsPageSchema);

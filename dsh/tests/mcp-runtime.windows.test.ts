@@ -14,14 +14,14 @@ import { Board, NativeOperation } from "../../contracts/src/device.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
-import { RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeReadSession } from "../../shared-service/src/infrastructure/platform/runtime-read-session.js";
 import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
-import { McpDetail, McpToolName } from "../src/mcp/schemas.js";
+import { McpDetail, McpDiagnosticSection, McpToolName } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
 import type { McpRuntime } from "./fixtures/mcp-runtime.js";
 import { launchSimulatedVision, stageTitrationRuntime } from "../../shared-service/tests/fixtures/runtime-titration.js";
@@ -89,6 +89,25 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   beforeEach(async () => { runtime = await createMcpRuntime(); }, 60000);
   afterEach(async () => { await runtime?.close(); }, 30000);
   function current() { if (!runtime) throw new Error("Runtime fixture missing."); return runtime; }
+  it("CLI 和 MCP 读取同一已发布设备状态，视觉用途不能读取完整状态", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false });
+    const client = await env.connect();
+    await ready(client);
+    const mcp = await callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Devices });
+    expect(mcp.result.isError).toBe(false);
+    const devices = envelope(mcp.body, DeviceListResponseSchema);
+    expect(devices).toMatchObject({ service_instance_id: run.found.service_instance_id, data: { devices: [{
+      locked: false, state: { device_state_version: expect.any(Number), hardware_verified: false, resources: { UV: { reference: expect.any(Object) } } },
+    }] } });
+    const cli = await env.runCli(["device", "status"]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), DeviceListResponseSchema)).toEqual(devices);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/devices`, { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` },
+      signal: AbortSignal.timeout(10000) });
+    expect(denied.status).toBe(403);
+    await env.stop(run);
+  }, 60000);
   it("CLI 暂停及取消，MCP 按版本恢复同一等待任务", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false });
     const client = await env.connect(), { service_instance_id } = run.found;

@@ -4,12 +4,12 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
-  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
+  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
 import { ResumeControlSchema, ReviseTitrationBudgetSchema, WaitControlSchema } from "./schemas.js";
@@ -114,11 +114,15 @@ class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
 }
 class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   readonly name = McpToolName.GetLabDiagnostics;
-  readonly description = "查询当前服务实例、存储状态和实际支持的计划能力。";
+  readonly description = "查询服务状态或已发布的设备状态。";
+  private readonly sections = Object.freeze({
+    [McpDiagnosticSection.Service]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }),
+    [McpDiagnosticSection.Devices]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms: 10000 }),
+  });
   constructor(connect: Connect) { super(DiagnosticsSchema, connect); }
-  override async execute(): Promise<CallToolResult> {
+  override async execute(input: Static<typeof DiagnosticsSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
-    return response(await client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
+    return response(await this.sections[input.section ?? McpDiagnosticSection.Service](client));
   }
 }
 class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {

@@ -29,7 +29,7 @@ export class McpAdapterError extends Error {
   constructor(readonly code: McpAdapterCode) { super(code); }
 }
 export enum McpDetail { Status = "status", Logs = "logs" }
-export enum McpDiagnosticSection { Service = "service" }
+export enum McpDiagnosticSection { Service = "service", Devices = "devices" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
 const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
 export const ExecuteMovesSchema = Type.Object({
@@ -65,5 +65,5 @@ export const ResumeControlSchema = Object.assign(Type.Union([WaitControlSchema, 
 }), { type: WaitControlSchema.type });
 export const ReviseTitrationBudgetSchema = Type.Object({ ...TitrationBudgetManagementInputSchema.properties,
   service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, { additionalProperties: false });
-export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Literal(McpDiagnosticSection.Service, { default: McpDiagnosticSection.Service })) },
+export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Enum(McpDiagnosticSection, { default: McpDiagnosticSection.Service })) },
   { additionalProperties: false });
