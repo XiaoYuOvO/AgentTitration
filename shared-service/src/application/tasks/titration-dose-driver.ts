@@ -18,7 +18,8 @@ import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver } from "./titration-transfer-driver.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
 import { WaterDispenseExecutionStatus } from "./water-dispense-execution.js";
-import type { WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
+import type { WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
+import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 
 export interface TitrationDoseStore extends TitrationSegmentStore {
   readTitrationRefill(request_id: string): SavedTitrationRefill | null;
@@ -26,7 +27,7 @@ export interface TitrationDoseStore extends TitrationSegmentStore {
   openNextVisionWindow(session: TitrationVisionSession, binding_id: string, request_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
   openRefillVisionWindow(session: TitrationVisionSession, binding_id: string, request_id: string, valve_operation_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
 }
-export type TitrationDoseOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationDoseStore }>;
+export type TitrationDoseOptions = TitrationTransferOptions & Readonly<{ store: TitrationDoseStore }>;
 export enum TitrationDoseStatus { Segment = "segment", Refill = "refill", Controlled = "controlled", FinalReview = "final_review", RefillRequired = "refill_required", Historical = "historical", Rejected = "rejected", Blocked = "blocked" }
 export enum TitrationDoseCode { Busy = "busy", InvalidState = "invalid_state", VisionUnavailable = "vision_unavailable", StorageUnavailable = "storage_unavailable", ExecutionFailed = "execution_failed" }
 export type TitrationDoseResult =
@@ -116,13 +117,13 @@ export class TitrationDoseDriver {
     const opened = await store.openNextVisionWindow(session, binding_id, request.request_id, identity);
     return { status: TitrationDoseStatus.Segment, receipt, window: this.window(request.task_id, opened) };
   }
-  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor) {
+  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor, mayResume?: () => boolean) {
     const { task } = this.current(task_id), parent = task.value.progress;
     requireDose(parent?.action === ActionType.Titrate && parent.transfer_progress !== null);
     const result = await this.transfer.execute({ task_id, expected_task_version: task.value.task_version, direction, position_anchor: anchor,
       identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.transfer_progress.node_id, vision_session_id: parent.vision_session_id },
-      correlation: { vision_session_id: parent.vision_session_id } });
-    if (result.status !== WaterDispenseExecutionStatus.Succeeded) throw new DoseError(result.code);
+      correlation: { vision_session_id: parent.vision_session_id } }, mayResume);
+    if ("code" in result) throw new DoseError(result.code);
     return result;
   }
   private async refill({ session, binding_id }: Binding, request: TitrationSegmentRequest): Promise<TitrationDoseResult> {
@@ -132,7 +133,14 @@ export class TitrationDoseDriver {
     if (started.status === WriteStatus.Rejected) return { status: TitrationDoseStatus.Rejected, code: TitrationDoseCode.InvalidState };
     if (started.status === WriteStatus.AlreadyCommitted) return { status: TitrationDoseStatus.Historical, receipt: started.receipt, segment_accepted: false };
     const receipt = durable(started);
-    await this.driveTransfer(request.task_id, TransferDirection.Aspirate, { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id });
+    const intake = await this.driveTransfer(request.task_id, TransferDirection.Aspirate,
+      { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id },
+      () => session.connectedBinding(binding_id) !== null);
+    if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
+      const task_status = intake.task.value.status;
+      requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
+      return { status: TitrationDoseStatus.Controlled, task_status, receipt: intake.receipt };
+    }
     const current = this.current(request.task_id), parent = current.task.value.progress;
     requireDose(parent?.action === ActionType.Titrate);
     const target = prepareTitrationTargetCommit(current, { commit_id: id(), operation_id: id(), parent_node_id: parent.node_id, transfer_node_id: id(),
@@ -140,6 +148,7 @@ export class TitrationDoseDriver {
     durable(await store.commit(target));
     const transferred = await this.driveTransfer(request.task_id, TransferDirection.Dispense,
       { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id });
+    requireDose(transferred.status === WaterDispenseExecutionStatus.Succeeded);
     const opened = await store.openRefillVisionWindow(session, binding_id, request.request_id, transferred.valve_operation_id, this.identity());
     return { status: TitrationDoseStatus.Refill, receipt, window: this.window(request.task_id, opened) };
   }

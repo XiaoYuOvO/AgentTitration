@@ -2,6 +2,11 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import { SendAuthorizationMode } from "../../ports/device.js";
+import { settledPumpControl } from "./dispense-driver.js";
+import type { PumpControlOutcome } from "./dispense-driver.js";
+import type { WaterPumpExecutionResult } from "./water-pump-execution.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titration-progress.js";
@@ -24,9 +29,10 @@ import type { PositionTransitionInput } from "./position-transition-support.js";
 
 type RequestBase = Pick<PositionExecutionRequest<ActionType.Titrate>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export type TitrationTransferRequest = RequestBase & Readonly<{ direction: TransferDirection; position_anchor: WaterDispensePositionAnchor }>;
+export type TitrationTransferOptions = WaterDispenseExecutorOptions & Readonly<{ wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
 export type TitrationTransferResult = Readonly<{ status: Status.Succeeded; task: SimulationTaskEntity; valve_operation_id: string }>
-  | Readonly<{ status: Status.Rejected | Status.Blocked; code: WaterDispenseFailureCode }>;
-type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDispensePositionAnchor | null; valve_operation_id?: string }>;
+  | PumpControlOutcome | Readonly<{ status: Status.Rejected | Status.Blocked; code: WaterDispenseFailureCode }>;
+type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDispensePositionAnchor | null; valve_operation_id?: string; pump_receipt?: DurableReceipt }>;
 type Failure = Readonly<{ code: WaterDispenseFailureCode }>;
 type StepResult = Step | Failure;
 type EffectResult = Readonly<{ status: string }> | Failure;
@@ -50,7 +56,7 @@ abstract class TransferExecutors {
   abstract valve: Pick<TitrationIntakeValveExecutor, "execute">;
   abstract locate(input: PositionTransitionInput): ReturnType<TitrationSourcePositionContext["decide"]>;
   abstract atDone(current: Context): boolean;
-  pump(_request: PositionExecutionRequest<ActionType.Titrate>): Promise<EffectResult> { return Promise.resolve({ code: Code.InvalidState }); }
+  pump(_request: PositionExecutionRequest<ActionType.Titrate>): Promise<WaterPumpExecutionResult | Failure> { return Promise.resolve({ code: Code.InvalidState }); }
 }
 class IntakeExecutors extends TransferExecutors {
   override readonly position;
@@ -137,7 +143,8 @@ class ValveStage extends StageHandler {
 }
 class PumpStage extends StageHandler {
   override async run(driver: TransferRun, current: Context): Promise<StepResult> {
-    return step(await driver.actors.pump(driver.effect(current)), { task_delta: 2, device_delta: 2, anchor: null });
+    const result = await driver.actors.pump(driver.effect(current));
+    return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: null, pump_receipt: result.receipt };
   }
 }
 class DoneStage extends StageHandler {
@@ -155,10 +162,10 @@ function advanced(before: Context, after: Context, result: Step): boolean {
 export class TitrationTransferDriver {
   private readonly actors: Readonly<Record<TransferDirection, TransferExecutors>>;
   private active = false;
-  constructor(private readonly options: WaterDispenseExecutorOptions) {
+  constructor(private readonly options: TitrationTransferOptions) {
     this.actors = Object.freeze({ [TransferDirection.Aspirate]: new IntakeExecutors(options), [TransferDirection.Dispense]: new TargetExecutors(options) });
   }
-  async execute(input: TitrationTransferRequest): Promise<TitrationTransferResult> {
+  async execute(input: TitrationTransferRequest, mayResume?: () => boolean): Promise<TitrationTransferResult> {
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input);
     this.active = true;
@@ -166,24 +173,38 @@ export class TitrationTransferDriver {
       const current = context(this.options, request);
       const actors = this.actors[request.direction];
       check(current.transfer.stage === TransferStage.Lift && current.task.value.task_version === request.expected_task_version && actors !== undefined);
-      return await this.run(new TransferRun(this.options, request, actors), current);
+      return await this.run(new TransferRun(this.options, request, actors), current, mayResume);
     } catch (error) {
       return error instanceof WaterDispenseError || error instanceof TransferPositionError ? { status: Status.Rejected, code: Code.InvalidState }
         : { status: Status.Blocked, code: Code.ExecutionFailed };
     } finally { this.active = false; }
   }
-  private async run(driver: TransferRun, initial: Context): Promise<TitrationTransferResult> {
+  private async run(driver: TransferRun, initial: Context, mayResume?: () => boolean): Promise<TitrationTransferResult> {
     let current = initial, anchor: WaterDispensePositionAnchor | null = driver.request.position_anchor, valve_operation_id: string | undefined;
     while (current.transfer.stage !== TransferStage.Done) {
       const result = await handlers[current.transfer.stage].run(driver, current, anchor);
       if ("code" in result) return { status: Status.Blocked, code: result.code };
+      const control = result.pump_receipt && this.options.wait_for_control
+        ? await this.afterPump(current, result.pump_receipt, this.options.wait_for_control, mayResume) : result.task_delta;
+      if (typeof control !== "number") return control;
       const after = context(this.options, driver.request);
-      if (!advanced(current, after, result)) return { status: Status.Blocked, code: Code.StateChanged };
+      if (!advanced(current, after, { ...result, task_delta: control })) return { status: Status.Blocked, code: Code.StateChanged };
       anchor = result.anchor;
       valve_operation_id = result.valve_operation_id ?? valve_operation_id;
       current = after;
     }
     check(valve_operation_id !== undefined && driver.actors.atDone(current));
     return { status: Status.Succeeded, task: current.task, valve_operation_id };
+  }
+  private async afterPump(current: Context, receipt: DurableReceipt, wait: NonNullable<TitrationTransferOptions["wait_for_control"]>, mayResume?: () => boolean) {
+    const { store, device, authorization } = this.options;
+    const checkReady = () => {
+      const gate = authorization();
+      check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === receipt.storage_epoch
+        && device.snapshot().communication_generation === current.device.value.communication_generation);
+    };
+    const outcome = await settledPumpControl(id => store.readTask(id), checkReady, wait)(current.task, receipt);
+    if (outcome === 4 && mayResume && !mayResume()) return { status: Status.Blocked, code: Code.StateChanged } as const;
+    return outcome;
   }
 }

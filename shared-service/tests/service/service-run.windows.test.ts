@@ -898,6 +898,46 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const remaining = pausing ? "0" : idle ? "5000000" : "2500000";
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: remaining, denominator: "1" });
   }, 100000);
+  it.each(["pause", "cancel"] as const)("滴定首次取液结算边界执行 %s", async operation => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan, source } = await stageTitrationRuntime(runtime);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const preload = new URL("../fixtures/service-run-titration-halt.mjs?intake-control", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    await ready(found, token);
+    const registration = once(running.child, "message", { signal: AbortSignal.timeout(40000) });
+    const file = join(runtime, "titration-intake.json");
+    await writeFile(file, JSON.stringify(plan));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", file, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    expect((await registration)[0]).toBe("dose_registered");
+    const pausing = operation === "pause";
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    await controlTask(runtime, found, operation, active, pausing ? TaskStatus.Pausing : TaskStatus.Cancelling);
+    running.child.send("segment_control_committed");
+    const settled = await task(found, token, task_id, pausing ? TaskStatus.Paused : TaskStatus.Cancelled);
+    expect(settled).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
+      progress: { dose_epoch: null, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "200000" } } });
+    if (pausing) {
+      const vision = launchSimulatedVision(runtime, 5);
+      children.add(vision.child);
+      vision.child.once("close", () => children.delete(vision.child));
+      await vision.ready;
+      await controlTask(runtime, found, "resume", settled, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded, 35000);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    const taskIntents = saved.intents.filter(intent => intent.correlation.task_id === task_id);
+    const pumps = taskIntents.filter(intent => intent.payload.command.operation === NativeOperation.PumpMove);
+    expect(pumps.map(intent => intent.payload.command.params)).toEqual((pausing ? [200000, -200000] : [200000]).map(delta_steps =>
+      expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
+    if (!pausing) expect(taskIntents.at(-1)).toEqual(pumps[0]);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+  }, 100000);
   it("独立视觉在加液前断连，重启保留中断进度和来源扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan, source } = await stageTitrationRuntime(runtime);

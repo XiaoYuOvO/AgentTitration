@@ -9,7 +9,9 @@ import { PhysicalBasis } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { refillSourceStage } from "../actions/titration-refill-source-state.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -55,13 +57,17 @@ export class TitrationIntakePumpReservation {
   }
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SyringeIntakeTransition {
     const changes = this.reservation.changes;
-    check(sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement) && sameValue(current.inventory, changes[2].replacement));
+    const status = deviceBoundarySettlement(changes[0].replacement, current.task);
+    check(status !== null && sameValue(current.device, changes[1].replacement) && sameValue(current.inventory, changes[2].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity); const context = this.before;
     const device = settledDevice(context, current.device, this.unit, binding, saved, commit_id);
     const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,
       remaining: context.remaining_after, reserved: sourceIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, saved.fact.event_id])], device_state_version: device.value.device_state_version } };
     const progress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
-    return transition(EffectCommitPhase.Settle, this.unit, current, { task: updatedSyringeTask(current.task, progress, null, current.now_ms), device, inventory }, [saved.fact.event_id]);
+    const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
+    const task = { ...updated, value: { ...updated.value, status,
+      finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return transition(EffectCommitPhase.Settle, this.unit, current, { task, device, inventory }, [saved.fact.event_id]);
   }
 }

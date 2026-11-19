@@ -89,6 +89,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
       clock: this.clock, vision: visionPort, client: visionPort, stopIdle: () => device.stopIdle(),
       ...(input.control_signal ? { control_signal: input.control_signal } : {}),
+      ...(input.wait_for_control ? { wait_for_control: input.wait_for_control } : {}),
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
     const factories = device === null ? {} : deviceFactories(device, context.service_instance_id, config.data.simulation_device_id);

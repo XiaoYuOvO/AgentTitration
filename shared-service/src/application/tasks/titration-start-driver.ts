@@ -22,7 +22,7 @@ import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver } from "./titration-transfer-driver.js";
 import { TitrationVisionSession } from "./titration-vision-session.js";
 import { WaterDispenseExecutionStatus } from "./water-dispense-execution.js";
-import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
+import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 
 export interface TitrationStartStore extends SimulationBusinessPort {
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult>;
@@ -31,18 +31,18 @@ export interface TitrationStartStore extends SimulationBusinessPort {
   reviseAndResumeTitration(session: TitrationVisionSession, binding_id: string, input: TitrationBudgetRevisionInput,
     identity: AtomicBudgetRevisionIdentity, authorize: () => boolean): Promise<CommitResult>;
 }
-export type TitrationStartOptions = WaterDispenseExecutorOptions & Readonly<{
+export type TitrationStartOptions = TitrationTransferOptions & Readonly<{
   store: TitrationStartStore; vision: VisionPort; clock: Clock; vision_ready_timeout_ms: number;
 }>;
 export type TitrationStartRequest = Readonly<{
   task_id: string; expected_task_version: number; action_id: string; action_index: number; parent_node_id: string; correlation: Correlation;
 }>;
-export enum TitrationStartStatus { Ready = "ready", Paused = "paused", Rejected = "rejected", Blocked = "blocked" }
+export enum TitrationStartStatus { Ready = "ready", Paused = "paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum TitrationStartCode {
   Busy = "busy", InvalidState = "invalid_state", StorageUnavailable = "storage_unavailable", TransferFailed = "transfer_failed", ExecutionFailed = "execution_failed",
 }
 export type TitrationStartResult = Readonly<{ status: TitrationStartStatus.Ready; task: SimulationTaskEntity; session: TitrationVisionSession; binding_id: string }>
-  | Readonly<{ status: TitrationStartStatus.Paused; task: SimulationTaskEntity }>
+  | Readonly<{ status: TitrationStartStatus.Paused | TitrationStartStatus.Cancelled; task: SimulationTaskEntity }>
   | Readonly<{ status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked; code: TitrationStartCode | TitrationVisionErrorCode }>;
 class StartError extends Error { constructor(readonly code: TitrationStartCode, options?: ErrorOptions) { super(code, options); } }
 function check(condition: boolean, code = TitrationStartCode.InvalidState): asserts condition { if (!condition) throw new StartError(code); }
@@ -91,7 +91,12 @@ export class TitrationStartDriver {
       vision_session_id: id(), pause_id: id(), correlation: request.correlation }));
     const checked = this.read(request.task_id), parent = activeParent(checked.task, request);
     if (checked.task.value.status === TaskStatus.Paused) return { status: TitrationStartStatus.Paused, task: checked.task };
-    if (parent.stage === TitrationStage.Source) await this.intake(request, checked);
+    if (parent.stage === TitrationStage.Source) {
+      const intake = await this.intake(request, checked);
+      if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
+        return { task: intake.task, status: intake.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused };
+      }
+    }
     await this.target(request, this.read(request.task_id));
     return this.open(request);
   }
@@ -99,26 +104,28 @@ export class TitrationStartDriver {
     const id = this.options.next_id;
     return { commit_id: id(), operation_id: id(), transfer_node_id: id(), parent_node_id: request.parent_node_id, correlation: request.correlation };
   }
-  private async intake(request: TitrationStartRequest, current: ReturnType<TitrationStartDriver["read"]>): Promise<void> {
+  private async intake(request: TitrationStartRequest, current: ReturnType<TitrationStartDriver["read"]>) {
     const inventories = current.task.value.snapshot.sources.flatMap(({ source_id }) => {
       const inventory = this.options.store.readInventory(source_id);
       return inventory === null ? [] : [inventory];
     });
     const identity = this.transferIdentity(request);
     await this.durable(prepareTitrationIntakeCommit({ ...current, inventories }, identity));
-    await this.driveTransfer(request, identity, TransferDirection.Aspirate);
+    return this.driveTransfer(request, identity, TransferDirection.Aspirate);
   }
   private async target(request: TitrationStartRequest, current: ReturnType<TitrationStartDriver["read"]>): Promise<void> {
     const identity = this.transferIdentity(request);
     await this.durable(prepareTitrationTargetCommit(current, identity));
-    await this.driveTransfer(request, identity, TransferDirection.Dispense);
+    const result = await this.driveTransfer(request, identity, TransferDirection.Dispense);
+    check(result.status === WaterDispenseExecutionStatus.Succeeded, TitrationStartCode.TransferFailed);
   }
-  private async driveTransfer(request: TitrationStartRequest, identity: ReturnType<TitrationStartDriver["transferIdentity"]>, direction: TransferDirection): Promise<void> {
+  private async driveTransfer(request: TitrationStartRequest, identity: ReturnType<TitrationStartDriver["transferIdentity"]>, direction: TransferDirection) {
     const { task } = this.read(request.task_id), parent = activeParent(task, request);
     const result = await this.transfer.execute({ task_id: task.entity_id, expected_task_version: task.value.task_version, direction,
       identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: identity.transfer_node_id, vision_session_id: parent.vision_session_id },
       position_anchor: { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id }, correlation: request.correlation });
-    if (result.status !== WaterDispenseExecutionStatus.Succeeded) throw new StartError(TitrationStartCode.TransferFailed, { cause: result.code });
+    if ("code" in result) throw new StartError(TitrationStartCode.TransferFailed, { cause: result.code });
+    return result;
   }
   async resume(identity: ResumeVisionWindowIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
     const task = this.read(identity.input.task_id).task, parent = task.value.progress;

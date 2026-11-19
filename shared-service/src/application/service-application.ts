@@ -11,7 +11,7 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
-import { prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration-segment-control.js";
+import { prepareTitrationIntakeControl, prepareTitrationSegmentControl, titrationActiveIntake, titrationActiveSegment, titrationPausedIntake } from "./tasks/titration-segment-control.js";
 import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration-window-control.js";
 import { prepareWaterPumpControl, settledWaterPumpPause, waterControlUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
@@ -105,7 +105,7 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
   next_titration_control_signal?: () => AbortSignal;
   shutdown_signal?: AbortSignal;
   wait_for_device_control?: (task: SimulationTaskEntity) => Promise<void>;
@@ -432,20 +432,30 @@ export class ServiceApplication implements ServiceApplicationPort {
         return current;
       };
     }
-    return action === ActionType.Titrate && kind !== TaskCommitOperation.Resume
-      ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation) : null;
+    return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation) : null;
   }
-  private prepareTitrationControl(task: SimulationTaskEntity, kind: TaskCommitOperation.Pause | TaskCommitOperation.Cancel,
+  private prepareTitrationControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation,
     expected_task_version: number, correlation: Correlation & { operation_id: string }) {
     const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+    if (titrationActiveIntake(task) || titrationPausedIntake(task)) {
+      if (task.value.inflight_unit !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
+      const draft = prepareTitrationIntakeControl(task, operation, identity);
+      return async () => {
+        const current = await this.publishControl(draft);
+        if (current) this.deviceControlWake.abort();
+        return current;
+      };
+    }
+    if (kind === TaskCommitOperation.Resume) return null;
     if (titrationActiveSegment(task)) {
       if (!this.options.hasTaskUnitRegistration?.(task)) return null;
       const draft = prepareTitrationSegmentControl(task, operation, identity);
       return () => this.publishControl(draft);
     }
     if (idleTitrationWindow(task)) {
-      const draft = prepareTitrationWindowControl(task, operation, identity);
+      const windowOperation = operation.kind === TaskCommitOperation.Pause ? operation : { kind: TaskCommitOperation.Cancel as const, expected_task_version };
+      const draft = prepareTitrationWindowControl(task, windowOperation, identity);
       return async () => {
         const current = await this.publishControl(draft);
         if (current) {

@@ -58,7 +58,7 @@ export enum ServiceStartTaskCode { TaskPaused = "task_paused" }
 export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
 export function titrationTaskOutcome(result: TitrationRunResult) {
   if ("code" in result) return result.code;
-  if (result.status === TitrationFinishStatus.Completed
+  if (result.status === TitrationFinishStatus.Completed || result.status === TitrationStartStatus.Cancelled
     || (result.status === TitrationRunStatus.Controlled && result.task_status === TaskStatus.Cancelled)) return null;
   return ServiceTitrationTaskCode.TaskPaused;
 }
@@ -379,7 +379,9 @@ class TitrationServiceTaskDriver extends ServiceTaskDriver {
     if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new TitrationInspectionError();
     return { ...prepared, drive: async (store, serial) => {
       const control_signal = options.next_titration_control_signal?.();
-      const driver = factory({ store, serial, snapshot: task.value.snapshot, ...(control_signal ? { control_signal } : {}) });
+      const wait_for_control = options.wait_for_device_control;
+      const driver = factory({ store, serial, snapshot: task.value.snapshot, ...(control_signal ? { control_signal } : {}),
+        ...(wait_for_control ? { wait_for_control } : {}) });
       return titrationTaskOutcome(await driver.execute(request, options.shutdown_signal ?? new AbortController().signal));
     } };
   }
