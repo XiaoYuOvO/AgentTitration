@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
 export enum CliErrorCode {
   InvalidArguments = "INVALID_ARGUMENTS",

@@ -7,12 +7,18 @@
     "node": ">=24 <25"
   },
   "files": ["dist"],
+  "bin": {
+    "agent-titration": "dist/shared-service/src/cli.js",
+    "agent-titration-mcp": "dist/dsh/src/mcp/stdio.js"
+  },
+  "bundleDependencies": true,
   "scripts": {
     "typecheck": "tsc --noEmit",
     "generate": "npm run build && node scripts/generate.mjs",
     "lint": "node scripts/lint.mjs && node scripts/lint-complexity.mjs",
     "test": "vitest run",
     "test:lint": "node --test tooling/lint/complexity.test.mjs",
+    "test:package": "node scripts/test-package.mjs",
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
