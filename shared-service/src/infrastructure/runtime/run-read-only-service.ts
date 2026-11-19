@@ -82,10 +82,11 @@ class RuntimeService {
     }
     this.application = await this.startup.start({ files: this.files, authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity });
     if (this.application.recovery_error) this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
-    const host = this.application;
+    const host = this.application, vision = host.visionSocket();
     try {
       this.server = await createM1HttpService({ application: host.application, authority: host.authority,
-        service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot() });
+        service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
+        ...(vision ? { vision } : {}) });
     } catch { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed); }
     await this.publish();
     this.application.activate();

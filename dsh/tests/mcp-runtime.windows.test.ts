@@ -24,6 +24,7 @@ import { PublishedJournalReader } from "../../shared-service/src/infrastructure/
 import { McpDetail, McpToolName } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
 import type { McpRuntime } from "./fixtures/mcp-runtime.js";
+import { launchSimulatedVision, stageTitrationRuntime } from "../../shared-service/tests/fixtures/runtime-titration.js";
 
 function envelope<S extends TObject>(body: Record<string, unknown>, schema: S): Static<S> {
   const checked = createValidator(schema)(body["value"]);
@@ -298,6 +299,33 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     }
     expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation); await env.unchanged();
   }, 360000);
+  it("MCP 提交固定项目滴定并通过独立视觉进程完成", async () => {
+    const env = current(), { plan, resources } = await stageTitrationRuntime(env.runtime);
+    const running = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const vision = launchSimulatedVision(env.runtime, 5);
+    try {
+      await vision.ready;
+      const service_instance_id = running.found.service_instance_id, request_id = randomUUID();
+      const args = { ...plan, confirm: true, async_exec: true, service_instance_id, request_id };
+      const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, args)).body);
+      expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, args)).body)).toBe(task_id);
+      const result = await callMcp(client, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 30000 });
+      expect(envelope(result.body, TaskResponseSchema).data).toMatchObject({ status: TaskStatus.Succeeded,
+        budgets: [{ budget_nl: "5000000", used_steps: "200000", reserved_steps: "0" }] });
+      const logs = await allTaskLogs(client, task_id);
+      expect(logs.items.filter(item => item.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
+      await env.stop(running);
+      expect((await vision.exited)[0]).toBe(0);
+      const saved = await persisted(env.runtime, task_id);
+      expect(saved.task?.value).toMatchObject({ status: TaskStatus.Succeeded, acceptance_resources: resources });
+      expect(saved.drug_inventory?.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+      expect(logs.items.some(item => item.event_id === saved.device?.value.liquid_path.last_completed_action?.event_id)).toBe(true);
+    } finally {
+      if (vision.child.exitCode === null && vision.child.signalCode === null) vision.child.kill();
+      await vision.exited;
+    }
+  }, 120000);
   it("MCP真实滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     const env = current(), running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
     expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data)

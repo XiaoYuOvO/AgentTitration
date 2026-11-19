@@ -13,6 +13,9 @@ import { ShakeDriver } from "../../application/tasks/shake-driver.js";
 import { AddDriver } from "../../application/tasks/add-driver.js";
 import { DropwiseDriver } from "../../application/tasks/dropwise-driver.js";
 import { StartupDriver } from "../../application/tasks/startup-driver.js";
+import { TitrationRunDriver } from "../../application/tasks/titration-run-driver.js";
+import { M1VisionSocket } from "../../service/m1-vision-socket.js";
+import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
 import { RequestAdmission } from "../../service/request-admission.js";
 import { PublicationReadCode } from "../persistence/publication-types.js";
@@ -33,55 +36,65 @@ function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
   const error = failure.detail.read_error;
   return error?.code !== PublicationReadCode.FileFailed && !error?.detail?.platform_fault && !error?.detail?.close_fault;
 }
+function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: string, device_id: string): Pick<ServiceApplicationOptions,
+  "uv_factory" | "water_factory" | "add_factory" | "dropwise_factory" | "start_factory" | "shake_factory" | "clean_factory"> {
+  const options = { device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
+    service_instance_id, device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID };
+  return {
+    uv_factory: ({ store }) => new UvTaskExecutor({ ...options, store }),
+    water_factory: ({ store }) => new WaterDriver({ ...options, store }),
+    add_factory: ({ store }) => new AddDriver({ ...options, store }),
+    dropwise_factory: ({ store }) => new DropwiseDriver({ ...options, store }),
+    start_factory: ({ store }) => new StartupDriver({ ...options, store }),
+    shake_factory: ({ store }) => new ShakeDriver({ ...options, store }),
+    clean_factory: ({ store }) => new StandaloneCleanDriver({ ...options, store }),
+  };
+}
 class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
   override readonly application: ServiceApplication;
   private readonly clock = new RuntimeWaitClock();
+  private readonly shutdown = new AbortController();
   private enabled = false;
   private readonly supportedPlans: readonly SupportedPlan[];
+  private readonly vision: M1VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
-    this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv, SupportedPlan.SingleWater, SupportedPlan.SingleAdd, SupportedPlan.SingleShake, SupportedPlan.SingleClean, SupportedPlan.SingleDropwise, SupportedPlan.SingleStart]);
-    const uv_factory: ServiceApplicationOptions["uv_factory"] = device === null ? undefined : input => new UvTaskExecutor({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now });
-    const water_factory: ServiceApplicationOptions["water_factory"] = device === null ? undefined : input => new WaterDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
-    const add_factory: ServiceApplicationOptions["add_factory"] = device === null ? undefined : input => new AddDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
-    const dropwise_factory: ServiceApplicationOptions["dropwise_factory"] = device === null ? undefined : input => new DropwiseDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
-    const start_factory: ServiceApplicationOptions["start_factory"] = device === null ? undefined : input => new StartupDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
-    const shake_factory: ServiceApplicationOptions["shake_factory"] = device === null ? undefined : input => new ShakeDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
-    const clean_factory: ServiceApplicationOptions["clean_factory"] = device === null ? undefined : input => new StandaloneCleanDriver({
-      store: input.store, device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-      service_instance_id: context.service_instance_id, device_id: config.data.simulation_device_id,
-      snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID });
+    this.vision = device && configuration.resources.projects.length > 0 ? new M1VisionSocket({
+      message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
+      heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
+    }) : undefined;
+    const visionPort = this.vision ? new SocketVisionPort(this.vision) : undefined;
+    this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv,
+      SupportedPlan.SingleWater, SupportedPlan.SingleAdd, SupportedPlan.SingleShake, SupportedPlan.SingleClean,
+      SupportedPlan.SingleDropwise, SupportedPlan.SingleStart, ...(visionPort ? [SupportedPlan.SingleTitrate] : [])]);
+    const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
+      store: { ...input.store, status: () => writer.status(),
+        recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
+        readLatestVisionWindow: writer.readLatestVisionWindow.bind(writer), readTitrationSegment: writer.readTitrationSegment.bind(writer),
+        readTitrationRefill: writer.readTitrationRefill.bind(writer), reserveTitrationSegment: writer.reserveTitrationSegment.bind(writer),
+        startTitrationRefill: writer.startTitrationRefill.bind(writer), openRefillVisionWindow: writer.openRefillVisionWindow.bind(writer),
+        openNextVisionWindow: writer.openNextVisionWindow.bind(writer), resolveTitrationFinalReview: writer.resolveTitrationFinalReview.bind(writer),
+        timeoutTitrationFinalReview: writer.timeoutTitrationFinalReview.bind(writer), checkTitrationResidue: writer.checkTitrationResidue.bind(writer),
+        completeTitration: writer.completeTitration.bind(writer) },
+      device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(), service_instance_id: context.service_instance_id,
+      device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
+      clock: this.clock, vision: visionPort, client: visionPort, vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
+    }) : undefined;
+    const factories = device === null ? {} : deviceFactories(device, context.service_instance_id, config.data.simulation_device_id);
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
+      shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
         current: () => { const state = writer.status(); return { durable_offset: state.durable_offset,
           through_record_seq: state.last_durable_boundary?.record_seq ?? 0, through_record_hash: state.last_durable_boundary?.record_hash ?? GENESIS_HASH }; } }),
-      ...(uv_factory ? { uv_factory } : {}), ...(water_factory ? { water_factory } : {}), ...(add_factory ? { add_factory } : {}), ...(shake_factory ? { shake_factory } : {}), ...(clean_factory ? { clean_factory } : {}), ...(dropwise_factory ? { dropwise_factory } : {}), ...(start_factory ? { start_factory } : {}),
+      ...factories,
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });
   }
@@ -89,8 +102,9 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
     const state = this.recovery.writer.status();
     return this.enabled && !state.fault && !state.recovery_pending && (this.device?.healthy() ?? true);
   }
+  override visionSocket(): M1VisionSocket | undefined { return this.vision; }
   override activate(): void { this.enabled = true; }
-  override stop(): void { this.enabled = false; this.clock.stop(); }
+  override stop(): void { this.enabled = false; this.shutdown.abort(); this.clock.stop(); }
   override async drain(): Promise<void> {
     try { await this.application.drain(); }
     finally { await this.device?.close(); }

@@ -33,6 +33,7 @@ import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-
 import { DropwiseStage, StartupStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
+import { launchSimulatedVision, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
@@ -531,6 +532,37 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
+  it("真实 CLI 和独立视觉进程完成单滴定，停止后验证库存和液路重放", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan: staged, resources, source } = await stageTitrationRuntime(runtime);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const plan = join(runtime, "titration-plan.json");
+    await writeFile(plan, JSON.stringify(staged));
+
+    const running = cli(["service", "run", "--runtime", runtime], true);
+    const found = await discovery(runtime, running);
+    await ready(found, token);
+    expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_titrate");
+    const vision = launchSimulatedVision(runtime, 5);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
+    const submitted = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result;
+    const task_id = acceptedTaskId(submitted), complete = await task(found, token, task_id, TaskStatus.Succeeded, 60000);
+    expect(complete).toMatchObject({ budgets: [{ budget_nl: "5000000", used_steps: "200000", reserved_steps: "0" }],
+      progress: { action: ActionType.Titrate, stage: "done", completed: true } });
+    await stopped(running);
+    expect((await vision.exited)[0]).toBe(0);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    expect(saved.task?.value).toMatchObject({ status: TaskStatus.Succeeded, acceptance_resources: resources });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+    expect(saved.device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 0 } }, Z: { position: { value: 0 } } },
+      liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Titrate } } });
+  }, 120000);
   it("真实CLI滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

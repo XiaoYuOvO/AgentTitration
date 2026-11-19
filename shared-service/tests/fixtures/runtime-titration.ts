@@ -1,0 +1,34 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
+import { createSimulationSnapshot, SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { createAcceptanceResourcesFixture } from "./acceptance-resources.js";
+
+export async function stageTitrationRuntime(runtime: string) {
+  const snapshot = createSimulationSnapshot(SimulationSnapshotVariant.LargeTarget);
+  const source = snapshot.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0);
+  if (!source?.batch_id) throw new Error("Titration source unavailable.");
+  const resources = createAcceptanceResourcesFixture();
+  resources.batches[0]!.batch_id = source.batch_id;
+  const project = resources.projects[0]!;
+  await writeFile(join(runtime, "config/simulation.json"), JSON.stringify(snapshot));
+  await writeFile(join(runtime, "data/vision-resources.json"), JSON.stringify(resources));
+  const plan = { initial_volumes_ml: { "0": 0 }, move_list: [{ action: ActionType.Titrate,
+    source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 5, target_tube: 0, post_clean_count: 0,
+    vision_project_id: project.vision_project_id, vision_project_version: project.vision_project_version }] };
+  return { plan, resources, source };
+}
+
+export function launchSimulatedVision(runtime: string, volume_ml: number) {
+  const entry = fileURLToPath(new URL("./simulated-vision-client.mjs", import.meta.url));
+  const child = spawn(process.execPath, [entry, runtime, String(volume_ml)], { stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true });
+  const exited = once(child, "close");
+  const ready = Promise.race([once(child, "message"), exited]).then(([signal]) => {
+    if (signal !== "ready") throw new Error("Simulated vision exited before handshake.");
+  });
+  return { child, exited, ready };
+}
