@@ -6,7 +6,7 @@ import { JournalEventType } from "./journal-schema.js";
 import { Type } from "@sinclair/typebox";
 import type { TProperties, TSchema } from "@sinclair/typebox";
 import { NonNegativeInteger } from "./common.js";
-import { BoardSchema, CapabilityResourceSchema, Identifier, NativeCommandSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
+import { BoardSchema, CapabilityResourceSchema, Identifier, NativeCommandSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { NativeOperation } from "./device.js";
 import { CorrelationSchema, FactIdentitySchema, SendIntentPayloadSchema, createJournalRecordSchema } from "./journal-schema.js";
 
@@ -57,16 +57,32 @@ const confirmedPumpHalt = closed({ operation: Type.Literal(NativeOperation.Halt)
     target_operation: Type.Literal(NativeOperation.PumpMove), target_phase: Type.Literal(OperationPhase.Terminal), target_result_code: Type.Literal(TerminalCode.Unknown),
     target_data: closed({ reason: Identifier, effect: Type.Literal(Effect.Unknown), basis: Type.Literal(EvidenceBasis.Unknown),
       payload: closed({ ...pumpPayload.properties, board_delta: Type.Null() }) }) }) });
-function queryTarget<const O extends NativeOperation.PumpMove | NativeOperation.Halt, C extends TSchema, P extends TSchema>(target: O, resultCode: C, original_data: P) {
+const originalFields = ["operation", "result_code"] as const;
+const rejectedHead = { reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) };
+const abortPayload = { target_id: ProtocolVersion, state_version: ProtocolVersion, mode, pump: PumpSchema,
+  resource_version: ProtocolVersion, b1_stop_state: Type.Enum(StopState), b2_stop_state: Type.Enum(StopState),
+  requested_steps: Steps, target_phase: Type.Literal(OperationPhase.Terminal) };
+const successfulAbort = closed({ operation: Type.Literal(NativeOperation.Abort), result_code: Type.Literal(TerminalCode.Ok), ...head,
+  payload: closed({ ...abortPayload, executed_steps: Steps, target_result_code: enumeration([TerminalCode.Ok, TerminalCode.Aborted]),
+    target_data: closed({ ...head, payload: closed({ ...pumpPayload.properties, board_delta: Steps }) }) }) });
+const unsuccessfulAbort = closed({ operation: Type.Literal(NativeOperation.Abort), result_code: enumeration([TerminalCode.Failed, TerminalCode.Unknown]), ...head,
+  payload: Type.Union([
+    closed({ ...abortPayload, executed_steps: nullable(Steps), target_result_code: M1PumpResultSchema.properties.result_code,
+      target_data: Type.Omit(M1PumpResultSchema, originalFields) }),
+    closed({ ...abortPayload, executed_steps: nullable(Steps), target_result_code: Type.Literal(TerminalCode.Rejected), target_data: closed(rejectedHead) }),
+  ]) });
+function queryTarget<const O extends NativeOperation.PumpMove | NativeOperation.Halt | NativeOperation.Abort, C extends TSchema, P extends TSchema>(target: O, resultCode: C, original_data: P) {
   return closed({ target_id: ProtocolVersion, operation: Type.Literal(target), phase: Type.Literal(OperationPhase.Terminal), result_code: resultCode, original_data });
 }
-const originalFields = ["operation", "result_code"] as const;
 const resultQuery = closed({ operation: Type.Literal(NativeOperation.Result), result_code: Type.Literal(TerminalCode.Ok),
   ...head, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software),
   payload: Type.Union([
     queryTarget(NativeOperation.PumpMove, M1PumpResultSchema.properties.result_code, Type.Omit(M1PumpResultSchema, originalFields)),
     queryTarget(NativeOperation.Halt, M1IdleHaltResultSchema.properties.result_code, Type.Omit(M1IdleHaltResultSchema, originalFields)),
     queryTarget(NativeOperation.Halt, confirmedPumpHalt.properties.result_code, Type.Omit(confirmedPumpHalt, originalFields)),
+    queryTarget(NativeOperation.Abort, successfulAbort.properties.result_code, Type.Omit(successfulAbort, originalFields)),
+    queryTarget(NativeOperation.Abort, unsuccessfulAbort.properties.result_code, Type.Omit(unsuccessfulAbort, originalFields)),
+    queryTarget(NativeOperation.Abort, Type.Literal(TerminalCode.Rejected), closed(rejectedHead)),
   ]) });
 export const M1ZResultSchema = terminal(NativeOperation.MoveZ, pumpPayload);
 export const M1RackResultSchema = terminal(NativeOperation.RackMove, pumpPayload);
@@ -79,11 +95,11 @@ const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple
 ]) });
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
-    result_code: Type.Literal(TerminalCode.Rejected), reason: Identifier, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software) }),
+    result_code: Type.Literal(TerminalCode.Rejected), ...rejectedHead }),
   M1PumpResultSchema, M1ZResultSchema, M1RackResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema, M1XyResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
-  M1CapabilityResultSchema, M1IdleHaltResultSchema, confirmedPumpHalt, resultQuery,
+  M1CapabilityResultSchema, M1IdleHaltResultSchema, confirmedPumpHalt, successfulAbort, unsuccessfulAbort, resultQuery,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
   M1ArmResultSchema,
