@@ -23,7 +23,7 @@ TitrationIntakePumpReservation使用原SyringePumpUnit和intakePumpTransition。
 
 预留保持Aspirate/Pump，保存父、子在途与inflight_unit；针筒位置、板计数、停止和内容退为未知候选。库存仅增加amount占用，remaining、目标预算、会话及资源保持。
 
-成功结算要求当前三实体仍等于预留，完整PMOVE终态的请求/发送/板增量与带符号命令一致，身份、版本和持久化事实链匹配。扣减remaining并只释放本次amount，保留原占用；针筒内容为contents_after，记录固定来源/批次/布局、ActionType.Titrate的SameSource依据，清除旧失效，保留last_completed_action。
+成功结算要求设备和库存仍等于预留。任务须等于原预留，或仅包含登记后接受的[暂停或取消意图](<titration-budget-management.md>)。PMOVE 的请求量、发送量和控制板增量须与带符号命令一致，身份、版本和持久化事实链须匹配。结算扣除新增取液量，释放本次占用，记录针筒余量和同来源依据。结算根据管理意图同步保存暂停或取消状态。
 
 结算清空两级在途并刷新设备及库存版本依赖，父node_index加1，TransferStage.LiftAfter、confirmed_steps=selected_steps。575nL等固定目标预算及零used/reserved、固定vision_session_id、项目资源与其他父进度保持原值。
 
