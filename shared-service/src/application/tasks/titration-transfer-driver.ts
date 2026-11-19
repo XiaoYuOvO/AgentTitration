@@ -1,0 +1,189 @@
+import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
+import { TitrationStage } from "../../../../contracts/src/action-progress.js";
+import { TransferDirection, TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
+import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titration-progress.js";
+import { immutableCopy } from "../../domain/collections.js";
+import { TransferPositionDecisionKind, TransferPositionError } from "../actions/position-motion.js";
+import { TitrationIntakeLiftContext } from "../actions/titration-intake-lift.js";
+import { TitrationSourcePositionContext } from "../actions/titration-source-position.js";
+import { TitrationTargetPositionContext } from "../actions/titration-target-position.js";
+import { TitrationDispenseValveExecutor } from "./titration-dispense-valve-executor.js";
+import { TitrationIntakeLiftExecutor } from "./titration-intake-lift-executor.js";
+import { TitrationIntakePumpExecutor } from "./titration-intake-pump-executor.js";
+import { TitrationIntakeValveExecutor } from "./titration-intake-valve-executor.js";
+import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor } from "./titration-source-position-executor.js";
+import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor } from "./titration-target-position-executor.js";
+import type { PositionExecutionRequest } from "./position-execution.js";
+import { WaterDispenseError, WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "./water-dispense-execution.js";
+import type { WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import type { PositionTransitionInput } from "./position-transition-support.js";
+
+type RequestBase = Pick<PositionExecutionRequest<ActionType.Titrate>, "task_id" | "expected_task_version" | "identity" | "correlation">;
+export type TitrationTransferRequest = RequestBase & Readonly<{ direction: TransferDirection; position_anchor: WaterDispensePositionAnchor }>;
+export type TitrationTransferResult = Readonly<{ status: Status.Succeeded; task: SimulationTaskEntity; valve_operation_id: string }>
+  | Readonly<{ status: Status.Rejected | Status.Blocked; code: WaterDispenseFailureCode }>;
+type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDispensePositionAnchor | null; valve_operation_id?: string }>;
+type Failure = Readonly<{ code: WaterDispenseFailureCode }>;
+type StepResult = Step | Failure;
+type EffectResult = Readonly<{ status: string }> | Failure;
+function check(condition: boolean): asserts condition { if (!condition) throw new WaterDispenseError(Code.InvalidState); }
+function step(result: EffectResult, value: Step): StepResult { return "code" in result ? { code: result.code } : value; }
+function context(options: WaterDispenseExecutorOptions, request: TitrationTransferRequest) {
+  const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id);
+  check(task !== null && device !== null && task.value.status === TaskStatus.Running && task.value.inflight_unit === null);
+  const parent = task.value.progress;
+  check(parent?.action === ActionType.Titrate && !parent.completed && parent.pending_unit_id === null);
+  check(parent.action_id === request.identity.action_id && parent.action_index === request.identity.action_index
+    && parent.vision_session_id === request.identity.vision_session_id);
+  const transfer = parent.transfer_progress;
+  check(transfer !== null && transfer.direction === request.direction && transfer.node_id === request.identity.node_id && transfer.pending_unit_id === null);
+  return { task, device, parent, transfer, now_ms: options.now() };
+}
+type Context = ReturnType<typeof context>;
+abstract class TransferExecutors {
+  abstract position: Pick<TitrationSourcePositionExecutor, "execute" | "advance">;
+  abstract query: Pick<TitrationSourcePositionQueryExecutor, "execute">;
+  abstract valve: Pick<TitrationIntakeValveExecutor, "execute">;
+  abstract locate(input: PositionTransitionInput): ReturnType<TitrationSourcePositionContext["decide"]>;
+  abstract atDone(current: Context): boolean;
+  pump(_request: PositionExecutionRequest<ActionType.Titrate>): Promise<EffectResult> { return Promise.resolve({ code: Code.InvalidState }); }
+}
+class IntakeExecutors extends TransferExecutors {
+  override readonly position;
+  override readonly query;
+  override readonly valve;
+  readonly #pump: TitrationIntakePumpExecutor;
+  readonly #lift: TitrationIntakeLiftExecutor;
+  constructor(options: WaterDispenseExecutorOptions) {
+    super();
+    this.position = new TitrationSourcePositionExecutor(options);
+    this.query = new TitrationSourcePositionQueryExecutor(options);
+    this.valve = new TitrationIntakeValveExecutor(options);
+    this.#pump = new TitrationIntakePumpExecutor(options);
+    this.#lift = new TitrationIntakeLiftExecutor(options);
+  }
+  override locate(input: PositionTransitionInput) { return TitrationSourcePositionContext.create(input).decide(); }
+  liftDecision(input: PositionTransitionInput) { return TitrationIntakeLiftContext.create(input).decide(); }
+  liftExecutor() { return this.#lift; }
+  override pump(request: PositionExecutionRequest<ActionType.Titrate>) { return this.#pump.execute(request); }
+  override atDone(current: Context) { return TitrationIntakeLiftContext.createDone(current).preconditionFailure() === null; }
+}
+class TargetExecutors extends TransferExecutors {
+  override readonly position;
+  override readonly query;
+  override readonly valve;
+  constructor(options: WaterDispenseExecutorOptions) {
+    super();
+    this.position = new TitrationTargetPositionExecutor(options);
+    this.query = new TitrationTargetPositionQueryExecutor(options);
+    this.valve = new TitrationDispenseValveExecutor(options);
+  }
+  override locate(input: PositionTransitionInput) { return TitrationTargetPositionContext.create(input).decide(); }
+  override atDone({ parent }: Context) {
+    return parent.stage === TitrationStage.Vision || (parent.stage === TitrationStage.Refill && parent.refill_stage === RefillStage.Done
+      && parent.refill_request?.phase === RefillRequestPhase.Ready);
+  }
+}
+class TransferRun {
+  constructor(readonly options: WaterDispenseExecutorOptions, readonly request: TitrationTransferRequest, readonly actors: TransferExecutors) {}
+  base(current: Context): RequestBase { return { ...this.request, expected_task_version: current.task.value.task_version }; }
+  effect(current: Context): PositionExecutionRequest<ActionType.Titrate> {
+    const id = this.options.next_id;
+    return { ...this.base(current), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() };
+  }
+  async locate(current: Context, anchor: WaterDispensePositionAnchor | null): Promise<StepResult> {
+    const decision = this.actors.locate(current);
+    const id = this.options.next_id, operation_id = id(), commit_id = id(), next = { position_operation_id: operation_id, position_commit_id: commit_id };
+    if (decision.kind === ActionDecisionKind.Pause) {
+      if (decision.reason !== PauseReason.DeviceNotReady || anchor === null) return { code: decision.reason };
+      const result = await this.actors.query.execute({ ...this.base(current), ...anchor, unit_id: id(), operation_id, commit_id });
+      return step(result, { task_delta: 1, device_delta: 1, anchor: next });
+    }
+    if (decision.kind === TransferPositionDecisionKind.Advance) {
+      const result = await this.actors.position.advance({ ...this.base(current), operation_id, commit_id });
+      return step(result, { task_delta: 1, device_delta: 0, anchor: next });
+    }
+    const result = await this.actors.position.execute({ ...this.effect(current), execution_identity: { unit_id: id(), operation_id }, settle_commit_id: commit_id });
+    return step(result, { task_delta: 2, device_delta: 2, anchor: next });
+  }
+}
+abstract class StageHandler { abstract run(driver: TransferRun, current: Context, anchor: WaterDispensePositionAnchor | null): Promise<StepResult>; }
+class LocateStage extends StageHandler {
+  override run(driver: TransferRun, current: Context, anchor: WaterDispensePositionAnchor | null) { return driver.locate(current, anchor); }
+}
+class IntakeLiftStage extends StageHandler {
+  override async run(driver: TransferRun, current: Context): Promise<StepResult> {
+    const actors = driver.actors;
+    if (!(actors instanceof IntakeExecutors)) return { code: Code.InvalidState };
+    const decision = actors.liftDecision(current);
+    const request = driver.effect(current), position = actors.liftExecutor();
+    if (decision.kind === ActionDecisionKind.Pause) return { code: decision.reason };
+    if (decision.kind === ExecutionUnitKind.Device) {
+      return step(await position.execute(request), { task_delta: 2, device_delta: 2, anchor: null });
+    }
+    return step(await position.advance({ ...driver.base(current), operation_id: request.execution_identity.operation_id, commit_id: request.settle_commit_id }),
+      { task_delta: 1, device_delta: 0, anchor: null });
+  }
+}
+class ValveStage extends StageHandler {
+  override async run(driver: TransferRun, current: Context): Promise<StepResult> {
+    const request = driver.effect(current);
+    return step(await driver.actors.valve.execute(request), { task_delta: 2, device_delta: 2, anchor: null, valve_operation_id: request.execution_identity.operation_id });
+  }
+}
+class PumpStage extends StageHandler {
+  override async run(driver: TransferRun, current: Context): Promise<StepResult> {
+    return step(await driver.actors.pump(driver.effect(current)), { task_delta: 2, device_delta: 2, anchor: null });
+  }
+}
+class DoneStage extends StageHandler {
+  override async run(): Promise<StepResult> { return { code: Code.InvalidState }; }
+}
+const locate = new LocateStage();
+const handlers: Readonly<Record<TransferStage, StageHandler>> = Object.freeze({
+  [TransferStage.Lift]: locate, [TransferStage.Move]: locate, [TransferStage.Lower]: locate,
+  [TransferStage.Valve]: new ValveStage(), [TransferStage.Pump]: new PumpStage(), [TransferStage.LiftAfter]: new IntakeLiftStage(), [TransferStage.Done]: new DoneStage(),
+});
+function advanced(before: Context, after: Context, result: Step): boolean {
+  return after.task.version === before.task.version + result.task_delta && after.task.value.task_version === before.task.value.task_version + result.task_delta
+    && after.device.version === before.device.version + result.device_delta;
+}
+export class TitrationTransferDriver {
+  private readonly actors: Readonly<Record<TransferDirection, TransferExecutors>>;
+  private active = false;
+  constructor(private readonly options: WaterDispenseExecutorOptions) {
+    this.actors = Object.freeze({ [TransferDirection.Aspirate]: new IntakeExecutors(options), [TransferDirection.Dispense]: new TargetExecutors(options) });
+  }
+  async execute(input: TitrationTransferRequest): Promise<TitrationTransferResult> {
+    if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
+    const request = immutableCopy(input);
+    this.active = true;
+    try {
+      const current = context(this.options, request);
+      const actors = this.actors[request.direction];
+      check(current.transfer.stage === TransferStage.Lift && current.task.value.task_version === request.expected_task_version && actors !== undefined);
+      return await this.run(new TransferRun(this.options, request, actors), current);
+    } catch (error) {
+      return error instanceof WaterDispenseError || error instanceof TransferPositionError ? { status: Status.Rejected, code: Code.InvalidState }
+        : { status: Status.Blocked, code: Code.ExecutionFailed };
+    } finally { this.active = false; }
+  }
+  private async run(driver: TransferRun, initial: Context): Promise<TitrationTransferResult> {
+    let current = initial, anchor: WaterDispensePositionAnchor | null = driver.request.position_anchor, valve_operation_id: string | undefined;
+    while (current.transfer.stage !== TransferStage.Done) {
+      const result = await handlers[current.transfer.stage].run(driver, current, anchor);
+      if ("code" in result) return { status: Status.Blocked, code: result.code };
+      const after = context(this.options, driver.request);
+      if (!advanced(current, after, result)) return { status: Status.Blocked, code: Code.StateChanged };
+      anchor = result.anchor;
+      valve_operation_id = result.valve_operation_id ?? valve_operation_id;
+      current = after;
+    }
+    check(valve_operation_id !== undefined && driver.actors.atDone(current));
+    return { status: Status.Succeeded, task: current.task, valve_operation_id };
+  }
+}
