@@ -7,7 +7,7 @@ if (isMainThread) {
   const journal = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
   const params = new URL(import.meta.url).searchParams;
   const observeDispense = params.has("water-dispense"), valveOutput = params.get("water-valve"), position = params.get("water-position");
-  const valveAfterClean = params.has("water-valve-after-clean");
+  const valveAfterClean = params.has("water-valve-after-clean"), cleanIntake = params.has("clean-intake");
   registerHooks({ load(url, context, next) {
     if (url === journal && process.send) {
       const original = `${journal}?original`;
@@ -21,7 +21,7 @@ if (isMainThread) {
             const result = await super.recordRegistered(registered, correlation);
             const notice = globalThis.atFixtureRegistrationNotices?.get(registered.operation_id);
             if (correlation.task_id && notice && result.status === 'durable') {
-              if (notice === 'water_valve_registered' || notice === 'water_position_registered') {
+              if (notice === 'water_valve_registered' || notice === 'water_position_registered' || notice === 'clean_intake_registered') {
                 this.#boundaryControl = { notice, message: once(process, 'message') };
               }
               process.send?.(notice);
@@ -73,7 +73,12 @@ if (isMainThread) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_valve_registered');
             }
-            if (process.send && !position && ${JSON.stringify(valveOutput)} === null && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
+            if (process.send && ${cleanIntake} && input.correlation.task_id && input.command.operation === 'PMOVE'
+              && input.command.params.pump === 'SYRINGE' && input.command.params.delta_steps > 0) {
+              globalThis.atFixtureRegistrationNotices ??= new Map();
+              globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'clean_intake_registered');
+            }
+            if (process.send && !${cleanIntake} && !position && ${JSON.stringify(valveOutput)} === null && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               const notice = input.command.operation === 'PAR' ? 'clean_group_registered'
                 : input.command.operation === 'RMOVE' ? 'shake_half_registered'

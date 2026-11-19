@@ -120,6 +120,19 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
   }
   throw new Error("Task did not reach expected state.");
 }
+function cleanBoundaryProgress(cancel: boolean, intake: boolean) {
+  if (intake) {
+    const settle = { stage: CleanStage.Settle, deadline_at: expect.any(String) };
+    return cancel ? { stage: AddStage.PreClean, clean_progress: settle } : settle;
+  }
+  return cancel ? { stage: AddStage.PreClean, clean_progress: { stage: CleanStage.ParallelDispense } } : { stage: CleanStage.Aspirate };
+}
+async function verifyPausedCleanDeadline(found: Discovery, token: string, paused: Awaited<ReturnType<typeof task>>) {
+  const clean = paused.progress;
+  if (clean?.action !== ActionType.Clean || !clean.deadline_at) throw new Error("Missing paused clean deadline.");
+  await new Promise(done => setTimeout(done, Math.max(0, Date.parse(clean.deadline_at!) - Date.now()) + 20));
+  expect((await task(found, token, paused.task_id, TaskStatus.Paused)).progress).toEqual(clean);
+}
 async function controlTask(runtime: string, found: Discovery, operation: "pause" | "resume" | "cancel",
   target: Awaited<ReturnType<typeof task>>, expected: TaskStatus) {
   const result = await cli(["task", operation, "--runtime", runtime, "--task-id", target.task_id,
@@ -668,7 +681,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
   }, 240000);
-  it.each([ActionType.Clean, ActionType.Add] as const)("清洗阀结算边界（%s）", async action => {
+  it.each([
+    { name: "清洗阀结算边界（独立清洗）", action: ActionType.Clean, intake: false },
+    { name: "清洗阀结算边界（添加）", action: ActionType.Add, intake: false },
+    { name: "清洗取液泵结算边界（独立清洗）", action: ActionType.Clean, intake: true },
+    { name: "清洗取液泵结算边界（添加）", action: ActionType.Add, intake: true },
+  ] as const)("$name", async ({ action, intake }) => {
     const cancel = action === ActionType.Add;
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
@@ -678,7 +696,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const valve = cancel ? snapshot.value.actions.pre_clean : snapshot.value.actions.standalone_clean;
     if (!valve) throw new Error("Missing clean valve configuration.");
     const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
-    preload.searchParams.set("water-valve", String(cancel ? valve.dispense_us : valve.intake_us));
+    if (intake) preload.searchParams.set("clean-intake", "");
+    else preload.searchParams.set("water-valve", String(cancel ? valve.dispense_us : valve.intake_us));
     const running = cli(["service", "run", "--runtime", runtime], true, preload.href, 110000), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
     const registered = once(running.child, "message", { signal: AbortSignal.timeout(55000) });
@@ -687,14 +706,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await writeFile(plan, JSON.stringify({ move_list: [move], ...(cancel ? { initial_volumes_ml: { "0": 0 } } : {}) }));
     const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
     const [notice] = await registered;
-    expect(notice).toBe("water_valve_registered");
+    expect(notice).toBe(intake ? "clean_intake_registered" : "water_valve_registered");
     const active = await task(found, token, task_id, TaskStatus.Running);
-    const next = cancel ? { stage: AddStage.PreClean, clean_progress: { stage: CleanStage.ParallelDispense } } : { stage: CleanStage.Aspirate };
+    const next = cleanBoundaryProgress(cancel, intake);
     await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
-    running.child.send("water_valve_control_committed");
+    running.child.send(intake ? "clean_intake_control_committed" : "water_valve_control_committed");
     const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
     expect(boundary).toMatchObject({ inflight_unit: null, progress: { action, ...next } });
     if (!cancel) {
+      if (intake) await verifyPausedCleanDeadline(found, token, boundary);
       await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
       await task(found, token, task_id, TaskStatus.Succeeded, 55000);
     }
@@ -705,7 +725,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
     expect(intents.filter(record => record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(cancel ? 0 : 1);
     expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "95000000" : "93250000", denominator: "1" });
-    expect(saved.device.value.liquid_path.valve.output_us.value).toBe(valve.dispense_us);
+    expect(saved.device.value.liquid_path.valve.output_us.value).toBe(cancel && intake ? valve.intake_us : valve.dispense_us);
+    if (intake && cancel) expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "5000000", denominator: "1" });
   }, 120000);
   it.each([ActionType.Add, ActionType.Dropwise] as const)("真实 CLI 在药品泵结算边界恢复和取消（%s）", async action => {
     const dropwise = action === ActionType.Dropwise;
