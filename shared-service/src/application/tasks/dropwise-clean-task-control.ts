@@ -1,23 +1,24 @@
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
-import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { activeDrugPosition, pausedDrugPosition } from "./drug-position-control.js";
+import { cleanControlledUnit, isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "./device-boundary-task-control.js";
 
-export function dropwiseActiveCleanGroup(task: SimulationTaskEntity) {
+export function dropwiseActiveCleanBoundary(task: SimulationTaskEntity) {
   const { progress, inflight_unit } = task.value;
-  if (inflight_unit?.kind !== ExecutionUnitKind.Parallel || progress?.action !== ActionType.Dropwise || progress.stage !== DropwiseStage.PostClean) return null;
+  if (!inflight_unit || progress?.action !== ActionType.Dropwise || progress.stage !== DropwiseStage.PostClean) return null;
   const clean = progress.clean_progress;
-  return clean?.stage === CleanStage.ParallelDispense && clean.pending_unit_id === inflight_unit.unit_id
+  return clean && cleanControlledUnit(inflight_unit, clean.stage) && clean.pending_unit_id === inflight_unit.unit_id
     && progress.pending_unit_id === inflight_unit.unit_id ? inflight_unit : null;
 }
-export function dropwisePausedCleanGroup(task: SimulationTaskEntity): boolean {
+export function dropwisePausedCleanBoundary(task: SimulationTaskEntity): boolean {
   const { progress } = task.value;
   return progress?.action === ActionType.Dropwise && progress.stage === DropwiseStage.PostClean
-    && progress.clean_progress?.stage === CleanStage.LiftAfter && progress.clean_progress.pending_unit_id === null
+    && progress.clean_progress !== null && isCleanBoundaryStage(progress.clean_progress.stage) && progress.clean_progress.pending_unit_id === null
     && isManualBoundaryPause(task, ActionType.Dropwise);
 }
 function drugTransfer(task: SimulationTaskEntity) {
@@ -26,7 +27,7 @@ function drugTransfer(task: SimulationTaskEntity) {
 }
 
 export function dropwiseActiveBoundary(task: SimulationTaskEntity) {
-  const clean = dropwiseActiveCleanGroup(task);
+  const clean = dropwiseActiveCleanBoundary(task);
   if (clean) return clean;
   const { inflight_unit: unit } = task.value, progress = drugTransfer(task);
   const transfer = progress?.transfer_progress;
@@ -41,7 +42,7 @@ export function dropwiseActiveBoundary(task: SimulationTaskEntity) {
 }
 
 export function dropwisePausedBoundary(task: SimulationTaskEntity): boolean {
-  if (dropwisePausedCleanGroup(task)) return true;
+  if (dropwisePausedCleanBoundary(task)) return true;
   const progress = drugTransfer(task), transfer = progress?.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null || !isManualBoundaryPause(task, ActionType.Dropwise)) return false;
   if (progress.stage === DropwiseStage.Source || progress.stage === DropwiseStage.Target) return pausedDrugPosition(transfer);

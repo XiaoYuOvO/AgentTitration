@@ -668,6 +668,45 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
   }, 240000);
+  it.each([ActionType.Clean, ActionType.Add] as const)("清洗阀结算边界（%s）", async action => {
+    const cancel = action === ActionType.Add;
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
+      credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const valve = cancel ? snapshot.value.actions.pre_clean : snapshot.value.actions.standalone_clean;
+    if (!valve) throw new Error("Missing clean valve configuration.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-valve", String(cancel ? valve.dispense_us : valve.intake_us));
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href, 110000), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(55000) });
+    const plan = join(runtime, "clean-valve-plan.json");
+    const move = cancel ? { action, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.0025, target_tube: 0, post_clean_count: 0 } : { action, cycles: 1 };
+    await writeFile(plan, JSON.stringify({ move_list: [move], ...(cancel ? { initial_volumes_ml: { "0": 0 } } : {}) }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
+    const [notice] = await registered;
+    expect(notice).toBe("water_valve_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    const next = cancel ? { stage: AddStage.PreClean, clean_progress: { stage: CleanStage.ParallelDispense } } : { stage: CleanStage.Aspirate };
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    running.child.send("water_valve_control_committed");
+    const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action, ...next } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded, 55000);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
+    expect(intents.filter(record => record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(cancel ? 0 : 1);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "95000000" : "93250000", denominator: "1" });
+    expect(saved.device.value.liquid_path.valve.output_us.value).toBe(valve.dispense_us);
+  }, 120000);
   it.each([ActionType.Add, ActionType.Dropwise] as const)("真实 CLI 在药品泵结算边界恢复和取消（%s）", async action => {
     const dropwise = action === ActionType.Dropwise;
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

@@ -15,7 +15,7 @@ import { prepareTitrationIntakeControl, prepareTitrationSegmentControl, titratio
 import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration-window-control.js";
 import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
-import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
+import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/add-clean-task-control.js";
 import { dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/dropwise-clean-task-control.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/startup-task-control.js";
@@ -116,7 +116,7 @@ const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview =
 const deviceBoundaryControls = Object.freeze({
   [ActionType.Water]: { unit: waterControlUnit, paused: settledWaterBoundaryPause, prepare: prepareWaterBoundaryControl },
   [ActionType.Shake]: { unit: shakeActiveHalf, paused: shakePausedHalf, prepare: prepareShakeTaskControl },
-  [ActionType.Clean]: { unit: cleanActiveGroup, paused: cleanPausedGroup, prepare: prepareStandaloneCleanControl },
+  [ActionType.Clean]: { unit: cleanActiveBoundary, paused: cleanPausedBoundary, prepare: prepareStandaloneCleanControl },
   [ActionType.Add]: { unit: addActiveBoundary, paused: addPausedBoundary, prepare: prepareAddBoundaryControl },
   [ActionType.Dropwise]: { unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary, prepare: prepareDropwiseBoundaryControl },
   [ActionType.Start]: { unit: startupActiveArm, paused: startupPausedArm, prepare: prepareStartupControl },

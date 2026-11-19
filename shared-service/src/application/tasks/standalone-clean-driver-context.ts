@@ -1,3 +1,4 @@
+import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { StandaloneCleanContext, StandaloneCleanError } from "../actions/standalone-clean-context.js";
@@ -40,7 +41,7 @@ export class StandaloneCleanDriverContext {
     const context = StandaloneCleanDriverContext.read(options, request, definition);
     const stage = context.clean.stage;
     check(context.task.value.task_version === request.expected_task_version && (stage === CleanStage.Inspect || stage === CleanStage.Settle
-      || (fixed !== undefined && stage === CleanStage.LiftAfter)));
+      || (fixed !== undefined && isCleanBoundaryStage(stage))));
     return context;
   }
   static read(options: CleanDriverOptions, request: StandaloneCleanDriverRequest, fixed: ValidatedTaskDefinition): StandaloneCleanDriverContext {

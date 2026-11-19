@@ -1,24 +1,25 @@
 import { AddStage } from "../../../../contracts/src/action-progress.js";
-import { CleanStage, TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { activeDrugPosition, pausedDrugPosition } from "./drug-position-control.js";
+import { cleanControlledUnit, isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "./device-boundary-task-control.js";
 
 function nestedClean(task: SimulationTaskEntity) {
   const progress = task.value.progress;
   return progress?.action === ActionType.Add && (progress.stage === AddStage.PreClean || progress.stage === AddStage.PostClean) ? progress.clean_progress : null;
 }
-export function addActiveCleanGroup(task: SimulationTaskEntity) {
+export function addActiveCleanBoundary(task: SimulationTaskEntity) {
   const { inflight_unit, progress } = task.value, clean = nestedClean(task);
-  if (inflight_unit?.kind !== ExecutionUnitKind.Parallel || clean?.stage !== CleanStage.ParallelDispense) return null;
+  if (!inflight_unit || !clean || !cleanControlledUnit(inflight_unit, clean.stage)) return null;
   return clean.pending_unit_id === inflight_unit.unit_id && progress?.pending_unit_id === inflight_unit.unit_id ? inflight_unit : null;
 }
-export function addPausedCleanGroup(task: SimulationTaskEntity): boolean {
+export function addPausedCleanBoundary(task: SimulationTaskEntity): boolean {
   const clean = nestedClean(task);
-  return clean?.stage === CleanStage.LiftAfter && clean.pending_unit_id === null && isManualBoundaryPause(task, ActionType.Add);
+  return clean !== null && isCleanBoundaryStage(clean.stage) && clean.pending_unit_id === null && isManualBoundaryPause(task, ActionType.Add);
 }
 function drugTransfer(task: SimulationTaskEntity) {
   const { progress } = task.value;
@@ -26,7 +27,7 @@ function drugTransfer(task: SimulationTaskEntity) {
 }
 
 export function addActiveBoundary(task: SimulationTaskEntity) {
-  const clean = addActiveCleanGroup(task);
+  const clean = addActiveCleanBoundary(task);
   if (clean) return clean;
   const { inflight_unit: unit } = task.value, progress = drugTransfer(task);
   const transfer = progress?.transfer_progress;
@@ -41,7 +42,7 @@ export function addActiveBoundary(task: SimulationTaskEntity) {
 }
 
 export function addPausedBoundary(task: SimulationTaskEntity): boolean {
-  if (addPausedCleanGroup(task)) return true;
+  if (addPausedCleanBoundary(task)) return true;
   const progress = drugTransfer(task), transfer = progress?.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null || !isManualBoundaryPause(task, ActionType.Add)) return false;
   if (progress.stage === AddStage.Source || progress.stage === AddStage.Target) return pausedDrugPosition(transfer);

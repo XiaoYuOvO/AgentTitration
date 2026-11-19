@@ -1,16 +1,15 @@
-import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
-import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { cleanControlledUnit, isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "./device-boundary-task-control.js";
 
-export function cleanActiveGroup(task: SimulationTaskEntity) {
+export function cleanActiveBoundary(task: SimulationTaskEntity) {
   const { inflight_unit, progress } = task.value;
-  if (inflight_unit?.kind !== ExecutionUnitKind.Parallel || progress?.action !== ActionType.Clean) return null;
-  return progress.stage === CleanStage.ParallelDispense && progress.pending_unit_id === inflight_unit.unit_id ? inflight_unit : null;
+  if (progress?.action !== ActionType.Clean || !inflight_unit || !cleanControlledUnit(inflight_unit, progress.stage)) return null;
+  return progress.pending_unit_id === inflight_unit.unit_id ? inflight_unit : null;
 }
-export function cleanPausedGroup(task: SimulationTaskEntity): boolean {
+export function cleanPausedBoundary(task: SimulationTaskEntity): boolean {
   const { progress } = task.value;
-  return progress?.action === ActionType.Clean && progress.stage === CleanStage.LiftAfter && isManualBoundaryPause(task, ActionType.Clean);
+  return progress?.action === ActionType.Clean && isCleanBoundaryStage(progress.stage) && isManualBoundaryPause(task, ActionType.Clean);
 }
-export const prepareStandaloneCleanControl = deviceBoundaryControl({ action: ActionType.Clean, unit: cleanActiveGroup, paused: cleanPausedGroup });
+export const prepareStandaloneCleanControl = deviceBoundaryControl({ action: ActionType.Clean, unit: cleanActiveBoundary, paused: cleanPausedBoundary });
