@@ -1,3 +1,4 @@
+import { NativeOperation } from "../../../../contracts/src/device.js";
 import { WriteRejectionCode } from "../../../../contracts/src/journal.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -25,10 +26,11 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
 
   constructor(options: JournalDevicePolicyOptions) { this.options = { ...options }; }
 
-  authorization(): SendAuthorization {
+  authorization(operation?: NativeOperation): SendAuthorization {
     const storage = this.options.writer.status();
-    return { mode: this.failure || storage.fault || this.options.writer.allowDeviceSend?.() === false
-      ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal, storage_epoch: storage.storage_epoch };
+    const motionBlocked = operation !== NativeOperation.Halt && this.options.writer.allowDeviceSend?.() === false;
+    return { mode: this.failure || storage.fault || motionBlocked ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal,
+      storage_epoch: storage.storage_epoch };
   }
 
   async beforeSend(intent: SendIntentPayload, correlation: Correlation): Promise<WriteResult> {

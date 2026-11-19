@@ -59,7 +59,7 @@ function matchReview(binding: VisionBinding, review: ReviewInput, request: Visio
 }
 
 export class SocketVisionPort implements VisionPort, TitrationRunVision {
-  private occupant: Readonly<{ binding: VisionBinding; control: AbortController }> | null = null;
+  private occupant: Readonly<{ binding: VisionBinding; control: AbortController; connection_loss: AbortSignal }> | null = null;
 
   constructor(private readonly socket: M1VisionSocket) {}
 
@@ -78,7 +78,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     const peer = this.socket.peer(), { binding } = delivery;
     if (peer === null || peer.stream_id !== binding.connection_id || this.occupant !== null) throw new Error("Vision binding unavailable.");
     const control = new AbortController();
-    this.occupant = { binding, control };
+    this.occupant = { binding, control, connection_loss: peer.connection_loss };
     try {
       return await peer.exchange(VisionSocketEvent.Context, delivery, request => matchReady(binding, request), AbortSignal.any([signal, control.signal]));
     } catch (cause) {
@@ -104,6 +104,11 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       return Promise.reject(new Error("Vision binding unavailable."));
     }
     return peer.exchange(event, data, match, AbortSignal.any([signal, occupant.control.signal]));
+  }
+
+  connectionLoss(binding: VisionBinding): AbortSignal | undefined {
+    const occupant = this.occupant;
+    return occupant && sameVisionScope(occupant.binding, binding) ? occupant.connection_loss : undefined;
   }
 
   release(binding: VisionBinding): void {

@@ -37,7 +37,7 @@ export enum ByteWriteOutcome {
   NotWritten = "not_written",
   PossiblyWritten = "possibly_written",
 }
-import type { NativeCommandDescription, StateResource } from "../../../contracts/src/device.js";
+import type { NativeCommandDescription, NativeOperation, StateResource } from "../../../contracts/src/device.js";
 import type { NativeResult, SyncPayload, SystemState } from "../../../contracts/src/device-results.js";
 import type { Correlation, DeviceObservation, SavedDeviceObservationResult, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
 
@@ -112,7 +112,7 @@ export interface DeviceFactRecorder {
   recordObservation(evidence: DeviceEvidence, correlation: Correlation): Promise<SavedDeviceObservationResult>;
 }
 export interface DeviceSendPolicy {
-  authorization(): SendAuthorization;
+  authorization(operation?: NativeOperation): SendAuthorization;
   beforeSend(intent: SendIntentPayload, correlation: Correlation): Promise<WriteResult>;
   recordUnpersisted(evidence: DeviceEvidence | SendIntentPayload): void;
 }

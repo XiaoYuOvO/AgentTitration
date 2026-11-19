@@ -77,7 +77,8 @@ class At1DevicePort implements DevicePort {
       state.freeze(this.closed ? DevicePortErrorCode.Closed : !this.synced ? DevicePortErrorCode.Unsynced : DevicePortErrorCode.QueueFull);
       return state.ticket;
     }
-    if (this.pending && !this.pending.write_started && this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop) {
+    if (this.pending && !this.pending.write_started
+      && this.options.policy.authorization(this.pending.descriptor.command.operation).mode === SendAuthorizationMode.RestrictedStop) {
       this.reject(this.pending, DevicePortErrorCode.AuthorizationChanged);
     }
     this.active.set(state.ticket.ticket_id, state);
@@ -161,7 +162,7 @@ class At1DevicePort implements DevicePort {
     if (this.closed || !this.synced || this.pending) return;
     const state = this.queue.shift();
     if (!state) return;
-    const authorization = this.options.policy.authorization();
+    const authorization = this.options.policy.authorization(state.descriptor.command.operation);
     if ((authorization.mode === SendAuthorizationMode.RestrictedStop && !this.restrictedAllowed(state))
       || (this.lastConfirmed >= MAX_ID - 1024 && !necessary.has(state.descriptor.command.operation)
         && state.descriptor.command.operation !== NativeOperation.Abort)) {
@@ -193,8 +194,9 @@ class At1DevicePort implements DevicePort {
       };
       if (authorization.mode === SendAuthorizationMode.RestrictedStop) {
         this.options.policy.recordUnpersisted(structuredClone(intent));
-        if (this.current(state) && this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop
-          && this.options.policy.authorization().storage_epoch === authorization.storage_epoch && this.restrictedAllowed(state)) {
+        const current = this.options.policy.authorization(state.descriptor.command.operation);
+        if (this.current(state) && current.mode === SendAuthorizationMode.RestrictedStop
+          && current.storage_epoch === authorization.storage_epoch && this.restrictedAllowed(state)) {
           this.write(state, bytes, authorization);
         } else {
           this.reject(state, DevicePortErrorCode.AuthorizationChanged);
@@ -212,7 +214,7 @@ class At1DevicePort implements DevicePort {
 
   private authorized(state: DeviceTicketState, epoch: number, bytes: Uint8Array, result: WriteResult): void {
     if (!this.current(state)) return;
-    const current = this.options.policy.authorization();
+    const current = this.options.policy.authorization(state.descriptor.command.operation);
     if (result.status !== WriteStatus.Durable || current.mode !== SendAuthorizationMode.Normal
       || current.storage_epoch !== epoch || result.receipt.storage_epoch !== epoch) {
       this.reject(state, DevicePortErrorCode.SendIntentInvalidated);
@@ -244,7 +246,7 @@ class At1DevicePort implements DevicePort {
     }, this.terminalTimeout);
     this.transportObservation(state, TransportPhase.WriteStarted, null);
     if (!this.current(state)) return;
-    const current = this.options.policy.authorization();
+    const current = this.options.policy.authorization(state.descriptor.command.operation);
     if (current.mode !== authorization.mode || current.storage_epoch !== authorization.storage_epoch) {
       this.reject(state, DevicePortErrorCode.AuthorizationChanged);
       return;
@@ -360,7 +362,9 @@ class At1DevicePort implements DevicePort {
       originating_communication_generation: state?.generation ?? null,
       pico_request_id: state?.id ?? null, observed_at: new Date(this.now()).toISOString(), observation,
     };
-    if (this.options.policy.authorization().mode === SendAuthorizationMode.RestrictedStop) this.options.policy.recordUnpersisted(structuredClone(evidence));
+    if (this.options.policy.authorization(state?.descriptor.command.operation).mode === SendAuthorizationMode.RestrictedStop) {
+      this.options.policy.recordUnpersisted(structuredClone(evidence));
+    }
     for (const listener of this.listeners) listener(structuredClone(evidence));
   }
 

@@ -19,6 +19,7 @@ const businessRequest = createValidator(Type.Object({ type: Type.Literal(VisionF
 export type VisionSocketRequest = Readonly<{ request_id: string; operation: string; payload: unknown }>;
 export interface VisionSocketPeer {
   readonly stream_id: string;
+  readonly connection_loss: AbortSignal;
   exchange<T>(event: VisionSocketEvent, data: object, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T>;
 }
 
@@ -60,6 +61,7 @@ export class M1VisionSocket {
 class VisionSocketConnection implements VisionSocketPeer {
   readonly stream_id = randomUUID();
   private readonly disconnected = new AbortController();
+  readonly connection_loss = this.disconnected.signal;
   private pending: ((request: VisionSocketRequest) => boolean) | null = null;
   private event_seq = 0;
   private frames = 0;

@@ -254,6 +254,31 @@ describe("滴定有限段持久化与真实派发", () => {
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
+  it("PMOVE 登记后视觉失联，刷盘指定 HALT 并保留未知用量", async () => {
+    const env = await titrationSegmentRuntime(false), input = env.request(), haltId = randomUUID();
+    const submit = env.port.submit.bind(env.port);
+    env.port.submit = descriptor => {
+      const ticket = submit(descriptor);
+      if (descriptor.operation_id === input.execution_identity.operation_id) void ticket.registered.then(() => env.vision.disconnect());
+      return ticket;
+    };
+    try {
+      const actor = new TitrationSegmentExecutor({ ...env.options, next_id: () => haltId });
+      expect((await actor.execute(env.session, env.binding_id, input)).status).toBe(Status.Blocked);
+      expectReserved(env, input.request.request_id);
+      const journal = records(env.files.bytes);
+      const operation = (id: string) => journal.filter(record => (record.correlation as { operation_id?: string }).operation_id === id);
+      const original = operation(input.execution_identity.operation_id), control = operation(haltId);
+      const target = (original[2]?.correlation as { pico_request_id: number }).pico_request_id;
+      expect(control.map(record => record.event_type)).toEqual([JournalEventType.SendIntent, JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation]);
+      expect(control[0]).toMatchObject({ payload: { target_operation_id: input.execution_identity.operation_id,
+        command: { operation: NativeOperation.Halt, params: { target_id: target, state_version: 0 } } } });
+      expect(control[2]).toMatchObject({ payload: { observation: { result: { result_code: TerminalCode.Ok, payload: { target_id: target, target_result_code: TerminalCode.Unknown } } } } });
+      expect(original[3]).toMatchObject({ payload: { observation: { result: { result_code: TerminalCode.Unknown, payload: { board_delta: null } } } } });
+      expectReplay(env);
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
   it("Settle同步故障保存原事实但保持两实体预留、预算及旧持久边界", async () => {
     const env = await titrationSegmentRuntime(false), input = env.request();
     let status = env.writer.status();

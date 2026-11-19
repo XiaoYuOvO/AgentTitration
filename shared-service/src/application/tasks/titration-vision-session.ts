@@ -61,6 +61,10 @@ export class TitrationVisionSession {
     try { this.#active(session); this.#owned(session); this.#active(session); return session.binding; }
     catch (error) { this.#fail(session, error); return null; }
   }
+  connectionLoss(binding_id: string): AbortSignal | undefined {
+    const binding = this.connectedBinding(binding_id);
+    return binding ? this.#options.vision.connectionLoss?.(binding) : undefined;
+  }
   release(binding_id: string): boolean {
     const session = this.#session; if (session === null || session.request.binding_id !== binding_id) return false;
     session.controller.abort(new TitrationVisionError(Code.Cancelled));

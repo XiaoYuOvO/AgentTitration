@@ -12,12 +12,14 @@ import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/devic
 import { WaterPumpError } from "../actions/pump-context-support.js";
 import { TitrationSegmentError } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";
+import { watchTitrationVisionLoss } from "./titration-fault-halt.js";
 import { titrationSegmentEffectDraft } from "./titration-segment-effect-draft.js";
 import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "./titration-segment-execution.js";
 import type { TitrationSegmentCode, TitrationSegmentExecutionRequest, TitrationSegmentExecutionResult, TitrationSegmentExecutorOptions } from "./titration-segment-execution.js";
 import { TitrationSegmentReservation } from "./titration-segment-transition.js";
 import { TitrationVisionSession } from "./titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "./water-pump-execution.js";
+import type { SavedPumpObservation } from "./water-syringe-motion.js";
 
 type Failure = Extract<TitrationSegmentExecutionResult, { code: TitrationSegmentCode }>;
 type Stage = Readonly<{ input: TitrationSegmentExecutionRequest; reservation: TitrationSegmentReservation;
@@ -112,7 +114,7 @@ export class TitrationSegmentExecutor {
     const unsubscribe = this.options.device.observe(evidence => {
       if (evidence.operation_id === stage.reservation.unit.operation_id && evidence.observation.kind === ObservationKind.Terminal && observations.length === 0) observations.push(immutableCopy(evidence));
     });
-    try { return await this.dispatch(stage, observations); } finally { unsubscribe(); }
+    try { return await this.dispatch(stage, observations, session.connectionLoss(binding_id)); } finally { unsubscribe(); }
   }
   private async registration(stage: Stage, ticket: DeviceTicket): Promise<Readonly<{ registered: Registered; durable: boolean }> | null> {
     const registered = await ticket.registered;
@@ -135,26 +137,37 @@ export class TitrationSegmentExecutor {
       && fact.observed_communication_generation === stage.generation && fact.pico_request_id === registered.pico_request_id
       && sameValue(fact.observation, evidence.observation);
   }
-  private async dispatch(stage: Stage, observations: readonly DeviceEvidence[]): Promise<TitrationSegmentExecutionResult> {
-    const { unit } = stage.reservation, ticket = this.options.device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id,
+  private async dispatch(stage: Stage, observations: readonly DeviceEvidence[], loss: AbortSignal | undefined): Promise<TitrationSegmentExecutionResult> {
+    const { unit } = stage.reservation, { device, recorder, snapshot_refs, next_id } = this.options;
+    if (loss?.aborted) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
+    const ticket = device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id,
       command: unit.command, resources: stage.reservation.resources, member_effects: unit.member_effects, correlation: stage.draft.correlation,
-      snapshot_refs: this.options.snapshot_refs, reservation_commit_ids: [stage.input.reserve_commit_id], target_operation_id: null });
-    const registration = await this.registration(stage, ticket), terminal = await ticket.terminal, evidence = observations[0];
+      snapshot_refs, reservation_commit_ids: [stage.input.reserve_commit_id], target_operation_id: null });
+    const finishWatching = loss && next_id ? watchTitrationVisionLoss({ device, recorder, snapshot_refs, next_id }, {
+      ticket, generation: stage.generation, correlation: stage.draft.correlation, hasTerminal: () => observations.length > 0,
+    }, loss) : undefined;
+    const registration = await this.registration(stage, ticket), terminal = await ticket.terminal;
+    await finishWatching?.();
+    const evidence = observations[0];
     const saved = evidence ? await this.options.recorder.recordObservation(evidence, stage.draft.correlation) : null;
     if (!registration) return this.block(Code.DeviceNotRegistered);
     if (!registration.durable) return this.block(Code.RegistrationNotDurable);
     if (!evidence || !this.terminalMatches(stage, terminal, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.storageHealthy(stage.epoch)) return this.block(Code.ObservationNotDurable);
     if (!this.savedMatches(stage, saved.fact, saved.receipt, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
+    return this.settle(stage, registration.registered, saved);
+  }
+  private async settle(stage: Stage, registered: Registered, saved: SavedPumpObservation): Promise<TitrationSegmentExecutionResult> {
     const current = this.current(stage.input);
     if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
+    const { unit_id, operation_id } = stage.reservation.unit;
     try {
-      const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
+      const transition = stage.reservation.settle(current, { unit_id, operation_id,
         service_instance_id: this.options.service_instance_id, communication_generation: stage.generation,
-        pico_request_id: registration.registered.pico_request_id }, saved, stage.input.settle_commit_id);
+        pico_request_id: registered.pico_request_id }, saved, stage.input.settle_commit_id);
       const draft = titrationSegmentEffectDraft(transition, { commit_id: stage.input.settle_commit_id, window_commit_id: stage.draft.payload.window_commit_id,
         binding: stage.binding, request: stage.input.request, execution_identity: stage.input.execution_identity, communication_generation: stage.generation,
-        pico_request_id: registration.registered.pico_request_id, now_ms: current.now_ms });
+        pico_request_id: registered.pico_request_id, now_ms: current.now_ms });
       const receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {

@@ -20,5 +20,6 @@ export interface VisionPort {
   connections(): readonly VisionConnection[];
   start(signal: AbortSignal): Promise<string>;
   deliver(context: VisionProjectDelivery, signal: AbortSignal): Promise<VisionReady>;
+  connectionLoss?(binding: VisionBinding): AbortSignal | undefined;
   release(binding: VisionBinding): void;
 }
