@@ -1,4 +1,7 @@
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
+import { TerminalCode } from "../../../../contracts/src/device-results.js";
+import { prepareUvFaultPause } from "./uv-fault-pause.js";
+import { sameValue } from "../../domain/collections.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SendAuthorizationMode, DeviceTicketStatus } from "../../ports/device.js";
 import { WriteStatus, ObservationKind, SavedObservationStatus } from "../../../../contracts/src/journal.js";
@@ -41,6 +44,7 @@ export enum UvExecutionCode {
   DeviceTerminalUnavailable = "DEVICE_TERMINAL_UNAVAILABLE",
   ObservationNotDurable = "OBSERVATION_NOT_DURABLE",
   SettleNotDurable = "SETTLE_NOT_DURABLE",
+  DeviceTerminalFailed = "DEVICE_TERMINAL_FAILED",
 }
 export type UvRejectionCode = UvExecutionCode.ExecutorBusy | UvExecutionCode.InvalidState
   | UvExecutionCode.CommunicationGenerationChanged | UvTransitionErrorCode;
@@ -166,12 +170,32 @@ export class UvTaskExecutor {
     if (saved.receipt.storage_epoch !== stage.epoch
       || !this.current(stage.epoch)) return this.block(UvExecutionCode.ObservationNotDurable);
     return this.serialized(async () => {
+      const observation = saved.fact.observation;
+      if (observation.kind === ObservationKind.Terminal && observation.result.result_code !== TerminalCode.Ok)
+        return this.lockFault(stage, registered, saved);
       const settle = this.settlement(stage, registered, saved);
       if ("status" in settle) return settle;
       const committed = await this.commit(settle, correlation, request.settle_commit_id);
       const receipt = this.durableCommit(stage, committed, UvExecutionCode.SettleNotDurable);
       return "status" in receipt ? receipt : { status: UvExecutionStatus.Succeeded, receipt: structuredClone(receipt) };
     });
+  }
+  private async lockFault(stage: ReservedExecution, registered: Registered, saved: SavedObservation): Promise<BlockedExecution> {
+    const { fact, receipt } = saved, { request } = stage;
+    const task = this.options.store.readTask(request.task_id);
+    if (!task || fact.event_id !== receipt.event_id || fact.originating_service_instance_id !== this.options.service_instance_id
+      || fact.originating_communication_generation !== registered.communication_generation
+      || fact.pico_request_id !== registered.pico_request_id) return this.block(UvExecutionCode.DeviceTerminalUnavailable);
+    const draft = prepareUvFaultPause(task, fact, { commit_id: request.settle_commit_id,
+      pause_id: task.value.pause?.pause_id ?? request.execution_identity.pause_id, now_ms: this.options.now() });
+    if (!draft) return this.block(UvExecutionCode.DeviceTerminalUnavailable);
+    try {
+      const committed = await this.options.store.commit(draft);
+      const durable = this.durableCommit(stage, committed, UvExecutionCode.SettleNotDurable);
+      if ("status" in durable) return durable;
+      const published = this.options.store.readTask(request.task_id);
+      return this.block(sameValue(published, draft.changes[0].replacement) ? UvExecutionCode.DeviceTerminalFailed : UvExecutionCode.SettleNotDurable);
+    } catch { return this.block(UvExecutionCode.SettleNotDurable); }
   }
   private async run(request: UvExecutionRequest): Promise<UvExecutionResult> {
     const prepared = this.prepareExecution(request);

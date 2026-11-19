@@ -18,7 +18,11 @@ import type { ActionContext, ActionIdentity } from "../../src/application/action
 import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
 import { settleUvTask } from "../../src/application/tasks/uv-task-settle.js";
 import { prepareUvTaskControl } from "../../src/application/tasks/uv-task-control.js";
-import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { LocalTaskControlDraftSchema, TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { prepareUvFaultPause } from "../../src/application/tasks/uv-fault-pause.js";
+import { uvControlMatches } from "../../src/infrastructure/persistence/business-uv-control-matching.js";
+import type { DurableFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { UvSettlementContext } from "../../src/application/tasks/uv-settlement-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import type { SavedUvObservation, UvDispatchBinding, UvEffectTransition } from "../../src/application/tasks/uv-task-types.js";
@@ -215,6 +219,38 @@ describe("单 UV 任务纯预留与成功结算", () => {
       const resumed = prepareUvTaskControl(complete, resume, { ...control, now_ms: 1600 }).changes[0].replacement;
       expect(resumed.value).toMatchObject({ status: TaskStatus.Succeeded, pause: null, progress: complete.value.progress, budgets: complete.value.budgets });
     }
+  });
+
+  it("取消期间的未知终态锁定原单元，重放须匹配登记与终态", () => {
+    const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity));
+    const control = { commit_id: fixtureId(540), now_ms: 1500, correlation: { operation_id: fixtureId(541) } };
+    const task = prepareUvTaskControl(reserved.task, { kind: TaskCommitOperation.Cancel,
+      expected_task_version: reserved.task.value.task_version }, control).changes[0].replacement;
+    const { event_id, observation: _observation, ...registration } = savedObservation().fact;
+    const observation = { kind: ObservationKind.Terminal, result: { operation: NativeOperation.PumpMove, result_code: TerminalCode.Unknown,
+      reason: "TIMEOUT", effect: Effect.Unknown, basis: EvidenceBasis.Unknown,
+      payload: { resource_version: 4, requested_steps: 500, sent_steps: null, board_delta: null } } } as const;
+    const fact = { ...registration, event_id, observation };
+    const draft = prepareUvFaultPause(task, fact, { commit_id: fixtureId(542), pause_id: execution.pause_id, now_ms: 1600 });
+    if (draft === null) throw new Error("UV fault lock unavailable.");
+    expect(createValidator(LocalTaskControlDraftSchema)(draft).valid).toBe(true);
+    const replacement = draft.changes[0].replacement;
+    expect(replacement.value).toMatchObject({ status: TaskStatus.Paused, cancel_intent: true,
+      pause: { reason: "device_unknown", locked: true }, inflight_unit: task.value.inflight_unit, budgets: task.value.budgets });
+    expect(() => prepareUvTaskControl(replacement, { kind: TaskCommitOperation.Resume,
+      expected_task_version: replacement.value.task_version }, control)).toThrowError();
+    const { correlation } = draft, receipt = savedObservation().receipt, registered_id = fixtureId(543);
+    const facts = new Map<string, DurableFact>([
+      [registered_id, { draft: { event_type: JournalEventType.ProtocolRegistered, correlation, payload: registration },
+        service_instance_id: dispatch.service_instance_id, receipt: { ...receipt, event_id: registered_id, record_seq: receipt.record_seq - 1 } }],
+      [event_id, { draft: { event_type: JournalEventType.DeviceObservation, correlation, payload: { ...registration, observation } },
+        service_instance_id: dispatch.service_instance_id, receipt }],
+    ]);
+    const entities = new Map([[`task/${task.entity_id}`, task]]);
+    expect(uvControlMatches(entities, facts, draft)).toBe(true);
+    expect(uvControlMatches(entities, facts, { ...draft, input_event_ids: [registered_id] })).toBe(false);
+    facts.delete(registered_id);
+    expect(uvControlMatches(entities, facts, draft)).toBe(false);
   });
 
   it("未 ARM 不预留，错绑定或非终态事实不结算也不释放占用", () => {

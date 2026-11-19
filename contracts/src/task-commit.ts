@@ -7,6 +7,7 @@ export enum TaskCommitOperation {
   Pause = "pause",
   Resume = "resume",
   Cancel = "cancel",
+  Lock = "lock",
 }
 export enum TaskCommitPhase {
   Progress = "progress",
@@ -58,13 +59,13 @@ export const LocalTaskPayloadSchema = Type.Union([LocalTaskControlPayloadSchema,
 
 type TaskCommitEvent = JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted;
 const reserved = ["commit_id", "input_event_ids", "settlement_keys", "changes"];
-export function createTaskCommitSchemas<const E extends TaskCommitEvent, P extends TProperties, C extends TObject>(event_type: E, payload: TObject<P>, change: C) {
+export function createTaskCommitSchemas<const E extends TaskCommitEvent, P extends TProperties, C extends TObject>(event_type: E, payload: TObject<P>, change: C, inputCount = 0) {
   if (payload.additionalProperties !== false || change.additionalProperties !== false
     || reserved.some((key) => Object.hasOwn(payload.properties, key))) {
     throw new Error("Task commit schemas require closed objects without reserved payload fields.");
   }
   const fields = {
-    commit_id: Uuid, input_event_ids: Type.Array(Uuid, { maxItems: 0, uniqueItems: true }),
+    commit_id: Uuid, input_event_ids: Type.Array(Uuid, { minItems: inputCount, maxItems: inputCount, uniqueItems: true }),
     settlement_keys: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), { maxItems: 0, uniqueItems: true }),
     changes: Type.Tuple([change]),
   };
@@ -78,16 +79,20 @@ export function createTaskCommitSchemas<const E extends TaskCommitEvent, P exten
 const accepted = createTaskCommitSchemas(JournalEventType.TaskAccepted, TaskAcceptedPayloadSchema, acceptedChange);
 const control = createTaskCommitSchemas(JournalEventType.TaskControlCommitted, LocalTaskControlPayloadSchema, updatedChange);
 const progress = createTaskCommitSchemas(JournalEventType.EffectCommitted, LocalTaskProgressPayloadSchema, updatedChange);
+const faultLock = createTaskCommitSchemas(JournalEventType.TaskControlCommitted, Type.Object({
+  operation: Type.Literal(TaskCommitOperation.Lock), phase: Type.Null(), action_result: Type.Null(),
+}, { additionalProperties: false }), updatedChange, 1);
 export const TaskAcceptedDraftSchema = accepted.draft;
 export const TaskAcceptedRecordSchema = accepted.record;
-export const LocalTaskControlDraftSchema = control.draft;
-export const LocalTaskControlRecordSchema = control.record;
+export const LocalTaskControlDraftSchema = Type.Union([control.draft, faultLock.draft]);
+export const LocalTaskControlRecordSchema = Type.Union([control.record, faultLock.record]);
+export type TaskFaultLockCommit = DeepReadonly<Static<typeof faultLock.draft>>;
 export const LocalTaskProgressDraftSchema = progress.draft;
 export const LocalTaskProgressRecordSchema = progress.record;
 export const TaskBusinessCommitSchema = Type.Union([TaskAcceptedDraftSchema, LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema]);
 export const TaskBusinessRecordSchema = Type.Union([TaskAcceptedRecordSchema, LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema]);
 export type LocalTaskPayload = DeepReadonly<Static<typeof LocalTaskPayloadSchema>>;
 export type TaskAcceptedPayload = DeepReadonly<Static<typeof TaskAcceptedPayloadSchema>>;
-export type TaskBusinessPayload = LocalTaskPayload | TaskAcceptedPayload;
+export type TaskBusinessPayload = LocalTaskPayload | TaskAcceptedPayload | TaskFaultLockCommit["payload"];
 export type TaskBusinessCommit = DeepReadonly<Static<typeof TaskBusinessCommitSchema>>;
 export type TaskBusinessRecord = DeepReadonly<Static<typeof TaskBusinessRecordSchema>>;
