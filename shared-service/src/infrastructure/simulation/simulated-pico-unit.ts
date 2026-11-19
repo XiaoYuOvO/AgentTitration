@@ -1,5 +1,5 @@
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import type { NativeCommandOf, Pump, StateResource } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription, NativeCommandOf, Pump, StateResource } from "../../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { WireFrame } from "../../ports/device.js";
 
@@ -8,7 +8,7 @@ export type PumpState = { version: number; reference: ReferenceKind.None | Refer
   position: number | null; counter: number | null; updated_at: number };
 export type PlatformMotionState = { version: number; x: PumpState; y: PumpState };
 export type ValveState = { version: number; output_us: number | null; updated_at: number };
-export type RegisteredRequest = { id: number; content: string; operation: NativeOperation | null; result: WireFrame | null };
+export type RegisteredRequest = { id: number; content: string; command: NativeCommandDescription | null; result: WireFrame | null };
 export interface SimulatedUnitContext {
   readonly pumps: Record<Pump, PumpState>;
   readonly z: PumpState;
@@ -16,10 +16,10 @@ export interface SimulatedUnitContext {
   readonly platform: PlatformMotionState;
   readonly valve: ValveState;
   armed: boolean;
-  mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault;
+  mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Aborting | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault;
   fault: PicoFaultCode;
   boardsStopped: boolean;
-  result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown, data: string): void;
+  result(request: RegisteredRequest, code: TerminalCode.Ok | TerminalCode.Unknown | TerminalCode.Aborted, data: string): void;
 }
 export abstract class SimulatedPicoUnit {
   abstract readonly operation: NativeOperation.PumpMove | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
@@ -48,10 +48,25 @@ export type SimulatedPumpPair = Extract<NativeCommandOf<NativeOperation.Parallel
   readonly [{ operation: NativeOperation.PumpMove }, { operation: NativeOperation.PumpMove }]>;
 export class SimulatedPumpUnit extends SimulatedPicoUnit {
   override readonly operation = NativeOperation.PumpMove;
-  constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.PumpMove>, now: number, delay: number) {
-    super(request, now + delay, now + command.params.timeout_ms);
+  constructor(request: RegisteredRequest, private readonly command: NativeCommandOf<NativeOperation.PumpMove>, private readonly startedAt: number, delay: number) {
+    super(request, startedAt + delay, startedAt + command.params.timeout_ms);
   }
-  override busy(resource: StateResource): boolean { return this.command.params.pump === resource; }
+  get pump(): Pump { return this.command.params.pump; }
+  get requestedSteps(): number { return this.command.params.delta_steps; }
+  override busy(resource: StateResource): boolean { return this.pump === resource; }
+  abort(context: SimulatedUnitContext, stoppedAt: number): void {
+    const pump = context.pumps[this.pump], requested = this.command.params.delta_steps;
+    const fraction = Math.max(0, stoppedAt - this.startedAt) / (this.finish_at - this.startedAt);
+    const executed = Math.trunc(requested * fraction);
+    pump.version++;
+    pump.updated_at = stoppedAt;
+    if (pump.position !== null) pump.position += executed;
+    if (pump.counter !== null) pump.counter += executed;
+    context.boardsStopped = true;
+    context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
+    const effect = executed === 0 ? Effect.None : Effect.Partial;
+    context.result(this.request, TerminalCode.Aborted, `NONE,${effect},BOARD,${pump.version},${requested},${requested},${executed}`);
+  }
   override finish(context: SimulatedUnitContext, now: number): void {
     const timedOut = this.deadline < this.finish_at;
     const fault = timedOut ? PicoFaultCode.OperationTimeout : PicoFaultCode.None;

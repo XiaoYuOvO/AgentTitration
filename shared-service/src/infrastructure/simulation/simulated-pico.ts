@@ -12,6 +12,7 @@ import type { NativeCommandDescription, NativeCommandOf, Pump } from "../../../.
 import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
+import { decodeNativeCommandResult } from "../device/native-result.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage, simulatedPumpLimits, simulatedPositionLimits } from "./simulated-capabilities.js";
 import type { SimulatedPositionResource } from "./simulated-capabilities.js";
@@ -29,6 +30,7 @@ export enum PicoRejectionReason {
   TargetMismatch = "TARGET_MISMATCH",
   StaleState = "STALE_STATE",
   ResultExpired = "RESULT_EXPIRED",
+  HaltIntervened = "HALT_INTERVENED",
 }
 export enum PicoProtocolReason {
   IdConflict = "ID_CONFLICT",
@@ -44,20 +46,29 @@ export enum PicoResultReason {
 }
 type PicoProtocolErrorReason = FrameParseError | ParameterError.BadArgument | PicoProtocolReason;
 type PicoErrorEventReason = PicoProtocolErrorReason | PicoEventReason;
-type PicoResultCode = TerminalCode.Ok | TerminalCode.Rejected | TerminalCode.Unknown;
+type PicoResultCode = TerminalCode.Ok | TerminalCode.Rejected | TerminalCode.Unknown | TerminalCode.Aborted | TerminalCode.Failed;
 type PicoSendCode = TerminalCode.Ok | At1RegistrationCode.Registered | At1EventCode.Error;
+
+function abortResultHead(upgraded: boolean, counted: boolean, originalReason: string) {
+  if (upgraded) return { code: TerminalCode.Failed, fields: [PicoRejectionReason.HaltIntervened, Effect.Partial, EvidenceBasis.Board] } as const;
+  if (counted) return { code: TerminalCode.Ok, fields: [PicoResultReason.None, Effect.Full, EvidenceBasis.Board] } as const;
+  const fault = originalReason === PicoFaultCode.HaltRequested ? PicoFaultCode.HaltRequested : PicoFaultCode.OperationTimeout;
+  return { code: TerminalCode.Unknown, fields: [fault, Effect.Unknown, EvidenceBasis.Unknown] } as const;
+}
 
 export const SIMULATED_PICO_LIMITS = { frame: 4096, rx: 8192, tx_frames: 64, tx_bytes: 32768, budget: 512, pending: 32 } as const;
 export type PicoWrite = Readonly<{ kind: PicoMessageKind.Write; id: number; bytes: Uint8Array }>;
 export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Array }> | Readonly<{ kind: PicoMessageKind.Written; id: number; bytes_written: number }>;
-type HaltTransaction = { request: RegisteredRequest; target: SimulatedPumpUnit | null; b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
+type AbortTransaction = Readonly<{ request: RegisteredRequest; target: SimulatedPumpUnit; confirmed_at: number }>;
+type HaltTransaction = { request: RegisteredRequest; target: SimulatedPumpUnit | null; upgraded: AbortTransaction | null;
+  b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
 const MAX_VERSION = 2_147_483_647;
 const platformResources = Object.freeze({ [DeviceResource.X]: true, [DeviceResource.Y]: true, [DeviceResource.Z]: true });
 function supportsPosition(resource: string, context: PicoContext): resource is SimulatedPositionResource {
   return Object.hasOwn(context.positions, resource);
 }
 
-type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Result | NativeOperation.Reference
+type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Result | NativeOperation.Abort | NativeOperation.Reference
   | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | DeviceResource.Platform | SimulatedPositionResource | DeviceResource.Valve;
@@ -67,9 +78,11 @@ abstract class PicoStateHandler<R extends SimulatedStateResource> {
 }
 class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
   override handle(_resource: DeviceResource.System, request: RegisteredRequest, context: PicoContext, now: number): void {
+    const control = context.activeControl();
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.mode,
       Number(context.armed), CommunicationState.Synced, context.lastReceived, context.active?.request.id ?? 0, context.active?.operation ?? ResultPresence.None,
-      context.active?.count ?? 0, context.lastTerminal, context.stop?.request.id ?? 0, context.stop ? NativeOperation.Halt : ResultPresence.None, Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
+      context.active?.count ?? 0, context.lastTerminal, control?.id ?? 0, control?.command?.operation ?? ResultPresence.None,
+      Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
   }
 }
 function positionState(resource: SimulatedPositionResource, request: RegisteredRequest, context: PicoContext, now: number): void {
@@ -140,7 +153,7 @@ abstract class PicoCommandHandler<O extends SimulatedOperation> {
   protected readonly requiresIdle: boolean = false;
   handle(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void {
     if (this.requiresIdle) {
-      if (context.active || context.stop) { context.reject(request, PicoRejectionReason.Busy); return; }
+      if (context.active || context.activeControl()) { context.reject(request, PicoRejectionReason.Busy); return; }
       if (context.version === MAX_VERSION) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     }
     this.execute(command, request, context, now);
@@ -173,10 +186,11 @@ class ResultQueryHandler extends PicoCommandHandler<NativeOperation.Result> {
   protected override execute(command: SimulatedCommand<NativeOperation.Result>, request: RegisteredRequest, context: PicoContext): void {
     const target = context.retainedRequest(command.params.target_id);
     if (!target || target.id >= request.id) { context.reject(request, PicoRejectionReason.ResultExpired); return; }
-    if (!target.result || (target.operation !== NativeOperation.Halt && target.operation !== NativeOperation.PumpMove)) {
+    const operation = target.command?.operation;
+    if (!target.result || (operation !== NativeOperation.Halt && operation !== NativeOperation.PumpMove && operation !== NativeOperation.Abort)) {
       context.reject(request, ParameterError.Unsupported); return;
     }
-    context.result(request, TerminalCode.Ok, `NONE,N,SW;${target.id},${target.operation},${OperationPhase.Terminal},${target.result.code};${target.result.data}`);
+    context.result(request, TerminalCode.Ok, `NONE,N,SW;${target.id},${operation},${OperationPhase.Terminal},${target.result.code};${target.result.data}`);
   }
 }
 class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
@@ -216,10 +230,29 @@ class DisarmHandler extends PicoCommandHandler<NativeOperation.Disarm> {
     context.revoke(); context.bump(); context.result(request, TerminalCode.Ok, `NONE,F,SW,${context.version},${context.mode}`);
   }
 }
+class AbortHandler extends PicoCommandHandler<NativeOperation.Abort> {
+  protected override execute(command: SimulatedCommand<NativeOperation.Abort>, request: RegisteredRequest, context: PicoContext, now: number): void {
+    if (context.activeControl()) { context.reject(request, PicoRejectionReason.Busy); return; }
+    const targetId = command.params.target_id;
+    const active = context.active;
+    if (active?.request.id === targetId) {
+      if (!(active instanceof SimulatedPumpUnit)) { context.reject(request, ParameterError.Unsupported); return; }
+      if (context.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
+      context.beginAbort(request, active, now);
+      return;
+    }
+    const prior = context.retainedRequest(targetId);
+    if (prior?.command?.operation === NativeOperation.PumpMove && prior.result && targetId === context.lastTerminal) {
+      context.reportAbort(request, prior);
+      return;
+    }
+    context.reject(request, active ? PicoRejectionReason.TargetMismatch : PicoRejectionReason.ResultExpired);
+  }
+}
 class HaltHandler extends PicoCommandHandler<NativeOperation.Halt> {
   protected override execute(command: SimulatedCommand<NativeOperation.Halt>, request: RegisteredRequest, context: PicoContext, now: number): void {
-    if (context.stop) { context.reject(request, PicoRejectionReason.Busy); return; }
     const { target_id, state_version } = command.params, active = context.active;
+    if (context.stop || (context.abort && context.abort.target.request.id !== target_id)) { context.reject(request, PicoRejectionReason.Busy); return; }
     if (target_id !== (active?.request.id ?? 0)) { context.reject(request, PicoRejectionReason.TargetMismatch); return; }
     if (active !== null && !(active instanceof SimulatedPumpUnit)) { context.reject(request, ParameterError.Unsupported); return; }
     if (target_id === 0 && state_version !== context.version) { context.reject(request, PicoRejectionReason.StaleState); return; }
@@ -228,8 +261,7 @@ class HaltHandler extends PicoCommandHandler<NativeOperation.Halt> {
     context.mode = MotionMode.Halting;
     context.boardsStopped = false;
     context.bump();
-    context.control = request;
-    context.stop = { request, target: active, b1_at: now + 5, b2_at: now + 10, b1: StopState.Sent };
+    context.beginHalt(request, active, now);
   }
 }
 class RecoverHandler extends PicoCommandHandler<NativeOperation.Recover> {
@@ -370,6 +402,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Capabilities]: new CapabilitiesHandler(),
   [NativeOperation.State]: new StateHandler(),
   [NativeOperation.Result]: new ResultQueryHandler(),
+  [NativeOperation.Abort]: new AbortHandler(),
   [NativeOperation.Reference]: new ReferenceHandler(),
   [NativeOperation.Enable]: new EnableHandler(),
   [NativeOperation.Arm]: new ArmHandler(),
@@ -405,12 +438,14 @@ class PicoContext {
   version = 1;
   private synced = false;
   armed = false;
-  mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault = MotionMode.Unarmed;
+  mode: MotionMode.Unarmed | MotionMode.Idle | MotionMode.Running | MotionMode.Aborting | MotionMode.Halting | MotionMode.Hold | MotionMode.Fault = MotionMode.Unarmed;
   heartbeat = 0;
   readonly valve: ValveState = { version: 1, output_us: null, updated_at: 0 };
   active: SimulatedPicoUnit | null = null;
   stop: HaltTransaction | null = null;
-  control: RegisteredRequest | null = null;
+  abort: AbortTransaction | null = null;
+  private control: RegisteredRequest | null = null;
+  private companionControl: RegisteredRequest | null = null;
   boardsStopped = true;
   fault: PicoFaultCode = PicoFaultCode.None;
 
@@ -434,7 +469,7 @@ class PicoContext {
         continue;
       }
       if (frame.id !== this.lastReceived + 1) { this.protocolError(PicoProtocolReason.SequenceGap, frame.id); continue; }
-      const request: RegisteredRequest = { id: frame.id, content, operation: decodedCommand.ok ? decodedCommand.command.operation : null, result: null };
+      const request: RegisteredRequest = { id: frame.id, content, command: decodedCommand.ok ? decodedCommand.command : null, result: null };
       this.lastReceived = frame.id; this.retained.set(frame.id, request); this.prune();
       this.send(FrameKind.A, frame.id, At1RegistrationCode.Registered, "-");
       if (!decodedCommand.ok) this.reject(request, decodedCommand.reason);
@@ -446,26 +481,92 @@ class PicoContext {
   private synchronize(challenge: string, now: number): void {
     if (!decodeSync(challenge).ok) { this.protocolError(ParameterError.BadArgument, 0); return; }
     this.revoke(); this.synced = true; this.heartbeat = now + 3000; this.bump();
+    const control = this.activeControl();
     this.send(FrameKind.R, 0, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, challenge, "simulated-1", 1, this.lastReceived,
       CommunicationState.Synced, this.mode, this.version, this.active?.request.id ?? 0, this.active?.operation ?? ResultPresence.None,
-      this.active?.count ?? 0, this.lastTerminal, this.stop?.request.id ?? 0, this.stop ? NativeOperation.Halt : ResultPresence.None, 4096, 2, 3000, 60000].join(","));
+      this.active?.count ?? 0, this.lastTerminal, control?.id ?? 0, control?.command?.operation ?? ResultPresence.None, 4096, 2, 3000, 60000].join(","));
   }
+  activeControl(): RegisteredRequest | undefined { return this.stop?.request ?? this.abort?.request; }
+
+  beginAbort(request: RegisteredRequest, target: SimulatedPumpUnit, now: number): void {
+    this.mode = MotionMode.Aborting;
+    this.bump();
+    this.control = request;
+    this.companionControl = null;
+    this.abort = { request, target, confirmed_at: now + 5 };
+  }
+
+  beginHalt(request: RegisteredRequest, target: SimulatedPumpUnit | null, now: number): void {
+    const upgraded = this.abort;
+    this.abort = null;
+    this.control = request;
+    this.companionControl = upgraded?.request ?? null;
+    this.stop = { request, target, upgraded, b1_at: now + 5, b2_at: upgraded?.confirmed_at ?? now + 10, b1: StopState.Sent };
+  }
+
+  reportAbort(request: RegisteredRequest, target: RegisteredRequest, upgraded = false): void {
+    const { command, result } = target;
+    if (command?.operation !== NativeOperation.PumpMove || !result) { this.reject(request, PicoRejectionReason.TargetMismatch); return; }
+    const decoded = decodeNativeCommandResult(command, result);
+    if (!decoded.ok || decoded.result.operation !== NativeOperation.PumpMove || decoded.result.result_code === TerminalCode.Rejected) {
+      this.reject(request, PicoRejectionReason.TargetMismatch);
+      return;
+    }
+    const original = decoded.result;
+    const { board_delta, resource_version, requested_steps } = original.payload;
+    const counted = board_delta !== null && (original.result_code === TerminalCode.Ok || original.result_code === TerminalCode.Aborted);
+    const { code, fields: head } = abortResultHead(upgraded, counted, original.reason);
+    const fields = [...head, target.id, this.version, this.mode,
+      command.params.pump, resource_version, upgraded ? StopState.Confirmed : StopState.NotSent, StopState.Confirmed,
+      requested_steps, board_delta ?? "?", OperationPhase.Terminal, original.result_code];
+    if (this.control !== request && !upgraded && this.fault === PicoFaultCode.None) {
+      this.control = request;
+      this.companionControl = null;
+    }
+    this.result(request, code, `${fields.join(",")};${result.data}`);
+    this.prune();
+  }
+
   tick(now: number): void {
     if (this.synced && now >= this.heartbeat) this.protocolError(PicoProtocolReason.HeartbeatTimeout, null);
     this.advanceStop(now);
     if (this.stop) return;
+    if (this.abort) { this.advanceAbort(this.abort, now); return; }
     const motion = this.active;
     if (!motion || now < Math.min(motion.finish_at, motion.deadline)) return;
-    this.active = null; this.bump(); this.lastTerminal = motion.request.id;
+    this.finishMotion(motion, now);
+  }
+
+  private clearMotion(motion: SimulatedPicoUnit): void {
+    this.active = null;
+    this.bump();
+    this.lastTerminal = motion.request.id;
+  }
+
+  private finishMotion(motion: SimulatedPicoUnit, now: number): void {
+    this.clearMotion(motion);
     motion.finish(this, now);
     this.prune();
+  }
+
+  private advanceAbort(abort: AbortTransaction, now: number): void {
+    const { target, confirmed_at } = abort;
+    const naturalEnd = Math.min(target.finish_at, target.deadline);
+    if (now < Math.min(naturalEnd, confirmed_at)) return;
+    this.abort = null;
+    if (naturalEnd <= confirmed_at || target.requestedSteps === 0) this.finishMotion(target, Math.min(naturalEnd, now));
+    else {
+      this.clearMotion(target);
+      target.abort(this, confirmed_at);
+    }
+    this.reportAbort(abort.request, target.request);
   }
 
   private advanceStop(now: number): void {
     const stop = this.stop;
     if (!stop) return;
     if (now >= stop.b1_at) stop.b1 = StopState.Confirmed;
-    if (now < stop.b2_at) return;
+    if (now < Math.max(stop.b1_at, stop.b2_at)) return;
     this.stop = null;
     this.boardsStopped = true;
     this.bump();
@@ -480,13 +581,16 @@ class PicoContext {
       : [ResultPresence.None, ResultPresence.None, ResultPresence.None];
     const fields = [PicoResultReason.None, Effect.Full, EvidenceBasis.Board, target?.request.id ?? 0,
       this.version, this.mode, stop.b1, StopState.Confirmed, ...targetFields];
+    if (stop.upgraded) this.reportAbort(stop.upgraded.request, stop.upgraded.target.request, true);
     this.result(stop.request, TerminalCode.Ok, `${fields.join(",")};${targetData}`);
     this.prune();
   }
   nextWake(): number | null {
     const motion = this.stop ? null : this.active;
+    const stop = this.stop;
     const times = [this.synced ? this.heartbeat : Infinity, motion?.finish_at ?? Infinity, motion?.deadline ?? Infinity,
-      this.stop?.b1 === StopState.Sent ? this.stop.b1_at : Infinity, this.stop?.b2_at ?? Infinity];
+      this.abort?.confirmed_at ?? Infinity, stop?.b1 === StopState.Sent ? stop.b1_at : Infinity,
+      stop ? Math.max(stop.b1_at, stop.b2_at) : Infinity];
     const next = Math.min(...times); return Number.isFinite(next) ? next : null;
   }
 
@@ -515,7 +619,10 @@ class PicoContext {
   private send(kind: FrameKind.R | FrameKind.A | FrameKind.E, id: number, code: PicoSendCode, data: string): void { this.emitFrame({ kind, id, code, data }); }
   private emitFrame(frame: WireFrame): void { this.emit(encodeFrame(frame, SIMULATED_PICO_LIMITS.frame)); }
   private prune(): void {
-    for (const id of this.retained.keys()) if (id !== this.lastReceived && id !== this.lastTerminal && id !== this.active?.request.id && id !== this.control?.id) this.retained.delete(id);
+    for (const id of this.retained.keys()) {
+      if (id !== this.lastReceived && id !== this.lastTerminal && id !== this.active?.request.id
+        && id !== this.control?.id && id !== this.companionControl?.id) this.retained.delete(id);
+    }
   }
 }
 
