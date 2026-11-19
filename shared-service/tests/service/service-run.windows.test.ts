@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { watch } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -40,8 +41,8 @@ const validateDiscovery = createValidator(DiscoverySchema), validateService = cr
 const controlled_entry = fileURLToPath(new URL("../fixtures/service-run-child.mjs", import.meta.url));
 const children = new Set<ChildProcess>();
 function cli(args: string[], controlled = false, preload?: string) {
-  const entry = preload ? ["--import", preload, cli_entry] : [cli_entry];
-  const child = spawn(process.execPath, controlled ? [controlled_entry, cli_entry, ...args] : [...entry, ...args],
+  const entry = controlled ? [controlled_entry, cli_entry] : [cli_entry];
+  const child = spawn(process.execPath, [...(preload ? ["--import", preload] : []), ...entry, ...args],
     { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"], windowsHide: true });
   children.add(child);
   const result = new Promise<{ code: number | null; value: unknown; text: string }>((done, reject) => {
@@ -109,7 +110,7 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
     const checked = createValidator(TaskResponseSchema)(await response.json());
     if (!checked.valid) throw new Error("Invalid task response.");
     const current = checked.value.data;
-    if (current?.execution_blocked && expected !== TaskStatus.Interrupted) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
+    if (current?.execution_blocked && expected !== TaskStatus.Interrupted && current.status !== expected) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
     if (current?.status === expected && (expected !== TaskStatus.Running
       || (current.progress?.action === ActionType.Wait && current.progress.deadline_at !== null))) return current;
     await new Promise(done => setTimeout(done, 20));
@@ -630,6 +631,49 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
     expect(saved.task?.value.status).toBe(TaskStatus.Interrupted);
+  }, 90000);
+  it("独立视觉在加液登记后断连，HALT 后锁定未知量并在重启时保留证据", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan, source } = await stageTitrationRuntime(runtime);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const preload = new URL("../fixtures/service-run-titration-halt.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    await ready(found, token);
+    const vision = launchSimulatedVision(runtime, 5, SimulatedVisionScenario.DisconnectDuringDose);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
+    const registration = once(running.child, "message", { signal: AbortSignal.timeout(40000) });
+    const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ ...plan, confirm: true, service_instance_id: found.service_instance_id, request_id: randomUUID() }) });
+    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    if (response.status !== 202 || !accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
+    const task_id = accepted.value.data.task_id, [cue] = await registration;
+    expect(cue).toBe("dose_registered");
+    vision.child.send(cue);
+    expect((await vision.exited)[0]).toBe(0);
+    const paused = await task(found, token, task_id, TaskStatus.Paused);
+    expect(paused).toMatchObject({ pause: { reason: "device_unknown", locked: true }, progress: { dose_epoch: null },
+      budgets: [{ used_steps: "0", reserved_steps: "200000" }] });
+    await stopped(running);
+    const device_id = config.value.data.simulation_device_id;
+    const saved = await state(runtime, device_id, source.source_id, task_id);
+    const halt = saved.intents.find(intent => intent.payload.command.operation === NativeOperation.Halt && intent.correlation.task_id === task_id);
+    expect(halt?.payload.target_operation_id).toBe(paused.inflight_unit?.operation_id);
+    expect(saved.observations.find(fact => fact.correlation.operation_id === halt?.correlation.operation_id)).toMatchObject({
+      payload: { observation: { result: { result_code: TerminalCode.Ok, payload: { target_result_code: TerminalCode.Unknown } } } } });
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
+    const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
+    expect(recovered).toMatchObject({ progress: paused.progress, budgets: paused.budgets, inflight_unit: paused.inflight_unit,
+      pause: { reason: "device_unknown", locked: true }, execution_blocked: "RECOVERY_REQUIRED" });
+    await stopped(restarted);
+    const replayed = await state(runtime, device_id, source.source_id, task_id);
+    expect(replayed.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+    expect(replayed.device.value.unresolved_effects).toContain(paused.inflight_unit?.operation_id);
   }, 90000);
   it("真实CLI滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

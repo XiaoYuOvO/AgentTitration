@@ -23,7 +23,11 @@ export async function stageTitrationRuntime(runtime: string) {
   return { plan, resources, source };
 }
 
-export enum SimulatedVisionScenario { Complete = "complete", DisconnectBeforeDose = "disconnect-before-dose" }
+export enum SimulatedVisionScenario {
+  Complete = "complete",
+  DisconnectBeforeDose = "disconnect-before-dose",
+  DisconnectDuringDose = "disconnect-during-dose",
+}
 
 export function launchSimulatedVision(runtime: string, volume_ml: number, scenario = SimulatedVisionScenario.Complete) {
   const entry = fileURLToPath(new URL("./simulated-vision-client.mjs", import.meta.url));

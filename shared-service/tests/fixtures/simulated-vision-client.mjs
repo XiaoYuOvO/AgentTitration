@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (scenario !== "complete" && scenario !== "disconnect-before-dose") throw new Error("Invalid simulator scenario.");
+if (!["complete", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -11,6 +11,11 @@ if (discovery.host !== "127.0.0.1" || entries.vision.status !== "active") throw 
 const { service_instance_id, port } = discovery;
 const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/events`, { headers: { Authorization: `Bearer ${entries.vision.token}` } });
 let stream_id, heartbeat, seq = 0, completed = false;
+if (scenario === "disconnect-during-dose") process.once("message", message => {
+  if (message !== "dose_registered") throw new Error("Expected dispense registration.");
+  completed = true;
+  socket.close();
+});
 const send = frame => socket.send(JSON.stringify({ ...frame, service_instance_id }));
 function request(operation, binding, fields) {
   const { vision_session_id, plan_revision } = binding;
