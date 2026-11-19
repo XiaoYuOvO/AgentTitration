@@ -20,7 +20,7 @@ AddIntakeLiftContext 浅继承共用来源上下文，只接受 LiftAfter。当�
 
 非零位移生成 MZ；已在 0 但停止未知时生成 MZ0。已在 0 且停止已确认时生成 position_advance，允许缺少 Z 运动版本。非零运动的 Z 版本缺失时返回原未就绪语义。本功能不增加新鲜位置查询入口。
 
-成功候选增加父 node_index，传输进入 Done。选量、确认量及父阶段保持原值。AddIntakeLiftReservation 保存原上下文和完整下一进度。预留设置父、子在途及 inflight_unit，Z 退为未知候选。原完整成功终态刷盘后，结算清空在途并刷新完整依赖。
+成功候选增加父 node_index，传输进入 Done。选量、确认量及父阶段保持原值。AddIntakeLiftReservation 保存原上下文和完整下一进度。预留设置父、子在途及 inflight_unit，Z 退为未知候选。原完整成功终态刷盘后，结算清空在途，刷新依赖并一并保存[管理状态](<service-add.md#后台执行与等待>)。
 
 抬针只替换任务和设备。库存、针筒内容、针筒资源和液路元数据保持原值。零位移使用原单任务进度提交。
 

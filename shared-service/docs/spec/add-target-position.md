@@ -26,7 +26,7 @@ nextAddTargetPosition 返回命令、零位移推进或暂停。成功候选增�
 
 ## 预留、查询和发送
 
-AddTargetPositionReservation 复用原定位单元及两实体构造函数。单元绑定目标传输节点，预留设置父子在途及 inflight_unit。参与轴退为未知候选。成功结算核对当前两实体、原派发绑定及完整原终态，再投影设备并刷新完整依赖。
+AddTargetPositionReservation 复用原定位单元及两实体构造函数。单元绑定目标传输节点，预留设置父子在途及 inflight_unit。参与轴退为未知候选。成功结算核对原预留、任务[管理意图](<service-add.md#后台执行与等待>)、派发身份及完整原终态，再投影设备、刷新依赖并保存任务状态。
 
 已确认停止的零位移使用 prepareAddTargetPositionAdvance，复用单任务 PositionAdvance。停止未知时仍发送原零步运动。两条成功路径均可建立后续查询锚点。
 

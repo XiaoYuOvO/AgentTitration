@@ -24,7 +24,7 @@ DropwiseSourcePositionContext 浅继承来源上下文，限定传输 Lift、Mov
 
 ## 预留、查询与发送
 
-DropwiseSourcePositionReservation 复用原 PositionUnit、两实体预留及投影。预留同时保存父与传输在途、完整下一进度，并将参与轴标为 operation_unknown；成功结算核对预留实体、派发身份及原 OK 完整终态，刷新完整 intake 依赖。选量、来源库存元数据和份状态均保留。
+DropwiseSourcePositionReservation 复用原 PositionUnit、两实体预留及投影。预留同时保存父与传输在途、完整下一进度，并将参与轴标为 operation_unknown；成功结算核对原预留、任务[管理意图](<service-dropwise.md#后台执行与原期限>)、派发身份及原 OK 完整终态，刷新取液依赖并保存任务状态。选量、来源库存元数据和份状态均保留。
 
 DropwiseSourcePositionQueryContext 复用原查询核心：Lift/Lower 缺少 Z 版本时查 STATE Z，Move 缺少平台版本时查 STATE PLATFORM。已持久化的 Dropwise PrepareIntake 也发布初始定位查询锚点，保存本次 operation_id、commit_id、回执及发布后的任务和当前设备快照。初始 Lift 可在运动前使用该锚点查询缺失的 Z 版本；定位结算、纯推进和查询刷新继续更新锚点。
 

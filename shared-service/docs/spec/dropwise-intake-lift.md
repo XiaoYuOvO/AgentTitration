@@ -20,7 +20,7 @@ DropwiseIntakeLiftContext 浅继承来源上下文，限定 LiftAfter。暂停�
 
 复用 nextTransferPosition 的 LiftAfter，Z 的参考、能力、通信、许可、模式、行程和命令参数使用原定位核心。非零位移生成 MZ；已在 0 且停止未知生成 MZ0；已在 0 且停止确认生成单任务 position_advance，可缺少 Z 运动版本。非零运动缺版本时按原规则暂停。本入口不新增位置查询。
 
-成功候选增加父 node_index，传输进入 Done，保留父阶段及选量、确认量和份进度。DropwiseIntakeLiftReservation 复用原 PositionUnit：预留保存完整下一进度与两级在途，Z 退为未知候选；完整成功事实刷盘后清空在途并刷新完整 intake 依赖。
+成功候选增加父 node_index，传输进入 Done，保留父阶段及选量、确认量和份进度。DropwiseIntakeLiftReservation 复用原 PositionUnit：预留保存完整下一进度与两级在途，Z 退为未知候选；完整成功事实刷盘后清空在途，刷新取液依赖并保存[管理状态](<service-dropwise.md#后台执行与原期限>)。
 
 抬针只更新任务和设备，库存、针筒内容及资源、液路保持原值。prepareDropwiseIntakeLiftAdvance 复用原单任务进度候选。私存预留、结算、零位移推进及重放都经同一工厂重算，不新增日志事件。
 

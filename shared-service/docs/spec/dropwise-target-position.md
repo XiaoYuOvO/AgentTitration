@@ -22,7 +22,7 @@ active网格来源按固定source.x/y唯一匹配，传输来源与批次一致�
 
 DropwiseTargetPositionContext浅继承共用目标上下文，限定Lift、Move、Lower。成功将父node_index加1，子阶段按Lift→Move→Lower→Valve推进，父保持Target。预算、选量、确认量、份进度及内容保持，刷新完整intake依赖并通过DropwiseProgressSchema冻结。
 
-DropwiseTargetPositionReservation复用PositionUnit和两实体替换。预留设置父子在途，参与轴退为未知；完整OK事实与身份、版本匹配且持久化后清空在途，投影设备并刷新完整依赖。已确认停止的零位移使用单任务position_advance，停止未知则发送原零步运动。
+DropwiseTargetPositionReservation复用PositionUnit和两实体替换。预留设置父子在途，参与轴退为未知；成功结算核对原预留、任务[管理意图](<service-dropwise.md#后台执行与原期限>)、派发身份及完整 OK 终态，清空在途并原子保存位置、依赖和任务状态。已确认停止的零位移使用单任务position_advance，停止未知则发送原零步运动。
 
 DropwiseTargetPositionQueryContext按完整定位阶段子集表选择查询，Lift/Lower缺Z版本时STATE Z，Move缺平台版本时STATE PLATFORM。复核相同目标上下文、预算及内容；只刷新设备和任务依赖，保持阶段和来源捕获。
 

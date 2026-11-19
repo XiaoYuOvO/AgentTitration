@@ -20,7 +20,7 @@ DropwiseDispenseLiftContext浅继承目标上下文，create只接受LiftAfter�
 
 复用LiftAfter流程：非零Z生成MZ；Z为0但停止依据未知时生成MZ0；Z为0且已确认停止时生成单任务position_advance，可缺少Z运动版本。非零运动缺版本按原规则暂停，本入口不新增查询。
 
-成功候选增加父node_index，传输进入Done，份内及累计用量、确认量、份下标、份量、批次和预算保持。DropwiseDispenseLiftReservation复用原PositionUnit，两实体预留保存两级pending与完整下一进度，Z退为未知候选；完整成功事实结算后清空在途，刷新完整intake依赖。
+成功候选增加父node_index，传输进入Done，份内及累计用量、确认量、份下标、份量、批次和预算保持。DropwiseDispenseLiftReservation复用原PositionUnit，两实体预留保存两级pending与完整下一进度，Z退为未知候选；完整成功事实结算后清空在途，刷新取液依赖并保存[管理状态](<service-dropwise.md#后台执行与原期限>)。
 
 prepareDropwiseDispenseLiftAdvance复用原单任务候选；实际抬针只修改任务和设备定位字段，针筒资源、可信内容、液路和来源库存保持。私存预留、结算、零位移推进及日志重放均从原基值经同一工厂重算，不新增Schema或日志事件。
 

@@ -28,7 +28,7 @@ nextAddSourcePosition 返回具体命令、零位移推进或暂停候选。成�
 
 AddSourcePositionReservation 消费原单元与操作身份。预留记录完整 DeviceUnit，将父和传输子进度标为在途。参与轴退为原 operation_unknown 候选。任务和设备版本沿用原两实体规则。
 
-成功结算要求当前实体仍等于预留，事实和派发身份须匹配。原运动投影核对对应 MXY/MZ 的 OK 完整终态及版本。成功后使用预留前基值投影设备，刷新完整取液依赖，清空在途并采用下一阶段。库存捕获版本、选量和预算保持原值。
+成功结算核对原设备预留、当前任务及[管理意图](<service-add.md#后台执行与等待>)、持久化事实和派发身份。运动投影用预留前基值核对 MXY/MZ 的 OK 完整终态及版本，刷新取液依赖，清空在途并保存下一阶段和任务状态。库存捕获版本、选量和预算保持原值。
 
 已确认停止的零位移由 prepareAddSourcePositionAdvance 生成原 PositionAdvance 草稿。停止依据不足时仍建立零步运动预留。
 
