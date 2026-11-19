@@ -20,7 +20,9 @@ TaskAccepted 刷盘后返回固定 Accepted 结果，再创建一个工厂实例
 
 Waiting 后用原 deadline_at 与本次 clock.now 计算剩余毫秒数，在串行边界外 clock.sleep。提前醒来继续原期限，份间准备耗时和清洗等待均由原驱动处理。后台等待期间查询和其他请求保持可用。
 
-Succeeded 结束后台驱动，父动作完成已由原驱动发布；服务不额外提交完成。Paused 返回有限 ServiceDropwiseTaskCode.TaskPaused，保留原已发布暂停及实验名额。Rejected、Blocked 或异常沿原应用故障规则保存 execution_blocked。只在后台无错误返回且读回任务终态时释放名额，完成已发布但回执核对失败仍保留故障码和名额。
+后置清洗双泵沿用[整组边界控制](<service-clean.md#后台执行与完成>)。登记刷盘后可请求暂停或取消。完整成功结算同时更新两泵、针筒内容、库存和清洗子进度，并保存暂停或取消结果。滴加确认量和药品预算保持原值。暂停保留实验名额及原驱动实例，明确恢复从 LiftAfter 继续。取消结束后续循环并释放名额。
+
+Succeeded 与 Cancelled 结束后台驱动。手动边界暂停等待控制发布或服务退出。原检查暂停返回 ServiceDropwiseTaskCode.TaskPaused，保留名额。Rejected、Blocked 或异常保存 execution_blocked。协调器在后台成功返回且读回终态后释放名额。
 
 重复请求只返回固定受理结果，不创建新工厂、不推进任务。跨用途名额、权限和请求登记复用[应用协调器](<m1-contracts.md#等待与单-uv-的服务应用>)；失败阶段不自动重试。
 
