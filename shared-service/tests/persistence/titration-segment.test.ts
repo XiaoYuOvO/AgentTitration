@@ -152,6 +152,29 @@ describe("滴定有限段持久化与真实派发", () => {
     } finally { unsubscribe(); env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
+  it.each([false, true])("执行器按登记或自然完成的实际顺序处理急刹（原段先完成=%s）", async natural => {
+    const env = await titrationSegmentRuntime(false, "1151", 350), input = env.request(0.0004);
+    const controlId = randomUUID(), brake = new AbortController();
+    try {
+      env.files.beforeSync = async () => {
+        const record = lastRecord(env), correlation = record.correlation as { operation_id?: string };
+        if (correlation.operation_id !== input.execution_identity.operation_id) return;
+        if (record.event_type === (natural ? JournalEventType.DeviceObservation : JournalEventType.ProtocolRegistered)) brake.abort();
+      };
+      const result = await new TitrationSegmentExecutor({ ...env.options, next_id: () => controlId })
+        .execute(env.session, env.binding_id, input, brake.signal);
+      expect(result.status).toBe(Status.Succeeded);
+      const saved = env.writer.readTitrationSegment(input.request.request_id);
+      expect(saved?.settle?.draft.input_event_ids).toHaveLength(natural ? 1 : 2);
+      const control = records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === controlId);
+      expect(control.map(record => record.event_type)).toEqual(natural ? [] :
+        [JournalEventType.SendIntent, JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation]);
+      expect(segmentParent(env.current())).toMatchObject({ reserved_steps: "0", active_segment: null, dose_epoch: null });
+      if (natural) expect(segmentParent(env.current()).used_steps).toBe("16");
+      expectReplay(env);
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
   it("通用Reserve DTO、伪造原型及可覆盖实例读取均不能授权，旧窗口请求拒绝", async () => {
     const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     try {
