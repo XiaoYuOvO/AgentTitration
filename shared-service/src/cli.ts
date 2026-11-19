@@ -16,9 +16,10 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { DeviceListResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
+import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -46,6 +47,7 @@ export enum CliCommandKind {
   ServiceStatus = "service status",
   ServiceRun = "service run",
   DeviceStatus = "device status",
+  LayoutGet = "layout get",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -61,6 +63,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
@@ -180,6 +183,26 @@ class DeviceStatusCommand extends ConnectedCliCommand {
     return client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms });
   }
 }
+class LayoutGetCommand extends ConnectedCliCommand {
+  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
+  private input(options: Map<string, string>) {
+    const task_id = options.get("task-id"), limit = options.get("limit"), cursor = options.get("cursor");
+    if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
+    const checked = createValidator(LayoutGetInputSchema)({
+      ...(task_id === undefined ? {} : { task_id: uuid(task_id) }),
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const { task_id, limit, cursor } = this.input(options), query = new URLSearchParams();
+    if (task_id !== undefined) query.set("task_id", task_id);
+    if (limit !== undefined) query.set("limit", String(limit));
+    if (cursor !== undefined) query.set("cursor", cursor);
+    return client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`, response_schema: LayoutResponseSchema, timeout_ms });
+  }
+}
 class TaskPreviewCommand extends ConnectedCliCommand {
   override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const plan = await readPlan(required(options, "plan"));
@@ -285,6 +308,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),

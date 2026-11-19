@@ -15,6 +15,7 @@ export enum McpToolName {
   ResumeExecution = "resume_execution",
   CancelExecution = "cancel_execution",
   ReviseTitrationBudget = "revise_titration_budget",
+  QueryLabLayout = "query_lab_layout",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export enum McpReturnReason {

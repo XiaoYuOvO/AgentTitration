@@ -26,6 +26,7 @@ import { ReadOnlyApplicationHost, RuntimeApplicationHost, RuntimeApplicationStar
 import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime-service-application.js";
 import { RuntimeWaitClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
+import { RuntimeLayoutCursor } from "./runtime-layout-cursor.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
@@ -91,6 +92,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
+      layout_query: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,

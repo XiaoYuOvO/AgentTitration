@@ -8,12 +8,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { TObject } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { DeviceListResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
@@ -37,6 +38,7 @@ export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPor
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
+const layoutQuerySchema = Type.Object({ ...logQuerySchema.properties, task_id: LayoutGetInputSchema.properties.task_id }, { additionalProperties: false });
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const statuses: Readonly<Record<string, number>> = {
   AUTH_REQUIRED: 401, AUTH_INVALID: 401, PERMISSION_DENIED: 403, NOT_FOUND: 404, TASK_NOT_FOUND: 404, REQUEST_NOT_FOUND: 404,
@@ -117,6 +119,12 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
     async (request, reply) => query(request, reply, PlanPreviewResponseSchema,
       await options.application.query(ServiceOperation.PlanPreview, principal(request), request.body)));
+  app.get<{ Querystring: { task_id?: string; limit?: string; cursor?: string } }>("/v1/layout",
+    { onRequest: guard(Capability.TaskRead), schema: { querystring: layoutQuerySchema } }, async (request, reply) => {
+      const { limit, ...input } = request.query;
+      return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LayoutGet, principal(request),
+        { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+    });
   app.get<{ Querystring: Record<string, never> }>("/v1/devices", { onRequest: guard(Capability.TaskRead), schema: { querystring: DeviceListInputSchema } },
     async (request, reply) => query(request, reply, DeviceListResponseSchema,
       await options.application.query(ServiceOperation.DevicesGet, principal(request), request.query)));

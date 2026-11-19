@@ -32,6 +32,8 @@ import type { TaskLogQueryPort } from "../ports/task-logs.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
+import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
+import { ServiceQuery } from "./service-query.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
@@ -74,6 +76,7 @@ export type ServiceApplicationOptions = Readonly<{
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
   simulation_device_id?: string;
+  layout_query?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   hasTaskUnitRegistration?: (task: SimulationTaskEntity) => boolean;
@@ -94,10 +97,6 @@ const terminal = (task: SimulationTaskEntity) => task.value.status === TaskStatu
   || task.value.status === TaskStatus.Failed || task.value.status === TaskStatus.Cancelled;
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 type ServiceQueryOperation = QueryOperation;
-abstract class ServiceQuery<K extends ServiceQueryOperation> {
-  constructor(protected readonly options: ServiceApplicationOptions) {}
-  abstract execute(principal: Principal, input: OperationInput<K>): QueryResult<OperationOutput<K>> | Promise<QueryResult<OperationOutput<K>>>;
-}
 class PlanPreviewQuery extends ServiceQuery<ServiceOperation.PlanPreview> {
   override execute(principal: Principal, input: OperationInput<ServiceOperation.PlanPreview>): QueryResult<OperationOutput<ServiceOperation.PlanPreview>> {
     const invalid = this.options.authorize(principal, ServiceCapability.TaskRead);
@@ -243,6 +242,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
+      [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),

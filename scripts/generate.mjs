@@ -17,7 +17,8 @@ import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
-import { DeviceListResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
+import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
@@ -223,6 +224,8 @@ const schemas = {
   WaitTaskControlView: WaitTaskControlViewSchema,
   ServiceResponse: ServiceResponseSchema,
   DeviceListResponse: DeviceListResponseSchema,
+  LayoutResponse: LayoutResponseSchema,
+  LayoutGetInput: LayoutGetInputSchema,
   PlanPreviewResponse: PlanPreviewResponseSchema,
   TaskResponse: TaskResponseSchema,
   RequestResponse: RequestResponseSchema,

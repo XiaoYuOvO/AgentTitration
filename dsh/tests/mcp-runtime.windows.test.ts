@@ -14,7 +14,7 @@ import { Board, NativeOperation } from "../../contracts/src/device.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
-import { DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
@@ -106,6 +106,31 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/devices`, { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` },
       signal: AbortSignal.timeout(10000) });
     expect(denied.status).toBe(403);
+    await env.stop(run);
+  }, 60000);
+  it("CLI 和 MCP 分页查询布局，游标绑定用途与任务范围", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false });
+    const client = await env.connect();
+    await ready(client);
+    const read = (input: Record<string, unknown> = {}) => callMcp(client, McpToolName.QueryLabLayout, input);
+    const whole = envelope((await read()).body, LayoutResponseSchema);
+    expect(whole.data).toMatchObject({ task_id: null, next_cursor: null, layout: { targets: expect.any(Array) } });
+    const first = envelope((await read({ limit: 1 })).body, LayoutResponseSchema);
+    const cursor = first.data?.next_cursor;
+    if (!cursor) throw new Error("Missing layout cursor.");
+    const device = await env.runCli(["layout", "get", "--limit", "1"]);
+    expect(device.code).toBe(0);
+    const cliPage = envelope(JSON.parse(device.text), LayoutResponseSchema);
+    expect(cliPage.data).toMatchObject({ ...first.data, next_cursor: expect.any(String) });
+    const next = envelope((await read({ cursor })).body, LayoutResponseSchema);
+    expect([...first.data!.sources, ...next.data!.sources]).toEqual(whole.data!.sources);
+    expect([...first.data!.layout.targets, ...next.data!.layout.targets]).toEqual(whole.data!.layout.targets);
+    expect((await env.runCli(["layout", "get", "--cursor", cursor])).code).toBe(1);
+    const submitted = await callMcp(client, McpToolName.ExecuteMoves, { confirm: true, async_exec: true, service_instance_id: run.found.service_instance_id,
+      move_list: [{ action: ActionType.Wait, seconds: 0.01 }] });
+    const task_id = taskId(submitted.body);
+    expect(envelope((await read({ task_id })).body, LayoutResponseSchema).data).toEqual({ ...whole.data, task_id });
+    expect((await read({ task_id, cursor })).body).toMatchObject({ status: 400, value: { error: { code: "INVALID_REQUEST" } } });
     await env.stop(run);
   }, 60000);
   it("CLI 暂停及取消，MCP 按版本恢复同一等待任务", async () => {
