@@ -111,6 +111,9 @@ export const VisionProjectSnapshotSchema = Type.Object({
   content: VisionProjectContentSchema,
 }, { additionalProperties: false });
 
+export const VisionProjectGetInputSchema = Type.Pick(VisionProjectSnapshotSchema, ["vision_project_id", "vision_project_version"], { additionalProperties: false });
+export type VisionProjectGetInput = DeepReadonly<Static<typeof VisionProjectGetInputSchema>>;
+
 export const VisionModelSnapshotSchema = Type.Object({
   model_id: Uuid,
   name: Text,

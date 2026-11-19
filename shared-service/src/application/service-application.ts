@@ -34,6 +34,7 @@ import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { ServiceQuery } from "./service-query.js";
+import { VisionProjectGetInputSchema } from "../../../contracts/src/vision-project.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
@@ -162,6 +163,20 @@ class DeviceListQuery extends ServiceQuery<ServiceOperation.DevicesGet> {
     return { status: QueryStatus.Ok, data: { devices: [{ state: device.value, locked }] } };
   }
 }
+const validateVisionProjectGet = createValidator(VisionProjectGetInputSchema);
+class VisionProjectQuery extends ServiceQuery<ServiceOperation.VisionProjectGet> {
+  override execute(principal: Principal, input: OperationInput<ServiceOperation.VisionProjectGet>): QueryResult<OperationOutput<ServiceOperation.VisionProjectGet>> {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    const checked = validateVisionProjectGet(input);
+    if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "视觉项目查询参数无效。") };
+    const { vision_project_id, vision_project_version } = checked.value;
+    const project = this.options.resources().resources.projects.find(item => item.vision_project_id.toLowerCase() === vision_project_id.toLowerCase()
+      && item.vision_project_version === vision_project_version);
+    return project ? { status: QueryStatus.Ok, data: project }
+      : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "视觉项目版本不存在。") };
+  }
+}
 type Queries = { readonly [K in ServiceQueryOperation]: ServiceQuery<K> };
 enum ServicePreparationErrorCode {
   InvalidState = "INVALID_STATE",
@@ -243,6 +258,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
+      [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),

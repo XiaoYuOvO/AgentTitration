@@ -17,7 +17,7 @@ import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
@@ -38,7 +38,7 @@ import { createValidator } from "../dist/contracts/src/validation.js";
 import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, DropwiseIntakeCommitSchema, DropwiseIntakeRecordSchema, DropwiseTargetCommitSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishCommitSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionCommitSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleCommitSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionCommitSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleCommitSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
-import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
+import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectGetInputSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema, TitrationSegmentWriteSchema } from "../dist/contracts/src/titration-segment.js";
 import { VisionWindowIdentitySchema, InitialVisionWindowCommitSchema, InitialVisionWindowRecordSchema, NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, RefillVisionWindowCommitSchema, RefillVisionWindowRecordSchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { ResumeVisionWindowCommitSchema, ResumeVisionWindowIdentitySchema, ResumeVisionWindowRecordSchema, TitrationResumeInputSchema } from "../dist/contracts/src/vision-window-commit.js";
@@ -262,6 +262,8 @@ const schemas = {
   VisionRecorder: VisionRecorderSchema,
   VisionRecording: VisionRecordingSchema,
   VisionProjectInput: VisionProjectInputSchema,
+  VisionProjectGetInput: VisionProjectGetInputSchema,
+  VisionProjectResponse: VisionProjectResponseSchema,
   VisionProjectContent: VisionProjectContentSchema,
   VisionProjectSnapshot: VisionProjectSnapshotSchema,
   VisionModelSnapshot: VisionModelSnapshotSchema,

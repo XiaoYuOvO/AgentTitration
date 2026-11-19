@@ -5,6 +5,7 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../contracts/src/wait-task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
+import { VisionProjectGetInputSchema } from "../../../contracts/src/vision-project.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -16,8 +17,12 @@ export enum McpToolName {
   CancelExecution = "cancel_execution",
   ReviseTitrationBudget = "revise_titration_budget",
   QueryLabLayout = "query_lab_layout",
+  QueryLabData = "query_lab_data",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
+export enum McpLabDataSection { VisionProjects = "vision_projects" }
+export const QueryLabDataSchema = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
+  ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
 export enum McpReturnReason {
   Preview = "preview", Accepted = "accepted", Status = "status", Paused = "paused", Terminal = "terminal",
   Blocked = "blocked", WaitTimeout = "wait_timeout", ConnectionLost = "connection_lost",

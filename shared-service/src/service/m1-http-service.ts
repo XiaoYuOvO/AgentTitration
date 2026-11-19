@@ -9,12 +9,12 @@ import { Type } from "@sinclair/typebox";
 import type { TObject } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
-import { Uuid } from "../../../contracts/src/common.js";
+import { PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
@@ -125,6 +125,12 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.get<{ Params: { project_id: string; version: string } }>("/v1/vision/projects/:project_id/versions/:version", {
+    onRequest: guard(Capability.TaskRead), schema: { params: Type.Object({ project_id: Uuid, version: { ...PositiveDecimalInteger, maxLength: 16 } }, { additionalProperties: false }) },
+  }, async (request, reply) => query(request, reply, VisionProjectResponseSchema,
+    await options.application.query(ServiceOperation.VisionProjectGet, principal(request), {
+      vision_project_id: request.params.project_id, vision_project_version: Number(request.params.version),
+    })));
   app.get<{ Querystring: Record<string, never> }>("/v1/devices", { onRequest: guard(Capability.TaskRead), schema: { querystring: DeviceListInputSchema } },
     async (request, reply) => query(request, reply, DeviceListResponseSchema,
       await options.application.query(ServiceOperation.DevicesGet, principal(request), request.query)));

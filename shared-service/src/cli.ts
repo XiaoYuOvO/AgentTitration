@@ -16,10 +16,11 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
+import { VisionProjectGetInputSchema } from "../../contracts/src/vision-project.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -48,6 +49,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   DeviceStatus = "device status",
   LayoutGet = "layout get",
+  VisionProjectGet = "vision project get",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -64,6 +66,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
+  [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
@@ -78,7 +81,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -203,6 +206,21 @@ class LayoutGetCommand extends ConnectedCliCommand {
     return client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`, response_schema: LayoutResponseSchema, timeout_ms });
   }
 }
+const validateVisionProjectGet = createValidator(VisionProjectGetInputSchema);
+class VisionProjectGetCommand extends ConnectedCliCommand {
+  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
+  private input(options: Map<string, string>) {
+    const version = required(options, "version");
+    if (!/^[1-9][0-9]{0,15}$/u.test(version)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateVisionProjectGet({ vision_project_id: uuid(required(options, "project-id")), vision_project_version: Number(version) });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const { vision_project_id, vision_project_version } = this.input(options);
+    const path = `/vision/projects/${vision_project_id}/versions/${vision_project_version}`;
+    return client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms });
+  }
+}
 class TaskPreviewCommand extends ConnectedCliCommand {
   override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const plan = await readPlan(required(options, "plan"));
@@ -309,6 +327,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
+  [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
