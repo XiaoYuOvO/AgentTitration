@@ -14,7 +14,8 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_execution_status | status 详情及有界等待、logs 分页详情 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
 | get_lab_diagnostics | service 分区，读取当前实例与实际支持能力 | GET /service |
-| pause_execution、resume_execution、cancel_execution | 按当前任务版本管理全等待任务 | POST /tasks/:task_id/pause、/resume、/cancel |
+| pause_execution、resume_execution、cancel_execution | 管理全等待任务。resume_execution 也可显式恢复预算已修订的滴定 | POST /tasks/:task_id/pause、/resume、/cancel |
+| revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 
 其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
@@ -124,7 +125,7 @@ scope 默认为 active，只列 accepted、running、pausing、paused、cancelli
 
 ## 任务管理工具
 
-pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。request_id 可省略并由适配器生成。
+pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。恢复预算已修订的滴定时，resume_execution 同时要求 expected_plan_revision 与 pause_id。request_id 可省略并由适配器生成。
 
 暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
 
