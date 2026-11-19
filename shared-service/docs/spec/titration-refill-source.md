@@ -2,7 +2,7 @@
 
 ## 范围
 
-承接[补取请求登记](<titration-refill-commit.md>)的Refill/Lift，复用来源定位、新鲜查询、取液阀、针筒取液和取液后抬针执行器，完成来源传输至Done。父stage始终为Refill，refill_request始终为Refilling；保留原请求处理记录、vision_session_id、累计used_steps、零reserved_steps和项目资源。返回目标、新窗口和正式滴定驱动由后续增量接入。用户待决事项：无。
+承接[补取请求登记](<titration-refill-commit.md>)的Refill/Lift，复用来源定位、新鲜查询、取液阀、针筒取液和取液后抬针执行器，完成来源传输至Done。父stage始终为Refill，refill_request始终为Refilling；保留原请求处理记录、vision_session_id、累计used_steps、零reserved_steps和项目资源。[返回目标与机械就绪](<titration-refill-target.md>)承接来源Done；新窗口和正式滴定驱动由后续增量接入。用户待决事项：无。
 
 首次来源、阀泵与抬针路径仍按各自规格执行，补取路径按本规格捕获动态累计预算和已有余液。共用执行器不重新解释原余液不足请求；历史segment_accepted=false保持。
 
