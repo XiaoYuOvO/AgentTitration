@@ -1,6 +1,6 @@
 # 开始滴定最终判断
 
-预算低于最小可执行请求时，服务在最后一段完整结算后进入有界最终判断。请求关联`final_review_id`、该次结算发布的`progress_seq`及判断期限。视觉结论、超时处置和收尾由后续增量接入。依据见[预算边界](<../../../docs/spec/vision-collaboration.md#预算边界与持续等待>)。
+预算低于最小可执行请求时，服务在最后一段完整结算后进入有界最终判断。请求关联`final_review_id`、该次结算发布的`progress_seq`及判断期限。[判断结算](<titration-final-review-resolution.md>)处理视觉结论与超时。依据见[预算边界](<../../../docs/spec/vision-collaboration.md#预算边界与持续等待>)。
 
 ## 前提和期限
 
