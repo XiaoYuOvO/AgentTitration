@@ -10,7 +10,7 @@ import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
+import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
 import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-segment-executor.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/water-pump-execution.js";
@@ -263,9 +263,15 @@ describe("滴定有限段持久化与真实派发", () => {
       return ticket;
     };
     try {
-      const actor = new TitrationSegmentExecutor({ ...env.options, next_id: () => haltId });
-      expect((await actor.execute(env.session, env.binding_id, input)).status).toBe(Status.Blocked);
-      expectReserved(env, input.request.request_id);
+      const ids = [haltId];
+      const actor = new TitrationSegmentExecutor({ ...env.options, next_id: () => ids.shift() ?? randomUUID() });
+      expect(await actor.execute(env.session, env.binding_id, input)).toEqual({ status: Status.Blocked, code: TitrationSegmentExecutionCode.UnknownDose });
+      const current = env.current();
+      expect(current.task.value).toMatchObject({ status: TaskStatus.Paused, pause: { locked: true, reason: "device_unknown" },
+        budgets: [{ used_steps: "0", reserved_steps: "4" }], inflight_unit: { operation_id: input.execution_identity.operation_id } });
+      expect(segmentParent(current)).toMatchObject({ dose_epoch: null, active_segment: { request_id: input.request.request_id } });
+      expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.writer.readTitrationSegment(input.request.request_id)?.settle).toBeNull();
       const journal = records(env.files.bytes);
       const operation = (id: string) => journal.filter(record => (record.correlation as { operation_id?: string }).operation_id === id);
       const original = operation(input.execution_identity.operation_id), control = operation(haltId);

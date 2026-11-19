@@ -8,13 +8,17 @@ import { prepareFinalReviewResolution } from "../../application/tasks/resolve-ti
 import { prepareTitrationResidue } from "../../application/tasks/prepare-titration-residue.js";
 import { completeTitration } from "../../application/tasks/complete-titration.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import { pauseUnknownTitrationDose } from "../../application/tasks/pause-unknown-titration-dose.js";
+import type { DurableFact } from "./business-commit-state.js";
+import { reservedEffectEvidence } from "./reserved-effect-facts.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import type { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { sameValue } from "../../domain/collections.js";
 import { titrationInspectionMatches } from "./business-titration-inspection-matching.js";
 import type { TitrationRefillLedger, TitrationRefillState } from "./titration-refill-ledger.js";
 
-type State = TitrationRefillState & Readonly<{ refills: TitrationRefillLedger; anchors: ReadonlyMap<string, PositionAnchor>; windows: Pick<VisionReadyLedger, "readLatest" | "readFinalReview" | "readEndpoint"> }>;
+type State = TitrationRefillState & Readonly<{ facts: ReadonlyMap<string, DurableFact>; refills: TitrationRefillLedger; anchors: ReadonlyMap<string, PositionAnchor>; windows: Pick<VisionReadyLedger, "readLatest" | "readFinalReview" | "readEndpoint"> }>;
 type CommitMap = { [O in TitrationLifecycleOperation]: Extract<TitrationLifecycleCommit, { payload: { operation: O } }> };
 abstract class TitrationLifecycleMatcher<O extends TitrationLifecycleOperation> { abstract matches(state: State, draft: CommitMap[O]): boolean; }
 class InspectMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.Inspect> {
@@ -94,12 +98,29 @@ class CompleteMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperat
     }));
   }
 }
+class UnknownDoseMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.PauseUnknownDose> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.PauseUnknownDose]): boolean {
+    const { segment_request_id, pause_id, now_ms } = draft.payload;
+    const segment = state.segments.read(segment_request_id), task = state.entities.get(`task/${draft.correlation.task_id}`);
+    if (!segment || task?.entity_kind !== EntityKind.Task) return false;
+    const reserve = segment.reserve.draft, unit = reserve.changes[0].replacement.value.inflight_unit;
+    if (!unit) return false;
+    const evidence = reservedEffectEvidence(state.facts, reserve.correlation, draft.input_event_ids[0], {
+      unit, resources: [DeviceResource.Syringe], snapshot: task.value.snapshot, commit_id: reserve.commit_id, receipt: segment.reserve.receipt,
+    });
+    if (!evidence) return false;
+    return sameValue(draft, pauseUnknownTitrationDose(task, segment, evidence.saved.fact, {
+      commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, pause_id, now_ms,
+    }));
+  }
+}
 const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycleMatcher<O> } = Object.freeze({
   [TitrationLifecycleOperation.Inspect]: new InspectMatcher(), [TitrationLifecycleOperation.PrepareIntake]: new IntakeMatcher(), [TitrationLifecycleOperation.PrepareTarget]: new TargetMatcher(), [TitrationLifecycleOperation.PrepareRefill]: new RefillMatcher(),
   [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartMatcher(),
   [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionMatcher(),
   [TitrationLifecycleOperation.CheckResidue]: new ResidueMatcher(),
   [TitrationLifecycleOperation.Complete]: new CompleteMatcher(),
+  [TitrationLifecycleOperation.PauseUnknownDose]: new UnknownDoseMatcher(),
 });
 function matches<O extends TitrationLifecycleOperation>(operation: O, state: State, draft: CommitMap[O]): boolean { return matchers[operation].matches(state, draft); }
 export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleCommit): boolean {

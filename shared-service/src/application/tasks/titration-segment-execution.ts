@@ -17,7 +17,7 @@ export type TitrationSegmentExecutorOptions = Omit<WaterPumpExecutorOptions, "st
 export type TitrationSegmentExecutionRequest = Readonly<{ request: TitrationSegmentRequest; execution_identity: TitrationSegmentIdentity;
   reserve_commit_id: string; settle_commit_id: string }>;
 export enum TitrationSegmentExecutionStatus { Succeeded = "succeeded", Pending = "pending", Rejected = "rejected", Blocked = "blocked" }
-export enum TitrationSegmentExecutionCode { VisionUnavailable = "vision_unavailable" }
+export enum TitrationSegmentExecutionCode { VisionUnavailable = "vision_unavailable", UnknownDose = "unknown_dose" }
 export type TitrationSegmentCode = WaterPumpExecutionCode | WaterPumpErrorCode | TitrationSegmentErrorCode | TitrationSegmentExecutionCode;
 export type TitrationSegmentExecutionResult = Readonly<{ status: TitrationSegmentExecutionStatus.Succeeded; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationSegmentExecutionStatus.Pending; receipt: DurableReceipt }>

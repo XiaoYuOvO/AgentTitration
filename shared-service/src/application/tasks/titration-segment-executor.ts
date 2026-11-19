@@ -1,4 +1,6 @@
 import { Uuid } from "../../../../contracts/src/common.js";
+import { TerminalCode } from "../../../../contracts/src/device-results.js";
+import { pauseUnknownTitrationDose } from "./pause-unknown-titration-dose.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt, SavedDeviceFact } from "../../../../contracts/src/journal.js";
 import type { SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -155,7 +157,22 @@ export class TitrationSegmentExecutor {
     if (!evidence || !this.terminalMatches(stage, terminal, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.storageHealthy(stage.epoch)) return this.block(Code.ObservationNotDurable);
     if (!this.savedMatches(stage, saved.fact, saved.receipt, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
+    if (loss?.aborted && terminal.status === DeviceTicketStatus.Terminal && terminal.result.result_code === TerminalCode.Unknown) {
+      return this.pauseUnknownDose(stage, saved.fact);
+    }
     return this.settle(stage, registration.registered, saved);
+  }
+  private async pauseUnknownDose(stage: Stage, fact: SavedDeviceFact): Promise<TitrationSegmentExecutionResult> {
+    const { store, next_id, now } = this.options;
+    const task = store.readTask(stage.binding.task_id);
+    const segment = store.readTitrationSegment(stage.input.request.request_id);
+    if (!task || !segment || !next_id) return this.block(Code.ReservationInvalidated);
+    const draft = pauseUnknownTitrationDose(task, segment, fact, {
+      commit_id: stage.input.settle_commit_id, operation_id: next_id(), pause_id: next_id(), now_ms: now(),
+    });
+    if (!draft) return this.block(Code.ReservationInvalidated);
+    const result = await store.commit(draft);
+    return this.block(result.status === WriteStatus.Durable ? TitrationSegmentExecutionCode.UnknownDose : Code.SettleNotDurable);
   }
   private async settle(stage: Stage, registered: Registered, saved: SavedPumpObservation): Promise<TitrationSegmentExecutionResult> {
     const current = this.current(stage.input);

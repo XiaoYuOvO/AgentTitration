@@ -316,7 +316,7 @@ export class BusinessCommitState {
     return null;
   }
   private titrationLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationLifecycleMatches({ entities: this.entities, windows: this.visionLedger, segments: this.segmentLedger, refills: this.refillLedger, anchors: this.positionAnchors }, draft)) {
+    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationLifecycleMatches({ entities: this.entities, facts: this.facts, windows: this.visionLedger, segments: this.segmentLedger, refills: this.refillLedger, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Titration lifecycle does not match the current task, device, inventory and fixed resources.");
     }
     return null;
