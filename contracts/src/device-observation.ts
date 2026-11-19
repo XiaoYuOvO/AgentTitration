@@ -57,6 +57,17 @@ const confirmedPumpHalt = closed({ operation: Type.Literal(NativeOperation.Halt)
     target_operation: Type.Literal(NativeOperation.PumpMove), target_phase: Type.Literal(OperationPhase.Terminal), target_result_code: Type.Literal(TerminalCode.Unknown),
     target_data: closed({ reason: Identifier, effect: Type.Literal(Effect.Unknown), basis: Type.Literal(EvidenceBasis.Unknown),
       payload: closed({ ...pumpPayload.properties, board_delta: Type.Null() }) }) }) });
+function queryTarget<const O extends NativeOperation.PumpMove | NativeOperation.Halt, C extends TSchema, P extends TSchema>(target: O, resultCode: C, original_data: P) {
+  return closed({ target_id: ProtocolVersion, operation: Type.Literal(target), phase: Type.Literal(OperationPhase.Terminal), result_code: resultCode, original_data });
+}
+const originalFields = ["operation", "result_code"] as const;
+const resultQuery = closed({ operation: Type.Literal(NativeOperation.Result), result_code: Type.Literal(TerminalCode.Ok),
+  ...head, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software),
+  payload: Type.Union([
+    queryTarget(NativeOperation.PumpMove, M1PumpResultSchema.properties.result_code, Type.Omit(M1PumpResultSchema, originalFields)),
+    queryTarget(NativeOperation.Halt, M1IdleHaltResultSchema.properties.result_code, Type.Omit(M1IdleHaltResultSchema, originalFields)),
+    queryTarget(NativeOperation.Halt, confirmedPumpHalt.properties.result_code, Type.Omit(confirmedPumpHalt, originalFields)),
+  ]) });
 export const M1ZResultSchema = terminal(NativeOperation.MoveZ, pumpPayload);
 export const M1RackResultSchema = terminal(NativeOperation.RackMove, pumpPayload);
 export const M1XyResultSchema = terminal(NativeOperation.MoveXy, closed({ platform_version: ProtocolVersion, dx_requested: Steps, dy_requested: Steps,
@@ -72,7 +83,7 @@ const terminalResult = Type.Union([
   M1PumpResultSchema, M1ZResultSchema, M1RackResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
   M1ValveResultSchema, M1XyResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
-  M1CapabilityResultSchema, M1IdleHaltResultSchema, confirmedPumpHalt,
+  M1CapabilityResultSchema, M1IdleHaltResultSchema, confirmedPumpHalt, resultQuery,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
   M1ArmResultSchema,
