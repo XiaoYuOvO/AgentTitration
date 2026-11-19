@@ -131,7 +131,7 @@ CLI 入口为 agent-titration，使用显式 --runtime 指定运行目录。发�
 | task submit | 使用原实例与请求标识异步受理模拟任务 |
 | task status | 按明确 task_id 查询已提交状态 |
 | task pause、task resume、task cancel | 使用 `--task-id`、`--service-instance-id` 和 `--expected-task-version` 管理全等待任务。显式恢复预算已修订的滴定时还需 `--expected-plan-revision` 和 `--pause-id`。可提供 `--request-id` |
-| task revise-budget | 使用上述任务、版本与暂停位置参数，提供 `--declared-current-volume-ml`、`--additional-budget-ml`、`--reason` 和 `--authorization-source`。[预算管理入口](<titration-budget-management.md>) |
+| task revise-budget | 使用上述任务、版本与暂停位置参数，提供 `--declared-current-volume-ml`、`--additional-budget-ml`、`--reason` 和 `--authorization-source`。可用 `--resume-after-revision` 一并修订和恢复。[预算管理入口](<titration-budget-management.md>) |
 | request status | 查询原用途与 request_id 的受理记录 |
 | service stop | 管理用途请求退出，无未结束任务或未决设备影响时才受理 |
 | config validate | 只检查配置与资源引用 |
