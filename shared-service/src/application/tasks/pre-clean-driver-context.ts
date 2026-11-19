@@ -41,7 +41,7 @@ export class PreCleanDriverContext implements CleanDriverContext {
   static initial(options: CleanDriverOptions, request: CleanDriverRequest, fixed?: ValidatedTaskDefinition): PreCleanDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
     const context = PreCleanDriverContext.read(options, request, definition);
-    check(context.task.value.task_version === request.expected_task_version && (context.clean.stage === CleanStage.Inspect || context.clean.stage === CleanStage.Settle)); return context;
+    check(context.task.value.task_version === request.expected_task_version && (context.clean.stage === CleanStage.Inspect || context.clean.stage === CleanStage.Settle || (fixed !== undefined && context.clean.stage === CleanStage.LiftAfter))); return context;
   }
   static read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition): PreCleanDriverContext {
     const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);

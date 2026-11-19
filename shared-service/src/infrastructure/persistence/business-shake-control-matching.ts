@@ -9,14 +9,19 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
 
-const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl });
+import { prepareAddCleanControl } from "../../application/tasks/add-clean-task-control.js";
+
+const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl, [ActionType.Add]: prepareAddCleanControl });
+function hasBoundaryControl(action: ActionType | undefined): action is keyof typeof prepareControls {
+  return action !== undefined && Object.hasOwn(prepareControls, action);
+}
 
 export function deviceBoundaryControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessCommit): boolean {
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   if (task?.entity_kind !== EntityKind.Task) return true;
   const action = task.value.plan.move_list[task.value.action_index]?.action;
-  if (action !== ActionType.Shake && action !== ActionType.Clean) return true;
+  if (!hasBoundaryControl(action)) return true;
   const { operation: kind } = draft.payload, expected_task_version = task.value.task_version;
   if (kind !== TaskCommitOperation.Pause && kind !== TaskCommitOperation.Resume && kind !== TaskCommitOperation.Cancel) return false;
   if (task.value.inflight_unit !== null && !hasTaskUnitRegistration(facts, task)) return false;

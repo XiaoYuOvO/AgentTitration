@@ -43,7 +43,7 @@ const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
 const controlled_entry = fileURLToPath(new URL("../fixtures/service-run-child.mjs", import.meta.url));
 const children = new Set<ChildProcess>();
-function cli(args: string[], controlled = false, preload?: string) {
+function cli(args: string[], controlled = false, preload?: string, timeout_ms = 90000) {
   const entry = controlled ? [controlled_entry, cli_entry] : [cli_entry];
   const child = spawn(process.execPath, [...(preload ? ["--import", preload] : []), ...entry, ...args],
     { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"], windowsHide: true });
@@ -51,7 +51,7 @@ function cli(args: string[], controlled = false, preload?: string) {
   const result = new Promise<{ code: number | null; value: unknown; text: string }>((done, reject) => {
     const output: Buffer[] = [], errors: Buffer[] = [];
     child.stdout!.on("data", (bytes: Buffer) => output.push(bytes)); child.stderr!.on("data", (bytes: Buffer) => errors.push(bytes));
-    const timer = setTimeout(() => { child.kill(); reject(new Error("CLI process timed out.")); }, 90000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`CLI process timed out after ${timeout_ms} ms.`)); }, timeout_ms);
     child.once("error", cause => { clearTimeout(timer); reject(cause); });
     child.once("close", code => {
       clearTimeout(timer); children.delete(child);
@@ -619,6 +619,55 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
     expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "93250000" : "86500000", denominator: "1" });
   }, 180000);
+  it("真实 CLI 恢复添加前清洗并在后清洗双泵结算后取消", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid add fixture.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload, 245000), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const events = on(running.child, "message", { signal: AbortSignal.timeout(210000) });
+    const exit = running.result.then(result => { throw new Error(`Service exited before PAR registration: ${result.text}`); });
+    const nextGroup = async () => {
+      for (;;) {
+        const item = await events.next();
+        if (item.done) throw new Error("PAR registration not observed.");
+        if (item.value[0] === "clean_group_registered") return;
+      }
+    };
+    const plan = join(runtime, "add-control.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Add, source: { x: 0, y: 0, depth_z: 1 },
+      volume_ml: 0.0025, target_tube: 0, post_clean_count: 1 }], initial_volumes_ml: { "0": 0 } }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    try {
+      await Promise.race([nextGroup(), exit]);
+      await controlTask(runtime, found, "pause", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Pausing);
+      const paused = await task(found, token, task_id, TaskStatus.Paused);
+      expect(paused).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Add, delivered_steps: "0",
+        clean_progress: { stage: CleanStage.LiftAfter } } });
+      await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
+      try { await Promise.race([nextGroup(), exit]); }
+      catch (cause) {
+        const latest = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, {
+          headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+        });
+        throw new Error(`Post-clean registration was not observed: ${await latest.text()}`, { cause });
+      }
+      await controlTask(runtime, found, "cancel", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Cancelling);
+      expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
+        budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { action: ActionType.Add, delivered_steps: "100",
+          clean_progress: { stage: CleanStage.LiftAfter } } });
+    } finally { await events.return?.(); }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
+    expect(saved.task?.value.status).toBe(TaskStatus.Cancelled);
+    expect(saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
+  }, 240000);
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

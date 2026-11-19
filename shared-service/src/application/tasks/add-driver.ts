@@ -47,6 +47,7 @@ export class AddDriver {
       if (step.continue) { context = step.context; continue; }
       const result = step.result;
       if (result.status === Status.Waiting) { this.continuation = session; this.deadline = result.deadline_at; }
+      else if (result.status === Status.BoundaryPaused) this.continuation = session;
       else { this.continuation = null; if (result.status === Status.Succeeded) this.stage = AddStage.Done; }
       return structuredClone(result);
     }

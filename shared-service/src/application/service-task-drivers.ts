@@ -192,15 +192,25 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
       throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
-      for (;;) {
-        const published = store.readTask(task.entity_id); if (published === null) return AddExecutionCode.InvalidState;
+      while (!options.shutdown_signal?.aborted) {
+        const published = store.readTask(task.entity_id);
+        if (published === null) return AddExecutionCode.InvalidState;
+        if (published.value.status === TaskStatus.Cancelled) return null;
         const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
-        if (result.status === AddExecutionStatus.Succeeded) return null;
+        if (result.status === AddExecutionStatus.Succeeded || result.status === AddExecutionStatus.Cancelled) return null;
         if (result.status === AddExecutionStatus.Paused) return ServiceAddTaskCode.TaskPaused;
-        if (result.status !== AddExecutionStatus.Waiting) return result.code;
-        const delay = Date.parse(result.deadline_at) - options.clock.now();
-        if (delay > 0) await options.clock.sleep(delay);
+        if (result.status === AddExecutionStatus.BoundaryPaused) {
+          if (!options.wait_for_device_control) return AddExecutionCode.InvalidState;
+          await options.wait_for_device_control(result.task);
+          continue;
+        }
+        if ("code" in result) return result.code;
+        if (result.status === AddExecutionStatus.Waiting) {
+          const delay = Date.parse(result.deadline_at) - options.clock.now();
+          if (delay > 0) await options.clock.sleep(delay);
+        }
       }
+      return null;
     } };
   }
 }

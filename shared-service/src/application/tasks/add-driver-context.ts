@@ -35,7 +35,8 @@ export class AddDriverContext {
   static initial(options: AddExecutorOptions, request: AddExecutionRequest, fixed?: ValidatedTaskDefinition): AddDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
     const context = AddDriverContext.read(options, request, definition), clean = context.parent?.clean_progress;
-    const waiting = (context.stage === AddStage.PreClean || context.stage === AddStage.PostClean) && clean?.stage === CleanStage.Settle;
+    const waiting = (context.stage === AddStage.PreClean || context.stage === AddStage.PostClean)
+      && (clean?.stage === CleanStage.Settle || (fixed !== undefined && clean?.stage === CleanStage.LiftAfter));
     check(context.task.value.task_version === request.expected_task_version && (context.stage === AddStage.Inspect || waiting)); return context;
   }
   static read(options: AddExecutorOptions, request: AddExecutionRequest, definition: ValidatedTaskDefinition): AddDriverContext {

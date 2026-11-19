@@ -10,7 +10,7 @@ import { prepareAddInspectionCommit } from "./add-inspection-commit.js";
 import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "./add-lifecycle-draft.js";
 import { completeAddTaskCommit } from "./add-completion.js";
 
-type Outcome = Extract<AddExecutionResult, { status: Status.Succeeded | Status.Waiting | Status.Paused }>;
+type Outcome = Extract<AddExecutionResult, { status: Status.Succeeded | Status.Waiting | Status.Paused | Status.BoundaryPaused | Status.Cancelled }>;
 export type AddDriverStep = Readonly<{ continue: true; context: AddDriverContext }> | Readonly<{ continue: false; result: Outcome }>;
 export type AddDriverServices = Readonly<{ runtime: AddDriverRuntime; session: AddDriverSession }>;
 function next(context: AddDriverContext): AddDriverStep { return { continue: true, context }; }
@@ -28,6 +28,7 @@ class InspectHandler extends Handler {
 class PreCleanHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     const result = await runtime.child(context, session, runtime.pre);
+    if ("control" in result) return { continue: false, result: result.control };
     return result.waiting ? waiting(result) : next(await runtime.advance(result.context, session));
   }
 }
@@ -35,7 +36,7 @@ class SourceHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     const draft = prepareAddIntakeCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: runtime.options.next_id() });
     await runtime.publish(context, session, draft); const result = await runtime.child(runtime.read(session), session, runtime.intake);
-    check(!result.waiting, Code.InvalidState); return next(result.context);
+    check(!("control" in result) && !result.waiting, Code.InvalidState); return next(result.context);
   }
 }
 class AspirateHandler extends Handler {
@@ -46,7 +47,7 @@ class AspirateHandler extends Handler {
 }
 class TargetHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
-    const result = await runtime.child(context, session, runtime.dispense); check(!result.waiting, Code.InvalidState); return next(result.context);
+    const result = await runtime.child(context, session, runtime.dispense); check(!("control" in result) && !result.waiting, Code.InvalidState); return next(result.context);
   }
 }
 class DispenseHandler extends Handler {
@@ -63,7 +64,10 @@ class PostCleanHandler extends Handler {
   override async run(initial: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
     let context = initial; check(context.parent !== null);
     if (context.parent.clean_progress !== null && context.parent.clean_progress.stage !== CleanStage.Done) {
-      const result = await runtime.child(context, session, runtime.post); if (result.waiting) return waiting(result); context = result.context;
+      const result = await runtime.child(context, session, runtime.post);
+      if ("control" in result) return { continue: false, result: result.control };
+      if (result.waiting) return waiting(result);
+      context = result.context;
     }
     const draft = completeAddTaskCommit(runtime.input(context), { ...runtime.identity(session), completion_event_id: runtime.options.next_id() });
     return { continue: false, result: { status: Status.Succeeded, ...await runtime.publish(context, session, draft) } };

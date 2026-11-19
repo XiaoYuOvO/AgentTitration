@@ -6,7 +6,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { sameValue } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { AddDriverContext } from "./add-driver-context.js";
-import { AddExecutionError, AddExecutionCode as Code, requireAddExecution as check } from "./add-execution.js";
+import { AddExecutionError, AddExecutionStatus, AddExecutionCode as Code, requireAddExecution as check } from "./add-execution.js";
 import type { AddExecutionRequest, AddExecutorOptions } from "./add-execution.js";
 import { CleanDriverStatus } from "./clean-driver-execution.js";
 import type { CleanDriver } from "./clean-driver.js";
@@ -18,7 +18,8 @@ import { CleanPositionExecutor } from "./clean-position-executor.js";
 
 export type AddDriverSession = Readonly<{ request: AddExecutionRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
 export type AddChildResult = Readonly<{ waiting: true; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
-  | Readonly<{ waiting: false; context: AddDriverContext }>;
+  | Readonly<{ waiting: false; context: AddDriverContext }>
+  | Readonly<{ control: { status: AddExecutionStatus.BoundaryPaused | AddExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
 type Child = Pick<CleanDriver, "execute"> | Pick<AddIntakeDriver, "execute">;
 export class AddDriverRuntime {
   readonly options: AddExecutorOptions;
@@ -56,6 +57,11 @@ export class AddDriverRuntime {
   async child(context: AddDriverContext, session: AddDriverSession, actor: Child): Promise<AddChildResult> {
     this.ready(session); const result = await actor.execute(context.childRequest(session.request));
     if ("code" in result) throw new AddExecutionError(result.code);
+    if (result.status === CleanDriverStatus.Paused || result.status === CleanDriverStatus.Cancelled) {
+      check(sameValue(this.options.store.readTask(context.task.entity_id), result.task), Code.StateChanged);
+      const status = result.status === CleanDriverStatus.Paused ? AddExecutionStatus.BoundaryPaused : AddExecutionStatus.Cancelled;
+      return { control: { status, task: result.task } };
+    }
     const current = this.read(session); check(sameValue(current.task, result.task), Code.StateChanged);
     if (result.status === CleanDriverStatus.Waiting) return { waiting: true, task: current.task, deadline_at: result.deadline_at, remaining_ms: result.remaining_ms };
     check(current.task.version > context.task.version, Code.StateChanged); return { waiting: false, context: current };

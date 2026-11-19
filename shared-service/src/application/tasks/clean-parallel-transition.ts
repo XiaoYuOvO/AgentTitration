@@ -6,6 +6,8 @@ import type { SimulationInventoryEntity } from "../../../../contracts/src/invent
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
 import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { PreCleanParent } from "../actions/pre-clean-context.js";
@@ -51,14 +53,17 @@ export class CleanParallelReservation {
   }
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, facts: CleanParallelFacts, commit_id: string): CleanParallelTransition {
     const changes = this.reservation.changes;
-    check(sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement) && sameValue(current.inventory, changes[2].replacement));
+    const status = deviceBoundarySettlement(changes[0].replacement, current.task);
+    check(status !== null && sameValue(current.device, changes[1].replacement) && sameValue(current.inventory, changes[2].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity);
     const context = this.before, members = checkedParallelFacts(this.unit, context.before.device, binding, facts), device = projectCleanParallel(context.before.device, current.device, members, facts);
     const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,
       remaining: context.remaining_after, reserved: cleanIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, facts.members[1].fact.event_id])], device_state_version: device.value.device_state_version } };
     const progress: PreCleanParent = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
-    return transition(EffectCommitPhase.Settle, this.unit, current, { task: updatedSyringeTask(current.task, progress, null, current.now_ms), device, inventory },
+    const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
+    const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return transition(EffectCommitPhase.Settle, this.unit, current, { task, device, inventory },
       [facts.members[0].fact.event_id, facts.members[1].fact.event_id, facts.group.fact.event_id]);
   }
 }

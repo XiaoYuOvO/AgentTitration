@@ -7,7 +7,7 @@ import type { CleanDriverFailure } from "./clean-driver-execution.js";
 import type { AddIntakeErrorCode } from "./add-intake-context.js";
 import type { AddInspectionErrorCode } from "../actions/add-inspection-context.js";
 
-export enum AddExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", Rejected = "rejected", Blocked = "blocked" }
+export enum AddExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", BoundaryPaused = "boundary_paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum AddExecutionCode {
   DriverBusy = "driver_busy", DriverBlocked = "driver_blocked", InvalidState = "invalid_state", StateChanged = "state_changed",
   StorageUnavailable = "storage_unavailable", StorageEpochChanged = "storage_epoch_changed", CommunicationGenerationChanged = "communication_generation_changed",
@@ -19,6 +19,7 @@ export type AddExecutionFailure = AddExecutionCode | WaterDispenseFailureCode | 
 export type AddExecutionResult = Readonly<{ status: AddExecutionStatus.Succeeded; task: SimulationTaskEntity; receipt: DurableReceipt }>
   | Readonly<{ status: AddExecutionStatus.Waiting; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ status: AddExecutionStatus.Paused; task: SimulationTaskEntity; receipt: DurableReceipt }>
+  | Readonly<{ status: AddExecutionStatus.BoundaryPaused | AddExecutionStatus.Cancelled; task: SimulationTaskEntity }>
   | Readonly<{ status: AddExecutionStatus.Rejected; code: AddExecutionCode.DriverBusy | AddExecutionCode.InvalidState }>
   | Readonly<{ status: AddExecutionStatus.Blocked; code: AddExecutionFailure }>;
 export class AddExecutionError extends Error {
