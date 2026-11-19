@@ -28,6 +28,7 @@ export enum PicoRejectionReason {
   ReferenceRequired = "REFERENCE_REQUIRED",
   TargetMismatch = "TARGET_MISMATCH",
   StaleState = "STALE_STATE",
+  ResultExpired = "RESULT_EXPIRED",
 }
 export enum PicoProtocolReason {
   IdConflict = "ID_CONFLICT",
@@ -56,7 +57,7 @@ function supportsPosition(resource: string, context: PicoContext): resource is S
   return Object.hasOwn(context.positions, resource);
 }
 
-type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Reference
+type SimulatedOperation = NativeOperation.Ping | NativeOperation.State | NativeOperation.Result | NativeOperation.Reference
   | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | DeviceResource.Platform | SimulatedPositionResource | DeviceResource.Valve;
@@ -166,6 +167,16 @@ class StateHandler extends PicoCommandHandler<NativeOperation.State> {
     const resource = command.params.resource;
     if (!supportsState(resource)) { context.reject(request, ParameterError.Unsupported); return; }
     dispatchState(resource, request, context, now);
+  }
+}
+class ResultQueryHandler extends PicoCommandHandler<NativeOperation.Result> {
+  protected override execute(command: SimulatedCommand<NativeOperation.Result>, request: RegisteredRequest, context: PicoContext): void {
+    const target = context.retainedRequest(command.params.target_id);
+    if (!target || target.id >= request.id) { context.reject(request, PicoRejectionReason.ResultExpired); return; }
+    if (!target.result || (target.operation !== NativeOperation.Halt && target.operation !== NativeOperation.PumpMove)) {
+      context.reject(request, ParameterError.Unsupported); return;
+    }
+    context.result(request, TerminalCode.Ok, `NONE,N,SW;${target.id},${target.operation},${OperationPhase.Terminal},${target.result.code};${target.result.data}`);
   }
 }
 class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
@@ -358,6 +369,7 @@ const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<
   [NativeOperation.Ping]: new PingHandler(),
   [NativeOperation.Capabilities]: new CapabilitiesHandler(),
   [NativeOperation.State]: new StateHandler(),
+  [NativeOperation.Result]: new ResultQueryHandler(),
   [NativeOperation.Reference]: new ReferenceHandler(),
   [NativeOperation.Enable]: new EnableHandler(),
   [NativeOperation.Arm]: new ArmHandler(),
@@ -422,7 +434,7 @@ class PicoContext {
         continue;
       }
       if (frame.id !== this.lastReceived + 1) { this.protocolError(PicoProtocolReason.SequenceGap, frame.id); continue; }
-      const request: RegisteredRequest = { id: frame.id, content, result: null };
+      const request: RegisteredRequest = { id: frame.id, content, operation: decodedCommand.ok ? decodedCommand.command.operation : null, result: null };
       this.lastReceived = frame.id; this.retained.set(frame.id, request); this.prune();
       this.send(FrameKind.A, frame.id, At1RegistrationCode.Registered, "-");
       if (!decodedCommand.ok) this.reject(request, decodedCommand.reason);
@@ -495,6 +507,7 @@ class PicoContext {
   private errorEvent(reason: PicoErrorEventReason, received: number | null): void {
     this.send(FrameKind.E, 0, At1EventCode.Error, `${reason},${received ?? "?"},${Math.min(MAX_VERSION, this.lastReceived + 1)},${this.version}`);
   }
+  retainedRequest(id: number): RegisteredRequest | undefined { return this.retained.get(id); }
   reject(request: RegisteredRequest, reason: ParameterError | PicoRejectionReason): void { this.result(request, TerminalCode.Rejected, `${reason},N,SW`); }
   result(request: RegisteredRequest, code: PicoResultCode, data: string): void {
     request.result = { kind: FrameKind.R, id: request.id, code, data }; this.emitFrame(request.result);

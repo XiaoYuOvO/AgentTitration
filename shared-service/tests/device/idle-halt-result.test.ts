@@ -4,7 +4,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { FrameKind } from "../../src/ports/device.js";
-import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
+import { decodeNativeCommandResult, decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 
 const body = "0,4,HOLD,CONFIRMED,CONFIRMED,NONE,NONE,NONE;-";
 const decode = (code = "OK", data = body, head = "NONE,F,BOARD") =>
@@ -42,6 +42,13 @@ describe("指定 PMOVE 目标的 HALT 结果", () => {
     const unconfirmed = decode("FAILED", `${control.replace("CONFIRMED,CONFIRMED", "CONFIRMED,UNKNOWN")};${original}`, "BOARD_TIMEOUT,P,BOARD");
     if (!unconfirmed.ok) throw new Error("Missing failed HALT result.");
     expect(validate({ kind: ObservationKind.Terminal, result: unconfirmed.result }).valid).toBe(false);
+  });
+  it("查询终态保留停止确认和原 PMOVE 证据，拒绝失配编号", () => {
+    const frame = { kind: FrameKind.R, id: 9, code: "OK", data: `NONE,N,SW;6,HALT,TERMINAL,OK;NONE,F,BOARD,${control};${original}` };
+    const command = { operation: NativeOperation.Result, params: { target_id: 6 } } as const;
+    expect(decodeNativeCommandResult(command, frame)).toMatchObject({ ok: true, result: { payload: { target_id: 6, operation: "HALT",
+      original_data: { payload: { target_id: 5, target_result_code: "UNKNOWN", target_data: { payload: { board_delta: null } } } } } } });
+    expect(decodeNativeCommandResult({ ...command, params: { target_id: 7 } }, frame)).toEqual({ ok: false, code: "BAD_RESULT" });
   });
   it("拒绝缺失的原终态，其他普通目标仍返回未支持", () => {
     expect(decode("OK", `${control};-`)).toEqual({ ok: false, code: "BAD_RESULT" });

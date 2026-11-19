@@ -14,6 +14,7 @@ import { ParallelResultHandler } from "./parallel-results.js";
 import { ResultHandler } from "./result-handler.js";
 import type { NonRejectedCode, OperationResult } from "./result-handler.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
+import { ResultQueryHandler } from "./result-query-handler.js";
 import { decodeStateResult } from "./state-results.js";
 
 export enum ResultDecodeError {
@@ -40,18 +41,22 @@ class StateResultHandler extends ResultHandler<NativeOperation.State> {
   }
 }
 type DecodedOperation = OrdinaryResultOperation | ManagementResultOperation
-  | NativeOperation.Ping | NativeOperation.State | NativeOperation.Capabilities | NativeOperation.Parallel | NativeOperation.Halt;
+  | NativeOperation.Ping | NativeOperation.State | NativeOperation.Capabilities | NativeOperation.Parallel | NativeOperation.Halt | NativeOperation.Result;
 const resultHandlers = Object.freeze({
   ...ordinaryResultHandlers, ...managementResultHandlers,
   [NativeOperation.Ping]: new PingResultHandler(), [NativeOperation.State]: new StateResultHandler(),
   [NativeOperation.Capabilities]: new CapabilityResultHandler(), [NativeOperation.Parallel]: new ParallelResultHandler(),
-  [NativeOperation.Halt]: new HaltResultHandler(),
+  [NativeOperation.Halt]: new HaltResultHandler(), [NativeOperation.Result]: new ResultQueryHandler(),
 } satisfies { readonly [O in DecodedOperation]: ResultHandler<O> });
 function supported(operation: NativeOperation): operation is DecodedOperation { return Object.hasOwn(resultHandlers, operation); }
 
 export function decodeNativeResult(operation: NativeOperation, frame: WireFrame): ResultDecodeResult { return decodeResult(operation, frame); }
 export function decodeNativeCommandResult(command: NativeCommandDescription, frame: WireFrame): ResultDecodeResult {
-  return decodeResult(command.operation, frame, command.operation === NativeOperation.State ? command.params.resource : undefined);
+  const decoded = decodeResult(command.operation, frame, command.operation === NativeOperation.State ? command.params.resource : undefined);
+  if (!decoded.ok || decoded.result.result_code === TerminalCode.Rejected) return decoded;
+  if (command.operation === NativeOperation.Result && decoded.result.operation === NativeOperation.Result
+    && command.params.target_id !== decoded.result.payload.target_id) return invalid;
+  return decoded;
 }
 function decodeResult(operation: NativeOperation, frame: WireFrame, resource?: StateResource): ResultDecodeResult {
   if (frame.kind !== FrameKind.R || !Number.isInteger(frame.id) || frame.id < 1 || frame.id > MAX_STEPS) return invalid;

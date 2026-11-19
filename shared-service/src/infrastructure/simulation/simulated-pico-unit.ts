@@ -8,7 +8,7 @@ export type PumpState = { version: number; reference: ReferenceKind.None | Refer
   position: number | null; counter: number | null; updated_at: number };
 export type PlatformMotionState = { version: number; x: PumpState; y: PumpState };
 export type ValveState = { version: number; output_us: number | null; updated_at: number };
-export type RegisteredRequest = { id: number; content: string; result: WireFrame | null };
+export type RegisteredRequest = { id: number; content: string; operation: NativeOperation | null; result: WireFrame | null };
 export interface SimulatedUnitContext {
   readonly pumps: Record<Pump, PumpState>;
   readonly z: PumpState;

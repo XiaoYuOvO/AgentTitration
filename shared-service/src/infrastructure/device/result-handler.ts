@@ -1,6 +1,6 @@
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import type { StateResource } from "../../../../contracts/src/device.js";
-import { Effect, TerminalCode } from "../../../../contracts/src/device-results.js";
+import { Effect, EvidenceBasis, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { NativeResultPayloadMap, ResultHead } from "../../../../contracts/src/device-results.js";
 import { ResultDataError } from "./result-fields.js";
 import { ResultFields } from "./result-fields.js";
@@ -21,6 +21,19 @@ export abstract class ResultHandler<O extends NativeOperation> {
     if (result !== undefined) fields.finish();
     return result;
   }
+}
+
+export function decodeOriginalData<O extends NativeOperation>(handler: ResultHandler<O>, code: TerminalCode, data: string) {
+  if (code === TerminalCode.Rejected) {
+    const fields = new ResultFields(data), { reason, effect, basis } = fields.head();
+    fields.finish();
+    if (effect !== Effect.None || basis !== EvidenceBasis.Software) throw new ResultDataError();
+    return { reason, effect, basis } as const;
+  }
+  const result = handler.decodeFrame(code, data);
+  if (!result) return undefined;
+  const { reason, effect, basis, payload } = result;
+  return { reason, effect, basis, payload };
 }
 
 export function checkResultHead(operation: NativeOperation, code: NonRejectedCode, head: ResultHead, zero?: boolean): void {

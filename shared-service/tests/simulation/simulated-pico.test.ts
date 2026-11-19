@@ -231,6 +231,14 @@ describe("模拟 Pico 错误边界", () => {
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "OK", data: "NONE,N,SW,7,4,UNKNOWN,?,?,COMMAND,?,0,0,HALT_REQUESTED" }));
     query(4, "HALT", "3,0", 105);
     expect(take()).toEqual([registered, stopped]);
+    query(0, "SYNC", challenge, 106); take();
+    query(7, "RESULT", "4", 106);
+    expect(take()).toEqual([wire({ kind: FrameKind.A, id: 7, code: "REGISTERED", data: "-" }), wire({ kind: FrameKind.R, id: 7, code: "OK",
+      data: `NONE,N,SW;4,HALT,TERMINAL,OK;NONE,F,BOARD,3,7,FAULT,CONFIRMED,CONFIRMED,PMOVE,TERMINAL,UNKNOWN;${original}` })]);
+    query(8, "RESULT", "3", 106);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 8, code: "OK", data: `NONE,N,SW;3,PMOVE,TERMINAL,UNKNOWN;${original}` }));
+    query(9, "RESULT", "1", 106);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 9, code: "REJECTED", data: "RESULT_EXPIRED,N,SW" }));
   });
 
   it("运行中CAPS不改变普通运动，查询后原段仍完成", () => {

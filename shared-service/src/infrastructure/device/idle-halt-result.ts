@@ -1,8 +1,8 @@
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, MotionMode, OperationPhase, ResultPresence, StopState, TerminalCode } from "../../../../contracts/src/device-results.js";
-import type { HaltPayload, MovePayload, OriginalData, ResultHead } from "../../../../contracts/src/device-results.js";
+import type { HaltPayload, ResultHead } from "../../../../contracts/src/device-results.js";
 import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
-import { checkResultHead, ResultHandler } from "./result-handler.js";
+import { checkResultHead, decodeOriginalData, ResultHandler } from "./result-handler.js";
 import type { NonRejectedCode, OperationResult } from "./result-handler.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 
@@ -24,25 +24,15 @@ function idleTarget(fields: ResultFields, data: string, stop: StopFields): HaltP
   if (data !== "-") throw new ResultDataError();
   return { ...stop, target_id: 0, target_operation, target_phase, target_result_code, target_data: null };
 }
-function pumpTargetData(code: TerminalCode, data: string): OriginalData<MovePayload> {
-  if (code === TerminalCode.Rejected) {
-    const fields = new ResultFields(data), { reason, effect, basis } = fields.head();
-    fields.finish();
-    if (effect !== Effect.None || basis !== EvidenceBasis.Software) throw new ResultDataError();
-    return { reason, effect, basis };
-  }
-  const result = ordinaryResultHandlers[NativeOperation.PumpMove].decodeFrame(code, data);
-  if (!result) throw new ResultDataError();
-  const { reason, effect, basis, payload } = result;
-  return { reason, effect, basis, payload };
-}
 function activeTarget(target_id: number, fields: ResultFields, data: string, stop: StopFields): HaltPayload | undefined {
   const target_operation = fields.enumeration(ordinaryOperations);
   if (target_operation !== NativeOperation.PumpMove) return undefined;
   const target_phase = fields.enumeration([OperationPhase.Terminal]);
   const target_result_code = fields.enumeration(Object.values(TerminalCode));
   fields.finish();
-  return { ...stop, target_id, target_operation, target_phase, target_result_code, target_data: pumpTargetData(target_result_code, data) };
+  const target_data = decodeOriginalData(ordinaryResultHandlers[NativeOperation.PumpMove], target_result_code, data);
+  if (!target_data) throw new ResultDataError();
+  return { ...stop, target_id, target_operation, target_phase, target_result_code, target_data };
 }
 function decodeHalt(code: NonRejectedCode, data: string): OperationResult<NativeOperation.Halt> | undefined {
   const delimiter = data.indexOf(";");
