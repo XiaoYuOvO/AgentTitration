@@ -24,8 +24,8 @@ function bound(fact: DurableFact, identity: Identity, observation: Observation["
   return sameMemberOwner(correlation, identity) && fact.service_instance_id === observation.originating_service_instance_id
     && correlation.communication_generation === observation.originating_communication_generation && correlation.pico_request_id === observation.pico_request_id;
 }
-function registered(facts: ReadonlyMap<string, DurableFact>, intent: DurableFact, observed: DurableFact, identity: Identity, observation: Observation["payload"]): boolean {
-  return [...facts.values()].some(candidate => {
+function registration(facts: ReadonlyMap<string, DurableFact>, intent: DurableFact, observed: DurableFact, identity: Identity, observation: Observation["payload"]): DurableFact | undefined {
+  return [...facts.values()].find(candidate => {
     if (candidate.draft.event_type !== JournalEventType.ProtocolRegistered || !bound(candidate, identity, observation)) return false;
     const payload = candidate.draft.payload;
     return candidate.receipt.record_seq > intent.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq
@@ -34,7 +34,7 @@ function registered(facts: ReadonlyMap<string, DurableFact>, intent: DurableFact
       && payload.observed_communication_generation === observation.originating_communication_generation && payload.pico_request_id === observation.pico_request_id;
   });
 }
-function intentMatches(candidate: DurableFact, observed: DurableFact, reservation: EffectReservation, identity: Identity, observation: Observation["payload"]): boolean {
+function intentMatches(candidate: DurableFact, observed: DurableFact, reservation: EffectReservation, identity: Identity, observation: Observation["payload"]): candidate is DurableFact & { draft: Intent } {
   if (candidate.draft.event_type !== JournalEventType.SendIntent || !bound(candidate, identity, observation)) return false;
   const payload = candidate.draft.payload, snapshot = reservation.snapshot;
   return candidate.receipt.record_seq > reservation.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq
@@ -53,10 +53,14 @@ export function reservedEffectEvidence(facts: ReadonlyMap<string, DurableFact>, 
   if (!bound(observed, identity, observation) || observation.operation_id !== identity.operation_id) return undefined;
   if (identity.communication_generation !== undefined && identity.communication_generation !== observation.originating_communication_generation) return undefined;
   if (identity.pico_request_id !== undefined && identity.pico_request_id !== observation.pico_request_id) return undefined;
-  const linked = [...facts.values()].some(intent => intentMatches(intent, observed, reservation, identity, observation)
-    && registered(facts, intent, observed, identity, observation));
-  if (!linked) return undefined;
-  return { saved: { fact: { ...observation, event_id: observed.receipt.event_id }, receipt: observed.receipt },
-    binding: { operation_id: identity.operation_id, unit_id: identity.unit_id, service_instance_id: observation.originating_service_instance_id,
-      communication_generation: observation.originating_communication_generation, pico_request_id: observation.pico_request_id } };
+  for (const intent of facts.values()) {
+    if (!intentMatches(intent, observed, reservation, identity, observation)) continue;
+    const registered = registration(facts, intent, observed, identity, observation);
+    if (!registered) continue;
+    return { saved: { fact: { ...observation, event_id: observed.receipt.event_id }, receipt: observed.receipt },
+      binding: { operation_id: identity.operation_id, unit_id: identity.unit_id, service_instance_id: observation.originating_service_instance_id,
+        communication_generation: observation.originating_communication_generation, pico_request_id: observation.pico_request_id },
+      registered: registered.receipt, snapshot_refs: intent.draft.payload.snapshot_refs };
+  }
+  return undefined;
 }

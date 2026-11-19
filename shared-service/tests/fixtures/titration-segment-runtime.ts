@@ -48,8 +48,8 @@ export function segmentReservationDraft(env: VisionObservationJournal & { window
     binding: env.window.draft.payload.binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms });
   return { input, reservation, draft, write: segmentWriteInput(input, now_ms) };
 }
-export async function titrationSegmentRuntime(completed_intake = false, remaining_numerator = "1151") {
-  const env = await titrationDispenseValveRuntime(completed_intake, remaining_numerator);
+export async function titrationSegmentRuntime(completed_intake = false, remaining_numerator = "1151", operation_delay_ms?: number) {
+  const env = await titrationDispenseValveRuntime(completed_intake, remaining_numerator, operation_delay_ms);
   try {
     const result = await new TitrationDispenseValveExecutor(env.options).execute(env.request());
     if (result.status !== WaterValveExecutionStatus.Succeeded) throw new Error("Durable Worker Vision/Done required.");

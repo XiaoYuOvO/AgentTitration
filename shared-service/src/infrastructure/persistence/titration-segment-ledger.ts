@@ -9,6 +9,7 @@ import { TitrationSegmentReservation } from "../../application/tasks/titration-s
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
+import { titrationAbortEvidence } from "./titration-abort-facts.js";
 import type { VisionReadyLedger } from "./vision-ready-ledger.js";
 
 type WindowReader = Pick<VisionReadyLedger, "readLatestWindow">;
@@ -66,7 +67,13 @@ export class TitrationSegmentLedger {
     const evidence = reservedEffectEvidence(facts, original.correlation, draft.input_event_ids[0], { commit_id: original.commit_id,
       receipt: entry.reserve.receipt, snapshot: entry.before.task.value.snapshot, unit: reservation.unit, resources: reservation.resources });
     if (!evidence) return false;
-    const current = beforeFor(state.entities, original), transition = reservation.settle({ ...current, now_ms: draft.payload.now_ms }, evidence.binding, evidence.saved, draft.commit_id);
+    const current = { ...beforeFor(state.entities, original), now_ms: draft.payload.now_ms };
+    const controlId = draft.input_event_ids[1];
+    const control = controlId && titrationAbortEvidence(facts, original.correlation, controlId, evidence);
+    if (controlId && !control) return false;
+    const transition = control
+      ? reservation.settleAbort(current, evidence.binding, { original: evidence.saved, control }, draft.commit_id)
+      : reservation.settle(current, evidence.binding, evidence.saved, draft.commit_id);
     const expected = titrationSegmentEffectDraft(transition, { commit_id: draft.commit_id, window_commit_id: entry.window.draft.commit_id,
       binding: original.payload.binding, request, execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id },
       communication_generation: evidence.binding.communication_generation, pico_request_id: evidence.binding.pico_request_id, now_ms: draft.payload.now_ms });

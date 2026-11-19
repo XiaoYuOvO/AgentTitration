@@ -12,7 +12,7 @@ export enum EffectCommitPhase {
 }
 export enum SimulationEffectOperation { Position = "position", PositionAdvance = "position_advance", Valve = "valve", Pump = "pump", IntakePump = "intake_pump", CleanWait = "clean_wait", CleanCycle = "clean_cycle", CleanComplete = "clean_complete", CleanParallelPump = "clean_parallel_pump", TitrationSegment = "titration_segment" }
 import { Type } from "@sinclair/typebox";
-import type { Static, TProperties, TUnion } from "@sinclair/typebox";
+import type { Static, TProperties, TSchema, TUnion } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
 import { CleanActionProgressSchema } from "./action-progress.js";
 import { NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid } from "./common.js";
@@ -84,16 +84,18 @@ const twoEntityChanges = Type.Tuple([updatedChanges.items[0], updatedChanges.ite
 const titrationSegmentCorrelation = closed({ task_id: Uuid, action_id: Uuid, request_id: Uuid, vision_session_id: Uuid,
   logical_operation_id: Uuid, unit_id: Uuid, operation_id: Uuid, member_index: Type.Literal(0),
   communication_generation: Uuid, pico_request_id: Type.Optional(RequestId) });
-function titrationSegmentEffect<const P extends EffectCommitPhase.Reserve | EffectCommitPhase.Settle>(phase: P) {
+function titrationSegmentEffect<const P extends EffectCommitPhase.Reserve | EffectCommitPhase.Settle, I extends TSchema>(phase: P, input_event_ids: I) {
   const payload = closed({ operation: Type.Literal(SimulationEffectOperation.TitrationSegment), phase: Type.Literal(phase),
     action_result: Type.Null(), request: TitrationSegmentRequestSchema, binding: VisionBindingSchema,
     window_commit_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms });
-  const fields = { ...effectFields, changes: twoEntityChanges, input_event_ids: Type.Tuple([Uuid]) };
+  const fields = { ...effectFields, changes: twoEntityChanges, input_event_ids };
   const draft = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: titrationSegmentCorrelation, ...fields, payload });
   const envelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...payload.properties, ...fields }));
   return { draft, record: closed({ ...envelope.properties, correlation: titrationSegmentCorrelation }) };
 }
-const titrationSegmentReserve = titrationSegmentEffect(EffectCommitPhase.Reserve), titrationSegmentSettle = titrationSegmentEffect(EffectCommitPhase.Settle);
+const titrationSegmentReserve = titrationSegmentEffect(EffectCommitPhase.Reserve, Type.Tuple([Uuid]));
+const titrationSegmentSettle = titrationSegmentEffect(EffectCommitPhase.Settle,
+  Type.Union([Type.Tuple([Uuid]), Type.Tuple([Uuid, Uuid], { uniqueItems: true })]));
 export const SimulationTitrationSegmentReserveDraftSchema = titrationSegmentReserve.draft;
 export const SimulationTitrationSegmentSettleDraftSchema = titrationSegmentSettle.draft;
 export const SimulationTitrationSegmentDraftSchema = Type.Union([SimulationTitrationSegmentReserveDraftSchema, SimulationTitrationSegmentSettleDraftSchema]);

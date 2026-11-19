@@ -47,7 +47,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean }> = {}, seed?: ActionContext) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean; operation_delay_ms?: number }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -69,7 +69,7 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
   const snapshot = base.task.value.snapshot, hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
   const snapshot_refs = { config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) };
   const local = nativeTransport(), now = worker ? Date.now : local.now;
-  const transport = worker ? createSimulatedByteTransport({ worker_entry: new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url), operation_delay_ms: 20 }) : local.transport;
+  const transport = worker ? createSimulatedByteTransport({ worker_entry: new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url), operation_delay_ms: initial.operation_delay_ms ?? 20 }) : local.transport;
   const port = createDevicePort({ registry: createNativeCommandRegistry(), policy, transport, now, ack_timeout_ms: 2000 });
   try {
     const synchronized = await port.synchronize(); if (synchronized.status !== SynchronizationStatus.Synchronized) throw new Error("Synchronization failed.");

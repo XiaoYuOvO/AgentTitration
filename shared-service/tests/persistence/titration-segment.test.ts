@@ -5,18 +5,19 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { ObservationKind, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { ObservationKind, SavedObservationStatus, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
+import { titrationSegmentEffectDraft } from "../../src/application/tasks/titration-segment-effect-draft.js";
 import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-segment-executor.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import { SendAuthorizationMode } from "../../src/ports/device.js";
+import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { DeviceEvidence } from "../../src/ports/device.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { segmentParent } from "../fixtures/titration-segment.js";
@@ -94,6 +95,62 @@ describe("滴定有限段持久化与真实派发", () => {
     const copy = env.writer.readTitrationSegment(input.request.request_id)!; Reflect.set(copy.reserve.draft.payload.request, "volume_ml", 1);
     expect(env.writer.readTitrationSegment(input.request.request_id)).toEqual(saved);
   }, 30000);
+
+  it("模拟 Pico 的部分执行量只结算一次，重放匹配两条独立终态", async () => {
+    const env = await titrationSegmentRuntime(false, "1151", 450);
+    const before = visionObservationViews(env), stage = segmentReservationDraft(env, env.request(0.0004));
+    const { unit, resources } = stage.reservation, { correlation } = stage.draft;
+    const controlId = randomUUID(), controlCorrelation = { ...correlation, operation_id: controlId };
+    const observations = new Map<string, DeviceEvidence>();
+    const unsubscribe = env.port.observe(evidence => {
+      if (evidence.operation_id !== null && evidence.observation.kind === ObservationKind.Terminal) observations.set(evidence.operation_id, evidence);
+    });
+    try {
+      expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write)).status).toBe(WriteStatus.Durable);
+      const { snapshot_refs } = env.options;
+      const move = env.port.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id, command: unit.command, correlation,
+        resources, member_effects: unit.member_effects, snapshot_refs, reservation_commit_ids: [stage.draft.commit_id], target_operation_id: null });
+      const registered = await move.registered;
+      if (registered.status !== DeviceTicketStatus.Registered) throw new Error("Expected registered PMOVE.");
+      expect((await env.policy.recordRegistered(registered, correlation)).status).toBe(WriteStatus.Durable);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      const stop = env.port.submit({ operation_id: controlId, unit_id: null, correlation: controlCorrelation,
+        resources: [], member_effects: [], snapshot_refs, reservation_commit_ids: [], target_operation_id: unit.operation_id,
+        command: { operation: NativeOperation.Abort, params: { target_id: registered.pico_request_id } } });
+      const stopRegistered = await stop.registered;
+      if (stopRegistered.status !== DeviceTicketStatus.Registered) throw new Error("Expected registered ABORT.");
+      expect((await env.policy.recordRegistered(stopRegistered, controlCorrelation)).status).toBe(WriteStatus.Durable);
+      const terminal = await move.terminal;
+      await stop.terminal;
+      if (terminal.status !== DeviceTicketStatus.Terminal || terminal.result.operation !== NativeOperation.PumpMove || terminal.result.result_code !== TerminalCode.Aborted) {
+        throw new Error("Expected ABORTED PMOVE.");
+      }
+      const delta = terminal.result.payload.board_delta;
+      expect(delta).toBeLessThan(0);
+      expect(delta).toBeGreaterThan(-16);
+      const original = await env.policy.recordObservation(observations.get(unit.operation_id)!, correlation);
+      const control = await env.policy.recordObservation(observations.get(controlId)!, controlCorrelation);
+      if (original.status !== SavedObservationStatus.Saved || control.status !== SavedObservationStatus.Saved) throw new Error("Expected durable stop facts.");
+      const current = { ...env.current(), now_ms: Date.now() };
+      const binding = { unit_id: unit.unit_id, operation_id: unit.operation_id,
+        service_instance_id: env.service_instance_id, communication_generation: registered.communication_generation, pico_request_id: registered.pico_request_id };
+      const commit_id = stage.input.settle_commit_id;
+      const transition = stage.reservation.settleAbort(current, binding, { original, control }, commit_id);
+      const draft = titrationSegmentEffectDraft(transition, { ...stage.draft.payload, commit_id,
+        execution_identity: stage.input.execution_identity, communication_generation: binding.communication_generation,
+        pico_request_id: binding.pico_request_id, now_ms: current.now_ms });
+      expect((await env.writer.commit({ ...draft, input_event_ids: [control.fact.event_id, original.fact.event_id] })).status).toBe(WriteStatus.Rejected);
+      expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+      const steps = Math.abs(delta!);
+      expect(env.current().task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: String(steps), reserved_steps: "0" }],
+        progress: { used_steps: String(steps), reserved_steps: "0", dose_epoch: null, active_segment: null } });
+      expect(env.current().device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 100 - steps } } },
+        liquid_path: { syringe_contents: { value: { volume_nl: { numerator: String(1151 - 50 * steps), denominator: "2" } } } } });
+      expect(visionObservationViews(env).inventories).toEqual(before.inventories);
+      expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted);
+      expectReplay(env);
+    } finally { unsubscribe(); env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
 
   it("通用Reserve DTO、伪造原型及可覆盖实例读取均不能授权，旧窗口请求拒绝", async () => {
     const env = await setup(), stage = segmentReservationDraft(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);

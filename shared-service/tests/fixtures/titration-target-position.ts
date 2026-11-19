@@ -42,9 +42,9 @@ async function completedIntakeRuntime() {
     return env;
   } catch (error) { await env.port.close(); throw error; }
 }
-export async function titrationTargetPositionRuntime(completed_intake = false, initial_z = 0, remaining_numerator = "1151") {
+export async function titrationTargetPositionRuntime(completed_intake = false, initial_z = 0, remaining_numerator = "1151", operation_delay_ms?: number) {
   const env = completed_intake ? await completedIntakeRuntime() : await waterPositionRuntime(true,
-    { z: initial_z, missing_versions: true, prepare_valve: true, syringe_position: 100, accepted_only: true }, createTitrationInspectionInput(remaining_numerator, "2"));
+    { z: initial_z, missing_versions: true, prepare_valve: true, syringe_position: 100, accepted_only: true, ...(operation_delay_ms === undefined ? {} : { operation_delay_ms }) }, createTitrationInspectionInput(remaining_numerator, "2"));
   try {
     if (!completed_intake && (await env.writer.commit(prepareTitrationInspectionCommit(env.current(), titrationInspectionCommitIdentity()))).status !== WriteStatus.Durable) {
       throw new Error("Durable titration target inspection required.");
