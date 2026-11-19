@@ -13,8 +13,10 @@ import { prepareAddCleanControl } from "../../application/tasks/add-clean-task-c
 
 import { prepareDropwiseCleanControl } from "../../application/tasks/dropwise-clean-task-control.js";
 
+import { prepareStartupControl } from "../../application/tasks/startup-task-control.js";
+
 const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl,
-  [ActionType.Add]: prepareAddCleanControl, [ActionType.Dropwise]: prepareDropwiseCleanControl });
+  [ActionType.Add]: prepareAddCleanControl, [ActionType.Dropwise]: prepareDropwiseCleanControl, [ActionType.Start]: prepareStartupControl });
 function hasBoundaryControl(action: ActionType | undefined): action is keyof typeof prepareControls {
   return action !== undefined && Object.hasOwn(prepareControls, action);
 }

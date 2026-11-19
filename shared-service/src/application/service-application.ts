@@ -16,6 +16,7 @@ import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tas
 import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
 import { addActiveCleanGroup, addPausedCleanGroup, prepareAddCleanControl } from "./tasks/add-clean-task-control.js";
 import { dropwiseActiveCleanGroup, dropwisePausedCleanGroup, prepareDropwiseCleanControl } from "./tasks/dropwise-clean-task-control.js";
+import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/startup-task-control.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
@@ -116,6 +117,7 @@ const deviceBoundaryControls = Object.freeze({
   [ActionType.Clean]: { unit: cleanActiveGroup, paused: cleanPausedGroup, prepare: prepareStandaloneCleanControl },
   [ActionType.Add]: { unit: addActiveCleanGroup, paused: addPausedCleanGroup, prepare: prepareAddCleanControl },
   [ActionType.Dropwise]: { unit: dropwiseActiveCleanGroup, paused: dropwisePausedCleanGroup, prepare: prepareDropwiseCleanControl },
+  [ActionType.Start]: { unit: startupActiveArm, paused: startupPausedArm, prepare: prepareStartupControl },
 });
 function hasDeviceBoundaryControl(action: ActionType | undefined): action is keyof typeof deviceBoundaryControls {
   return action !== undefined && Object.hasOwn(deviceBoundaryControls, action);

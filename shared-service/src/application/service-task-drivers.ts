@@ -266,9 +266,10 @@ class StartServiceTaskDriver extends ServiceTaskDriver {
     }
     return { ...prepared, drive: async store => {
       const published = store.readTask(task.entity_id); if (published === null) return StartupDriverCode.InvalidState;
-      const result = await factory({ store, snapshot: task.value.snapshot }).execute({ ...request, expected_task_version: published.value.task_version });
-      if (result.status === StartupDriverStatus.Succeeded) return null;
-      return result.status === StartupDriverStatus.Paused ? ServiceStartTaskCode.TaskPaused : result.code;
+      const result = await factory({ store, snapshot: task.value.snapshot }).execute(
+        { ...request, expected_task_version: published.value.task_version }, options.wait_for_device_control);
+      if (result.status === StartupDriverStatus.Paused) return ServiceStartTaskCode.TaskPaused;
+      return "code" in result ? result.code : null;
     } };
   }
 }

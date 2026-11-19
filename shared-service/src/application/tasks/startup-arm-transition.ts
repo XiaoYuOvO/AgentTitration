@@ -17,6 +17,8 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { StartupInspectionInput } from "../actions/startup-inspection-context.js";
@@ -87,7 +89,8 @@ export class StartupArmReservation {
       updatedTask(context.running, pending, execution, context.now), reservedDevice(device), []));
   }
   settle(current: StartupInspectionInput, binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string): StartupArmTransition {
-    check(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
+    const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
+    check(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
     const now = startupTaskTimestamp(current.task, current.now_ms); check(validId(commit_id).valid, StartupArmErrorCode.InvalidIdentity);
     const baseline = { ...this.before.device, version: current.device.version, value: { ...this.before.device.value, device_state_version: current.device.value.device_state_version } };
     const { event_id, ...fact } = saved.fact, checked = validEvidence({ event_id, fact });
@@ -99,6 +102,8 @@ export class StartupArmReservation {
       && fact.pico_request_id === binding.pico_request_id, StartupArmErrorCode.InvalidFact);
     check(deviceStateCommandMatches(this.unit.command, checked.value.fact.observation, baseline.value), StartupArmErrorCode.InvalidFact);
     const device = prepareDeviceStateCommit({ device: baseline, evidence: checked.value, commit_id }).changes[0].replacement;
-    return transition(EffectCommitPhase.Settle, this.unit, current, updatedTask(current.task, this.unit.next_progress, null, now), device, [event_id]);
+    const updated = updatedTask(current.task, this.unit.next_progress, null, now);
+    const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? now : null } };
+    return transition(EffectCommitPhase.Settle, this.unit, current, task, device, [event_id]);
   }
 }

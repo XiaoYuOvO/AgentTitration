@@ -10,7 +10,8 @@ export async function serviceStartRuntime() {
   const factory = vi.fn<NonNullable<ServiceApplicationOptions["start_factory"]>>(candidate =>
     new StartupDriver({ ...env.deviceOptions, store: candidate.store }));
   const options: ServiceApplicationOptions = { ...env.options,
-    supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleStart], start_factory: factory };
+    supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleStart], start_factory: factory,
+    hasTaskUnitRegistration: task => env.writer.hasTaskUnitRegistration(task) };
   const app = new ServiceApplication(options);
   const close = async () => { try { await app.drain(); } finally { await env.close(); } };
   return { ...env, options, factory, app, request: env.request, close };

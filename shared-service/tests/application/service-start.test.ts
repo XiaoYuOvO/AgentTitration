@@ -12,6 +12,7 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { ServiceApplication, ServiceBlockedCode } from "../../src/application/service-application.js";
 import { ServiceStartTaskCode } from "../../src/application/service-task-drivers.js";
 import { StartupArmErrorCode } from "../../src/application/tasks/startup-arm-transition.js";
@@ -122,6 +123,46 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       expect(env.input.inventories.map(value => env.writer.readInventory(value.entity_id))).toEqual(inventories);
       expect(env.factory).toHaveBeenCalledTimes(1); await fixedResult(env.app, request, accepted); replay(env, id);
     } finally { await env.close(); }
+  });
+
+  it.each([false, true])("ARM 登记后在单元边界暂停或取消（cancel=%s）", async cancel => {
+    const env = await setup(), entered = gate(), released = gate(), shutdown = new AbortController();
+    const app = new ServiceApplication({ ...env.options, shutdown_signal: shutdown.signal });
+    env.factory.mockImplementation(candidate => new StartupDriver({ ...env.deviceOptions, store: candidate.store, recorder: {
+      async recordRegistered(registered, correlation) {
+        const result = await env.policy.recordRegistered(registered, correlation);
+        entered.release();
+        await released.promise;
+        return result;
+      },
+      recordObservation: env.policy.recordObservation.bind(env.policy),
+    } }));
+    try {
+      await env.pauseHeartbeat();
+      await unarm(env);
+      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, env.request(), input));
+      await Promise.race([entered.promise, app.drain().then(() => { throw new Error("Expected ARM registration."); })]);
+      const inFlight = env.writer.readTask(id)!;
+      const request = (kind: TaskCommitOperation.Pause | TaskCommitOperation.Resume | TaskCommitOperation.Cancel, version: number) =>
+        app.controlWait(kind, env.request(), { task_id: id, expected_task_version: version });
+      const first = await request(cancel ? TaskCommitOperation.Cancel : TaskCommitOperation.Pause, inFlight.value.task_version);
+      expect(first).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: cancel ? TaskStatus.Cancelling : TaskStatus.Pausing } } });
+      released.release();
+      if (!cancel) {
+        await expect.poll(() => env.writer.readTask(id)?.value.status).toBe(TaskStatus.Paused);
+        const paused = env.writer.readTask(id)!;
+        expect(paused.value).toMatchObject({ inflight_unit: null, progress: { stage: StartupStage.Inspect } });
+        expect(await request(TaskCommitOperation.Resume, paused.value.task_version)).toMatchObject({ status: AdmissionStatus.Accepted });
+      }
+      await app.drain();
+      expect(env.writer.readTask(id)?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+      expect(env.writer.readDevice(env.input.device.entity_id)?.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual([NativeOperation.Arm]);
+      const operations = [StartupLifecycleOperation.ReserveArm, StartupLifecycleOperation.SettleArm];
+      if (!cancel) operations.push(StartupLifecycleOperation.Inspect);
+      expect(lifecycle(env, id).map(record => record.payload.operation)).toEqual(operations);
+      replay(env, id);
+    } finally { released.release(); shutdown.abort(); try { await app.drain(); } finally { await env.close(); } }
   });
 
   it("TaskAccepted刷盘前零factory及零Native且无已发布任务，并发同请求只创建一次", async () => {

@@ -1,6 +1,8 @@
 import { StartupStage } from "../../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { startupPausedArm } from "./startup-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
@@ -12,6 +14,7 @@ import { StartupDriverCode as Code, StartupDriverStatus as Status, StartupDriver
 import type { StartupDriverFailure, StartupDriverOptions, StartupDriverRequest, StartupDriverResult, StartupDriverState } from "./startup-driver-execution.js";
 import { prepareStartupInspectionCommit } from "./startup-inspection-commit.js";
 
+type WaitForControl = (task: SimulationTaskEntity) => Promise<void>;
 type Session = Readonly<{ request: StartupDriverRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string | null }>;
 export class StartupDriver {
   private readonly options: StartupDriverOptions;
@@ -23,15 +26,15 @@ export class StartupDriver {
     this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; this.arm = new StartupArmExecutor(this.options);
   }
   status(): StartupDriverState { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage }; }
-  async execute(input: StartupDriverRequest): Promise<StartupDriverResult> {
+  async execute(input: StartupDriverRequest, waitForControl?: WaitForControl): Promise<StartupDriverResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
-    try { return await this.start(request); }
+    try { return await this.start(request, waitForControl); }
     catch (error) { return this.block(error instanceof StartupDriverError || error instanceof StartupInspectionError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
-  private async start(request: StartupDriverRequest): Promise<StartupDriverResult> {
+  private async start(request: StartupDriverRequest, waitForControl?: WaitForControl): Promise<StartupDriverResult> {
     let context: StartupDriverContext;
     try {
       context = StartupDriverContext.read(this.options, request); check(context.task.value.task_version === request.expected_task_version);
@@ -41,28 +44,41 @@ export class StartupDriver {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable);
     const session: Session = { request, definition: context.definition, epoch: gate.storage_epoch, generation: context.device.value.communication_generation };
     this.ready(session); this.stage = StartupStage.Inspect;
-    if (context.needsArm) { this.stage = StartupStage.Arm; context = await this.prepareArm(context, session); }
+    if (context.needsArm) {
+      this.stage = StartupStage.Arm;
+      const result = await this.prepareArm(context, session, waitForControl);
+      if (!(result instanceof StartupDriverContext)) return result;
+      context = result;
+    }
     this.stage = StartupStage.Inspect; return this.inspect(context, session);
   }
   private ready(session: Session): void {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
     check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
   }
-  private async prepareArm(context: StartupDriverContext, session: Session): Promise<StartupDriverContext> {
+  private async prepareArm(context: StartupDriverContext, session: Session, waitForControl?: WaitForControl): Promise<StartupDriverContext | StartupDriverResult> {
     this.ready(session); const id = this.options.next_id;
     const result = await this.arm.execute({ ...session.request, expected_task_version: context.task.value.task_version,
       arm_node_id: id(), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() });
     if (result.status !== StartupArmExecutionStatus.Succeeded) throw new StartupDriverError(result.code);
-    return this.afterArm(context, session);
+    let task = this.options.store.readTask(context.task.entity_id);
+    if (task && startupPausedArm(task)) {
+      await waitForControl?.(task);
+      task = this.options.store.readTask(context.task.entity_id);
+      if (task && startupPausedArm(task)) return { status: Status.BoundaryPaused, task };
+    }
+    if (task?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task };
+    const taskDelta = task?.version === context.task.version + 4 ? 4 : 2;
+    return this.afterArm(context, session, taskDelta);
   }
-  private afterArm(before: StartupDriverContext, session: Session): StartupDriverContext {
+  private afterArm(before: StartupDriverContext, session: Session, taskDelta: number): StartupDriverContext {
     this.ready(session); let current: StartupDriverContext;
     try { current = StartupDriverContext.read(this.options, session.request, session.definition); }
     catch (error) {
       if (error instanceof StartupDriverError || error instanceof StartupInspectionError) throw new StartupDriverError(Code.StateChanged); throw error;
     }
     check(current.device.value.communication_generation === session.generation, Code.CommunicationGenerationChanged);
-    check(current.task.version === before.task.version + 2 && current.task.value.task_version === before.task.value.task_version + 2
+    check(current.task.version === before.task.version + taskDelta && current.task.value.task_version === before.task.value.task_version + taskDelta
       && current.device.version === before.device.version + 2, Code.StateChanged); return current;
   }
   private async inspect(context: StartupDriverContext, session: Session): Promise<StartupDriverResult> {

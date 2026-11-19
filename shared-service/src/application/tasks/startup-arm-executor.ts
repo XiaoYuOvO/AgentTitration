@@ -17,6 +17,7 @@ type Failure = Exclude<StartupArmExecutionResult, { status: Status.Succeeded }>;
 type Stage = Readonly<{ request: StartupArmExecutionRequest; reservation: StartupArmReservation; draft: StartupArmCommit; epoch: number; generation: string }>;
 type Saved = Extract<Awaited<ReturnType<StartupArmExecutorOptions["recorder"]["recordObservation"]>>, { status: SavedObservationStatus.Saved }>;
 const validId = createValidator(Uuid);
+class ArmGenerationChanged extends Error {}
 function errorCode(error: unknown) { return error instanceof StartupArmError || error instanceof StartupInspectionError ? error.code : null; }
 export class StartupArmExecutor {
   private readonly options: StartupArmExecutorOptions;
@@ -113,14 +114,24 @@ export class StartupArmExecutor {
     return this.settle(stage, registration.registered, saved);
   }
   private async settle(stage: Stage, registered: Registered, saved: Saved): Promise<StartupArmExecutionResult> {
-    const current = this.current(stage.request);
-    if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
-    const { unit } = stage.reservation, transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
-      service_instance_id: this.options.service_instance_id, communication_generation: stage.generation, pico_request_id: registered.pico_request_id }, saved, stage.request.settle_commit_id);
-    const draft = startupArmCommit(transition, { commit_id: stage.request.settle_commit_id, parent_node_id: stage.request.identity.node_id,
-      arm_node_id: stage.request.arm_node_id, now_ms: current.now_ms, correlation: { ...stage.draft.correlation, pico_request_id: registered.pico_request_id } });
-    const receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
-    return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
+    const { unit } = stage.reservation;
+    const build = () => {
+      const current = this.current(stage.request);
+      if (!current || this.options.device.snapshot().communication_generation !== stage.generation) throw new ArmGenerationChanged();
+      const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
+        service_instance_id: this.options.service_instance_id, communication_generation: stage.generation, pico_request_id: registered.pico_request_id }, saved, stage.request.settle_commit_id);
+      return startupArmCommit(transition, { commit_id: stage.request.settle_commit_id, parent_node_id: stage.request.identity.node_id,
+        arm_node_id: stage.request.arm_node_id, now_ms: current.now_ms, correlation: { ...stage.draft.correlation, pico_request_id: registered.pico_request_id } });
+    };
+    try {
+      const store = this.options.store;
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
+      const receipt = this.receipt(result, stage, Code.SettleNotDurable);
+      return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
+    } catch (error) {
+      if (error instanceof ArmGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      throw error;
+    }
   }
   private block(code: StartupArmBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }
 }
