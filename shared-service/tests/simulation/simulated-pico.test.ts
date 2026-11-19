@@ -193,7 +193,7 @@ describe("模拟 Pico 错误边界", () => {
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 10, code: "OK", data: "NONE,N,SW,7,UNARMED,0,SYNCED,10,0,NONE,0,0,0,NONE,3000,NONE" }));
   });
 
-  it("旧版本及非空槽停止拒绝保留原许可和运动，正目标继续未支持", () => {
+  it("停止请求的版本或目标失配时保留原运动许可和执行", () => {
     const { pico, query, take } = simulation();
     query(0, "SYNC", challenge); take(); query(1, "HALT", "0,1");
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 1, code: "REJECTED", data: "STALE_STATE,N,SW" }));
@@ -201,12 +201,36 @@ describe("模拟 Pico 错误边界", () => {
     query(4, "PMOVE", "UV,10,1000,2,0,1000"); take();
     query(5, "HALT", "0,5");
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "REJECTED", data: "TARGET_MISMATCH,N,SW" }));
-    query(6, "HALT", "4,0");
-    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "UNSUPPORTED,N,SW" }));
+    query(6, "HALT", "2,0");
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "REJECTED", data: "TARGET_MISMATCH,N,SW" }));
     query(7, "STATE", "SYSTEM");
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "OK", data: "NONE,N,SW,5,RUNNING,1,SYNCED,7,4,PMOVE,1,0,0,NONE,3000,NONE" }));
     pico.tick(100);
     expect(take()).toEqual([wire({ kind: FrameKind.R, id: 4, code: "OK", data: "NONE,F,SW,4,10,10,10" })]);
+  });
+
+  it("指定 PMOVE 的 HALT 先固定原终态，再确认两板停止", () => {
+    const { pico, query, take } = simulation();
+    query(0, "SYNC", challenge); take();
+    query(1, "REF", "UV,0,1"); take();
+    query(2, "ARM", "3,1"); take();
+    query(3, "PMOVE", "UV,10,1000,2,0,1000"); take();
+    query(4, "HALT", "3,0", 95);
+    const registered = wire({ kind: FrameKind.A, id: 4, code: "REGISTERED", data: "-" });
+    expect(take()).toEqual([registered]);
+    pico.tick(100);
+    expect(take()).toEqual([]);
+    expect(pico.nextWake()).toBe(105);
+    query(5, "STATE", "SYSTEM", 101);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW,6,HALTING,0,SYNCED,5,3,PMOVE,1,0,4,HALT,2899,NONE" }));
+    pico.tick(105);
+    const original = "HALT_REQUESTED,U,UNKNOWN,4,10,10,?";
+    const stopped = wire({ kind: FrameKind.R, id: 4, code: "OK", data: `NONE,F,BOARD,3,7,FAULT,CONFIRMED,CONFIRMED,PMOVE,TERMINAL,UNKNOWN;${original}` });
+    expect(take()).toEqual([wire({ kind: FrameKind.R, id: 3, code: "UNKNOWN", data: original }), stopped]);
+    query(6, "STATE", "UV", 105);
+    expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 6, code: "OK", data: "NONE,N,SW,7,4,UNKNOWN,?,?,COMMAND,?,0,0,HALT_REQUESTED" }));
+    query(4, "HALT", "3,0", 105);
+    expect(take()).toEqual([registered, stopped]);
   });
 
   it("运行中CAPS不改变普通运动，查询后原段仍完成", () => {

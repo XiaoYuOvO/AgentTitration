@@ -3,7 +3,7 @@ import type { NativeCommandOf, Pump, StateResource } from "../../../../contracts
 import { Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { WireFrame } from "../../ports/device.js";
 
-export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT" }
+export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT", HaltRequested = "HALT_REQUESTED" }
 export type PumpState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown;
   position: number | null; counter: number | null; updated_at: number };
 export type PlatformMotionState = { version: number; x: PumpState; y: PumpState };
@@ -28,19 +28,19 @@ export abstract class SimulatedPicoUnit {
   abstract busy(resource: StateResource): boolean;
   abstract finish(context: SimulatedUnitContext, now: number): void;
 }
-function finishPumps(context: SimulatedUnitContext, commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], now: number, timedOut: boolean): string[] {
+function finishPumps(context: SimulatedUnitContext, commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], now: number, fault: PicoFaultCode): string[] {
   const results = commands.map(({ params }) => {
     const { pump: resource, delta_steps: delta } = params, pump = context.pumps[resource];
     pump.version++; pump.updated_at = now;
-    if (timedOut) {
+    if (fault !== PicoFaultCode.None) {
       pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
-      return `OPERATION_TIMEOUT,U,UNKNOWN,${pump.version},${delta},${delta},?`;
+      return `${fault},U,UNKNOWN,${pump.version},${delta},${delta},?`;
     }
     if (pump.position !== null) pump.position += delta;
     if (pump.counter !== null) pump.counter += delta;
     return `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${pump.version},${delta},${delta},${delta}`;
   });
-  if (timedOut) { context.armed = false; context.mode = MotionMode.Fault; context.fault = PicoFaultCode.OperationTimeout; }
+  if (fault !== PicoFaultCode.None) { context.armed = false; context.mode = MotionMode.Fault; context.fault = fault; }
   else { context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold; }
   return results;
 }
@@ -54,7 +54,13 @@ export class SimulatedPumpUnit extends SimulatedPicoUnit {
   override busy(resource: StateResource): boolean { return this.command.params.pump === resource; }
   override finish(context: SimulatedUnitContext, now: number): void {
     const timedOut = this.deadline < this.finish_at;
-    context.result(this.request, timedOut ? TerminalCode.Unknown : TerminalCode.Ok, finishPumps(context, [this.command], now, timedOut)[0]!);
+    const fault = timedOut ? PicoFaultCode.OperationTimeout : PicoFaultCode.None;
+    context.result(this.request, timedOut ? TerminalCode.Unknown : TerminalCode.Ok, finishPumps(context, [this.command], now, fault)[0]!);
+  }
+  halt(context: SimulatedUnitContext, now: number): string {
+    const data = finishPumps(context, [this.command], now, PicoFaultCode.HaltRequested)[0]!;
+    context.result(this.request, TerminalCode.Unknown, data);
+    return data;
   }
 }
 export class SimulatedParallelPumpUnit extends SimulatedPicoUnit {
@@ -68,7 +74,8 @@ export class SimulatedParallelPumpUnit extends SimulatedPicoUnit {
     const timedOut = this.deadline < this.finish_at, code = timedOut ? TerminalCode.Unknown : TerminalCode.Ok;
     const effect = timedOut ? Effect.Unknown : this.members.every(member => member.params.delta_steps === 0) ? Effect.None : Effect.Full;
     const head = timedOut ? `${PicoFaultCode.OperationTimeout},${effect},${EvidenceBasis.Unknown}` : `NONE,${effect},${EvidenceBasis.Software}`;
-    const members = finishPumps(context, this.members, now, timedOut).map((data, index) =>
+    const fault = timedOut ? PicoFaultCode.OperationTimeout : PicoFaultCode.None;
+    const members = finishPumps(context, this.members, now, fault).map((data, index) =>
       `${index},${NativeOperation.PumpMove},${OperationPhase.Terminal},${code},${data}`);
     context.result(this.request, code, `${head};2;${members.join(";")}`);
   }
