@@ -1,4 +1,6 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
+import { WriteStatus } from "../../../../contracts/src/journal.js";
+import { pauseTitrationVisionWindow } from "./pause-titration-vision-window.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
@@ -17,11 +19,11 @@ export type TitrationRunWindow = Readonly<{ binding: VisionBinding; dose_epoch: 
 export interface TitrationRunVision extends TitrationReviewPort {
   nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<Pick<TitrationSegmentRequest, "request_id" | "logical_operation_id" | "volume_ml">>;
 }
-export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision }>;
+export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void> }>;
 export enum TitrationRunStatus { Blocked = "blocked" }
 export enum TitrationRunCode {
   Busy = "busy", Cancelled = "cancelled", InvalidWindow = "invalid_window", VisionUnavailable = "vision_unavailable",
-  RefillRequired = "refill_required", HistoricalRequest = "historical_request",
+  RefillRequired = "refill_required", HistoricalRequest = "historical_request", PauseNotDurable = "pause_not_durable",
 }
 type Ready = Extract<TitrationStartResult, { status: TitrationStartStatus.Ready }>;
 type DoseFailure = Extract<TitrationDoseResult, { status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked }>;
@@ -70,7 +72,12 @@ export class TitrationRunDriver {
   private async run(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
     for (;;) {
       signal.throwIfAborted();
-      const request = await this.nextRequest(ready, signal);
+      let request: TitrationSegmentRequest;
+      try { request = await this.nextRequest(ready, signal); }
+      catch (error) {
+        if (!signal.aborted && ready.session.connectedBinding(ready.binding_id) === null) await this.pauseWindow(ready.task.entity_id);
+        throw error;
+      }
       signal.throwIfAborted();
       const step = await this.dose.execute(ready, request);
       if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
@@ -79,6 +86,19 @@ export class TitrationRunDriver {
       const code = step.status === TitrationDoseStatus.Historical ? TitrationRunCode.HistoricalRequest : TitrationRunCode.RefillRequired;
       return { status: TitrationRunStatus.Blocked, code };
     }
+  }
+  private async pauseWindow(task_id: string): Promise<void> {
+    const { store, device_id, stopIdle, next_id, now } = this.options;
+    if (!stopIdle) return;
+    const window = store.readLatestVisionWindow(task_id);
+    if (!window) return;
+    await stopIdle().catch(() => undefined);
+    const task = store.readTask(task_id), device = store.readDevice(device_id);
+    if (!task || !device) return;
+    const draft = pauseTitrationVisionWindow(task, device, window, {
+      commit_id: next_id(), operation_id: next_id(), pause_id: next_id(), now_ms: now(),
+    });
+    if (draft && (await store.commit(draft)).status !== WriteStatus.Durable) throw new RunError(TitrationRunCode.PauseNotDurable);
   }
   private async nextRequest({ task, session, binding_id }: Ready, signal: AbortSignal): Promise<TitrationSegmentRequest> {
     const { store, client } = this.options, task_id = task.entity_id;

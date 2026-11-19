@@ -80,7 +80,8 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
         completeTitration: writer.completeTitration.bind(writer) },
       device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(), service_instance_id: context.service_instance_id,
       device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
-      clock: this.clock, vision: visionPort, client: visionPort, vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
+      clock: this.clock, vision: visionPort, client: visionPort, stopIdle: () => device.stopIdle(),
+      vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
     const factories = device === null ? {} : deviceFactories(device, context.service_instance_id, config.data.simulation_device_id);
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id,

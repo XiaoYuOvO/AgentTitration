@@ -610,21 +610,16 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (response.status !== 202 || !accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
     const task_id = accepted.value.data.task_id;
     expect((await vision.exited)[0]).toBe(0);
-    const readCurrent = async () => {
-      const reply = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, { headers, signal: AbortSignal.timeout(10000) });
-      const checked = createValidator(TaskResponseSchema)(await reply.json());
-      if (!checked.valid || !checked.value.data) throw new Error("Titration state unavailable.");
-      return checked.value.data;
-    };
-    await expect.poll(readCurrent, { timeout: 10000 }).toMatchObject({ status: TaskStatus.Running, execution_blocked: "vision_unavailable",
-      inflight_unit: null, progress: { action: ActionType.Titrate, stage: "vision", used_steps: "0", reserved_steps: "0" } });
-    const before = await readCurrent();
-    if (before.progress?.action !== ActionType.Titrate) throw new Error("Missing titration progress.");
-    expect(before.progress.dose_epoch).toEqual(expect.any(String));
+    const before = await task(found, token, task_id, TaskStatus.Paused);
+    expect(before).toMatchObject({ pause: { reason: "vision_unavailable", locked: false }, inflight_unit: null,
+      progress: { action: ActionType.Titrate, stage: "vision", dose_epoch: null, used_steps: "0", reserved_steps: "0" } });
     await stopped(running);
+    const stoppedState = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    expect(stoppedState.device.value).toMatchObject({ mode: MotionMode.Hold, armed: { value: false }, resources: { SYRINGE: { stopped: { value: true } } } });
+    expect(stoppedState.task?.value.status).toBe(TaskStatus.Paused);
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
-    expect(recovered.progress).toEqual({ ...before.progress, dose_epoch: null });
+    expect(recovered.progress).toEqual(before.progress);
     expect(recovered).toMatchObject({ budgets: before.budgets, execution_blocked: "RECOVERY_REQUIRED" });
     expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
     await stopped(restarted);

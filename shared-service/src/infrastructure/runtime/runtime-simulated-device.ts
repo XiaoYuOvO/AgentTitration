@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import { MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
+import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
 import type { DevicePort } from "../../ports/device.js";
@@ -44,6 +45,13 @@ export class RuntimeSimulatedDevice {
   }
   healthy(): boolean {
     return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
+  }
+  async stopIdle(): Promise<void> {
+    const result = await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    requireRuntimeDevice(result.operation === NativeOperation.State && result.result_code === TerminalCode.Ok
+      && "active_id" in result.payload && result.payload.active_id === 0 && result.payload.active_control_id === 0, RuntimeDeviceCode.DeviceNotReady);
+    await this.commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: result.payload.state_version } },
+      true, DeviceStateOperation.ConfirmPumpStop);
   }
   async close(): Promise<void> {
     this.closing = true;

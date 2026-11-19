@@ -10,6 +10,7 @@ import { completeTitration } from "../../application/tasks/complete-titration.js
 import type { PositionAnchor } from "./business-position-anchor.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { pauseUnknownTitrationDose } from "../../application/tasks/pause-unknown-titration-dose.js";
+import { pauseTitrationVisionWindow } from "../../application/tasks/pause-titration-vision-window.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
@@ -114,6 +115,16 @@ class UnknownDoseMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOpe
     }));
   }
 }
+class VisionWindowPauseMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.PauseVisionWindow> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.PauseVisionWindow]): boolean {
+    const { task_id, operation_id } = draft.correlation;
+    const { device_id, expected_device_version, pause_id, now_ms } = draft.payload;
+    const task = state.entities.get(`task/${task_id}`), device = state.entities.get(`device/${device_id}`);
+    const window = state.windows.readLatestWindow(task_id);
+    if (!window || task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== expected_device_version) return false;
+    return sameValue(draft, pauseTitrationVisionWindow(task, device, window, { commit_id: draft.commit_id, operation_id, pause_id, now_ms }));
+  }
+}
 const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycleMatcher<O> } = Object.freeze({
   [TitrationLifecycleOperation.Inspect]: new InspectMatcher(), [TitrationLifecycleOperation.PrepareIntake]: new IntakeMatcher(), [TitrationLifecycleOperation.PrepareTarget]: new TargetMatcher(), [TitrationLifecycleOperation.PrepareRefill]: new RefillMatcher(),
   [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartMatcher(),
@@ -121,6 +132,7 @@ const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycl
   [TitrationLifecycleOperation.CheckResidue]: new ResidueMatcher(),
   [TitrationLifecycleOperation.Complete]: new CompleteMatcher(),
   [TitrationLifecycleOperation.PauseUnknownDose]: new UnknownDoseMatcher(),
+  [TitrationLifecycleOperation.PauseVisionWindow]: new VisionWindowPauseMatcher(),
 });
 function matches<O extends TitrationLifecycleOperation>(operation: O, state: State, draft: CommitMap[O]): boolean { return matchers[operation].matches(state, draft); }
 export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleCommit): boolean {
