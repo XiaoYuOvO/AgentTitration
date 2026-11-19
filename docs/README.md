@@ -92,6 +92,7 @@
 - [Windows 平台适配](<../shared-service/docs/spec/windows-platform.md>)：原生文件、目录持有、[受控目录准备](<../shared-service/docs/impl/directory-preparation.md>)与[真实 Worker 首次发布](<../shared-service/docs/impl/first-publication.md>)。
 - [服务配置与初始化](<../shared-service/docs/spec/configuration.md>)覆盖运行目录、固定资源和用途凭据。参见[CLI 初始化](<../shared-service/docs/impl/runtime-initialization.md>)。
 - [模拟视觉连接](<../shared-service/docs/spec/simulated-vision-connection.md>)规定视觉用途握手、快照、应用心跳与连接释放。
+- [模拟单泵受控急刹](<../shared-service/docs/spec/simulated-abort.md>)规定 ABORT 与原 PMOVE 终态的解码及计量核对。
 - [独立模拟单添加](<../shared-service/docs/spec/runtime-add-service.md>)补齐 WATER 和双泵能力依据，并通过正式 CLI/MCP 执行添加。代码与验证见[添加运行会话](<../shared-service/docs/impl/runtime-add-service.md>)。
 - [单添加服务受理](<../shared-service/docs/spec/service-add.md>)显式装配原添加驱动，按原期限继续清洗。代码与验证见[单添加受理说明](<../shared-service/docs/impl/service-add.md>)。
 - [添加多批次](<../shared-service/docs/spec/add-multiple-batches.md>)统一累计预算和剩余量选取，串联各批及末次后清洗。代码与验证见[多批次说明](<../shared-service/docs/impl/add-multiple-batches.md>)。
