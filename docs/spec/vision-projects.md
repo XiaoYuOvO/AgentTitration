@@ -20,7 +20,9 @@ C# 加载并确认项目后才允许视觉控制。实验结束或服务退出�
 
 服务从配置的模型目录只读加载 ONNX 与对应 JSON 元数据，形成模型目录。依据见[C# 模型读取](<H:/CSharpProjects/AITitration/AITitration.ML/ModelFolder.cs>)。
 
-GET /v1/vision/capabilities 返回支持的项目 schema 版本、调速与录制类型。GET /v1/vision/models 支持分页，返回模型 ID、名称、类型、输入尺寸与标签摘要。GET /v1/vision/models/{model_id} 取得完整标签及可查询信息。
+`GET /v1/vision/capabilities` 返回支持的项目 Schema 版本、调速与录制类型。`GET /v1/vision/models` 按目录顺序分页，`items` 返回模型 ID、名称、类型、输入尺寸及 `label_count`，`next_cursor` 为 `null` 时读完。`GET /v1/vision/models/{model_id}` 返回完整模型快照及标签，模型不存在时返回 `NOT_FOUND`。
+
+M1 模拟服务从启动时校验的视觉资源读取模型目录。模型目录向 MCP 和 management 用途开放，游标绑定实例、用途、凭据版本及目录查询。CLI 使用 `vision model list --runtime <目录>`，支持 `--limit` 和 `--cursor`。模型详情使用 `vision model get --runtime <目录> --model-id <UUID>`。
 
 模型 ID 使用服务稳定登记的 UUID。模型快照保存 model_id、name、model_type、input_size 和 labels。model_type 保留目录元数据的非空字符串。input_size 包含正 Int32 的 width 与 height，分别对应原 infer_size 的宽与高。尺寸结构通过不代表模型可加载或内存足够，真实就绪阶段另检查执行资源。
 
