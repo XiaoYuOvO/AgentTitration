@@ -771,6 +771,48 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
     if (cancel) expect(intents.at(-1)?.payload.command).toMatchObject({ operation: NativeOperation.Valve, params: { pulse_width_us: valve.dispense_us } });
   }, 160000);
+  it.each([ActionType.Add, ActionType.Dropwise] as const)("药品定位结算边界（%s）", async action => {
+    const cancel = action === ActionType.Dropwise;
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
+      credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const source = snapshot.value.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0);
+    if (!source) throw new Error("Drug source unavailable.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-position", cancel ? "lift-after" : "move");
+    if (!cancel) preload.searchParams.set("water-valve-after-clean", "");
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href, 175000), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(85000) });
+    const plan = join(runtime, "drug-position-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action, source: { x: 0, y: 0, depth_z: 1 },
+      volume_ml: cancel ? 0.000575 : 0.0025, target_tube: 0, post_clean_count: 0 }], initial_volumes_ml: { "0": 0 } }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
+    const [notice] = await registered;
+    expect(notice).toBe("water_position_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    expect(active.progress).toMatchObject({ action, stage: cancel ? DropwiseStage.Dispense : AddStage.Source,
+      transfer_progress: { stage: cancel ? TransferStage.LiftAfter : TransferStage.Move } });
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    running.child.send("water_position_control_committed");
+    const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action, delivered_steps: cancel ? "2" : "0",
+      transfer_progress: { stage: cancel ? TransferStage.Done : TransferStage.Lower } } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded, 80000);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    expect(saved.task?.value.budgets[0]?.used_steps).toBe(cancel ? "2" : "100");
+    expect(saved.device.value.resources.Z.position.value).toBe(0);
+    const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
+    if (cancel) expect(intents.at(-1)?.correlation.operation_id).toBe(active.inflight_unit?.operation_id);
+  }, 180000);
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

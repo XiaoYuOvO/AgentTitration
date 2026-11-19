@@ -30,11 +30,13 @@ export function publishedPositionAnchor(draft: SimulationBusinessCommit, entitie
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) throw new Error("Published position entities unavailable.");
   return { operation_id: draft.correlation.operation_id, commit_id: draft.commit_id, task, device, receipt };
 }
-export function resumedWaterPositionAnchor(draft: SimulationBusinessCommit, entities: ReadonlyMap<string, SimulationBusinessEntity>,
+export function resumedPositionAnchor(draft: SimulationBusinessCommit, entities: ReadonlyMap<string, SimulationBusinessEntity>,
   anchors: ReadonlyMap<string, PositionAnchor>): PositionAnchor | null {
   if (draft.event_type !== JournalEventType.TaskControlCommitted || draft.payload.operation !== TaskCommitOperation.Resume) return null;
   const [change] = draft.changes;
   const anchor = anchors.get(change.entity_id), before = entities.get(`task/${change.entity_id}`);
-  if (anchor?.task.value.progress?.action !== ActionType.Water || !sameValue(before, anchor.task)) return null;
+  if (!anchor || !sameValue(before, anchor.task)) return null;
+  const action = anchor.task.value.progress?.action;
+  if (action !== ActionType.Water && action !== ActionType.Add && action !== ActionType.Dropwise) return null;
   return { ...anchor, task: change.replacement };
 }

@@ -1,10 +1,10 @@
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
-import { sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { AddSourcePositionContext } from "../actions/add-source-position.js";
 import type { AddSourceParent } from "../actions/add-source-position.js";
-import { createPositionUnit, positionIdentity, positionResources, positionTransition, projectPositionDevice,
+import { settleControlledPosition } from "./controlled-position-settlement.js";
+import { createPositionUnit, positionIdentity, positionResources, positionTransition,
   requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "./position-transition-support.js";
 
@@ -21,10 +21,6 @@ export class AddSourcePositionReservation {
       updatedPositionTask(context.task, pending, unit, input.now_ms), reservePositionDevice(context.device, unit.command), []));
   }
   settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
-    const [taskChange, deviceChange] = this.reservation.changes;
-    requirePosition(sameValue(current.task, taskChange.replacement) && sameValue(current.device, deviceChange.replacement));
-    const device = projectPositionDevice(this.before.device, current.device, this.unit, binding, saved, commit_id);
-    const progress: AddSourceParent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
-    return positionTransition(EffectCommitPhase.Settle, this.unit, current, updatedPositionTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    return settleControlledPosition(this, this.before, current, binding, saved, commit_id);
   }
 }

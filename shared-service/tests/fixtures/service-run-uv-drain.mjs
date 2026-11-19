@@ -55,13 +55,14 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           const position = ${JSON.stringify(position)};
-          let dispensed = false, cleanGroupSeen = false;
+          let dispensed = false, cleanGroupSeen = false, positionSelected = false;
           device.submit = input => {
             if (input.correlation.task_id && input.command.operation === 'PAR') cleanGroupSeen = true;
-            if (process.send && position && input.correlation.task_id) {
+            if (process.send && position && !positionSelected && input.correlation.task_id && (!${valveAfterClean} || cleanGroupSeen)) {
               const { operation, params } = input.command;
               if (operation === 'PMOVE' && params.pump === 'SYRINGE' && params.delta_steps < 0) dispensed = true;
               if ((position === 'move' && operation === 'MXY') || (position === 'lift-after' && dispensed && operation === 'MZ')) {
+                positionSelected = true;
                 globalThis.atFixtureRegistrationNotices ??= new Map();
                 globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_position_registered');
               }
