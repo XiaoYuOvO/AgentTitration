@@ -10,6 +10,8 @@ import type { TObject } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
+import { VisionProjectCreateHttpSchema } from "../../../contracts/src/vision-project-create.js";
+import type { VisionProjectCreateHttp } from "../../../contracts/src/vision-project-create.js";
 import { PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
@@ -32,7 +34,8 @@ import type { WaitTaskControlView } from "../../../contracts/src/wait-task-contr
 const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
-const writePaths = new Set(["/v1/tasks", resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const projectCreatePath = "/v1/vision/projects";
+const writePaths = new Set(["/v1/tasks", projectCreatePath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
@@ -126,6 +129,16 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.post<{ Body: VisionProjectCreateHttp }>(projectCreatePath, {
+    onRequest: guard(Capability.DataEdit), schema: { body: VisionProjectCreateHttpSchema },
+  }, async (request, reply) => {
+    const { service_instance_id, request_id, ...input } = request.body;
+    const result = await options.application.createVisionProject?.({ service_instance_id, request_id, principal: principal(request) }, input);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "视觉项目存储不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  });
   app.post<{ Body: VisionProjectInput }>("/v1/vision/projects/preview", { onRequest: guard(Capability.TaskRead) },
     async (request, reply) => query(request, reply, VisionProjectPreviewResponseSchema,
       await options.application.query(ServiceOperation.VisionProjectPreview, principal(request), request.body)));

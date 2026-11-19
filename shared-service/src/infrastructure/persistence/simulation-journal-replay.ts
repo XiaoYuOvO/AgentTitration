@@ -10,6 +10,7 @@ import type { TailIsolationEvidence } from "../../../../contracts/src/tail-isola
 import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
+import { VisionProjectCreateRecordSchema } from "../../../../contracts/src/vision-project-create.js";
 
 export enum JournalReplayStatus {
   VerifiedPrefix = "verified_prefix",
@@ -24,7 +25,7 @@ export class JournalReplayError extends Error {
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
 type BusinessEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
-type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved;
+type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved | JournalEventType.VisionProjectCommitted;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
@@ -56,6 +57,17 @@ class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionRead
     if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, "Invalid vision readiness observation.");
     try { business.replayVisionReady(checked.value, receipt, record.service_instance_id); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, error instanceof Error ? error.message : "Invalid vision readiness prefix."); }
+  }
+}
+class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionProjectCommitted> {
+  override readonly event_type = JournalEventType.VisionProjectCommitted;
+  private readonly validate = createValidator(VisionProjectCreateRecordSchema);
+  override apply(record: RecordData, { business }: ReplayContext): void {
+    const checked = this.validate(record);
+    if (!checked.valid || business.hasVisionProject(checked.value.payload.project.vision_project_id)) {
+      throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid or duplicate vision project creation.");
+    }
+    business.publishVisionProject(checked.value.payload.project);
   }
 }
 class SendIntentReplayHandler extends FactReplayHandler<JournalEventType.SendIntent> { override readonly event_type = JournalEventType.SendIntent; }
@@ -95,6 +107,7 @@ class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsol
 }
 const handlers = Object.freeze({
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
+  [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
   [JournalEventType.VisionContextCommitted]: new VisionWindowReplayHandler(),
   [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionReplayHandler(),
   [JournalEventType.SendIntent]: new SendIntentReplayHandler(),

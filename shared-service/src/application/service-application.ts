@@ -36,6 +36,9 @@ import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-qu
 import { ServiceQuery } from "./service-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { previewVisionProject } from "../domain/vision-project-validation.js";
+import { ServiceVisionProjectCreation } from "./service-vision-project-creation.js";
+import type { VisionProjectCreateInput } from "../../../contracts/src/vision-project-create.js";
+import type { VisionProjectWritePort } from "../ports/vision-projects.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/uv-task-executor.js";
@@ -71,13 +74,14 @@ const validateWaitOperation = createValidator(WaitTaskControlOperationSchema);
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
-  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead) => ApiError | null;
+  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
   simulation_device_id?: string;
+  vision_projects?: VisionProjectWritePort;
   layout_query?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
@@ -258,6 +262,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
   private readonly titrationManagement: ServiceTitrationManagement;
+  private readonly visionProjectCreation: ServiceVisionProjectCreation;
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
@@ -278,6 +283,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
+    this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
       task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
       (driver, ready, signal) => {
@@ -296,6 +302,10 @@ export class ServiceApplication implements ServiceApplicationPort {
   resumeTitration(context: RequestContext, input: TitrationResumeInput) {
     return this.titrationManagement.resume(context, input);
   }
+  createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
+    return this.visionProjectCreation.execute(context, input);
+  }
+
   async query<K extends QueryOperation>(operation: K, principal: Principal, input: OperationInput<K>): Promise<QueryResult<OperationOutput<K>>> {
     const invalid = this.options.validateCurrentIdentity(principal);
     return invalid ? { status: QueryStatus.Rejected, error: invalid } : this.queries[operation].execute(principal, input);

@@ -27,6 +27,7 @@ import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime
 import { RuntimeWaitClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeLayoutCursor } from "./runtime-layout-cursor.js";
+import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
@@ -62,7 +63,8 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
-    this.vision = device && configuration.resources.projects.length > 0 ? new M1VisionSocket({
+    const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
+    this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new M1VisionSocket({
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
@@ -91,7 +93,8 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
-      resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
+      resources: () => ({ snapshot, resources: visionProjects.resources() }), supported_plans: this.supportedPlans,
+      vision_projects: visionProjects,
       layout_query: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),

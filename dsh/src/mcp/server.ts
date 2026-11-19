@@ -12,7 +12,8 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
   McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
-import { QueryLabDataSchema, ResumeControlSchema, ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
+import { CreateVisionProjectSchema, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
+  ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
@@ -149,14 +150,42 @@ class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
     return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
   }
 }
-class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
-  readonly name = McpToolName.SaveVisionProject;
-  readonly description = "校验视觉项目并展开默认值。";
-  constructor(connect: Connect) { super(SaveVisionProjectSchema, connect); }
-  override async execute(input: Static<typeof SaveVisionProjectSchema>): Promise<CallToolResult> {
+abstract class VisionProjectCall<T> {
+  constructor(protected readonly connect: Connect) {}
+  abstract execute(input: T, signal: AbortSignal): Promise<CallToolResult>;
+}
+class VisionProjectPreviewCall extends VisionProjectCall<Static<typeof PreviewVisionProjectSchema>> {
+  override async execute(input: Static<typeof PreviewVisionProjectSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
     return response(await client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: input.project,
       response_schema: VisionProjectPreviewResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class VisionProjectCreateCall extends VisionProjectCall<Static<typeof CreateVisionProjectSchema>> {
+  override async execute(input: Static<typeof CreateVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    const { request_id: provided, service_instance_id: expected, project, reason, authorization_source } = input;
+    const request_id = (provided ?? randomUUID()).toLowerCase();
+    try {
+      const { client, service_instance_id } = await this.connect();
+      if (expected.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      return response({ ...await client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id,
+        body: { project, reason, authorization_source }, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 }), request_id });
+    } catch (error) { return failure(error, request_id); }
+  }
+}
+class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
+  readonly name = McpToolName.SaveVisionProject;
+  readonly description = "预览或创建视觉项目。";
+  private readonly modes;
+  constructor(connect: Connect) {
+    super(SaveVisionProjectSchema, connect);
+    this.modes = Object.freeze({ [McpVisionProjectMode.Preview]: new VisionProjectPreviewCall(connect),
+      [McpVisionProjectMode.Create]: new VisionProjectCreateCall(connect) });
+  }
+  override execute(input: Static<typeof SaveVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    return input.mode === McpVisionProjectMode.Create ? this.modes[input.mode].execute(input, signal)
+      : this.modes[input.mode ?? McpVisionProjectMode.Preview].execute(input);
   }
 }
 class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {

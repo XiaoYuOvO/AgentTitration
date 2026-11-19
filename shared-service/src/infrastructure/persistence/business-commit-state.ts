@@ -41,6 +41,7 @@ import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/ti
 import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
+import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
@@ -145,8 +146,17 @@ export class BusinessCommitState {
   private simulationLiquidGenerations = new Set<string>();
   private startupLedger = new StartupLifecycleLedger();
   private visionLedger = new VisionReadyLedger();
+  private visionProjects = new Map<string, VisionProjectSnapshot>();
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
+
+  readVisionProjects(): readonly VisionProjectSnapshot[] { return structuredClone([...this.visionProjects.values()]); }
+  hasVisionProject(project_id: string): boolean { return this.visionProjects.has(project_id.toLowerCase()); }
+  publishVisionProject(project: VisionProjectSnapshot): void {
+    const key = project.vision_project_id.toLowerCase();
+    if (this.visionProjects.has(key)) throw new Error("Duplicate journaled vision project identity.");
+    this.visionProjects.set(key, structuredClone(project));
+  }
 
   readTitrationRefill(request_id: string) { return this.refillLedger.read(request_id); }
   readRefillWindowBasis(request_id: string, operation_id: string) {
@@ -207,6 +217,7 @@ export class BusinessCommitState {
     copy.simulationLiquidGenerations = snapshot.simulationLiquidGenerations;
     copy.startupLedger = this.startupLedger.fork();
     copy.visionLedger = this.visionLedger.fork();
+    copy.visionProjects = structuredClone(this.visionProjects);
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();
     for (const index of [copy.commits, copy.settlements, copy.facts, copy.positionAnchors]) {

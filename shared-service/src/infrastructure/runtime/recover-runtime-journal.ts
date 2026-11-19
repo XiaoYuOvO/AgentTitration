@@ -44,6 +44,10 @@ class RuntimeJournalRecovery {
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
       const writer = await this.openWriter(prepared.publication, published.reader);
+      const projectIds = new Set(writer.readVisionProjects().map(project => project.vision_project_id.toLowerCase()));
+      if (configuration.resources.projects.some(project => projectIds.has(project.vision_project_id.toLowerCase()))) {
+        throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
+      }
       const receipt = await this.commit(writer, prepared.publication);
       await this.verify(prepared.publication, receipt);
       const handle = this.handle!; this.handle = null;

@@ -11,6 +11,8 @@ export enum JournalWriterPhase {
 }
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
+import { VisionProjectCreateDraftSchema } from "../../../../contracts/src/vision-project-create.js";
+import type { VisionProjectCreateDraft } from "../../../../contracts/src/vision-project-create.js";
 import { TitrationVisionSession } from "../../application/tasks/titration-vision-session.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -59,6 +61,8 @@ import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js
 import { SimulationJournalReplay } from "./simulation-journal-replay.js";
 import { TailIsolationJournalState } from "./tail-isolation-journal.js";
 import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
+
+const validateVisionProjectDraft = createValidator(VisionProjectCreateDraftSchema);
 
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
@@ -449,6 +453,25 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       return result;
     });
   }
+
+  recordVisionProject(draft: VisionProjectCreateDraft, authorized: () => boolean): Promise<WriteResult> {
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    const checked = validateVisionProjectDraft(structuredClone(draft));
+    if (!checked.valid || this.options.enable_simulation_commits !== true) return Promise.resolve(this.rejected("Invalid project creation draft."));
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      const project = checked.value.payload.project;
+      if (this.recoveryPending || !authorized() || this.business.hasVisionProject(project.vision_project_id)) {
+        return this.rejected("Project creation requires a fresh identity and an available project ID.");
+      }
+      const result = await this.append(checked.value);
+      if (result.status === WriteStatus.Durable) this.business.publishVisionProject(project);
+      return result;
+    });
+  }
+
+  readVisionProjects() { return this.business.readVisionProjects(); }
 
   recordTailIsolation(evidence_id: string): Promise<WriteResult> {
     const denied = this.admissionError();

@@ -6,6 +6,7 @@ import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
+import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -22,11 +23,21 @@ export enum McpToolName {
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export enum McpLabDataSection { VisionProjects = "vision_projects" }
-export enum McpVisionProjectMode { Preview = "preview" }
-export const SaveVisionProjectSchema = Type.Object({
+export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
+export const PreviewVisionProjectSchema = Type.Object({
   mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),
   project: VisionProjectInputSchema,
 }, { additionalProperties: false });
+export const CreateVisionProjectSchema = Type.Object({
+  mode: Type.Literal(McpVisionProjectMode.Create), ...VisionProjectCreateInputSchema.properties,
+  service_instance_id: Uuid, request_id: Type.Optional(Uuid),
+}, { additionalProperties: false });
+const createProject = CreateVisionProjectSchema.properties;
+export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionProjectSchema, CreateVisionProjectSchema], {
+  additionalProperties: false, properties: { ...createProject, mode: Type.Optional(Type.Enum(McpVisionProjectMode, { default: McpVisionProjectMode.Preview })),
+    reason: Type.Optional(createProject.reason), authorization_source: Type.Optional(createProject.authorization_source),
+    service_instance_id: Type.Optional(Uuid) },
+}), { type: PreviewVisionProjectSchema.type });
 export const QueryLabDataSchema = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
   ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
 export enum McpReturnReason {

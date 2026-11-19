@@ -23,6 +23,7 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectResponseSc
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
+import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -53,6 +54,7 @@ export enum CliCommandKind {
   LayoutGet = "layout get",
   VisionProjectGet = "vision project get",
   VisionProjectPreview = "vision project preview",
+  VisionProjectCreate = "vision project create",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -71,6 +73,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
   [CliCommandKind.VisionProjectPreview]: ["project"],
+  [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
@@ -238,6 +241,19 @@ class VisionProjectPreviewCommand extends ConnectedCliCommand {
       response_schema: VisionProjectPreviewResponseSchema, timeout_ms });
   }
 }
+const validateVisionProjectCreate = createValidator(VisionProjectCreateInputSchema);
+class VisionProjectCreateCommand extends ConnectedCliCommand {
+  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
+    const request_id = uuid(required(options, "request-id"));
+    const project = await readJsonInput(required(options, "project"), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
+    const checked = validateVisionProjectCreate({ project, reason: required(options, "reason"),
+      authorization_source: required(options, "authorization-source") });
+    if (!checked.valid) fail(CliErrorCode.InvalidProject);
+    return client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id, body: checked.value,
+      response_schema: TaskSubmitResponseSchema, timeout_ms });
+  }
+}
 class TaskPreviewCommand extends ConnectedCliCommand {
   override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const plan = await readPlan(required(options, "plan"));
@@ -346,6 +362,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
   [CliCommandKind.VisionProjectPreview]: new VisionProjectPreviewCommand(),
+  [CliCommandKind.VisionProjectCreate]: new VisionProjectCreateCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),

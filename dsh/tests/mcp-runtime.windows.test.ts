@@ -21,7 +21,7 @@ import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../sh
 import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeReadSession } from "../../shared-service/src/infrastructure/platform/runtime-read-session.js";
 import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
-import { McpDetail, McpDiagnosticSection, McpLabDataSection, McpToolName } from "../src/mcp/schemas.js";
+import { McpDetail, McpDiagnosticSection, McpLabDataSection, McpToolName, McpVisionProjectMode } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
 import type { McpRuntime } from "./fixtures/mcp-runtime.js";
 import { launchSimulatedVision, stageTitrationRuntime } from "../../shared-service/tests/fixtures/runtime-titration.js";
@@ -426,6 +426,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     await env.stop(run);
     expect(await readFile(resourcePath)).toEqual(baseline);
   }, 60000);
+  it("创建视觉项目去重，重启仍可固定引用", async () => {
+    const env = current(), { resources, plan } = await stageTitrationRuntime(env.runtime);
+    const resourcePath = join(env.runtime, "data/vision-resources.json"), baseline = await readFile(resourcePath);
+    const first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const project = { ...resources.projects[0]!.content, name: "新滴定项目" };
+    const args = { mode: McpVisionProjectMode.Create, service_instance_id: first.found.service_instance_id, request_id: randomUUID(),
+      project, reason: "登记项目", authorization_source: "测试授权" };
+    const save = async () => envelope((await callMcp(client, McpToolName.SaveVisionProject, args)).body, TaskSubmitResponseSchema).data;
+    const created = await save();
+    expect(created).toMatchObject({ status: "succeeded", request_registered: true, result: {
+      vision_project_id: expect.any(String), vision_project_version: 1, content_hash: expect.stringMatching(/^[0-9a-f]{64}$/u), path: expect.any(String),
+    } });
+    expect(await save()).toEqual(created);
+    const version = created?.result as { vision_project_id: string; vision_project_version: number; content_hash: string; path: string };
+    const file = join(env.runtime, "project-create.json");
+    await writeFile(file, JSON.stringify({ ...project, name: "CLI 创建的项目" }));
+    const cli = await env.runCli(["vision", "project", "create", "--project", file, "--service-instance-id", first.found.service_instance_id,
+      "--request-id", randomUUID(), "--reason", "登记项目", "--authorization-source", "测试授权"]);
+    expect(envelope(JSON.parse(cli.text), TaskSubmitResponseSchema).data).toMatchObject({ status: "succeeded" });
+    await env.stop(first);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), reconnected = await env.connect();
+    await ready(reconnected);
+    const { path, ...fixed } = version;
+    expect(path).toBe(`/v1/vision/projects/${fixed.vision_project_id}/versions/1`);
+    const { content_hash, ...identity } = fixed;
+    const get = await callMcp(reconnected, McpToolName.QueryLabData, { section: McpLabDataSection.VisionProjects, ...identity });
+    expect(envelope(get.body, VisionProjectResponseSchema).data).toEqual({ ...identity, content_hash, content: project });
+    const preview = await callMcp(reconnected, McpToolName.ExecuteMoves, { ...plan, move_list: [{ ...plan.move_list[0], ...identity }] });
+    expect(preview.result.isError).toBe(false);
+    await env.stop(second);
+    expect(await readFile(resourcePath)).toEqual(baseline);
+  }, 90000);
   it("MCP 提交固定项目滴定并通过独立视觉进程完成", async () => {
     const env = current(), { plan, resources } = await stageTitrationRuntime(env.runtime);
     const running = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
