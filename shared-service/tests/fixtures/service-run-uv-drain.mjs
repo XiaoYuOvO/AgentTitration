@@ -7,6 +7,7 @@ if (isMainThread) {
   const journal = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
   const params = new URL(import.meta.url).searchParams;
   const observeDispense = params.has("water-dispense"), valveOutput = params.get("water-valve"), position = params.get("water-position");
+  const valveAfterClean = params.has("water-valve-after-clean");
   registerHooks({ load(url, context, next) {
     if (url === journal && process.send) {
       const original = `${journal}?original`;
@@ -54,8 +55,9 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           const position = ${JSON.stringify(position)};
-          let dispensed = false;
+          let dispensed = false, cleanGroupSeen = false;
           device.submit = input => {
+            if (input.correlation.task_id && input.command.operation === 'PAR') cleanGroupSeen = true;
             if (process.send && position && input.correlation.task_id) {
               const { operation, params } = input.command;
               if (operation === 'PMOVE' && params.pump === 'SYRINGE' && params.delta_steps < 0) dispensed = true;
@@ -65,7 +67,8 @@ if (isMainThread) {
               }
             }
             if (process.send && ${JSON.stringify(valveOutput)} !== null && input.correlation.task_id
-              && input.command.operation === 'VALVE' && String(input.command.params.pulse_width_us) === ${JSON.stringify(valveOutput)}) {
+              && (!${valveAfterClean} || cleanGroupSeen) && input.command.operation === 'VALVE'
+              && String(input.command.params.pulse_width_us) === ${JSON.stringify(valveOutput)}) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_valve_registered');
             }

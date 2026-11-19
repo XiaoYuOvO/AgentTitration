@@ -21,23 +21,29 @@ export function addPausedCleanGroup(task: SimulationTaskEntity): boolean {
 }
 function drugTransfer(task: SimulationTaskEntity) {
   const { progress } = task.value;
-  return progress?.action === ActionType.Add && (progress.stage === AddStage.Aspirate || progress.stage === AddStage.Dispense)
-    ? progress.transfer_progress : null;
+  return progress?.action === ActionType.Add && !progress.completed ? progress : null;
 }
 
 export function addActiveBoundary(task: SimulationTaskEntity) {
   const clean = addActiveCleanGroup(task);
   if (clean) return clean;
-  const { inflight_unit: unit, progress } = task.value, transfer = drugTransfer(task);
-  if (unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
-  return transfer?.stage === TransferStage.Pump && transfer.pending_unit_id === unit.unit_id && progress?.pending_unit_id === unit.unit_id ? unit : null;
+  const { inflight_unit: unit } = task.value, progress = drugTransfer(task);
+  const transfer = progress?.transfer_progress;
+  if (unit?.kind !== ExecutionUnitKind.Device || !transfer || progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
+  if (unit.command.operation === NativeOperation.Valve) {
+    return transfer.stage === TransferStage.Valve && (progress.stage === AddStage.Source || progress.stage === AddStage.Target) ? unit : null;
+  }
+  return unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe
+    && transfer.stage === TransferStage.Pump && (progress.stage === AddStage.Aspirate || progress.stage === AddStage.Dispense) ? unit : null;
 }
 
 export function addPausedBoundary(task: SimulationTaskEntity): boolean {
   if (addPausedCleanGroup(task)) return true;
-  const transfer = drugTransfer(task);
-  return transfer?.stage === TransferStage.LiftAfter && transfer.pending_unit_id === null
-    && transfer.confirmed_steps === transfer.selected_steps && isManualBoundaryPause(task, ActionType.Add);
+  const progress = drugTransfer(task), transfer = progress?.transfer_progress;
+  if (!transfer || transfer.pending_unit_id !== null || !isManualBoundaryPause(task, ActionType.Add)) return false;
+  if (progress.stage !== AddStage.Aspirate && progress.stage !== AddStage.Dispense) return false;
+  if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0";
+  return transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps;
 }
 
 export const prepareAddBoundaryControl = deviceBoundaryControl({ action: ActionType.Add, unit: addActiveBoundary, paused: addPausedBoundary });

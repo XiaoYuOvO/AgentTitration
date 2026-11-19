@@ -18,7 +18,9 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { immutableCopy } from "../../domain/collections.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import type { ActionContext, SavedActionFact } from "../actions/action-command.js";
 import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
@@ -82,6 +84,18 @@ export function settleValveDevice(context: Readonly<{ device: SimulationDeviceEn
   return { ...device, value: { ...device.value, liquid_path: { ...path, invalidated_by: previous.invalidated_by,
     skip_basis: skip !== null && skip.liquid_path_version === previous.version && previous.invalidated_by === null
       ? { ...skip, liquid_path_version: path.version } : skip } } };
+}
+type ControlledValve = Readonly<{ reservation: ValveTransition; unit: ValveUnit }>;
+type ValveBaseline = Readonly<{ device: SimulationDeviceEntity; dependencies(device: SimulationDeviceEntity): DependencyVersions }>;
+export function settleControlledValve({ reservation, unit }: ControlledValve, before: ValveBaseline, current: Pick<ValveInput, "task" | "device" | "now_ms">,
+  binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): ValveTransition {
+  const status = deviceBoundarySettlement(reservation.changes[0].replacement, current.task);
+  requireValve(status !== null && sameValue(current.device, reservation.changes[1].replacement));
+  const device = settleValveDevice(before, current.device, unit, binding, saved, commit_id);
+  const progress = { ...unit.next_progress, dependency_versions: before.dependencies(device) };
+  const updated = updatedValveTask(current.task, progress, null, current.now_ms);
+  const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+  return valveTransition(EffectCommitPhase.Settle, unit, current, task, device, [saved.fact.event_id]);
 }
 export function createValveUnit<P extends ActionProgress>(context: Readonly<{ task: SimulationTaskEntity; node_id: string; command: NativeCommandOf<NativeOperation.Valve>;
   next_progress: P; dependency_versions: DependencyVersions }>, identity: Readonly<{ unit_id: string; operation_id: string }> | undefined): ValveUnit<P> {

@@ -21,23 +21,29 @@ export function dropwisePausedCleanGroup(task: SimulationTaskEntity): boolean {
 }
 function drugTransfer(task: SimulationTaskEntity) {
   const { progress } = task.value;
-  return progress?.action === ActionType.Dropwise && (progress.stage === DropwiseStage.Aspirate || progress.stage === DropwiseStage.Dispense)
-    ? progress.transfer_progress : null;
+  return progress?.action === ActionType.Dropwise && !progress.completed ? progress : null;
 }
 
 export function dropwiseActiveBoundary(task: SimulationTaskEntity) {
   const clean = dropwiseActiveCleanGroup(task);
   if (clean) return clean;
-  const { inflight_unit: unit, progress } = task.value, transfer = drugTransfer(task);
-  if (unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
-  return transfer?.stage === TransferStage.Pump && transfer.pending_unit_id === unit.unit_id && progress?.pending_unit_id === unit.unit_id ? unit : null;
+  const { inflight_unit: unit } = task.value, progress = drugTransfer(task);
+  const transfer = progress?.transfer_progress;
+  if (unit?.kind !== ExecutionUnitKind.Device || !transfer || progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
+  if (unit.command.operation === NativeOperation.Valve) {
+    return transfer.stage === TransferStage.Valve && (progress.stage === DropwiseStage.Source || progress.stage === DropwiseStage.Target) ? unit : null;
+  }
+  return unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe
+    && transfer.stage === TransferStage.Pump && (progress.stage === DropwiseStage.Aspirate || progress.stage === DropwiseStage.Dispense) ? unit : null;
 }
 
 export function dropwisePausedBoundary(task: SimulationTaskEntity): boolean {
   if (dropwisePausedCleanGroup(task)) return true;
-  const transfer = drugTransfer(task);
-  return transfer?.stage === TransferStage.LiftAfter && transfer.pending_unit_id === null
-    && transfer.confirmed_steps === transfer.selected_steps && isManualBoundaryPause(task, ActionType.Dropwise);
+  const progress = drugTransfer(task), transfer = progress?.transfer_progress;
+  if (!transfer || transfer.pending_unit_id !== null || !isManualBoundaryPause(task, ActionType.Dropwise)) return false;
+  if (progress.stage !== DropwiseStage.Aspirate && progress.stage !== DropwiseStage.Dispense) return false;
+  if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0";
+  return transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps;
 }
 
 export const prepareDropwiseBoundaryControl = deviceBoundaryControl({ action: ActionType.Dropwise, unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary });

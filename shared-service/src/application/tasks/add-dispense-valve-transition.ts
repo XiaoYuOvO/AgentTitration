@@ -2,12 +2,10 @@ import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
-import { sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { AddDispenseValveContext } from "../actions/add-dispense-valve-context.js";
 import type { AddTargetParent } from "../actions/add-target-context.js";
-import { requireValve } from "../actions/valve-context-support.js";
-import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleValveDevice } from "./valve-transition-support.js";
+import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "./valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "./valve-transition-support.js";
 
 export class AddDispenseValveReservation {
@@ -23,9 +21,6 @@ export class AddDispenseValveReservation {
       updatedValveTask(task, pending, unit, input.now_ms), reserveValveDevice(device), []));
   }
   settle(current: Pick<ValveInput, "task" | "device" | "now_ms">, binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): ValveTransition {
-    requireValve(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
-    const device = settleValveDevice(this.before, current.device, this.unit, binding, saved, commit_id);
-    const progress: AddTargetParent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
-    return valveTransition(EffectCommitPhase.Settle, this.unit, current, updatedValveTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    return settleControlledValve(this, this.before, current, binding, saved, commit_id);
   }
 }
