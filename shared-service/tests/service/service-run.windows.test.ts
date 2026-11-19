@@ -34,9 +34,9 @@ import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simula
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { DropwiseStage, StartupStage } from "../../../contracts/src/action-progress.js";
+import { DropwiseStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
-import { CleanStage } from "../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
@@ -951,16 +951,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(final.device.value.resources.UV.position.value).toBe(500);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 90000);
-  it.each(["shutdown", "cancel"] as const)("加水取液在途结算（%s）", async mode => {
+  it.each(["shutdown", "cancel", "pause-resume", "pause-cancel"] as const)("加水取液在途结算（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
       credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
-    const cancel = mode === "cancel";
-    const running = cli(["service", "run", "--runtime", runtime], cancel, new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href), found = await discovery(runtime, running);
+    const pausedControl = mode === "pause-resume" || mode === "pause-cancel";
+    const cancel = mode === "cancel" || mode === "pause-cancel";
+    const controlled = mode !== "shutdown";
+    const running = cli(["service", "run", "--runtime", runtime], controlled, new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
-    const registered = cancel ? once(running.child, "message", { signal: AbortSignal.timeout(30000) }) : null;
+    const registered = controlled ? once(running.child, "message", { signal: AbortSignal.timeout(30000) }) : null;
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }), signal: AbortSignal.timeout(10000) });
@@ -970,8 +972,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (registered) {
       const [notice] = await registered;
       expect(notice).toBe("water_pump_registered");
-      await controlTask(runtime, found, "cancel", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Cancelling);
-      expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
+      const active = await task(found, token, task_id, TaskStatus.Running);
+      if (pausedControl) {
+        await controlTask(runtime, found, "pause", active, TaskStatus.Pausing);
+        const paused = await task(found, token, task_id, TaskStatus.Paused);
+        expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
+          progress: { action: ActionType.Water, stage: WaterStage.Aspirate, transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
+        await controlTask(runtime, found, cancel ? "cancel" : "resume", paused, cancel ? TaskStatus.Cancelled : TaskStatus.Running);
+      } else {
+        await controlTask(runtime, found, "cancel", active, TaskStatus.Cancelling);
+      }
+      const finished = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded, cancel ? 10000 : 45000);
+      if (cancel) expect(finished).toMatchObject({ inflight_unit: null,
         progress: { action: ActionType.Water, transfer_progress: { confirmed_steps: "100" } } });
       await stopped(running);
     } else {

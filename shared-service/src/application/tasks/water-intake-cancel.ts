@@ -9,7 +9,10 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
+import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
+import type { TaskPause } from "../../../../contracts/src/task-state.js";
+import type { WaitTaskControlOperation } from "../../../../contracts/src/wait-task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "./local-task-context.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
@@ -21,6 +24,14 @@ export function waterIntakeUnit(task: SimulationTaskEntity) {
   if (unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
   return progress.pending_unit_id === unit.unit_id && progress.transfer_progress.pending_unit_id === unit.unit_id ? unit : null;
 }
+export function settledWaterIntakePause(task: SimulationTaskEntity): boolean {
+  const { progress, pause, inflight_unit, status, cancel_intent } = task.value;
+  return status === TaskStatus.Paused && inflight_unit === null && !cancel_intent
+    && progress?.action === ActionType.Water && progress.stage === WaterStage.Aspirate
+    && progress.pending_unit_id === null && progress.transfer_progress?.stage === TransferStage.Done
+    && progress.transfer_progress.pending_unit_id === null && pause?.reason === PauseReason.ManualPause
+    && !pause.locked && pause.action_id === progress.action_id;
+}
 function cancelling(task: SimulationTaskEntity, now: string): SimulationTaskEntity {
   return { ...task, version: next(task.version), value: { ...task.value, status: TaskStatus.Cancelling,
     task_version: next(task.value.task_version), cancel_intent: true, updated_at: now } };
@@ -30,20 +41,73 @@ export function waterIntakeCancellationMatches(reserved: SimulationTaskEntity, c
   return current.value.status === TaskStatus.Cancelling && validLocalTime(now) && now >= Date.parse(reserved.value.updated_at)
     && sameValue(current, cancelling(reserved, current.value.updated_at));
 }
-export function prepareWaterIntakeCancel(task: SimulationTaskEntity, expected_task_version: number, identity: Readonly<{
+type ControlOperation = Extract<LocalTaskOperation, { kind: WaitTaskControlOperation }>;
+type Operation<K extends WaitTaskControlOperation> = Extract<ControlOperation, { kind: K }>;
+function pausing(task: SimulationTaskEntity, now: string, pause_id: string, action_id: string): SimulationTaskEntity {
+  const pause: TaskPause = { pause_id, action_id, reason: PauseReason.ManualPause, locked: false,
+    allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel], required_items: [], reconciliation_id: null };
+  return { ...task, version: next(task.version), value: { ...task.value, status: TaskStatus.Pausing, pause,
+    task_version: next(task.value.task_version), updated_at: now } };
+}
+export function waterIntakePauseMatches(reserved: SimulationTaskEntity, current: SimulationTaskEntity): boolean {
+  const { pause, status, updated_at } = current.value;
+  const action_id = reserved.value.action_ids[reserved.value.action_index], now = Date.parse(updated_at);
+  return status === TaskStatus.Pausing && pause !== null && action_id !== undefined
+    && validLocalTime(now) && now >= Date.parse(reserved.value.updated_at)
+    && sameValue(current, pausing(reserved, updated_at, pause.pause_id, action_id));
+}
+function runningIntake(task: SimulationTaskEntity): boolean {
+  return waterIntakeUnit(task) !== null && task.value.status === TaskStatus.Running && !task.value.cancel_intent && task.value.pause === null;
+}
+function settlePauseControl(task: SimulationTaskEntity, now: string, status: TaskStatus.Running | TaskStatus.Cancelled): SimulationTaskEntity {
+  const cancelled = status === TaskStatus.Cancelled;
+  return { ...task, version: next(task.version), value: { ...task.value, status, pause: null, cancel_intent: cancelled,
+    finished_at: cancelled ? now : null, task_version: next(task.value.task_version), updated_at: now } };
+}
+abstract class WaterIntakeControl<K extends WaitTaskControlOperation> {
+  abstract apply(task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>): SimulationTaskEntity;
+}
+class PauseIntake extends WaterIntakeControl<TaskCommitOperation.Pause> {
+  override apply(task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<TaskCommitOperation.Pause>) {
+    checkLocal(runningIntake(task), Code.InvalidState);
+    return pausing(task, now, operation.pause_id, action_id);
+  }
+}
+class ResumeIntake extends WaterIntakeControl<TaskCommitOperation.Resume> {
+  override apply(task: SimulationTaskEntity, now: string) {
+    checkLocal(settledWaterIntakePause(task) && task.value.pause?.allowed_operations.some(operation => operation === TaskAllowedOperation.Resume) === true, Code.InvalidState);
+    return settlePauseControl(task, now, TaskStatus.Running);
+  }
+}
+class CancelIntake extends WaterIntakeControl<TaskCommitOperation.Cancel> {
+  override apply(task: SimulationTaskEntity, now: string) {
+    if (settledWaterIntakePause(task) && task.value.pause?.allowed_operations.includes(TaskAllowedOperation.Cancel)) {
+      return settlePauseControl(task, now, TaskStatus.Cancelled);
+    }
+    checkLocal(runningIntake(task), Code.InvalidState);
+    return cancelling(task, now);
+  }
+}
+const handlers: { readonly [K in WaitTaskControlOperation]: WaterIntakeControl<K> } = Object.freeze({
+  [TaskCommitOperation.Pause]: new PauseIntake(), [TaskCommitOperation.Resume]: new ResumeIntake(), [TaskCommitOperation.Cancel]: new CancelIntake(),
+});
+function dispatch<K extends WaitTaskControlOperation>(kind: K, task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>) {
+  return handlers[kind].apply(task, now, action_id, operation);
+}
+export function prepareWaterIntakeControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{
   correlation: Correlation & { operation_id: string }; commit_id: string; now_ms: number;
 }>): Control {
-  const { correlation, commit_id, now_ms } = identity, { value } = task;
-  checkLocal(value.task_version === expected_task_version, Code.VersionConflict);
+  const { correlation, commit_id, now_ms } = identity, { value } = task, { kind } = operation;
+  checkLocal(value.task_version === operation.expected_task_version, Code.VersionConflict);
   const unit = waterIntakeUnit(task), action_id = value.action_ids[value.action_index];
-  checkLocal(unit !== null && action_id !== undefined && value.status === TaskStatus.Running && !value.cancel_intent && value.pause === null, Code.InvalidState);
+  checkLocal(action_id !== undefined && value.started_at !== null && value.finished_at === null, Code.InvalidState);
   const { purpose, session_id, request_id, operation_id } = correlation;
   checkLocal((purpose === ClientPurpose.Management || purpose === ClientPurpose.Mcp) && session_id !== undefined && request_id !== undefined, Code.InvalidOperation);
   checkLocal(validLocalTime(now_ms) && now_ms >= Date.parse(value.updated_at), Code.InvalidTime);
+  const replacement = dispatch(kind, task, new Date(now_ms).toISOString(), action_id, operation);
   return immutableCopy({ event_type: JournalEventType.TaskControlCommitted, commit_id,
-    correlation: { purpose, session_id, request_id, operation_id, action_id, task_id: task.entity_id, unit_id: unit.unit_id },
-    payload: { operation: TaskCommitOperation.Cancel, phase: null, action_result: null }, input_event_ids: [], settlement_keys: [],
-    changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id, expected_version: task.version,
-      replacement: cancelling(task, new Date(now_ms).toISOString()) }],
+    correlation: { purpose, session_id, request_id, operation_id, action_id, task_id: task.entity_id, ...(unit ? { unit_id: unit.unit_id } : {}) },
+    payload: { operation: kind, phase: null, action_result: null }, input_event_ids: [], settlement_keys: [],
+    changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id, expected_version: task.version, replacement }],
   });
 }

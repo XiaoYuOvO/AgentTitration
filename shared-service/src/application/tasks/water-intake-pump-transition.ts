@@ -9,7 +9,6 @@ import { PhysicalBasis } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
-import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl } from "../../domain/numeric.js";
@@ -17,7 +16,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
 import { WaterIntakePumpContext } from "./water-intake-pump-context.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { waterIntakeCancellationMatches } from "./water-intake-cancel.js";
+import { waterIntakeCancellationMatches, waterIntakePauseMatches } from "./water-intake-cancel.js";
 import type { WaterIntakePumpInput } from "./water-intake-pump-context.js";
 import { nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask, intakePumpTransition as transition } from "./water-syringe-motion.js";
 import type { PumpDispatchBinding, SavedPumpObservation, WaterPumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition } from "./water-syringe-motion.js";
@@ -58,7 +57,8 @@ export class WaterIntakePumpReservation {
   settle(current: WaterIntakePumpCurrent, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): WaterIntakePumpTransition {
     const reserved = this.reservation.changes[0].replacement;
     const cancelled = waterIntakeCancellationMatches(reserved, current.task);
-    check((cancelled || sameValue(current.task, reserved)) && sameValue(current.device, this.reservation.changes[1].replacement)
+    const paused = waterIntakePauseMatches(reserved, current.task);
+    check((cancelled || paused || sameValue(current.task, reserved)) && sameValue(current.device, this.reservation.changes[1].replacement)
       && sameValue(current.inventory, this.reservation.changes[2].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity); const context = this.before;
     const device = settledDevice(context, current.device, this.unit, binding, saved, commit_id), released = adjustVolumeNl(current.inventory.value.reserved, context.amount, -1);
@@ -67,9 +67,9 @@ export class WaterIntakePumpReservation {
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, saved.fact.event_id])], device_state_version: device.value.device_state_version } };
     const progress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
     const task = updatedSyringeTask(current.task, progress, null, current.now_ms);
-    const replacement: SimulationTaskEntity = cancelled
-      ? { ...task, value: { ...task.value, status: TaskStatus.Cancelled, finished_at: task.value.updated_at } }
-      : task;
+    let replacement = task;
+    if (cancelled) replacement = { ...task, value: { ...task.value, status: TaskStatus.Cancelled, finished_at: task.value.updated_at } };
+    if (paused) replacement = { ...task, value: { ...task.value, status: TaskStatus.Paused } };
     return transition(EffectCommitPhase.Settle, this.unit, current, { task: replacement, device, inventory }, [saved.fact.event_id]);
   }
 }

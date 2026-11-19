@@ -11,7 +11,7 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
-import { prepareWaterIntakeCancel, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
+import { prepareWaterIntakeControl, settledWaterIntakePause, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
@@ -267,6 +267,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly commits: SimulationBusinessPort;
   private active: string | null;
   private wait: Readonly<{ task_id: string; runner: ServiceWaitRun }> | null = null;
+  private waterControlWake = new AbortController();
   private readonly blocked = new Map<string, ServiceExecutionBlockedCode>();
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
@@ -276,7 +277,12 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
-    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]) };
+    const waterFactory = options.water_factory;
+    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]),
+      ...(waterFactory ? { water_factory: input => {
+        const executor = waterFactory(input);
+        return { execute: request => executor.execute(request, task => this.waitWaterControl(task)) };
+      } } : {}) };
     this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
@@ -371,6 +377,14 @@ export class ServiceApplication implements ServiceApplicationPort {
     }));
   }
 
+  private async waitWaterControl(task: SimulationTaskEntity): Promise<void> {
+    if (this.options.store.readTask(task.entity_id)?.version !== task.version) return;
+    this.waterControlWake = new AbortController();
+    const shutdown = this.options.shutdown_signal;
+    const wake = shutdown ? AbortSignal.any([this.waterControlWake.signal, shutdown]) : this.waterControlWake.signal;
+    if (!wake.aborted) await new Promise<void>(resolve => wake.addEventListener("abort", () => resolve(), { once: true }));
+  }
+
   private taskControlAvailable(task: SimulationTaskEntity, kind: WaitTaskControlOperation): boolean {
     const blocked = this.blocked.get(task.entity_id);
     if (blocked === undefined) return true;
@@ -390,12 +404,19 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
-    if (kind === TaskCommitOperation.Cancel && action === ActionType.Water) {
-      if (!waterIntakeUnit(task) || !this.options.hasTaskUnitRegistration?.(task)) return null;
-      const draft = prepareWaterIntakeCancel(task, input.expected_task_version, {
+    if (action === ActionType.Water) {
+      const unit = waterIntakeUnit(task);
+      if (unit ? !this.options.hasTaskUnitRegistration?.(task) : !settledWaterIntakePause(task)) return null;
+      const { expected_task_version } = input;
+      const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+      const draft = prepareWaterIntakeControl(task, operation, {
         correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
       });
-      return () => this.publishControl(draft);
+      return async () => {
+        const current = await this.publishControl(draft);
+        if (current) this.waterControlWake.abort();
+        return current;
+      };
     }
     if (action === ActionType.Titrate && kind === TaskCommitOperation.Cancel) {
       const draft = cancelPausedTitration(task, input.expected_task_version, {

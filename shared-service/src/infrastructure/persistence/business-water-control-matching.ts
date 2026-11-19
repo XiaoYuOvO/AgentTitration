@@ -3,7 +3,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareWaterIntakeCancel } from "../../application/tasks/water-intake-cancel.js";
+import { prepareWaterIntakeControl, waterIntakeUnit } from "../../application/tasks/water-intake-cancel.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
@@ -12,9 +12,14 @@ export function waterControlMatches(entities: ReadonlyMap<string, SimulationBusi
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   if (task?.entity_kind !== EntityKind.Task || task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Water) return true;
-  if (draft.payload.operation !== TaskCommitOperation.Cancel || !hasTaskUnitRegistration(facts, task)) return false;
+  const kind = draft.payload.operation, expected_task_version = task.value.task_version;
+  if (kind !== TaskCommitOperation.Pause && kind !== TaskCommitOperation.Resume && kind !== TaskCommitOperation.Cancel) return false;
+  if (waterIntakeUnit(task) !== null && !hasTaskUnitRegistration(facts, task)) return false;
+  const pause_id = change.replacement.value.pause?.pause_id;
+  if (kind === TaskCommitOperation.Pause && pause_id === undefined) return false;
   try {
-    return sameValue(draft, prepareWaterIntakeCancel(task, task.value.task_version, {
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: pause_id! } : { kind, expected_task_version };
+    return sameValue(draft, prepareWaterIntakeControl(task, operation, {
       commit_id: draft.commit_id, correlation: draft.correlation, now_ms: Date.parse(change.replacement.value.updated_at),
     }));
   } catch { return false; }

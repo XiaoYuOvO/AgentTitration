@@ -1,6 +1,7 @@
 import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { WaterLifecycleCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
@@ -17,7 +18,8 @@ import { WaterIntakePumpExecutor } from "./water-intake-pump-executor.js";
 import { runWaterIntakeLift } from "./water-intake-lift-driver.js";
 import { WaterDispenseDriver } from "./water-dispense-driver.js";
 
-type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string }>;
+type WaitForIntakeControl = (task: SimulationTaskEntity) => Promise<void>;
+type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string; wait_for_control?: WaitForIntakeControl }>;
 export class WaterDriver {
   private readonly options: WaterExecutorOptions;
   private readonly position: WaterPositionExecutor;
@@ -33,7 +35,7 @@ export class WaterDriver {
     this.intakePump = new WaterIntakePumpExecutor(this.options); this.dispense = new WaterDispenseDriver(this.options);
   }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage }; }
-  async execute(input: WaterExecutionRequest): Promise<WaterExecutionResult> {
+  async execute(input: WaterExecutionRequest, wait_for_control?: WaitForIntakeControl): Promise<WaterExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
@@ -43,7 +45,7 @@ export class WaterDriver {
       catch (error) { if (error instanceof WaterExecutionError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
       const gate = this.options.authorization(), generation = context.device.value.communication_generation;
       check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
-      return await this.run(context, { request, epoch: gate.storage_epoch, generation });
+      return await this.run(context, { request, epoch: gate.storage_epoch, generation, ...(wait_for_control ? { wait_for_control } : {}) });
     } catch (error) { return this.block(error instanceof WaterExecutionError || error instanceof WaterLifecycleError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
@@ -81,9 +83,15 @@ export class WaterDriver {
     this.stage = WaterStage.Aspirate;
     const pump = await this.intakePump.execute(this.effectRequest(context, session)); if ("code" in pump) throw new WaterExecutionError(pump.code);
     this.ready(session);
-    const published = this.options.store.readTask(context.task.entity_id);
+    let published = this.options.store.readTask(context.task.entity_id);
+    if (published?.value.status === TaskStatus.Paused) {
+      await session.wait_for_control?.(published);
+      published = this.options.store.readTask(context.task.entity_id);
+      if (published?.value.status === TaskStatus.Paused) return { status: Status.Paused, task: published, receipt: pump.receipt };
+    }
     if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published, receipt: pump.receipt };
-    return this.read(context, session, 2, 2);
+    const resumed = published?.version === context.task.version + 4;
+    return this.read(context, session, resumed ? 4 : 2, 2);
   }
   private async run(initial: WaterContext, session: Session): Promise<WaterExecutionResult> {
     let context = initial; this.stage = WaterStage.Inspect;
