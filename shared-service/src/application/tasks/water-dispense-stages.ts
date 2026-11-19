@@ -15,7 +15,7 @@ import type { WaterPumpExecutionResult } from "./water-pump-execution.js";
 
 export type WaterDispenseStep = Readonly<{ done: true }>
   | Readonly<{ done: false; ok: false; code: WaterDispenseFailureCode }>
-  | Readonly<{ done: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null; pump_receipt?: DurableReceipt }>;
+  | Readonly<{ done: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null; settlement_receipt?: DurableReceipt }>;
 export type WaterDispenseServices<A extends DispenseAction> = DispenseExecutors<A> & Readonly<{ options: WaterDispenseExecutorOptions;
   request: DispenseExecutionRequest<A>; anchor: WaterDispensePositionAnchor | null }>;
 type Result = WaterPositionExecutionResult | WaterValveExecutionResult | WaterPumpExecutionResult;
@@ -68,16 +68,18 @@ class PositionStageHandler extends StageHandler {
     return positionHandlers[context.positionDecision().kind].run(context, services);
   }
 }
+function settled(result: WaterValveExecutionResult | WaterPumpExecutionResult): WaterDispenseStep {
+  return "code" in result ? failed(result.code)
+    : { done: false, ok: true, task_delta: 2, device_delta: 2, anchor: null, settlement_receipt: result.receipt };
+}
 class ValveStageHandler extends StageHandler {
   override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
-    return published(await services.valve.execute(effectRequest(context, services)), 2, 2, null);
+    return settled(await services.valve.execute(effectRequest(context, services)));
   }
 }
 class PumpStageHandler extends StageHandler {
   override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
-    const result = await services.pump.execute(effectRequest(context, services));
-    return "code" in result ? failed(result.code)
-      : { done: false, ok: true, task_delta: 2, device_delta: 2, anchor: null, pump_receipt: result.receipt };
+    return settled(await services.pump.execute(effectRequest(context, services)));
   }
 }
 class DoneStageHandler extends StageHandler {

@@ -20,17 +20,24 @@ import { nextPumpVersion as next } from "./water-syringe-motion.js";
 type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
 export function waterControlUnit(task: SimulationTaskEntity) {
   const { progress, inflight_unit: unit } = task.value;
-  if (progress?.action !== ActionType.Water || (progress.stage !== WaterStage.Aspirate && progress.stage !== WaterStage.Dispense)
-    || progress.transfer_progress?.stage !== TransferStage.Pump) return null;
-  if (unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
-  return progress.pending_unit_id === unit.unit_id && progress.transfer_progress.pending_unit_id === unit.unit_id ? unit : null;
+  if (progress?.action !== ActionType.Water || unit?.kind !== ExecutionUnitKind.Device) return null;
+  const transfer = progress.transfer_progress;
+  if (!transfer || progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
+  if (unit.command.operation === NativeOperation.Valve) {
+    return transfer.stage === TransferStage.Valve && (progress.stage === WaterStage.Source || progress.stage === WaterStage.Target) ? unit : null;
+  }
+  if (unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
+  return transfer.stage === TransferStage.Pump && (progress.stage === WaterStage.Aspirate || progress.stage === WaterStage.Dispense) ? unit : null;
 }
-export function settledWaterPumpPause(task: SimulationTaskEntity): boolean {
+export function settledWaterBoundaryPause(task: SimulationTaskEntity): boolean {
   const { progress, pause, inflight_unit, status, cancel_intent } = task.value;
   if (status !== TaskStatus.Paused || inflight_unit !== null || cancel_intent || progress?.action !== ActionType.Water
     || progress.pending_unit_id !== null || pause?.reason !== PauseReason.ManualPause || pause.locked || pause.action_id !== progress.action_id) return false;
   const transfer = progress.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null) return false;
+  if (transfer.stage === TransferStage.Pump) {
+    return transfer.confirmed_steps === "0" && (progress.stage === WaterStage.Aspirate || progress.stage === WaterStage.Dispense);
+  }
   return (progress.stage === WaterStage.Aspirate && transfer.stage === TransferStage.Done)
     || (progress.stage === WaterStage.Dispense && transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps);
 }
@@ -77,13 +84,13 @@ class PauseIntake extends WaterIntakeControl<TaskCommitOperation.Pause> {
 }
 class ResumeIntake extends WaterIntakeControl<TaskCommitOperation.Resume> {
   override apply(task: SimulationTaskEntity, now: string) {
-    checkLocal(settledWaterPumpPause(task) && task.value.pause?.allowed_operations.some(operation => operation === TaskAllowedOperation.Resume) === true, Code.InvalidState);
+    checkLocal(settledWaterBoundaryPause(task) && task.value.pause?.allowed_operations.some(operation => operation === TaskAllowedOperation.Resume) === true, Code.InvalidState);
     return settlePauseControl(task, now, TaskStatus.Running);
   }
 }
 class CancelIntake extends WaterIntakeControl<TaskCommitOperation.Cancel> {
   override apply(task: SimulationTaskEntity, now: string) {
-    if (settledWaterPumpPause(task) && task.value.pause?.allowed_operations.includes(TaskAllowedOperation.Cancel)) {
+    if (settledWaterBoundaryPause(task) && task.value.pause?.allowed_operations.includes(TaskAllowedOperation.Cancel)) {
       return settlePauseControl(task, now, TaskStatus.Cancelled);
     }
     checkLocal(runningIntake(task), Code.InvalidState);
@@ -96,7 +103,7 @@ const handlers: { readonly [K in WaitTaskControlOperation]: WaterIntakeControl<K
 function dispatch<K extends WaitTaskControlOperation>(kind: K, task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>) {
   return handlers[kind].apply(task, now, action_id, operation);
 }
-export function prepareWaterPumpControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{
+export function prepareWaterBoundaryControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{
   correlation: Correlation & { operation_id: string }; commit_id: string; now_ms: number;
 }>): Control {
   const { correlation, commit_id, now_ms } = identity, { value } = task, { kind } = operation;

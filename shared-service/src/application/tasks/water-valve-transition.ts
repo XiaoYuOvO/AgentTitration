@@ -2,6 +2,8 @@ import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -28,9 +30,12 @@ export class WaterValveReservation {
       updatedValveTask(task, pending, unit, input.now_ms), reserveValveDevice(device), []));
   }
   settle(current: Pick<WaterValveInput, "task" | "device" | "now_ms">, binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): WaterValveTransition {
-    requireValve(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
+    const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
+    requireValve(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
     const device = settleValveDevice(this.before, current.device, this.unit, binding, saved, commit_id);
     const progress: WaterValveParent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
-    return valveTransition(EffectCommitPhase.Settle, this.unit, current, updatedValveTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    const updated = updatedValveTask(current.task, progress, null, current.now_ms);
+    const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return valveTransition(EffectCommitPhase.Settle, this.unit, current, task, device, [saved.fact.event_id]);
   }
 }

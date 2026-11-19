@@ -76,7 +76,8 @@ export class DropwiseDispenseDriver {
         return structuredClone({ status: Status.Waiting, task: next.task, deadline_at: step.deadline_at, remaining_ms: step.remaining_ms });
       }
       if (!step.done && !step.ok) return this.block(step.code);
-      const control = !step.done && step.pump_receipt && afterPump ? await afterPump(context.task, step.pump_receipt) : null;
+      const control = this.stage === TransferStage.Pump && !step.done && step.settlement_receipt && afterPump
+        ? await afterPump(context.task, step.settlement_receipt) : null;
       if (control !== null && typeof control !== "number") return control;
       const next = this.read(context, session, control ?? (step.done ? 0 : step.task_delta), step.done ? 0 : step.device_delta);
       if (step.done) {

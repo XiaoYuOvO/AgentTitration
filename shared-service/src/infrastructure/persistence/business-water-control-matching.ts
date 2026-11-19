@@ -3,7 +3,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareWaterPumpControl, waterControlUnit } from "../../application/tasks/water-intake-cancel.js";
+import { prepareWaterBoundaryControl, waterControlUnit } from "../../application/tasks/water-intake-cancel.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
@@ -19,7 +19,7 @@ export function waterControlMatches(entities: ReadonlyMap<string, SimulationBusi
   if (kind === TaskCommitOperation.Pause && pause_id === undefined) return false;
   try {
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: pause_id! } : { kind, expected_task_version };
-    return sameValue(draft, prepareWaterPumpControl(task, operation, {
+    return sameValue(draft, prepareWaterBoundaryControl(task, operation, {
       commit_id: draft.commit_id, correlation: draft.correlation, now_ms: Date.parse(change.replacement.value.updated_at),
     }));
   } catch { return false; }

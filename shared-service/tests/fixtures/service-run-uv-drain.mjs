@@ -5,19 +5,33 @@ if (isMainThread) {
   const transport = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-byte-transport.js", import.meta.url).href;
   const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
   const journal = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
-  const observeDispense = new URL(import.meta.url).searchParams.has("water-dispense");
+  const params = new URL(import.meta.url).searchParams;
+  const observeDispense = params.has("water-dispense"), valveOutput = params.get("water-valve");
   registerHooks({ load(url, context, next) {
     if (url === journal && process.send) {
       const original = `${journal}?original`;
       return { format: "module", shortCircuit: true, source: `
         import { JournalDevicePolicy as Actual } from ${JSON.stringify(original)};
+        import { once } from 'node:events';
         export * from ${JSON.stringify(original)};
         export class JournalDevicePolicy extends Actual {
+          #valveControl;
           async recordRegistered(registered, correlation) {
             const result = await super.recordRegistered(registered, correlation);
             const notice = globalThis.atFixtureRegistrationNotices?.get(registered.operation_id);
-            if (correlation.task_id && notice && result.status === 'durable') process.send?.(notice);
+            if (correlation.task_id && notice && result.status === 'durable') {
+              if (notice === 'water_valve_registered') this.#valveControl = once(process, 'message');
+              process.send?.(notice);
+            }
             return result;
+          }
+          async recordObservation(evidence, correlation) {
+            const notice = globalThis.atFixtureRegistrationNotices?.get(evidence.operation_id);
+            if (this.#valveControl && notice === 'water_valve_registered' && evidence.observation.kind === 'terminal') {
+              const [message] = await this.#valveControl;
+              if (message !== 'water_valve_control_committed') throw new Error('Expected water valve control.');
+            }
+            return super.recordObservation(evidence, correlation);
           }
         }
       ` };
@@ -38,7 +52,12 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
-            if (process.send && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
+            if (process.send && ${JSON.stringify(valveOutput)} !== null && input.correlation.task_id
+              && input.command.operation === 'VALVE' && String(input.command.params.pulse_width_us) === ${JSON.stringify(valveOutput)}) {
+              globalThis.atFixtureRegistrationNotices ??= new Map();
+              globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_valve_registered');
+            }
+            if (process.send && ${JSON.stringify(valveOutput)} === null && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               const notice = input.command.operation === 'PAR' ? 'clean_group_registered'
                 : input.command.operation === 'RMOVE' ? 'shake_half_registered'

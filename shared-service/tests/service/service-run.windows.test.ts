@@ -1314,6 +1314,46 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     else expect(saved.device.value.resources.Z.position.value).toBe(0);
     await expect(readFile(join(runtime, "discovery/service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 120000);
+  it.each(["intake-pause-resume", "dispense-cancel"] as const)("加水阀结算边界（%s）", async mode => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
+      credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const cancel = mode === "dispense-cancel";
+    const valveOutput = snapshot.value.actions.transfer_valve!;
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-valve", String(cancel ? valveOutput.dispense_us : valveOutput.intake_us));
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(45000) });
+    const plan = join(runtime, "water-valve-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
+    const [notice] = await registered;
+    expect(notice).toBe("water_valve_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    running.child.send("water_valve_control_committed");
+    const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Water,
+      stage: cancel ? WaterStage.Dispense : WaterStage.Aspirate,
+      transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0", pending_unit_id: null } } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded, 45000);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(saved.device.value.liquid_path.valve.output_us.value).toBe(valveOutput.dispense_us);
+    const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    const pumps = intents.filter(record => record.payload.command.operation === NativeOperation.PumpMove);
+    expect(pumps.map(record => record.payload.command.params)).toEqual((cancel ? [100] : [100, -100])
+      .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
+    if (cancel) expect(intents.at(-1)?.payload.command.operation).toBe(NativeOperation.Valve);
+  }, 120000);
   it("仅库存占用时跳过设备准备，保留占用并继续软件等待", async () => {
     expect((await cli(["init", "--runtime", runtime], false, new URL("../fixtures/service-run-inventory-block.mjs", import.meta.url).href).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),

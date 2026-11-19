@@ -79,13 +79,15 @@ export class WaterDriver {
     const delta = await runWaterIntakeLift({ context: initial, position: this.position, request: this.effectRequest(initial, session) });
     let context = this.read(initial, session, delta.task_delta, delta.device_delta);
     const valve = await this.valve.execute(this.effectRequest(context, session)); if ("code" in valve) throw new WaterExecutionError(valve.code);
-    context = this.read(context, session, 2, 2);
+    const valveControl = await this.afterSettlement(context.task, valve.receipt, session);
+    if (typeof valveControl !== "number") return valveControl;
+    context = this.read(context, session, valveControl, 2);
     this.stage = WaterStage.Aspirate;
     const pump = await this.intakePump.execute(this.effectRequest(context, session)); if ("code" in pump) throw new WaterExecutionError(pump.code);
-    const control = await this.afterPump(context.task, pump.receipt, session);
+    const control = await this.afterSettlement(context.task, pump.receipt, session);
     return typeof control === "number" ? this.read(context, session, control, 2) : control;
   }
-  private async afterPump(before: SimulationTaskEntity, receipt: DurableReceipt, session: Session) {
+  private async afterSettlement(before: SimulationTaskEntity, receipt: DurableReceipt, session: Session) {
     this.ready(session);
     let task = this.options.store.readTask(before.entity_id);
     if (task?.value.status === TaskStatus.Paused) {
@@ -113,7 +115,7 @@ export class WaterDriver {
         continue;
       }
       await this.publish(context, session, batch.draft); context = this.read(context, session, 1, 0); this.stage = WaterStage.Target;
-      const result = await this.dispense.execute(context.childRequest(session.request), (before, receipt) => this.afterPump(before, receipt, session));
+      const result = await this.dispense.execute(context.childRequest(session.request), (before, receipt) => this.afterSettlement(before, receipt, session));
       if ("code" in result) throw new WaterExecutionError(result.code);
       if (!("position_anchor" in result)) return result;
       context = this.read(context, session); check(sameValue(context.task, result.task), Code.StateChanged);

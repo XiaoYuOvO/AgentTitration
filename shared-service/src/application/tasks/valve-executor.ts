@@ -5,7 +5,7 @@ import type { SimulationValveEffectDraft } from "../../../../contracts/src/simul
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
-import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
+import type { DeviceEvidence, DeviceFactRecorder, DeviceTicket, Registered } from "../../ports/device.js";
 import { WaterValveError } from "../actions/valve-context-support.js";
 import { valveEffectDraft } from "./valve-effect-draft.js";
 import { createValveReservation } from "./valve-reservation.js";
@@ -16,6 +16,7 @@ import type { ValveExecutorScope } from "./valve-executor-scope.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "./water-valve-execution.js";
 import type { WaterValveBlockedCode, WaterValveExecutionResult, WaterValveExecutorOptions } from "./water-valve-execution.js";
 
+class ValveGenerationChanged extends Error {}
 type Failure = Exclude<WaterValveExecutionResult, { status: Status.Succeeded }>;
 type Stage<A extends ValveAction> = Readonly<{ request: ValveExecutionRequest<A>; reservation: ValveReservation; draft: SimulationValveEffectDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
@@ -105,17 +106,27 @@ export abstract class ValveExecutor<A extends ValveAction> {
       || terminal.communication_generation !== stage.generation || terminal.pico_request_id !== registration.registered.pico_request_id
       || evidence.observation.kind !== ObservationKind.Terminal || !sameValue(terminal.result, evidence.observation.result)) return this.block(Code.DeviceTerminalUnavailable);
     if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.authorized(stage.epoch)) return this.block(Code.ObservationNotDurable);
-    const current = this.context(stage.request);
-    if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
-    try {
+    return this.settleRegistered(stage, registration.registered, saved);
+  }
+  private async settleRegistered(stage: Stage<A>, registered: Registered,
+    saved: Extract<Awaited<ReturnType<DeviceFactRecorder["recordObservation"]>>, { status: SavedObservationStatus.Saved }>): Promise<WaterValveExecutionResult> {
+    const { unit } = stage.reservation, store = this.options.store;
+    const build = () => {
+      const current = this.context(stage.request);
+      if (!current || this.options.device.snapshot().communication_generation !== stage.generation) throw new ValveGenerationChanged();
       const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
         service_instance_id: this.options.service_instance_id, communication_generation: stage.generation,
-        pico_request_id: registration.registered.pico_request_id }, saved, stage.request.settle_commit_id);
-      const draft = valveEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
-      const receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
+        pico_request_id: registered.pico_request_id }, saved, stage.request.settle_commit_id);
+      return valveEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
+    };
+    try {
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
+      const receipt = this.receipt(result, stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
-      if (error instanceof WaterValveError) return this.block(error.code); throw error;
+      if (error instanceof ValveGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      if (error instanceof WaterValveError) return this.block(error.code);
+      return this.block(Code.SettleNotDurable);
     }
   }
   private block(code: WaterValveBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }
