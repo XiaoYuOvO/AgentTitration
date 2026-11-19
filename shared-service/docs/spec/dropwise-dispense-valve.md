@@ -20,7 +20,7 @@ DropwiseDispenseValveReservation复用ValveUnit及原两实体流程。预留保
 
 unit.next_progress保存Dispense/pump，父node_index加1。本次选量、零确认量、份下标、份量、份内和累计已送量、批次及目标预算保持原值。
 
-成功结算须当前任务和设备仍等于原预留，派发身份、持久化事实与完整VALVE OK终态匹配。输出、递增阀版本和稳定时长使用原valve_before基值核对。结算清空两级在途，刷新完整intake依赖，内容、预算与库存原值保留。
+成功结算要求设备等于原预留值，任务等于原预留值或仅包含登记后接受的[管理意图](<service-dropwise.md#后台执行与原期限>)。结算核对派发身份和 VALVE OK 事实，再按原液路基值核对输出、递增阀版本和稳定时长。结算清空两级在途，刷新取液依赖并保存任务状态。
 
 ## 工厂、发送和恢复
 

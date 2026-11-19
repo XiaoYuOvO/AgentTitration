@@ -18,7 +18,7 @@ DropwiseIntakeValveContext 接收当前任务和设备及可选固定定义，�
 
 DropwiseIntakeValveReservation 复用原 ValveUnit 及两实体提交流程。预留保存父和传输在途，阀输出及整体液路按原规则标为 operation_unknown，针筒内容保持原值。unit.next_progress 为 Aspirate/pump，父 node_index 增加 1，份下标、份量、份内已送量、累计已送量、批次下标和传输选量及确认量保持原值。
 
-成功结算要求当前任务和设备仍等于预留，派发身份、事实及完整 VALVE OK 终态匹配。复用原 valve_before 基值、输出、递增阀版本及稳定时长核对。结算清空两级在途，刷新完整 intakeDependencyVersions，保留来源库存捕获元数据与内部切阀的液路依据。
+成功结算要求设备等于原预留值，任务等于原预留值或仅包含登记后接受的[管理意图](<service-dropwise.md#后台执行与原期限>)。结算核对原派发身份与 VALVE OK 事实，再按原液路基值核对输出、递增阀版本和稳定时长。结算清空两级在途，刷新取液依赖，同步保存任务状态和液路依据。
 
 ## 静态工厂与发送
 
