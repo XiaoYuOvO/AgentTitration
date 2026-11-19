@@ -260,7 +260,8 @@ export class ServiceApplication implements ServiceApplicationPort {
         const task = this.options.store.readTask(task_id);
         if (task === null) return error(ApiErrorCode.TaskNotFound, "任务不存在。");
         const wait = this.wait;
-        if (wait?.task_id !== task_id || this.blocked.has(task_id)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受等待控制。");
+        if (wait?.task_id !== task_id || !wait.runner.manages(task) || this.blocked.has(task_id))
+          return error(ApiErrorCode.TaskStateConflict, "当前任务不接受等待控制。");
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         try {
           const request = wait.runner.prepare(operation, normalized, { task_id, action_id: task.value.action_ids[task.value.action_index]!,
@@ -349,7 +350,11 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private start(prepared: PreparedServiceTask): void {
     const task_id = prepared.draft.changes[0].entity_id;
-    this.track(task_id, () => prepared.drive(this.commits, this.serial));
+    this.track(task_id, () => prepared.drive(this.commits, this.serial, runner => this.bindWaitStep(task_id, runner)));
+  }
+  private bindWaitStep(task_id: string, runner: ServiceWaitRun | null): void {
+    if (runner !== null && this.active === task_id) this.wait = { task_id, runner };
+    else if (this.wait?.task_id === task_id) this.wait = null;
   }
   private track(task_id: string, drive: () => Promise<ServiceTaskFailureCode | null>): void {
     const pending = drive().catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {

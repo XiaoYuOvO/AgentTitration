@@ -60,9 +60,11 @@ export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
 type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked
   | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
 export type ServiceTaskFailureCode = ServiceSequenceCode | TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
+type BindWaitStep = (runner: ServiceWaitRun | null) => void;
+type SequenceStep = (store: SimulationBusinessPort, serial: SerialCoordinator, bindWaitStep: BindWaitStep) => Promise<ServiceTaskFailureCode | null>;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   wait?: ServiceWaitRun;
-  drive: (store: SimulationBusinessPort, serial: SerialCoordinator) => Promise<ServiceTaskFailureCode | null>;
+  drive: SequenceStep;
 }>;
 function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
   const fixed = options.resources(), task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
@@ -124,13 +126,16 @@ class WaterServiceTaskDriver extends ServiceTaskDriver {
   }
 }
 export enum ServiceSequenceCode { InvalidHandoff = "invalid_handoff" }
-type SequenceStep = (store: SimulationBusinessPort, serial: SerialCoordinator) => Promise<ServiceTaskFailureCode | null>;
 type SequenceAction = ActionType.Wait | ActionType.Water;
 const sequenceSteps: Readonly<Record<SequenceAction,
   (options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity) => SequenceStep>> = Object.freeze({
   [ActionType.Wait]: (options, prepared, task) => {
     const wait = new ServiceWaitRun(options, task, prepared.node_ids, prepared.draft.correlation);
-    return (_store, serial) => wait.drive(serial);
+    return async (_store, serial, bindWaitStep) => {
+      bindWaitStep(wait);
+      try { return await wait.drive(serial); }
+      finally { bindWaitStep(null); }
+    };
   },
   [ActionType.Water]: waterAction,
 });
@@ -148,16 +153,16 @@ class WaitWaterSequenceDriver extends ServiceTaskDriver {
     const action = task.value.plan.move_list[0]?.action;
     if (!sequenceAction(action)) throw new WaterLifecycleError(WaterLifecycleErrorCode.InvalidState);
     const first = sequenceSteps[action](options, prepared, task);
-    return { ...prepared, drive: (store, serial) => this.drive(options, prepared, task, first, store, serial) };
+    return { ...prepared, drive: (...runtime) => this.drive(options, prepared, task, first, runtime) };
   }
   private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, initial: SimulationTaskEntity,
-    first: SequenceStep, store: SimulationBusinessPort, serial: SerialCoordinator): Promise<ServiceTaskFailureCode | null> {
+    first: SequenceStep, runtime: Parameters<SequenceStep>): Promise<ServiceTaskFailureCode | null> {
     let task = initial, step = first;
     while (!options.shutdown_signal?.aborted) {
-      const failure = await step(store, serial);
+      const failure = await step(...runtime);
       if (failure !== null) return failure;
-      const current = store.readTask(task.entity_id);
-      if (current?.value.status === TaskStatus.Succeeded) return null;
+      const current = runtime[0].readTask(task.entity_id);
+      if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
       if (options.shutdown_signal?.aborted) break;
       if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
         || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;

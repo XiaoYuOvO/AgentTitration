@@ -25,6 +25,12 @@ export class ServiceWaitRun {
 
   private context(task: SimulationTaskEntity) { return { ...this.options.context(task), now_ms: this.options.clock.now() }; }
 
+  manages(task: SimulationTaskEntity): boolean {
+    const current = this.runner.status().task;
+    return current.entity_id === task.entity_id && current.version === task.version
+      && task.value.plan.move_list[task.value.action_index]?.action === ActionType.Wait;
+  }
+
   prepare(kind: WaitTaskControlOperation, input: WaitTaskControlInput, correlation: Correlation): LocalTaskRequest {
     const task = this.runner.status().task;
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version: input.expected_task_version, pause_id: this.options.uuid() }
