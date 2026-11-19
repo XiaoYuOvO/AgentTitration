@@ -13,6 +13,7 @@ import { prepareVisionWindowCommit } from "../../application/tasks/prepare-visio
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import type { SavedRefillValve } from "../../application/tasks/prepare-refill-vision-window.js";
+import type { SavedFinalReviewStart, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import type { InitialVisionWindowCommit, NextVisionWindowCommit, RefillVisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -65,7 +66,15 @@ export class VisionReadyLedger {
   private keys = new Set<string>();
   private epochs = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
-  rememberFinalReviewKey(key: string): void { this.keys.add(key); }
+  private finalReviews = new Map<string, SavedFinalReviewStart>();
+  rememberFinalReview(draft: TitrationFinalReviewStartCommit, receipt: DurableReceipt): void {
+    this.keys.add(draft.settlement_keys[0]);
+    this.finalReviews.set(receipt.event_id, immutableCopy({ draft, receipt }));
+  }
+  readFinalReview(event_id: string): SavedFinalReviewStart | null {
+    const saved = this.finalReviews.get(event_id);
+    return saved ? structuredClone(saved) : null;
+  }
   readWindow(commit_id: string): SavedVisionWindow | null { const value = this.windows.get(commit_id); return value ? structuredClone(value) : null; }
   readLatestWindow(task_id: string): SavedVisionWindow | null { const id = this.latestWindow.get(task_id); return id === undefined ? null : this.readWindow(id); }
   matchesWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, readRefill: ReadRefillWindowBasis, draft: VisionWindowCommit): boolean {
@@ -115,7 +124,8 @@ export class VisionReadyLedger {
   fork(): VisionReadyLedger {
     const copy = new VisionReadyLedger(); copy.observations = new Map([...this.observations].map(([key, value]) => [key, immutableCopy(value)]));
     copy.latest = new Map(this.latest); copy.windows = new Map([...this.windows].map(([key, value]) => [key, immutableCopy(value)]));
-    copy.latestWindow = new Map(this.latestWindow); copy.keys = new Set(this.keys); copy.epochs = new Set(this.epochs); return copy;
+    copy.latestWindow = new Map(this.latestWindow); copy.keys = new Set(this.keys); copy.epochs = new Set(this.epochs);
+    copy.finalReviews = new Map(this.finalReviews); return copy;
   }
   prepare(entities: Entities, ready: VisionReady, service_instance_id: string): PreparedVisionObservation | WriteResult {
     try {

@@ -1,16 +1,17 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationLifecycleCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { prepareTitrationIntakeCommit } from "../../application/tasks/titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "../../application/tasks/titration-target-commit.js";
 import { prepareTitrationFinalReview } from "../../application/tasks/prepare-titration-final-review.js";
+import { prepareFinalReviewResolution } from "../../application/tasks/resolve-titration-final-review.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import type { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { sameValue } from "../../domain/collections.js";
 import { titrationInspectionMatches } from "./business-titration-inspection-matching.js";
 import type { TitrationRefillLedger, TitrationRefillState } from "./titration-refill-ledger.js";
 
-type State = TitrationRefillState & Readonly<{ refills: TitrationRefillLedger; windows: Pick<VisionReadyLedger, "readLatest"> }>;
+type State = TitrationRefillState & Readonly<{ refills: TitrationRefillLedger; windows: Pick<VisionReadyLedger, "readLatest" | "readFinalReview"> }>;
 type CommitMap = { [O in TitrationLifecycleOperation]: Extract<TitrationLifecycleCommit, { payload: { operation: O } }> };
 abstract class TitrationLifecycleMatcher<O extends TitrationLifecycleOperation> { abstract matches(state: State, draft: CommitMap[O]): boolean; }
 class InspectMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.Inspect> {
@@ -52,9 +53,25 @@ class FinalReviewStartMatcher extends TitrationLifecycleMatcher<TitrationLifecyc
     }));
   }
 }
+class FinalReviewResolutionMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.ResolveFinalReview> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.ResolveFinalReview]): boolean {
+    const { binding, start_event_id, final_review_id, outcome, pause_id, now_ms } = draft.payload;
+    const saved = state.windows.readFinalReview(start_event_id);
+    const task = state.entities.get(`task/${binding.task_id}`);
+    if (!saved || task?.entity_kind !== EntityKind.Task) return false;
+    if (outcome !== FinalReviewOutcome.Timeout) {
+      const ready = state.windows.readLatest(binding.task_id);
+      if (!ready || !sameVisionScope(ready.ready.binding, binding)) return false;
+    }
+    return sameValue(draft, prepareFinalReviewResolution(task, saved, {
+      commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, final_review_id, outcome, pause_id, now_ms,
+    }));
+  }
+}
 const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycleMatcher<O> } = Object.freeze({
   [TitrationLifecycleOperation.Inspect]: new InspectMatcher(), [TitrationLifecycleOperation.PrepareIntake]: new IntakeMatcher(), [TitrationLifecycleOperation.PrepareTarget]: new TargetMatcher(), [TitrationLifecycleOperation.PrepareRefill]: new RefillMatcher(),
   [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartMatcher(),
+  [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionMatcher(),
 });
 function matches<O extends TitrationLifecycleOperation>(operation: O, state: State, draft: CommitMap[O]): boolean { return matchers[operation].matches(state, draft); }
 export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleCommit): boolean {

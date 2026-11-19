@@ -20,6 +20,9 @@ import type { VisionWindowIdentity } from "../../../../contracts/src/vision-wind
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
+import { prepareFinalReviewResolution } from "../../application/tasks/resolve-titration-final-review.js";
+import type { FinalReviewResolutionInput } from "../../application/tasks/resolve-titration-final-review.js";
+import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationRefillWriteSchema } from "../../../../contracts/src/titration-refill.js";
 import type { TitrationRefillWriteInput } from "../../../../contracts/src/titration-refill.js";
@@ -85,7 +88,10 @@ function connectedVisionBinding(session: TitrationVisionSession, binding_id: str
   try { return TitrationVisionSession.prototype.connectedBinding.call(session, binding_id); } catch { return null; }
 }
 function requiresVisionGuard(snapshot: CommitSnapshot): boolean {
-  return snapshot.draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(snapshot.draft) || isTitrationRefill(snapshot.draft);
+  const draft = snapshot.draft;
+  return draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(draft) || isTitrationRefill(draft)
+    || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
+      && draft.payload.outcome !== FinalReviewOutcome.Timeout);
 }
 function ownedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
   if (!(session instanceof TitrationVisionSession)) return null;
@@ -297,6 +303,26 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, connected);
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid refill vision window.")); }
+  }
+
+  resolveTitrationFinalReview(session: TitrationVisionSession, binding_id: string, start_event_id: string,
+    input: FinalReviewResolutionInput): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending || input.outcome === FinalReviewOutcome.Timeout) {
+      return Promise.resolve(this.rejected("Vision conclusions require an active simulation journal."));
+    }
+    const saved = this.business.readFinalReview(start_event_id);
+    if (!saved || saved.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current durable final review required."));
+    const binding = saved.draft.payload.binding;
+    const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+    const task = this.business.readTask(binding.task_id);
+    if (!task || !connected()) return Promise.resolve(this.rejected("Current task and connected final review binding required."));
+    try {
+      const snapshot = snapshotBusinessCommit(prepareFinalReviewResolution(task, saved, input), true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, connected);
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review resolution.")); }
   }
 
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {

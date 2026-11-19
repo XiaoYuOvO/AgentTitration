@@ -37,6 +37,7 @@ import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
 import { TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -104,12 +105,17 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
        || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete)
         || (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.Complete))
       ? { event_id: draft.payload.completion_event_id, previous: null }
-      : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null } : null;
+      : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null }
+       : draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
+         ? { event_id: draft.commit_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
 function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: string | undefined, result: ActionResult | null): boolean {
   if (entity.entity_kind === EntityKind.Task) return taskReferencesMatch(entity, task_id, result);
   return entity.entity_id === (entity.entity_kind === EntityKind.Device ? entity.value.device_id : entity.value.source_id);
+}
+function isFinalReviewStart(draft: SimulationBusinessCommit): draft is TitrationFinalReviewStartCommit {
+  return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview;
 }
 function isDeviceEffect(draft: SimulationBusinessCommit): draft is SimulationEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === TaskCommitOperation.Advance
@@ -139,6 +145,7 @@ export class BusinessCommitState {
   readTitrationSegment(request_id: string) { return this.segmentLedger.read(request_id); }
   readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
   readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
+  readFinalReview(event_id: string) { return this.visionLedger.readFinalReview(event_id); }
   readVisionWindow(commit_id: string) { return this.visionLedger.readWindow(commit_id); }
   readLatestVisionWindow(task_id: string) { return this.visionLedger.readLatestWindow(task_id); }
   prepareVisionReady(ready: VisionReady, service_instance_id: string) { return this.visionLedger.prepare(this.entities, ready, service_instance_id); }
@@ -406,9 +413,7 @@ export class BusinessCommitState {
     this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
     this.refillLedger.remember(draft, receipt);
     if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
-    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview) {
-      this.visionLedger.rememberFinalReviewKey(draft.settlement_keys[0]!);
-    }
+    if (isFinalReviewStart(draft)) this.visionLedger.rememberFinalReview(draft, receipt);
   }
 
   private initializationMatches(draft: SimulationInitializationDraft): boolean {

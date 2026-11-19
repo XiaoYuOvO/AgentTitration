@@ -2,13 +2,15 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TProperties, TUnion } from "@sinclair/typebox";
 import { PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
+import type { DurableReceipt } from "./journal.js";
 import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "./journal-schema.js";
 import { RecoveryInputSchema } from "./recovery-input.js";
 import { TaskEntityChangeSchema } from "./task-commit.js";
 import { TitrationSegmentRequestSchema } from "./titration-segment.js";
 import { VisionBindingSchema } from "./vision-session.js";
 
-export enum TitrationLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", PrepareRefill = "prepare_refill", BeginFinalReview = "begin_final_review" }
+export enum TitrationLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", PrepareRefill = "prepare_refill", BeginFinalReview = "begin_final_review", ResolveFinalReview = "resolve_final_review" }
+export enum FinalReviewOutcome { NeedsMore = "needs_more", Completed = "completed", Timeout = "final_review_timeout" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -54,8 +56,17 @@ export const TitrationFinalReviewStartCommitSchema = closed({ event_type: Type.L
 const reviewEnvelope = createJournalRecordSchema(JournalEventType.TitrationLifecycleCommitted, closed({ ...reviewPayload.properties, ...refillFields }));
 export const TitrationFinalReviewStartRecordSchema = closed({ ...reviewEnvelope.properties, correlation: reviewCorrelation });
 export type TitrationFinalReviewStartCommit = DeepReadonly<Static<typeof TitrationFinalReviewStartCommitSchema>>;
-export const TitrationLifecycleCommitSchema: TUnion<[typeof TitrationInspectionCommitSchema, typeof TitrationIntakeCommitSchema, typeof TitrationTargetCommitSchema, typeof TitrationRefillCommitSchema, typeof TitrationFinalReviewStartCommitSchema]>
-  = Type.Union([TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema]);
-export const TitrationLifecycleRecordSchema: TUnion<[typeof TitrationInspectionRecordSchema, typeof TitrationIntakeRecordSchema, typeof TitrationTargetRecordSchema, typeof TitrationRefillRecordSchema, typeof TitrationFinalReviewStartRecordSchema]>
-  = Type.Union([TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema]);
-export type TitrationLifecycleCommit = TitrationInspectionCommit | TitrationIntakeCommit | TitrationTargetCommit | TitrationRefillCommit | TitrationFinalReviewStartCommit;
+const resolvePayload = closed({ operation: Type.Literal(TitrationLifecycleOperation.ResolveFinalReview), action_result: Type.Null(),
+  binding: VisionBindingSchema, start_event_id: Uuid, final_review_id: Uuid, outcome: Type.Enum(FinalReviewOutcome),
+  pause_id: Type.Union([Uuid, Type.Null()]), now_ms: RecoveryInputSchema.properties.now_ms });
+export const TitrationFinalReviewResolutionCommitSchema = closed({ event_type: Type.Literal(JournalEventType.TitrationLifecycleCommitted),
+  correlation: reviewCorrelation, ...refillFields, payload: resolvePayload });
+const resolveEnvelope = createJournalRecordSchema(JournalEventType.TitrationLifecycleCommitted, closed({ ...resolvePayload.properties, ...refillFields }));
+export const TitrationFinalReviewResolutionRecordSchema = closed({ ...resolveEnvelope.properties, correlation: reviewCorrelation });
+export type TitrationFinalReviewResolutionCommit = DeepReadonly<Static<typeof TitrationFinalReviewResolutionCommitSchema>>;
+export type SavedFinalReviewStart = Readonly<{ draft: TitrationFinalReviewStartCommit; receipt: DurableReceipt }>;
+export const TitrationLifecycleCommitSchema: TUnion<[typeof TitrationInspectionCommitSchema, typeof TitrationIntakeCommitSchema, typeof TitrationTargetCommitSchema, typeof TitrationRefillCommitSchema, typeof TitrationFinalReviewStartCommitSchema, typeof TitrationFinalReviewResolutionCommitSchema]>
+  = Type.Union([TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema, TitrationFinalReviewResolutionCommitSchema]);
+export const TitrationLifecycleRecordSchema: TUnion<[typeof TitrationInspectionRecordSchema, typeof TitrationIntakeRecordSchema, typeof TitrationTargetRecordSchema, typeof TitrationRefillRecordSchema, typeof TitrationFinalReviewStartRecordSchema, typeof TitrationFinalReviewResolutionRecordSchema]>
+  = Type.Union([TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema]);
+export type TitrationLifecycleCommit = TitrationInspectionCommit | TitrationIntakeCommit | TitrationTargetCommit | TitrationRefillCommit | TitrationFinalReviewStartCommit | TitrationFinalReviewResolutionCommit;

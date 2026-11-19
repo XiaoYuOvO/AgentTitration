@@ -7,7 +7,9 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
-import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../contracts/src/task-state.js";
+import { FinalReviewOutcome, TitrationFinalReviewResolutionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationConclusion } from "../../../contracts/src/titration-progress.js";
 import type { SavedTitrationSegment } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
@@ -15,6 +17,7 @@ import { NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, VisionConte
 import type { NextVisionWindowCommit, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import { prepareNextVisionWindowCommit } from "../../src/application/tasks/prepare-next-vision-window.js";
 import { prepareTitrationFinalReview } from "../../src/application/tasks/prepare-titration-final-review.js";
+import { prepareFinalReviewResolution } from "../../src/application/tasks/resolve-titration-final-review.js";
 import { TitrationSegmentErrorCode } from "../../src/application/tasks/titration-segment-context.js";
 import { TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
 import type { TitrationSegmentExecutionRequest } from "../../src/application/tasks/titration-segment-execution.js";
@@ -304,6 +307,57 @@ describe("后续机械就绪窗口与连续加液段", () => {
         expect(after.inventories).toEqual(before.inventories);
         expectReplay(env);
       }
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
+
+  it.each([FinalReviewOutcome.Completed, FinalReviewOutcome.NeedsMore, FinalReviewOutcome.Timeout])("真实预算耗尽的最终判断结算并重放（%s）", async outcome => {
+    const env = await titrationSegmentRuntime(false, "1151");
+    try {
+      const request = env.request(0.000575);
+      expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, request)).status).toBe(Status.Succeeded);
+      const settled = env.writer.readTitrationSegment(request.request.request_id)!;
+      const start = prepareTitrationFinalReview(env.current(), settled, {
+        commit_id: id(), operation_id: id(), final_review_id: id(), now_ms: identity(env).now_ms,
+      });
+      const started = await env.writer.commit(start);
+      if (started.status !== WriteStatus.Durable) throw new Error(JSON.stringify(started));
+      const before = visionObservationViews(env), parent = segmentParent(before), review = parent.final_review!;
+      const deadline = Date.parse(review.deadline_at), timeout = outcome === FinalReviewOutcome.Timeout;
+      const input = { commit_id: id(), operation_id: id(), final_review_id: review.final_review_id, outcome,
+        pause_id: outcome === FinalReviewOutcome.Completed ? null : id(), now_ms: timeout ? deadline : deadline - 1 };
+      const resolve = () => env.writer.resolveTitrationFinalReview(env.session, env.binding_id, started.receipt.event_id, input);
+      const saved = { draft: start, receipt: started.receipt }, draft = prepareFinalReviewResolution(before.task, saved, input);
+      const prefix = Buffer.from(env.files.bytes);
+      expect(() => prepareFinalReviewResolution(before.task, saved, { ...input, now_ms: timeout ? deadline - 1 : deadline })).toThrow();
+      if (!timeout) {
+        expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
+        expect((await env.writer.resolveTitrationFinalReview(env.session, id(), started.receipt.event_id, input)).status).toBe(WriteStatus.Rejected);
+      } else {
+        env.vision.disconnect();
+        const late = { ...input, outcome: FinalReviewOutcome.NeedsMore, now_ms: deadline - 1 };
+        expect((await env.writer.resolveTitrationFinalReview(env.session, env.binding_id, started.receipt.event_id, late)).status).toBe(WriteStatus.Rejected);
+      }
+      expect(env.files.bytes).toEqual(prefix);
+      const result = timeout ? await env.writer.commit(draft) : await resolve();
+      if (result.status !== WriteStatus.Durable) throw new Error(JSON.stringify(result));
+      const after = visionObservationViews(env);
+      expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+      expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
+      if (outcome === FinalReviewOutcome.Completed) {
+        expect(segmentParent(after)).toMatchObject({ stage: TitrationStage.Residue, final_review: { conclusion: TitrationConclusion.Completed },
+          endpoint: { conclusion: TitrationConclusion.Completed, event_id: result.receipt.event_id } });
+      } else {
+        expect(after.task.value).toMatchObject({ status: TaskStatus.Paused, pause: { pause_id: input.pause_id, reason: PauseReason.BudgetExhausted,
+          allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.ReviseBudget],
+          required_items: [{ kind: TaskRequirementKind.BudgetRevision, action_id: parent.action_id, plan_revision: parent.plan_revision }] } });
+        expect(segmentParent(after).final_review?.conclusion).toBe(timeout ? null : TitrationConclusion.NeedsMore);
+      }
+      expectReplay(env);
+      const record = createValidator(TitrationFinalReviewResolutionRecordSchema)(JSON.parse(env.files.bytes.subarray(prefix.length).toString("utf8")));
+      if (!record.valid) throw new Error("Expected a final review resolution record.");
+      const altered = structuredClone(record.value);
+      Reflect.set(altered.payload, "start_event_id", id());
+      expect(() => replayVisionObservation(env, prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
