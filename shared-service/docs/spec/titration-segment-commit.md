@@ -16,7 +16,11 @@ SavedTitrationSegment按request_id保存原Reserve草稿/回执及可空Settle�
 
 独立TitrationSegmentLedger保存原预留前任务/设备、原窗口、请求、阶段记录与已消费窗口。Reserve从实际私存实体和该任务最后窗口重建TitrationSegmentReservation，并要求窗口仍为latest、原绑定一致、请求/操作/窗口未消费且全部任务无在途单元。重建完整草稿逐值比较；公开DTO不能替代私存。
 
-Settle从原私存基值重建同一个预留，实际当前两实体仍须相同。事实先按request_id、vision_session_id及logical_operation_id过滤，再由reservedEffectEvidence核对原预留、命令、成员影响、快照哈希、资源、服务/代次/编号及意图→登记→终态的严格日志顺序。复用纯成功结算重建全部草稿。UNKNOWN、部分量、事实缺失及篡改不产生成功计量。
+Settle 从原私存基值重建预留，实际当前两实体须等于预留结果。事实按 request_id、vision_session_id 和 logical_operation_id 过滤。reservedEffectEvidence 核对原预留、命令、成员影响、快照哈希、资源、服务实例、通信代次、编号及意图、登记、终态的日志顺序。完整完成的 Settle 继续使用一个原 PMOVE 终态引用。受控急刹的 Settle 使用两个不同的引用，依次为原 PMOVE 终态和直接取得的 ABORT 终态。两条路径使用同一段的 Settle 阶段键。
+
+急刹结算核对 ABORT 的独立意图、登记和直接终态属于原任务、动作及请求范围。ABORT 使用同一通信代次、不同的操作 ID 和较新的 Pico 编号，意图的 target_operation_id 和 target_id 分别匹配原段操作 ID 和 Pico 编号。控制意图使用相同快照，保持空单元、空资源、空成员与空预留引用。原登记先于控制意图，原终态先于控制终态，两条终态属于同一存储代次。RESULT 读回保留为诊断事实。账本从私存事实重建候选并逐值比较，缺失或不一致的证据保留预留供处置。
+
+受控急刹结算适用于已确认部分执行量的模拟单泵 SYRINGE 段，包含零步执行。完整完成采用原结算。急刹后以 [有限段计量规则](<titration-segment.md#受控急刹计量>) 更新任务和液路，窗口保持关闭。运行期停止触发、未发送撤回、补取急刹与视觉响应分别接入。
 
 索引和基值在append+sync成功后与实体一起发布，fork深复制；同步失败保持旧实体/索引及持久边界。完整replay沿用同一重算。正式恢复保留段历史、在途与预算占用，任务中断及物理失效后不能用旧候选继续结算或自动重发。
 
