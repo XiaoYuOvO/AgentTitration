@@ -16,6 +16,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_lab_diagnostics | service 分区，读取当前实例与实际支持能力 | GET /service |
 | pause_execution、resume_execution、cancel_execution | 管理全等待任务。resume_execution 也可显式恢复预算已修订的滴定 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
+| query_lab_data | `vision_projects` 分区读取指定项目的固定版本 | GET /vision/projects/:project_id/versions/:version |
 
 其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
@@ -155,7 +156,7 @@ submit_device_reconciliation 需要 reconciliation_id、service_instance_id、ex
 
 ## 数据与视觉项目工具
 
-query_lab_data 的 section 为 drugs、batches、sources、inventory、layout、vision_models、vision_projects 或 schemas。可按实体 ID 查询详情；列表使用 limit、cursor。schemas 只返回指定资源或操作的 schema。项目详情需明确 ID 与版本。
+`query_lab_data` 的 section 为 drugs、batches、sources、inventory、layout、vision_models、vision_projects 或 schemas。详情查询使用该分区的实体标识，列表使用 `limit` 和 `cursor`。`schemas` 返回指定资源或操作的 Schema。M1 固定项目版本查询使用 `section=vision_projects`、`vision_project_id` 和 `vision_project_version`，返回完整的[固定项目内容](<../../../docs/spec/vision-projects.md#项目接口>)。
 
 edit_lab_data 接收 mode=preview 或 commit，默认 preview，以及 changes、reason、authorization_source。commit 需公共写请求字段和受影响实体的预期版本。库存使用 replenish、count、replace_batch 操作，语义见[数据契约](<../../../docs/spec/lab-data.md>)。
 

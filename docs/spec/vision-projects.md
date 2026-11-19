@@ -106,7 +106,9 @@ DrainFirst 表示滴定前预吸液，依据见[命令分派](<H:/CSharpProjects
 | GET /v1/vision/projects/{project_id}/versions/{version} | 读取固定完整版本 |
 | POST /v1/vision/projects/{project_id}/versions | 检查 expected_project_version 后创建新版本 |
 
-MCP 与 management 可读写项目，vision 只取得当前绑定版本。写入使用公共实例、请求字段并保存 reason 和 authorization_source。创建和修改均有界校验，不登记设备运动。
+MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前绑定版本。固定版本查询按项目 UUID 和正整数版本精确匹配，返回 `VisionProjectSnapshot` 中的固定内容和 `content_hash`，未找到时返回 `NOT_FOUND`。M1 模拟服务从已校验的运行时视觉资源读取项目。CLI 命令为 `vision project get --runtime <目录> --project-id <UUID> --version <版本>`。
+
+写入使用公共实例、请求字段并保存 reason 和 authorization_source。创建和修改均有界校验，不登记设备运动。
 
 创建结果返回 vision_project_id、vision_project_version、内容哈希和查询入口。项目创建不代表任务已执行或 C# 已就绪。
 
