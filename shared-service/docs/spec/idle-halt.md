@@ -4,7 +4,7 @@
 
 模拟设备接入 HALT 0,state_version 及正式结果。observe 保留 UV 停止投影，[三泵停止确认](<pump-stop-commit.md>)通过显式操作扩大提交范围。模拟停止完成后可显式 RECOVER 返回 UNARMED。行为遵守[HALT 契约](<../../../docs/spec/at1-control.md#halt-设备停止与控制竞争>)。
 
-指定普通目标的 HALT、完整 RESULT 控制查询和故障处置按后续片段接入。对应请求保留未支持语义。CAPS 的 can_halt 继续为 false，避免把空槽停止能力当作运行中停止能力。[独立模拟 UV 服务](<runtime-uv-service.md>)使用无活动停止建立准备依据。
+[独立模拟 UV 服务](<runtime-uv-service.md>)使用无活动 HALT 建立准备依据。主机结果解码同时覆盖指定 PMOVE 目标的 HALT。CAPS 的 can_halt 保持 false，直到模拟执行与停止处置均可用。
 
 ## 模拟停止事务
 
@@ -20,7 +20,9 @@ RECOVER 仍先检查空槽和版本。只有停止已确认、mode=HOLD 且无�
 
 ## 结果与事实
 
-HALT 结果解析器只接入无活动目标。保留状态版本、模式、两板停止状态和空目标字段。OK 必须具有 F、BOARD、两板 CONFIRMED 及 HOLD 或 FAULT 模式。FAILED、UNKNOWN 保留原字段与不确定性。嵌套普通目标结果继续返回未支持。
+HALT 结果保留状态版本、模式和两板停止状态。成功结果要求 F、BOARD、两板 CONFIRMED 及 HOLD 或 FAULT 模式。FAILED 和 UNKNOWN 保留原始停止状态及结果依据。
+
+无活动目标结果要求空目标字段。指定 PMOVE 的结果要求正目标编号、TERMINAL 阶段和原单元的终态码。解码器使用 PMOVE 的结果格式解析附带的原单元证据。其他普通目标的结果保持未支持。验收核对 HALT 成功与原单元执行量未知可同时成立、缺失原单元证据时拒绝结果，以及无活动目标的既有解码。
 
 M1DeviceObservationSchema 增加无活动 HALT 和 RECOVER 终态。reason 沿用 AT1 外部扩展边界。DeviceStateObservationSchema 只接受成功且两板确认的无活动 HALT。RECOVER 只作原始事实；当前模式与许可仍由新鲜 SYSTEM 查询更新。
 
