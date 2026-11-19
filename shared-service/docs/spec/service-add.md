@@ -26,7 +26,9 @@ AddServiceTaskDriver 使用原实例循环执行。Waiting 返回后，按 deadl
 
 到期后先读回当前已发布任务，再使用当前 task_version 继续原父请求。原工厂保留固定定义及两种代次，当前状态与失败语义仍由 AddDriver 核对。提前醒来时继续遵守原期限，不改变 deadline_at。
 
-Succeeded 结束后台执行。只有已发布任务终态允许原协调器释放名额。Paused 结束当前后台调用，并报告有限 ServiceAddTaskCode.TaskPaused，任务保留原暂停及名额。Rejected、Blocked 或异常沿用原服务错误保留规则，服务不自动重试失败阶段。
+添加的前置与后置清洗沿用[双泵整组边界](<service-clean.md#后台执行与完成>)。控制请求在整组登记刷盘后保存，两个成员和组终态均完整成功后才完成暂停或取消。结算保留父动作进度、原药品预算及清洗库存结果，并将清洗子进度推进到 LiftAfter。恢复从同一循环的 LiftAfter 继续。取消保留已确认的药品和清洗结果，结束剩余步骤。
+
+Succeeded 与 Cancelled 结束后台执行。只有已发布任务终态允许原协调器释放名额。整组边界手动暂停时，后台保留名额和同一驱动实例，等待已发布的控制结果或服务退出。检查阶段的 Paused 结束本次调用，并报告 ServiceAddTaskCode.TaskPaused。Rejected、Blocked 或异常沿用原服务错误保留规则，保留原受理结果。
 
 ## 类型与错误
 
