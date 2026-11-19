@@ -104,7 +104,9 @@ DSH生成物与公共Schema均在构建阶段产生并检查。公开Schema保�
 
 构建输出与发布产物不进入源码提交。锁文件、配置模板、Schema 定义和测试样例进入源码提交。发布检查使用已构建产物，安装阶段不重新编译项目代码。
 
-M1 按已实现入口开放命令。A02 提供 Node 类型检查、Vitest 和 Node 构建；A03 接入公共 Schema 生成及依赖方向检查。平台与包验收命令在对应实现集成时加入。M2 再纳入 DSH Remote、Host/Client 和完整资源。未实现的检查不能通过空命令报告成功。
+M1 提供 Node 类型检查、Vitest、Node 构建、公共 Schema 生成、依赖方向检查及已实现入口的验收命令。M1 的 tgz 包含编译后的共享服务、CLI、MCP、公共 Schema 和随包运行依赖。`agent-titration` 指向 `dist/shared-service/src/cli.js`，`agent-titration-mcp` 指向 `dist/dsh/src/mcp/stdio.js`。M2 的 DSH Remote、Host、Client 及完整资源遵循[插件交付](<../../dsh/docs/spec/build-delivery.md>)。
+
+`npm run test:package` 在 Windows x64 的新临时目录安装 tgz，使用离线模式及禁用安装脚本。验收检查包内串口、Koffi 和两个命令入口，通过已安装 CLI 初始化并启动临时模拟服务。独立 MCP 进程完成等待任务，已安装 CLI 查询同一结果。退出服务并释放目录后清理临时安装。
 
 M1 测试使用 Vitest，测试文件位于各角色负责目录。工程配置使用严格 TypeScript、ESM 和 NodeNext。源码导入带 `.js` 扩展名，类型使用 `import type`。Node 与测试配置分别检查。构建输出位于 dist，缓存、node_modules 和 `.agent-worktrees` 不进入提交。
 
