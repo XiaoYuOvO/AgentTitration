@@ -8,6 +8,7 @@ import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
+import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -21,8 +22,13 @@ export enum McpToolName {
   QueryLabLayout = "query_lab_layout",
   QueryLabData = "query_lab_data",
   SaveVisionProject = "save_vision_project",
+  GetDeviceReconciliation = "get_device_reconciliation",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
+export const GetDeviceReconciliationSchema = Object.assign(Type.Union([ReconciliationGetInputSchema, ReconciliationListInputSchema], {
+  additionalProperties: false, properties: { reconciliation_id: Type.Optional(ReconciliationGetInputSchema.properties.reconciliation_id),
+    ...ReconciliationListInputSchema.properties },
+}), { type: ReconciliationGetInputSchema.type });
 export enum McpLabDataSection { VisionProjects = "vision_projects", VisionModels = "vision_models" }
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({

@@ -6,6 +6,7 @@ import { TaskLogsPageSchema } from "./task-log.js";
 import { LayoutPageSchema } from "./layout-query.js";
 import { VisionModelSnapshotSchema, VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
 import { VisionModelPageSchema } from "./vision-model-query.js";
+import { ReconciliationCaseSchema, ReconciliationPageSchema } from "./reconciliation-query.js";
 import { DeviceListViewSchema, PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
 
 const exactlyOne = [
@@ -28,6 +29,8 @@ export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.prope
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
 export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = response(LayoutPageSchema);
+export const ReconciliationResponseSchema: ApiResponseSchema<typeof ReconciliationCaseSchema> = response(ReconciliationCaseSchema);
+export const ReconciliationListResponseSchema: ApiResponseSchema<typeof ReconciliationPageSchema> = response(ReconciliationPageSchema);
 export const VisionModelResponseSchema: ApiResponseSchema<typeof VisionModelSnapshotSchema> = response(VisionModelSnapshotSchema);
 export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModelPageSchema> = response(VisionModelPageSchema);
 export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProjectSnapshotSchema> = response(VisionProjectSnapshotSchema);

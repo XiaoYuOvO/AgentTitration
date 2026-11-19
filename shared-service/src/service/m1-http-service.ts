@@ -9,6 +9,9 @@ import { Type } from "@sinclair/typebox";
 import type { TObject } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
+import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationGetInput, ReconciliationScope } from "../../../contracts/src/reconciliation-query.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateHttpSchema } from "../../../contracts/src/vision-project-create.js";
@@ -162,6 +165,18 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     await options.application.query(ServiceOperation.VisionProjectGet, principal(request), {
       vision_project_id: request.params.project_id, vision_project_version: Number(request.params.version),
     })));
+  app.get<{ Querystring: { scope?: ReconciliationScope; limit?: string; cursor?: string } }>("/v1/reconciliations", {
+    onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({ ...ReconciliationListInputSchema.properties,
+      limit: logQuerySchema.properties.limit }, { additionalProperties: false }) },
+  }, async (request, reply) => {
+    const { limit, ...input } = request.query;
+    return query(request, reply, ReconciliationListResponseSchema, await options.application.query(ServiceOperation.ReconciliationsList, principal(request),
+      { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+  });
+  app.get<{ Params: ReconciliationGetInput }>("/v1/reconciliations/:reconciliation_id", {
+    onRequest: guard(Capability.TaskRead), schema: { params: ReconciliationGetInputSchema },
+  }, async (request, reply) => query(request, reply, ReconciliationResponseSchema,
+    await options.application.query(ServiceOperation.ReconciliationGet, principal(request), request.params)));
   app.get<{ Querystring: Record<string, never> }>("/v1/devices", { onRequest: guard(Capability.TaskRead), schema: { querystring: DeviceListInputSchema } },
     async (request, reply) => query(request, reply, DeviceListResponseSchema,
       await options.application.query(ServiceOperation.DevicesGet, principal(request), request.query)));

@@ -12,9 +12,10 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
   McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
-import { CreateVisionProjectSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
+import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
 
@@ -138,6 +139,24 @@ class LayoutTool extends ToolHandler<typeof LayoutGetInputSchema> {
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
     return response(await client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`,
       response_schema: LayoutResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class ReconciliationTool extends ToolHandler<typeof GetDeviceReconciliationSchema> {
+  readonly name = McpToolName.GetDeviceReconciliation;
+  readonly description = "读取核对案例和未决影响。";
+  constructor(connect: Connect) { super(GetDeviceReconciliationSchema, connect); }
+  override async execute(input: Static<typeof GetDeviceReconciliationSchema>): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    if ("reconciliation_id" in input) {
+      return response(await client.request({ method: HttpMethod.Get, path: `/reconciliations/${input.reconciliation_id.toLowerCase()}`,
+        response_schema: ReconciliationResponseSchema, timeout_ms: 10000 }));
+    }
+    const params = new URLSearchParams();
+    if (input.scope !== undefined) params.set("scope", input.scope);
+    if (input.limit !== undefined) params.set("limit", String(input.limit));
+    if (input.cursor !== undefined) params.set("cursor", input.cursor);
+    return response(await client.request({ method: HttpMethod.Get, path: `/reconciliations${params.size ? `?${params}` : ""}`,
+      response_schema: ReconciliationListResponseSchema, timeout_ms: 10000 }));
   }
 }
 type LabDataInput = Static<typeof QueryLabDataSchema>;
@@ -268,6 +287,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
+    [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
   });
   const names = createValidator(McpToolNameSchema);
   const closed = new AbortController();

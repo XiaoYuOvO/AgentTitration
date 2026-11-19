@@ -10,6 +10,8 @@ export enum ServiceOperation {
   VisionProjectPreview = "vision_project.preview",
   VisionModelsList = "vision_models.list",
   VisionModelGet = "vision_model.get",
+  ReconciliationsList = "reconciliations.list",
+  ReconciliationGet = "reconciliation.get",
 }
 export enum ServiceCapability {
   ServiceRead = "service_read", VisionContextRead = "vision_context_read", TaskRead = "task_read", TaskManage = "task_manage",
@@ -54,6 +56,7 @@ import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
 import type { LayoutGetInput, LayoutPage } from "./layout-query.js";
 import type { VisionModelSnapshot, VisionProjectGetInput, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "./vision-project.js";
 import type { VisionModelGetInput, VisionModelListInput, VisionModelPage } from "./vision-model-query.js";
+import type { ReconciliationCase, ReconciliationGetInput, ReconciliationListInput, ReconciliationPage } from "./reconciliation-query.js";
 
 export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
   mock: Type.Optional(Type.Boolean()), confirm: Type.Literal(true) }, { additionalProperties: false });
@@ -107,6 +110,8 @@ export type OperationMap = {
   [ServiceOperation.VisionProjectPreview]: { input: VisionProjectInput; output: VisionProjectPreview };
   [ServiceOperation.VisionModelsList]: { input: VisionModelListInput; output: VisionModelPage };
   [ServiceOperation.VisionModelGet]: { input: VisionModelGetInput; output: VisionModelSnapshot };
+  [ServiceOperation.ReconciliationsList]: { input: ReconciliationListInput; output: ReconciliationPage };
+  [ServiceOperation.ReconciliationGet]: { input: ReconciliationGetInput; output: ReconciliationCase };
 };
 export type SubmitOperation = ServiceOperation.TaskSubmit;
 export type QueryOperation = Exclude<ServiceOperation, SubmitOperation>;

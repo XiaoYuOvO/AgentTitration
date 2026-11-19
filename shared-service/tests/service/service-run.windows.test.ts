@@ -19,7 +19,8 @@ import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
-import { ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -705,6 +706,21 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const paused = await task(found, token, task_id, TaskStatus.Paused);
     expect(paused).toMatchObject({ pause: { reason: "device_unknown", locked: true }, progress: { dose_epoch: null },
       budgets: [{ used_steps: "0", reserved_steps: "200000" }] });
+    const readCase = async (found: Discovery) => {
+      const list = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+      });
+      const page = createValidator(ReconciliationListResponseSchema)(await list.json());
+      const summary = page.valid ? page.value.data?.items[0] : undefined;
+      if (!summary) throw new Error("Missing published reconciliation case.");
+      const response = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations/${summary.reconciliation_id}`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+      });
+      const detail = createValidator(ReconciliationResponseSchema)(await response.json());
+      if (!detail.valid || !detail.value.data) throw new Error("Invalid published reconciliation case.");
+      return detail.value.data;
+    };
+    const beforeRestart = await readCase(found);
     await stopped(running);
     const device_id = config.value.data.simulation_device_id;
     const saved = await state(runtime, device_id, source.source_id, task_id);
@@ -716,6 +732,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered).toMatchObject({ progress: paused.progress, budgets: paused.budgets, inflight_unit: paused.inflight_unit,
       pause: { reason: "device_unknown", locked: true }, execution_blocked: "RECOVERY_REQUIRED" });
+    const operation_id = paused.inflight_unit!.operation_id;
+    const intent = saved.intents.find(record => record.payload.operation_id === operation_id);
+    expect(intent).toBeDefined();
+    const afterRestart = await readCase(next);
+    expect(afterRestart.reconciliation_id).toBe(beforeRestart.reconciliation_id);
+    expect(afterRestart.version).toBeGreaterThan(beforeRestart.version);
+    expect(afterRestart.operations).toContainEqual({ operation_id, task_id, event_id: intent!.event_id,
+      request_id: intent!.correlation.request_id ?? null });
+    expect(afterRestart.remaining_items).toContainEqual({ kind: ReconciliationItemKind.HistoricalEffect, operation_id });
     await stopped(restarted);
     const replayed = await state(runtime, device_id, source.source_id, task_id);
     expect(replayed.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });

@@ -15,6 +15,8 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
@@ -574,6 +576,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     await expect.poll(readTask, { timeout: 10000, interval: 100 })
       .toMatchObject({ status: "running", progress: { action: "wait", deadline_at: expect.any(String) } });
     const progress = (await readTask())?.progress;
+    expect(envelope((await callMcp(client, McpToolName.GetDeviceReconciliation)).body, ReconciliationListResponseSchema).data)
+      .toEqual({ items: [], next_cursor: null });
     await env.disconnect(client);
     const replacement = await env.connect();
     const continuing = envelope((await callMcp(replacement, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
@@ -588,6 +592,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const recovered = envelope(interrupted.body, TaskResponseSchema).data;
     expect(recovered).toMatchObject({ task_id, status: "interrupted", execution_blocked: "RECOVERY_REQUIRED" });
     expect(recovered?.progress).toEqual(progress);
+    const cases = envelope((await callMcp(fresh, McpToolName.GetDeviceReconciliation)).body, ReconciliationListResponseSchema).data;
+    expect(cases).toMatchObject({ items: [{ status: ReconciliationStatus.Open }], next_cursor: null });
+    const reconciliation_id = cases!.items[0]!.reconciliation_id;
+    const detail = envelope((await callMcp(fresh, McpToolName.GetDeviceReconciliation, { reconciliation_id })).body, ReconciliationResponseSchema);
+    expect(detail.data).toMatchObject({ ...cases!.items[0], tasks: [{ task_id, task_version: recovered?.task_version, status: TaskStatus.Interrupted }] });
+    const cli = await env.runCli(["reconciliation", "get", "--reconciliation-id", reconciliation_id]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), ReconciliationResponseSchema)).toEqual(detail);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const denied = await fetch(`http://127.0.0.1:${restarted.found.port}/v1/reconciliations/${reconciliation_id}`,
+      { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` }, signal: AbortSignal.timeout(10000) });
+    expect(denied.status).toBe(403);
     const busy = await callMcp(fresh, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: restarted.found.service_instance_id });
     expect(busy.result.isError).toBe(true);
     expect(busy.body).toMatchObject({ value: { request_registered: false, error: { code: "EXPERIMENT_BUSY" } } });

@@ -472,6 +472,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
 
   readVisionProjects() { return this.business.readVisionProjects(); }
+  readReconciliation() { return this.business.readReconciliation(); }
 
   recordTailIsolation(evidence_id: string): Promise<WriteResult> {
     const denied = this.admissionError();

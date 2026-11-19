@@ -95,6 +95,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: visionProjects.resources() }), supported_plans: this.supportedPlans,
       vision_projects: visionProjects,
+      reconciliation: () => writer.readReconciliation(),
       pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),

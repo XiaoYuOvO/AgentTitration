@@ -25,6 +25,8 @@ import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
 import { VisionModelListInputSchema } from "../../contracts/src/vision-model-query.js";
+import { ReconciliationListInputSchema } from "../../contracts/src/reconciliation-query.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
@@ -53,6 +55,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   DeviceStatus = "device status",
   LayoutGet = "layout get",
+  ReconciliationGet = "reconciliation get",
   VisionModelList = "vision model list",
   VisionModelGet = "vision model get",
   VisionProjectGet = "vision project get",
@@ -74,6 +77,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
+  [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
   [CliCommandKind.VisionModelList]: ["limit", "cursor"],
   [CliCommandKind.VisionModelGet]: ["model-id"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
@@ -93,7 +97,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -236,6 +240,33 @@ class VisionModelListCommand extends ConnectedCliCommand {
     if (cursor !== undefined) params.set("cursor", cursor);
     return client.request({ method: HttpMethod.Get, path: `/vision/models${params.size ? `?${params}` : ""}`,
       response_schema: VisionModelListResponseSchema, timeout_ms });
+  }
+}
+const validateReconciliationList = createValidator(ReconciliationListInputSchema);
+class ReconciliationGetCommand extends ConnectedCliCommand {
+  private query(options: Map<string, string>) {
+    const id = options.get("reconciliation-id"), scope = options.get("scope"), limit = options.get("limit"), cursor = options.get("cursor");
+    if (id !== undefined) {
+      if (scope !== undefined || limit !== undefined || cursor !== undefined) fail(CliErrorCode.InvalidArguments);
+      return { id: uuid(id), params: null };
+    }
+    if (limit !== undefined && !/^[1-9][0-9]{0,15}$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateReconciliationList({ ...(scope === undefined ? {} : { scope }),
+      ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) });
+    if (!checked.valid) fail(CliErrorCode.InvalidArguments);
+    const params = new URLSearchParams();
+    if (checked.value.scope) params.set("scope", checked.value.scope);
+    if (checked.value.limit !== undefined) params.set("limit", String(checked.value.limit));
+    if (checked.value.cursor) params.set("cursor", checked.value.cursor);
+    return { id: null, params };
+  }
+  override validate(options: Map<string, string>): void { super.validate(options); this.query(options); }
+  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    const query = this.query(options);
+    if (query.id !== null) return client.request({ method: HttpMethod.Get, path: `/reconciliations/${query.id}`,
+      response_schema: ReconciliationResponseSchema, timeout_ms });
+    return client.request({ method: HttpMethod.Get, path: `/reconciliations${query.params.size ? `?${query.params}` : ""}`,
+      response_schema: ReconciliationListResponseSchema, timeout_ms });
   }
 }
 class VisionModelGetCommand extends ConnectedCliCommand {
@@ -389,6 +420,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
+  [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),
   [CliCommandKind.VisionModelList]: new VisionModelListCommand(),
   [CliCommandKind.VisionModelGet]: new VisionModelGetCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),

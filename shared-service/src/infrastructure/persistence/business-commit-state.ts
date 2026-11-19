@@ -41,6 +41,7 @@ import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/ti
 import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
+import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
@@ -147,6 +148,9 @@ export class BusinessCommitState {
   private startupLedger = new StartupLifecycleLedger();
   private visionLedger = new VisionReadyLedger();
   private visionProjects = new Map<string, VisionProjectSnapshot>();
+  private reconciliation = new ReconciliationCaseLedger();
+
+  readReconciliation() { return this.reconciliation.read(this.entities, this.facts.values()); }
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
 
@@ -216,6 +220,7 @@ export class BusinessCommitState {
     copy.positionAnchors = snapshot.positionAnchors;
     copy.simulationLiquidGenerations = snapshot.simulationLiquidGenerations;
     copy.startupLedger = this.startupLedger.fork();
+    copy.reconciliation = this.reconciliation.fork();
     copy.visionLedger = this.visionLedger.fork();
     copy.visionProjects = structuredClone(this.visionProjects);
     copy.segmentLedger = this.segmentLedger.fork();
@@ -461,6 +466,7 @@ export class BusinessCommitState {
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
     this.publishVisionIndexes(draft, receipt);
+    this.reconciliation.remember(entities, receipt);
     this.entities = entities;
     this.commits = commits;
     this.settlements = settlements;

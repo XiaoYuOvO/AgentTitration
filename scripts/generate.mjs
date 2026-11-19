@@ -19,6 +19,8 @@ import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, Pr
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
+import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../dist/contracts/src/service-http.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
 import { VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
@@ -228,6 +230,10 @@ const schemas = {
   DeviceListResponse: DeviceListResponseSchema,
   LayoutResponse: LayoutResponseSchema,
   LayoutGetInput: LayoutGetInputSchema,
+  ReconciliationGetInput: ReconciliationGetInputSchema,
+  ReconciliationListInput: ReconciliationListInputSchema,
+  ReconciliationResponse: ReconciliationResponseSchema,
+  ReconciliationListResponse: ReconciliationListResponseSchema,
   PlanPreviewResponse: PlanPreviewResponseSchema,
   TaskResponse: TaskResponseSchema,
   RequestResponse: RequestResponseSchema,

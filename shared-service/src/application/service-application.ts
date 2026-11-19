@@ -34,6 +34,8 @@ import type { ActionContext } from "./actions/action-command.js";
 import { resolveServiceTaskDriver } from "./service-task-drivers.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
+import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
+import type { ReconciliationCase } from "../../../contracts/src/reconciliation-query.js";
 import { ServiceQuery } from "./service-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { previewVisionProject } from "../domain/vision-project-validation.js";
@@ -83,6 +85,7 @@ export type ServiceApplicationOptions = Readonly<{
   task_logs?: TaskLogQueryPort;
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
+  reconciliation?: () => ReconciliationCase | null;
   pagination?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
@@ -280,6 +283,8 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.VisionProjectPreview]: new VisionProjectPreviewQuery(this.options),
       [ServiceOperation.VisionModelsList]: new VisionModelsListQuery(this.options),
       [ServiceOperation.VisionModelGet]: new VisionModelGetQuery(this.options),
+      [ServiceOperation.ReconciliationsList]: new ReconciliationListQuery(this.options),
+      [ServiceOperation.ReconciliationGet]: new ReconciliationGetQuery(this.options),
     });
     if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
