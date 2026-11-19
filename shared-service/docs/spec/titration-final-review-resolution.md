@@ -8,7 +8,7 @@
 | `Completed` | 当前判断开始后且早于期限 | 保存 `Completed` 和终点依据，进入 `Residue` |
 | `Timeout` | 到达或超过期限 | `BudgetExhausted` 暂停，保留空结论 |
 
-预算耗尽暂停允许取消或修订预算，要求当前动作及计划修订的预算修订。提交负载以 `final_review_timeout` 保存超时原因。进入 `Residue` 后由收尾流程根据可信内容和停止状态处置余液。
+预算耗尽暂停允许取消或修订预算，要求当前动作及计划修订的预算修订。提交负载以 `final_review_timeout` 保存超时原因。进入 `Residue` 后由余液检查复核针筒内容和停止状态。见[余液检查](<titration-residue.md>)。
 
 ## 写入和重放
 
