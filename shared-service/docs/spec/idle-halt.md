@@ -8,13 +8,16 @@
 
 ## 模拟停止事务
 
-Pico 先登记并发送 A。target_id 非 0 时返回 UNSUPPORTED。已有停止事务时返回 BUSY；存在普通单元时返回 TARGET_MISMATCH；空槽但版本不符时返回 STALE_STATE。参数组合由既有命令解码校验。版本耗尽时拒绝。以上拒绝保持原许可、运动和模式。
+Pico 登记请求并发送 A，再校验停止目标。已有停止事务时返回 BUSY。无活动 HALT 要求普通槽为空且版本匹配，分别以 TARGET_MISMATCH 和 STALE_STATE 报告失配。指定目标时先核对当前活动编号，失配返回 TARGET_MISMATCH。匹配的 PMOVE 可停止，其他活动类型返回 UNSUPPORTED。版本耗尽时拒绝。拒绝保留原运动许可、执行和模式。
 
-校验成功后，同一调度步骤撤销许可并进入 HALTING。独立停止事务保存请求、两板状态与确认期限。模拟 B1 在 5 ms 后确认，B2 在 10 ms 后确认。查询、CAPS 和 PING 继续；普通运动、REF、ENABLE、ARM 和 RECOVER 在停止完成前返回 BUSY。
+校验成功后，同一调度步骤撤销运动许可并进入 HALTING。停止事务保存控制请求、可选的 PMOVE 原目标和两板确认期限。模拟 B1 在 5 ms 后确认，B2 在 10 ms 后确认。期间继续处理查询、CAPS 和 PING。普通运动、REF、ENABLE、ARM 和 RECOVER 返回 BUSY。停止事务接管原目标的终态推进。
 
-两板确认后，停止事务进入终态。无未解决故障时进入 HOLD，原 FAULT 保持。结果使用 OK、reason=NONE、effect=F、basis=BOARD；payload 包含本次状态版本和两板 CONFIRMED。target_id=0，目标操作、阶段和结果均为 NONE，target_data 为 null，线编码为 -。
+两板确认后，HALT 以 OK、F、BOARD 返回，带当前状态版本和两板 CONFIRMED。终态按目标分为两种。
 
-无活动 HALT 不生成普通目标，不改变 last_terminal_id。最近停止请求单独保留，PING、STATE 和 SYNC 不覆盖其结果。重复相同编号返回原登记与结果，不再停止。该缓存只提供本片已支持的重复编号重放。
+- 无活动目标保持原 last_terminal_id。无未解决故障时进入 HOLD，已有故障保持 FAULT。空目标在线路上编码为 `0`、`NONE,NONE,NONE` 和 `-`。
+- 指定 PMOVE 先固定原单元的 UNKNOWN 终态，清空其位置、参考与板计数依据，更新 last_terminal_id，再返回带原终态的 HALT 结果。模拟故障停止缺少可核实的中途执行计数，设备进入 FAULT。
+
+最近停止请求单独保留。PING、STATE 和 SYNC 保持原结果。重复相同编号返回原登记与结果。
 
 RECOVER 仍先检查空槽和版本。只有停止已确认、mode=HOLD 且无未解决故障时，匹配 state_version 与 profile_version=1 的 RECOVER 才返回 UNARMED。运动许可继续关闭。故障及未知执行量保持原有处置要求。
 
@@ -38,6 +41,6 @@ HALT 投影要求本次同步连接。发送意图必须为 target_id=0，意图
 
 ## 关键验证
 
-关键验证覆盖先 A 后 R、停止期间查询和两板确认前无成功。错误版本及非空槽拒绝需保持原运动。重复编号、SYNC 后结果保留和显式 RECOVER 均需验证。解析与持久化验证覆盖成功停止、未确认拒绝、原子发布和重放。
+关键验证覆盖先 A 后 R、停止期间查询及两板确认。失配目标和失配版本的请求须保持原运动。匹配 PMOVE 的停止须先产生原终态，再产生停止终态。原完成时刻到达后，模拟 Pico 仍只保留这组结果。重复编号、SYNC 后结果保留和显式 RECOVER 沿用原验证。解析与持久化验证覆盖成功停止、未确认拒绝、原子发布和重放。
 
 真实文件 Worker 与模拟 Pico 验证恢复后的查询、HALT 停止事实、UV 停止提交和 RECOVER。旧任务与库存保持原规则。原 CAPS、STATE 和 UV 主路径继续回归。方案先提交，再编码；关键验证最多 3 轮。
