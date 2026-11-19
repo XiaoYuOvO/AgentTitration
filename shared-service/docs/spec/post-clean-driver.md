@@ -14,7 +14,7 @@ PostCleanDriverContext 保存固定定义和本次当前实体。完整 CleanSta
 
 PostCleanContext 的已填充、双泵及循环工厂增加可选固定定义参数。AddCompletionContext 同样允许复用固定定义。已有单参数调用保留原行为，每次阶段读回核对原固定任务。
 
-初始只接受 Inspect 或 Settle。Settle 用于原期限等待后的继续调用。任务版本须匹配请求，原动作与清洗节点每次读回均保持。初始失配普通拒绝，运行期间失配阻塞。
+首次调用接受 Inspect 或 Settle。等待到期从原 Settle 继续。手动边界暂停后，同一实例从 Aspirate、ParallelDispense 或 LiftAfter 继续。任务版本须匹配请求，每次读回复核原动作和清洗节点。初始失配普通拒绝，运行期间失配阻塞。
 
 ## 固定分派与版本
 

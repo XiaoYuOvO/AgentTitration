@@ -16,7 +16,7 @@ DropwisePostCleanDriverContext保存固定ValidatedTaskDefinition、当前任务
 
 ## 等待、会话与故障
 
-原Settle未到期返回Waiting及原deadline/remaining，提前重试只读，零新增日志/预留/发送。同一实例保留固定定义、存储和通信代次；新实例仅能在原Settle安全接管。到期重新核对实体、精确内容、库存和依赖。Done再核对父完成前提，返回当前任务及末次定位关联，成功不自行完成父滴加。
+Settle 未到期时返回 Waiting 和原期限，提前重试只读。新实例可从已发布的 Settle 接续原等待。手动边界暂停后，原实例保留固定定义及存储和通信代次，从 Aspirate、ParallelDispense 或 LiftAfter 继续。到期重新核对实体、内容、库存和依赖。Done 核对父完成前提并返回当前任务及末次定位关联。
 
 首次身份/版本失配普通Rejected，忙碌拒绝；运行错误保持原有限错误码并阻塞实例。未刷盘或UNKNOWN保持原预留与未知影响并停止派发；等待跨存储/通信代次同样阻塞。沿原CleanDriver避免重复实现发送、读回及续接生命周期。
 

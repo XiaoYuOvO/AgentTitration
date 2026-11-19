@@ -10,7 +10,7 @@ PreCleanDriver 按固定配置串联全部前置清洗循环。从 PreClean/Insp
 
 PreCleanDriverContext 使用 PreCleanContext 复核固定定义及当前实体。完整 CleanStage 读取器表固定选择定位、一般清洗阶段及 Done 入口。位置阶段复用 CleanPositionContext。Done 必须得到原父推进的 Advance 决策，保证安全高度、空针筒、两泵及来源依据有效。
 
-初始只接受 Inspect 或 Settle，任务版本与清洗子节点须匹配请求。Settle 用于期限到达后的继续调用。各次读取保留固定动作、动作下标和清洗节点，原父进度及预算由原提交规则维护。
+首次调用接受 Inspect 或 Settle。等待到期从原 Settle 继续。手动边界暂停后，同一实例从 Aspirate、ParallelDispense 或 LiftAfter 继续。每次读回复核当前任务版本、固定动作和清洗子节点，父进度与预算遵守原提交规则。
 
 前置范围按[共用核心](<clean-driver-core.md>)固定装配原 CleanPositionExecutor、CleanPositionQueryExecutor、CleanValveExecutor、CleanIntakePumpExecutor、CleanWaitExecutor 和 CleanParallelPumpExecutor。两个阀阶段复用同一前置阀执行器。LiftAfter 在非末次提交循环交接，末次使用原定位执行器。
 

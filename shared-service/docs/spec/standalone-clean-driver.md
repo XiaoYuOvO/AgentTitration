@@ -18,7 +18,7 @@ LiftAfter 的非末次处理器读取本次清洗液库存并调用 prepareStand
 
 ## 等待、版本和失败
 
-共用核心继续核对每步任务存储版本、task_version 和设备存储版本增量，普通授权、存储代次及通信代次。原期限到达前返回 Waiting，零写入和零发送；续用请求带当前任务版本，保留固定定义及原代次。新实例可从已发布 Settle 继续读取原期限。
+共用核心核对每步任务与设备版本增量、普通授权、存储代次和通信代次。原期限到达前返回 Waiting，新实例可从已发布 Settle 继续原等待。手动边界暂停后，同一实例带当前任务版本从 Aspirate、ParallelDispense 或 LiftAfter 继续，并保留固定定义及原代次。
 
 初始版本或身份失配返回 Rejected。循环提交未刷盘返回 CycleNotDurable；运行中失败或代次变化阻塞后续阶段。单实例忙碌调用返回 DriverBusy，请求在调用边界复制。UNKNOWN 和持久化故障保留原执行器语义，阻塞后再次调用返回 DriverBlocked。
 
