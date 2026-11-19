@@ -41,6 +41,8 @@ import { DropwiseInspectionError } from "./actions/dropwise-inspection-context.j
 import type { StartupDriver } from "./tasks/startup-driver.js";
 import { StartupArmError, StartupArmErrorCode } from "./tasks/startup-arm-transition.js";
 import { StartupInspectionError } from "./actions/startup-inspection-context.js";
+import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
+import type { TitrationRunDriver } from "./tasks/titration-run-driver.js";
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
@@ -56,6 +58,8 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute">;
+  shutdown_signal?: AbortSignal;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
@@ -244,6 +248,7 @@ export class ServiceApplication implements ServiceApplicationPort {
           if (failure instanceof DropwiseInspectionError) return error(ServicePreparationErrorCode.InvalidState, "滴加检查输入无效。");
           if (failure instanceof StartupArmError) return error(startupApiErrors[failure.code], "启动执行前提未满足。");
           if (failure instanceof StartupInspectionError) return error(ServicePreparationErrorCode.InvalidState, "启动检查输入无效。");
+          if (failure instanceof TitrationInspectionError) return error(ApiErrorCode.PreconditionFailed, "滴定执行前提未满足。");
           if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "定位动作执行前提未满足。");
           return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
         }

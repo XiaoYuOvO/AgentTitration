@@ -42,6 +42,13 @@ import { StartupDriverCode, StartupDriverStatus } from "./tasks/startup-driver-e
 import type { StartupDriverFailure } from "./tasks/startup-driver-execution.js";
 import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "./tasks/startup-arm-transition.js";
 import { prepareStartupInspectionCommit } from "./tasks/startup-inspection-commit.js";
+import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
+import { TitrationFinishStatus } from "./tasks/titration-finish-driver.js";
+import { prepareTitrationInspectionCommit } from "./tasks/titration-inspection-commit.js";
+import { TitrationDoseStatus } from "./tasks/titration-dose-driver.js";
+import { TitrationRunStatus } from "./tasks/titration-run-driver.js";
+import type { TitrationRunResult } from "./tasks/titration-run-driver.js";
+import { TitrationStartStatus } from "./tasks/titration-start-driver.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
@@ -50,7 +57,10 @@ export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
 export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_durable" }
 export enum ServiceDropwiseTaskCode { TaskPaused = "task_paused" }
 export enum ServiceStartTaskCode { TaskPaused = "task_paused" }
-export type ServiceTaskFailureCode = LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
+export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
+type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked
+  | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
+export type ServiceTaskFailureCode = TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
 }>;
@@ -260,6 +270,29 @@ class CleanServiceTaskDriver extends ServiceTaskDriver {
     return null;
   }
 }
+class TitrationServiceTaskDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean {
+    return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Titrate;
+  }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    const factory = options.titration_factory, action = plan.move_list[0];
+    if (!factory || action?.action !== ActionType.Titrate || (action.post_clean_count ?? 0) !== 0) throw new TitrationInspectionError();
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
+      action_id: task.value.action_ids[0]!, action_index: 0, parent_node_id: prepared.node_ids[0]!, correlation: prepared.draft.correlation };
+    const inspection = prepareTitrationInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() }, {
+      commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.parent_node_id,
+      vision_session_id: options.uuid(), pause_id: options.uuid(), correlation: request.correlation,
+    });
+    if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new TitrationInspectionError();
+    return { ...prepared, drive: async store => {
+      const driver = factory({ store, snapshot: task.value.snapshot });
+      const result = await driver.execute(request, options.shutdown_signal ?? new AbortController().signal);
+      if ("code" in result) return result.code;
+      return result.status === TitrationFinishStatus.Completed ? null : ServiceTitrationTaskCode.TaskPaused;
+    } };
+  }
+}
 const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
   [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
   [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
@@ -269,6 +302,7 @@ const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freez
   [SupportedPlan.SingleClean]: new CleanServiceTaskDriver(),
   [SupportedPlan.SingleDropwise]: new DropwiseServiceTaskDriver(),
   [SupportedPlan.SingleStart]: new StartServiceTaskDriver(),
+  [SupportedPlan.SingleTitrate]: new TitrationServiceTaskDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
