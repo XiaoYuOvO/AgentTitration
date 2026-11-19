@@ -4,6 +4,8 @@ import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "..
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { UvExecutionStatus, UvExecutionCode } from "../../src/application/tasks/uv-task-executor.js";
 import type { UvExecutionResult } from "../../src/application/tasks/uv-task-executor.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
@@ -88,6 +90,40 @@ describe("服务应用准入与后台驱动", () => {
       .toEqual({ status: "ok", data: first.record });
     expect(await env.app.submit(ServiceOperation.TaskSubmit, request(811, ClientPurpose.Mcp), input)).toMatchObject({ status: "rejected",
       request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
+  });
+
+  it("等待暂停保留截止时间，恢复复用原等待，取消释放名额", async () => {
+    const env = scenario(), input = { move_list: [{ action: ActionType.Wait, seconds: 1 }], confirm: true } as const;
+    const first = await env.app.submit(ServiceOperation.TaskSubmit, request(840), input);
+    if (first.status === AdmissionStatus.Rejected || first.record.task_id === null) throw new Error("未受理等待任务。");
+    const task_id = first.record.task_id;
+    await env.asleep.promise;
+    const waiting = env.writer.readTask(task_id)!.value;
+    const pauseInput = { task_id, expected_task_version: waiting.task_version };
+    const paused = await env.app.controlWait(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput);
+    expect(paused).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Paused } } });
+    expect(await env.app.controlWait(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput))
+      .toMatchObject({ status: AdmissionStatus.Duplicate });
+    expect(await env.app.controlWait(TaskCommitOperation.Resume, request(842), pauseInput))
+      .toMatchObject({ status: AdmissionStatus.Rejected, error: { code: "TASK_VERSION_CONFLICT" } });
+    env.wake();
+    expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Paused, progress: waiting.progress });
+    const current = env.writer.readTask(task_id)!.value;
+    expect(await env.app.controlWait(TaskCommitOperation.Resume, request(843), { task_id, expected_task_version: current.task_version }))
+      .toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Running } } });
+    await env.app.drain();
+    expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Succeeded });
+
+    const next = scenario(), accepted = await next.app.submit(ServiceOperation.TaskSubmit, request(844), input);
+    if (accepted.status === AdmissionStatus.Rejected || !accepted.record.task_id) throw new Error("未受理待取消任务。");
+    await next.asleep.promise;
+    const active = next.writer.readTask(accepted.record.task_id)!.value;
+    expect(await next.app.controlWait(TaskCommitOperation.Cancel, request(845), { task_id: active.task_id, expected_task_version: active.task_version }))
+      .toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Cancelled } } });
+    next.wake();
+    await next.app.drain();
+    expect(await next.app.submit(ServiceOperation.TaskSubmit, request(846), input)).toMatchObject({ status: AdmissionStatus.Accepted });
+    await next.app.drain();
   });
 
   it("等待计时在串行边界外，跨用途共享名额，持久终态后可创建下一个任务", async () => {

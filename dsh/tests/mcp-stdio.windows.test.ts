@@ -44,7 +44,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实 
   it("预览零业务写入，默认同步500步结算，生成请求标识可按MCP用途查询", async () => {
     const env = current(), client = await connect();
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(4);
+    expect(tools.map(tool => tool.name).sort()).toEqual(Object.values(McpToolName).sort());
     expect((await call(client, McpToolName.GetLabDiagnostics, {})).body).toMatchObject({ correlation: { purpose: "mcp" },
       value: { service_instance_id: env.service_instance_id, data: { hardware_verified: false } } });
     const business = async () => (await env.records()).filter(record => ["task_accepted", "effect_committed"].includes(record.event_type));

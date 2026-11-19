@@ -1,16 +1,14 @@
-import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { UvExecutionStatus } from "./tasks/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
-import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
-import { ActionRegistry } from "./actions/action-registry.js";
-import { LocalTaskRunner } from "./tasks/local-task-runner.js";
+import type { SerialCoordinator } from "../ports/admission.js";
+import { ServiceWaitRun } from "./service-wait-run.js";
 import type { LocalTaskFailureCode } from "./tasks/local-task-runner.js";
 import type { UvExecutionFailureCode } from "./tasks/uv-task-executor.js";
 import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
@@ -62,7 +60,8 @@ type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStat
   | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
 export type ServiceTaskFailureCode = TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
-  drive: (store: SimulationBusinessPort) => Promise<ServiceTaskFailureCode | null>;
+  wait?: ServiceWaitRun;
+  drive: (store: SimulationBusinessPort, serial: SerialCoordinator) => Promise<ServiceTaskFailureCode | null>;
 }>;
 function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
   const fixed = options.resources(), task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
@@ -80,26 +79,8 @@ class WaitServiceTaskDriver extends ServiceTaskDriver {
   override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.every((action) => action.action === ActionType.Wait); }
   override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
     const prepared = prepareTask(options, context, plan);
-    return { ...prepared, drive: (store) => this.drive(options, prepared, store) };
-  }
-  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, store: SimulationBusinessPort): Promise<ServiceTaskFailureCode | null> {
-    const initial_task = prepared.draft.changes[0].replacement;
-    const runner = new LocalTaskRunner({ initial_task, registry: new ActionRegistry(), storage: options.storage,
-      commits: { commit: (draft) => store.commit(draft) },
-      context: (task) => ({ ...options.context(task), now_ms: options.clock.now() }) });
-    for (;;) {
-      const task = runner.status().task.value;
-      if (task.status === TaskStatus.Succeeded || task.status === TaskStatus.Failed || task.status === TaskStatus.Cancelled) return null;
-      const result = await runner.execute({ operation: { kind: TaskCommitOperation.Advance, node_id: prepared.node_ids[task.action_index]! },
-        commit_id: options.uuid(), correlation: { ...prepared.draft.correlation, action_id: task.action_ids[task.action_index]!,
-          operation_id: options.uuid() } });
-      if (result.status === LocalTaskRunStatus.Blocked || result.status === LocalTaskRunStatus.Rejected) return result.code;
-      const progress = result.task.value.progress;
-      if (result.task.value.status === TaskStatus.Running && progress?.action === ActionType.Wait && progress.deadline_at !== null && !progress.completed) {
-        const delay = Date.parse(progress.deadline_at) - options.clock.now();
-        if (delay > 0) await options.clock.sleep(delay);
-      }
-    }
+    const wait = new ServiceWaitRun(options, prepared.draft.changes[0].replacement, prepared.node_ids, prepared.draft.correlation);
+    return { ...prepared, wait, drive: (_store, serial) => wait.drive(serial) };
   }
 }
 class UvServiceTaskDriver extends ServiceTaskDriver {

@@ -10,6 +10,9 @@ import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infras
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
   McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
+import { WaitControlSchema } from "./schemas.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
 
@@ -118,6 +121,23 @@ class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
     return response(await client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
   }
 }
+class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
+  constructor(connect: Connect, readonly name: McpToolName, private readonly operation: WaitTaskControlOperation, readonly description: string) {
+    super(WaitControlSchema, connect);
+  }
+
+  override async execute(input: Static<typeof WaitControlSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    const request_id = (input.request_id ?? randomUUID()).toLowerCase();
+    try {
+      const { client, service_instance_id } = await this.connect();
+      if (input.service_instance_id.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      const result = await client.request({ method: HttpMethod.Post, path: `/tasks/${input.task_id.toLowerCase()}/${this.operation}`,
+        body: { expected_task_version: input.expected_task_version }, request_id, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+      return response({ ...result, request_id });
+    } catch (error) { return failure(error, request_id); }
+  }
+}
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
   const code = error instanceof McpAdapterError || error instanceof LocalServiceClientError ? error.code : McpAdapterCode.ClientError;
   return text({ error: { code }, request_id }, true);
@@ -130,6 +150,9 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.GetExecutionStatus]: new ExecutionStatusTool(connect),
     [McpToolName.GetRequestStatus]: new RequestStatusTool(connect),
     [McpToolName.GetLabDiagnostics]: new DiagnosticsTool(connect),
+    [McpToolName.PauseExecution]: new WaitControlTool(connect, McpToolName.PauseExecution, TaskCommitOperation.Pause, "暂停全等待任务。"),
+    [McpToolName.ResumeExecution]: new WaitControlTool(connect, McpToolName.ResumeExecution, TaskCommitOperation.Resume, "恢复已手动暂停的全等待任务。"),
+    [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "取消全等待任务。"),
   });
   const names = createValidator(McpToolNameSchema);
   const closed = new AbortController();

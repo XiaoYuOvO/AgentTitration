@@ -18,6 +18,7 @@ import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/de
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
 import { TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
+import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
@@ -203,6 +204,8 @@ const schemas = {
   RequestRecord: RequestRecordSchema,
   ServiceSnapshot: ServiceSnapshotSchema,
   TaskSubmitHttp: TaskSubmitHttpSchema,
+  WaitTaskControlHttp: WaitTaskControlHttpSchema,
+  WaitTaskControlView: WaitTaskControlViewSchema,
   ServiceResponse: ServiceResponseSchema,
   PlanPreviewResponse: PlanPreviewResponseSchema,
   TaskResponse: TaskResponseSchema,

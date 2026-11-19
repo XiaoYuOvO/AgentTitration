@@ -28,7 +28,13 @@ import type { RuntimeInitializationResult } from "../../contracts/src/runtime-in
 import { RuntimeServiceCode } from "../../contracts/src/runtime-service.js";
 import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.js";
 
+import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
+import { WaitTaskControlInputSchema } from "../../contracts/src/wait-task-control.js";
+import type { WaitTaskControlOperation } from "../../contracts/src/wait-task-control.js";
+
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
+const validateWaitControl = createValidator(WaitTaskControlInputSchema);
+const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
 export enum CliCommandKind {
   Init = "init",
   ServiceStatus = "service status",
@@ -37,6 +43,9 @@ export enum CliCommandKind {
   TaskSubmit = "task submit",
   TaskStatus = "task status",
   TaskLogs = "task logs",
+  TaskPause = "task pause",
+  TaskResume = "task resume",
+  TaskCancel = "task cancel",
   RequestStatus = "request status",
 }
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
@@ -47,13 +56,16 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
   [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
+  [CliCommandKind.TaskPause]: controlOptions,
+  [CliCommandKind.TaskResume]: controlOptions,
+  [CliCommandKind.TaskCancel]: controlOptions,
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
 });
 function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "service-instance-id", "request-id", "task-id", "purpose", "limit", "cursor"]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", ...controlOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock"]);
 class CliError extends Error {
@@ -196,6 +208,30 @@ class TaskLogsCommand extends ConnectedCliCommand {
       response_schema: TaskLogsResponseSchema, timeout_ms });
   }
 }
+class WaitControlCommand extends ConnectedCliCommand {
+  constructor(private readonly operation: WaitTaskControlOperation) { super(); }
+
+  private input(options: Map<string, string>) {
+    const version = required(options, "expected-task-version");
+    if (!/^[1-9]\d*$/u.test(version)) fail(CliErrorCode.InvalidArguments);
+    const checked = validateWaitControl({ task_id: uuid(required(options, "task-id")), expected_task_version: Number(version) });
+    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  }
+
+  override validate(options: Map<string, string>): void {
+    this.input(options);
+    uuid(required(options, "service-instance-id"));
+    const request_id = options.get("request-id");
+    if (request_id !== undefined) uuid(request_id);
+  }
+
+  override request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
+    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
+    const { task_id, expected_task_version } = this.input(options);
+    return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id}/${this.operation}`, body: { expected_task_version },
+      request_id: uuid(options.get("request-id") ?? randomUUID()), response_schema: TaskSubmitResponseSchema, timeout_ms });
+  }
+}
 class RequestStatusCommand extends ConnectedCliCommand {
   override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
     const purpose = validatePurpose(required(options, "purpose"));
@@ -212,6 +248,9 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
   [CliCommandKind.TaskLogs]: new TaskLogsCommand(),
+  [CliCommandKind.TaskPause]: new WaitControlCommand(TaskCommitOperation.Pause),
+  [CliCommandKind.TaskResume]: new WaitControlCommand(TaskCommitOperation.Resume),
+  [CliCommandKind.TaskCancel]: new WaitControlCommand(TaskCommitOperation.Cancel),
   [CliCommandKind.RequestStatus]: new RequestStatusCommand(),
 });
 async function execute(argv: readonly string[]): Promise<CliCommandResult> {

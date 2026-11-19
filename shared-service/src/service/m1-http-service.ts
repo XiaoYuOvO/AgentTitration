@@ -19,6 +19,13 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
 import type { M1VisionSocket } from "./m1-vision-socket.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { WaitTaskControlHttpSchema } from "../../../contracts/src/wait-task-control.js";
+import type { WaitTaskControlHttp } from "../../../contracts/src/wait-task-control.js";
+
+const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Resume, TaskCommitOperation.Cancel] as const;
+const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
+const writePaths = new Set(["/v1/tasks", ...waitControls.map(waitControlPath)]);
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
@@ -28,7 +35,7 @@ const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern:
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const statuses: Readonly<Record<string, number>> = {
   AUTH_REQUIRED: 401, AUTH_INVALID: 401, PERMISSION_DENIED: 403, NOT_FOUND: 404, TASK_NOT_FOUND: 404, REQUEST_NOT_FOUND: 404,
-  INSTANCE_MISMATCH: 409, REQUEST_CONFLICT: 409, EXPERIMENT_BUSY: 409, PRECONDITION_FAILED: 409, TASK_STATE_CONFLICT: 409,
+  INSTANCE_MISMATCH: 409, REQUEST_CONFLICT: 409, EXPERIMENT_BUSY: 409, PRECONDITION_FAILED: 409, TASK_STATE_CONFLICT: 409, TASK_VERSION_CONFLICT: 409,
   INVALID_REQUEST: 400, INVALID_JSON: 400, INVALID_PLAN: 422, VALIDATION_FAILED: 422, UNSUPPORTED_MODE: 422,
   UNSUPPORTED_ACTION: 422, RESOURCE_LIMIT: 429, STORAGE_UNAVAILABLE: 503, PERSISTENCE_UNAVAILABLE: 503,
   DEVICE_NOT_READY: 503, INVALID_CONFIGURATION: 503, REQUEST_TOO_LARGE: 413, INTERNAL_ERROR: 500,
@@ -44,7 +51,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
-  const writeRequest = (request: FastifyRequest) => request.method === "POST" && request.routeOptions.url === "/v1/tasks";
+  const writeRequest = (request: FastifyRequest) => request.method === "POST" && writePaths.has(request.routeOptions.url ?? "");
   function requestId(request: FastifyRequest): string | null {
     const checked = validateUuid(object(request.body) ? request.body["request_id"] : null);
     return checked.valid ? checked.value.toLowerCase() : null;
@@ -126,6 +133,20 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
       });
     });
+  for (const operation of waitControls) {
+    app.post<{ Params: TaskGetInput; Body: WaitTaskControlHttp }>(waitControlPath(operation),
+      { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: WaitTaskControlHttpSchema } }, async (request, reply) => {
+        const { service_instance_id, request_id, expected_task_version } = request.body;
+        const application = options.application;
+        if (!application.controlWait) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "等待任务控制不可用。"));
+        const result = await application.controlWait(operation, { service_instance_id, request_id, principal: principal(request) },
+          { task_id: request.params.task_id, expected_task_version });
+        if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+        return send(reply, TaskSubmitResponseSchema, 202, {
+          service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
+        });
+      });
+  }
   if (vision) {
     app.get("/v1/events", { websocket: true, onRequest: guard(Capability.VisionBusiness), preHandler: async (request, reply) => {
       if (request.ws && !vision.available()) return sendError(request, reply, failure(ApiErrorCode.ResourceLimit, "视觉连接已占用。"));

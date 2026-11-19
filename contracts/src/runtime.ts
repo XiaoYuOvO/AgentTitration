@@ -10,6 +10,7 @@ export enum ApiErrorCode {
   ExperimentBusy = "EXPERIMENT_BUSY",
   PreconditionFailed = "PRECONDITION_FAILED",
   TaskStateConflict = "TASK_STATE_CONFLICT",
+  TaskVersionConflict = "TASK_VERSION_CONFLICT",
   InvalidRequest = "INVALID_REQUEST",
   InvalidJson = "INVALID_JSON",
   InvalidPlan = "INVALID_PLAN",

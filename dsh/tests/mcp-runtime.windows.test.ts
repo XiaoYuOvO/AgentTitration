@@ -89,6 +89,34 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   beforeEach(async () => { runtime = await createMcpRuntime(); }, 60000);
   afterEach(async () => { await runtime?.close(); }, 30000);
   function current() { if (!runtime) throw new Error("Runtime fixture missing."); return runtime; }
+  it("CLI 暂停及取消，MCP 按版本恢复同一等待任务", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false });
+    const client = await env.connect(), { service_instance_id } = run.found;
+    await ready(client);
+    const accepted = await callMcp(client, McpToolName.ExecuteMoves, { confirm: true, async_exec: true, service_instance_id,
+      move_list: [{ action: ActionType.Wait, seconds: 30 }] });
+    const task_id = taskId(accepted.body);
+    const currentTask = async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    await expect.poll(currentTask).toMatchObject({ status: TaskStatus.Running, progress: { deadline_at: expect.any(String) } });
+    const before = (await currentTask())!;
+    const control = (operation: string, version: number) => env.runCli(["task", operation, "--task-id", task_id,
+      "--service-instance-id", service_instance_id, "--expected-task-version", String(version)]);
+    const paused = await control("pause", before.task_version);
+    expect(paused.code).toBe(0);
+    expect(await currentTask()).toMatchObject({ status: TaskStatus.Paused, progress: before.progress });
+    const stale = { task_id, service_instance_id, expected_task_version: before.task_version };
+    expect((await callMcp(client, McpToolName.ResumeExecution, stale)).body).toMatchObject({ status: 409,
+      value: { request_registered: false, error: { code: "TASK_VERSION_CONFLICT" } } });
+    const request = { ...stale, expected_task_version: before.task_version + 1, request_id: randomUUID() };
+    const restored = await callMcp(client, McpToolName.ResumeExecution, request);
+    expect(restored.body).toMatchObject({ status: 202, value: { data: { result: { status: TaskStatus.Running } } } });
+    expect((await callMcp(client, McpToolName.ResumeExecution, request)).body["value"]).toEqual(restored.body["value"]);
+    expect(await currentTask()).toMatchObject({ status: TaskStatus.Running, progress: before.progress });
+    expect((await control("cancel", before.task_version + 2)).code).toBe(0);
+    expect(await currentTask()).toMatchObject({ status: TaskStatus.Cancelled });
+    await env.stop(run);
+    expect((await persisted(env.runtime, task_id)).task?.value.status).toBe(TaskStatus.Cancelled);
+  }, 60000);
   it("MCP会话切换与正式重启保留UV结算，旧会话不重投", async () => {
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);

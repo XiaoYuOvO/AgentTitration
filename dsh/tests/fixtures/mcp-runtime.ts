@@ -104,6 +104,7 @@ export async function createMcpRuntime() {
     original = await Promise.all(data_paths.map(path => readFile(join(runtime, path))));
   } catch (error) { await close(); throw error; }
   return { runtime,
+    runCli: (args: string[]) => run([...args, "--runtime", runtime]).result,
     async start(previous?: string, options: Readonly<{ delayed_motion?: boolean }> = {}) {
       const running = run(["service", "run", "--runtime", runtime], true, options.delayed_motion ?? true);
       return { ...running, found: await discovery(runtime, running, previous) };

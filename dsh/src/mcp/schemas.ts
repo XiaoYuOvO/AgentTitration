@@ -2,12 +2,16 @@ import { Type } from "@sinclair/typebox";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../contracts/src/wait-task-control.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
   GetExecutionStatus = "get_execution_status",
   GetRequestStatus = "get_request_status",
   GetLabDiagnostics = "get_lab_diagnostics",
+  PauseExecution = "pause_execution",
+  ResumeExecution = "resume_execution",
+  CancelExecution = "cancel_execution",
 }
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export enum McpReturnReason {
@@ -46,6 +50,9 @@ export const ExecutionStatusSchema = Object.assign(Type.Union([StatusDetailSchem
 }), { type: StatusDetailSchema.type });
 export const RequestStatusSchema = Type.Object({ request_id: Uuid,
   purpose: Type.Optional(requestPurpose),
+}, { additionalProperties: false });
+export const WaitControlSchema = Type.Object({ ...WaitTaskControlInputSchema.properties,
+  service_instance_id: WaitTaskControlHttpSchema.properties.service_instance_id, request_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
 export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Literal(McpDiagnosticSection.Service, { default: McpDiagnosticSection.Service })) },
   { additionalProperties: false });
