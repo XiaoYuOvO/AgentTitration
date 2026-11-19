@@ -8,7 +8,7 @@ import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../contracts/src/task-state.js";
-import { FinalReviewOutcome, TitrationFinalReviewResolutionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { FinalReviewOutcome, TitrationCompletionRecordSchema, TitrationFinalReviewResolutionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedFinalReviewResolution } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { prepareTitrationResidue } from "../../src/application/tasks/prepare-titration-residue.js";
 import { prepareTitrationEndpointLiftAdvance } from "../../src/application/tasks/titration-endpoint-lift.js";
@@ -111,7 +111,27 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
   expectReplay(env);
-  if (empty) await verifyEndpointLift(env);
+  if (empty) {
+    const completion = { commit_id: id(), operation_id: id(), now_ms: input.now_ms };
+    expect((await env.writer.completeTitration(eventId, completion)).status).toBe(WriteStatus.Rejected);
+    await verifyEndpointLift(env);
+    const lifted = visionObservationViews(env), prefix = Buffer.from(env.files.bytes);
+    const result = await env.writer.completeTitration(eventId, { ...completion, now_ms: identity(env).now_ms });
+    expect(result, JSON.stringify(result)).toMatchObject({ status: WriteStatus.Durable, receipt: { event_id: completion.commit_id } });
+    const complete = visionObservationViews(env);
+    expect(complete.task.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: lifted.task.value.budgets,
+      progress: { stage: TitrationStage.Done, completed: true, endpoint: parent.endpoint } });
+    expect(complete.device.value.liquid_path.last_completed_action).toEqual({ action: ActionType.Titrate, action_id: parent.action_id, event_id: completion.commit_id });
+    expect(complete.device.value.resources).toEqual(lifted.device.value.resources);
+    expect(complete.inventories).toEqual(lifted.inventories);
+    expectReplay(env);
+    const checked = createValidator(TitrationCompletionRecordSchema)(JSON.parse(env.files.bytes.subarray(prefix.length).toString("utf8")));
+    if (!checked.valid) throw new Error("Expected closed titration completion result.");
+    expect(checked.value.payload.action_result.progress).toEqual(complete.task.value.progress);
+    const altered = structuredClone(checked.value);
+    Reflect.set(altered.payload, "lift_event_id", id());
+    expect(() => replayVisionObservation(env, prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
+  }
 }
 async function settledPrefix() {
   const source = runtimes[0]!, seed = source.seed, bytes = chains[0]!.first_bytes, files = new MemoryJournalFiles();

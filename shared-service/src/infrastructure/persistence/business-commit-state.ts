@@ -106,7 +106,8 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
         || (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.Complete))
       ? { event_id: draft.payload.completion_event_id, previous: null }
       : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null }
-       : draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
+       : draft.event_type === JournalEventType.TitrationLifecycleCommitted
+          && (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || draft.payload.operation === TitrationLifecycleOperation.Complete)
          ? { event_id: draft.commit_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
@@ -151,6 +152,10 @@ export class BusinessCommitState {
   readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
   readFinalReview(event_id: string) { return this.visionLedger.readFinalReview(event_id); }
   readTitrationEndpoint(event_id: string) { return this.visionLedger.readEndpoint(event_id); }
+  readPositionAnchor(task_id: string): PositionAnchor | null {
+    const anchor = this.positionAnchors.get(task_id);
+    return anchor ? structuredClone(anchor) : null;
+  }
   readVisionWindow(commit_id: string) { return this.visionLedger.readWindow(commit_id); }
   readLatestVisionWindow(task_id: string) { return this.visionLedger.readLatestWindow(task_id); }
   prepareVisionReady(ready: VisionReady, service_instance_id: string) { return this.visionLedger.prepare(this.entities, ready, service_instance_id); }
@@ -311,7 +316,7 @@ export class BusinessCommitState {
     return null;
   }
   private titrationLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationLifecycleMatches({ entities: this.entities, windows: this.visionLedger, segments: this.segmentLedger, refills: this.refillLedger }, draft)) {
+    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationLifecycleMatches({ entities: this.entities, windows: this.visionLedger, segments: this.segmentLedger, refills: this.refillLedger, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Titration lifecycle does not match the current task, device, inventory and fixed resources.");
     }
     return null;

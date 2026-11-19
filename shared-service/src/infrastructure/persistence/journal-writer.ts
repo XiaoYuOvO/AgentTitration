@@ -23,6 +23,8 @@ import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare
 import { prepareFinalReviewResolution } from "../../application/tasks/resolve-titration-final-review.js";
 import type { FinalReviewResolutionInput } from "../../application/tasks/resolve-titration-final-review.js";
 import { prepareTitrationResidue } from "../../application/tasks/prepare-titration-residue.js";
+import { completeTitration } from "../../application/tasks/complete-titration.js";
+import type { TitrationCompletionIdentity } from "../../application/tasks/complete-titration.js";
 import type { TitrationResidueIdentity } from "../../application/tasks/prepare-titration-residue.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
@@ -336,6 +338,17 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     if (!task || !device) return Promise.resolve(this.rejected("Titration residue entities are unavailable."));
     try { return this.commit(prepareTitrationResidue({ task, device }, saved, identity)); }
     catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid titration residue check.")); }
+  }
+
+  completeTitration(endpoint_event_id: string, identity: TitrationCompletionIdentity): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    const endpoint = this.business.readTitrationEndpoint(endpoint_event_id);
+    if (endpoint === null || this.recoveryPending) return Promise.resolve(this.rejected("Current confirmed titration endpoint required."));
+    const { task_id, device_id } = endpoint.draft.payload.binding;
+    const task = this.business.readTask(task_id), device = this.business.readDevice(device_id), lift = this.business.readPositionAnchor(task_id);
+    if (!task || !device || !lift) return Promise.resolve(this.rejected("Completed titration lift required."));
+    try { return this.commit(completeTitration({ task, device }, endpoint, lift, identity)); }
+    catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid titration completion.")); }
   }
 
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {
