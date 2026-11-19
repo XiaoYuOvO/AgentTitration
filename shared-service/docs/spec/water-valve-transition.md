@@ -36,11 +36,11 @@ unit.next_progress 的子阶段为 pump；排液父阶段为 dispense，取液�
 
 ## 成功结算候选
 
-结算要求当前两实体仍等于预留替换值。派发单元、操作、实例、原及观察通信代次、Pico 编号须匹配，事实事件身份须等于刷盘回执。只接受 VALVE 的 OK、F、OUTPUT 完整终态。
+结算要求设备仍等于原预留替换值。任务须等于原预留替换值，或仅包含[登记后受理的暂停或取消意图](<service-water.md#加水设备单元边界>)。派发单元、操作、实例、原及观察通信代次、Pico 编号须匹配，事实事件身份须等于刷盘回执。只接受 VALVE 的 OK、F、OUTPUT 完整终态。
 
 终态 applied_us 须等于命令输出，阀版本须大于原请求版本，settle_elapsed_ms 不少于规定稳定时长。输出及版本投影复用既有管理阀结果校验，内部结算按任务液路规则保留来源依据。
 
-成功后清空在途和父子 pending_unit_id，采用 unit.next_progress，并按取排液方向刷新依赖。取液保留来源和库存依赖。任务与设备版本再次增加，液路版本再次增加。输出保存为 command_derived，引用本终态事件。针筒内容已知时液路为 known，否则保留 unknown。[排液泵候选](<water-pump-transition.md>)已接入液路与资源复核；实际取液泵由后续阶段接入。
+成功后清空在途和父子 pending_unit_id，采用 unit.next_progress，并按取排液方向刷新依赖。取液保留来源和库存依赖。任务保存为 running、paused 或 cancelled，取消时记录结束时间。任务、设备及液路版本均增加 1。输出保存为 command_derived，引用本终态事件。针筒内容已知时液路为 known，否则保留 unknown。取液和排液泵继续复核液路与资源。
 
 内部阀切换保留 last_source、last_completed_action 和原 invalidated_by。原有效 skip_basis 随液路版本更新，已有失效依据保持失效。预算、库存、针筒内容、确认脉冲及资源位置保持原值，不确认排液或完成动作。
 
