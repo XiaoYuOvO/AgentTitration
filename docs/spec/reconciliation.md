@@ -67,6 +67,10 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 仍有缺失项时返回 remaining_items。全部完成时返回 resolved、设备状态版本、原任务终态及允许的新操作。写接口遵守公共受理与结果分离规则。
 
+模拟服务的历史影响登记支持 `historical_effect`，采用 `operator_declared` 依据及 `operator_accounted` 或 `unreconstructable_acknowledged` 处置。每项包含 `operation_id`、`disposition`、`basis`、`observed_at`、`note` 和空 `evidence_ids`。服务按案例版本、设备状态版本和关联的未结束任务版本校验整批；同一批内每个操作只提交一次。已登记项保存在案例的 `observations` 中，并从 `remaining_items` 移除。历史影响登记只更新案例及其版本，设备与任务仍按原状态锁定。
+
+登记使用 `reconciliation_committed` 记录调用用途、请求标识和完整提交内容。日志重放按相同的版本及未决项条件重建。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述预期版本、核对项、说明及授权来源。
+
 ## 当前状态与历史量
 
 针筒人工余量需要符合容量和参考行程，目标管液量需要符合布局容量。source_stock 核对同时结算来源的未知占用并保留历史量未知事实。内部数值检查使用[数值契约](<numeric-contract.md>)。
