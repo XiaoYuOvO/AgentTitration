@@ -15,6 +15,7 @@ import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeLiquidPreparation } from "./runtime-liquid-preparation.js";
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
+import { RuntimeStorageStop } from "./runtime-storage-stop.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: JournalWriter; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
@@ -23,6 +24,8 @@ export class RuntimeSimulatedDevice {
   readonly policy: JournalDevicePolicy;
   readonly snapshot_refs;
   private readonly commands: RuntimeDeviceCommands;
+  private readonly storageStop: RuntimeStorageStop;
+  private stoppingForFault: Promise<void> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private pending: Promise<void> | null = null;
   private failed = false;
@@ -32,7 +35,9 @@ export class RuntimeSimulatedDevice {
     this.policy = new JournalDevicePolicy({ writer, service_instance_id });
     this.port = createDevicePort({ registry: createNativeCommandRegistry(), policy: this.policy, transport: createSimulatedByteTransport() });
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
-    this.commands = new RuntimeDeviceCommands({ device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs });
+    const commands = { device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
+    this.commands = new RuntimeDeviceCommands(commands);
+    this.storageStop = new RuntimeStorageStop(commands);
   }
   static async start(options: RuntimeSimulatedDeviceOptions): Promise<RuntimeSimulatedDevice> {
     const session = new RuntimeSimulatedDevice(options);
@@ -40,6 +45,8 @@ export class RuntimeSimulatedDevice {
       requireRuntimeDevice((await session.port.synchronize()).status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
       session.heartbeat = setInterval(() => session.pulse(), 500);
       await session.prepare();
+      options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
+      if (options.writer.storageFaultSignal.aborted) session.stopForStorageFault();
       return session;
     } catch (cause) { await session.close(); throw cause; }
   }
@@ -57,10 +64,17 @@ export class RuntimeSimulatedDevice {
     this.closing = true;
     if (this.heartbeat !== null) { clearInterval(this.heartbeat); this.heartbeat = null; }
     await this.pending;
-    await this.port.close();
+    this.options.writer.storageFaultSignal.removeEventListener("abort", this.stopForStorageFault);
+    try { await this.stoppingForFault; }
+    finally { await this.port.close(); }
   }
+  private readonly stopForStorageFault = (): void => {
+    if (this.stoppingForFault !== null) return;
+    this.stoppingForFault = this.storageStop.run();
+    void this.stoppingForFault.catch(() => { this.failed = true; });
+  };
   private pulse(): void {
-    if (this.pending !== null || this.closing || this.failed) return;
+    if (this.pending !== null || this.closing || this.failed || this.stoppingForFault !== null) return;
     this.pending = this.commands.execute({ operation: NativeOperation.Ping, params: {} }).then(() => undefined).catch(() => { this.failed = true; })
       .finally(() => { this.pending = null; });
   }

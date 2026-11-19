@@ -130,6 +130,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   private epoch: number;
   private boundary: DurableReceipt | null;
   private fault: JournalWriterFault | null = null;
+  private readonly faultController = new AbortController();
+  readonly storageFaultSignal: AbortSignal = this.faultController.signal;
   readonly #segmentGuards = new Map<string, () => boolean>();
 
   constructor(options: JournalWriterOptions) {
@@ -645,6 +647,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       status: WriteStatus.StorageFault as const, phase, code, write_outcome, attempted_event_id,
       last_durable_boundary: this.boundary, storage_epoch: this.epoch,
     });
+    this.faultController.abort();
     return this.fault;
   }
 }

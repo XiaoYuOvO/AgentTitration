@@ -24,6 +24,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { FileStatus } from "../../src/ports/platform.js";
+import type { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { startRuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import { ServiceConfigSchema } from "../../../contracts/src/service-config.js";
@@ -828,6 +829,51 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
     expect(saved.device.value.resources.UV.position.value).toBe(500);
     expect(saved.intents.filter(record => record.correlation.task_id === task_id)).toHaveLength(1);
+  }, 90000);
+  it.each(["active", "idle"] as const)("权威存储刷盘失败后通过受限 HALT 保留证据（%s）", async mode => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!credentials.valid) throw new Error("Invalid runtime fixture.");
+    const preload = new URL("../fixtures/service-run-storage-fault.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const message = once(running.child, "message", { signal: AbortSignal.timeout(25000) });
+    const submit = (move_list: object[]) => fetch(`http://127.0.0.1:${found.port}/v1/tasks`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true, move_list }),
+      signal: AbortSignal.timeout(10000),
+    });
+    let task_id: string | undefined;
+    if (mode === "active") {
+      const response = await submit([{ action: ActionType.Uv, volume_ml: 0.00875 }]);
+      const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+      if (!accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted UV task.");
+      task_id = accepted.value.data.task_id;
+    } else running.child.send("fail_idle_sync");
+    const [evidence] = await message;
+    expect(evidence).toMatchObject({ injected: { event_id: expect.any(String), pico_request_id: expect.any(Number) },
+      status: { storage_epoch: 2, fault: { code: "SYNC_FAILED", phase: "sync" }, dropped_records: 0 } });
+    const records: ReturnType<JournalDevicePolicy["unpersistedEvidence"]> = evidence.records;
+    const intent = records.find(row => "command" in row);
+    expect(intent).toMatchObject({ command: { operation: NativeOperation.Halt, params: mode === "active"
+      ? { target_id: evidence.injected.pico_request_id, state_version: 0 } : { target_id: 0, state_version: expect.any(Number) } } });
+    expect(records.find(row => "event_type" in row && row.event_type === JournalEventType.ProtocolRegistered)).toMatchObject({
+      correlation: { operation_id: intent?.operation_id, pico_request_id: intent?.pico_request_id },
+    });
+    expect(records.find(row => "observation" in row && row.observation.kind === ObservationKind.Terminal)).toMatchObject({
+      operation_id: intent?.operation_id, pico_request_id: intent?.pico_request_id,
+      observation: { result: { operation: NativeOperation.Halt, result_code: TerminalCode.Ok,
+        payload: { b1_stop_state: StopState.Confirmed, b2_stop_state: StopState.Confirmed } } },
+    });
+    expect((await status(found, token)).value.data).toMatchObject({ storage_status: "read_only", device_ready: false, capabilities: { task_submit: false } });
+    expect((await submit([{ action: ActionType.Wait, seconds: 1 }])).status).toBe(503);
+    if (task_id) {
+      const view = await task(found, token, task_id, TaskStatus.Running);
+      expect(view).toMatchObject({ inflight_unit: expect.any(Object), budgets: [{ used_steps: "0", reserved_steps: "500" }] });
+    }
+    await stopped(running);
+    await available(runtime);
   }, 90000);
   it("在途UV退出期间持续保活，结算后关闭设备并释放目录", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
