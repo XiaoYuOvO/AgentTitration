@@ -4,6 +4,7 @@ import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
+import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
@@ -58,7 +59,7 @@ export enum ServiceStartTaskCode { TaskPaused = "task_paused" }
 export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
 type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked
   | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
-export type ServiceTaskFailureCode = TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
+export type ServiceTaskFailureCode = ServiceSequenceCode | TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   wait?: ServiceWaitRun;
   drive: (store: SimulationBusinessPort, serial: SerialCoordinator) => Promise<ServiceTaskFailureCode | null>;
@@ -100,21 +101,76 @@ class UvServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
+function waterAction(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity) {
+  const factory = options.water_factory;
+  if (!factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
+  const { action_index, action_ids, task_version } = task.value;
+  const node_id = prepared.node_ids[action_index]!, correlation = prepared.draft.correlation;
+  const input = { ...options.context(task), task, now_ms: options.clock.now() };
+  const identity = { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: node_id, transfer_node_id: options.uuid(), correlation };
+  if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
+  return async (store: SimulationBusinessPort) => {
+    const result = await factory({ store, snapshot: task.value.snapshot }).execute({ task_id: task.entity_id, expected_task_version: task_version,
+      identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation });
+    return result.status === WaterExecutionStatus.Succeeded ? null : result.code;
+  };
+}
 class WaterServiceTaskDriver extends ServiceTaskDriver {
   override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Water; }
   override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
-    const factory = options.water_factory;
-    if (!factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
     const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
-    const input = { ...options.context(task), task, now_ms: options.clock.now() };
-    const identity = { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: prepared.node_ids[0]!, transfer_node_id: options.uuid(), correlation: prepared.draft.correlation };
-    if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
-    const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
-    return { ...prepared, drive: async store => {
-      const result = await factory({ store, snapshot: task.value.snapshot }).execute(request);
-      return result.status === WaterExecutionStatus.Succeeded ? null : result.code;
-    } };
+    const water = waterAction(options, prepared, task);
+    return { ...prepared, drive: water };
+  }
+}
+export enum ServiceSequenceCode { InvalidHandoff = "invalid_handoff" }
+type SequenceStep = (store: SimulationBusinessPort, serial: SerialCoordinator) => Promise<ServiceTaskFailureCode | null>;
+type SequenceAction = ActionType.Wait | ActionType.Water;
+const sequenceSteps: Readonly<Record<SequenceAction,
+  (options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity) => SequenceStep>> = Object.freeze({
+  [ActionType.Wait]: (options, prepared, task) => {
+    const wait = new ServiceWaitRun(options, task, prepared.node_ids, prepared.draft.correlation);
+    return (_store, serial) => wait.drive(serial);
+  },
+  [ActionType.Water]: waterAction,
+});
+function sequenceAction(action: ActionType | undefined): action is SequenceAction {
+  return action !== undefined && Object.hasOwn(sequenceSteps, action);
+}
+class WaitWaterSequenceDriver extends ServiceTaskDriver {
+  override supports(plan: DeepReadonly<Plan>): boolean {
+    const types = new Set(plan.move_list.map(action => action.action));
+    return types.size === 2 && [...types].every(sequenceAction);
+  }
+  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+    if (!options.water_factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
+    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+    const action = task.value.plan.move_list[0]?.action;
+    if (!sequenceAction(action)) throw new WaterLifecycleError(WaterLifecycleErrorCode.InvalidState);
+    const first = sequenceSteps[action](options, prepared, task);
+    return { ...prepared, drive: (store, serial) => this.drive(options, prepared, task, first, store, serial) };
+  }
+  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, initial: SimulationTaskEntity,
+    first: SequenceStep, store: SimulationBusinessPort, serial: SerialCoordinator): Promise<ServiceTaskFailureCode | null> {
+    let task = initial, step = first;
+    while (!options.shutdown_signal?.aborted) {
+      const failure = await step(store, serial);
+      if (failure !== null) return failure;
+      const current = store.readTask(task.entity_id);
+      if (current?.value.status === TaskStatus.Succeeded) return null;
+      if (options.shutdown_signal?.aborted) break;
+      if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
+        || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;
+      const action = current.value.plan.move_list[current.value.action_index]?.action;
+      if (!sequenceAction(action)) return ServiceSequenceCode.InvalidHandoff;
+      task = current;
+      try { step = sequenceSteps[action](options, prepared, task); }
+      catch (cause) {
+        if (cause instanceof WaterLifecycleError) return cause.code;
+        throw cause;
+      }
+    }
+    return ServiceSequenceCode.InvalidHandoff;
   }
 }
 class AddServiceTaskDriver extends ServiceTaskDriver {
@@ -284,6 +340,7 @@ const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freez
   [SupportedPlan.SingleDropwise]: new DropwiseServiceTaskDriver(),
   [SupportedPlan.SingleStart]: new StartServiceTaskDriver(),
   [SupportedPlan.SingleTitrate]: new TitrationServiceTaskDriver(),
+  [SupportedPlan.WaitWaterSequence]: new WaitWaterSequenceDriver(),
 });
 export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
   return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));

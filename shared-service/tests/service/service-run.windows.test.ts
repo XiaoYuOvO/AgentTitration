@@ -254,7 +254,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start", "wait_water_sequence"] } });
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -382,6 +382,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
+  it("真实 CLI 在同一任务中依次执行等待、加水和等待", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid sequence fixture.");
+    const token = credentials.value.entries.management.token!, plan = join(runtime, "sequence-plan.json");
+    const sequence = { move_list: [{ action: ActionType.Wait, seconds: 0.01 },
+      { action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }, { action: ActionType.Wait, seconds: 0.02 }], initial_volumes_ml: { "0": 0 } };
+    await writeFile(plan, JSON.stringify(sequence));
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
+    await ready(found, token);
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
+    const completed = await task(found, token, task_id, TaskStatus.Succeeded);
+    expect(completed).toMatchObject({ action_index: 2, progress: { action: ActionType.Wait, completed: true },
+      budgets: [{ used_steps: "100", reserved_steps: "0" }] });
+    const logs = await allTaskLogs(runtime, task_id);
+    expect(logs.items.filter(entry => entry.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    expect(saved.task?.value.action_ids).toHaveLength(3);
+    expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(saved.device.value.resources.Z.position.value).toBe(0);
+  }, 90000);
   it("真实CLI单加水完成并去重，重启在新代次声明空针筒且累计扣库存", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

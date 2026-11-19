@@ -121,7 +121,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
     expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
-      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start"] } } });
+      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start", "wait_water_sequence"] } } });
     const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });

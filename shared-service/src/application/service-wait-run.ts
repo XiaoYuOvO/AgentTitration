@@ -46,6 +46,7 @@ export class ServiceWaitRun {
       if (this.failure !== null) return this.failure;
       const task = this.runner.status().task.value;
       if (task.status === TaskStatus.Succeeded || task.status === TaskStatus.Cancelled) return null;
+      if (task.plan.move_list[task.action_index]?.action !== ActionType.Wait) return null;
       if (task.status === TaskStatus.Paused) { await this.wait(null); continue; }
       const remaining = task.progress?.action === ActionType.Wait && task.progress.deadline_at !== null
         ? Date.parse(task.progress.deadline_at) - this.options.clock.now() : 0;

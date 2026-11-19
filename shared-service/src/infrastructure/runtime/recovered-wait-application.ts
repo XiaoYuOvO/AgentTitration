@@ -68,7 +68,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
     const visionPort = this.vision ? new SocketVisionPort(this.vision) : undefined;
     this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv,
       SupportedPlan.SingleWater, SupportedPlan.SingleAdd, SupportedPlan.SingleShake, SupportedPlan.SingleClean,
-      SupportedPlan.SingleDropwise, SupportedPlan.SingleStart, ...(visionPort ? [SupportedPlan.SingleTitrate] : [])]);
+      SupportedPlan.SingleDropwise, SupportedPlan.SingleStart, SupportedPlan.WaitWaterSequence, ...(visionPort ? [SupportedPlan.SingleTitrate] : [])]);
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),

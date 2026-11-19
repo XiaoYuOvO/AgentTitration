@@ -27,6 +27,7 @@ export enum SupportedPlan {
   SingleDropwise = "single_dropwise",
   SingleStart = "single_start",
   SingleTitrate = "single_titrate",
+  WaitWaterSequence = "wait_water_sequence",
 }
 export enum QueryStatus {
   Ok = "ok",
