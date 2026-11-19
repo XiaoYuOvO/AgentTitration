@@ -183,7 +183,7 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 | vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash；应用初始就绪时步骤字段省略 |
 | titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml |
 | brake_segment | vision_session_id、plan_revision、dose_epoch、target_request_id |
-| vision_completed | vision_session_id、plan_revision、reason=all_endpoints_completed |
+| vision_completed | vision_session_id、plan_revision、reason=all_endpoints_completed。答复最终判断时附 final_review_id |
 | vision_needs_more | vision_session_id、plan_revision、final_review_id |
 | vision_unavailable | vision_session_id、plan_revision、reason、可选 details |
 | vision_result | 当前绑定、项目版本、终点下标与有界结构化结果 |
