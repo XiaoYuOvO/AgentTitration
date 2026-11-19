@@ -33,7 +33,7 @@ import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-
 import { DropwiseStage, StartupStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { launchSimulatedVision, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
+import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
@@ -589,6 +589,48 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 0 } }, Z: { position: { value: 0 } } },
       liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Titrate } } });
   }, 120000);
+  it("独立视觉在加液前断连，重启保留中断进度和来源扣减", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan, source } = await stageTitrationRuntime(runtime);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    if (!credentials.valid || !config.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
+    await ready(found, token);
+    const vision = launchSimulatedVision(runtime, 5, SimulatedVisionScenario.DisconnectBeforeDose);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers, signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ ...plan, confirm: true, service_instance_id: found.service_instance_id, request_id: randomUUID() }) });
+    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    if (response.status !== 202 || !accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
+    const task_id = accepted.value.data.task_id;
+    expect((await vision.exited)[0]).toBe(0);
+    const readCurrent = async () => {
+      const reply = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, { headers, signal: AbortSignal.timeout(10000) });
+      const checked = createValidator(TaskResponseSchema)(await reply.json());
+      if (!checked.valid || !checked.value.data) throw new Error("Titration state unavailable.");
+      return checked.value.data;
+    };
+    await expect.poll(readCurrent, { timeout: 10000 }).toMatchObject({ status: TaskStatus.Running, execution_blocked: "vision_unavailable",
+      inflight_unit: null, progress: { action: ActionType.Titrate, stage: "vision", used_steps: "0", reserved_steps: "0" } });
+    const before = await readCurrent();
+    if (before.progress?.action !== ActionType.Titrate) throw new Error("Missing titration progress.");
+    expect(before.progress.dose_epoch).toEqual(expect.any(String));
+    await stopped(running);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
+    const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
+    expect(recovered.progress).toEqual({ ...before.progress, dose_epoch: null });
+    expect(recovered).toMatchObject({ budgets: before.budgets, execution_blocked: "RECOVERY_REQUIRED" });
+    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
+    await stopped(restarted);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+    expect(saved.task?.value.status).toBe(TaskStatus.Interrupted);
+  }, 90000);
   it("真实CLI滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

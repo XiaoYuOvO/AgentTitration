@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const [runtime, volume] = process.argv.slice(2);
+const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
+if (scenario !== "complete" && scenario !== "disconnect-before-dose") throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -22,6 +23,11 @@ const events = Object.freeze({
     request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
   },
   mechanical_ready({ binding, dose_epoch }) {
+    if (scenario === "disconnect-before-dose") {
+      completed = true;
+      socket.close();
+      return;
+    }
     request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml: Number(volume) });
   },
   final_review_required({ binding, final_review_id }) {

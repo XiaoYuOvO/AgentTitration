@@ -23,9 +23,11 @@ export async function stageTitrationRuntime(runtime: string) {
   return { plan, resources, source };
 }
 
-export function launchSimulatedVision(runtime: string, volume_ml: number) {
+export enum SimulatedVisionScenario { Complete = "complete", DisconnectBeforeDose = "disconnect-before-dose" }
+
+export function launchSimulatedVision(runtime: string, volume_ml: number, scenario = SimulatedVisionScenario.Complete) {
   const entry = fileURLToPath(new URL("./simulated-vision-client.mjs", import.meta.url));
-  const child = spawn(process.execPath, [entry, runtime, String(volume_ml)], { stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true });
+  const child = spawn(process.execPath, [entry, runtime, String(volume_ml), scenario], { stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true });
   const exited = once(child, "close");
   const ready = Promise.race([once(child, "message"), exited]).then(([signal]) => {
     if (signal !== "ready") throw new Error("Simulated vision exited before handshake.");
