@@ -17,7 +17,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | pause_execution、resume_execution、cancel_execution | 管理全等待任务。resume_execution 也可显式恢复预算已修订的滴定 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 | query_lab_data | `vision_projects` 分区读取指定项目的固定版本 | GET /vision/projects/:project_id/versions/:version |
-| save_vision_project | `preview` 模式校验项目配置并展开默认值 | POST /vision/projects/preview |
+| save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
 
 其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 

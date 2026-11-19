@@ -112,7 +112,7 @@ MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前
 
 写入使用公共实例、请求字段并保存 reason 和 authorization_source。创建和修改均有界校验，不登记设备运动。
 
-创建结果返回 vision_project_id、vision_project_version、内容哈希和查询入口。项目创建不代表任务已执行或 C# 已就绪。
+创建请求接收 `project`、`reason` 和 `authorization_source`。M1 创建时复用预览校验、分配项目 UUID、固定版本 1，并按规范 JSON 的 SHA-256 固定展开后的内容。受理返回公共请求记录，完成结果包含 `vision_project_id`、`vision_project_version`、`content_hash` 和 `path`。CLI 使用 `vision project create --runtime <目录> --project <JSON 文件> --service-instance-id <UUID> --request-id <UUID> --reason <说明> --authorization-source <依据>`。创建只保存项目资源。
 
 版本更新检查当前最新项目版本，防止两个编辑者覆盖彼此意图。被任务引用的版本持续受保护。分页和消息上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
 
