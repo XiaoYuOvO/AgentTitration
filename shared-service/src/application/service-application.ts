@@ -17,7 +17,7 @@ import { prepareWaterPumpControl, settledWaterPumpPause, waterControlUnit } from
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
 import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/add-clean-task-control.js";
-import { dropwiseActiveCleanGroup, dropwisePausedCleanGroup, prepareDropwiseCleanControl } from "./tasks/dropwise-clean-task-control.js";
+import { dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/dropwise-clean-task-control.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/startup-task-control.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -118,7 +118,7 @@ const deviceBoundaryControls = Object.freeze({
   [ActionType.Shake]: { unit: shakeActiveHalf, paused: shakePausedHalf, prepare: prepareShakeTaskControl },
   [ActionType.Clean]: { unit: cleanActiveGroup, paused: cleanPausedGroup, prepare: prepareStandaloneCleanControl },
   [ActionType.Add]: { unit: addActiveBoundary, paused: addPausedBoundary, prepare: prepareAddBoundaryControl },
-  [ActionType.Dropwise]: { unit: dropwiseActiveCleanGroup, paused: dropwisePausedCleanGroup, prepare: prepareDropwiseCleanControl },
+  [ActionType.Dropwise]: { unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary, prepare: prepareDropwiseBoundaryControl },
   [ActionType.Start]: { unit: startupActiveArm, paused: startupPausedArm, prepare: prepareStartupControl },
 });
 function hasDeviceBoundaryControl(action: ActionType | undefined): action is keyof typeof deviceBoundaryControls {

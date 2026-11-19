@@ -5,6 +5,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { WaterPumpError } from "../actions/pump-context-support.js";
 import type { DispenseExecutors } from "./dispense-driver-scope.js";
+import type { PumpControlOutcome, SettledPumpControl } from "./dispense-driver.js";
 import { DropwiseDispenseContext } from "./dropwise-dispense-context.js";
 import { DropwiseDispenseExecutionStatus as Status, DropwiseDispenseExecutionCode as Code, DropwiseDispenseError, requireDropwiseDispense as check } from "./dropwise-dispense-execution.js";
 import type { DropwiseDispenseExecutionRequest, DropwiseDispenseExecutionResult, DropwiseDispenseFailure } from "./dropwise-dispense-execution.js";
@@ -33,15 +34,17 @@ export class DropwiseDispenseDriver {
       valve: new DropwiseDispenseValveExecutor(this.options), pump: new DropwiseDispensePumpExecutor(this.options) };
   }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage, deadline_at: this.deadline }; }
-  async execute(input: DropwiseDispenseExecutionRequest): Promise<DropwiseDispenseExecutionResult> {
+  execute(input: DropwiseDispenseExecutionRequest): Promise<DropwiseDispenseExecutionResult>;
+  execute(input: DropwiseDispenseExecutionRequest, afterPump: SettledPumpControl): Promise<DropwiseDispenseExecutionResult | PumpControlOutcome>;
+  async execute(input: DropwiseDispenseExecutionRequest, afterPump?: SettledPumpControl): Promise<DropwiseDispenseExecutionResult | PumpControlOutcome> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
-    try { return await this.start(request); }
+    try { return await this.start(request, afterPump); }
     catch (error) { return this.block(error instanceof DropwiseDispenseError || error instanceof WaterDispenseError || error instanceof WaterPumpError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
-  private async start(request: DropwiseDispenseExecutionRequest): Promise<DropwiseDispenseExecutionResult> {
+  private async start(request: DropwiseDispenseExecutionRequest, afterPump?: SettledPumpControl): Promise<DropwiseDispenseExecutionResult | PumpControlOutcome> {
     if (this.continuation !== null && (request.task_id !== this.continuation.request.task_id || !sameValue(request.identity, this.continuation.request.identity))) return { status: Status.Rejected, code: Code.InvalidState };
     if (this.continuation !== null) this.ready(this.continuation);
     let context: DropwiseDispenseContext;
@@ -50,7 +53,8 @@ export class DropwiseDispenseDriver {
     const gate = this.options.authorization(), generation = context.device.value.communication_generation;
     check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
     const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation };
-    this.deadline = null; return this.run(context, { ...session, request });
+    this.deadline = null;
+    return this.run(context, { ...session, request }, afterPump);
   }
   private ready(session: Session): void {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
@@ -62,7 +66,7 @@ export class DropwiseDispenseDriver {
     check(next.task.version === context.task.version + task_delta && next.task.value.task_version === context.task.value.task_version + task_delta
       && next.device.version === context.device.version + device_delta, Code.StateChanged); return next;
   }
-  private async run(initial: DropwiseDispenseContext, session: Session): Promise<DropwiseDispenseExecutionResult> {
+  private async run(initial: DropwiseDispenseContext, session: Session, afterPump?: SettledPumpControl): Promise<DropwiseDispenseExecutionResult | PumpControlOutcome> {
     let context = initial, anchor: WaterDispensePositionAnchor | null = null;
     for (;;) {
       this.ready(session); this.stage = context.transfer.stage;
@@ -72,7 +76,9 @@ export class DropwiseDispenseDriver {
         return structuredClone({ status: Status.Waiting, task: next.task, deadline_at: step.deadline_at, remaining_ms: step.remaining_ms });
       }
       if (!step.done && !step.ok) return this.block(step.code);
-      const next = this.read(context, session, step.done ? 0 : step.task_delta, step.done ? 0 : step.device_delta);
+      const control = !step.done && step.pump_receipt && afterPump ? await afterPump(context.task, step.pump_receipt) : null;
+      if (control !== null && typeof control !== "number") return control;
+      const next = this.read(context, session, control ?? (step.done ? 0 : step.task_delta), step.done ? 0 : step.device_delta);
       if (step.done) {
         check(anchor !== null, Code.StateChanged); this.continuation = null;
         return structuredClone({ status: Status.Succeeded, task: next.completedTask(), position_anchor: anchor });

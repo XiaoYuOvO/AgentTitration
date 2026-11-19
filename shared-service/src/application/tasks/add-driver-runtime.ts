@@ -2,9 +2,8 @@ import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { WaterExecutionStatus } from "./water-execution.js";
-import type { SettledPumpControl } from "./dispense-driver.js";
+import { settledPumpControl } from "./dispense-driver.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { sameValue } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
@@ -74,7 +73,8 @@ export class AddDriverRuntime {
     this.ready(session);
     const request = context.childRequest(session.request);
     const result = session.wait_for_control
-      ? await actor.execute(request, this.afterPump(session, session.wait_for_control)) : await actor.execute(request);
+      ? await actor.execute(request, settledPumpControl(id => this.options.store.readTask(id), () => this.ready(session), session.wait_for_control))
+      : await actor.execute(request);
     if ("code" in result) throw new AddExecutionError(result.code);
     if (!("position_anchor" in result)) {
       const status = result.status === WaterExecutionStatus.Paused ? AddExecutionStatus.BoundaryPaused : AddExecutionStatus.Cancelled;
@@ -83,20 +83,6 @@ export class AddDriverRuntime {
     const current = this.read(session);
     check(sameValue(current.task, result.task) && current.task.version > context.task.version, Code.StateChanged);
     return { waiting: false, context: current };
-  }
-  private afterPump(session: AddDriverSession, wait: NonNullable<AddDriverSession["wait_for_control"]>): SettledPumpControl {
-    return async (before, receipt) => {
-      this.ready(session);
-      let task = this.options.store.readTask(before.entity_id);
-      if (task?.value.status === TaskStatus.Paused) {
-        await wait(task);
-        task = this.options.store.readTask(before.entity_id);
-        if (task?.value.status === TaskStatus.Paused) return { status: WaterExecutionStatus.Paused, task, receipt };
-      }
-      if (task?.value.status === TaskStatus.Cancelled) return { status: WaterExecutionStatus.Cancelled, task, receipt };
-      this.ready(session);
-      return task?.version === before.version + 4 ? 4 : 2;
-    };
   }
   async advance(context: AddDriverContext, session: AddDriverSession): Promise<AddDriverContext> {
     this.ready(session); const result = await this.position.advance({ ...context.childRequest(session.request), operation_id: this.options.next_id(), commit_id: this.options.next_id() });

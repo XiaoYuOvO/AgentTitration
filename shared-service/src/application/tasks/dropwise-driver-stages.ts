@@ -31,8 +31,11 @@ class InspectHandler extends Handler {
 class SourceHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
     const draft = prepareDropwiseIntakeCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: runtime.options.next_id() });
-    await runtime.publish(context, session, draft); const result = await runtime.child(runtime.read(session), session, runtime.intake);
-    check(!("control" in result) && !result.waiting); return next(result.context);
+    await runtime.publish(context, session, draft);
+    const result = await runtime.child(runtime.read(session), session, runtime.intake);
+    if ("control" in result) return { continue: false, result: result.control };
+    check(!result.waiting);
+    return next(result.context);
   }
 }
 class AspirateHandler extends Handler {
@@ -43,7 +46,7 @@ class TargetHandler extends Handler {
     check(context.parent !== null);
     const current = context.parent.transfer_progress === null ? await prepareTarget(context, services) : context;
     const result = await services.runtime.child(current, services.session, services.runtime.dispense);
-    check(!("control" in result));
+    if ("control" in result) return { continue: false, result: result.control };
     return result.waiting ? waiting(result) : next(result.context);
   }
 }

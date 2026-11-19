@@ -4,6 +4,8 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -37,7 +39,8 @@ export class DropwiseDispensePumpReservation {
       updatedSyringeTask(task, pending, unit, input.now_ms), reservedSyringeDevice(device, path), []));
   }
   settle(current: Pick<WaterPumpInput, "task" | "device" | "now_ms">, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): PumpTransition {
-    check(sameValue(current.task, this.reservation.changes[0].replacement) && sameValue(current.device, this.reservation.changes[1].replacement));
+    const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
+    check(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity);
     const device = settledDispenseDevice(this.before, current.device, this.unit, binding, saved, commit_id);
     const success = this.unit.next_progress; let deadline_at: string | null = null;
@@ -48,6 +51,8 @@ export class DropwiseDispensePumpReservation {
     const progress: DropwiseTargetParent = { ...success, deadline_at, dependency_versions: this.before.dependencies(device) };
     const task = updatedSyringeTask(current.task, progress, null, current.now_ms), budgets = task.value.budgets.map((budget, index) => index === this.before.budget_index
       ? { ...budget, used_steps: (BigInt(budget.used_steps) + this.before.steps).toString(), reserved_steps: (BigInt(budget.reserved_steps) - this.before.steps).toString() } : budget);
-    return transition(EffectCommitPhase.Settle, this.unit, current, { ...task, value: { ...task.value, budgets } }, device, [saved.fact.event_id]);
+    const updated = { ...task, value: { ...task.value, budgets, status,
+      finished_at: status === TaskStatus.Cancelled ? task.value.updated_at : null } };
+    return transition(EffectCommitPhase.Settle, this.unit, current, updated, device, [saved.fact.event_id]);
   }
 }

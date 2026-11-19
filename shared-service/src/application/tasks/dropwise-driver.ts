@@ -1,5 +1,6 @@
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { DropwiseInspectionError } from "../actions/dropwise-inspection-context.js";
@@ -20,15 +21,15 @@ export class DropwiseDriver {
   private deadline: string | null = null;
   constructor(options: DropwiseExecutorOptions) { this.runtime = new DropwiseDriverRuntime(options); }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage, deadline_at: this.deadline }; }
-  async execute(input: DropwiseExecutionRequest): Promise<DropwiseExecutionResult> {
+  async execute(input: DropwiseExecutionRequest, wait_for_control?: (task: SimulationTaskEntity) => Promise<void>): Promise<DropwiseExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
-    try { return await this.start(request); }
+    try { return await this.start(request, wait_for_control); }
     catch (error) { return this.block(error instanceof DropwiseExecutionError || error instanceof DropwiseIntakeError || error instanceof DropwiseInspectionError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
-  private async start(request: DropwiseExecutionRequest): Promise<DropwiseExecutionResult> {
+  private async start(request: DropwiseExecutionRequest, wait_for_control?: (task: SimulationTaskEntity) => Promise<void>): Promise<DropwiseExecutionResult> {
     if (this.continuation !== null && (request.task_id !== this.continuation.request.task_id || !sameValue(request.identity, this.continuation.request.identity))) return { status: Status.Rejected, code: Code.InvalidState };
     if (this.continuation !== null) this.runtime.ready(this.continuation);
     let context: DropwiseDriverContext;
@@ -37,7 +38,7 @@ export class DropwiseDriver {
     const gate = this.runtime.options.authorization(), generation = context.device.value.communication_generation;
     check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
     const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation };
-    this.deadline = null; return this.run(context, { ...session, request });
+    this.deadline = null; return this.run(context, { ...session, request, ...(wait_for_control ? { wait_for_control } : {}) });
   }
   private async run(initial: DropwiseDriverContext, session: DropwiseDriverSession): Promise<DropwiseExecutionResult> {
     let context = initial;

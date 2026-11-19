@@ -237,7 +237,7 @@ class DropwiseServiceTaskDriver extends ServiceTaskDriver {
         const published = store.readTask(task.entity_id);
         if (published === null) return DropwiseExecutionCode.InvalidState;
         if (published.value.status === TaskStatus.Cancelled) return null;
-        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
+        const result = await actor.execute({ ...request, expected_task_version: published.value.task_version }, options.wait_for_device_control);
         if (result.status === DropwiseExecutionStatus.Succeeded || result.status === DropwiseExecutionStatus.Cancelled) return null;
         if (result.status === DropwiseExecutionStatus.Paused) return ServiceDropwiseTaskCode.TaskPaused;
         if (result.status === DropwiseExecutionStatus.BoundaryPaused) {

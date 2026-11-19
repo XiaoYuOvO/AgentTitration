@@ -1,6 +1,7 @@
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { WaterExecutionStatus } from "./water-execution.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { WaterExecutionStatus } from "./water-execution.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "./water-dispense-execution.js";
 import type { WaterDispenseExecutionResult, WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
@@ -10,8 +11,24 @@ import type { WaterDispenseStep } from "./water-dispense-stages.js";
 import type { DispenseAction } from "./dispense-driver-scope.js";
 import type { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 
-type PumpControlOutcome = Readonly<{ status: WaterExecutionStatus.Paused | WaterExecutionStatus.Cancelled; task: SimulationTaskEntity; receipt: DurableReceipt }>;
+export type PumpControlOutcome = Readonly<{ status: WaterExecutionStatus.Paused | WaterExecutionStatus.Cancelled; task: SimulationTaskEntity; receipt: DurableReceipt }>;
 export type SettledPumpControl = (before: SimulationTaskEntity, receipt: DurableReceipt) => Promise<2 | 4 | PumpControlOutcome>;
+
+export function settledPumpControl(read: (task_id: string) => SimulationTaskEntity | null, ready: () => void,
+  wait: (task: SimulationTaskEntity) => Promise<void>): SettledPumpControl {
+  return async (before, receipt) => {
+    ready();
+    let task = read(before.entity_id);
+    if (task?.value.status === TaskStatus.Paused) {
+      await wait(task);
+      task = read(before.entity_id);
+      if (task?.value.status === TaskStatus.Paused) return { status: WaterExecutionStatus.Paused, task, receipt };
+    }
+    if (task?.value.status === TaskStatus.Cancelled) return { status: WaterExecutionStatus.Cancelled, task, receipt };
+    ready();
+    return task?.version === before.version + 4 ? 4 : 2;
+  };
+}
 
 export abstract class DispenseDriver<A extends DispenseAction> {
   private readonly options: WaterDispenseExecutorOptions;
