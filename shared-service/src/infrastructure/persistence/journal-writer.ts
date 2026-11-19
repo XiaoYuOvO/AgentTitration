@@ -329,6 +329,16 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review resolution.")); }
   }
 
+  timeoutTitrationFinalReview(start_event_id: string, input: Omit<FinalReviewResolutionInput, "outcome">): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    const saved = this.business.readFinalReview(start_event_id);
+    if (saved === null || this.recoveryPending) return Promise.resolve(this.rejected("Current durable final review required."));
+    const task = this.business.readTask(saved.draft.payload.binding.task_id);
+    if (task === null) return Promise.resolve(this.rejected("Final review task is unavailable."));
+    try { return this.commit(prepareFinalReviewResolution(task, saved, { ...input, outcome: FinalReviewOutcome.Timeout })); }
+    catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review timeout.")); }
+  }
+
   checkTitrationResidue(endpoint_event_id: string, identity: TitrationResidueIdentity): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
     const saved = this.business.readTitrationEndpoint(endpoint_event_id);
