@@ -16,7 +16,11 @@ StartServiceTaskDriver使用原prepareTask分配任务、父节点及固定受�
 
 ## 后台完成与故障
 
-ServiceStartTaskCode.TaskPaused的业务值为task_paused。有限ServiceTaskFailureCode联合纳入该码及StartupDriverFailure。Succeeded仅表示原父驱动已发布成功；服务不额外提交完成。Paused保留原暂停及名额，返回TaskPaused；Rejected/Blocked或异常沿原execution_blocked规则保留名额。名额只在后台无错误且权威任务确已终结时释放。
+启动检查已就绪时，服务直接提交检查结果。启动需要 ARM 时，任务控制在 ARM 登记刷盘后接受暂停和取消。控制记录保存原在途单元。完整成功结算原子更新设备许可、启动检查进度和任务控制状态。暂停保留实验名额，恢复后从已结算的 Inspect 继续。取消结束原任务并保留 ARM 的实际结果。失败或未知结果保留原在途记录和名额，沿用故障恢复规则。
+
+Succeeded 和 Cancelled 结束后台执行。手动边界暂停等待明确恢复、取消或服务退出。检查阶段的 Paused 返回 ServiceStartTaskCode.TaskPaused，保留名额。Rejected、Blocked 和异常沿原 execution_blocked 规则保留名额。协调器在后台成功返回后读回已发布的任务终态，再释放名额。
+
+服务应用测试从真实模拟 Pico 的 Unarmed 状态启动，在 ARM 登记后控制任务，核对 ARM 完整成功、恢复后只执行检查、取消后保留许可状态和日志重放。
 
 同请求返回固定Accepted结果，不重建工厂、不重复执行。跨用途权限、请求登记、实验名额、刷盘和读回核对沿原应用协调器。
 

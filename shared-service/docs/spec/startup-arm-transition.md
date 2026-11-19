@@ -22,7 +22,7 @@ reservation为StartupArmTransition：phase=Reserve、action_result=null、input_
 
 ## 成功结算
 
-settle(current,binding,saved,commit_id)只接受与预留替换逐值相等的当前任务和设备及不早于其更新时间的时间。binding为operation/unit/service_instance/communication_generation/Pico编号；saved包含SavedDeviceFact与DurableReceipt。receipt的event_id须等于事实，操作、实例、同源及观察代次、编号须与本单元及绑定相同。
+结算在串行边界读取当前任务和设备。设备须等于预留结果，任务只允许出现[对应 ARM 的控制状态变化](<service-start.md#后台完成与故障>)。时间须不早于当前任务更新时间。成功事实与回执须匹配操作、单元、服务实例、通信代次、Pico 编号及事件标识。
 
 事实须通过原DeviceStateEvidence闭合ARM成功证据及原deviceStateCommandMatches核对。以预留前设备为物理基线、当前设备版本为提交基线，复用[ARM许可投影](<arm-state-commit.md>)；当前预留未知状态不被误当作可信false。返回Settle两实体候选，单事实引用和对应结算键，任务清除inflight并恢复规范Inspect，原开始时间及预算保持；设备保存实际成功许可。ARM节点自身不增加资源/板参考计数，原检查按当前设备重新计算。
 
