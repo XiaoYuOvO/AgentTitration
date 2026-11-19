@@ -10,6 +10,7 @@ import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { VisionContextOperation, nextVisionWindowSettlementKey, refillVisionWindowSettlementKey, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
 import type { SavedVisionWindow, VisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
+import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/prepare-titration-resume-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import type { SavedRefillValve } from "../../application/tasks/prepare-refill-vision-window.js";
@@ -54,9 +55,13 @@ class NextWindowHandler extends WindowHandler {
 class RefillWindowHandler extends WindowHandler {
   override matches(context: WindowContext): boolean { return context.ledger.matchesRefillWindow(context.entities, context.readRefill, context.draft); }
 }
+class ResumeWindowHandler extends WindowHandler {
+  override matches(context: WindowContext): boolean { return context.ledger.matchesResumeWindow(context.entities, context.draft); }
+}
 const windowHandlers: Readonly<Record<VisionContextOperation, WindowHandler>> = Object.freeze({
   [VisionContextOperation.OpenWindow]: new InitialWindowHandler(), [VisionContextOperation.NextWindow]: new NextWindowHandler(),
   [VisionContextOperation.RefillWindow]: new RefillWindowHandler(),
+  [VisionContextOperation.ResumeWindow]: new ResumeWindowHandler(),
 });
 export class VisionReadyLedger {
   private observations = new Map<string, SavedVisionReady>();
@@ -99,6 +104,16 @@ export class VisionReadyLedger {
       return sameValue(draft, prepareVisionWindowCommit({ task, device }, saved, { commit_id: draft.commit_id,
         operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms }));
     } catch { return false; }
+  }
+  matchesResumeWindow(entities: Entities, draft: VisionWindowCommit): boolean {
+    if (!isResumeVisionWindow(draft)) return false;
+    const { binding, dose_epoch, ready_event_id } = draft.payload;
+    const saved = this.observations.get(binding.binding_id);
+    if (!saved || this.latest.get(binding.task_id) !== binding.binding_id || saved.receipt.event_id !== ready_event_id
+      || this.keys.has(visionWindowSettlementKey(binding.binding_id)) || this.epochs.has(dose_epoch)) return false;
+    const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
+    return sameValue(draft, prepareTitrationResumeWindow({ task, device }, saved, savedResumeWindowIdentity(draft)));
   }
   matchesNextWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, draft: VisionWindowCommit): boolean {
     if (!isNext(draft)) return false;

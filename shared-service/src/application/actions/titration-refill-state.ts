@@ -14,7 +14,8 @@ export function requireTitrationRefillState(task: SimulationTaskEntity, definiti
   check(parent.stage === TitrationStage.Refill && parent.refill_request?.phase === RefillRequestPhase.Refilling);
   const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
     node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
-  check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index, used_steps: parent.used_steps,
+  const effectiveBudget = task.value.plan_revision === 1 ? initial.budget_nl : parent.budget_nl;
+  check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index, budget_nl: effectiveBudget, used_steps: parent.used_steps,
     refill_request: parent.refill_request, refill_stage: parent.refill_stage,
     dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
   const calibration = definition.snapshot.calibrations.SYRINGE;

@@ -40,6 +40,7 @@ import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSc
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema, TitrationSegmentWriteSchema } from "../dist/contracts/src/titration-segment.js";
 import { VisionWindowIdentitySchema, InitialVisionWindowCommitSchema, InitialVisionWindowRecordSchema, NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, RefillVisionWindowCommitSchema, RefillVisionWindowRecordSchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
+import { ResumeVisionWindowCommitSchema, ResumeVisionWindowIdentitySchema, ResumeVisionWindowRecordSchema, TitrationResumeInputSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
@@ -80,6 +81,10 @@ const schemas = {
   NextVisionWindowRecord: NextVisionWindowRecordSchema,
   RefillVisionWindowCommit: RefillVisionWindowCommitSchema,
   RefillVisionWindowRecord: RefillVisionWindowRecordSchema,
+  TitrationResumeInput: TitrationResumeInputSchema,
+  ResumeVisionWindowIdentity: ResumeVisionWindowIdentitySchema,
+  ResumeVisionWindowCommit: ResumeVisionWindowCommitSchema,
+  ResumeVisionWindowRecord: ResumeVisionWindowRecordSchema,
   VisionWindowCommit: VisionWindowCommitSchema,
   VisionWindowRecord: VisionWindowRecordSchema,
   VisionReadyObservationDraft: VisionReadyObservationDraftSchema,

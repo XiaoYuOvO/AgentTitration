@@ -30,14 +30,19 @@ function motionParameters(profile: SimulationSnapshot["resource_profiles"][Devic
     && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, WaterPumpErrorCode.PreconditionFailed);
   return { delta_steps: Number(delta), speed_raw: profile.speed_raw, timeout_ms: profile.operation_timeout_ms };
 }
-export function syringeDispenseCommand(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
+export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
   const pump = device.value.resources.SYRINGE, path = device.value.liquid_path, profile = fixed.snapshot.resource_profiles.SYRINGE, valve = fixed.snapshot.actions.transfer_valve;
   requirePump(pump.resource_version !== null && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
     && pump.position.knowledge === PhysicalKnowledge.Known && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, WaterPumpErrorCode.PreconditionFailed);
   requirePump(profile.capabilities.motion && readyDevice(device), WaterPumpErrorCode.PreconditionFailed);
   requirePump(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
     && path.valve.output_us.value === valve.dispense_us, WaterPumpErrorCode.PreconditionFailed);
-  const parameters = motionParameters(profile, pump.position.value, steps);
-  return immutableCopy({ operation: NativeOperation.PumpMove, params: { ...parameters, pump: DeviceResource.Syringe,
-    pump_version: pump.resource_version, valve_version: path.valve.valve_version } });
+  const position = pump.position.value;
+  requirePump(position >= profile.min_position && position <= profile.max_position, WaterPumpErrorCode.PreconditionFailed);
+  return { profile, position, pump_version: pump.resource_version, valve_version: path.valve.valve_version };
+}
+export function syringeDispenseCommand(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
+  const { profile, position, pump_version, valve_version } = requireSyringeDispenseReady(fixed, device);
+  const parameters = motionParameters(profile, position, steps);
+  return immutableCopy({ operation: NativeOperation.PumpMove, params: { ...parameters, pump: DeviceResource.Syringe, pump_version, valve_version } });
 }

@@ -15,8 +15,9 @@ import { TitrationVisionSession } from "../../application/tasks/titration-vision
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { VisionContextOperation, VisionWindowIdentitySchema } from "../../../../contracts/src/vision-window-commit.js";
-import type { VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { ResumeVisionWindowIdentitySchema, VisionContextOperation, VisionWindowIdentitySchema } from "../../../../contracts/src/vision-window-commit.js";
+import type { ResumeVisionWindowIdentity, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/prepare-titration-resume-window.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
@@ -88,6 +89,7 @@ function validateBusinessStart(options: JournalWriterOptions): void {
   }
 }
 const validWindowIdentity = createValidator(VisionWindowIdentitySchema), validSegmentWrite = createValidator(TitrationSegmentWriteSchema), validRefillWrite = createValidator(TitrationRefillWriteSchema);
+const validResumeWindow = createValidator(ResumeVisionWindowIdentitySchema);
 function connectedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
   try { return TitrationVisionSession.prototype.connectedBinding.call(session, binding_id); } catch { return null; }
 }
@@ -265,6 +267,30 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid vision window.")); }
+  }
+
+  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Resume requires an active simulation journal."));
+    const checked = validResumeWindow(input), binding = ownedVisionBinding(session, binding_id);
+    if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return Promise.resolve(this.rejected("Valid resume identity and genuine session required."));
+    const identity = immutableCopy(checked.value), prior = this.business.readVisionWindow(identity.commit_id);
+    if (prior !== null) {
+      const { draft, receipt } = prior;
+      return Promise.resolve(isResumeVisionWindow(draft) && sameValue(identity, savedResumeWindowIdentity(draft)) && sameValue(binding, draft.payload.binding)
+        ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt }
+        : this.rejected("Resume window commit identity already has different content."));
+    }
+    const ready = currentVisionReady(session, binding_id), saved = this.business.readLatestVisionReady(binding.task_id);
+    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    if (!ready || !saved || !task || !device || !sameValue(ready, saved.ready) || saved.receipt.storage_epoch !== this.epoch)
+      return Promise.resolve(this.rejected("Current entities and durable readiness are required to resume."));
+    try {
+      const snapshot = snapshotBusinessCommit(prepareTitrationResumeWindow({ task, device }, saved, identity), true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid resume window.")); }
   }
 
   openNextVisionWindow(session: TitrationVisionSession, binding_id: string, segment_request_id: string, input: VisionWindowIdentity): Promise<CommitResult> {

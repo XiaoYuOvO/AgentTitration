@@ -3,6 +3,8 @@ import type { TitrationProgress } from "../../../../contracts/src/action-progres
 import { TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { titrationResumeState } from "./titration-resume-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionModelSnapshot, VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { VisionBindingSchema } from "../../../../contracts/src/vision-session.js";
@@ -30,15 +32,19 @@ function mechanicalContext(input: TitrationVisionInput, progress: Parent): Titra
       progress: { ...progress, stage: TitrationStage.Target, transfer_progress: { ...progress.transfer_progress!, stage: TransferStage.Valve } } } } });
   } catch (error) { if (error instanceof WaterValveError) throw new TitrationVisionError(TitrationVisionErrorCode.InvalidState); throw error; }
 }
+function initialVisionState(input: TitrationVisionInput, parent: Parent) {
+  const mechanical = mechanicalContext(input, parent), output = mechanical.device.value.liquid_path.valve.output_us;
+  requireVision(output.knowledge === PhysicalKnowledge.Known && output.value === mechanical.command.params.pulse_width_us);
+  return { task: mechanical.task, device: mechanical.device, definition: mechanical.target.definition };
+}
 export class TitrationVisionContext {
   private constructor(readonly task: TitrationVisionInput["task"], readonly device: TitrationVisionInput["device"], readonly progress: Parent,
     readonly project: VisionProjectSnapshot, readonly models: readonly VisionModelSnapshot[]) { Object.freeze(this); }
   static create(input: TitrationVisionInput): TitrationVisionContext {
     const parent = input.task.value.progress;
     requireVision(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Vision && parent.transfer_progress?.stage === TransferStage.Done);
-    const mechanical = mechanicalContext(input, parent), output = mechanical.device.value.liquid_path.valve.output_us;
-    requireVision(output.knowledge === PhysicalKnowledge.Known && output.value === mechanical.command.params.pulse_width_us);
-    const resources = mechanical.task.value.acceptance_resources, action = mechanical.target.definition.plan.move_list[parent.action_index];
+    const mechanical = input.task.value.status === TaskStatus.Paused ? titrationResumeState(input) : initialVisionState(input, parent);
+    const resources = mechanical.task.value.acceptance_resources, action = mechanical.definition.plan.move_list[parent.action_index];
     requireVision(resources !== undefined && action?.action === ActionType.Titrate);
     const project = findUnique(resources.projects, value => value.vision_project_id === action.vision_project_id && value.vision_project_version === action.vision_project_version);
     requireVision(project !== undefined);

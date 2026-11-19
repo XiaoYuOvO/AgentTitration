@@ -1,4 +1,5 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SavedVisionReady } from "../../../../contracts/src/vision-ready-observation.js";
 import { VisionContextOperation, InitialVisionWindowCommitSchema, VisionWindowIdentitySchema, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
@@ -11,6 +12,7 @@ const validIdentity = createValidator(VisionWindowIdentitySchema), validCommit =
 function next(value: number): number { requireVision(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
 export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowCommit {
   requireVision(validIdentity(identity).valid, Code.InvalidInput);
+  requireVision(input.task.value.status === TaskStatus.Running);
   const context = TitrationVisionContext.create(input), ready = saved.ready, binding = ready.binding;
   requireVision(ready.camera_ready && ready.model_ready && sameValue(binding, context.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), Code.InvalidState);
   const date = new Date(Math.max(identity.now_ms, Date.parse(context.task.value.updated_at))); requireVision(Number.isFinite(date.getTime()), Code.InvalidInput);

@@ -5,7 +5,8 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { waterPositionRuntime } from "./water-position-runtime.js";
 
-type Runtime = Awaited<ReturnType<typeof waterPositionRuntime>>;
+type PositionRuntime = Awaited<ReturnType<typeof waterPositionRuntime>>;
+type Runtime = Pick<PositionRuntime, "port" | "policy"> & Readonly<{ options: Pick<PositionRuntime["options"], "snapshot_refs"> }>;
 export function addDriverHeartbeat(env: Runtime) {
   const snapshot_refs = { ...env.options.snapshot_refs };
   let pending: Promise<void> | null = null, failure: unknown = null, timer: ReturnType<typeof setInterval> | null = null;
