@@ -6,12 +6,16 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { ResumeVisionWindowIdentity, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import type { TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
+import { previewAtomicBudgetRevision } from "./prepare-atomic-budget-revision.js";
+import type { AtomicBudgetRevisionIdentity } from "./prepare-atomic-budget-revision.js";
 import { immutableCopy } from "../../domain/collections.js";
 import type { Clock } from "../../ports/clock.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
 import type { VisionPort } from "../../ports/vision.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { TitrationVisionError, TitrationVisionErrorCode } from "../actions/titration-vision-context.js";
+import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
 import { prepareTitrationInspectionCommit } from "./titration-inspection-commit.js";
 import { prepareTitrationIntakeCommit } from "./titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
@@ -24,6 +28,8 @@ export interface TitrationStartStore extends SimulationBusinessPort {
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult>;
   openVisionWindow(session: TitrationVisionSession, binding_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
   resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity): Promise<CommitResult>;
+  reviseAndResumeTitration(session: TitrationVisionSession, binding_id: string, input: TitrationBudgetRevisionInput,
+    identity: AtomicBudgetRevisionIdentity, authorize: () => boolean): Promise<CommitResult>;
 }
 export type TitrationStartOptions = WaterDispenseExecutorOptions & Readonly<{
   store: TitrationStartStore; vision: VisionPort; clock: Clock; vision_ready_timeout_ms: number;
@@ -124,7 +130,22 @@ export class TitrationStartDriver {
       signal.throwIfAborted();
       check(authorize(), TitrationStartCode.StorageUnavailable);
       return this.options.store.resumeTitrationWindow(session, binding_id, { ...identity, now_ms: this.options.now() });
-    }, signal);
+    }, { signal });
+  }
+  async reviseAndResume(input: TitrationBudgetRevisionInput, identity: AtomicBudgetRevisionIdentity,
+    signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
+    check(this.options.authorization().mode === SendAuthorizationMode.Normal && authorize(), TitrationStartCode.StorageUnavailable);
+    const preview = (task_id: string) => {
+      try { return previewAtomicBudgetRevision(this.read(task_id), input, identity); }
+      catch { return null; }
+    };
+    const candidate = preview(input.task_id);
+    check(candidate !== null);
+    const { task } = candidate, parent = task.value.progress;
+    check(parent?.action === ActionType.Titrate && !parent.completed);
+    return this.openSession(task, parent, (session, binding_id) => this.options.store.reviseAndResumeTitration(
+      session, binding_id, input, { ...identity, now_ms: this.options.now() }, () => !signal.aborted && authorize(),
+    ), { signal, preview });
   }
   private open(request: TitrationStartRequest): Promise<TitrationStartResult> {
     const { task } = this.read(request.task_id), parent = activeParent(task, request), { store, next_id: id, now } = this.options;
@@ -133,18 +154,22 @@ export class TitrationStartDriver {
     }));
   }
   private async openSession(task: SimulationTaskEntity, parent: ReturnType<typeof activeParent>,
-    commit: (session: TitrationVisionSession, binding_id: string) => Promise<CommitResult>, signal?: AbortSignal): Promise<TitrationStartResult> {
+    commit: (session: TitrationVisionSession, binding_id: string) => Promise<CommitResult>,
+    { signal, preview }: Readonly<{ signal?: AbortSignal; preview?: (task_id: string) => TitrationVisionInput | null }> = {},
+  ): Promise<TitrationStartResult> {
     const options = this.options, binding_id = options.next_id();
     signal?.throwIfAborted();
     const session = new TitrationVisionSession({ vision: options.vision, clock: options.clock, service_instance_id: options.service_instance_id,
-      vision_ready_timeout_ms: options.vision_ready_timeout_ms, read: task_id => this.current(task_id) });
+      vision_ready_timeout_ms: options.vision_ready_timeout_ms, read: preview ?? (task_id => this.current(task_id)) });
     const cancel = () => { session.release(binding_id); };
     signal?.addEventListener("abort", cancel, { once: true });
     try {
       await session.prepare({ task_id: task.entity_id, expected_task_version: task.value.task_version, binding_id,
         identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id } });
-      const ready = await options.store.recordVisionReady(session, binding_id);
-      check(ready.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
+      if (preview === undefined) {
+        const ready = await options.store.recordVisionReady(session, binding_id);
+        check(ready.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
+      }
       check((await commit(session, binding_id)).status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
       return { status: TitrationStartStatus.Ready, task: this.read(task.entity_id).task, session, binding_id };
     } catch (error) { cancel(); throw error; }

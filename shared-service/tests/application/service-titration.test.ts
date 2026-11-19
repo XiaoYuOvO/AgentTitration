@@ -21,10 +21,13 @@ import { createTitrationInspectionInput } from "../fixtures/titration-inspection
 import { replayVisionObservation } from "../fixtures/vision-ready-observation.js";
 import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
 
-async function reviseAndResume(app: ServiceApplication, task: SimulationTaskEntity, request: RequestContext) {
-  const revision = { task_id: task.entity_id, expected_task_version: task.value.task_version, expected_plan_revision: task.value.plan_revision,
+function revisionInput(task: SimulationTaskEntity) {
+  return { task_id: task.entity_id, expected_task_version: task.value.task_version, expected_plan_revision: task.value.plan_revision,
     pause_id: task.value.pause!.pause_id, declared_current_volume_ml: 0.000575, additional_budget_ml: 0.0001,
     reason: "复核目标管液量", authorization_source: "操作者授权" };
+}
+async function reviseAndResume(app: ServiceApplication, task: SimulationTaskEntity, request: RequestContext) {
+  const revision = revisionInput(task);
   const call = { ...request, request_id: randomUUID() };
   const vision = { ...call, principal: { ...call.principal, purpose: ClientPurpose.Vision } };
   expect(await app.reviseTitrationBudget(vision, revision)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.PermissionDenied } });
@@ -41,7 +44,27 @@ async function reviseAndResume(app: ServiceApplication, task: SimulationTaskEnti
   expect(await app.resumeTitration(context, resume)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
-it.each([false, true])("应用完成单滴定并释放实验名额，修订预算 %s", async revise => {
+async function atomicRevision(app: ServiceApplication, task: SimulationTaskEntity, request: RequestContext, vision: SimulatedVisionPort) {
+  const input = { ...revisionInput(task), resume_after_revision: true }, next = () => ({ ...request, request_id: randomUUID() });
+  const deliver = vision.deliver.bind(vision);
+  const spy = vi.spyOn(vision, "deliver").mockImplementationOnce(async (project, signal) => ({ ...await deliver(project, signal), camera_ready: false }));
+  const refused = await app.reviseTitrationBudget(next(), input);
+  expect(refused).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Failed } });
+  const paused = await app.query(ServiceOperation.TaskGet, request.principal, { task_id: task.entity_id });
+  expect(paused).toMatchObject({ data: { status: TaskStatus.Paused, plan_revision: task.value.plan_revision,
+    task_version: task.value.task_version, budgets: task.value.budgets, pause: task.value.pause } });
+  spy.mockRestore();
+  const scope = next(), result = await app.reviseTitrationBudget(scope, input);
+  expect(result, JSON.stringify(result)).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded,
+    result: { status: TaskStatus.Running, plan_revision: 2, task_version: task.value.task_version + 1, progress_seq: task.value.progress_seq + 1 } } });
+  expect(await app.reviseTitrationBudget(scope, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
+  expect(await app.reviseTitrationBudget(scope, { ...input, resume_after_revision: false })).toMatchObject({
+    status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.RequestConflict },
+  });
+}
+
+it.each(["unchanged", "explicit", "atomic"] as const)("应用完成单滴定并释放实验名额，预算管理方式 %s", async mode => {
+  const revise = mode !== "unchanged";
   const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), clock = new RuntimeWaitClock();
@@ -73,11 +96,10 @@ it.each([false, true])("应用完成单滴定并释放实验名额，修订预�
     expect(accepted).toMatchObject({ record: { result: { status: TaskStatus.Accepted, task_version: 1 } } });
     expect(await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan))).toMatchObject({ record: accepted.record });
     await app.drain();
-    if (revise) {
-      await reviseAndResume(app, env.writer.readTask(task_id)!, request);
-      await app.drain();
-    }
-    expect(factory).toHaveBeenCalledTimes(revise ? 2 : 1);
+    if (mode === "explicit") await reviseAndResume(app, env.writer.readTask(task_id)!, request);
+    if (mode === "atomic") await atomicRevision(app, env.writer.readTask(task_id)!, request, vision);
+    await app.drain();
+    expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : revise ? 2 : 1);
     expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok, data: {
       status: TaskStatus.Succeeded, execution_blocked: null, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" },
     } });

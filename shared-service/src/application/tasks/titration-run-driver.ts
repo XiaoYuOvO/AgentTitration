@@ -7,6 +7,8 @@ import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../..
 import type { TitrationBrakeControl } from "./titration-segment-execution.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import type { ResumeVisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import type { TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
+import type { AtomicBudgetRevisionIdentity } from "./prepare-atomic-budget-revision.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationDoseDriver, TitrationDoseStatus } from "./titration-dose-driver.js";
@@ -58,6 +60,9 @@ export class TitrationRunDriver {
   }
   prepareResume(identity: ResumeVisionWindowIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
     return this.start.resume(identity, signal, authorize);
+  }
+  prepareAtomicRevision(input: TitrationBudgetRevisionInput, identity: AtomicBudgetRevisionIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
+    return this.start.reviseAndResume(input, identity, signal, authorize);
   }
   execute(input: TitrationStartRequest, signal: AbortSignal): Promise<TitrationRunResult> {
     return this.executeFrom(async () => { signal.throwIfAborted(); return this.start.execute(input); }, signal);

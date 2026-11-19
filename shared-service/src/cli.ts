@@ -65,7 +65,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskPause]: controlOptions,
   [CliCommandKind.TaskResume]: [...controlOptions, ...resumeOptions],
-  [CliCommandKind.TaskReviseBudget]: [...controlOptions, ...resumeOptions, ...budgetOptions],
+  [CliCommandKind.TaskReviseBudget]: [...controlOptions, ...resumeOptions, ...budgetOptions, "resume-after-revision"],
   [CliCommandKind.TaskCancel]: controlOptions,
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
 });
@@ -75,7 +75,7 @@ function parseCommand(input: string): CliCommandKind {
 }
 const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
-const booleanOptions = new Set(["confirm", "mock"]);
+const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
 }
@@ -260,7 +260,8 @@ class BudgetRevisionCommand extends TaskControlCommand {
     const checked = validateBudgetRevision({ ...super.input(options), ...resumeFields(options),
       declared_current_volume_ml: Number(required(options, "declared-current-volume-ml")),
       additional_budget_ml: Number(required(options, "additional-budget-ml")),
-      reason: required(options, "reason"), authorization_source: required(options, "authorization-source") });
+      reason: required(options, "reason"), authorization_source: required(options, "authorization-source"),
+      resume_after_revision: options.get("resume-after-revision") === "true" });
     return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
   }
 }

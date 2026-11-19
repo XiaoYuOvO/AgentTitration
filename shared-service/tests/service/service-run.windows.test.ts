@@ -559,9 +559,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
-  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
+  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch,
+    SimulatedVisionScenario.ReviseBudgetAndResume])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan: staged, resources, source } = await stageTitrationRuntime(runtime);
+    const revise = scenario === SimulatedVisionScenario.ReviseBudgetAndResume;
+    const firstVolume = revise ? 4.5 : 5;
+    staged.move_list[0]!.volume_ml = firstVolume;
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
@@ -575,13 +579,30 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const found = await discovery(runtime, running);
     await ready(found, token);
     expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_titrate");
-    const vision = launchSimulatedVision(runtime, 5, scenario);
+    const vision = launchSimulatedVision(runtime, firstVolume, scenario);
     children.add(vision.child);
     vision.child.once("close", () => children.delete(vision.child));
     await vision.ready;
     const submitted = await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
       "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result;
-    const task_id = acceptedTaskId(submitted), complete = await task(found, token, task_id, TaskStatus.Succeeded, 60000);
+    const task_id = acceptedTaskId(submitted);
+    if (revise) {
+      const readPaused = () => task(found, token, task_id, TaskStatus.Paused, 60000);
+      await expect.poll(readPaused, { timeout: 60000 }).toMatchObject({ execution_blocked: "task_paused" });
+      const paused = await readPaused();
+      if (!paused.pause) throw new Error("Budget pause required.");
+      const revision = ["task", "revise-budget", "--runtime", runtime, "--task-id", task_id,
+        "--service-instance-id", found.service_instance_id, "--request-id", randomUUID(), "--expected-task-version", String(paused.task_version),
+        "--expected-plan-revision", String(paused.plan_revision), "--pause-id", paused.pause.pause_id,
+        "--declared-current-volume-ml", String(firstVolume), "--additional-budget-ml", "0.5",
+        "--reason", "复核目标管液量", "--authorization-source", "测试授权", "--resume-after-revision"];
+      const result = await cli(revision).result;
+      expect(result.code, result.text).toBe(0);
+      expect(result.value, result.text).toMatchObject({ value: { data: { status: "succeeded", result: { status: TaskStatus.Running, plan_revision: 2 } } } });
+      expect((await cli(revision).result).value).toMatchObject({ value: { data: { status: "succeeded", result: { status: TaskStatus.Running, plan_revision: 2 } } } });
+    }
+    const complete = await task(found, token, task_id, TaskStatus.Succeeded, 60000);
+    if (revise) expect(complete.plan_revision).toBe(2);
     expect(complete).toMatchObject({ budgets: [{ budget_nl: "5000000", used_steps: "200000", reserved_steps: "0" }],
       progress: { action: ActionType.Titrate, stage: "done", completed: true } });
     await stopped(running);

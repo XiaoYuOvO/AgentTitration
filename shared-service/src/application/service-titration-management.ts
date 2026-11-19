@@ -15,11 +15,14 @@ import type { WaitTaskControlView } from "../../../contracts/src/wait-task-contr
 import { sameValue } from "../domain/collections.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, SerialCoordinator } from "../ports/admission.js";
+import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 import { titrationResumeState } from "./actions/titration-resume-state.js";
 import { prepareTitrationBudgetRevision } from "./tasks/titration-budget-revision.js";
 import type { ReadyTitrationRun } from "./tasks/titration-run-driver.js";
 import { TitrationStartStatus } from "./tasks/titration-start-driver.js";
+import type { TitrationStartResult } from "./tasks/titration-start-driver.js";
+import { previewAtomicBudgetRevision } from "./tasks/prepare-atomic-budget-revision.js";
 
 const validateRevision = createValidator(TitrationBudgetManagementInputSchema);
 const validateResume = createValidator(TitrationResumeInputSchema);
@@ -46,15 +49,21 @@ function executionError(task_id: string, status: RequestStatus.Failed | RequestS
 
 export class ServiceTitrationManagement {
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator,
-    private readonly canManage: (task_id: string) => boolean, private readonly launch: Launch) {}
+    private readonly driverStore: SimulationBusinessPort, private readonly canManage: (task_id: string) => boolean, private readonly launch: Launch) {}
 
   revise(context: RequestContext, input: TitrationBudgetManagementInput) {
     const checked = validateRevision(input);
     if (!checked.valid) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "预算修订参数无效。")));
     const { resume_after_revision = false, ...revision } = checked.value;
-    if (resume_after_revision) return Promise.resolve(rejected(error(ApiErrorCode.UnsupportedMode, "当前入口支持先修订预算，再明确恢复。")));
     const request = this.normalized(revision), task_id = request.task_id;
     const { uuid, clock, store } = this.options;
+    if (resume_after_revision) {
+      return this.admitLaunch(context, TitrationManagementOperation.ReviseBudget, { ...request, resume_after_revision }, (task, driver) => {
+        const identity = { ...authority(context, uuid()), commit_id: uuid(), dose_epoch: uuid(), new_pause_id: uuid(), now_ms: clock.now() };
+        titrationResumeState(previewAtomicBudgetRevision({ task, device: this.options.context(task).device }, request, identity));
+        return (signal, authorize) => driver.prepareAtomicRevision(request, identity, signal, authorize);
+      });
+    }
     return this.admit(context, TitrationManagementOperation.ReviseBudget, request, task => {
       const draft = prepareTitrationBudgetRevision({ task, device: this.options.context(task).device }, request, {
         ...authority(context, uuid()), commit_id: uuid(), new_pause_id: uuid(), now_ms: clock.now(),
@@ -72,17 +81,25 @@ export class ServiceTitrationManagement {
   async resume(context: RequestContext, input: TitrationResumeInput) {
     const checked = validateResume(input);
     if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "滴定恢复参数无效。"));
-    const request = this.normalized(checked.value), { uuid, clock, shutdown_signal, titration_factory, store } = this.options;
+    const request = this.normalized(checked.value), { uuid, clock } = this.options;
+    return this.admitLaunch(context, TitrationManagementOperation.Resume, request, (task, driver) => {
+      titrationResumeState({ task, device: this.options.context(task).device });
+      const identity: ResumeVisionWindowIdentity = { ...authority(context, uuid()), commit_id: uuid(), dose_epoch: uuid(), now_ms: clock.now(), input: request };
+      return (signal, authorize) => driver.prepareResume(identity, signal, authorize);
+    });
+  }
+
+  private async admitLaunch<Input extends TitrationResumeInput>(context: RequestContext, operation: TitrationManagementOperation, request: Input,
+    prepare: (task: SimulationTaskEntity, driver: Driver) => (signal: AbortSignal, authorize: () => boolean) => Promise<TitrationStartResult>) {
+    const { shutdown_signal, titration_factory } = this.options;
     const signal = shutdown_signal ?? new AbortController().signal;
     const deferred: { run?: () => void } = {};
-    const result = await this.admit(context, TitrationManagementOperation.Resume, request, task => {
+    const result = await this.admit(context, operation, request, task => {
       requireManagement(titration_factory !== undefined, ApiErrorCode.TaskStateConflict, "滴定恢复不可用。");
-      titrationResumeState({ task, device: this.options.context(task).device });
-      const driver = titration_factory({ store, snapshot: task.value.snapshot });
-      const identity: ResumeVisionWindowIdentity = { ...authority(context, uuid()), commit_id: uuid(), dose_epoch: uuid(), now_ms: clock.now(), input: request };
+      const driver = titration_factory({ store: this.driverStore, snapshot: task.value.snapshot }), start = prepare(task, driver);
       return async () => {
         try {
-          const ready = await driver.prepareResume(identity, signal, () => this.permission(context.principal) === null && this.options.storage().writable);
+          const ready = await start(signal, () => this.permission(context.principal) === null && this.options.storage().writable);
           if (ready.status !== TitrationStartStatus.Ready) return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.PreconditionFailed, "滴定恢复条件未满足。"));
           deferred.run = () => this.launch(driver, ready, signal);
           return taskView(ready.task);

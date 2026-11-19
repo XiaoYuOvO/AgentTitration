@@ -138,6 +138,13 @@ export class VisionReadyLedger {
     return sameValue(draft, prepareRefillVisionWindowCommit({ task, device }, basis.refill, basis.valve, { commit_id: draft.commit_id,
       operation_id: draft.correlation.operation_id, dose_epoch: payload.dose_epoch, now_ms: payload.now_ms }));
   }
+  canRecordAtomicWindow(binding_id: string, dose_epoch: string): boolean {
+    return !this.observations.has(binding_id) && !this.epochs.has(dose_epoch);
+  }
+  rememberAtomicWindow(draft: VisionWindowCommit, ready: VisionReady, receipt: DurableReceipt): void {
+    this.rememberReady(ready, receipt);
+    this.rememberWindow(draft, receipt);
+  }
   rememberWindow(draft: VisionWindowCommit, receipt: DurableReceipt): void {
     this.windows.set(draft.commit_id, immutableCopy({ draft, receipt })); this.latestWindow.set(draft.payload.binding.task_id, draft.commit_id);
     this.keys.add(draft.settlement_keys[0]); this.epochs.add(draft.payload.dose_epoch);
@@ -157,12 +164,14 @@ export class VisionReadyLedger {
       const prior = this.observations.get(ready.binding.binding_id);
       if (prior !== undefined) return sameValue(prior.ready, draft.payload.ready) ? { status: WriteStatus.Durable, receipt: prior.receipt }
         : { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Vision binding already has a different observation." };
-      return { status: VisionObservationPreparationStatus.Prepared, draft, publish: receipt => {
-        const saved = immutableCopy({ ready: draft.payload.ready, receipt }); this.observations.set(saved.ready.binding.binding_id, saved);
-        this.latest.set(saved.ready.binding.task_id, saved.ready.binding.binding_id);
-      } };
+      return { status: VisionObservationPreparationStatus.Prepared, draft, publish: receipt => this.rememberReady(draft.payload.ready, receipt) };
     } catch (error) { return { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation,
       message: error instanceof Error ? error.message : "Invalid vision readiness observation." }; }
+  }
+  private rememberReady(ready: VisionReady, receipt: DurableReceipt): void {
+    const saved = immutableCopy({ ready, receipt });
+    this.observations.set(ready.binding.binding_id, saved);
+    this.latest.set(ready.binding.task_id, ready.binding.binding_id);
   }
   replay(entities: Entities, draft: VisionReadyObservationDraft, receipt: DurableReceipt, service_instance_id: string): void {
     const prepared = this.prepare(entities, draft.payload.ready, service_instance_id);

@@ -27,6 +27,7 @@ export enum SimulatedVisionScenario {
   Complete = "complete",
   BrakeAndContinue = "brake-and-continue",
   BrakeBeforeDispatch = "brake-before-dispatch",
+  ReviseBudgetAndResume = "revise-budget-and-resume",
   DisconnectBeforeDose = "disconnect-before-dose",
   DisconnectDuringDose = "disconnect-during-dose",
 }

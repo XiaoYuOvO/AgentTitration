@@ -19,6 +19,9 @@ import { ResumeVisionWindowIdentitySchema, VisionContextOperation, VisionWindowI
 import type { ResumeVisionWindowIdentity, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/prepare-titration-resume-window.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
+import { isAtomicBudgetRevision, prepareAtomicBudgetRevision } from "../../application/tasks/prepare-atomic-budget-revision.js";
+import type { AtomicBudgetRevisionIdentity } from "../../application/tasks/prepare-atomic-budget-revision.js";
+import type { TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import { prepareFinalReviewResolution } from "../../application/tasks/resolve-titration-final-review.js";
@@ -95,7 +98,9 @@ function connectedVisionBinding(session: TitrationVisionSession, binding_id: str
 }
 function requiresVisionGuard(snapshot: CommitSnapshot): boolean {
   const draft = snapshot.draft;
-  return draft.event_type === JournalEventType.VisionContextCommitted || isTitrationSegmentReserve(draft) || isTitrationSegmentNotSent(draft) || isTitrationRefill(draft)
+  return draft.event_type === JournalEventType.VisionContextCommitted
+    || (draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft))
+    || isTitrationSegmentReserve(draft) || isTitrationSegmentNotSent(draft) || isTitrationRefill(draft)
     || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
       && draft.payload.outcome !== FinalReviewOutcome.Timeout);
 }
@@ -267,6 +272,24 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid vision window.")); }
+  }
+
+  reviseAndResumeTitration(session: TitrationVisionSession, binding_id: string, input: TitrationBudgetRevisionInput,
+    identity: AtomicBudgetRevisionIdentity, authorize: () => boolean): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending || !authorize())
+      return Promise.resolve(this.rejected("Atomic revision requires an active authorized simulation journal."));
+    const ready = currentVisionReady(session, binding_id);
+    if (!ready || ready.binding.service_instance_id !== this.options.service_instance_id || ready.binding.task_id !== input.task_id)
+      return Promise.resolve(this.rejected("Current vision readiness is required for atomic revision."));
+    const task = this.business.readTask(input.task_id), device = this.business.readDevice(ready.binding.device_id);
+    if (!task || !device) return Promise.resolve(this.rejected("Budget revision entities are unavailable."));
+    try {
+      const snapshot = snapshotBusinessCommit(prepareAtomicBudgetRevision({ task, device }, input, identity, ready), true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, () => authorize() && sameValue(ready, currentVisionReady(session, binding_id)));
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid atomic revision.")); }
   }
 
   resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity): Promise<CommitResult> {

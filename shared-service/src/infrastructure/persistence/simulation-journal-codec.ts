@@ -223,10 +223,20 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
+enum BudgetRevisionRecordIssue { ResumeIdentityMismatch = "budget_resume_identity_mismatch" }
 class BudgetRevisionEventValidator extends JournalEventValidator<JournalEventType.BudgetRevisionCommitted> {
   override readonly event_type = JournalEventType.BudgetRevisionCommitted;
   private readonly validator = createValidator(TitrationBudgetRevisionRecordSchema);
-  override validate(input: unknown) { return this.validator(input); }
+  override validate(input: unknown) {
+    const checked = this.validator(input);
+    if (!checked.valid) return checked;
+    const { payload, service_instance_id, event_id } = checked.value;
+    if (payload.resume && (payload.resume.ready.binding.service_instance_id !== service_instance_id || event_id !== payload.commit_id)) {
+      return { valid: false as const, issues: [{ path: "/payload/resume", code: BudgetRevisionRecordIssue.ResumeIdentityMismatch,
+        message: "Budget revision resume binding or event identity differs from the record header." }] };
+    }
+    return checked;
+  }
 }
 type SimulationJournalEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;

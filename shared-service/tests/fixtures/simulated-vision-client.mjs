@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "brake-and-continue", "brake-before-dispatch", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
+if (!["complete", "brake-and-continue", "brake-before-dispatch", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -36,7 +36,9 @@ const events = Object.freeze({
       return;
     }
     if (brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
-    const volume_ml = scenario === "brake-and-continue" ? (Number(volume) * 1e6 - Number(used_steps) * 25) / 1e6 : Number(volume);
+    let volume_ml = Number(volume);
+    if (scenario === "brake-and-continue") volume_ml = (volume_ml * 1e6 - Number(used_steps) * 25) / 1e6;
+    if (scenario === "revise-budget-and-resume" && binding.plan_revision > 1) volume_ml = 0.5;
     const request_id = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
     if (scenario === "brake-before-dispatch" && !brakeTarget) {
       brakeTarget = request_id;
@@ -56,6 +58,10 @@ const events = Object.freeze({
     brakeComplete = true;
   },
   final_review_required({ binding, final_review_id }) {
+    if (scenario === "revise-budget-and-resume" && binding.plan_revision === 1) {
+      request("vision_needs_more", binding, { final_review_id });
+      return;
+    }
     request("vision_completed", binding, { final_review_id, reason: "all_endpoints_completed" });
     completed = true;
   },

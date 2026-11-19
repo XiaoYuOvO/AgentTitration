@@ -72,7 +72,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
-        resumeTitrationWindow: writer.resumeTitrationWindow.bind(writer),
+        resumeTitrationWindow: writer.resumeTitrationWindow.bind(writer), reviseAndResumeTitration: writer.reviseAndResumeTitration.bind(writer),
         readLatestVisionWindow: writer.readLatestVisionWindow.bind(writer), readTitrationSegment: writer.readTitrationSegment.bind(writer),
         readTitrationRefill: writer.readTitrationRefill.bind(writer), reserveTitrationSegment: writer.reserveTitrationSegment.bind(writer),
         settleNotSentTitrationSegment: writer.settleNotSentTitrationSegment.bind(writer),

@@ -33,6 +33,7 @@ import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
+import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/titration-budget-revision.js";
 import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
@@ -101,7 +102,9 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   const checked = validateBusinessCommit(copy, simulation);
   if (!checked.valid) throw new Error("Invalid closed business commit.");
   const draft = checked.value;
-  const record_identity = draft.event_type === JournalEventType.RecoveryCommitted
+  const record_identity = draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft)
+    ? { event_id: draft.commit_id, previous: null }
+    : draft.event_type === JournalEventType.RecoveryCommitted
     ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
     : draft.event_type === JournalEventType.ShakeLifecycleCommitted || isCleanCompletion(draft) ? { event_id: draft.payload.completion_event_id, previous: null }
     : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
@@ -350,10 +353,14 @@ export class BusinessCommitState {
     if (!task || !device || device.version !== expected_device_version || binding?.device_id !== device_id
       || binding.action_id !== draft.correlation.action_id || binding.plan_revision !== input.expected_plan_revision) return false;
     const { purpose, session_id, request_id, operation_id } = draft.correlation;
+    const identity = { purpose, session_id, request_id, operation_id, commit_id: draft.commit_id, new_pause_id, now_ms };
     try {
-      return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, {
-        purpose, session_id, request_id, operation_id, commit_id: draft.commit_id, new_pause_id, now_ms,
-      }));
+      const resume = draft.payload.resume;
+      if (resume) {
+        return this.visionLedger.canRecordAtomicWindow(resume.ready.binding.binding_id, resume.dose_epoch)
+          && sameValue(draft, prepareAtomicBudgetRevision({ task, device }, input, { ...identity, dose_epoch: resume.dose_epoch }, resume.ready));
+      }
+      return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, identity));
     } catch { return false; }
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
@@ -446,6 +453,9 @@ export class BusinessCommitState {
     this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
     this.refillLedger.remember(draft, receipt);
     if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
+    if (draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft)) {
+      this.visionLedger.rememberAtomicWindow(projectAtomicBudgetWindow(draft), draft.payload.resume.ready, receipt);
+    }
     if (isFinalReviewStart(draft)) this.visionLedger.rememberFinalReview(draft, receipt);
     if (isCompletedFinalReview(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
   }

@@ -71,7 +71,7 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "continueResumed">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
   shutdown_signal?: AbortSignal;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
@@ -222,7 +222,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
-    this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial,
+    this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
       task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
       (driver, ready, signal) => {
         const task_id = ready.task.entity_id;
