@@ -4,7 +4,8 @@ import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { QueryStatus, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
-import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
@@ -63,7 +64,16 @@ async function atomicRevision(app: ServiceApplication, task: SimulationTaskEntit
   });
 }
 
-it.each(["unchanged", "explicit", "atomic"] as const)("应用完成单滴定并释放实验名额，预算管理方式 %s", async mode => {
+async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEntity, request: RequestContext) {
+  expect(task.value.pause).toMatchObject({ reason: PauseReason.BudgetExhausted, locked: false });
+  const call = { ...request, request_id: randomUUID() };
+  const input = { task_id: task.entity_id, expected_task_version: task.value.task_version };
+  const result = await app.controlWait(TaskCommitOperation.Cancel, call, input);
+  expect(result).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded, result: { status: TaskStatus.Cancelled } } });
+  expect(await app.controlWait(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
+}
+
+it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单滴定并释放实验名额，预算管理方式 %s", async mode => {
   const revise = mode !== "unchanged";
   const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
@@ -96,13 +106,20 @@ it.each(["unchanged", "explicit", "atomic"] as const)("应用完成单滴定并�
     expect(accepted).toMatchObject({ record: { result: { status: TaskStatus.Accepted, task_version: 1 } } });
     expect(await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan))).toMatchObject({ record: accepted.record });
     await app.drain();
-    if (mode === "explicit") await reviseAndResume(app, env.writer.readTask(task_id)!, request);
-    if (mode === "atomic") await atomicRevision(app, env.writer.readTask(task_id)!, request, vision);
+    const paused = env.writer.readTask(task_id)!;
+    const deviceBeforeCancel = env.writer.readDevice(device_id);
+    if (mode === "explicit") await reviseAndResume(app, paused, request);
+    if (mode === "atomic") await atomicRevision(app, paused, request, vision);
+    if (mode === "cancel") await cancelBudgetPause(app, paused, request);
     await app.drain();
-    expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : revise ? 2 : 1);
-    expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok, data: {
-      status: TaskStatus.Succeeded, execution_blocked: null, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" },
-    } });
+    expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : mode === "explicit" ? 2 : 1);
+    const expected = mode === "cancel"
+      ? { status: TaskStatus.Cancelled, progress: paused.value.progress, budgets: paused.value.budgets }
+      : { status: TaskStatus.Succeeded, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" } };
+    expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok,
+      data: { ...expected, execution_blocked: null },
+    });
+    if (mode === "cancel") expect(env.writer.readDevice(device_id)).toEqual(deviceBeforeCancel);
     const replay = replayVisionObservation(env);
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));
     expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));

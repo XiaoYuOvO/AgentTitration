@@ -6,7 +6,7 @@ import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
-import { LocalTaskControlDraftSchema, TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { pauseTitrationVisionWindow } from "../../src/application/tasks/pause-titration-vision-window.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation, TitrationRefillCommitSchema, TitrationRefillRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
@@ -186,27 +186,22 @@ describe("滴定补取专用提交与请求处理历史", () => {
     }
   });
 
-  it("合法任务取消先发布后，排队旧实体补取准备由当前业务状态拒绝", async () => {
+  it("视觉窗口暂停先发布时拒绝排队的旧补取准备", async () => {
     const env = await restoreTitrationRefillRuntime(runtime), before = visionObservationViews(env), identity = refillWriteInput(env);
-    const cancelled = { ...before.task, version: before.task.version + 1, value: { ...before.task.value,
-      status: TaskStatus.Cancelled, task_version: before.task.value.task_version + 1, cancel_intent: true,
-      updated_at: new Date(identity.now_ms).toISOString(), finished_at: new Date(identity.now_ms).toISOString() } };
-    const control = { event_type: JournalEventType.TaskControlCommitted, commit_id: randomUUID(),
-      correlation: { task_id: before.task.entity_id, operation_id: randomUUID() }, input_event_ids: [], settlement_keys: [],
-      payload: { operation: TaskCommitOperation.Cancel, phase: null, action_result: null },
-      changes: [{ entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: cancelled }] };
-    const checked = createValidator(LocalTaskControlDraftSchema)(control);
-    if (!checked.valid) throw new Error("Valid supported task cancellation required.");
+    const control = pauseTitrationVisionWindow(before.task, before.device, env.window, {
+      commit_id: randomUUID(), operation_id: randomUUID(), pause_id: randomUUID(), now_ms: identity.now_ms,
+    });
+    if (!control) throw new Error("Missing vision window pause.");
     const entered = visionObservationGate(), released = visionObservationGate(), calls = env.files.calls.length;
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
-    const blocker = env.writer.commit(checked.value);
+    const blocker = env.writer.commit(control);
     let pending: ReturnType<JournalWriter["startTitrationRefill"]> | undefined;
     try {
       await Promise.race([entered.promise, blocker.then(result => { throw new Error(`Cancellation missed sync: ${JSON.stringify(result)}`); })]);
       pending = env.writer.startTitrationRefill(env.session, env.binding_id, identity);
       released.release(); expect((await blocker).status).toBe(WriteStatus.Durable); expect((await pending).status).toBe(WriteStatus.Rejected);
       expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
-      expect(env.current().task).toEqual(cancelled); expect(env.current().device).toEqual(before.device);
+      expect(env.current().task).toEqual(control.changes[0].replacement); expect(env.current().device).toEqual(before.device);
       expect(visionObservationViews(env).inventories).toEqual(before.inventories);
       expect(env.writer.readTitrationRefill(env.request.request_id)).toBeNull(); expectReplay(env);
     } finally { released.release(); await blocker; if (pending) await pending; env.session.release(env.binding_id); }

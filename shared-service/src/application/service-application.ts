@@ -10,6 +10,9 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
+import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
+import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
+import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation, TaskAcceptedView, TaskSubmitInput, TaskView } from "../../../contracts/src/service-requests.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
@@ -264,7 +267,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       check: () => {
         const task = this.options.store.readTask(task_id);
         if (task === null) return error(ApiErrorCode.TaskNotFound, "任务不存在。");
-        if (this.active !== task_id || this.blocked.has(task_id)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
+        if (this.active !== task_id || !this.taskControlAvailable(task, operation)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         try {
           const authority = { operation_id: this.options.uuid(), purpose: context.principal.purpose, session_id: context.principal.session_id,
@@ -282,12 +285,21 @@ export class ServiceApplication implements ServiceApplicationPort {
         if (published === null) return { status: RequestStatus.Unknown, task_id, result: null,
           error: error(ApiErrorCode.StorageUnavailable, "任务管理结果尚未确认。") };
         const { task_version, plan_revision, progress_seq, status } = published.value;
-        if (terminal(published) && this.active === task_id) this.active = null;
+        if (terminal(published) && this.active === task_id) {
+          this.active = null;
+          this.blocked.delete(task_id);
+        }
         return { status: RequestStatus.Succeeded, task_id, result: { task_id, task_version, plan_revision, progress_seq, status }, error: null };
       },
     }));
   }
 
+  private taskControlAvailable(task: SimulationTaskEntity, kind: WaitTaskControlOperation): boolean {
+    const blocked = this.blocked.get(task.entity_id);
+    if (blocked === undefined) return true;
+    return kind === TaskCommitOperation.Cancel && blocked === ServiceTitrationTaskCode.TaskPaused
+      && task.value.progress?.action === ActionType.Titrate;
+  }
   private prepareControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, input: WaitTaskControlInput,
     correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
     const wait = this.wait;
@@ -299,8 +311,15 @@ export class ServiceApplication implements ServiceApplicationPort {
         return result.status === LocalTaskRunStatus.Published ? result.task : null;
       };
     }
-    if (task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Uv) return null;
-    return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
+    const action = task.value.plan.move_list[task.value.action_index]?.action;
+    if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
+    if (action === ActionType.Titrate && kind === TaskCommitOperation.Cancel) {
+      const draft = cancelPausedTitration(task, input.expected_task_version, {
+        correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
+      });
+      return () => this.publishControl(draft);
+    }
+    return null;
   }
   private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
     correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
@@ -308,12 +327,17 @@ export class ServiceApplication implements ServiceApplicationPort {
     const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
     const draft = prepareUvTaskControl(task, operation, identity);
-    return async () => {
-      const result = await this.options.store.commit(draft), current = this.options.store.readTask(task.entity_id);
-      if (result.status === WriteStatus.Durable && current && sameValue(current, draft.changes[0].replacement)) return current;
-      if (result.status !== WriteStatus.Rejected) this.blocked.set(task.entity_id, ServiceBlockedCode.CommitOutcomeUnknown);
-      return null;
-    };
+    return () => this.publishControl(draft);
+  }
+  private async publishControl(draft: Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>): Promise<SimulationTaskEntity | null> {
+    const { entity_id, replacement } = draft.changes[0];
+    try {
+      const result = await this.options.store.commit(draft), current = this.options.store.readTask(entity_id);
+      if (result.status === WriteStatus.Durable && current && sameValue(current, replacement)) return current;
+      if (result.status === WriteStatus.Rejected) return null;
+    } catch {}
+    this.blocked.set(entity_id, ServiceBlockedCode.CommitOutcomeUnknown);
+    return null;
   }
 
   private async submitTask(context: RequestContext, input: TaskSubmitInput): Promise<AdmissionResult<TaskAcceptedView>> {
