@@ -13,7 +13,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { nextShakeMotion } from "../actions/shake-motion.js";
 import { initialShakeTask } from "./shake-start.js";
-import { shakeHalfSettlement } from "./shake-task-control.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { positionAdvanceDraft } from "./position-effect-draft.js";
 import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition, projectPositionDevice,
   requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
@@ -108,7 +108,7 @@ export class ShakePositionReservation {
   }
   settle(current: Pick<PositionTransitionInput, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
     const [task, device] = this.reservation.changes;
-    const status = shakeHalfSettlement(task.replacement, current.task);
+    const status = deviceBoundarySettlement(task.replacement, current.task);
     check(status !== null && sameValue(current.device, device.replacement));
     const nextDevice = projectPositionDevice(this.context.input.device, current.device, this.unit, binding, saved, commit_id);
     const next = halves[this.context.stage].settled(this.unit.next_progress, current.now_ms, this.context.definition.snapshot.actions.shake.dwell_ms);

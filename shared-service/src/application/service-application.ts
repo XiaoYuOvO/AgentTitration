@@ -13,6 +13,7 @@ import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
 import { prepareWaterIntakeControl, settledWaterIntakePause, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
+import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
 import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
@@ -110,6 +111,7 @@ const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview =
 const deviceBoundaryControls = Object.freeze({
   [ActionType.Water]: { unit: waterIntakeUnit, paused: settledWaterIntakePause, prepare: prepareWaterIntakeControl },
   [ActionType.Shake]: { unit: shakeActiveHalf, paused: shakePausedHalf, prepare: prepareShakeTaskControl },
+  [ActionType.Clean]: { unit: cleanActiveGroup, paused: cleanPausedGroup, prepare: prepareStandaloneCleanControl },
 });
 function hasDeviceBoundaryControl(action: ActionType | undefined): action is keyof typeof deviceBoundaryControls {
   return action !== undefined && Object.hasOwn(deviceBoundaryControls, action);

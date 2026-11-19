@@ -35,7 +35,7 @@ import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { titrationControlMatches } from "./business-titration-control-matching.js";
 import { waterControlMatches } from "./business-water-control-matching.js";
-import { shakeControlMatches } from "./business-shake-control-matching.js";
+import { deviceBoundaryControlMatches } from "./business-shake-control-matching.js";
 import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
 import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/titration-budget-revision.js";
@@ -373,7 +373,7 @@ export class BusinessCommitState {
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
     if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, draft)
-      || !waterControlMatches(this.entities, this.facts, draft) || !shakeControlMatches(this.entities, this.facts, draft))
+      || !waterControlMatches(this.entities, this.facts, draft) || !deviceBoundaryControlMatches(this.entities, this.facts, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Task control does not match the current action and durable evidence.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }

@@ -301,14 +301,25 @@ class CleanServiceTaskDriver extends ServiceTaskDriver {
     catch (error) { if (error instanceof StandaloneCleanError) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed); throw error; }
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
-      for (;;) {
-        const published = store.readTask(task.entity_id); if (published === null) return CleanDriverCode.InvalidState;
+      while (!options.shutdown_signal?.aborted) {
+        const published = store.readTask(task.entity_id);
+        if (published === null) return CleanDriverCode.InvalidState;
+        if (published.value.status === TaskStatus.Cancelled) return null;
         const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
         if (result.status === CleanDriverStatus.Succeeded) return this.complete(options, store, task.entity_id, request.correlation);
-        if (result.status !== CleanDriverStatus.Waiting) return result.code;
-        const delay = Date.parse(result.deadline_at) - options.clock.now();
-        if (delay > 0) await options.clock.sleep(delay);
+        if (result.status === CleanDriverStatus.Cancelled) return null;
+        if (result.status === CleanDriverStatus.Paused) {
+          if (!options.wait_for_device_control) return CleanDriverCode.InvalidState;
+          await options.wait_for_device_control(result.task);
+          continue;
+        }
+        if ("code" in result) return result.code;
+        if (result.status === CleanDriverStatus.Waiting) {
+          const delay = Date.parse(result.deadline_at) - options.clock.now();
+          if (delay > 0) await options.clock.sleep(delay);
+        }
       }
+      return null;
     } };
   }
   private async complete(options: ServiceApplicationOptions, store: SimulationBusinessPort, task_id: string, correlation: PreparedTaskData["draft"]["correlation"]): Promise<ServiceTaskFailureCode | null> {

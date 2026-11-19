@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { once } from "node:events";
+import { on, once } from "node:events";
 import { watch } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -581,6 +581,43 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+  }, 180000);
+  it.each(["pause-resume", "cancel"] as const)("真实 CLI 控制独立清洗双泵组（%s）", async mode => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid clean fixture.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const registered = (async () => {
+      for await (const [notice] of on(running.child, "message", { signal: AbortSignal.timeout(60000) })) {
+        if (notice === "clean_group_registered") return;
+      }
+    })();
+    const plan = join(runtime, "clean-control.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Clean, cycles: 2 }] }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    await registered;
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    const cancel = mode === "cancel", terminal = cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded;
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    const boundary = await task(found, token, task_id, cancel ? terminal : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Clean, stage: CleanStage.LiftAfter } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, terminal, 75000);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
+    const groups = saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.Parallel);
+    expect(groups).toHaveLength(cancel ? 1 : 2);
+    expect(saved.task?.value.status).toBe(terminal);
+    expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "93250000" : "86500000", denominator: "1" });
   }, 180000);
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

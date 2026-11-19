@@ -13,7 +13,7 @@ import type { DurableFact } from "./business-commit-state.js";
 
 export function hasTaskUnitRegistration(facts: ReadonlyMap<string, DurableFact>, task: SimulationTaskEntity, service_instance_id?: string): boolean {
   const unit = task.value.inflight_unit;
-  if (unit?.kind !== ExecutionUnitKind.Device) return false;
+  if (unit?.kind !== ExecutionUnitKind.Device && unit?.kind !== ExecutionUnitKind.Parallel) return false;
   for (const fact of facts.values()) {
     if (fact.draft.event_type !== JournalEventType.ProtocolRegistered) continue;
     if (service_instance_id !== undefined && fact.service_instance_id !== service_instance_id) continue;

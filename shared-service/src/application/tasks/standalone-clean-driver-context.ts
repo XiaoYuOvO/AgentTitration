@@ -38,7 +38,10 @@ export class StandaloneCleanDriverContext {
   static initial(options: CleanDriverOptions, request: StandaloneCleanDriverRequest, fixed?: ValidatedTaskDefinition): StandaloneCleanDriverContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
     const context = StandaloneCleanDriverContext.read(options, request, definition);
-    check(context.task.value.task_version === request.expected_task_version && (context.clean.stage === CleanStage.Inspect || context.clean.stage === CleanStage.Settle)); return context;
+    const stage = context.clean.stage;
+    check(context.task.value.task_version === request.expected_task_version && (stage === CleanStage.Inspect || stage === CleanStage.Settle
+      || (fixed !== undefined && stage === CleanStage.LiftAfter)));
+    return context;
   }
   static read(options: CleanDriverOptions, request: StandaloneCleanDriverRequest, fixed: ValidatedTaskDefinition): StandaloneCleanDriverContext {
     const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);

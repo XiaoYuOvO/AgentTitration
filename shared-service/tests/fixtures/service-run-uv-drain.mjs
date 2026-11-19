@@ -37,9 +37,10 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
-            if (process.send && (input.command.operation === 'PMOVE' || input.command.operation === 'RMOVE')) {
+            if (process.send && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
-              const notice = input.command.operation === 'RMOVE' ? 'shake_half_registered'
+              const notice = input.command.operation === 'PAR' ? 'clean_group_registered'
+                : input.command.operation === 'RMOVE' ? 'shake_half_registered'
                 : input.command.params.pump === 'UV' ? 'uv_registered' : 'water_pump_registered';
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, notice);
             }

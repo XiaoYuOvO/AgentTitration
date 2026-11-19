@@ -24,6 +24,7 @@ export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionT
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
 type Stage<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; reservation: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
+class ParallelGenerationChanged extends Error {}
 export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
@@ -109,14 +110,24 @@ export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Cle
     return this.settle(stage, registration.registered, facts);
   }
   private async settle(stage: Stage<A>, registered: Registered, facts: CleanParallelFacts): Promise<WaterPumpExecutionResult> {
-    const current = this.current(stage), { unit } = stage.reservation;
-    if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
+    const { unit } = stage.reservation;
     try {
-      const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id, service_instance_id: this.options.service_instance_id,
-        communication_generation: stage.generation, pico_request_id: registered.pico_request_id }, facts, stage.request.settle_commit_id);
-      const draft = cleanParallelEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms), receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
+      const build = () => {
+        const current = this.current(stage);
+        if (!current || this.options.device.snapshot().communication_generation !== stage.generation) throw new ParallelGenerationChanged();
+        const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id, service_instance_id: this.options.service_instance_id,
+          communication_generation: stage.generation, pico_request_id: registered.pico_request_id }, facts, stage.request.settle_commit_id);
+        return cleanParallelEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
+      };
+      const store = this.options.store;
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
+      const receipt = this.receipt(result, stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
-    } catch (error) { if (error instanceof WaterPumpError) return this.block(error.code); throw error; }
+    } catch (error) {
+      if (error instanceof ParallelGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      if (error instanceof WaterPumpError) return this.block(error.code);
+      throw error;
+    }
   }
   private block(code: WaterPumpBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }
 }
