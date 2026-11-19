@@ -6,7 +6,7 @@ MCP 适配器通过 stdio 提供实验工具，通过[本机 API](<../../../docs
 
 ## M1 首批装配
 
-M1-G1 先注册以下 4 个工具，复用已经实现的 HTTP 路由。
+M1 工具复用共享服务的 HTTP 路由。
 
 | 工具 | 首批支持范围 | HTTP 路由 |
 |---|---|---|
@@ -14,10 +14,11 @@ M1-G1 先注册以下 4 个工具，复用已经实现的 HTTP 路由。
 | get_execution_status | status 详情及有界等待、logs 分页详情 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
 | get_lab_diagnostics | service 分区，读取当前实例与实际支持能力 | GET /service |
+| pause_execution、resume_execution、cancel_execution | 按当前任务版本管理全等待任务 | POST /tasks/:task_id/pause、/resume、/cancel |
 
-其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，由服务按 supported_plans 拒绝未接入的计划。confirm=true 且 mock=false 时，服务继续返回原不支持错误。首批不注册任务管理和原生命令工具。
+其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
-任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/task-log-query.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果仍为单个 JSON 文本，复用原认证客户端及实例变化处理，首批工具数量保持 4 个。
+任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/task-log-query.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果为单个 JSON 文本，沿用认证客户端及实例变化处理。
 
 入口为编译后的 dsh/src/mcp/stdio.js，参数为 --runtime 与运行目录。适配器读取该目录凭据中的 mcp 用途令牌；CLI 继续读取 management 用途。每个适配器进程固定目录身份和服务实例。实例变化时返回错误，写请求不自动重投。stdio 只传 MCP 消息，启动错误写 stderr。
 

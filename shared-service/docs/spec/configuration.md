@@ -130,6 +130,7 @@ CLI 入口为 agent-titration，使用显式 --runtime 指定运行目录。发�
 | task preview | 读取 JSON 计划并查询预览，不创建任务 |
 | task submit | 使用原实例与请求标识异步受理模拟任务 |
 | task status | 按明确 task_id 查询已提交状态 |
+| task pause、task resume、task cancel | 使用 `--task-id`、`--service-instance-id` 和 `--expected-task-version` 管理全等待任务，可提供 `--request-id` |
 | request status | 查询原用途与 request_id 的受理记录 |
 | service stop | 管理用途请求退出，无未结束任务或未决设备影响时才受理 |
 | config validate | 只检查配置与资源引用 |
