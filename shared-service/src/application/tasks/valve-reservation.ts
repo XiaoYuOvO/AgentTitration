@@ -107,7 +107,7 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const titrationFactories: Readonly<Record<TitrationStage, ValveReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationIntakeValveFactory(), [TitrationStage.Aspirate]: unsupported,
-  [TitrationStage.Target]: new TitrationDispenseValveFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
+  [TitrationStage.Target]: new TitrationDispenseValveFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationIntakeValveFactory(),
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }

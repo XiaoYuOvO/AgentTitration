@@ -6,6 +6,7 @@ import { CleanPositionError } from "../actions/clean-position.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
+import { matchesTitrationSourcePhase } from "../actions/titration-refill-source-state.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
@@ -147,7 +148,7 @@ export const dropwiseSourcePositionScope = Object.freeze(new DropwiseSourcePosit
 class TitrationSourcePositionScope extends PositionExecutorScope<ActionType.Titrate> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Source
+    return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationSourcePhase(progress, TitrationStage.Source)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
       && progress.vision_session_id === request.identity.vision_session_id;
@@ -158,7 +159,7 @@ export const titrationSourcePositionScope = Object.freeze(new TitrationSourcePos
 class TitrationIntakeLiftScope extends PositionExecutorScope<ActionType.Titrate> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Aspirate
+    return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationSourcePhase(progress, TitrationStage.Aspirate)
       && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id && progress.vision_session_id === request.identity.vision_session_id;

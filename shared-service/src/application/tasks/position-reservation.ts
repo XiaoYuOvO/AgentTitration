@@ -32,6 +32,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
+import { RefillStage } from "../../../../contracts/src/titration-progress.js";
 import { preparePostCleanLiftAdvance } from "./post-clean-lift-advance.js";
 import { AddSourcePositionReservation } from "./add-source-position-transition.js";
 import { prepareAddSourcePositionAdvance } from "./add-source-position-advance.js";
@@ -140,6 +141,16 @@ class TitrationTargetPositionFactory extends PositionReservationFactory {
   override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationTargetPositionAdvance(input, commit_id, correlation); }
   override query(input: PositionTransitionInput): TitrationTargetPositionQueryContext { return TitrationTargetPositionQueryContext.create(input); }
 }
+class TitrationRefillPositionFactory extends PositionReservationFactory {
+  private factory(input: PositionTransitionInput): PositionReservationFactory {
+    const progress = input.task.value.progress;
+    requirePosition(progress?.action === ActionType.Titrate && !progress.completed && progress.refill_stage !== null);
+    return titrationRefillFactories[progress.refill_stage];
+  }
+  override create(input: PositionTransitionInput): PositionReservation { return this.factory(input).create(input); }
+  override query(input: PositionTransitionInput): PositionQueryContext { return this.factory(input).query(input); }
+  override advance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return this.factory(input).advance(input, commit_id, correlation); }
+}
 class TitrationPositionFactory extends PositionReservationFactory {
   private factory(input: PositionTransitionInput): PositionReservationFactory {
     const progress = input.task.value.progress; requirePosition(progress?.action === ActionType.Titrate && !progress.completed && isTitrationStage(progress.stage)); return titrationFactories[progress.stage];
@@ -215,9 +226,15 @@ class AddPositionFactory extends PositionReservationFactory {
 }
 const unsupported = new UnsupportedPositionFactory(), initialPostClean = new InitialPostCleanPositionFactory();
 const initialStandaloneClean = new StandaloneCleanPositionFactory();
+const refillSource = new TitrationSourcePositionFactory();
+const titrationRefillFactories: Readonly<Record<RefillStage, PositionReservationFactory>> = Object.freeze({
+  [RefillStage.Inspect]: unsupported, [RefillStage.Lift]: refillSource, [RefillStage.Source]: refillSource, [RefillStage.LowerSource]: refillSource,
+  [RefillStage.IntakeValve]: unsupported, [RefillStage.Aspirate]: unsupported, [RefillStage.LiftAfter]: new TitrationIntakeLiftFactory(),
+  [RefillStage.Target]: unsupported, [RefillStage.LowerTarget]: unsupported, [RefillStage.DispenseValve]: unsupported, [RefillStage.Done]: unsupported,
+});
 const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: new TitrationSourcePositionFactory(), [TitrationStage.Aspirate]: new TitrationIntakeLiftFactory(),
-  [TitrationStage.Target]: new TitrationTargetPositionFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported, [TitrationStage.FinalReview]: unsupported,
+  [TitrationStage.Target]: new TitrationTargetPositionFactory(), [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationRefillPositionFactory(), [TitrationStage.FinalReview]: unsupported,
   [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }

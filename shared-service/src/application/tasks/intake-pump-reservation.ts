@@ -64,7 +64,7 @@ class TitrationIntakePumpFactory extends IntakePumpFactory {
 const unsupported = new UnsupportedIntakePumpFactory();
 const titrationFactories: Readonly<Record<TitrationStage, IntakePumpFactory>> = Object.freeze({
   [TitrationStage.Inspect]: unsupported, [TitrationStage.Source]: unsupported, [TitrationStage.Aspirate]: new TitrationSourceIntakePumpFactory(),
-  [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: unsupported,
+  [TitrationStage.Target]: unsupported, [TitrationStage.Vision]: unsupported, [TitrationStage.Refill]: new TitrationSourceIntakePumpFactory(),
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTitrationStage(stage: string): stage is TitrationStage { return Object.hasOwn(titrationFactories, stage); }

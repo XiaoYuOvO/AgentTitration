@@ -3,6 +3,7 @@ import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { sameValue } from "../../domain/collections.js";
+import { refillSourceStage } from "../actions/titration-refill-source-state.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TitrationIntakeValveContext } from "../actions/titration-intake-valve-context.js";
 import type { TitrationSourceParent } from "../actions/titration-source-context.js";
@@ -15,7 +16,8 @@ export class TitrationIntakeValveReservation {
   get resources(): readonly [DeviceResource.Valve] { return Object.freeze([DeviceResource.Valve] as const); }
   static create(input: ValveInput, fixed?: ValidatedTaskDefinition): TitrationIntakeValveReservation {
     const context = TitrationIntakeValveContext.create(input, fixed), { task, device } = context, { progress: parent, transfer } = context.source, dependencies = context.dependencies();
-    const next: TitrationSourceParent = { ...parent, stage: TitrationStage.Aspirate, node_index: nextValveVersion(parent.node_index), pending_unit_id: null,
+    const next: TitrationSourceParent = { ...parent, stage: parent.stage === TitrationStage.Refill ? TitrationStage.Refill : TitrationStage.Aspirate,
+      refill_stage: refillSourceStage(parent, TransferStage.Pump), node_index: nextValveVersion(parent.node_index), pending_unit_id: null,
       transfer_progress: { ...transfer, stage: TransferStage.Pump }, dependency_versions: dependencies };
     const unit = createValveUnit({ task, node_id: transfer.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, input.execution_identity);
     const pending: TitrationSourceParent = { ...parent, pending_unit_id: unit.unit_id, dependency_versions: dependencies, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };

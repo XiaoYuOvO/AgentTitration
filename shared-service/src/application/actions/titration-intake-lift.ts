@@ -1,5 +1,5 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
-import { TitrationProgressSchema } from "../../../../contracts/src/action-progress.js";
+import { TitrationProgressSchema, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
@@ -34,7 +34,7 @@ export class TitrationIntakeLiftContext extends TitrationSourceContext {
     const contents = path.syringe_contents.value, calibration = this.definition.snapshot.calibrations.SYRINGE;
     const difference = adjustVolumeNl(contents.volume_nl, nominalVolumeNl(BigInt(this.transfer.confirmed_steps), calibration), -1);
     if (contents.source_id !== this.transfer.source_id || contents.batch_id !== this.transfer.batch_id || difference === null
-      || wholeStepsIn(difference, nominalVolumeNl(1n, calibration)) !== 0n
+      || (this.progress.stage !== TitrationStage.Refill && wholeStepsIn(difference, nominalVolumeNl(1n, calibration)) !== 0n)
       || BigInt(contents.volume_nl.numerator) > BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator)) return this.pause(PauseReason.PreconditionFailed);
     return null;
   }

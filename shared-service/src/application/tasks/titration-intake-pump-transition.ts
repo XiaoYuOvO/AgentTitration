@@ -11,6 +11,7 @@ import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.j
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { refillSourceStage } from "../actions/titration-refill-source-state.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { TitrationSourceParent } from "../actions/titration-source-context.js";
 import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
@@ -39,6 +40,7 @@ export class TitrationIntakePumpReservation {
     const context = TitrationIntakePumpContext.create(input, fixed), { before: { task, device, progress: parent, transfer }, inventory, path } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), success: TitrationSourceParent = { ...parent, node_index: next(parent.node_index), pending_unit_id: null,
+      refill_stage: refillSourceStage(parent, TransferStage.LiftAfter),
       transfer_progress: { ...transfer, stage: TransferStage.LiftAfter, confirmed_steps: transfer.selected_steps }, dependency_versions: dependencies };
     const unit: SyringePumpUnit<TitrationSourceParent> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: transfer.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: success, dependency_versions: dependencies,

@@ -1,6 +1,7 @@
 import { AddStage, DropwiseStage, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { matchesTitrationSourcePhase } from "../actions/titration-refill-source-state.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -82,7 +83,7 @@ class DropwisePostCleanIntakePumpScope extends IntakePumpExecutorScope<ActionTyp
 class TitrationIntakePumpScope extends IntakePumpExecutorScope<ActionType.Titrate> {
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Aspirate
+    return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationSourcePhase(progress, TitrationStage.Aspirate)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id
       && progress.vision_session_id === request.identity.vision_session_id;

@@ -1,6 +1,6 @@
 # 滴定补取请求持久化实现
 
-按[登记规格](<../spec/titration-refill-commit.md>)将原[补取候选](<titration-refill-preparation.md>)接入专用真实会话入口。成功保存segment_accepted=false的处理记录并关闭窗口，保持原4步已用量与零预留；实际取液及返回目标派发继续接入。
+按[登记规格](<../spec/titration-refill-commit.md>)将原[补取候选](<titration-refill-preparation.md>)接入专用真实会话入口。成功保存segment_accepted=false的处理记录并关闭窗口，保持原4步已用量与零预留。[补取来源机械链](<titration-refill-source.md>)承接来源定位、阀泵取液和安全抬针，返回目标派发继续接入。
 
 ## 模型与重算
 

@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationIntakeCommit, TitrationTargetCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationIntakeCommit, TitrationTargetCommit, TitrationRefillCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DropwiseIntakeCommit, DropwiseTargetCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
@@ -12,10 +12,10 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
 
 export type PositionAnchor = Readonly<{ operation_id: string; commit_id: string; task: SimulationTaskEntity; device: SimulationDeviceEntity; receipt: DurableReceipt }>;
-type PositionCommit = SimulationPositionAdvanceDraft | SimulationPositionEffectDraft | TaskPositionRefreshDraft | DropwiseIntakeCommit | DropwiseTargetCommit | TitrationIntakeCommit | TitrationTargetCommit;
+type PositionCommit = SimulationPositionAdvanceDraft | SimulationPositionEffectDraft | TaskPositionRefreshDraft | DropwiseIntakeCommit | DropwiseTargetCommit | TitrationIntakeCommit | TitrationTargetCommit | TitrationRefillCommit;
 function positionCommit(draft: SimulationBusinessCommit): draft is PositionCommit {
   return (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && (draft.payload.operation === DropwiseLifecycleOperation.PrepareIntake || draft.payload.operation === DropwiseLifecycleOperation.PrepareTarget))
-    || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && (draft.payload.operation === TitrationLifecycleOperation.PrepareIntake || draft.payload.operation === TitrationLifecycleOperation.PrepareTarget))
+    || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && (draft.payload.operation === TitrationLifecycleOperation.PrepareIntake || draft.payload.operation === TitrationLifecycleOperation.PrepareTarget || draft.payload.operation === TitrationLifecycleOperation.PrepareRefill))
     || draft.event_type === JournalEventType.TaskPositionRefreshed || (draft.event_type === JournalEventType.EffectCommitted
     && (draft.payload.operation === SimulationEffectOperation.PositionAdvance
       || (draft.payload.operation === SimulationEffectOperation.Position && draft.payload.phase === EffectCommitPhase.Settle)));
