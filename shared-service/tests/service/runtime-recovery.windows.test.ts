@@ -15,6 +15,8 @@ import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-
 import { RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
 import type { RuntimeRecoveryFiles, RuntimeRecoveryResult } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
+import { RUNTIME_VISION_RESOURCES_PATH } from "../../src/infrastructure/runtime/runtime-configuration.js";
+import { createAcceptanceResourcesFixture } from "../fixtures/acceptance-resources.js";
 
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
 const injected: PlatformFault = { operation: "test", phase: "test", code: "INJECTED_FAILURE", platform_code: null,
@@ -53,6 +55,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await rmdir(path);
     const original = await readFile(join(runtime, "journal", "initial.jsonl")), manifest = await readFile(join(runtime, "journal", "manifest.json"));
     const recovered = ready(await recoverRuntimeJournal(session, input()));
+    expect(recovered.configuration.resources).toEqual({ schema_version: 1, projects: [], models: [], batches: [] });
     expect(recovered.receipt.record_seq).toBe(2);
     expect(recovered.writer.status()).toMatchObject({ recovery_pending: false, pending_tail_isolations: 0, fault: null });
     expect(recovered.writer.readDevice(recovered.configuration.config.data.simulation_device_id)?.value.communication_generation).toBeNull();
@@ -64,6 +67,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect((await readdir(path)).filter(name => !name.startsWith("."))).toHaveLength(1);
     value(await session.close(recovered.handle));
   }, 30000);
+  it("加载固定视觉资源，拒绝项目哈希错误的清单", async () => {
+    const path = join(runtime, RUNTIME_VISION_RESOURCES_PATH), resources = createAcceptanceResourcesFixture();
+    await writeFile(path, JSON.stringify(resources));
+    const recovered = ready(await recoverRuntimeJournal(session, input()));
+    expect(recovered.configuration.resources).toEqual(resources);
+    value(await session.close(recovered.handle));
+
+    resources.projects[0]!.content_hash = "0".repeat(64);
+    await writeFile(path, JSON.stringify(resources));
+    const rejected = await recoverRuntimeJournal(session, input());
+    expect(rejected).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Configuration });
+    expect("writer" in rejected).toBe(false);
+  });
   it("尾隔离先保存维护记录，第二次恢复保留旧证据且不重复维护记录", async () => {
     const tail = Buffer.from('{"未完成":"内容');
     await appendFile(join(runtime, "journal", "initial.jsonl"), tail);

@@ -3,17 +3,32 @@ import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../con
 import { INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
 import type { ServiceConfig } from "../../../../contracts/src/service-config.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { createEmptyTaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
+import type { TaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { validRuntimeCatalogReferences, validRuntimeLayoutReferences } from "../../domain/runtime-data-references.js";
 import type { JournalReadPort } from "../persistence/journal-segment-types.js";
-import { readPublicationFile } from "../persistence/read-publication-file.js";
+import { isPublicationFileMissing, readPublicationFile } from "../persistence/read-publication-file.js";
 import { validateSimulationSnapshotInput } from "../simulation/snapshot-validation.js";
+import { validateTaskAcceptanceResourcesInput } from "../simulation/task-resource-input.js";
 
-export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot }>;
+export const RUNTIME_VISION_RESOURCES_PATH = "data/vision-resources.json";
+export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
 const configValidator = createValidator(ServiceConfigSchema), layoutValidator = createValidator(LayoutSchema);
 const catalogValidator = createValidator(SourceCatalogSchema), inventoryValidator = createValidator(InitialInventoryViewSchema);
 async function json(files: JournalReadPort, path: string): Promise<unknown> {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readPublicationFile(files, path)));
+}
+async function loadVisionResources(files: JournalReadPort): Promise<TaskAcceptanceResources> {
+  let input: unknown;
+  try { input = await json(files, RUNTIME_VISION_RESOURCES_PATH); }
+  catch (cause) {
+    if (isPublicationFileMissing(cause)) return createEmptyTaskAcceptanceResources();
+    throw cause;
+  }
+  const checked = validateTaskAcceptanceResourcesInput(input);
+  if (!checked.valid) throw new Error("Invalid runtime vision resources.");
+  return checked.value;
 }
 export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<RuntimeConfiguration> {
   const config = configValidator(await json(files, INITIAL_RUNTIME_PATHS.config));
@@ -31,5 +46,6 @@ export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<
     || settings.timeouts.mcp_wait_timeout_ms > settings.timeouts.max_client_wait_timeout_ms || settings.limits.page_default > settings.limits.page_max) {
     throw new Error("Invalid runtime limits.");
   }
-  return { config: settings, snapshot: simulation.value };
+  const resources = await loadVisionResources(files);
+  return { config: settings, snapshot: simulation.value, resources };
 }

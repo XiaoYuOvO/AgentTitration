@@ -4,7 +4,6 @@ import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-ser
 import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
 import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
-import { createEmptyTaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../application/service-application.js";
 import type { ServiceApplicationOptions } from "../../application/service-application.js";
 import { UvTaskExecutor } from "../../application/tasks/uv-task-executor.js";
@@ -76,7 +75,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
-      resources: () => ({ snapshot, resources: createEmptyTaskAcceptanceResources() }), supported_plans: this.supportedPlans,
+      resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
