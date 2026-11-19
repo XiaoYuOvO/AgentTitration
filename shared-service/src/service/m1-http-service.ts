@@ -3,6 +3,7 @@ import { AuthenticationStatus } from "./credentials.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import Fastify from "fastify";
+import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { TObject } from "@sinclair/typebox";
@@ -17,9 +18,10 @@ import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
+import type { M1VisionSocket } from "./m1-vision-socket.js";
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
-  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number }>;
+  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -38,6 +40,8 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, ajv: { customOptions: {
     strict: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
   } } });
+  const vision = options.vision;
+  if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
   const writeRequest = (request: FastifyRequest) => request.method === "POST" && request.routeOptions.url === "/v1/tasks";
@@ -122,6 +126,11 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
       });
     });
+  if (vision) {
+    app.get("/v1/events", { websocket: true, onRequest: guard(Capability.VisionBusiness), preHandler: async (request, reply) => {
+      if (request.ws && !vision.available()) return sendError(request, reply, failure(ApiErrorCode.ResourceLimit, "视觉连接已占用。"));
+    } }, (socket, request) => vision.connect(socket, options.authority, principal(request), options.service_instance_id));
+  }
   await app.listen({ host: "127.0.0.1", port: options.port ?? 0 });
   return app;
 }
