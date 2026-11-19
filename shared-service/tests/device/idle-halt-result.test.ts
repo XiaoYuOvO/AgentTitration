@@ -16,10 +16,26 @@ describe("无活动 HALT 结果", () => {
     expect(decode("UNKNOWN", body.replace("HOLD,CONFIRMED,CONFIRMED", "FAULT,UNKNOWN,UNKNOWN"), "BOARD_TIMEOUT,U,UNKNOWN"))
       .toMatchObject({ ok: true, result: { result_code: "UNKNOWN", effect: "U", payload: { b1_stop_state: "UNKNOWN", b2_stop_state: "UNKNOWN" } } });
   });
-  it("未确认或错误来源不能解析成成功，正目标保持未支持", () => {
+  it("拒绝未确认、错误依据和无效的空目标字段", () => {
     expect(decode("OK", body.replace("HOLD,CONFIRMED,CONFIRMED", "HOLD,CONFIRMED,SENT"))).toEqual({ ok: false, code: "BAD_RESULT" });
     expect(decode("OK", body, "NONE,F,SW")).toEqual({ ok: false, code: "BAD_RESULT" });
     expect(decode("OK", body.replace(";-", ";extra"))).toEqual({ ok: false, code: "BAD_RESULT" });
-    expect(decode("OK", body.replace(/^0,/, "5,"))).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
+    expect(decode("OK", body.replace(/^0,/, "5,"))).toEqual({ ok: false, code: "BAD_RESULT" });
+  });
+});
+
+describe("指定 PMOVE 目标的 HALT 结果", () => {
+  const control = "5,4,FAULT,CONFIRMED,CONFIRMED,PMOVE,TERMINAL,UNKNOWN";
+  const original = "HALT_REQUESTED,U,UNKNOWN,7,100,100,?";
+  it("分别保留两板停止确认和原单元的未知执行量", () => {
+    expect(decode("OK", `${control};${original}`)).toMatchObject({ ok: true, result: { result_code: "OK", payload: {
+      target_id: 5, target_operation: "PMOVE", target_phase: "TERMINAL", target_result_code: "UNKNOWN",
+      target_data: { effect: "U", basis: "UNKNOWN", payload: { resource_version: 7, requested_steps: 100, sent_steps: 100, board_delta: null } },
+    } } });
+  });
+  it("拒绝缺失的原终态，其他普通目标仍返回未支持", () => {
+    expect(decode("OK", `${control};-`)).toEqual({ ok: false, code: "BAD_RESULT" });
+    expect(decode("OK", `${control.replace(",TERMINAL,", ",RUNNING,")};${original}`)).toEqual({ ok: false, code: "BAD_RESULT" });
+    expect(decode("OK", `${control.replace(",PMOVE,", ",MZ,")};${original}`)).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
   });
 });

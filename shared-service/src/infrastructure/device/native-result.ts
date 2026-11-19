@@ -5,7 +5,7 @@ import type { NativeResult, ResultHead } from "../../../../contracts/src/device-
 import { FrameKind } from "../../ports/device.js";
 import type { WireFrame } from "../../ports/device.js";
 import { CapabilityResultHandler } from "./capability-results.js";
-import { IdleHaltResultHandler } from "./idle-halt-result.js";
+import { HaltResultHandler } from "./idle-halt-result.js";
 import { managementResultHandlers } from "./management-result-handlers.js";
 import type { ManagementResultOperation } from "./management-result-handlers.js";
 import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
@@ -45,7 +45,7 @@ const resultHandlers = Object.freeze({
   ...ordinaryResultHandlers, ...managementResultHandlers,
   [NativeOperation.Ping]: new PingResultHandler(), [NativeOperation.State]: new StateResultHandler(),
   [NativeOperation.Capabilities]: new CapabilityResultHandler(), [NativeOperation.Parallel]: new ParallelResultHandler(),
-  [NativeOperation.Halt]: new IdleHaltResultHandler(),
+  [NativeOperation.Halt]: new HaltResultHandler(),
 } satisfies { readonly [O in DecodedOperation]: ResultHandler<O> });
 function supported(operation: NativeOperation): operation is DecodedOperation { return Object.hasOwn(resultHandlers, operation); }
 
