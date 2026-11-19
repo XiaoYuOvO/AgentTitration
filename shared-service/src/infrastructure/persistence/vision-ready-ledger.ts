@@ -13,7 +13,7 @@ import { prepareVisionWindowCommit } from "../../application/tasks/prepare-visio
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import type { SavedRefillValve } from "../../application/tasks/prepare-refill-vision-window.js";
-import type { SavedFinalReviewStart, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedFinalReviewResolution, SavedFinalReviewStart, TitrationFinalReviewResolutionCommit, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import type { InitialVisionWindowCommit, NextVisionWindowCommit, RefillVisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -67,6 +67,14 @@ export class VisionReadyLedger {
   private epochs = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
   private finalReviews = new Map<string, SavedFinalReviewStart>();
+  private endpoints = new Map<string, SavedFinalReviewResolution>();
+  rememberEndpoint(draft: TitrationFinalReviewResolutionCommit, receipt: DurableReceipt): void {
+    this.endpoints.set(receipt.event_id, immutableCopy({ draft, receipt }));
+  }
+  readEndpoint(event_id: string): SavedFinalReviewResolution | null {
+    const saved = this.endpoints.get(event_id);
+    return saved ? structuredClone(saved) : null;
+  }
   rememberFinalReview(draft: TitrationFinalReviewStartCommit, receipt: DurableReceipt): void {
     this.keys.add(draft.settlement_keys[0]);
     this.finalReviews.set(receipt.event_id, immutableCopy({ draft, receipt }));
@@ -125,7 +133,7 @@ export class VisionReadyLedger {
     const copy = new VisionReadyLedger(); copy.observations = new Map([...this.observations].map(([key, value]) => [key, immutableCopy(value)]));
     copy.latest = new Map(this.latest); copy.windows = new Map([...this.windows].map(([key, value]) => [key, immutableCopy(value)]));
     copy.latestWindow = new Map(this.latestWindow); copy.keys = new Set(this.keys); copy.epochs = new Set(this.epochs);
-    copy.finalReviews = new Map(this.finalReviews); return copy;
+    copy.finalReviews = new Map(this.finalReviews); copy.endpoints = new Map(this.endpoints); return copy;
   }
   prepare(entities: Entities, ready: VisionReady, service_instance_id: string): PreparedVisionObservation | WriteResult {
     try {

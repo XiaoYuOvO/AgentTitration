@@ -36,8 +36,8 @@ import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
-import { TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationFinalReviewResolutionCommit, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -117,6 +117,10 @@ function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: s
 function isFinalReviewStart(draft: SimulationBusinessCommit): draft is TitrationFinalReviewStartCommit {
   return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview;
 }
+function isCompletedFinalReview(draft: SimulationBusinessCommit): draft is TitrationFinalReviewResolutionCommit {
+  return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
+    && draft.payload.outcome === FinalReviewOutcome.Completed;
+}
 function isDeviceEffect(draft: SimulationBusinessCommit): draft is SimulationEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === TaskCommitOperation.Advance
     && (draft.payload.phase === EffectCommitPhase.Reserve || draft.payload.phase === EffectCommitPhase.Settle);
@@ -146,6 +150,7 @@ export class BusinessCommitState {
   readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
   readLatestVisionReady(task_id: string) { return this.visionLedger.readLatest(task_id); }
   readFinalReview(event_id: string) { return this.visionLedger.readFinalReview(event_id); }
+  readTitrationEndpoint(event_id: string) { return this.visionLedger.readEndpoint(event_id); }
   readVisionWindow(commit_id: string) { return this.visionLedger.readWindow(commit_id); }
   readLatestVisionWindow(task_id: string) { return this.visionLedger.readLatestWindow(task_id); }
   prepareVisionReady(ready: VisionReady, service_instance_id: string) { return this.visionLedger.prepare(this.entities, ready, service_instance_id); }
@@ -414,6 +419,7 @@ export class BusinessCommitState {
     this.refillLedger.remember(draft, receipt);
     if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
     if (isFinalReviewStart(draft)) this.visionLedger.rememberFinalReview(draft, receipt);
+    if (isCompletedFinalReview(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
   }
 
   private initializationMatches(draft: SimulationInitializationDraft): boolean {

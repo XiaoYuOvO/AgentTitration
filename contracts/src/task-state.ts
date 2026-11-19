@@ -22,6 +22,7 @@ export enum PauseReason {
   CapacityExceeded = "capacity_exceeded",
   PreconditionFailed = "precondition_failed",
   ConfigurationChanged = "configuration_changed",
+  ResidueRemaining = "residue_remaining",
 }
 export enum TaskRequirementKind {
   BudgetRevision = "budget_revision",
@@ -51,7 +52,7 @@ export const TaskStatusSchema = Type.Union([ActiveTaskStatusSchema, TerminalTask
 const reasons = [
   PauseReason.ManualPause, PauseReason.BudgetExhausted, PauseReason.VisionUnavailable, PauseReason.VisionTimeout, PauseReason.DeviceNotReady,
   PauseReason.DeviceFailure, PauseReason.DeviceUnknown, PauseReason.StorageUnavailable, PauseReason.SourceUnavailable, PauseReason.CapacityExceeded,
-  PauseReason.PreconditionFailed, PauseReason.ConfigurationChanged,
+  PauseReason.PreconditionFailed, PauseReason.ConfigurationChanged, PauseReason.ResidueRemaining,
 ] as const;
 export const PauseReasonSchema = Type.Union(reasons.map((value) => Type.Literal(value)));
 export const TaskRequirementSchema = Type.Union([

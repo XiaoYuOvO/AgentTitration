@@ -4,11 +4,13 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { CommitResult } from "../../../contracts/src/journal.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../contracts/src/task-state.js";
 import { FinalReviewOutcome, TitrationFinalReviewResolutionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedFinalReviewResolution } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { prepareTitrationResidue } from "../../src/application/tasks/prepare-titration-residue.js";
 import { TitrationConclusion } from "../../../contracts/src/titration-progress.js";
 import type { SavedTitrationSegment } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -62,6 +64,26 @@ function expectReplay(env: VisionObservationJournal) {
   }
   expect(replay.status().last_verified_boundary).toEqual(env.writer.status().last_durable_boundary);
   return replay;
+}
+async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, empty: boolean) {
+  const before = visionObservationViews(env), eventId = saved.receipt.event_id;
+  const input = { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: identity(env).now_ms };
+  const uncertain = structuredClone(before.device), stopped = uncertain.value.resources.SYRINGE.stopped;
+  Reflect.set(uncertain.value.resources.SYRINGE, "stopped", { ...stopped, knowledge: PhysicalKnowledge.Unknown,
+    value: null, basis: null, candidate: null, unknown_reason: PhysicalUnknownReason.CommunicationLost });
+  const locked = prepareTitrationResidue({ task: before.task, device: uncertain }, saved, input);
+  expect(locked.changes[0].replacement.value.pause).toMatchObject({ reason: PauseReason.DeviceUnknown, locked: true });
+  expect((await env.writer.commit(locked)).status).toBe(WriteStatus.Rejected);
+  expect((await env.writer.checkTitrationResidue(eventId, input)).status).toBe(WriteStatus.Durable);
+  const after = visionObservationViews(env), parent = segmentParent(after);
+  expect(parent.endpoint).toEqual(segmentParent(before).endpoint);
+  expect(parent.stage).toBe(empty ? TitrationStage.PostClean : TitrationStage.Residue);
+  expect(after.task.value.status).toBe(empty ? TaskStatus.Running : TaskStatus.Paused);
+  if (empty) expect(after.task.value.pause).toBeNull();
+  else expect(after.task.value.pause).toMatchObject({ reason: PauseReason.ResidueRemaining, locked: false, pause_id: input.pause_id });
+  expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+  expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
+  expectReplay(env);
 }
 async function settledPrefix() {
   const source = runtimes[0]!, seed = source.seed, bytes = chains[0]!.first_bytes, files = new MemoryJournalFiles();
@@ -310,8 +332,13 @@ describe("后续机械就绪窗口与连续加液段", () => {
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
-  it.each([FinalReviewOutcome.Completed, FinalReviewOutcome.NeedsMore, FinalReviewOutcome.Timeout])("真实预算耗尽的最终判断结算并重放（%s）", async outcome => {
-    const env = await titrationSegmentRuntime(false, "1151");
+  it.each([
+    { outcome: FinalReviewOutcome.Completed, remaining: "1151" },
+    { outcome: FinalReviewOutcome.Completed, remaining: "1150" },
+    { outcome: FinalReviewOutcome.NeedsMore, remaining: "1151" },
+    { outcome: FinalReviewOutcome.Timeout, remaining: "1151" },
+  ])("真实预算耗尽的最终判断与余液检查（$outcome，初始液量分子 $remaining）", async ({ outcome, remaining }) => {
+    const env = await titrationSegmentRuntime(false, remaining);
     try {
       const request = env.request(0.000575);
       expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, request)).status).toBe(Status.Succeeded);
@@ -358,6 +385,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       const altered = structuredClone(record.value);
       Reflect.set(altered.payload, "start_event_id", id());
       expect(() => replayVisionObservation(env, prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
+      if (outcome === FinalReviewOutcome.Completed) await verifyResidue(env, { draft, receipt: result.receipt }, remaining === "1150");
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
