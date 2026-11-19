@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "brake-and-continue", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
+if (!["complete", "brake-and-continue", "brake-before-dispatch", "disconnect-before-dose", "disconnect-during-dose"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -19,7 +19,9 @@ if (scenario === "disconnect-during-dose") process.once("message", message => {
 const send = frame => socket.send(JSON.stringify({ ...frame, service_instance_id }));
 function request(operation, binding, fields) {
   const { vision_session_id, plan_revision } = binding;
-  send({ type: "request", request_id: randomUUID(), operation, payload: { vision_session_id, plan_revision, ...fields } });
+  const request_id = randomUUID();
+  send({ type: "request", request_id, operation, payload: { vision_session_id, plan_revision, ...fields } });
+  return request_id;
 }
 const events = Object.freeze({
   context({ binding, project }) {
@@ -33,9 +35,13 @@ const events = Object.freeze({
       socket.close();
       return;
     }
-    if (scenario === "brake-and-continue" && brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
+    if (brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
     const volume_ml = scenario === "brake-and-continue" ? (Number(volume) * 1e6 - Number(used_steps) * 25) / 1e6 : Number(volume);
-    request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
+    const request_id = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
+    if (scenario === "brake-before-dispatch" && !brakeTarget) {
+      brakeTarget = request_id;
+      request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
+    }
   },
   segment_registered({ binding, dose_epoch, request_id }) {
     if (scenario !== "brake-and-continue" || brakeTarget) return;
@@ -43,7 +49,8 @@ const events = Object.freeze({
     request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
   },
   brake_completed({ target_request_id, confirmed_steps, event_id }) {
-    if (target_request_id !== brakeTarget || !event_id || !(confirmed_steps <= 0 && confirmed_steps > -200000)) {
+    const countMatches = scenario === "brake-before-dispatch" ? confirmed_steps === 0 : confirmed_steps <= 0 && confirmed_steps > -200000;
+    if (target_request_id !== brakeTarget || !event_id || !countMatches) {
       throw new Error("Unexpected brake completion.");
     }
     brakeComplete = true;

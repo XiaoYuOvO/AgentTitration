@@ -77,7 +77,6 @@ class VisionBrakeWatch implements TitrationRunBrake {
   private readonly abort = new AbortController();
   private readonly unwatch: () => void;
   private request_id: string | undefined;
-  private registered = false;
   readonly control = { signal: this.abort.signal, registered: () => this.ready() };
 
   constructor(private readonly peer: VisionSocketPeer, private readonly binding: VisionBinding,
@@ -91,13 +90,12 @@ class VisionBrakeWatch implements TitrationRunBrake {
   }
 
   private ready(): void {
-    this.registered = true;
     const { request_id, logical_operation_id, dose_epoch } = this.target;
     this.peer.publish(VisionSocketEvent.SegmentRegistered, { binding: this.binding, request_id, logical_operation_id, dose_epoch });
   }
 
   private match(request: VisionSocketRequest): boolean {
-    if (!this.registered || request.operation !== VisionSocketOperation.Brake || request.request_id === this.target.request_id) return false;
+    if (request.operation !== VisionSocketOperation.Brake || request.request_id === this.target.request_id) return false;
     const parsed = brakePayload(request.payload);
     if (!parsed.valid) return false;
     const scope = parsed.value;
@@ -151,15 +149,17 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
   }
 
   nextDose(window: TitrationRunWindow, signal: AbortSignal): ReturnType<TitrationRunVision["nextDose"]> {
-    return this.exchange(VisionSocketEvent.MechanicalReady, window, window.binding, request => matchDose(window, request), signal);
-  }
-
-  watchBrake(request: TitrationSegmentRequest): TitrationRunBrake {
-    const peer = this.socket.peer(), occupant = this.occupant;
-    if (!peer || !occupant || peer.stream_id !== occupant.binding.connection_id || occupant.control.signal.aborted) {
-      throw new Error("Vision binding unavailable.");
+    const peer = this.socket.peer(), occupant = this.occupant, { binding, dose_epoch } = window;
+    if (!peer || !occupant || peer.stream_id !== binding.connection_id || !sameVisionScope(occupant.binding, binding)) {
+      return Promise.reject(new Error("Vision binding unavailable."));
     }
-    return new VisionBrakeWatch(peer, occupant.binding, request, occupant.control.signal);
+    return peer.exchange(VisionSocketEvent.MechanicalReady, window, incoming => {
+      const dose = matchDose(window, incoming);
+      if (!dose) return;
+      const { service_instance_id, task_id, action_id, vision_session_id, plan_revision } = binding;
+      const target = { ...dose, service_instance_id, task_id, action_id, vision_session_id, plan_revision, dose_epoch };
+      return { ...dose, brake: new VisionBrakeWatch(peer, binding, target, occupant.control.signal) };
+    }, AbortSignal.any([signal, occupant.control.signal]));
   }
 
   review(input: ReviewInput, signal: AbortSignal): ReturnType<TitrationRunVision["review"]> {

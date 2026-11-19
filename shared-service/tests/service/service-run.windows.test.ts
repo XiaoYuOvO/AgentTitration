@@ -559,7 +559,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
-  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
+  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan: staged, resources, source } = await stageTitrationRuntime(runtime);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));

@@ -18,9 +18,10 @@ import type { TitrationStartOptions, TitrationStartRequest, TitrationStartResult
 export type TitrationRunWindow = Readonly<{ binding: VisionBinding; dose_epoch: string; progress_seq: number;
   budget_nl: string; used_steps: string; reserved_steps: string }>;
 export type TitrationRunBrake = Readonly<{ control: TitrationBrakeControl; finish(segment: SavedTitrationSegment | null): void }>;
+export type TitrationRunDose = Pick<TitrationSegmentRequest, "request_id" | "logical_operation_id" | "volume_ml">
+  & Readonly<{ brake?: TitrationRunBrake }>;
 export interface TitrationRunVision extends TitrationReviewPort {
-  nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<Pick<TitrationSegmentRequest, "request_id" | "logical_operation_id" | "volume_ml">>;
-  watchBrake?(request: TitrationSegmentRequest): TitrationRunBrake;
+  nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<TitrationRunDose>;
 }
 export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void> }>;
 export enum TitrationRunStatus { Blocked = "blocked" }
@@ -75,14 +76,14 @@ export class TitrationRunDriver {
   private async run(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
     for (;;) {
       signal.throwIfAborted();
-      let request: TitrationSegmentRequest;
-      try { request = await this.nextRequest(ready, signal); }
+      let next: Awaited<ReturnType<TitrationRunDriver["nextRequest"]>>;
+      try { next = await this.nextRequest(ready, signal); }
       catch (error) {
         if (!signal.aborted && ready.session.connectedBinding(ready.binding_id) === null) await this.pauseWindow(ready.task.entity_id);
         throw error;
       }
       signal.throwIfAborted();
-      const step = await this.executeDose(ready, request);
+      const step = await this.executeDose(ready, next.request, next.brake);
       if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
       if (step.status === TitrationDoseStatus.FinalReview) return this.finish.execute(ready.session, ready.binding_id, step, signal);
       if ("code" in step) return step;
@@ -90,8 +91,7 @@ export class TitrationRunDriver {
       return { status: TitrationRunStatus.Blocked, code };
     }
   }
-  private async executeDose(ready: Ready, request: TitrationSegmentRequest): Promise<TitrationDoseResult> {
-    const brake = this.options.client.watchBrake?.(request);
+  private async executeDose(ready: Ready, request: TitrationSegmentRequest, brake?: TitrationRunBrake): Promise<TitrationDoseResult> {
     try {
       return await this.dose.execute(ready, request, brake?.control);
     } finally {
@@ -111,14 +111,16 @@ export class TitrationRunDriver {
     });
     if (draft && (await store.commit(draft)).status !== WriteStatus.Durable) throw new RunError(TitrationRunCode.PauseNotDurable);
   }
-  private async nextRequest({ task, session, binding_id }: Ready, signal: AbortSignal): Promise<TitrationSegmentRequest> {
+  private async nextRequest({ task, session, binding_id }: Ready, signal: AbortSignal) {
     const { store, client } = this.options, task_id = task.entity_id;
     const saved = store.readLatestVisionWindow(task_id);
     if (!saved) throw new RunError(TitrationRunCode.InvalidWindow);
     const { binding, dose_epoch } = saved.draft.payload;
     if (!sameVisionScope(binding, session.connectedBinding(binding_id))) throw new RunError(TitrationRunCode.VisionUnavailable);
-    const { request_id, logical_operation_id, volume_ml } = await client.nextDose(readWindow(store.readTask(task_id), binding, dose_epoch), signal);
-    return { request_id, logical_operation_id, volume_ml, dose_epoch, task_id, service_instance_id: binding.service_instance_id,
-      action_id: binding.action_id, vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision };
+    const { request_id, logical_operation_id, volume_ml, brake } = await client.nextDose(readWindow(store.readTask(task_id), binding, dose_epoch), signal);
+    const request: TitrationSegmentRequest = { request_id, logical_operation_id, volume_ml, dose_epoch, task_id,
+      service_instance_id: binding.service_instance_id, action_id: binding.action_id, vision_session_id: binding.vision_session_id,
+      plan_revision: binding.plan_revision };
+    return { request, brake };
   }
 }
