@@ -14,7 +14,7 @@ DropwisePostCleanIntakePumpContext复用prepareCleanIntake，核对Aspirate、�
 
 DropwisePostCleanIntakePumpReservation复用原针筒预留、完整成功投影和精确有理数库存运算。预留保持Aspirate，设置父子pending及inflight，针筒运动和内容降级，清洗液库存增加本次占用，依赖切为清洗液来源及捕获库存版本。原药品库存、最终份、累计量和药品预算保持。
 
-原PMOVE SYRINGE命令、预留、实例、通信代次、Pico编号及完整终态全部匹配后才能成功结算。结算扣库存并释放本次占用，确认精确清洗液内容，last_source改清洗液、清空skip_basis并保存SourceChanged，last_completed_action保持。期限仅在成功结算时由now_ms加post_clean.before_dispense_wait_ms生成，单元预告期限保持null。
+原PMOVE SYRINGE命令、预留、实例、通信代次、Pico编号及完整终态全部匹配后才能成功结算。结算扣库存并释放本次占用，确认精确清洗液内容，last_source改清洗液、清空skip_basis并保存SourceChanged，last_completed_action保持。[成功结算](<clean-intake-pump-commit.md#重算与原子发布>)同步保存管理状态和原截止时间。期限由 now_ms 加 post_clean.before_dispense_wait_ms 生成，单元预告期限保持 null。
 
 原吸液工厂在DropwiseStage.PostClean装配专用类，DropwisePostCleanIntakePumpExecutor限定PostClean/Aspirate并绑定清洗子节点，库存取固定syringe_clean。前提错误普通拒绝；UNKNOWN或未刷盘结算保留三实体预留。原私存、重放及恢复规则继续使用同一具体工厂。
 

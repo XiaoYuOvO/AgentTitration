@@ -14,7 +14,7 @@ StandaloneCleanIntakePumpContext 通过 StandaloneCleanContext 复核独立父�
 
 StandaloneCleanIntakePumpReservation 绑定独立父节点，单元采用 task/aspirate 成员及 syringe 目的地，捕获来源、批次和标定。下一进度保存 Settle，期限预告为空。预留保持 Aspirate，仅设置单层 pending_unit_id 和 inflight_unit，针筒运动及内容退为未知候选，来源库存增加本次占用。
 
-结算核对当前三实体等于原预留，通过 projectSyringeSuccess 校验原 PMOVE SYRINGE 完整成功。针筒内容采用精确名义量及清洗来源，last_source 更新到清洗液，清空 skip_basis，记录 SourceChanged 原事件，last_completed_action 保持原值。库存扣减名义量并释放本次占用，其他占用保留。
+[结算](<clean-intake-pump-commit.md#重算与原子发布>)核对原预留和已登记的管理意图，校验 PMOVE SYRINGE 完整成功后保存任务状态。针筒内容采用精确名义量及清洗来源，last_source 更新到清洗液，清空 skip_basis，记录 SourceChanged 原事件，last_completed_action 保持原值。库存扣减名义量并释放本次占用，其他占用保留。
 
 成功清除在途，父节点下标增加 1，刷新当前设备及库存依赖。deadline_at 由结算 now_ms 加独立 before_dispense_wait_ms 生成并保存，重放采用原结算时间。位置资源、动作次数、循环下标及预算保持原值。
 

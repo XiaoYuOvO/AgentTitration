@@ -24,7 +24,7 @@
 
 预留保持 aspirate，设置两级 pending_unit_id 及 inflight_unit。针筒位置、板计数、停止和内容退为未知候选；库存仅增加 reserved。目标预算及累计添加量保持原值。
 
-结算核对当前三实体等于原预留，并复用原实例、通信代次、Pico 编号及完整成功事实检查。只有匹配命令的 PMOVE SYRINGE 原终态才能确认体积。旧未知候选不能替代终态。
+[结算](<clean-intake-pump-commit.md#重算与原子发布>)核对原设备和库存预留、当前任务及已登记的管理意图，并检查原实例、通信代次、Pico 编号和 PMOVE SYRINGE 完整成功终态。结算同步保存任务状态。
 
 成功更新针筒内容与清洗液来源，库存扣减并释放本次占用。记录 last_source，last_completed_action 保持原值。skip_basis 清空，invalidated_by 以本次 SourceChanged 事件撤销旧跳过依据。
 

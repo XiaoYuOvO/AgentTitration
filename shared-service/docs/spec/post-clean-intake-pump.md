@@ -26,7 +26,7 @@ CleanIntakePumpReservation.createPost 复用原单元、预留和成功结算。
 
 完整成功仍使用原预留、实例、通信代次、Pico 编号及 PMOVE SYRINGE 终态。结算扣减清洗液库存并释放本次占用，确认精确内容和来源。last_source 改为本次清洗液，清空 skip_basis，并保存 SourceChanged 原事件。last_completed_action 保持原值。
 
-成功清除在途，进入 Settle。原 deadline_at 由结算 now_ms 加 post_clean.before_dispense_wait_ms 生成并保存。单元预告的下一进度不提前生成截止时间。已送量、添加预算和药品库存保持原值。
+[成功结算](<clean-intake-pump-commit.md#重算与原子发布>)清除在途，保存 Settle 和当前管理状态。原 deadline_at 由结算 now_ms 加 post_clean.before_dispense_wait_ms 生成。单元预告的下一进度不提前生成截止时间。已送量、添加预算和药品库存保持原值。
 
 原取液工厂为 PostClean 装配专用类，前置 create 及前置配置保持原值。PostCleanIntakePumpExecutor 浅继承原取液发送器，独立作用域限定 PostClean/Aspirate。库存选择固定 syringe_clean。准备前提错误普通拒绝。
 
