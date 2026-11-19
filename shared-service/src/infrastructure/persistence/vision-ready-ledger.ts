@@ -65,6 +65,7 @@ export class VisionReadyLedger {
   private keys = new Set<string>();
   private epochs = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
+  rememberFinalReviewKey(key: string): void { this.keys.add(key); }
   readWindow(commit_id: string): SavedVisionWindow | null { const value = this.windows.get(commit_id); return value ? structuredClone(value) : null; }
   readLatestWindow(task_id: string): SavedVisionWindow | null { const id = this.latestWindow.get(task_id); return id === undefined ? null : this.readWindow(id); }
   matchesWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, readRefill: ReadRefillWindowBasis, draft: VisionWindowCommit): boolean {

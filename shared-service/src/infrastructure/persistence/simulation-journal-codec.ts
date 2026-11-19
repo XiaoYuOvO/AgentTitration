@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
-import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionWindowEventValidator } from "./vision-window-journal-validator.js";
@@ -165,9 +165,10 @@ class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventT
   override validate(input: unknown) { return this.validator(input); }
 }
 enum TitrationRefillRecordIssueCode { BindingMismatch = "titration_refill_service_instance_mismatch" }
+enum TitrationReviewRecordIssueCode { BindingMismatch = "titration_review_service_instance_mismatch" }
 class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;
@@ -175,6 +176,10 @@ class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEven
       && (record.service_instance_id !== record.payload.request.service_instance_id || record.service_instance_id !== record.payload.binding.service_instance_id)) {
       return { valid: false as const, issues: [{ path: "/payload", code: TitrationRefillRecordIssueCode.BindingMismatch,
         message: "Titration refill request or binding belongs to another service instance." }] };
+    }
+    if (record.payload.operation === TitrationLifecycleOperation.BeginFinalReview && record.service_instance_id !== record.payload.binding.service_instance_id) {
+      return { valid: false as const, issues: [{ path: "/payload/binding", code: TitrationReviewRecordIssueCode.BindingMismatch,
+        message: "Final review binding belongs to another service instance." }] };
     }
     return checked;
   }

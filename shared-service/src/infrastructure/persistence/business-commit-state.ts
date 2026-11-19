@@ -36,6 +36,7 @@ import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
+import { TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -391,15 +392,22 @@ export class BusinessCommitState {
     const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
-    this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
-    this.refillLedger.remember(draft, receipt);
-    if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
+    this.publishVisionIndexes(draft, receipt);
     this.entities = entities;
     this.commits = commits;
     this.settlements = settlements;
     this.positionAnchors = positionAnchors;
     if (draft.event_type === JournalEventType.SimulationLiquidReset) {
       const generations = new Set(this.simulationLiquidGenerations); generations.add(simulationLiquidGenerationKey(draft)); this.simulationLiquidGenerations = generations;
+    }
+  }
+
+  private publishVisionIndexes(draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
+    this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
+    this.refillLedger.remember(draft, receipt);
+    if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
+    if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview) {
+      this.visionLedger.rememberFinalReviewKey(draft.settlement_keys[0]!);
     }
   }
 

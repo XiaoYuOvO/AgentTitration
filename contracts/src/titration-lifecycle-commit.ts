@@ -8,7 +8,7 @@ import { TaskEntityChangeSchema } from "./task-commit.js";
 import { TitrationSegmentRequestSchema } from "./titration-segment.js";
 import { VisionBindingSchema } from "./vision-session.js";
 
-export enum TitrationLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", PrepareRefill = "prepare_refill" }
+export enum TitrationLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", PrepareRefill = "prepare_refill", BeginFinalReview = "begin_final_review" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -46,8 +46,16 @@ export const TitrationRefillCommitSchema = closed({ event_type: Type.Literal(Jou
 const refillEnvelope = createJournalRecordSchema(JournalEventType.TitrationLifecycleCommitted, closed({ ...refillPayload.properties, ...refillFields }));
 export const TitrationRefillRecordSchema = closed({ ...refillEnvelope.properties, correlation: refillCorrelation });
 export type TitrationRefillCommit = DeepReadonly<Static<typeof TitrationRefillCommitSchema>>;
-export const TitrationLifecycleCommitSchema: TUnion<[typeof TitrationInspectionCommitSchema, typeof TitrationIntakeCommitSchema, typeof TitrationTargetCommitSchema, typeof TitrationRefillCommitSchema]>
-  = Type.Union([TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema]);
-export const TitrationLifecycleRecordSchema: TUnion<[typeof TitrationInspectionRecordSchema, typeof TitrationIntakeRecordSchema, typeof TitrationTargetRecordSchema, typeof TitrationRefillRecordSchema]>
-  = Type.Union([TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema]);
-export type TitrationLifecycleCommit = TitrationInspectionCommit | TitrationIntakeCommit | TitrationTargetCommit | TitrationRefillCommit;
+const reviewCorrelation = closed({ task_id: Uuid, action_id: Uuid, vision_session_id: Uuid, operation_id: Uuid });
+const reviewPayload = closed({ operation: Type.Literal(TitrationLifecycleOperation.BeginFinalReview), action_result: Type.Null(),
+  binding: VisionBindingSchema, segment_request_id: Uuid, settlement_event_id: Uuid, final_review_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms });
+export const TitrationFinalReviewStartCommitSchema = closed({ event_type: Type.Literal(JournalEventType.TitrationLifecycleCommitted),
+  correlation: reviewCorrelation, ...refillFields, payload: reviewPayload });
+const reviewEnvelope = createJournalRecordSchema(JournalEventType.TitrationLifecycleCommitted, closed({ ...reviewPayload.properties, ...refillFields }));
+export const TitrationFinalReviewStartRecordSchema = closed({ ...reviewEnvelope.properties, correlation: reviewCorrelation });
+export type TitrationFinalReviewStartCommit = DeepReadonly<Static<typeof TitrationFinalReviewStartCommitSchema>>;
+export const TitrationLifecycleCommitSchema: TUnion<[typeof TitrationInspectionCommitSchema, typeof TitrationIntakeCommitSchema, typeof TitrationTargetCommitSchema, typeof TitrationRefillCommitSchema, typeof TitrationFinalReviewStartCommitSchema]>
+  = Type.Union([TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema]);
+export const TitrationLifecycleRecordSchema: TUnion<[typeof TitrationInspectionRecordSchema, typeof TitrationIntakeRecordSchema, typeof TitrationTargetRecordSchema, typeof TitrationRefillRecordSchema, typeof TitrationFinalReviewStartRecordSchema]>
+  = Type.Union([TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema]);
+export type TitrationLifecycleCommit = TitrationInspectionCommit | TitrationIntakeCommit | TitrationTargetCommit | TitrationRefillCommit | TitrationFinalReviewStartCommit;

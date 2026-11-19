@@ -1,6 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { VisionWindowCommitSchema } from "../../../../contracts/src/vision-window-commit.js";
-import { TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
@@ -100,7 +100,7 @@ class StartupLifecycleValidator extends CommitValidator<JournalEventType.Startup
 }
 class TitrationLifecycleValidator extends CommitValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class VisionWindowValidator extends CommitValidator<JournalEventType.VisionContextCommitted> {

@@ -24,7 +24,7 @@ const validReserve = createValidator(SimulationTitrationSegmentReserveDraftSchem
 type Input = Pick<TitrationVisionInput, "task" | "device">;
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
-function basisFor(input: Input, saved: SavedTitrationSegment) {
+export function settledVisionBasis(input: Input, saved: SavedTitrationSegment) {
   const settled = saved.settle;
   check(validReserve(saved.reserve.draft).valid && settled !== null && validSettle(settled.draft).valid, Code.InvalidInput);
   check(sameValue(input.task, settled.draft.changes[0].replacement) && sameValue(input.device, settled.draft.changes[1].replacement));
@@ -35,7 +35,7 @@ function basisFor(input: Input, saved: SavedTitrationSegment) {
   check(parent.dose_epoch === null && parent.pending_unit_id === null && parent.active_segment === null && parent.reserved_steps === "0");
   return { settled, parent };
 }
-export function requireExecutableVisionWindow(input: Input, parent: ReturnType<typeof basisFor>["parent"], definition: ValidatedTaskDefinition): void {
+export function requireExecutableVisionWindow(input: Input, parent: ReturnType<typeof settledVisionBasis>["parent"], definition: ValidatedTaskDefinition): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, steps = quantizeVolumeNl(minimumRequestNl(calibration), calibration);
   const budget = findUnique(input.task.value.budgets, value => value.action_id === parent.action_id && value.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === parent.budget_nl && budget.used_steps === parent.used_steps && budget.reserved_steps === "0");
@@ -50,7 +50,7 @@ export function requireExecutableVisionWindow(input: Input, parent: ReturnType<t
 }
 export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitrationSegment, identity: VisionWindowIdentity): NextVisionWindowCommit {
   check(validIdentity(identity).valid, Code.InvalidInput);
-  const { settled, parent } = basisFor(input, saved), definition = ValidatedTaskDefinition.create(input.task);
+  const { settled, parent } = settledVisionBasis(input, saved), definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
   const action = definition.plan.move_list[parent.action_index]; check(action?.action === ActionType.Titrate);
   const original = settled.draft.payload.binding, project = fixedTitrationProject(input.task, definition, action);

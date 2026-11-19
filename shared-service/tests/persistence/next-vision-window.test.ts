@@ -14,6 +14,7 @@ import { VisionReadyObservationRecordSchema } from "../../../contracts/src/visio
 import { NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, VisionContextOperation, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
 import type { NextVisionWindowCommit, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import { prepareNextVisionWindowCommit } from "../../src/application/tasks/prepare-next-vision-window.js";
+import { prepareTitrationFinalReview } from "../../src/application/tasks/prepare-titration-final-review.js";
 import { TitrationSegmentErrorCode } from "../../src/application/tasks/titration-segment-context.js";
 import { TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration-segment-execution.js";
 import type { TitrationSegmentExecutionRequest } from "../../src/application/tasks/titration-segment-execution.js";
@@ -282,6 +283,27 @@ describe("后续机械就绪窗口与连续加液段", () => {
       expect(env.files.bytes).toEqual(bytes); expect(env.files.calls).toHaveLength(calls); expect(visionObservationViews(env)).toEqual(before);
       expect(segmentParent(env.current()).dose_epoch).toBeNull(); expect(env.writer.readVisionWindow(nextIdentity.commit_id)).toBeNull();
       expect(env.writer.readLatestVisionWindow(before.task.entity_id)).toEqual(prior); expectReplay(env);
+      const reviewIdentity = { commit_id: id(), operation_id: id(), final_review_id: id(), now_ms: nextIdentity.now_ms };
+      if (scenario.code === TitrationSegmentErrorCode.RefillRequired) {
+        expect(() => prepareTitrationFinalReview(env.current(), saved, reviewIdentity)).toThrow();
+      } else {
+        const draft = prepareTitrationFinalReview(env.current(), saved, reviewIdentity);
+        const forged = { ...draft, payload: { ...draft.payload, settlement_event_id: id() } };
+        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
+        expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+        expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted);
+        expect((await env.writer.commit({ ...draft, commit_id: id() })).status).toBe(WriteStatus.Rejected);
+        const after = visionObservationViews(env);
+        expect(after.task.value).toMatchObject({ budgets: before.task.value.budgets, progress: {
+          stage: TitrationStage.FinalReview, dose_epoch: null, used_steps: "23", final_review: {
+            final_review_id: reviewIdentity.final_review_id, progress_seq: before.task.value.progress_seq,
+            deadline_at: new Date(reviewIdentity.now_ms + before.task.value.snapshot.actions.vision_final_review_timeout_ms).toISOString(), conclusion: null,
+          },
+        } });
+        expect(after.device).toEqual(before.device);
+        expect(after.inventories).toEqual(before.inventories);
+        expectReplay(env);
+      }
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 
