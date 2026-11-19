@@ -11,7 +11,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterPumpError } from "../actions/pump-context-support.js";
+import { WaterPumpError, WaterPumpErrorCode } from "../actions/pump-context-support.js";
 import { watchRegisteredTitrationBrake } from "./titration-brake-dispatch.js";
 import { TitrationSegmentError } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";
@@ -28,6 +28,7 @@ type Failure = Extract<TitrationSegmentExecutionResult, { code: TitrationSegment
 type Stage = Readonly<{ input: TitrationSegmentExecutionRequest; reservation: TitrationSegmentReservation;
   draft: SimulationTitrationSegmentDraft; write: TitrationSegmentWriteInput; binding: VisionBinding; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
+class SegmentGenerationChanged extends Error {}
 export class TitrationSegmentExecutor {
   private readonly options: TitrationSegmentExecutorOptions;
   private active = false;
@@ -57,9 +58,6 @@ export class TitrationSegmentExecutor {
   }
   private async reserve(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentWriteInput): Promise<CommitResult | null> {
     try { return await this.options.store.reserveTitrationSegment(session, binding_id, input); } catch { return null; }
-  }
-  private async commit(draft: SimulationTitrationSegmentDraft): Promise<CommitResult | null> {
-    try { return await this.options.store.commit(draft); } catch { return null; }
   }
   private receipt(result: CommitResult | null, stage: Stage, failure: Code.ReserveNotDurable | Code.SettleNotDurable): DurableReceipt | Failure {
     if (!result || (result.status !== WriteStatus.Durable && result.status !== WriteStatus.AlreadyCommitted)) return this.block(failure);
@@ -196,44 +194,45 @@ export class TitrationSegmentExecutor {
     if (!this.savedMatches(stage, saved.fact, saved.receipt, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     const code = terminal.status === DeviceTicketStatus.Terminal ? terminal.result.result_code : undefined;
     const settledControl = control?.status === SavedObservationStatus.Saved ? control : undefined;
-    return this.finishSegment(stage, registration.registered, saved, code, settledControl, loss?.aborted || brake?.signal.aborted);
+    if (code === TerminalCode.Unknown && this.options.next_id) return this.pauseUnknownDose(stage, saved.fact, this.options.next_id);
+    return this.settle(stage, registration.registered, saved, code === TerminalCode.Aborted ? settledControl : undefined);
   }
-  private finishSegment(stage: Stage, registered: Registered, saved: SavedPumpObservation, code?: TerminalCode,
-    control?: SavedPumpObservation, stopping?: boolean): Promise<TitrationSegmentExecutionResult> {
-    if (stopping && code === TerminalCode.Unknown) return this.pauseUnknownDose(stage, saved.fact);
-    return this.settle(stage, registered, saved, code === TerminalCode.Aborted ? control : undefined);
-  }
-  private async pauseUnknownDose(stage: Stage, fact: SavedDeviceFact): Promise<TitrationSegmentExecutionResult> {
-    const { store, next_id, now } = this.options;
-    const task = store.readTask(stage.binding.task_id);
-    const segment = store.readTitrationSegment(stage.input.request.request_id);
-    if (!task || !segment || !next_id) return this.block(Code.ReservationInvalidated);
-    const draft = pauseUnknownTitrationDose(task, segment, fact, {
-      commit_id: stage.input.settle_commit_id, operation_id: next_id(), pause_id: next_id(), now_ms: now(),
-    });
-    if (!draft) return this.block(Code.ReservationInvalidated);
-    const result = await store.commit(draft);
+  private async pauseUnknownDose(stage: Stage, fact: SavedDeviceFact, next_id: () => string): Promise<TitrationSegmentExecutionResult> {
+    const { store, now } = this.options;
+    const identity = { commit_id: stage.input.settle_commit_id, operation_id: next_id(), pause_id: next_id() };
+    const build = () => {
+      const task = store.readTask(stage.binding.task_id), segment = store.readTitrationSegment(stage.input.request.request_id);
+      const draft = task && segment && pauseUnknownTitrationDose(task, segment, fact, { ...identity, now_ms: now() });
+      if (!draft) throw new WaterPumpError(WaterPumpErrorCode.InvalidState);
+      return draft;
+    };
+    const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await store.commit(build());
     return this.block(result.status === WriteStatus.Durable ? TitrationSegmentExecutionCode.UnknownDose : Code.SettleNotDurable);
   }
   private async settle(stage: Stage, registered: Registered, saved: SavedPumpObservation, control?: SavedPumpObservation): Promise<TitrationSegmentExecutionResult> {
-    const current = this.current(stage.input);
-    if (!current || this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
     const { unit_id, operation_id } = stage.reservation.unit;
-    try {
+    const { store, device } = this.options;
+    const build = () => {
+      const current = this.current(stage.input);
+      if (!current || device.snapshot().communication_generation !== stage.generation) throw new SegmentGenerationChanged();
       const binding = { unit_id, operation_id, service_instance_id: this.options.service_instance_id,
         communication_generation: stage.generation, pico_request_id: registered.pico_request_id };
       const commit_id = stage.input.settle_commit_id;
       const transition = control
         ? stage.reservation.settleAbort(current, binding, { original: saved, control }, commit_id)
         : stage.reservation.settle(current, binding, saved, commit_id);
-      const draft = titrationSegmentEffectDraft(transition, { commit_id: stage.input.settle_commit_id, window_commit_id: stage.draft.payload.window_commit_id,
+      return titrationSegmentEffectDraft(transition, { commit_id, window_commit_id: stage.draft.payload.window_commit_id,
         binding: stage.binding, request: stage.input.request, execution_identity: stage.input.execution_identity, communication_generation: stage.generation,
         pico_request_id: registered.pico_request_id, now_ms: current.now_ms });
-      const receipt = this.receipt(await this.commit(draft), stage, Code.SettleNotDurable);
+    };
+    try {
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await store.commit(build());
+      const receipt = this.receipt(result, stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
+      if (error instanceof SegmentGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
       if (error instanceof WaterPumpError || error instanceof TitrationSegmentError) return this.block(error.code);
-      throw error;
+      return this.block(Code.SettleNotDurable);
     }
   }
   private block(code: TitrationSegmentCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }

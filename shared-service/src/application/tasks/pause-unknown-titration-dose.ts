@@ -11,7 +11,8 @@ import { TitrationLifecycleOperation, TitrationUnknownDoseCommitSchema } from ".
 import type { TitrationUnknownDoseCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { immutableCopy } from "../../domain/collections.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
@@ -33,7 +34,7 @@ function matchesUnknownDose(segment: SavedTitrationSegment, fact: SavedDeviceFac
 export function pauseUnknownTitrationDose(task: SimulationTaskEntity, segment: SavedTitrationSegment, fact: SavedDeviceFact, identity: Identity): TitrationUnknownDoseCommit | null {
   const reserve = segment.reserve.draft;
   const current = task.value, progress = current.progress;
-  if (segment.settle !== null || !sameValue(task, reserve.changes[0].replacement) || current.status !== TaskStatus.Running
+  if (segment.settle !== null || deviceBoundarySettlement(reserve.changes[0].replacement, task) === null
     || progress?.action !== ActionType.Titrate || progress.completed || progress.stage !== TitrationStage.Vision || progress.dose_epoch !== null
     || identity.now_ms < Date.parse(current.updated_at) || !matchesUnknownDose(segment, fact)) return null;
   const binding = reserve.payload.binding;

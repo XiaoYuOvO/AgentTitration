@@ -8,7 +8,7 @@ import type { TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
 import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "./water-pump-execution.js";
 
-export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "readTask" | "readDevice" | "commit"> {
+export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "readTask" | "readDevice" | "commit" | "commitFromCurrent"> {
   status(): Readonly<{ storage_epoch: number; fault: StorageFault | null }>;
   reserveTitrationSegment(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentWriteInput): Promise<CommitResult>;
   settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult>;

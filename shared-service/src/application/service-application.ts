@@ -11,6 +11,7 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
+import { prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration-segment-control.js";
 import { prepareWaterIntakeControl, settledWaterIntakePause, waterIntakeUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
 import { cleanActiveGroup, cleanPausedGroup, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
@@ -70,8 +71,7 @@ import { StartupArmError, StartupArmErrorCode } from "./tasks/startup-arm-transi
 import { StartupInspectionError } from "./actions/startup-inspection-context.js";
 import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
 import type { TitrationRunDriver } from "./tasks/titration-run-driver.js";
-import { TitrationFinishStatus } from "./tasks/titration-finish-driver.js";
-import { ServiceTitrationTaskCode } from "./service-task-drivers.js";
+import { ServiceTitrationTaskCode, titrationTaskOutcome } from "./service-task-drivers.js";
 import { ServiceTitrationManagement } from "./service-titration-management.js";
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { ServiceWaitRun } from "./service-wait-run.js";
@@ -323,11 +323,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       (driver, ready, signal) => {
         const task_id = ready.task.entity_id;
         this.blocked.delete(task_id);
-        this.track(task_id, async () => {
-          const result = await driver.continueResumed(ready, signal);
-          if ("code" in result) return result.code;
-          return result.status === TitrationFinishStatus.Completed ? null : ServiceTitrationTaskCode.TaskPaused;
-        });
+        this.track(task_id, async () => titrationTaskOutcome(await driver.continueResumed(ready, signal)));
       });
   }
   reviseTitrationBudget(context: RequestContext, input: TitrationBudgetManagementInput) {
@@ -431,11 +427,19 @@ export class ServiceApplication implements ServiceApplicationPort {
         return current;
       };
     }
-    if (action === ActionType.Titrate && kind === TaskCommitOperation.Cancel) {
-      const draft = cancelPausedTitration(task, input.expected_task_version, {
-        correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
-      });
-      return () => this.publishControl(draft);
+    if (action === ActionType.Titrate && kind !== TaskCommitOperation.Resume) {
+      const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
+      const { expected_task_version } = input;
+      if (titrationActiveSegment(task)) {
+        if (!this.options.hasTaskUnitRegistration?.(task)) return null;
+        const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+        const draft = prepareTitrationSegmentControl(task, operation, identity);
+        return () => this.publishControl(draft);
+      }
+      if (kind === TaskCommitOperation.Cancel) {
+        const draft = cancelPausedTitration(task, expected_task_version, identity);
+        return () => this.publishControl(draft);
+      }
     }
     return null;
   }

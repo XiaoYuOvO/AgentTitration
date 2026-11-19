@@ -372,7 +372,7 @@ export class BusinessCommitState {
     }
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
-    if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, draft)
+    if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, this.facts, draft)
       || !waterControlMatches(this.entities, this.facts, draft) || !deviceBoundaryControlMatches(this.entities, this.facts, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Task control does not match the current action and durable evidence.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);

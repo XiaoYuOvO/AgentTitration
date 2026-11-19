@@ -4,6 +4,8 @@ import { isMainThread } from "node:worker_threads";
 if (isMainThread) {
   const transport = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-byte-transport.js", import.meta.url).href;
   const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
+  const policy = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
+  const control = new URL(import.meta.url).searchParams.has("segment-control");
   registerHooks({ load(url, context, next) {
     if (url === transport) {
       return { format: "module", shortCircuit: true, source: `
@@ -12,7 +14,34 @@ if (isMainThread) {
         export function createSimulatedByteTransport(options = {}) { return actual({ ...options, operation_delay_ms: 2500 }); }
       ` };
     }
-    if (url === port) {
+    if (url === policy && control) {
+      return { format: "module", shortCircuit: true, source: `
+        import { JournalDevicePolicy as Actual } from ${JSON.stringify(`${policy}?original`)};
+        import { once } from "node:events";
+        export * from ${JSON.stringify(`${policy}?original`)};
+        export class JournalDevicePolicy extends Actual {
+          #firstSegment = null;
+          #controlCommitted;
+          async recordRegistered(registered, correlation) {
+            const result = await super.recordRegistered(registered, correlation);
+            if (!this.#firstSegment && correlation.logical_operation_id && result.status === 'durable') {
+              this.#firstSegment = registered.operation_id;
+              this.#controlCommitted = once(process, 'message');
+              process.send?.('dose_registered');
+            }
+            return result;
+          }
+          async recordObservation(evidence, correlation) {
+            if (this.#firstSegment && evidence.operation_id === this.#firstSegment && evidence.observation.kind === 'terminal') {
+              const [message] = await this.#controlCommitted;
+              if (message !== 'segment_control_committed') throw new Error('Expected segment control.');
+            }
+            return super.recordObservation(evidence, correlation);
+          }
+        }
+      ` };
+    }
+    if (url === port && !control) {
       return { format: "module", shortCircuit: true, source: `
         import { createDevicePort as actual } from ${JSON.stringify(`${port}?original`)};
         export * from ${JSON.stringify(`${port}?original`)};

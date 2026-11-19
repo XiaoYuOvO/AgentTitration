@@ -36,6 +36,7 @@ export type ReadyTitrationRun = Extract<TitrationStartResult, { status: Titratio
 type Ready = ReadyTitrationRun;
 type DoseFailure = Extract<TitrationDoseResult, { status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked }>;
 export type TitrationRunResult = Exclude<TitrationStartResult, Ready> | TitrationFinishResult | DoseFailure
+  | Extract<TitrationDoseResult, { status: TitrationDoseStatus.Controlled }>
   | Readonly<{ status: TitrationRunStatus.Blocked; code: TitrationRunCode }>;
 class RunError extends Error { constructor(readonly code: TitrationRunCode) { super(code); } }
 function readWindow(task: SimulationTaskEntity | null, binding: VisionBinding, dose_epoch: string): TitrationRunWindow {
@@ -100,6 +101,7 @@ export class TitrationRunDriver {
       signal.throwIfAborted();
       const step = await this.executeDose(ready, next.request, next.brake);
       if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
+      if (step.status === TitrationDoseStatus.Controlled) return step;
       if (step.status === TitrationDoseStatus.FinalReview) return this.finish.execute(ready.session, ready.binding_id, step, signal);
       if ("code" in step) return step;
       const code = step.status === TitrationDoseStatus.Historical ? TitrationRunCode.HistoricalRequest : TitrationRunCode.RefillRequired;

@@ -56,6 +56,12 @@ export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_
 export enum ServiceDropwiseTaskCode { TaskPaused = "task_paused" }
 export enum ServiceStartTaskCode { TaskPaused = "task_paused" }
 export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
+export function titrationTaskOutcome(result: TitrationRunResult) {
+  if ("code" in result) return result.code;
+  if (result.status === TitrationFinishStatus.Completed
+    || (result.status === TitrationDoseStatus.Controlled && result.task_status === TaskStatus.Cancelled)) return null;
+  return ServiceTitrationTaskCode.TaskPaused;
+}
 type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked
   | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
 export type ServiceTaskFailureCode = ServiceSequenceCode | TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
@@ -373,9 +379,7 @@ class TitrationServiceTaskDriver extends ServiceTaskDriver {
     if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new TitrationInspectionError();
     return { ...prepared, drive: async store => {
       const driver = factory({ store, snapshot: task.value.snapshot });
-      const result = await driver.execute(request, options.shutdown_signal ?? new AbortController().signal);
-      if ("code" in result) return result.code;
-      return result.status === TitrationFinishStatus.Completed ? null : ServiceTitrationTaskCode.TaskPaused;
+      return titrationTaskOutcome(await driver.execute(request, options.shutdown_signal ?? new AbortController().signal));
     } };
   }
 }

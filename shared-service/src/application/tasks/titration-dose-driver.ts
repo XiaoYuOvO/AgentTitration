@@ -2,6 +2,7 @@ import { TransferDirection } from "../../../../contracts/src/action-subprogress.
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SavedTitrationRefill, TitrationRefillWriteInput } from "../../../../contracts/src/titration-refill.js";
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
@@ -26,10 +27,11 @@ export interface TitrationDoseStore extends TitrationSegmentStore {
   openRefillVisionWindow(session: TitrationVisionSession, binding_id: string, request_id: string, valve_operation_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
 }
 export type TitrationDoseOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationDoseStore }>;
-export enum TitrationDoseStatus { Segment = "segment", Refill = "refill", FinalReview = "final_review", RefillRequired = "refill_required", Historical = "historical", Rejected = "rejected", Blocked = "blocked" }
+export enum TitrationDoseStatus { Segment = "segment", Refill = "refill", Controlled = "controlled", FinalReview = "final_review", RefillRequired = "refill_required", Historical = "historical", Rejected = "rejected", Blocked = "blocked" }
 export enum TitrationDoseCode { Busy = "busy", InvalidState = "invalid_state", VisionUnavailable = "vision_unavailable", StorageUnavailable = "storage_unavailable", ExecutionFailed = "execution_failed" }
 export type TitrationDoseResult =
   | Readonly<{ status: TitrationDoseStatus.Segment | TitrationDoseStatus.Refill; receipt: DurableReceipt; window: SavedVisionWindow }>
+  | Readonly<{ status: TitrationDoseStatus.Controlled; task_status: TaskStatus.Paused | TaskStatus.Cancelled; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationDoseStatus.FinalReview; receipt: DurableReceipt; final_review_id: string; start_event_id: string; deadline_at: string }>
   | Readonly<{ status: TitrationDoseStatus.Historical; receipt: DurableReceipt; segment_accepted: boolean }>
   | Readonly<{ status: TitrationDoseStatus.RefillRequired; receipt: DurableReceipt }>
@@ -78,6 +80,10 @@ export class TitrationDoseDriver {
       return { status: TitrationDoseStatus.Historical, receipt: result.receipt, segment_accepted: true };
     }
     requireDose(saved.settle?.receipt.event_id === result.receipt.event_id);
+    const task_status = saved.settle.draft.changes[0].replacement.value.status;
+    if (task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled) {
+      return { status: TitrationDoseStatus.Controlled, task_status, receipt: result.receipt };
+    }
     return this.afterSegment(binding, request, saved, result.receipt);
   }
   private identity(): VisionWindowIdentity {
