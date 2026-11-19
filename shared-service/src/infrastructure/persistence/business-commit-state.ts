@@ -21,6 +21,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
+import { hasUvRegistration, uvControlMatches } from "./business-uv-control-matching.js";
 import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js";
 import { isIntakePumpEffect, intakePumpEffectMatches } from "./business-intake-pump-matching.js";
 import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-clean-parallel-matching.js";
@@ -178,6 +179,10 @@ export class BusinessCommitState {
     const entity = this.entities.get(`task/${task_id}`);
     return entity?.entity_kind === EntityKind.Task ? structuredClone(entity) : null;
   }
+  hasUvRegistration(task: SimulationTaskEntity, service_instance_id: string): boolean {
+    return hasUvRegistration(this.facts, task, service_instance_id);
+  }
+
   readDevice(device_id: string): SimulationDeviceEntity | null {
     const entity = this.entities.get(`device/${device_id}`);
     return entity?.entity_kind === EntityKind.Device ? structuredClone(entity) : null;
@@ -344,6 +349,7 @@ export class BusinessCommitState {
     }
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
+    if (!uvControlMatches(this.entities, this.facts, draft)) return reject(WriteRejectionCode.IdentityConflict, "UV control does not match the current task and registration.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }
   private budgetRevisionMatches(draft: TitrationBudgetRevisionCommit): boolean {

@@ -41,7 +41,7 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
   const options = { device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
     service_instance_id, device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID };
   return {
-    uv_factory: ({ store }) => new UvTaskExecutor({ ...options, store }),
+    uv_factory: ({ store, serial }) => new UvTaskExecutor({ ...options, store, serial }),
     water_factory: ({ store }) => new WaterDriver({ ...options, store }),
     add_factory: ({ store }) => new AddDriver({ ...options, store }),
     dropwise_factory: ({ store }) => new DropwiseDriver({ ...options, store }),
@@ -91,6 +91,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       resources: () => ({ snapshot, resources: configuration.resources }), supported_plans: this.supportedPlans,
+      hasUvRegistration: task => writer.hasUvRegistration(task),
       shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,

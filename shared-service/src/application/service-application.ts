@@ -4,7 +4,12 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import type { Correlation } from "../../../contracts/src/journal.js";
+import { sameValue } from "../domain/collections.js";
+import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation, TaskAcceptedView, TaskSubmitInput, TaskView } from "../../../contracts/src/service-requests.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
@@ -49,7 +54,6 @@ import { ServiceTitrationManagement } from "./service-titration-management.js";
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { ServiceWaitRun } from "./service-wait-run.js";
 import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
-import type { LocalTaskRequest } from "./tasks/local-task-runner.js";
 import { LocalTaskTransitionError, LocalTaskTransitionErrorCode } from "./tasks/local-task-transition.js";
 import { WaitTaskControlInputSchema, WaitTaskControlOperationSchema } from "../../../contracts/src/wait-task-control.js";
 import type { WaitTaskControlInput, WaitTaskControlOperation, WaitTaskControlView } from "../../../contracts/src/wait-task-control.js";
@@ -66,7 +70,8 @@ export type ServiceApplicationOptions = Readonly<{
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
   supported_plans?: readonly SupportedPlan[];
-  uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
+  uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
+  hasUvRegistration?: (task: SimulationTaskEntity) => boolean;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
@@ -253,21 +258,19 @@ export class ServiceApplication implements ServiceApplicationPort {
     const checked = validateWaitControl(input);
     if (!checked.valid || !validateWaitOperation(operation).valid) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "任务管理请求无效。")));
     const task_id = checked.value.task_id.toLowerCase(), normalized = { ...checked.value, task_id };
-    let prepared: { runner: ServiceWaitRun; request: LocalTaskRequest } | null = null;
+    let prepared: (() => Promise<SimulationTaskEntity | null>) | null = null;
     return this.serial.run(() => this.options.admission.admit<WaitTaskControlView>({ context, operation, canonical_content: normalized, control_priority: true }, {
       validateCurrentIdentity: principal => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal),
       check: () => {
         const task = this.options.store.readTask(task_id);
         if (task === null) return error(ApiErrorCode.TaskNotFound, "任务不存在。");
-        const wait = this.wait;
-        if (wait?.task_id !== task_id || !wait.runner.manages(task) || this.blocked.has(task_id))
-          return error(ApiErrorCode.TaskStateConflict, "当前任务不接受等待控制。");
+        if (this.active !== task_id || this.blocked.has(task_id)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         try {
-          const request = wait.runner.prepare(operation, normalized, { task_id, action_id: task.value.action_ids[task.value.action_index]!,
-            operation_id: this.options.uuid(), purpose: context.principal.purpose, session_id: context.principal.session_id, request_id: context.request_id.toLowerCase() });
-          prepared = { runner: wait.runner, request };
-          return null;
+          const authority = { operation_id: this.options.uuid(), purpose: context.principal.purpose, session_id: context.principal.session_id,
+            request_id: context.request_id.toLowerCase() };
+          prepared = this.prepareControl(task, operation, normalized, authority);
+          return prepared === null ? error(ApiErrorCode.TaskStateConflict, "当前步骤不接受控制请求。") : null;
         } catch (cause) {
           const version = cause instanceof LocalTaskTransitionError && cause.code === LocalTaskTransitionErrorCode.VersionConflict;
           return error(version ? ApiErrorCode.TaskVersionConflict : ApiErrorCode.TaskStateConflict, "任务版本或状态已变化。", { task_version: task.value.task_version });
@@ -275,16 +278,42 @@ export class ServiceApplication implements ServiceApplicationPort {
       },
       execute: async () => {
         if (!prepared) throw new Error("任务管理候选缺失。");
-        const result = await prepared.runner.control(prepared.request);
-        if (result.status !== LocalTaskRunStatus.Published) {
-          if (result.status === LocalTaskRunStatus.Blocked) this.blocked.set(task_id, result.code);
-          return { status: RequestStatus.Unknown, task_id, result: null, error: error(ApiErrorCode.StorageUnavailable, "任务管理结果尚未确认。") };
-        }
-        const { task_version, plan_revision, progress_seq, status } = result.task.value;
-        if (status === TaskStatus.Cancelled && this.active === task_id) this.active = null;
+        const published = await prepared();
+        if (published === null) return { status: RequestStatus.Unknown, task_id, result: null,
+          error: error(ApiErrorCode.StorageUnavailable, "任务管理结果尚未确认。") };
+        const { task_version, plan_revision, progress_seq, status } = published.value;
+        if (terminal(published) && this.active === task_id) this.active = null;
         return { status: RequestStatus.Succeeded, task_id, result: { task_id, task_version, plan_revision, progress_seq, status }, error: null };
       },
     }));
+  }
+
+  private prepareControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, input: WaitTaskControlInput,
+    correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
+    const wait = this.wait;
+    if (wait?.task_id === task.entity_id && wait.runner.manages(task)) {
+      const request = wait.runner.prepare(kind, input, { ...correlation, task_id: task.entity_id, action_id: task.value.action_ids[task.value.action_index]! });
+      return async () => {
+        const result = await wait.runner.control(request);
+        if (result.status === LocalTaskRunStatus.Blocked) this.blocked.set(task.entity_id, result.code);
+        return result.status === LocalTaskRunStatus.Published ? result.task : null;
+      };
+    }
+    if (task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Uv) return null;
+    return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
+  }
+  private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
+    correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
+    if (uvActiveUnit(task.value) !== null && !this.options.hasUvRegistration?.(task)) return null;
+    const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+    const draft = prepareUvTaskControl(task, operation, identity);
+    return async () => {
+      const result = await this.options.store.commit(draft), current = this.options.store.readTask(task.entity_id);
+      if (result.status === WriteStatus.Durable && current && sameValue(current, draft.changes[0].replacement)) return current;
+      if (result.status !== WriteStatus.Rejected) this.blocked.set(task.entity_id, ServiceBlockedCode.CommitOutcomeUnknown);
+      return null;
+    };
   }
 
   private async submitTask(context: RequestContext, input: TaskSubmitInput): Promise<AdmissionResult<TaskAcceptedView>> {
@@ -361,7 +390,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       const task = this.options.store.readTask(task_id);
       if (this.wait?.task_id === task_id) this.wait = null;
       if (code === null && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
-      else this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
+      else if (code !== null || task?.value.status !== TaskStatus.Paused) this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
     })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);
     void pending.then(() => this.background.delete(pending));

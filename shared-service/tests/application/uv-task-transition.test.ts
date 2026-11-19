@@ -17,6 +17,8 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
 import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
 import { settleUvTask } from "../../src/application/tasks/uv-task-settle.js";
+import { prepareUvTaskControl } from "../../src/application/tasks/uv-task-control.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { UvSettlementContext } from "../../src/application/tasks/uv-settlement-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import type { SavedUvObservation, UvDispatchBinding, UvEffectTransition } from "../../src/application/tasks/uv-task-types.js";
@@ -193,6 +195,26 @@ describe("单 UV 任务纯预留与成功结算", () => {
         board_position: { knowledge: "known", value: 500 }, stopped: { knowledge: "known", value: true } } } });
     expect(depleted.replacement.value).toMatchObject({ remaining: { numerator: "99991250", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
     expect(reserved).toEqual(beforeSettle);
+  });
+
+  it.each([TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const)("%s 保留在途单元，确认后只结算一次", kind => {
+    const accepted = acceptedContext(), reserved = reservedContext(accepted, reserveUvTask(accepted, identity));
+    const control = { commit_id: fixtureId(530), now_ms: 1500, correlation: { operation_id: fixtureId(531) } };
+    const expected_task_version = reserved.task.value.task_version;
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: execution.pause_id } : { kind, expected_task_version };
+    const controlled = prepareUvTaskControl(reserved.task, operation, control).changes[0].replacement;
+    expect(controlled.value).toMatchObject({ status: kind === TaskCommitOperation.Pause ? TaskStatus.Pausing : TaskStatus.Cancelling,
+      task_version: expected_task_version + 1, inflight_unit: reserved.task.value.inflight_unit, budgets: reserved.task.value.budgets });
+    const settled = settleUvTask({ ...reserved, task: controlled }, dispatch, savedObservation());
+    const complete = settled.changes[0].replacement;
+    expect(complete.value).toMatchObject({ status: kind === TaskCommitOperation.Pause ? TaskStatus.Paused : TaskStatus.Cancelled,
+      inflight_unit: null, progress: { completed: true, confirmed_steps: "500" }, budgets: [{ used_steps: "500", reserved_steps: "0" }] });
+    expect(settled.changes[2].replacement.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    if (kind === TaskCommitOperation.Pause) {
+      const resume = { kind: TaskCommitOperation.Resume, expected_task_version: complete.value.task_version } as const;
+      const resumed = prepareUvTaskControl(complete, resume, { ...control, now_ms: 1600 }).changes[0].replacement;
+      expect(resumed.value).toMatchObject({ status: TaskStatus.Succeeded, pause: null, progress: complete.value.progress, budgets: complete.value.budgets });
+    }
   });
 
   it("未 ARM 不预留，错绑定或非终态事实不结算也不释放占用", () => {

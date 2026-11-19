@@ -4,7 +4,22 @@ import { isMainThread } from "node:worker_threads";
 if (isMainThread) {
   const transport = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-byte-transport.js", import.meta.url).href;
   const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
+  const journal = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
   registerHooks({ load(url, context, next) {
+    if (url === journal && process.send) {
+      const original = `${journal}?original`;
+      return { format: "module", shortCircuit: true, source: `
+        import { JournalDevicePolicy as Actual } from ${JSON.stringify(original)};
+        export * from ${JSON.stringify(original)};
+        export class JournalDevicePolicy extends Actual {
+          async recordRegistered(registered, correlation) {
+            const result = await super.recordRegistered(registered, correlation);
+            if (correlation.task_id && result.status === 'durable') process.send?.('uv_registered');
+            return result;
+          }
+        }
+      ` };
+    }
     if (url === transport) {
       const original = `${transport}?original`;
       return { format: "module", shortCircuit: true, source: `
@@ -21,7 +36,7 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
-            if (input.command.operation === 'PMOVE') {
+            if (input.command.operation === 'PMOVE' && !process.send) {
               const unsubscribe = device.observe(evidence => {
                 if (evidence.operation_id === input.operation_id && evidence.observation.kind === 'transport'
                   && evidence.observation.phase === 'write_started') {

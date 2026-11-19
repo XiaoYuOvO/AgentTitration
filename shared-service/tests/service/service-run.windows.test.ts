@@ -112,7 +112,7 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
     const current = checked.value.data;
     if (current?.execution_blocked && expected !== TaskStatus.Interrupted && current.status !== expected) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
     if (current?.status === expected && (expected !== TaskStatus.Running
-      || (current.progress?.action === ActionType.Wait && current.progress.deadline_at !== null))) return current;
+      || (current.progress && (current.progress.action !== ActionType.Wait || current.progress.deadline_at !== null)))) return current;
     await new Promise(done => setTimeout(done, 20));
   }
   throw new Error("Task did not reach expected state.");
@@ -799,6 +799,36 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
     expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 240000);
+  it.each(["pause", "cancel"] as const)("真实 CLI 控制在途 UV 单元（%s）", async operation => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config", "service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config", "simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const plan = join(runtime, "uv-control-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }));
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(20000) });
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
+    const [notice] = await registered;
+    expect(notice).toBe("uv_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    const pause = operation === "pause";
+    await controlTask(runtime, found, operation, active, pause ? TaskStatus.Pausing : TaskStatus.Cancelling);
+    const settled = await task(found, token, task_id, pause ? TaskStatus.Paused : TaskStatus.Cancelled);
+    expect(settled).toMatchObject({ inflight_unit: null, progress: { completed: true }, budgets: [{ used_steps: "500", reserved_steps: "0" }] });
+    if (pause) await controlTask(runtime, found, "resume", settled, TaskStatus.Succeeded);
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.uv_pump, task_id);
+    expect(saved.task?.value.status).toBe(pause ? TaskStatus.Succeeded : TaskStatus.Cancelled);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
+    expect(saved.device.value.resources.UV.position.value).toBe(500);
+    expect(saved.intents.filter(record => record.correlation.task_id === task_id)).toHaveLength(1);
+  }, 90000);
   it("在途UV退出期间持续保活，结算后关闭设备并释放目录", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config", "service.json"), "utf8")));

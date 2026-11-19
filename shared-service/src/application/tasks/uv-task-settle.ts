@@ -51,13 +51,13 @@ function completionDecision(context: UvSettlementContext): DoneDecision {
   }
 }
 function settleTask(context: UvSettlementContext) {
-  const { input, budget, total, pump } = context.state, task = input.task, value = task.value;
+  const { input, budget, total, pump, status } = context.state, task = input.task, value = task.value;
   const budgets = [{ ...budget, used_steps: (BigInt(budget.used_steps) + total).toString(), reserved_steps: (BigInt(budget.reserved_steps) - total).toString() }];
   const pumping: SimulationTaskEntity = { ...task, value: { ...value, progress: pump, inflight_unit: null, budgets } };
   const done = completionDecision(context), now = new Date(input.now_ms).toISOString();
   const completed: SimulationTaskEntity = { ...task, version: nextUvVersion(task.version), value: { ...pumping.value,
-    status: TaskStatus.Succeeded, task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
-    progress: done.next_progress, finished_at: now, updated_at: now,
+    status, task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
+    progress: done.next_progress, finished_at: status === TaskStatus.Paused ? null : now, updated_at: now,
   } };
   return { completed, result: done.result };
 }

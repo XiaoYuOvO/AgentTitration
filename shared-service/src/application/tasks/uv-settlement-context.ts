@@ -7,7 +7,7 @@ import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin
 import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { uvSettlementStatus } from "./uv-task-control.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { Uuid } from "../../../../contracts/src/common.js";
@@ -26,16 +26,17 @@ function ensure(condition: boolean, code: UvTransitionErrorCode = UvTransitionEr
 
 const validId = createValidator(Uuid), validObservation = createValidator(M1DeviceObservationSchema);
 function resolveTaskAction(input: ActionContext) {
-  const value = input.task.value, action = value.plan.move_list[0];
-  ensure(value.status === TaskStatus.Running && !value.cancel_intent && value.pause === null && value.finished_at === null);
-  ensure(value.plan.move_list.length === 1 && action?.action === ActionType.Uv && value.action_index === 0);
-  return action;
+  const value = input.task.value, action = value.plan.move_list[0], action_id = value.action_ids[0];
+  ensure(value.plan.move_list.length === 1 && action?.action === ActionType.Uv && value.action_index === 0 && action_id !== undefined);
+  const status = uvSettlementStatus(value, action_id);
+  ensure(status !== null && value.finished_at === null);
+  return { action, status };
 }
 function resolveReservation(input: ActionContext) {
-  const action = resolveTaskAction(input), { inflight_unit: unit, progress } = input.task.value;
+  const { action, status } = resolveTaskAction(input), { inflight_unit: unit, progress } = input.task.value;
   ensure(unit?.kind === ExecutionUnitKind.Device && unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Uv);
   ensure(progress?.action === ActionType.Uv && progress.stage === UvStage.Inspect && progress.confirmed_steps === "0");
-  return { unit, progress, action, params: unit.command.params };
+  return { unit, progress, action, status, params: unit.command.params };
 }
 type Reservation = ReturnType<typeof resolveReservation>;
 

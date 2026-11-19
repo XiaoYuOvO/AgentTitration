@@ -14,6 +14,7 @@ export enum UvExecutionStatus {
 import type { CommitResult, Correlation, DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
 import type { DeviceEvidence, DeviceFactRecorder, DevicePort, DeviceSendPolicy, DeviceTicket, Registered } from "../../ports/device.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
+import type { SerialCoordinator } from "../../ports/admission.js";
 import type { ActionContext, ActionIdentity, SavedActionFact } from "../actions/action-command.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { reserveUvTask } from "./uv-task-reserve.js";
@@ -49,7 +50,7 @@ export type UvExecutionResult = Readonly<{ status: UvExecutionStatus.Succeeded; 
   | Readonly<{ status: UvExecutionStatus.Rejected; code: UvRejectionCode }>
   | Readonly<{ status: UvExecutionStatus.Blocked; code: UvBlockedCode }>;
 export type UvTaskExecutorOptions = Readonly<{
-  store: SimulationBusinessPort; device: DevicePort; recorder: DeviceFactRecorder;
+  store: SimulationBusinessPort; serial?: SerialCoordinator; device: DevicePort; recorder: DeviceFactRecorder;
   authorization: DeviceSendPolicy["authorization"]; service_instance_id: string; device_id: string;
   snapshot_refs: SendIntentPayload["snapshot_refs"]; now: () => number;
 }>;
@@ -164,16 +165,18 @@ export class UvTaskExecutor {
     if (saved.status === UvExecutionStatus.Blocked) return saved;
     if (saved.receipt.storage_epoch !== stage.epoch
       || !this.current(stage.epoch)) return this.block(UvExecutionCode.ObservationNotDurable);
-    const settle = this.settlement(stage, registered, saved);
-    if ("status" in settle) return settle;
-    const committed = await this.commit(settle, correlation, request.settle_commit_id);
-    const receipt = this.durableCommit(stage, committed, UvExecutionCode.SettleNotDurable);
-    return "status" in receipt ? receipt : { status: UvExecutionStatus.Succeeded, receipt: structuredClone(receipt) };
+    return this.serialized(async () => {
+      const settle = this.settlement(stage, registered, saved);
+      if ("status" in settle) return settle;
+      const committed = await this.commit(settle, correlation, request.settle_commit_id);
+      const receipt = this.durableCommit(stage, committed, UvExecutionCode.SettleNotDurable);
+      return "status" in receipt ? receipt : { status: UvExecutionStatus.Succeeded, receipt: structuredClone(receipt) };
+    });
   }
   private async run(request: UvExecutionRequest): Promise<UvExecutionResult> {
     const prepared = this.prepareExecution(request);
     if ("status" in prepared) return prepared;
-    const committed = await this.commit(prepared.reserve, prepared.correlation, request.reserve_commit_id);
+    const committed = await this.serialized(() => this.commit(prepared.reserve, prepared.correlation, request.reserve_commit_id));
     const stage = this.acceptReservation(prepared, committed);
     if ("status" in stage) return stage;
     const observations: DeviceEvidence[] = [];
@@ -189,6 +192,9 @@ export class UvTaskExecutor {
     const inventory = this.options.store.readInventory(task.value.snapshot.bindings.uv_pump);
     return inventory ? { task, device, inventories: [inventory], execution_identity: request.execution_identity,
       facts, now_ms: this.options.now() } : null;
+  }
+  private serialized<T>(operation: () => Promise<T>): Promise<T> {
+    return this.options.serial?.run(operation) ?? operation();
   }
   private async commit(transition: UvEffectTransition, correlation: Correlation, commit_id: string): Promise<CommitResult | null> {
     try {

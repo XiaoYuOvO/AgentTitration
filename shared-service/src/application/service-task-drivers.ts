@@ -97,8 +97,8 @@ class UvServiceTaskDriver extends ServiceTaskDriver {
     reserveUvTask({ ...options.context(task), task, now_ms: options.clock.now(), execution_identity }, identity);
     const request = { task_id: task.entity_id, identity, execution_identity, reserve_commit_id: options.uuid(),
       settle_commit_id: options.uuid(), correlation: prepared.draft.correlation };
-    return { ...prepared, drive: async (store) => {
-      const result = await factory({ store, snapshot: task.value.snapshot }).execute(request);
+    return { ...prepared, drive: async (_store, serial) => {
+      const result = await factory({ store: options.store, serial, snapshot: task.value.snapshot }).execute(request);
       return result.status === UvExecutionStatus.Succeeded ? null : result.code;
     } };
   }
