@@ -1,5 +1,9 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { TitrationBudgetRevisionRecordSchema } from "../../../contracts/src/titration-budget-revision.js";
+import { prepareTitrationBudgetRevision } from "../../src/application/tasks/titration-budget-revision.js";
+import { nominalVolumeNl, volumeMlToNl } from "../../src/domain/numeric.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { CommitResult } from "../../../contracts/src/journal.js";
@@ -67,6 +71,45 @@ function expectReplay(env: VisionObservationJournal) {
   }
   expect(replay.status().last_verified_boundary).toEqual(env.writer.status().last_durable_boundary);
   return replay;
+}
+async function verifyBudgetRevision(env: Runtime) {
+  const before = visionObservationViews(env), { task } = before, parent = segmentParent(before);
+  const action = task.value.plan.move_list[task.value.action_index];
+  if (action?.action !== ActionType.Titrate || !task.value.pause) throw new Error("Budget pause required.");
+  const target = task.value.snapshot.layout.targets.find(entry => entry.tube_id === action.target_tube)!;
+  const used = nominalVolumeNl(BigInt(parent.used_steps), task.value.snapshot.calibrations.SYRINGE);
+  const added = 100n, denominator = BigInt(used.denominator);
+  const remaining = BigInt(parent.budget_nl) - BigInt(used.numerator) / denominator;
+  const declared = volumeMlToNl(target.capacity_ml) - remaining - added;
+  const input = { task_id: task.entity_id, pause_id: task.value.pause.pause_id, expected_task_version: task.value.task_version,
+    expected_plan_revision: task.value.plan_revision, declared_current_volume_ml: Number(declared) / 1e6, additional_budget_ml: Number(added) / 1e6,
+    reason: "已核对目标管液量", authorization_source: "现场操作者授权" };
+  const revision = { purpose: ClientPurpose.Management as const, session_id: id(), request_id: id(), operation_id: id(), commit_id: id(),
+    new_pause_id: id(), now_ms: identity(env).now_ms };
+  const prepare = (request = input) => prepareTitrationBudgetRevision(before, request, revision);
+  expect(() => prepare({ ...input, declared_current_volume_ml: Number(declared + 1n) / 1e6 })).toThrow();
+  expect(() => prepare({ ...input, expected_task_version: input.expected_task_version - 1 })).toThrow();
+  const draft = prepare(), prefix = Buffer.from(env.files.bytes);
+  const forged = { ...draft, payload: { ...draft.payload, expected_device_version: before.device.version + 1 } };
+  expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
+  expect(env.files.bytes).toEqual(prefix);
+  const durable = await env.writer.commit(draft);
+  expect(durable).toMatchObject({ status: WriteStatus.Durable });
+  expect(await env.writer.commit(draft)).toMatchObject({ ...durable, status: WriteStatus.AlreadyCommitted });
+  expect((await env.writer.commit({ ...draft, commit_id: id() })).status).toBe(WriteStatus.Rejected);
+  const after = visionObservationViews(env);
+  expect(after.task.value).toMatchObject({ status: TaskStatus.Paused, plan: task.value.plan, snapshot: task.value.snapshot,
+    plan_revision: task.value.plan_revision + 1, task_version: task.value.task_version + 1, progress_seq: task.value.progress_seq + 1,
+    pause: { pause_id: revision.new_pause_id, reason: PauseReason.ManualPause, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Resume] },
+    progress: { stage: TitrationStage.Vision, final_review: null, dose_epoch: null, used_steps: parent.used_steps,
+      budget_nl: (BigInt(parent.budget_nl) + added).toString() } });
+  expect(after.device).toEqual(before.device);
+  expect(after.inventories).toEqual(before.inventories);
+  expectReplay(env);
+  const record = createValidator(TitrationBudgetRevisionRecordSchema)(JSON.parse(env.files.bytes.subarray(prefix.length).toString("utf8")));
+  if (!record.valid) throw new Error("Expected a budget revision record.");
+  const altered = { ...record.value, payload: { ...record.value.payload, declared_current_nl: (declared + 1n).toString() } };
+  expect(() => replayVisionObservation(env, prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
 }
 async function verifyEndpointLift(env: Runtime) {
   const before = visionObservationViews(env), parent = segmentParent(before), z = before.device.value.resources.Z.position;
@@ -434,6 +477,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       Reflect.set(altered.payload, "start_event_id", id());
       expect(() => replayVisionObservation(env, prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
       if (outcome === FinalReviewOutcome.Completed) await verifyResidue(env, { draft, receipt: result.receipt }, remaining === "1150");
+      if (outcome === FinalReviewOutcome.NeedsMore) await verifyBudgetRevision(env);
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);
 

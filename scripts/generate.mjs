@@ -49,7 +49,12 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
+import { TitrationBudgetRevisionInputSchema, TitrationBudgetRevisionCommitSchema, TitrationBudgetRevisionRecordSchema } from "../dist/contracts/src/titration-budget-revision.js";
+
 const schemas = {
+  TitrationBudgetRevisionInput: TitrationBudgetRevisionInputSchema,
+  TitrationBudgetRevisionCommit: TitrationBudgetRevisionCommitSchema,
+  TitrationBudgetRevisionRecord: TitrationBudgetRevisionRecordSchema,
   TitrationRefillWrite: TitrationRefillWriteSchema,
   TitrationRefillCommit: TitrationRefillCommitSchema,
   TitrationRefillRecord: TitrationRefillRecordSchema,

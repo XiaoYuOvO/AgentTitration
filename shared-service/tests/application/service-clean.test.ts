@@ -105,7 +105,7 @@ describe("单独立清洗服务受理", { timeout: 60000 }, () => {
         readDevice(id) { const device = env.writer.readDevice(id); return publishedCompletion && !receiptMismatch && device ? { ...device, version: device.version + 1 } : device; },
         async commit(draft) {
           const result = await env.writer.commit(draft);
-          if (draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanComplete
+          if (draft.event_type === JournalEventType.EffectCommitted && "operation" in draft.payload && draft.payload.operation === SimulationEffectOperation.CleanComplete
             && (result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted)) {
             publishedCompletion = true;
             if (receiptMismatch) return { ...result, receipt: { ...result.receipt, storage_epoch: result.receipt.storage_epoch + 1 } };

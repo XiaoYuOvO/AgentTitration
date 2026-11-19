@@ -133,7 +133,8 @@ describe("加水目标管排液阶段驱动", () => {
     const store: SimulationBusinessPort = { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer),
       readInventory: env.writer.readInventory.bind(env.writer), async commit(draft) {
         const result = await env.writer.commit(draft);
-        if (!injected && draft.payload.operation === SimulationEffectOperation.Position && draft.payload.phase === EffectCommitPhase.Settle) {
+        if (!injected && draft.event_type === JournalEventType.EffectCommitted && "operation" in draft.payload
+          && draft.payload.operation === SimulationEffectOperation.Position && draft.payload.phase === EffectCommitPhase.Settle) {
           injected = true; const position_operation_id = draft.correlation.operation_id;
           if (!position_operation_id) throw new Error("Position operation unavailable.");
           expect((await env.query.execute({ ...env.queryRequest(), position_operation_id, position_commit_id: draft.commit_id })).status).toBe(WaterPositionExecutionStatus.Succeeded);

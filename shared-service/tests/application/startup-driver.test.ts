@@ -182,7 +182,7 @@ describe("启动ARM与Inspect父驱动", () => {
       readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
       async commit(draft) {
         const saved = await env.writer.commit(draft);
-        if (draft.payload.operation === StartupLifecycleOperation.SettleArm && saved.status === WriteStatus.Durable) durablePrefix = Buffer.from(env.files.bytes);
+        if (draft.event_type === JournalEventType.StartupLifecycleCommitted && "operation" in draft.payload && draft.payload.operation === StartupLifecycleOperation.SettleArm && saved.status === WriteStatus.Durable) durablePrefix = Buffer.from(env.files.bytes);
         return saved;
       },
     } });
@@ -209,7 +209,7 @@ describe("启动ARM与Inspect父驱动", () => {
       readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
       async commit(draft) {
         const saved = await env.writer.commit(draft);
-        if (draft.payload.operation === StartupLifecycleOperation.SettleArm && saved.status === WriteStatus.Durable) {
+        if (draft.event_type === JournalEventType.StartupLifecycleCommitted && "operation" in draft.payload && draft.payload.operation === StartupLifecycleOperation.SettleArm && saved.status === WriteStatus.Durable) {
           if (generation) env.changeGeneration(); else epoch = 2;
         }
         return saved;
@@ -239,7 +239,7 @@ describe("启动ARM与Inspect父驱动", () => {
       readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
       async commit(draft) {
         const result = await env.writer.commit(draft);
-        if (draft.payload.operation === StartupLifecycleOperation.SettleArm && result.status === WriteStatus.Durable) {
+        if (draft.event_type === JournalEventType.StartupLifecycleCommitted && "operation" in draft.payload && draft.payload.operation === StartupLifecycleOperation.SettleArm && result.status === WriteStatus.Durable) {
           const external = prepareStartupInspectionCommit({ ...env.current(), now_ms: env.options.now() },
             { ...startupInspectionIdentity(), commit_id: external_id, parent_node_id: env.request.identity.node_id });
           expect((await env.writer.commit(external)).status).toBe(WriteStatus.Durable);
@@ -263,7 +263,7 @@ describe("启动ARM与Inspect父驱动", () => {
     const actor = new StartupDriver({ ...env.options, store: {
       readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
       async commit(draft) {
-        expect(draft.payload.operation).toBe(StartupLifecycleOperation.Inspect);
+        expect(draft).toMatchObject({ event_type: JournalEventType.StartupLifecycleCommitted, payload: { operation: StartupLifecycleOperation.Inspect } });
         const first = await env.writer.commit(draft);
         expect(first.status).toBe(WriteStatus.Durable);
         const second = await env.writer.commit(draft);

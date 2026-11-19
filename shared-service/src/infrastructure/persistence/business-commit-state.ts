@@ -32,6 +32,9 @@ import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
 import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
 import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
+import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
+import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/titration-budget-revision.js";
+import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -333,9 +336,25 @@ export class BusinessCommitState {
     return null;
   }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.BudgetRevisionCommitted && !this.budgetRevisionMatches(draft)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Budget revision does not match the paused task and current device.");
+    }
     if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
+  }
+  private budgetRevisionMatches(draft: TitrationBudgetRevisionCommit): boolean {
+    const { input, device_id, expected_device_version, new_pause_id, now_ms } = draft.payload;
+    const task = this.readTask(input.task_id), device = this.readDevice(device_id);
+    const binding = this.visionLedger.readLatest(input.task_id)?.ready.binding;
+    if (!task || !device || device.version !== expected_device_version || binding?.device_id !== device_id
+      || binding.action_id !== draft.correlation.action_id || binding.plan_revision !== input.expected_plan_revision) return false;
+    const { purpose, session_id, request_id, operation_id } = draft.correlation;
+    try {
+      return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, {
+        purpose, session_id, request_id, operation_id, commit_id: draft.commit_id, new_pause_id, now_ms,
+      }));
+    } catch { return false; }
   }
   private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
     if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {

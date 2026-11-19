@@ -1,5 +1,6 @@
 import { Type } from "@sinclair/typebox";
 import { VisionWindowCommitSchema } from "../../../../contracts/src/vision-window-commit.js";
+import { TitrationBudgetRevisionCommitSchema } from "../../../../contracts/src/titration-budget-revision.js";
 import { TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema, TitrationFinalReviewResolutionCommitSchema, TitrationResidueCommitSchema, TitrationCompletionCommitSchema, TitrationUnknownDoseCommitSchema, TitrationVisionWindowPauseCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionCommitSchema, StartupArmReserveCommitSchema, StartupArmSettleCommitSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
@@ -103,6 +104,11 @@ class TitrationLifecycleValidator extends CommitValidator<JournalEventType.Titra
   private readonly validator = createTitrationLifecycleValidator(TitrationInspectionCommitSchema, TitrationIntakeCommitSchema, TitrationTargetCommitSchema, TitrationRefillCommitSchema, TitrationFinalReviewStartCommitSchema, TitrationFinalReviewResolutionCommitSchema, TitrationResidueCommitSchema, TitrationCompletionCommitSchema, TitrationUnknownDoseCommitSchema, TitrationVisionWindowPauseCommitSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class BudgetRevisionValidator extends CommitValidator<JournalEventType.BudgetRevisionCommitted> {
+  override readonly event_type = JournalEventType.BudgetRevisionCommitted;
+  private readonly validator = createValidator(TitrationBudgetRevisionCommitSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
 class VisionWindowValidator extends CommitValidator<JournalEventType.VisionContextCommitted> {
   override readonly event_type = JournalEventType.VisionContextCommitted;
   private readonly validator = createValidator(VisionWindowCommitSchema);
@@ -117,6 +123,7 @@ const local = Object.freeze({
 } satisfies ValidatorTable<LocalEvent>);
 const simulation = Object.freeze({ ...local,
   [JournalEventType.VisionContextCommitted]: new VisionWindowValidator(),
+  [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionValidator(),
   [JournalEventType.EffectCommitted]: new SimulationEffectValidator(),
   [JournalEventType.SimulationInitialized]: new InitializationValidator(),
   [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetValidator(),

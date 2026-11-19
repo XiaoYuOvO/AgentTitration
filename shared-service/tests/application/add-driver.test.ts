@@ -37,7 +37,7 @@ describe("首次完整添加驱动", () => {
     try {
       const commit = env.writer.commit.bind(env.writer);
       vi.spyOn(env.writer, "commit").mockImplementation(async draft => {
-        if (!rejected && draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.ContinuePreClean) {
+        if (!rejected && draft.event_type === JournalEventType.AddLifecycleCommitted && "operation" in draft.payload && draft.payload.operation === AddLifecycleOperation.ContinuePreClean) {
           for (const [key, value] of [["cycle_index", 99], ["stage", CleanStage.Aspirate]] as const) {
             const altered = structuredClone(draft), replacement = altered.changes[0]?.replacement;
             if (replacement?.entity_kind !== EntityKind.Task) throw new Error("Task required.");

@@ -15,6 +15,7 @@ import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { TitrationBudgetRevisionRecordSchema } from "../../../../contracts/src/titration-budget-revision.js";
 import { TaskPositionRefreshRecordSchema } from "../../../../contracts/src/task-position-refresh.js";
 import { WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
@@ -222,13 +223,19 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
-type SimulationJournalEvent = JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+class BudgetRevisionEventValidator extends JournalEventValidator<JournalEventType.BudgetRevisionCommitted> {
+  override readonly event_type = JournalEventType.BudgetRevisionCommitted;
+  private readonly validator = createValidator(TitrationBudgetRevisionRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+type SimulationJournalEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
     [JournalEventType.VisionReadyObserved]: new VisionReadyEventValidator(),
     [JournalEventType.VisionContextCommitted]: new VisionWindowEventValidator(),
+    [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionEventValidator(),
     [JournalEventType.TaskAccepted]: new TaskAcceptedEventValidator(),
     [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
