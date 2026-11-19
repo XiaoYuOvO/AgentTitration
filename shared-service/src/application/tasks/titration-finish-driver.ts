@@ -33,7 +33,7 @@ export interface TitrationFinishStore extends SimulationBusinessPort {
 }
 export type TitrationFinishOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationFinishStore; clock: Clock; reviewer: TitrationReviewPort }>;
 export enum TitrationFinishStatus { Completed = "completed", Paused = "paused", Blocked = "blocked" }
-export enum TitrationFinishCode { InvalidState = "invalid_state", InvalidReply = "invalid_reply", VisionUnavailable = "vision_unavailable", WriteRejected = "write_rejected", ExecutionFailed = "execution_failed" }
+export enum TitrationFinishCode { InvalidState = "invalid_state", InvalidReply = "invalid_reply", VisionUnavailable = "vision_unavailable", WriteRejected = "write_rejected", ExecutionFailed = "execution_failed", Cancelled = "cancelled" }
 type Failure = TitrationFinishCode | WaterPositionBlockedCode | WaterPositionRejectedCode;
 export type TitrationFinishResult = Readonly<{ status: TitrationFinishStatus.Completed | TitrationFinishStatus.Paused; task: SimulationTaskEntity }>
   | Readonly<{ status: TitrationFinishStatus.Blocked; code: Failure }>;
@@ -47,11 +47,15 @@ export class TitrationFinishDriver {
   private readonly lift: TitrationEndpointLiftExecutor;
   private active = false;
   constructor(private readonly options: TitrationFinishOptions) { this.lift = new TitrationEndpointLiftExecutor(options); }
-  async execute(session: TitrationVisionSession, binding_id: string, review: Review): Promise<TitrationFinishResult> {
+  async execute(session: TitrationVisionSession, binding_id: string, review: Review, signal?: AbortSignal): Promise<TitrationFinishResult> {
     if (this.active) return { status: TitrationFinishStatus.Blocked, code: TitrationFinishCode.InvalidState };
     this.active = true;
-    try { return await this.run(session, binding_id, review); }
-    catch (error) { return { status: TitrationFinishStatus.Blocked, code: error instanceof FinishError ? error.code : TitrationFinishCode.ExecutionFailed }; }
+    try { return await this.run(session, binding_id, review, signal); }
+    catch (error) {
+      const code = signal?.aborted ? TitrationFinishCode.Cancelled
+        : error instanceof FinishError ? error.code : TitrationFinishCode.ExecutionFailed;
+      return { status: TitrationFinishStatus.Blocked, code };
+    }
     finally { this.active = false; }
   }
   private task(task_id: string): SimulationTaskEntity {
@@ -59,11 +63,13 @@ export class TitrationFinishDriver {
     check(task !== null);
     return task;
   }
-  private async wait(review: Review, progress_seq: number, deadline: number): Promise<Readonly<{ outcome: FinalReviewOutcome; now_ms: number }>> {
+  private async wait(review: Review, progress_seq: number, deadline: number, stop?: AbortSignal): Promise<Readonly<{ outcome: FinalReviewOutcome; now_ms: number }>> {
+    stop?.throwIfAborted();
     const { clock, reviewer } = this.options;
     const remaining = deadline - clock.now();
     if (remaining <= 0) return { outcome: FinalReviewOutcome.Timeout, now_ms: clock.now() };
-    const controller = new AbortController(), signal = controller.signal;
+    const controller = new AbortController();
+    const signal = stop ? AbortSignal.any([controller.signal, stop]) : controller.signal;
     try {
       const timeout = clock.sleep(remaining, signal).then(() => ({ outcome: FinalReviewOutcome.Timeout, now_ms: Math.max(clock.now(), deadline) }));
       const response = reviewer.review({ final_review_id: review.final_review_id, progress_seq, deadline_at: review.deadline_at }, signal).then(reply => {
@@ -75,14 +81,15 @@ export class TitrationFinishDriver {
       return await Promise.race([timeout, response]);
     } finally { controller.abort(); }
   }
-  private async run(session: TitrationVisionSession, binding_id: string, review: Review): Promise<TitrationFinishResult> {
+  private async run(session: TitrationVisionSession, binding_id: string, review: Review, signal?: AbortSignal): Promise<TitrationFinishResult> {
     const binding = session.status().binding;
     check(binding !== null && binding.binding_id === binding_id, TitrationFinishCode.VisionUnavailable);
     const task_id = binding.task_id, progress = this.task(task_id).value.progress;
     check(progress?.action === ActionType.Titrate && progress.stage === TitrationStage.FinalReview && progress.final_review !== null);
     const saved = progress.final_review;
     check(saved.final_review_id === review.final_review_id && saved.deadline_at === review.deadline_at && saved.conclusion === null);
-    const { outcome, now_ms } = await this.wait(review, saved.progress_seq, Date.parse(saved.deadline_at));
+    const { outcome, now_ms } = await this.wait(review, saved.progress_seq, Date.parse(saved.deadline_at), signal);
+    signal?.throwIfAborted();
     const { next_id: id, store } = this.options;
     const input = { commit_id: id(), operation_id: id(), final_review_id: saved.final_review_id, pause_id: outcome === FinalReviewOutcome.Completed ? null : id(), now_ms };
     const resolved = outcome === FinalReviewOutcome.Timeout ? await store.timeoutTitrationFinalReview(review.start_event_id, input)
