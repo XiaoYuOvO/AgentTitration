@@ -1354,6 +1354,43 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
     if (cancel) expect(intents.at(-1)?.payload.command.operation).toBe(NativeOperation.Valve);
   }, 120000);
+  it.each(["lift-after", "move"] as const)("加水定位结算边界（%s）", async mode => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
+      credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const cancel = mode === "move", operation = cancel ? NativeOperation.MoveXy : NativeOperation.MoveZ;
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-position", mode);
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(45000) });
+    const plan = join(runtime, "water-position-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
+    const [notice] = await registered;
+    expect(notice).toBe("water_position_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    expect(active.inflight_unit).toMatchObject({ command: { operation } });
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    running.child.send("water_position_control_committed");
+    const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Water,
+      transfer_progress: { stage: cancel ? TransferStage.Lower : TransferStage.Done, confirmed_steps: cancel ? "0" : "100" } } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
+    expect(intents.at(-1)?.payload.command.operation).toBe(operation);
+    expect(saved.device.value.resources.Z.position.value).toBe(0);
+    expect(saved.task?.value.budgets[0]?.used_steps).toBe(cancel ? "0" : "100");
+  }, 120000);
   it("仅库存占用时跳过设备准备，保留占用并继续软件等待", async () => {
     expect((await cli(["init", "--runtime", runtime], false, new URL("../fixtures/service-run-inventory-block.mjs", import.meta.url).href).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),

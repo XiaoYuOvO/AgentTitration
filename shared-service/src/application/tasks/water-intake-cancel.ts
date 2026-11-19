@@ -1,7 +1,10 @@
 import { WaterStage } from "../../../../contracts/src/action-progress.js";
+import type { WaterProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
+import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -18,16 +21,24 @@ import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
 type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+function waterVerticalMotion(stage: WaterProgress["stage"], transfer: TransferStage): boolean {
+  if (stage === WaterStage.Source) return transfer === TransferStage.Lift;
+  if (stage === WaterStage.Target) return transfer === TransferStage.Lift || transfer === TransferStage.Lower;
+  return stage === WaterStage.Dispense && transfer === TransferStage.LiftAfter;
+}
 export function waterControlUnit(task: SimulationTaskEntity) {
   const { progress, inflight_unit: unit } = task.value;
   if (progress?.action !== ActionType.Water || unit?.kind !== ExecutionUnitKind.Device) return null;
   const transfer = progress.transfer_progress;
   if (!transfer || progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
-  if (unit.command.operation === NativeOperation.Valve) {
-    return transfer.stage === TransferStage.Valve && (progress.stage === WaterStage.Source || progress.stage === WaterStage.Target) ? unit : null;
-  }
-  if (unit.command.operation !== NativeOperation.PumpMove || unit.command.params.pump !== DeviceResource.Syringe) return null;
-  return transfer.stage === TransferStage.Pump && (progress.stage === WaterStage.Aspirate || progress.stage === WaterStage.Dispense) ? unit : null;
+  return matchesWaterBoundaryCommand(unit.command, progress.stage, transfer.stage) ? unit : null;
+}
+function matchesWaterBoundaryCommand(command: NativeCommandDescription, stage: WaterProgress["stage"], transfer: TransferStage): boolean {
+  if (command.operation === NativeOperation.MoveXy) return stage === WaterStage.Target && transfer === TransferStage.Move;
+  if (command.operation === NativeOperation.MoveZ) return waterVerticalMotion(stage, transfer);
+  if (command.operation === NativeOperation.Valve) return transfer === TransferStage.Valve && (stage === WaterStage.Source || stage === WaterStage.Target);
+  return command.operation === NativeOperation.PumpMove && command.params.pump === DeviceResource.Syringe
+    && transfer === TransferStage.Pump && (stage === WaterStage.Aspirate || stage === WaterStage.Dispense);
 }
 export function settledWaterBoundaryPause(task: SimulationTaskEntity): boolean {
   const { progress, pause, inflight_unit, status, cancel_intent } = task.value;
@@ -35,11 +46,15 @@ export function settledWaterBoundaryPause(task: SimulationTaskEntity): boolean {
     || progress.pending_unit_id !== null || pause?.reason !== PauseReason.ManualPause || pause.locked || pause.action_id !== progress.action_id) return false;
   const transfer = progress.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null) return false;
-  if (transfer.stage === TransferStage.Pump) {
-    return transfer.confirmed_steps === "0" && (progress.stage === WaterStage.Aspirate || progress.stage === WaterStage.Dispense);
-  }
-  return (progress.stage === WaterStage.Aspirate && transfer.stage === TransferStage.Done)
-    || (progress.stage === WaterStage.Dispense && transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps);
+  return resumeWaterPhase(progress.stage, transfer);
+}
+function resumeWaterPhase(stage: WaterProgress["stage"], transfer: TransferProgress): boolean {
+  if (stage === WaterStage.Source) return transfer.stage === TransferStage.Valve;
+  if (stage === WaterStage.Target) return transfer.stage === TransferStage.Move || transfer.stage === TransferStage.Lower || transfer.stage === TransferStage.Valve;
+  if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0" && (stage === WaterStage.Aspirate || stage === WaterStage.Dispense);
+  if (stage === WaterStage.Aspirate) return transfer.stage === TransferStage.Done;
+  return stage === WaterStage.Dispense && (transfer.stage === TransferStage.LiftAfter || transfer.stage === TransferStage.Done)
+    && transfer.confirmed_steps === transfer.selected_steps;
 }
 function cancelling(task: SimulationTaskEntity, now: string): SimulationTaskEntity {
   return { ...task, version: next(task.version), value: { ...task.value, status: TaskStatus.Cancelling,

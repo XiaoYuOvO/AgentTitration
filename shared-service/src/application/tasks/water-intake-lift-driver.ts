@@ -1,5 +1,6 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { TransferPositionDecisionKind } from "../actions/transfer-position.js";
 import { WaterExecutionError } from "./water-execution.js";
 import type { WaterContext } from "./water-context.js";
@@ -10,12 +11,13 @@ import { waterPositionDecision } from "./water-position-state.js";
 type Decision = ReturnType<typeof waterPositionDecision>["decision"];
 type Services = Readonly<{ context: WaterContext; position: WaterPositionExecutor; request: WaterPositionExecutionRequest }>;
 abstract class LiftHandler {
-  abstract run(services: Services, decision: Decision): Promise<Readonly<{ task_delta: 1 | 2; device_delta: 0 | 2 }>>;
+  abstract run(services: Services, decision: Decision): Promise<Readonly<{ task_delta: 1; device_delta: 0 }>
+    | Readonly<{ task_delta: 2; device_delta: 2; settlement_receipt: DurableReceipt }>>;
 }
 class MotionHandler extends LiftHandler {
   override async run({ position, request }: Services) {
     const result = await position.execute(request); if ("code" in result) throw new WaterExecutionError(result.code);
-    return { task_delta: 2, device_delta: 2 } as const;
+    return { task_delta: 2, device_delta: 2, settlement_receipt: result.receipt } as const;
   }
 }
 class AdvanceHandler extends LiftHandler {

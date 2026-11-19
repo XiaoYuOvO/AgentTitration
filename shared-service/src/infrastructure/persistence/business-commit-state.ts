@@ -59,7 +59,7 @@ import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js
 import { isCleanCycle, cleanCycleMatches } from "./business-clean-cycle-matching.js";
 import { isCleanCompletion, cleanCompletionMatches } from "./business-clean-completion-matching.js";
 import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
-import { publishedPositionAnchor } from "./business-position-anchor.js";
+import { publishedPositionAnchor, resumedWaterPositionAnchor } from "./business-position-anchor.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { deviceStateMatches } from "./business-device-state-matching.js";
@@ -467,7 +467,8 @@ export class BusinessCommitState {
     if (isCleanParallelEffect(draft)) {
       for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, parallel_before: before && "inventories" in before ? before : null });
     }
-    const positionAnchors = new Map(this.positionAnchors), anchor = publishedPositionAnchor(draft, entities, receipt);
+    const positionAnchors = new Map(this.positionAnchors);
+    const anchor = publishedPositionAnchor(draft, entities, receipt) ?? resumedWaterPositionAnchor(draft, this.entities, this.positionAnchors);
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
     this.publishVisionIndexes(draft, receipt);

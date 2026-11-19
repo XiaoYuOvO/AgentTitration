@@ -38,7 +38,7 @@ abstract class StageHandler { abstract run<A extends DispenseAction>(context: Di
 class PositionMotionHandler extends StageHandler {
   override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {
     const request = effectRequest(context, services);
-    return published(await position(context, services).execute(request), 2, 2,
+    return settled(await position(context, services).execute(request),
       { position_operation_id: request.execution_identity.operation_id, position_commit_id: request.settle_commit_id });
   }
 }
@@ -68,9 +68,9 @@ class PositionStageHandler extends StageHandler {
     return positionHandlers[context.positionDecision().kind].run(context, services);
   }
 }
-function settled(result: WaterValveExecutionResult | WaterPumpExecutionResult): WaterDispenseStep {
+function settled(result: Result, anchor: WaterDispensePositionAnchor | null = null): WaterDispenseStep {
   return "code" in result ? failed(result.code)
-    : { done: false, ok: true, task_delta: 2, device_delta: 2, anchor: null, settlement_receipt: result.receipt };
+    : { done: false, ok: true, task_delta: 2, device_delta: 2, anchor, settlement_receipt: result.receipt };
 }
 class ValveStageHandler extends StageHandler {
   override async run<A extends DispenseAction>(context: DispenseContext, services: WaterDispenseServices<A>): Promise<WaterDispenseStep> {

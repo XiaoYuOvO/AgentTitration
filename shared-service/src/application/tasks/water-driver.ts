@@ -77,7 +77,9 @@ export class WaterDriver {
   }
   private async intake(initial: WaterContext, session: Session): Promise<WaterContext | WaterExecutionResult> {
     const delta = await runWaterIntakeLift({ context: initial, position: this.position, request: this.effectRequest(initial, session) });
-    let context = this.read(initial, session, delta.task_delta, delta.device_delta);
+    const liftControl = delta.task_delta === 2 ? await this.afterSettlement(initial.task, delta.settlement_receipt, session) : delta.task_delta;
+    if (typeof liftControl !== "number") return liftControl;
+    let context = this.read(initial, session, liftControl, delta.device_delta);
     const valve = await this.valve.execute(this.effectRequest(context, session)); if ("code" in valve) throw new WaterExecutionError(valve.code);
     const valveControl = await this.afterSettlement(context.task, valve.receipt, session);
     if (typeof valveControl !== "number") return valveControl;

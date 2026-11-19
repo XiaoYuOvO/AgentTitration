@@ -1,5 +1,7 @@
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -38,9 +40,12 @@ export class WaterPositionReservation {
   }
   settle(current: Pick<ActionContext, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): WaterPositionTransition {
     const [taskChange, deviceChange] = this.reservation.changes;
-    requirePosition(sameValue(current.task, taskChange.replacement) && sameValue(current.device, deviceChange.replacement));
+    const status = deviceBoundarySettlement(taskChange.replacement, current.task);
+    requirePosition(status !== null && sameValue(current.device, deviceChange.replacement));
     const device = projectPositionDevice(this.before.device, current.device, this.unit, binding, saved, commit_id);
     const progress: WaterParent = { ...this.unit.next_progress, dependency_versions: waterPositionDependencies(device, this.unit.next_progress) };
-    return positionTransition(EffectCommitPhase.Settle, this.unit, current, updatedWaterPositionTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    const updated = updatedWaterPositionTask(current.task, progress, null, current.now_ms);
+    const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
+    return positionTransition(EffectCommitPhase.Settle, this.unit, current, task, device, [saved.fact.event_id]);
   }
 }
