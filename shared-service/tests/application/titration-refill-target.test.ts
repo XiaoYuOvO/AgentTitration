@@ -35,6 +35,10 @@ import { captureRefillTarget as capture, refillTargetCursor as cursor, refillTar
   refillTargetPreparationIdentity as preparationIdentity, titrationRefillTargetRuntime } from "../fixtures/titration-refill-target.js";
 import type { RefillTargetPrefix as Prefix } from "../fixtures/titration-refill-target.js";
 import { segmentExecutionRequest, segmentWriteInput } from "../fixtures/titration-segment-runtime.js";
+import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-segment-executor.js";
+import { TitrationSegmentExecutionStatus } from "../../src/application/tasks/titration-segment-execution.js";
+import { VisionContextOperation } from "../../../contracts/src/vision-window-commit.js";
+import type { VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import { replayVisionObservation, visionObservationGate, visionObservationViews } from "../fixtures/vision-ready-observation.js";
 
 type Runtime = Awaited<ReturnType<typeof titrationRefillTargetRuntime>>;
@@ -78,6 +82,39 @@ function candidateProgress(candidate: Candidate) {
     return next;
   }
   return parent(task);
+}
+async function verifyRefillWindow(env: Runtime, operation_id: string) {
+  const before = env.current(), history = env.writer.readTitrationRefill(env.request.request_id);
+  const identity: VisionWindowIdentity = { commit_id: randomUUID(), operation_id: randomUUID(), dose_epoch: randomUUID(), now_ms: env.options.now() };
+  const open = (valve = operation_id, value = identity) => env.writer.openRefillVisionWindow(env.session, env.binding_id, env.request.request_id, valve, value);
+  expect((await open(randomUUID())).status).toBe(WriteStatus.Rejected);
+  expect((await open(operation_id, { ...identity, dose_epoch: env.request.dose_epoch })).status).toBe(WriteStatus.Rejected);
+  const opened = await open();
+  expect(opened.status).toBe(WriteStatus.Durable);
+  const window = env.writer.readLatestVisionWindow(before.task.entity_id)!;
+  expect(window.draft.payload).toMatchObject({ operation: VisionContextOperation.RefillWindow, refill_request_id: env.request.request_id,
+    valve_operation_id: operation_id, dose_epoch: identity.dose_epoch, refill_event_id: history?.receipt.event_id });
+  expect(parent(env.current().task)).toMatchObject({ stage: TitrationStage.Vision, dose_epoch: identity.dose_epoch,
+    refill_stage: null, refill_request: null, used_steps: "4", reserved_steps: "0" });
+  expect(env.current().device).toEqual(before.device);
+  expect((await open()).status).toBe(WriteStatus.AlreadyCommitted);
+  expect((await open(operation_id, { ...identity, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
+  const fresh = segmentExecutionRequest(window);
+  const old = { ...fresh, request: { ...fresh.request, dose_epoch: env.request.dose_epoch } };
+  expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, segmentWriteInput(old, identity.now_ms))).status).toBe(WriteStatus.Rejected);
+  await env.command({ operation: NativeOperation.Ping, params: {} });
+  const result = await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, fresh);
+  expect(result, JSON.stringify(result)).toMatchObject({ status: TitrationSegmentExecutionStatus.Succeeded });
+  expect(parent(env.current().task)).toMatchObject({ used_steps: "8", reserved_steps: "0", dose_epoch: null });
+  expect(env.writer.readTitrationRefill(env.request.request_id)).toEqual(history);
+  env.vision.disconnect();
+  expect((await open(operation_id, { ...identity, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
+  const replay = replayVisionObservation(env);
+  expect(replay.readLatestVisionWindow(before.task.entity_id)).toEqual(window);
+  expect(replay.readTask(before.task.entity_id)).toEqual(env.current().task);
+  expect(replay.readDevice(before.device.entity_id)).toEqual(env.current().device);
+  expect(replay.readTitrationSegment(fresh.request.request_id)).toEqual(env.writer.readTitrationSegment(fresh.request.request_id));
+  expect(replay.readTitrationRefill(env.request.request_id)).toEqual(history);
 }
 async function rejectTampered(env: Runtime, candidate: Candidate) {
   for (const field of ["budget", "request"] as const) {
@@ -280,7 +317,7 @@ describe("滴定补取返回目标与机械就绪", () => {
       expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id,
         segmentWriteInput(oldRequest, Math.max(Date.now(), Date.parse(finished.current.task.value.updated_at))))).status).toBe(WriteStatus.Rejected);
       expect(visionObservationViews(env)).toEqual(finished.current); expect(env.files.bytes.equals(finished.bytes)).toBe(true);
-      const replay = expectReplay(env); expect(replay.status().last_verified_boundary).toEqual(env.writer.status().last_durable_boundary);
+      await verifyRefillWindow(env, valveRequest.execution_identity.operation_id);
       for (const entry of tamperedPrefixes) rejectTamperedReplay(env, entry.forged, entry.prefix);
     } finally { unsubscribe(); submit.mockRestore(); }
   }, 120000);

@@ -38,7 +38,7 @@ import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "
 import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
 import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema, TitrationSegmentWriteSchema } from "../dist/contracts/src/titration-segment.js";
-import { VisionWindowIdentitySchema, InitialVisionWindowCommitSchema, InitialVisionWindowRecordSchema, NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
+import { VisionWindowIdentitySchema, InitialVisionWindowCommitSchema, InitialVisionWindowRecordSchema, NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, RefillVisionWindowCommitSchema, RefillVisionWindowRecordSchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
@@ -64,6 +64,8 @@ const schemas = {
   InitialVisionWindowRecord: InitialVisionWindowRecordSchema,
   NextVisionWindowCommit: NextVisionWindowCommitSchema,
   NextVisionWindowRecord: NextVisionWindowRecordSchema,
+  RefillVisionWindowCommit: RefillVisionWindowCommitSchema,
+  RefillVisionWindowRecord: RefillVisionWindowRecordSchema,
   VisionWindowCommit: VisionWindowCommitSchema,
   VisionWindowRecord: VisionWindowRecordSchema,
   VisionReadyObservationDraft: VisionReadyObservationDraftSchema,

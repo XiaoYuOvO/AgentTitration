@@ -35,7 +35,7 @@ function basisFor(input: Input, saved: SavedTitrationSegment) {
   check(parent.dose_epoch === null && parent.pending_unit_id === null && parent.active_segment === null && parent.reserved_steps === "0");
   return { settled, parent };
 }
-function requireExecutable(input: Input, parent: ReturnType<typeof basisFor>["parent"], definition: ValidatedTaskDefinition): void {
+export function requireExecutableVisionWindow(input: Input, parent: ReturnType<typeof basisFor>["parent"], definition: ValidatedTaskDefinition): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, steps = quantizeVolumeNl(minimumRequestNl(calibration), calibration);
   const budget = findUnique(input.task.value.budgets, value => value.action_id === parent.action_id && value.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === parent.budget_nl && budget.used_steps === parent.used_steps && budget.reserved_steps === "0");
@@ -58,7 +58,7 @@ export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitratio
     && original.vision_session_id === parent.vision_session_id && original.plan_revision === input.task.value.plan_revision);
   check(original.target_tube === action.target_tube && original.vision_project_id === project.vision_project_id
     && original.vision_project_version === project.vision_project_version && original.project_hash === project.content_hash);
-  requireExecutable(input, parent, definition);
+  requireExecutableVisionWindow(input, parent, definition);
   const task = input.task, binding = { ...original, task_version: task.value.task_version, device_version: input.device.version, progress_seq: task.value.progress_seq };
   const date = new Date(Math.max(identity.now_ms, Date.parse(task.value.updated_at))); check(Number.isFinite(date.getTime()), Code.InvalidInput);
   const replacement = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version),

@@ -19,6 +19,7 @@ import { VisionContextOperation, VisionWindowIdentitySchema } from "../../../../
 import type { VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
+import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationRefillWriteSchema } from "../../../../contracts/src/titration-refill.js";
 import type { TitrationRefillWriteInput } from "../../../../contracts/src/titration-refill.js";
@@ -263,6 +264,39 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid next vision window.")); }
+  }
+
+  openRefillVisionWindow(session: TitrationVisionSession, binding_id: string, refill_request_id: string, valve_operation_id: string,
+    input: VisionWindowIdentity): Promise<CommitResult> {
+    const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
+    if (this.options.enable_simulation_commits !== true || this.recoveryPending) return Promise.resolve(this.rejected("Refill vision windows require an active simulation journal."));
+    const checked = validWindowIdentity(input), binding = ownedVisionBinding(session, binding_id);
+    if (!checked.valid || binding === null || binding.service_instance_id !== this.options.service_instance_id) return Promise.resolve(this.rejected("Valid refill window identity and genuine session are required."));
+    const identity = immutableCopy(checked.value), prior = this.business.readVisionWindow(identity.commit_id);
+    if (prior !== null) {
+      const { draft } = prior, expected = { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms };
+      return Promise.resolve(draft.payload.operation === VisionContextOperation.RefillWindow && draft.payload.refill_request_id === refill_request_id
+        && draft.payload.valve_operation_id === valve_operation_id && sameValue(identity, expected) && sameVisionScope(binding, draft.payload.binding)
+        ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt } : this.rejected("Refill window commit has different content."));
+    }
+    const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+    return this.prepareRefillWindow(binding, connected, refill_request_id, valve_operation_id, identity);
+  }
+
+  private prepareRefillWindow(binding: VisionBinding, connected: () => boolean, refill_request_id: string, valve_operation_id: string,
+    identity: VisionWindowIdentity): Promise<CommitResult> {
+    if (!connected()) return Promise.resolve(this.rejected("Current connected vision binding is required."));
+    const basis = this.business.readRefillWindowBasis(refill_request_id, valve_operation_id);
+    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    if (!basis || !task || !device || basis.refill.receipt.storage_epoch !== this.epoch
+      || basis.valve.receipt.storage_epoch !== this.epoch || !sameVisionScope(binding, basis.refill.draft.payload.binding))
+      return Promise.resolve(this.rejected("Current private refill, valve settlement and entities are required."));
+    try {
+      const snapshot = snapshotBusinessCommit(prepareRefillVisionWindowCommit({ task, device }, basis.refill, basis.valve, identity), true);
+      const { event_type, correlation, payload, ...fields } = snapshot.draft;
+      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      return this.#commitSnapshot(snapshot, connected);
+    } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid refill vision window.")); }
   }
 
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult> {

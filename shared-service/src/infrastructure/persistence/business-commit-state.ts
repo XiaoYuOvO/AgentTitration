@@ -5,7 +5,7 @@ export enum BusinessCommitPreparationStatus {
 }
 import { WriteStatus, WriteRejectionCode } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../../contracts/src/inventory.js";
 import { createHash } from "node:crypto";
@@ -128,6 +128,12 @@ export class BusinessCommitState {
   private refillLedger = new TitrationRefillLedger();
 
   readTitrationRefill(request_id: string) { return this.refillLedger.read(request_id); }
+  readRefillWindowBasis(request_id: string, operation_id: string) {
+    const refill = this.refillLedger.read(request_id);
+    const valve = this.settlements.get(singleMemberSettlementKey(operation_id, EffectCommitPhase.Settle));
+    if (!refill || !valve || !("valve_before" in valve) || valve.draft.correlation.operation_id !== operation_id) return null;
+    return { refill, valve: structuredClone({ draft: valve.draft, receipt: valve.receipt }) };
+  }
 
   readTitrationSegment(request_id: string) { return this.segmentLedger.read(request_id); }
   readVisionReady(binding_id: string) { return this.visionLedger.read(binding_id); }
@@ -305,7 +311,7 @@ export class BusinessCommitState {
     return null;
   }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
-    if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, draft))
+    if (draft.event_type === JournalEventType.VisionContextCommitted && !this.visionLedger.matchesWindow(this.entities, this.segmentLedger, (request, operation) => this.readRefillWindowBasis(request, operation), draft))
       return reject(WriteRejectionCode.IdentityConflict, "Vision window does not match its latest durable readiness and current entities.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }
