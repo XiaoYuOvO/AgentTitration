@@ -122,7 +122,7 @@ POST /service/shutdown 只允许 management 用途，输入包含公共业务写
 
 任务状态至少包含 task_id、mock、status、task_version、plan_revision、progress_seq、动作位置、当前阶段、暂停原因、预算摘要、在途单元和本用途允许的操作。原计划、完整单元与日志通过明确详情入口查询。
 
-当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
+`allowed_operations` 披露当前用途可发起的 `pause`、`resume`、`cancel`、`revise_budget` 或 `reconcile`。服务在快照上检查现有控制边界、任务管理权限与写入门禁。滴定恢复或预算修订仍需要相应请求字段与前置条件。案例关联任务按核对写入权限披露 `reconcile`。查询只读，受理时仍按请求提供的版本、参数和最新状态检查。当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
 
 请求状态区分 accepted、running、succeeded、failed 和 unknown。accepted 表示受理，running 表示处理尚未结束，其他三项为已确定成功、已确定失败和结果未知。返回关联任务或设备操作及当前可查询结果。
 

@@ -10,16 +10,17 @@ M1 工具复用共享服务的 HTTP 路由。
 
 | 工具 | 首批支持范围 | HTTP 路由 |
 |---|---|---|
-| execute_moves | 预览、全等待及单 UV、单加水、单添加模拟任务，按实际能力受理并同步或异步返回 | POST /plans/preview、POST /tasks |
-| get_execution_status | status 详情及有界等待、logs 分页详情 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
+| execute_moves | 预览并按当前服务能力受理模拟任务，同步等待或异步返回 | POST /plans/preview、POST /tasks |
+| get_execution_status | 读取当前状态和允许操作、有界等待、分页读取日志 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
-| get_lab_diagnostics | service 分区，读取当前实例与实际支持能力 | GET /service |
-| pause_execution、resume_execution、cancel_execution | 管理全等待任务。resume_execution 也可显式恢复预算已修订的滴定 | POST /tasks/:task_id/pause、/resume、/cancel |
+| get_lab_diagnostics | 查询服务能力、设备、权威存储诊断或指标 | GET /service、GET /devices、GET /diagnostics |
+| pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定视觉窗口恢复另需版本和暂停标识 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
+| query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |
 | query_lab_data | `vision_projects` 读取指定项目版本，`vision_models` 分页读取模型目录或指定模型 | GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
-| submit_device_reconciliation | 登记历史影响的人工处置 | POST /reconciliations/:reconciliation_id/observations |
+| submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
 
 其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
