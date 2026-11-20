@@ -68,7 +68,14 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 仍有缺失项时返回 remaining_items。全部完成时返回 resolved、设备状态版本、原任务终态及允许的新操作。写接口遵守公共受理与结果分离规则。
 
-模拟服务的历史影响登记支持 `historical_effect`，采用 `operator_declared` 依据及 `operator_accounted` 或 `unreconstructable_acknowledged` 处置。每项包含 `operation_id`、`disposition`、`basis`、`observed_at`、`note` 和空 `evidence_ids`。服务按案例版本、设备状态版本和关联的未结束任务版本校验整批。同一批内每个操作只提交一次。已登记项从 `remaining_items` 移到 `observations`，设备与任务继续锁定。
+模拟服务的分步登记按案例版本、设备状态版本和关联的未结束任务版本校验整批。同一批内每个核对项提交一次。案例保存已登记的观测和事件标识，从 `remaining_items` 移除当前有效的核对项。
+
+| 核对项 | 模拟服务接受的依据 |
+|---|---|
+| `historical_effect` | `operator_declared`，处置为 `operator_accounted` 或 `unreconstructable_acknowledged`。提供 `operation_id`、`disposition`、`observed_at`、`note` 和空 `evidence_ids`。 |
+| `stopped` | `device_verified`。提供 `resource_id`、`stopped: true`、`observed_at`、`note` 和一个 HALT 终态事件 ID。服务核对当前实例和通信代次、已有发送意图与登记、两块控制板均已确认停止，以及该终态晚于本案例发出的影响操作。 |
+
+存在未决运动影响时，受影响资源需要本次核对的停机证据。案例详情提供当前可引用的停机事件 ID。设备状态版本改变或服务重启后，原停机核对项保留为历史，待核对列表重新列出该资源。分步登记更新案例版本，设备与任务继续锁定。
 
 首个模拟结案路径处理纯等待计划的 `interrupted` 案例。调用方提交 `finalize: true` 和空 `observations`，携带当前案例版本、设备状态版本、说明和用户授权来源。所有关联任务必须是纯等待中断，且没有在途单元、任务预算预留、库存预留、关联操作或待核对影响。服务在可写且已恢复的权威日志中提交结案，增加案例版本并释放这些任务占用的实验名额。原任务终态和设备版本保持原值。已解决案例可按 ID 读取，也可从 `resolved` 或 `all` 分页查询。
 
