@@ -1788,7 +1788,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value.resources.Z.position.value).toBe(0);
     expect(saved.task?.value.budgets[0]?.used_steps).toBe(cancel ? "0" : "100");
   }, 120000);
-  it("仅库存占用时跳过设备准备，保留占用并继续软件等待", async () => {
+  it("仅库存占用时跳过设备准备，核对后原子发布库存并解锁下次启动", async () => {
     expect((await cli(["init", "--runtime", runtime], false, new URL("../fixtures/service-run-inventory-block.mjs", import.meta.url).href).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
@@ -1800,10 +1800,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token); expect((await status(found, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
     const plan = join(runtime, "wait-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }));
     const id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
-    await task(found, token, id, TaskStatus.Succeeded); await stopped(running);
+    await task(found, token, id, TaskStatus.Succeeded);
+    const cases = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+    });
+    const listed = createValidator(ReconciliationListResponseSchema)(await cases.json());
+    const item = listed.valid ? listed.value.data?.items[0] : undefined;
+    if (!item) throw new Error("Missing inventory reconciliation.");
+    const file = join(runtime, "stock-observation.json");
+    const observation = { kind: ReconciliationItemKind.SourceStock, source_id, batch_id: initial.inventory.value.batch_id,
+      basis: ReconciliationBasis.OperatorDeclared, declared_volume_ml: 5, observed_at: new Date().toISOString(),
+      note: "确认来源当前库存", evidence_ids: [] };
+    const input = { finalize: true, observations: [observation], expected_reconciliation_version: item.version,
+      expected_device_state_version: item.device_state_version, reason: "库存占用核对", authorization_source: "测试授权" };
+    await writeFile(file, JSON.stringify(input));
+    const closed = await cli(["reconciliation", "submit", "--runtime", runtime, "--observations", file,
+      "--reconciliation-id", item.reconciliation_id, "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result;
+    expect(closed.code, closed.text).toBe(0);
+    expect(closed.value).toMatchObject({ value: { data: { status: "succeeded", result: { status: "resolved", remaining_items: [] } } } });
+    await stopped(running);
     const saved = await state(runtime, device_id, source_id, id); expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
-    expect(saved.inventory.value.reserved).toEqual(initial.inventory.value.reserved); expect(saved.inventory.value.candidate?.remaining).toEqual(initial.inventory.value.remaining);
+    expect(saved.inventory.value).toMatchObject({ knowledge: "known", basis: "operator_declared", remaining: { numerator: "5000000", denominator: "1" },
+      reserved: { numerator: "0", denominator: "1" }, candidate: null, unresolved_effects: [] });
     expect(saved.reset_records).toHaveLength(0); expect(saved.intents).toHaveLength(0); expect(saved.device.value.communication_generation).toBeNull();
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
+    await ready(next, token);
+    expect((await status(next, token)).value.data?.device_ready).toBe(true);
+    const detail = await fetch(`http://127.0.0.1:${next.port}/v1/reconciliations/${item.reconciliation_id}`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+    });
+    const resolved = createValidator(ReconciliationResponseSchema)(await detail.json());
+    expect(resolved).toMatchObject({ value: { data: { status: "resolved", inventories: [saved.inventory.value],
+      observations: [{ observation, event_id: saved.inventory.value.evidence_ids[0] }] } } });
+    await stopped(restarted);
   }, 90000);
   it("长等待中断占用名额，人工结案后释放并可跨重启查询", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);

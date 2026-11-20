@@ -27,7 +27,12 @@ const stoppedObservation = Type.Object({
   basis: Type.Literal(ReconciliationBasis.DeviceVerified), observed_at: Timestamp,
   note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([Uuid]),
 }, { additionalProperties: false });
-export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation]);
+const sourceStockObservation = Type.Object({
+  kind: Type.Literal(ReconciliationItemKind.SourceStock), source_id: Uuid, batch_id: Type.Union([Uuid, Type.Null()]),
+  declared_volume_ml: Type.Number({ minimum: 0 }), basis: Type.Literal(ReconciliationBasis.OperatorDeclared),
+  observed_at: Timestamp, note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]),
+}, { additionalProperties: false });
+export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation, sourceStockObservation]);
 export type ReconciliationObservation = DeepReadonly<Static<typeof ReconciliationObservationSchema>>;
 const savedObservation = Type.Object({ observation: ReconciliationObservationSchema, event_id: Uuid,
   device_state_version: Type.Optional(PositiveInteger), service_instance_id: Type.Optional(Uuid) }, { additionalProperties: false });

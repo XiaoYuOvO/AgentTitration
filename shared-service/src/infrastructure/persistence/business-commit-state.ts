@@ -162,7 +162,8 @@ export class BusinessCommitState {
     return this.reconciliation.check(input, this.entities, this.facts.values(), service_instance_id);
   }
   publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt, service_instance_id: string): void {
-    this.reconciliation.apply(input, this.entities, this.facts.values(), receipt, service_instance_id);
+    const entities = this.reconciliation.apply(input, this.entities, this.facts.values(), receipt, service_instance_id);
+    if (entities !== null) this.entities = entities;
   }
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
@@ -485,7 +486,7 @@ export class BusinessCommitState {
     if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
     this.startupLedger.remember(this.entities, draft, receipt);
     this.publishVisionIndexes(draft, receipt);
-    this.reconciliation.remember(entities, receipt);
+    this.publishReconciliationBasis(draft, entities, receipt);
     this.entities = entities;
     this.commits = commits;
     this.settlements = settlements;
@@ -504,6 +505,11 @@ export class BusinessCommitState {
     }
     if (isFinalReviewStart(draft)) this.visionLedger.rememberFinalReview(draft, receipt);
     if (isCompletedFinalReview(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
+  }
+
+  private publishReconciliationBasis(draft: SimulationBusinessCommit, entities: ReadonlyMap<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {
+    if (draft.event_type === JournalEventType.SimulationInitialized) this.reconciliation.initialize(draft.payload.snapshot);
+    this.reconciliation.remember(entities, receipt);
   }
 
   private initializationMatches(draft: SimulationInitializationDraft): boolean {

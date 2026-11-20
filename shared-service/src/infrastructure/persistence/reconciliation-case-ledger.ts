@@ -15,6 +15,8 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { latestReconciliationStop } from "./reconciliation-stop-evidence.js";
 import type { ReconciliationIntent, ReconciliationStop } from "./reconciliation-stop-evidence.js";
+import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { planInventoryReconciliation, resolvedStock } from "./reconciliation-stock.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
@@ -89,6 +91,9 @@ export class ReconciliationCaseLedger {
   private observations: SavedReconciliationObservation[] = [];
   private resolved = new Map<string, ReconciliationCase>();
   private resolvedTasks = new Set<string>();
+  private sources: SimulationSnapshot["sources"] = [];
+
+  initialize(snapshot: SimulationSnapshot): void { this.sources = snapshot.sources; }
 
   isResolvedTask(task_id: string): boolean { return this.resolvedTasks.has(task_id); }
 
@@ -113,26 +118,36 @@ export class ReconciliationCaseLedger {
     const conflict = checkReconciliationSubmission(current, input);
     if (conflict !== null) return conflict;
     if (!current || current.version >= Number.MAX_SAFE_INTEGER) return ApiErrorCode.PreconditionFailed;
-    if (input.finalize && !canFinalizeWait(current, entities)) return ApiErrorCode.PreconditionFailed;
+    if (input.finalize && !canFinalizeWait(current, entities) && !planInventoryReconciliation(current, input, entities, this.sources)) {
+      return ApiErrorCode.PreconditionFailed;
+    }
     return null;
   }
 
-  apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt, service_instance_id: string): void {
+  apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt,
+    service_instance_id: string): Map<string, SimulationBusinessEntity> | null {
     const current = this.read(entities, facts, input.reconciliation_id, service_instance_id), anchor = this.anchor;
     if (!current || !anchor || this.checkCase(current, input, entities) !== null) {
       throw new Error("Reconciliation submission does not match the published case.");
     }
     const version = current.version + 1;
     if (input.finalize) {
-      this.resolved.set(current.reconciliation_id.toLowerCase(), { ...current, version, status: ReconciliationStatus.Resolved });
+      const updates = planInventoryReconciliation(current, input, entities, this.sources);
+      const inventories = updates?.map(update => resolvedStock(update, receipt.event_id, current.device_state_version));
+      const replacements = inventories ? new Map(entities) : null;
+      for (const inventory of inventories ?? []) replacements?.set(`inventory/${inventory.entity_id}`, inventory);
+      const observations = [...current.observations, ...input.observations.map(observation => ({ observation, event_id: receipt.event_id }))];
+      this.resolved.set(current.reconciliation_id.toLowerCase(), { ...current, version, status: ReconciliationStatus.Resolved,
+        remaining_items: [], inventories: inventories?.map(entity => entity.value) ?? current.inventories, observations });
       for (const { task_id } of current.tasks) this.resolvedTasks.add(task_id);
       this.anchor = null;
       this.observations = [];
-      return;
+      return replacements;
     }
     this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id,
       ...(observation.kind === ReconciliationItemKind.Stopped ? { device_state_version: current.device_state_version, service_instance_id } : {}) })));
     this.anchor = { ...anchor, version };
+    return null;
   }
 
   fork(): ReconciliationCaseLedger {
@@ -141,6 +156,7 @@ export class ReconciliationCaseLedger {
     copy.observations = structuredClone(this.observations);
     copy.resolved = new Map(this.resolved);
     copy.resolvedTasks = new Set(this.resolvedTasks);
+    copy.sources = this.sources;
     return copy;
   }
 

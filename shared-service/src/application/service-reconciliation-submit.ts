@@ -36,9 +36,13 @@ export class ServiceReconciliationSubmission {
     const checked = validate(input);
     if (!checked.valid) return Promise.resolve(rejected(error(ApiErrorCode.ValidationFailed, "核对登记参数无效。")));
     const payload = { ...checked.value, reconciliation_id: checked.value.reconciliation_id.toLowerCase(),
-      observations: checked.value.observations.map(item => item.kind === ReconciliationItemKind.HistoricalEffect
-        ? { ...item, operation_id: item.operation_id.toLowerCase() }
-        : { ...item, evidence_ids: [item.evidence_ids[0].toLowerCase()] as const }) };
+      observations: checked.value.observations.map(item => {
+        if (item.kind === ReconciliationItemKind.HistoricalEffect) return { ...item, operation_id: item.operation_id.toLowerCase() };
+        if (item.kind === ReconciliationItemKind.SourceStock) {
+          return { ...item, source_id: item.source_id.toLowerCase(), batch_id: item.batch_id?.toLowerCase() ?? null };
+        }
+        return { ...item, evidence_ids: [item.evidence_ids[0].toLowerCase()] as const };
+      }) };
     const permitted = () => this.options.authorize(context.principal, ServiceCapability.ReconciliationSubmit)
       ?? (reconciliation_writable() ? null : unavailable());
     return this.serial.run(() => this.options.admission.admit<ReconciliationSubmitted>({ context, operation: ReconciliationOperation.Submit,

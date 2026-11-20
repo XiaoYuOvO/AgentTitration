@@ -16,7 +16,6 @@ const fields = {
 export const reconciliationSubmissionOptions = {
   additionalProperties: false,
   if: { type: "object", properties: { finalize: { const: true } }, required: ["finalize"] },
-  then: { type: "object", properties: { observations: { type: "array", maxItems: 0 } } },
   else: { type: "object", properties: { observations: { type: "array", minItems: 1 } } },
 };
 export const ReconciliationSubmitInputSchema = Type.Object({ reconciliation_id: Uuid, ...fields }, reconciliationSubmissionOptions);
