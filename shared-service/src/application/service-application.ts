@@ -107,6 +107,7 @@ export type ServiceApplicationOptions = Readonly<{
   record_reconciliation?: RecordReconciliation;
   occupied_task_ids?: () => readonly string[];
   reconciliation_writable?: () => boolean;
+  capture_reconciliation_state?: () => Promise<void>;
   pagination?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;

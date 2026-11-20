@@ -58,6 +58,7 @@ export const ReconciliationCaseSchema = Type.Object({ ...summary.properties, dev
   inventories: Type.Array(SimulationInventorySchema),
   operations: Type.Array(Type.Object({ operation_id: Uuid, event_id: nullableId, request_id: nullableId, task_id: nullableId }, { additionalProperties: false })),
   observations: Type.Array(savedObservation), remaining_items: Type.Array(item),
+  stop_event_id: Type.Optional(Uuid), system_state_event_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
 export const ReconciliationGetInputSchema = Type.Object({ reconciliation_id: Uuid }, { additionalProperties: false });
 export const ReconciliationListInputSchema = Type.Object({ scope: Type.Optional(Type.Enum(ReconciliationScope)), ...PageInputSchema.properties },

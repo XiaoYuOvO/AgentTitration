@@ -28,7 +28,8 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
 
   authorization(operation?: NativeOperation): SendAuthorization {
     const storage = this.options.writer.status();
-    const motionBlocked = operation !== NativeOperation.Halt && this.options.writer.allowDeviceSend?.() === false;
+    const recoveryQuery = operation === NativeOperation.State || operation === NativeOperation.Ping;
+    const motionBlocked = !recoveryQuery && operation !== NativeOperation.Halt && this.options.writer.allowDeviceSend?.() === false;
     return { mode: this.failure || storage.fault || motionBlocked ? SendAuthorizationMode.RestrictedStop : SendAuthorizationMode.Normal,
       storage_epoch: storage.storage_epoch };
   }

@@ -45,16 +45,19 @@ export class ServiceReconciliationSubmission {
       }) };
     const permitted = () => this.options.authorize(context.principal, ServiceCapability.ReconciliationSubmit)
       ?? (reconciliation_writable() ? null : unavailable());
-    return this.serial.run(() => this.options.admission.admit<ReconciliationSubmitted>({ context, operation: ReconciliationOperation.Submit,
+    const operation = payload.refresh_evidence ? ReconciliationOperation.RefreshEvidence : ReconciliationOperation.Submit;
+    return this.serial.run(() => this.options.admission.admit<ReconciliationSubmitted>({ context, operation,
       canonical_content: payload, control_priority: false }, {
       validateCurrentIdentity: this.options.validateCurrentIdentity,
       check: () => {
         const denied = permitted();
         if (denied) return denied;
         const code = check_reconciliation(payload);
-        return code ? error(code, "核对项或当前案例版本不匹配。") : null;
+        if (code) return error(code, "核对项或当前案例版本不匹配。");
+        return payload.refresh_evidence ? this.checkCapture(payload.reconciliation_id) : null;
       },
       execute: async () => {
+        if (payload.refresh_evidence) return this.capture(payload.reconciliation_id, permitted);
         const result = await record_reconciliation({ event_type: JournalEventType.ReconciliationCommitted,
           correlation: { purpose, request_id: context.request_id.toLowerCase() }, payload }, () => permitted() === null);
         return this.completed(result, payload.reconciliation_id);
@@ -62,13 +65,36 @@ export class ServiceReconciliationSubmission {
     }));
   }
 
+  private checkCapture(id: string): ApiError | null {
+    if (!this.options.capture_reconciliation_state) return error(ApiErrorCode.DeviceNotReady, "当前没有可采集的模拟设备会话。");
+    return this.options.reconciliation?.(id)?.stop_event_id ? null : error(ApiErrorCode.PreconditionFailed, "当前案例缺少有效的双板停止证据。");
+  }
+
+  private async capture(id: string, permitted: () => ApiError | null): Promise<AdmissionExecution<ReconciliationSubmitted>> {
+    const before = this.options.reconciliation?.(id), collect = this.options.capture_reconciliation_state;
+    const denied = permitted() ?? this.checkCapture(id);
+    if (denied || !collect) return { status: RequestStatus.Failed, task_id: null, result: null, error: denied ?? unavailable() };
+    try {
+      await collect();
+      const current = this.options.reconciliation?.(id);
+      if (current?.system_state_event_id && current.system_state_event_id !== before?.system_state_event_id) return this.succeeded(current);
+    } catch {
+      if (!this.options.reconciliation_writable?.()) return { status: RequestStatus.Unknown, task_id: null, result: null, error: unavailable() };
+    }
+    return { status: RequestStatus.Failed, task_id: null, result: null,
+      error: error(ApiErrorCode.PreconditionFailed, "设备状态未满足核对条件。") };
+  }
+
+  private succeeded(current: ReconciliationCase): AdmissionExecution<ReconciliationSubmitted> {
+    const { reconciliation_id, version, status, device_state_version, remaining_items, system_state_event_id } = current;
+    if (status === ReconciliationStatus.Resolved) this.onResolved(current);
+    return { status: RequestStatus.Succeeded, task_id: null, result: { reconciliation_id, version, status, device_state_version, remaining_items,
+      ...(system_state_event_id ? { system_state_event_id } : {}) }, error: null };
+  }
+
   private completed(result: WriteResult, id: string): AdmissionExecution<ReconciliationSubmitted> {
     const current = result.status === WriteStatus.Durable ? this.options.reconciliation?.(id) : null;
-    if (current) {
-      const { reconciliation_id, version, status, device_state_version, remaining_items } = current;
-      if (status === ReconciliationStatus.Resolved) this.onResolved(current);
-      return { status: RequestStatus.Succeeded, task_id: null, result: { reconciliation_id, version, status, device_state_version, remaining_items }, error: null };
-    }
+    if (current) return this.succeeded(current);
     const failure = result.status === WriteStatus.Rejected && result.code === WriteRejectionCode.VersionConflict
       ? error(ApiErrorCode.PreconditionFailed, "核对案例已变化。") : unavailable();
     return { status: result.status === WriteStatus.Rejected ? RequestStatus.Failed : RequestStatus.Unknown, task_id: null, result: null, error: failure };

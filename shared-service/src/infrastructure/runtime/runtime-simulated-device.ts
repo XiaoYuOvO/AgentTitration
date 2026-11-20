@@ -53,6 +53,11 @@ export class RuntimeSimulatedDevice {
   healthy(): boolean {
     return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
   }
+  async captureReconciliationState(): Promise<void> {
+    requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,
+      RuntimeDeviceCode.DeviceNotReady);
+    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+  }
   async stopIdle(): Promise<void> {
     const result = await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
     requireRuntimeDevice(result.operation === NativeOperation.State && result.result_code === TerminalCode.Ok

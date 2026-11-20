@@ -1398,6 +1398,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await writeFile(file, JSON.stringify(input));
     const submit = (id: string) => cli(["reconciliation", "submit", "--runtime", runtime, "--observations", file,
       "--reconciliation-id", beforeRestart.reconciliation_id, "--service-instance-id", found.service_instance_id, "--request-id", id]).result;
+    await writeFile(file, JSON.stringify({ ...input, refresh_evidence: true, observations: [] }));
+    const capture_id = randomUUID(), captured = await submit(capture_id);
+    expect(captured.code, captured.text).toBe(0);
+    const systemEvent = (await readCase(found)).system_state_event_id;
+    expect(systemEvent, captured.text).toEqual(expect.any(String));
+    expect(captured.value).toMatchObject({ value: { data: { status: "succeeded", result: { system_state_event_id: systemEvent,
+      version: beforeRestart.version, device_state_version: beforeRestart.device_state_version } } } });
+    expect((await submit(capture_id)).value).toMatchObject({ value: { data: { result: { system_state_event_id: systemEvent } } } });
     const denied = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations/${beforeRestart.reconciliation_id}/observations`, {
       method: "POST", headers: { Authorization: `Bearer ${credentials.value.entries.vision.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ ...input, service_instance_id: found.service_instance_id, request_id }), signal: AbortSignal.timeout(10000),
@@ -1435,6 +1443,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const afterRestart = await readCase(next);
     expect(afterRestart.reconciliation_id).toBe(beforeRestart.reconciliation_id);
     expect(afterRestart.version).toBeGreaterThan(beforeRestart.version);
+    expect(afterRestart.system_state_event_id).toBeUndefined();
     expect(afterRestart.operations).toContainEqual({ operation_id, task_id, event_id: intent!.event_id,
       request_id: intent!.correlation.request_id ?? null });
     expect(afterRestart.observations).toEqual([{ observation, event_id: expect.any(String) },

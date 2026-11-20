@@ -109,6 +109,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),
       occupied_task_ids: () => writer.unfinishedTaskIds(),
       reconciliation_writable: () => this.journalWritable(),
+      ...(device ? { capture_reconciliation_state: () => device.captureReconciliationState() } : {}),
       pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal,

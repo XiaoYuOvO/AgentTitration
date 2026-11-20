@@ -200,6 +200,8 @@ export class ReconciliationCaseLedger {
       device_id: device.entity_id, device_state_version: device.value.device_state_version, device: device.value,
       tasks: tasks.map(({ value }) => ({ task_id: value.task_id, task_version: value.task_version, status: value.status })),
       inventories: inventories.map(({ value }) => value), operations, observations: this.observations,
+      ...(currentStop ? { stop_event_id: currentStop.event_id, ...(currentStop.system_state_event_id
+        ? { system_state_event_id: currentStop.system_state_event_id } : {}) } : {}),
       remaining_items: remaining(sources, ids, [...intents.values()].map(entry => entry.draft.payload), currentStop).filter(item =>
         !this.observations.some(saved => coversItem(item, saved, device.value.device_state_version, currentStop))),
     });
