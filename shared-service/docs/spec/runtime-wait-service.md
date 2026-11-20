@@ -14,9 +14,9 @@ ServiceApplication 接受本实例的 supported_plans，并在构造时复制。
 
 服务先取得目录独占权，读取有效凭据，再执行恢复。恢复成功后装配 ServiceApplication，使用恢复返回的配置、快照、授权器与写入器。新请求登记属于本次进程，不重建旧请求登记，也不自动驱动旧任务。
 
-BusinessCommitState 和 JournalWriter 提供 unfinishedTaskIds，返回私存完整任务集合中尚未结束的 ID 副本。succeeded、failed、cancelled 为已结束状态，interrupted 继续占用实验名额。启动按 ID 排序后选取首项作为 initial_active_task_id；存在任一未结束任务时，新实验被名额门禁拒绝。
+BusinessCommitState 和 JournalWriter 提供 `unfinishedTaskIds`，返回仍占用实验名额的任务 ID。非终态任务占用名额，`interrupted` 任务占用名额直至关联案例[人工结案](<../../../docs/spec/reconciliation.md#分步提交>)。启动按 ID 排序选取首项作为 `initial_active_task_id`。纯等待结案刷盘后，服务在受理串行边界内重算名额。同一实例可受理新的纯等待任务。下次启动按重放结果和设备、库存状态决定设备装配。
 
-恢复成功的服务发布 startup_status=ready、storage_status=verified 和本次 storage_epoch。supported_plans 与 device_ready 按本次实际装配报告。未装配设备的等待分支继续使用恢复后的设备状态。任务查询可读取旧终态或 interrupted 状态，旧中断任务保留 RECOVERY_REQUIRED 原因。
+恢复成功的服务发布 `startup_status=ready`、`storage_status=verified` 和本次 `storage_epoch`。`supported_plans` 与 `device_ready` 按本次实际装配报告。未装配设备的等待分支继续使用恢复后的设备状态。任务查询可读取旧终态。尚待核对的 `interrupted` 任务报告 `RECOVERY_REQUIRED`，结案后仍可查询原终态。
 
 HTTP 监听和发现入口确认发布后，实例才开放新提交。存储故障或停止期间，task_submit 能力关闭，提交在请求登记前由存储门禁拒绝。查询继续读取已发布状态。
 

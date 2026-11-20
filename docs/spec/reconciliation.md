@@ -55,7 +55,8 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | expected_reconciliation_version | 当前案例版本 |
 | expected_device_state_version | 当前设备依赖状态版本 |
 | expected_task_version | 有关联的未结束任务时必填 |
-| observations | 非空、严格类型的核对项数组 |
+| observations | 严格类型的核对项数组。登记时非空，纯等待中断结案时为空 |
+| finalize | 可省略。取 `true` 时请求纯等待中断结案 |
 | reason | 本次提交说明 |
 | authorization_source | 用户授权依据 |
 
@@ -67,9 +68,11 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 仍有缺失项时返回 remaining_items。全部完成时返回 resolved、设备状态版本、原任务终态及允许的新操作。写接口遵守公共受理与结果分离规则。
 
-模拟服务的历史影响登记支持 `historical_effect`，采用 `operator_declared` 依据及 `operator_accounted` 或 `unreconstructable_acknowledged` 处置。每项包含 `operation_id`、`disposition`、`basis`、`observed_at`、`note` 和空 `evidence_ids`。服务按案例版本、设备状态版本和关联的未结束任务版本校验整批；同一批内每个操作只提交一次。已登记项保存在案例的 `observations` 中，并从 `remaining_items` 移除。历史影响登记只更新案例及其版本，设备与任务仍按原状态锁定。
+模拟服务的历史影响登记支持 `historical_effect`，采用 `operator_declared` 依据及 `operator_accounted` 或 `unreconstructable_acknowledged` 处置。每项包含 `operation_id`、`disposition`、`basis`、`observed_at`、`note` 和空 `evidence_ids`。服务按案例版本、设备状态版本和关联的未结束任务版本校验整批。同一批内每个操作只提交一次。已登记项从 `remaining_items` 移到 `observations`，设备与任务继续锁定。
 
-登记使用 `reconciliation_committed` 记录调用用途、请求标识和完整提交内容。日志重放按相同的版本及未决项条件重建。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述预期版本、核对项、说明及授权来源。
+首个模拟结案路径处理纯等待计划的 `interrupted` 案例。调用方提交 `finalize: true` 和空 `observations`，携带当前案例版本、设备状态版本、说明和用户授权来源。所有关联任务必须是纯等待中断，且没有在途单元、任务预算预留、库存预留、关联操作或待核对影响。服务在可写且已恢复的权威日志中提交结案，增加案例版本并释放这些任务占用的实验名额。原任务终态和设备版本保持原值。已解决案例可按 ID 读取，也可从 `resolved` 或 `all` 分页查询。
+
+`reconciliation_committed` 保存调用用途、请求标识和完整提交内容。缺少 `finalize` 的日志仍按历史影响登记重放。带 `finalize: true` 的记录在刷盘后发布结案及名额变化，重放使用同一判定。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述核对字段。
 
 ## 当前状态与历史量
 
