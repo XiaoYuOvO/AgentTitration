@@ -22,6 +22,7 @@ import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
 import { ReconciliationSubmitHttpSchema, ReconciliationSubmittedSchema, ReconciliationSubmitRecordSchema } from "../dist/contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../dist/contracts/src/service-http.js";
+import { SegmentPublishedRecordSchema } from "../dist/contracts/src/segment-publication.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
 import { VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
 import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
@@ -228,6 +229,7 @@ const schemas = {
   WaitTaskControlHttp: WaitTaskControlHttpSchema,
   WaitTaskControlView: WaitTaskControlViewSchema,
   ServiceResponse: ServiceResponseSchema,
+  SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,
   LayoutResponse: LayoutResponseSchema,
   LayoutGetInput: LayoutGetInputSchema,

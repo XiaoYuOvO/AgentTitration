@@ -9,11 +9,12 @@ import type { TaskLogPosition } from "./task-log-types.js";
 
 const boundary = Type.Object({ record_seq: NonNegativeInteger, record_hash: Sha256 }, { additionalProperties: false });
 const cursorSchema = Type.Object({ schema_version: SchemaVersion, service_instance_id: Uuid, purpose: Purpose,
-  credential_version: PositiveInteger, task_id: Uuid, through_record_seq: NonNegativeInteger, through_record_hash: Sha256, durable_offset: NonNegativeInteger,
+  credential_version: PositiveInteger, task_id: Uuid, through_record_seq: NonNegativeInteger, through_record_hash: Sha256,
+  durable_offset: NonNegativeInteger, segment_id: Uuid,
   position: Type.Object({ range_index: NonNegativeInteger, byte_offset: NonNegativeInteger, previous: boundary }, { additionalProperties: false }),
 }, { additionalProperties: false });
 const validate = createValidator(cursorSchema);
-export type TaskLogCapture = Readonly<{ through_record_seq: number; through_record_hash: string; durable_offset: number }>;
+export type TaskLogCapture = Readonly<{ through_record_seq: number; through_record_hash: string; durable_offset: number; segment_id: string }>;
 export type TaskLogCursorState = DeepReadonly<Static<typeof cursorSchema>>;
 export class TaskLogCursorError extends Error { constructor() { super("Invalid task log cursor."); this.name = "TaskLogCursorError"; } }
 export class TaskLogCursor {

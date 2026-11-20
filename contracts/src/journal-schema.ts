@@ -109,6 +109,7 @@ export enum JournalEventType {
   ReconciliationCommitted = "reconciliation_committed",
   RecoveryCommitted = "recovery_committed",
   TailIsolated = "tail_isolated",
+  SegmentPublished = "segment_published",
   BaselinePublished = "baseline_published",
   RetentionCommitted = "retention_committed",
   MigrationCommitted = "migration_committed",

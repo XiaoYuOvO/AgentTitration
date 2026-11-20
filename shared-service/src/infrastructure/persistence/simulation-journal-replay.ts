@@ -27,8 +27,8 @@ export class JournalReplayError extends Error {
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
 type BusinessEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
-  | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted;
-type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt }>;
+  | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
+type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
   abstract apply(record: RecordData, context: ReplayContext): void;
@@ -118,7 +118,17 @@ class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsol
       cause instanceof Error ? cause.message : "Invalid tail isolation record."); }
   }
 }
+class SegmentPublicationReplayHandler extends ReplayHandler<JournalEventType.SegmentPublished> {
+  override readonly event_type = JournalEventType.SegmentPublished;
+  override apply(record: RecordData, { previous }: ReplayContext): void {
+    if (!previous || !("previous_segment_id" in record.payload) || record.payload.previous_segment_id !== previous.segment_id
+      || record.segment_id === previous.segment_id) {
+      throw new JournalReplayError(JournalReplayErrorCode.InvalidMaintenance, "Segment publication does not match its predecessor.");
+    }
+  }
+}
 const handlers = Object.freeze({
+  [JournalEventType.SegmentPublished]: new SegmentPublicationReplayHandler(),
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
   [JournalEventType.ReconciliationCommitted]: new ReconciliationReplayHandler(),
@@ -189,7 +199,7 @@ export class SimulationJournalReplay {
       if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
-      handler.apply(record, { business: this.#business, isolation: this.#isolation, receipt });
+      handler.apply(record, { business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
       this.#segments.add(record.segment_id);
       this.#boundary = receipt;
       return { ...receipt };

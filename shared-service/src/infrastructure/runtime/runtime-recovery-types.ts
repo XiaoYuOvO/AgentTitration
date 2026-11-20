@@ -21,7 +21,7 @@ export enum RuntimeRecoveryCode {
   CandidateFailed = "candidate_failed", PublicationFailed = "publication_failed", WriteFailed = "write_failed",
   VerificationFailed = "verification_failed", UnexpectedFailure = "unexpected_failure",
 }
-export type RuntimeRecoveryInput = Readonly<{ service_instance_id: string; storage_epoch: number }>;
+export type RuntimeRecoveryInput = Readonly<{ service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
 export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeAppendSession, "ensureDirectory">;
 export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; read_fault?: JournalReadError; read_error?: PublicationReadError;
   isolation?: Extract<TailIsolationPreparation, { status: CandidatePreparationStatus.Failed }>;

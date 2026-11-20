@@ -303,6 +303,49 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
     await available(runtime);
   }, 90_000);
+  it("运行中日切和时钟回退保留任务运行与原日志游标", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!credentials.valid) throw new Error("Invalid credentials fixture.");
+    const token = credentials.value.entries.management.token!;
+    const preload = new URL("../fixtures/service-run-rollover.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload), found = await discovery(runtime, running);
+    await ready(found, token);
+    const before = await status(found, token);
+    const plan = join(runtime, "rollover-wait.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 10 }] }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    const originalPage = await taskLogs(runtime, task_id);
+    expect(originalPage.next_cursor).not.toBeNull();
+    const markers = async () => (await readdir(join(runtime, "journal", "publications"))).filter(name => !name.startsWith("."));
+    const waitForPublication = async (count: number) => {
+      const deadline = performance.now() + 8000;
+      while ((await markers()).length < count) {
+        if (performance.now() >= deadline) throw new Error("Journal rollover publication timed out.");
+        await new Promise(done => setTimeout(done, 20));
+      }
+    };
+    running.child.send(86_400_000);
+    await waitForPublication(2);
+    const resumedPage = await taskLogs(runtime, task_id, 1, originalPage.next_cursor!);
+    expect(resumedPage.through_record_seq).toBe(originalPage.through_record_seq);
+    expect(resumedPage.items[0]?.record_seq).toBeGreaterThan(originalPage.items[0]!.record_seq);
+    expect((await task(found, token, task_id, TaskStatus.Running)).progress).toEqual(active.progress);
+    running.child.send(0);
+    await waitForPublication(3);
+    await task(found, token, task_id, TaskStatus.Succeeded, 20_000);
+    const after = await status(found, token);
+    expect(after.value.data?.storage_epoch).toBe(before.value.data?.storage_epoch);
+    expect(after.value.data?.device_ready).toBe(true);
+    await stopped(running);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
+    await ready(next, token);
+    expect((await task(next, token, task_id, TaskStatus.Succeeded)).status).toBe(TaskStatus.Succeeded);
+    expect((await taskLogs(runtime, task_id)).items[0]).toEqual(originalPage.items[0]);
+    await stopped(restarted);
+  }, 90_000);
   it("恢复启动后真实CLI完成等待与UV，重启保留库存扣减且原数据不变", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

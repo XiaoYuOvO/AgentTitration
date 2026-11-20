@@ -113,10 +113,14 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },
       ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
-        closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
-        current: () => { const state = writer.status(); return { durable_offset: state.durable_offset,
-          through_record_seq: state.last_durable_boundary?.record_seq ?? 0, through_record_hash: state.last_durable_boundary?.record_hash ?? GENESIS_HASH }; } }),
+        current: () => {
+          const generation = writer.activeGeneration() ?? recovery.publication.generation;
+          const { durable_offset, last_durable_boundary } = writer.status();
+          return { closed_ranges: generation.closed_segments, active_range: generation.active_segment,
+            capture: { segment_id: generation.active_segment.segment_id, durable_offset, through_record_seq: last_durable_boundary?.record_seq ?? 0,
+              through_record_hash: last_durable_boundary?.record_hash ?? GENESIS_HASH } };
+        } }),
       ...factories,
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });

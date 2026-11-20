@@ -25,6 +25,7 @@ import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-
 import { SimulationLiquidResetRecordSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionRecordSchema, SimulationTitrationSegmentRecordSchema, SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
+import { SegmentPublishedRecordSchema } from "../../../../contracts/src/segment-publication.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { ValidationResult } from "../../../../contracts/src/validation.js";
@@ -245,7 +246,12 @@ class ReconciliationEventValidator extends JournalEventValidator<JournalEventTyp
   private readonly validator = createValidator(ReconciliationSubmitRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-type SimulationJournalEvent = JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+class SegmentPublishedEventValidator extends JournalEventValidator<JournalEventType.SegmentPublished> {
+  override readonly event_type = JournalEventType.SegmentPublished;
+  private readonly validator = createValidator(SegmentPublishedRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+type SimulationJournalEvent = JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
@@ -270,6 +276,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleEventValidator(),
     [JournalEventType.TitrationLifecycleCommitted]: new TitrationLifecycleEventValidator(),
     [JournalEventType.TailIsolated]: new TailIsolatedEventValidator(),
+    [JournalEventType.SegmentPublished]: new SegmentPublishedEventValidator(),
   });
   return new JournalCodec(new Map(Object.entries(validators)));
 }

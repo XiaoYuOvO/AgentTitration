@@ -3,11 +3,13 @@ export enum JournalWriterErrorCode {
   FileOffsetExhausted = "file_offset_exhausted",
   OffsetMismatch = "offset_mismatch",
   FilePortThrew = "file_port_threw",
+  SegmentPublicationFailed = "segment_publication_failed",
 }
 export enum JournalWriterPhase {
   Sequence = "sequence",
   Append = "append",
   Sync = "sync",
+  Publication = "publication",
 }
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
@@ -68,6 +70,12 @@ import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
 const validateVisionProjectDraft = createValidator(VisionProjectCreateDraftSchema);
 const validateReconciliationDraft = createValidator(ReconciliationSubmitDraftSchema);
 
+import type { PublicationGeneration } from "./publication-types.js";
+
+type JournalTarget = Readonly<{ handle: FileHandle; segment_id: string; generation?: PublicationGeneration }>;
+export type JournalRolloverSource = JournalTarget & Readonly<{ boundary: DurableReceipt; offset: number }>;
+export type JournalRollover = (source: JournalRolloverSource) => Promise<JournalTarget & Readonly<{ generation: PublicationGeneration }>>;
+
 export type JournalWriterOptions = Readonly<{
   files: Pick<AtomicFilePort, "appendFull" | "sync">;
   handle: FileHandle;
@@ -83,6 +91,8 @@ export type JournalWriterOptions = Readonly<{
   max_pending?: number;
   event_id?: () => string;
   recorded_at?: () => string;
+  generation?: PublicationGeneration;
+  rollover?: JournalRollover;
 }>;
 
 export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterPhase }>;
@@ -137,6 +147,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   private offset: number;
   private epoch: number;
   private boundary: DurableReceipt | null;
+  private target: JournalTarget;
+  private lastRecorded: Readonly<{ time: number; day: string; offset: number }> | null = null;
   private fault: JournalWriterFault | null = null;
   private readonly faultController = new AbortController();
   readonly storageFaultSignal: AbortSignal = this.faultController.signal;
@@ -144,6 +156,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   constructor(options: JournalWriterOptions) {
     this.options = { ...options };
+    this.target = { handle: options.handle, segment_id: options.segment_id, ...(options.generation ? { generation: options.generation } : {}) };
     this.offset = options.initial_offset;
     this.epoch = options.storage_epoch;
     this.boundary = options.last_durable_boundary ? { ...options.last_durable_boundary } : null;
@@ -169,6 +182,8 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       recovery_pending: this.recoveryPending, pending_tail_isolations: this.isolation.pending };
   }
 
+  activeGeneration(): PublicationGeneration | undefined { return this.target.generation; }
+  activeHandle(): FileHandle { return this.target.handle; }
   pendingWrites(): number { return this.pending; }
   unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
 
@@ -634,6 +649,35 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
 
   private async append(draft: unknown, identity: BusinessRecordIdentity | null = null): Promise<WriteResult> {
     if (this.fault) return this.fault;
+    const recorded_at = (this.options.recorded_at ?? (() => new Date().toISOString()))();
+    const clock = new Date(recorded_at);
+    const stamp = { time: clock.getTime(), day: `${clock.getFullYear()}-${clock.getMonth()}-${clock.getDate()}`, offset: clock.getTimezoneOffset() };
+    const { lastRecorded: previous, boundary } = this;
+    if (this.options.rollover && !this.recoveryPending && boundary && previous && Number.isFinite(stamp.time)
+      && (stamp.time < previous.time || stamp.day !== previous.day || stamp.offset !== previous.offset)) {
+      const publication = await this.rollover(this.options.rollover, boundary, recorded_at);
+      if (publication.status !== WriteStatus.Durable) return publication;
+      this.lastRecorded = stamp;
+    }
+    const written = await this.appendAt(draft, identity, recorded_at);
+    if (written.status === WriteStatus.Durable) this.lastRecorded = stamp;
+    return written;
+  }
+
+  private async rollover(publish: JournalRollover, boundary: DurableReceipt, recorded_at: string): Promise<WriteResult> {
+    const previous_segment_id = this.target.segment_id;
+    let next;
+    try { next = await publish({ ...this.target, boundary, offset: this.offset }); }
+    catch { return this.fail(JournalWriterPhase.Publication, JournalWriterErrorCode.SegmentPublicationFailed, WriteOutcome.Uncertain, null); }
+    this.target = next;
+    this.offset = 0;
+    const result = await this.appendAt({ event_type: JournalEventType.SegmentPublished, correlation: {},
+      payload: { previous_segment_id, generation_id: next.generation.generation_id } }, null, recorded_at);
+    return result.status === WriteStatus.Rejected
+      ? this.fail(JournalWriterPhase.Publication, JournalWriterErrorCode.SegmentPublicationFailed, WriteOutcome.NotStarted, null) : result;
+  }
+
+  private async appendAt(draft: unknown, identity: BusinessRecordIdentity | null, recorded_at: string): Promise<WriteResult> {
     const previous = this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
     if (!matchesRecordBoundary(identity, previous)) return this.rejected("Recovery predecessor is no longer current.");
     if (previous.record_seq === Number.MAX_SAFE_INTEGER) {
@@ -645,9 +689,9 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
         record_seq: previous.record_seq + 1,
         prev_record_hash: previous.record_hash,
         event_id: identity?.event_id ?? (this.options.event_id ?? randomUUID)(),
-        recorded_at: (this.options.recorded_at ?? (() => new Date().toISOString()))(),
+        recorded_at,
         service_instance_id: this.options.service_instance_id,
-        segment_id: this.options.segment_id,
+        segment_id: this.target.segment_id,
       });
     } catch (error) {
       return this.rejected(error instanceof Error ? error.message : "Invalid journal record.");
@@ -658,7 +702,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     let phase: JournalWriterPhase.Append | JournalWriterPhase.Sync = JournalWriterPhase.Append;
     try {
-      const appended = await this.options.files.appendFull(this.options.handle, {
+      const appended = await this.options.files.appendFull(this.target.handle, {
         expected_offset: this.offset, bytes: encoded.bytes,
       });
       if (appended.status === FileStatus.Fault) {
@@ -668,7 +712,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
         return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.OffsetMismatch, WriteOutcome.Uncertain, encoded.record.event_id);
       }
       phase = JournalWriterPhase.Sync;
-      const synced = await this.options.files.sync(this.options.handle);
+      const synced = await this.options.files.sync(this.target.handle);
       if (synced.status === FileStatus.Fault) return this.fail(JournalWriterPhase.Sync, synced.error.code, WriteOutcome.Uncertain, encoded.record.event_id);
     } catch {
       return this.fail(phase, JournalWriterErrorCode.FilePortThrew, WriteOutcome.Uncertain, encoded.record.event_id);

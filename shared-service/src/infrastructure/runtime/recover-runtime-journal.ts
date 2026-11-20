@@ -20,6 +20,7 @@ import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
+import { runtimeJournalRollover } from "./runtime-journal-rollover.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
@@ -82,7 +83,9 @@ class RuntimeJournalRecovery {
     this.handle = opened.value;
     return new JournalWriter({ files: this.files, handle: opened.value, codec: createSimulationJournalCodec(),
       service_instance_id: this.input.service_instance_id, segment_id: segment.segment_id, storage_epoch: this.input.storage_epoch,
-      initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true, recovery_source: reader.recoverySource() });
+      initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true,
+      recovery_source: reader.recoverySource(), generation: publication.generation, rollover: runtimeJournalRollover(this.files),
+      ...(this.input.recorded_at ? { recorded_at: this.input.recorded_at } : {}) });
   }
   private async commit(writer: JournalWriter, publication: PublicationView): Promise<DurableReceipt> {
     this.phase = RuntimeRecoveryPhase.Maintenance;

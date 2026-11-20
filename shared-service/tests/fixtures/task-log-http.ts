@@ -21,7 +21,8 @@ export async function taskLogHttpFixture() {
   const principal = (purpose = ClientPurpose.Management, credential_version = 1) => ({ purpose, credential_version, session_id: fixtureId(1201) });
   let current = { through_record_seq: 3, through_record_hash: env.third.record.record_hash, durable_offset: env.snapshot.ranges[1]!.byte_length };
   const createLogs = (service_instance_id = instance) => new RuntimeTaskLogs({ service_instance_id, files: env.files,
-    closed_ranges: [env.snapshot.ranges[0]!], active_range: env.snapshot.ranges[1]!, current: () => current, page_default: 1, page_max: 20 });
+    current: () => ({ closed_ranges: [env.snapshot.ranges[0]!], active_range: env.snapshot.ranges[1]!,
+      capture: { ...current, segment_id: env.snapshot.ranges[1]!.segment_id } }), page_default: 1, page_max: 20 });
   const logs = createLogs(), commit = vi.fn(async () => { throw new Error("Queries must not commit."); });
   const options: ServiceApplicationOptions = { service_instance_id: instance, initial_active_task_id: env.task_id,
     admission: new RequestAdmission(instance), store: { commit, readTask: id => env.tasks.find(task => task.entity_id === id) ?? null,
