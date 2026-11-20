@@ -147,8 +147,13 @@ export class TitrationDoseDriver {
       correlation: { vision_session_id: parent.vision_session_id } });
     durable(await store.commit(target));
     const transferred = await this.driveTransfer(request.task_id, TransferDirection.Dispense,
-      { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id });
-    requireDose(transferred.status === WaterDispenseExecutionStatus.Succeeded);
+      { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id },
+      () => session.connectedBinding(binding_id) !== null);
+    if (transferred.status !== WaterDispenseExecutionStatus.Succeeded) {
+      const task_status = transferred.task.value.status;
+      requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
+      return { status: TitrationDoseStatus.Controlled, task_status, receipt: transferred.receipt };
+    }
     const opened = await store.openRefillVisionWindow(session, binding_id, request.request_id, transferred.valve_operation_id, this.identity());
     return { status: TitrationDoseStatus.Refill, receipt, window: this.window(request.task_id, opened) };
   }

@@ -32,7 +32,7 @@ export type TitrationTransferRequest = RequestBase & Readonly<{ direction: Trans
 export type TitrationTransferOptions = WaterDispenseExecutorOptions & Readonly<{ wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
 export type TitrationTransferResult = Readonly<{ status: Status.Succeeded; task: SimulationTaskEntity; valve_operation_id: string }>
   | PumpControlOutcome | Readonly<{ status: Status.Rejected | Status.Blocked; code: WaterDispenseFailureCode }>;
-type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDispensePositionAnchor | null; valve_operation_id?: string; pump_receipt?: DurableReceipt }>;
+type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDispensePositionAnchor | null; valve_operation_id?: string; control_receipt?: DurableReceipt }>;
 type Failure = Readonly<{ code: WaterDispenseFailureCode }>;
 type StepResult = Step | Failure;
 type EffectResult = Readonly<{ status: string }> | Failure;
@@ -138,13 +138,15 @@ class IntakeLiftStage extends StageHandler {
 class ValveStage extends StageHandler {
   override async run(driver: TransferRun, current: Context): Promise<StepResult> {
     const request = driver.effect(current);
-    return step(await driver.actors.valve.execute(request), { task_delta: 2, device_delta: 2, anchor: null, valve_operation_id: request.execution_identity.operation_id });
+    const result = await driver.actors.valve.execute(request);
+    return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: null,
+      valve_operation_id: request.execution_identity.operation_id, control_receipt: result.receipt };
   }
 }
 class PumpStage extends StageHandler {
   override async run(driver: TransferRun, current: Context): Promise<StepResult> {
     const result = await driver.actors.pump(driver.effect(current));
-    return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: null, pump_receipt: result.receipt };
+    return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: null, control_receipt: result.receipt };
   }
 }
 class DoneStage extends StageHandler {
@@ -184,8 +186,8 @@ export class TitrationTransferDriver {
     while (current.transfer.stage !== TransferStage.Done) {
       const result = await handlers[current.transfer.stage].run(driver, current, anchor);
       if ("code" in result) return { status: Status.Blocked, code: result.code };
-      const control = result.pump_receipt && this.options.wait_for_control
-        ? await this.afterPump(current, result.pump_receipt, this.options.wait_for_control, mayResume) : result.task_delta;
+      const control = result.control_receipt && this.options.wait_for_control
+        ? await this.afterSettlement(current, result.control_receipt, this.options.wait_for_control, mayResume) : result.task_delta;
       if (typeof control !== "number") return control;
       const after = context(this.options, driver.request);
       if (!advanced(current, after, { ...result, task_delta: control })) return { status: Status.Blocked, code: Code.StateChanged };
@@ -196,7 +198,7 @@ export class TitrationTransferDriver {
     check(valve_operation_id !== undefined && driver.actors.atDone(current));
     return { status: Status.Succeeded, task: current.task, valve_operation_id };
   }
-  private async afterPump(current: Context, receipt: DurableReceipt, wait: NonNullable<TitrationTransferOptions["wait_for_control"]>, mayResume?: () => boolean) {
+  private async afterSettlement(current: Context, receipt: DurableReceipt, wait: NonNullable<TitrationTransferOptions["wait_for_control"]>, mayResume?: () => boolean) {
     const { store, device, authorization } = this.options;
     const checkReady = () => {
       const gate = authorization();

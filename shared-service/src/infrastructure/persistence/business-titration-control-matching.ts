@@ -5,7 +5,7 @@ import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../.
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { cancelPausedTitration } from "../../application/tasks/cancel-paused-titration.js";
-import { prepareTitrationIntakeControl, prepareTitrationSegmentControl, titrationActiveIntake, titrationActiveSegment, titrationPausedIntake } from "../../application/tasks/titration-segment-control.js";
+import { titrationTransferControl, prepareTitrationSegmentControl, titrationActiveSegment } from "../../application/tasks/titration-segment-control.js";
 import { idleTitrationWindow, prepareTitrationWindowControl } from "../../application/tasks/titration-window-control.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
@@ -26,8 +26,8 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
 }
 
 type Control = Extract<SimulationBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
-type Operation = Parameters<typeof prepareTitrationIntakeControl>[1];
-type Identity = Parameters<typeof prepareTitrationIntakeControl>[2];
+type Operation = Parameters<typeof prepareTitrationSegmentControl>[1];
+type Identity = Parameters<typeof prepareTitrationSegmentControl>[2];
 
 function readOperation(draft: Control, expected_task_version: number): Operation | null {
   const { operation: kind } = draft.payload;
@@ -39,7 +39,8 @@ function readOperation(draft: Control, expected_task_version: number): Operation
 }
 
 function reconstructControl(task: SimulationTaskEntity, operation: Operation, identity: Identity) {
-  if (titrationActiveIntake(task) || titrationPausedIntake(task)) return prepareTitrationIntakeControl(task, operation, identity);
+  const transferControl = titrationTransferControl(task);
+  if (transferControl) return transferControl(task, operation, identity);
   if (operation.kind === TaskCommitOperation.Resume) return null;
   if (titrationActiveSegment(task)) return prepareTitrationSegmentControl(task, operation, identity);
   if (idleTitrationWindow(task)) return prepareTitrationWindowControl(task, operation, identity);

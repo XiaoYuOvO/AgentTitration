@@ -97,7 +97,10 @@ export class TitrationStartDriver {
         return { task: intake.task, status: intake.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused };
       }
     }
-    await this.target(request, this.read(request.task_id));
+    const target = await this.target(request, this.read(request.task_id));
+    if (target.status !== WaterDispenseExecutionStatus.Succeeded) {
+      return { task: target.task, status: target.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused };
+    }
     return this.open(request);
   }
   private transferIdentity(request: TitrationStartRequest) {
@@ -113,11 +116,10 @@ export class TitrationStartDriver {
     await this.durable(prepareTitrationIntakeCommit({ ...current, inventories }, identity));
     return this.driveTransfer(request, identity, TransferDirection.Aspirate);
   }
-  private async target(request: TitrationStartRequest, current: ReturnType<TitrationStartDriver["read"]>): Promise<void> {
+  private async target(request: TitrationStartRequest, current: ReturnType<TitrationStartDriver["read"]>) {
     const identity = this.transferIdentity(request);
     await this.durable(prepareTitrationTargetCommit(current, identity));
-    const result = await this.driveTransfer(request, identity, TransferDirection.Dispense);
-    check(result.status === WaterDispenseExecutionStatus.Succeeded, TitrationStartCode.TransferFailed);
+    return this.driveTransfer(request, identity, TransferDirection.Dispense);
   }
   private async driveTransfer(request: TitrationStartRequest, identity: ReturnType<TitrationStartDriver["transferIdentity"]>, direction: TransferDirection) {
     const { task } = this.read(request.task_id), parent = activeParent(task, request);

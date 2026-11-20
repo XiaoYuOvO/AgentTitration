@@ -11,7 +11,7 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import { sameValue } from "../domain/collections.js";
 import { prepareUvTaskControl, uvActiveUnit } from "./tasks/uv-task-control.js";
 import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
-import { prepareTitrationIntakeControl, prepareTitrationSegmentControl, titrationActiveIntake, titrationActiveSegment, titrationPausedIntake } from "./tasks/titration-segment-control.js";
+import { titrationTransferControl, prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration-segment-control.js";
 import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration-window-control.js";
 import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUnit } from "./tasks/water-intake-cancel.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
@@ -438,9 +438,10 @@ export class ServiceApplication implements ServiceApplicationPort {
     expected_task_version: number, correlation: Correlation & { operation_id: string }) {
     const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
-    if (titrationActiveIntake(task) || titrationPausedIntake(task)) {
+    const transferControl = titrationTransferControl(task);
+    if (transferControl) {
       if (task.value.inflight_unit !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
-      const draft = prepareTitrationIntakeControl(task, operation, identity);
+      const draft = transferControl(task, operation, identity);
       return async () => {
         const current = await this.publishControl(draft);
         if (current) this.deviceControlWake.abort();

@@ -20,7 +20,7 @@ export async function stageTitrationRuntime(runtime: string) {
   const plan = { initial_volumes_ml: { "0": 0 }, move_list: [{ action: ActionType.Titrate,
     source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 5, target_tube: 0, post_clean_count: 0,
     vision_project_id: project.vision_project_id, vision_project_version: project.vision_project_version }] };
-  return { plan, resources, source };
+  return { plan, resources, source, valve: snapshot.actions.transfer_valve };
 }
 
 export enum SimulatedVisionScenario {

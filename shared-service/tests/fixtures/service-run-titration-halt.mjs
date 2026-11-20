@@ -6,8 +6,9 @@ if (isMainThread) {
   const port = new URL("../../../dist/shared-service/src/infrastructure/device/at1-device-port.js", import.meta.url).href;
   const policy = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
   const params = new URL(import.meta.url).searchParams;
-  const intakeControl = params.has("intake-control");
-  const control = intakeControl || params.has("segment-control");
+  const intakeControl = params.has("intake-control"), valveControl = params.get("valve-control");
+  const transferControl = intakeControl || valveControl !== null;
+  const control = transferControl || params.has("segment-control");
   registerHooks({ load(url, context, next) {
     if (url === transport) {
       return { format: "module", shortCircuit: true, source: `
@@ -26,7 +27,7 @@ if (isMainThread) {
           #controlCommitted;
           async recordRegistered(registered, correlation) {
             const result = await super.recordRegistered(registered, correlation);
-            const selected = ${intakeControl} ? globalThis.atFixtureTitrationIntakes?.has(registered.operation_id) : correlation.logical_operation_id;
+            const selected = ${transferControl} ? globalThis.atFixtureTitrationTransfers?.has(registered.operation_id) : correlation.logical_operation_id;
             if (!this.#firstSegment && selected && result.status === 'durable') {
               this.#firstSegment = registered.operation_id;
               this.#controlCommitted = once(process, 'message');
@@ -44,7 +45,7 @@ if (isMainThread) {
         }
       ` };
     }
-    if (url === port && (!control || intakeControl)) {
+    if (url === port && (!control || transferControl)) {
       return { format: "module", shortCircuit: true, source: `
         import { createDevicePort as actual } from ${JSON.stringify(`${port}?original`)};
         export * from ${JSON.stringify(`${port}?original`)};
@@ -52,15 +53,16 @@ if (isMainThread) {
           const device = actual(options), submit = device.submit.bind(device);
           device.submit = input => {
             const ticket = submit(input);
-            if (input.command.operation === 'PMOVE' && input.command.params.pump === 'SYRINGE') {
-              if (${intakeControl} && input.command.params.delta_steps > 0 && input.correlation.task_id) {
-                globalThis.atFixtureTitrationIntakes ??= new Set();
-                globalThis.atFixtureTitrationIntakes.add(input.operation_id);
-              } else if (!${intakeControl} && input.command.params.delta_steps < 0) {
-                void ticket.registered.then(result => {
-                  if (result.status === 'registered') process.send?.('dose_registered');
-                });
-              }
+            const { operation, params } = input.command;
+            const syringe = operation === 'PMOVE' && params.pump === 'SYRINGE';
+            const valve = operation === 'VALVE' && String(params.pulse_width_us) === ${JSON.stringify(valveControl)};
+            if (input.correlation.task_id && (valve || (${intakeControl} && syringe && params.delta_steps > 0))) {
+              globalThis.atFixtureTitrationTransfers ??= new Set();
+              globalThis.atFixtureTitrationTransfers.add(input.operation_id);
+            } else if (!${control} && syringe && params.delta_steps < 0) {
+              void ticket.registered.then(result => {
+                if (result.status === 'registered') process.send?.('dose_registered');
+              });
             }
             return ticket;
           };
