@@ -9,7 +9,7 @@ import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../
 import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
-import { ReconciliationSubmitInputSchema } from "../../../contracts/src/reconciliation-submit.js";
+import { reconciliationSubmissionOptions, ReconciliationSubmitInputSchema } from "../../../contracts/src/reconciliation-submit.js";
 
 export enum McpToolName {
   ExecuteMoves = "execute_moves",
@@ -29,7 +29,7 @@ export enum McpToolName {
 export const McpToolNameSchema = Type.Enum(McpToolName);
 export const SubmitDeviceReconciliationSchema = Type.Object({ ...ReconciliationSubmitInputSchema.properties,
   service_instance_id: Uuid, request_id: Type.Optional(Uuid),
-}, { additionalProperties: false });
+}, reconciliationSubmissionOptions);
 export const GetDeviceReconciliationSchema = Object.assign(Type.Union([ReconciliationGetInputSchema, ReconciliationListInputSchema], {
   additionalProperties: false, properties: { reconciliation_id: Type.Optional(ReconciliationGetInputSchema.properties.reconciliation_id),
     ...ReconciliationListInputSchema.properties },

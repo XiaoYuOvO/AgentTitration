@@ -15,15 +15,20 @@ export class ReconciliationListQuery extends ServiceQuery<ServiceOperation.Recon
   override execute(principal: Principal, input: ReconciliationListInput): QueryResult<ReconciliationPage> {
     const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
     if (denied) return { status: QueryStatus.Rejected, error: denied };
-    const checked = validateList(input);
-    if (!checked.valid || checked.value.cursor !== undefined || (checked.value.limit ?? 1) > (this.options.pagination?.page_max ?? 200)) {
-      return rejected(ApiErrorCode.InvalidRequest, "核对案例分页参数无效。");
-    }
-    if (!this.options.reconciliation) return rejected(ApiErrorCode.StorageUnavailable, "核对案例查询不可用。");
-    const found = checked.value.scope === ReconciliationScope.Resolved ? null : this.options.reconciliation();
-    if (!found) return { status: QueryStatus.Ok, data: { items: [], next_cursor: null } };
-    const { reconciliation_id, status, version, device_id, device_state_version } = found;
-    return { status: QueryStatus.Ok, data: { items: [{ reconciliation_id, status, version, device_id, device_state_version }], next_cursor: null } };
+    const checked = validateList(input), config = this.options.pagination;
+    if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "核对案例分页参数无效。");
+    if (!this.options.list_reconciliations || !config) return rejected(ApiErrorCode.StorageUnavailable, "核对案例查询不可用。");
+    const { scope = ReconciliationScope.Open, limit = config.page_default, cursor } = checked.value;
+    if (limit > config.page_max) return rejected(ApiErrorCode.InvalidRequest, "核对案例分页参数无效。");
+    const cases = this.options.list_reconciliations(scope);
+    const tail = cases.at(-1);
+    const key = JSON.stringify([ServiceOperation.ReconciliationsList, this.options.service_instance_id, principal.purpose,
+      principal.credential_version, scope, cases.length, tail?.reconciliation_id, tail?.version]);
+    const offset = cursor === undefined ? 0 : config.cursor.read(key, cursor);
+    if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "核对案例游标无效或已失效。");
+    const next = offset + limit;
+    return { status: QueryStatus.Ok, data: { items: cases.slice(offset, next),
+      next_cursor: next < cases.length ? config.cursor.write(key, next) : null } };
   }
 }
 
@@ -34,8 +39,8 @@ export class ReconciliationGetQuery extends ServiceQuery<ServiceOperation.Reconc
     const checked = validateGet(input);
     if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "核对案例标识无效。");
     if (!this.options.reconciliation) return rejected(ApiErrorCode.StorageUnavailable, "核对案例查询不可用。");
-    const found = this.options.reconciliation();
-    return found && found.reconciliation_id.toLowerCase() === checked.value.reconciliation_id.toLowerCase()
+    const found = this.options.reconciliation(checked.value.reconciliation_id);
+    return found
       ? { status: QueryStatus.Ok, data: found } : rejected(ApiErrorCode.NotFound, "核对案例不存在。");
   }
 }

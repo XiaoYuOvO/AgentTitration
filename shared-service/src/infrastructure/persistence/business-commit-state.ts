@@ -44,6 +44,7 @@ import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
 import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
+import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -153,7 +154,9 @@ export class BusinessCommitState {
   private visionProjects = new Map<string, VisionProjectSnapshot>();
   private reconciliation = new ReconciliationCaseLedger();
 
-  readReconciliation() { return this.reconciliation.read(this.entities, this.facts.values()); }
+  readReconciliation(reconciliation_id?: string) { return this.reconciliation.read(this.entities, this.facts.values(), reconciliation_id); }
+  listReconciliations(scope: ReconciliationScope) { return this.reconciliation.summaries(this.entities, this.facts.values(), scope); }
+  checkReconciliation(input: ReconciliationSubmitInput) { return this.reconciliation.check(input, this.entities, this.facts.values()); }
   publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt): void {
     this.reconciliation.apply(input, this.entities, this.facts.values(), receipt);
   }
@@ -194,7 +197,8 @@ export class BusinessCommitState {
 
   unfinishedTaskIds(): string[] {
     return [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Task
-      && entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled)
+      && entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled
+      && !this.reconciliation.isResolvedTask(entity.entity_id))
       .map(entity => entity.entity_id).sort();
   }
   readTask(task_id: string): SimulationTaskEntity | null {

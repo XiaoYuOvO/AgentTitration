@@ -46,7 +46,7 @@ import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-recon
 import { ServiceReconciliationSubmission } from "./service-reconciliation-submit.js";
 import type { RecordReconciliation } from "./service-reconciliation-submit.js";
 import type { ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
-import type { ReconciliationCase } from "../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationCase, ReconciliationScope, ReconciliationSummary } from "../../../contracts/src/reconciliation-query.js";
 import { ServiceQuery } from "./service-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { previewVisionProject } from "../domain/vision-project-validation.js";
@@ -95,8 +95,11 @@ export type ServiceApplicationOptions = Readonly<{
   task_logs?: TaskLogQueryPort;
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
-  reconciliation?: () => ReconciliationCase | null;
+  reconciliation?: (reconciliation_id: string) => ReconciliationCase | null;
+  list_reconciliations?: (scope: ReconciliationScope) => readonly ReconciliationSummary[];
+  check_reconciliation?: (input: ReconciliationSubmitInput) => ApiErrorCode | null;
   record_reconciliation?: RecordReconciliation;
+  occupied_task_ids?: () => readonly string[];
   reconciliation_writable?: () => boolean;
   pagination?: LayoutQueryOptions;
   supported_plans?: readonly SupportedPlan[];
@@ -326,7 +329,13 @@ export class ServiceApplication implements ServiceApplicationPort {
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
-    this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial);
+    this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
+      for (const { task_id } of resolved.tasks) this.blocked.delete(task_id);
+      if (resolved.tasks.some(({ task_id }) => task_id === this.active)) {
+        this.active = this.options.occupied_task_ids?.()[0] ?? null;
+        if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
+      }
+    });
     this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
       task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
       (driver, ready, signal) => {

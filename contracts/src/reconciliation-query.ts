@@ -7,7 +7,7 @@ import { SimulationDeviceSchema } from "./simulation-device.js";
 import { TaskStatusSchema } from "./task-state.js";
 
 export enum ReconciliationScope { Open = "open", Resolved = "resolved", All = "all" }
-export enum ReconciliationStatus { Open = "open" }
+export enum ReconciliationStatus { Open = "open", Resolved = "resolved" }
 export enum ReconciliationItemKind {
   Stopped = "stopped", AxisReference = "axis_reference", ValveState = "valve_state", SyringeContents = "syringe_contents",
   TargetContents = "target_contents", SourceStock = "source_stock", HistoricalEffect = "historical_effect",
@@ -35,8 +35,9 @@ const item = Type.Union([
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.HistoricalEffect), operation_id: Uuid }, { additionalProperties: false }),
 ]);
 const summary = Type.Object({ reconciliation_id: Uuid, version: PositiveInteger, device_id: Uuid, device_state_version: PositiveInteger,
-  status: Type.Literal(ReconciliationStatus.Open) }, { additionalProperties: false });
-export const ReconciliationPageSchema = Type.Object({ items: Type.Array(summary, { maxItems: 1 }),
+  status: Type.Enum(ReconciliationStatus) }, { additionalProperties: false });
+export type ReconciliationSummary = DeepReadonly<Static<typeof summary>>;
+export const ReconciliationPageSchema = Type.Object({ items: Type.Array(summary),
   next_cursor: Type.Union([PageCursorSchema, Type.Null()]) }, { additionalProperties: false });
 export const ReconciliationCaseSchema = Type.Object({ ...summary.properties, device: SimulationDeviceSchema,
   tasks: Type.Array(Type.Object({ task_id: Uuid, task_version: PositiveInteger, status: TaskStatusSchema }, { additionalProperties: false })),

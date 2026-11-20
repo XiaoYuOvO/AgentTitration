@@ -618,6 +618,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(busy.result.isError).toBe(true);
     expect(busy.body).toMatchObject({ value: { request_registered: false, error: { code: "EXPERIMENT_BUSY" } } });
     expect((await callMcp(fresh, McpToolName.GetRequestStatus, { request_id })).body).toMatchObject({ value: { error: { code: "NOT_FOUND" } } });
+    const closed = await callMcp(fresh, McpToolName.SubmitDeviceReconciliation, {
+      reconciliation_id, service_instance_id: restarted.found.service_instance_id,
+      expected_reconciliation_version: cases!.items[0]!.version, expected_device_state_version: cases!.items[0]!.device_state_version,
+      finalize: true, observations: [], reason: "确认等待任务已中断", authorization_source: "测试授权",
+    });
+    expect(closed.result.isError).toBe(false);
+    expect(envelope(closed.body, TaskSubmitResponseSchema).data).toMatchObject({ status: "succeeded", result: { status: ReconciliationStatus.Resolved } });
     await env.stop(restarted);
     expect((await persisted(env.runtime, task_id)).task?.value.progress).toEqual(progress);
     await env.unchanged();

@@ -17,7 +17,8 @@ import { VisionProjectCreateDraftSchema } from "../../../../contracts/src/vision
 import type { VisionProjectCreateDraft } from "../../../../contracts/src/vision-project-create.js";
 import { ReconciliationSubmitDraftSchema } from "../../../../contracts/src/reconciliation-submit.js";
 import type { ReconciliationSubmitDraft } from "../../../../contracts/src/reconciliation-submit.js";
-import { checkReconciliationSubmission } from "../../domain/reconciliation-submission.js";
+import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { TitrationVisionSession } from "../../application/tasks/titration-vision-session.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionReady, VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -492,7 +493,9 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
 
   readVisionProjects() { return this.business.readVisionProjects(); }
-  readReconciliation() { return this.business.readReconciliation(); }
+  readReconciliation(reconciliation_id?: string) { return this.business.readReconciliation(reconciliation_id); }
+  listReconciliations(scope: ReconciliationScope) { return this.business.listReconciliations(scope); }
+  checkReconciliation(input: ReconciliationSubmitInput) { return this.business.checkReconciliation(input); }
 
   recordReconciliation(draft: ReconciliationSubmitDraft, authorized: () => boolean): Promise<WriteResult> {
     const denied = this.admissionError();
@@ -503,7 +506,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.fault) return this.fault;
       if (this.recoveryPending || !authorized()) return this.rejected("Reconciliation requires current authorization and verified storage.");
       const input = checked.value.payload;
-      if (checkReconciliationSubmission(this.business.readReconciliation(), input) !== null) {
+      if (this.business.checkReconciliation(input) !== null) {
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
       }
       const result = await this.append(checked.value);

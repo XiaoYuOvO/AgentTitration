@@ -8,12 +8,19 @@ const fields = {
   expected_reconciliation_version: PositiveInteger,
   expected_device_state_version: PositiveInteger,
   expected_task_version: Type.Optional(PositiveInteger),
-  observations: Type.Array(HistoricalEffectObservationSchema, { minItems: 1 }),
+  finalize: Type.Optional(Type.Literal(true)),
+  observations: Type.Array(HistoricalEffectObservationSchema),
   reason: Type.String({ minLength: 1, maxLength: 512 }),
   authorization_source: Type.String({ minLength: 1, maxLength: 256 }),
 };
-export const ReconciliationSubmitInputSchema = Type.Object({ reconciliation_id: Uuid, ...fields }, { additionalProperties: false });
-export const ReconciliationSubmitHttpSchema = Type.Object({ ...fields, service_instance_id: Uuid, request_id: Uuid }, { additionalProperties: false });
+export const reconciliationSubmissionOptions = {
+  additionalProperties: false,
+  if: { type: "object", properties: { finalize: { const: true } }, required: ["finalize"] },
+  then: { type: "object", properties: { observations: { type: "array", maxItems: 0 } } },
+  else: { type: "object", properties: { observations: { type: "array", minItems: 1 } } },
+};
+export const ReconciliationSubmitInputSchema = Type.Object({ reconciliation_id: Uuid, ...fields }, reconciliationSubmissionOptions);
+export const ReconciliationSubmitHttpSchema = Type.Object({ ...fields, service_instance_id: Uuid, request_id: Uuid }, reconciliationSubmissionOptions);
 const correlation = Type.Object({ purpose: Type.Union([Type.Literal(ClientPurpose.Mcp), Type.Literal(ClientPurpose.Management)]), request_id: Uuid },
   { additionalProperties: false });
 export const ReconciliationSubmitDraftSchema = Type.Object({ event_type: Type.Literal(JournalEventType.ReconciliationCommitted),

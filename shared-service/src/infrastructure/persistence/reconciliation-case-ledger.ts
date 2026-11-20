@@ -2,8 +2,10 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectDestinationKind, JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
-import { ReconciliationItemKind, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
-import type { ReconciliationCase, ReconciliationItem, SavedReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
+import { ReconciliationItemKind, ReconciliationScope, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
+import type { ReconciliationCase, ReconciliationItem, ReconciliationSummary, SavedReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import { ApiErrorCode } from "../../../../contracts/src/runtime.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { checkReconciliationSubmission } from "../../domain/reconciliation-submission.js";
 import type { DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
@@ -13,11 +15,11 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
-function collect(entities: Entities) {
+function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
   const values = [...entities.values()];
   const device = values.find(value => value.entity_kind === EntityKind.Device);
   const tasks = values.filter(value => value.entity_kind === EntityKind.Task)
-    .filter(({ value }) => value.status === TaskStatus.Interrupted || value.pause?.locked === true);
+    .filter(({ entity_id, value }) => !resolvedTasks.has(entity_id) && (value.status === TaskStatus.Interrupted || value.pause?.locked === true));
   const inventories = values.filter(value => value.entity_kind === EntityKind.Inventory)
     .filter(({ value }) => value.unresolved_effects.length > 0 || (value.knowledge === PhysicalKnowledge.Unknown && value.reserved.numerator !== "0"));
   if (!device || !(tasks.length || inventories.length || device.value.unresolved_effects.length)) return null;
@@ -56,12 +58,30 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
   return items;
 }
 
+function canFinalizeWait(current: ReconciliationCase, entities: Entities): boolean {
+  if (current.tasks.length === 0 || current.remaining_items.length > 0 || current.operations.length > 0 || current.inventories.length > 0) return false;
+  if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Inventory && entity.value.reserved.numerator !== "0")) return false;
+  return current.tasks.every(({ task_id }) => {
+    const task = entities.get(`task/${task_id}`);
+    return task?.entity_kind === EntityKind.Task && task.value.status === TaskStatus.Interrupted && task.value.inflight_unit === null
+      && task.value.budgets.every(budget => budget.reserved_steps === "0")
+      && task.value.plan.move_list.every(action => action.action === ActionType.Wait);
+  });
+}
+function summarize({ reconciliation_id, status, version, device_id, device_state_version }: ReconciliationCase): ReconciliationSummary {
+  return { reconciliation_id, status, version, device_id, device_state_version };
+}
+
 export class ReconciliationCaseLedger {
   private anchor: { reconciliation_id: string; version: number; versions: readonly (readonly [string, number])[] } | null = null;
   private observations: SavedReconciliationObservation[] = [];
+  private resolved = new Map<string, ReconciliationCase>();
+  private resolvedTasks = new Set<string>();
+
+  isResolvedTask(task_id: string): boolean { return this.resolvedTasks.has(task_id); }
 
   remember(entities: Entities, receipt: DurableReceipt): void {
-    const sources = collect(entities);
+    const sources = collect(entities, this.resolvedTasks);
     if (!sources) {
       this.anchor = null;
       this.observations = [];
@@ -73,24 +93,62 @@ export class ReconciliationCaseLedger {
     this.anchor = { reconciliation_id: this.anchor?.reconciliation_id ?? receipt.event_id,
       version: (this.anchor?.version ?? 0) + 1, versions };
   }
+  check(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>): ApiErrorCode | null {
+    return this.checkCase(this.read(entities, facts, input.reconciliation_id), input, entities);
+  }
+
+  private checkCase(current: ReconciliationCase | null, input: ReconciliationSubmitInput, entities: Entities): ApiErrorCode | null {
+    const conflict = checkReconciliationSubmission(current, input);
+    if (conflict !== null) return conflict;
+    if (!current || current.version >= Number.MAX_SAFE_INTEGER) return ApiErrorCode.PreconditionFailed;
+    if (input.finalize && !canFinalizeWait(current, entities)) return ApiErrorCode.PreconditionFailed;
+    return null;
+  }
+
   apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt): void {
-    const anchor = this.anchor;
-    if (!anchor || checkReconciliationSubmission(this.read(entities, facts), input) !== null) {
+    const current = this.read(entities, facts, input.reconciliation_id), anchor = this.anchor;
+    if (!current || !anchor || this.checkCase(current, input, entities) !== null) {
       throw new Error("Reconciliation submission does not match the published case.");
     }
+    const version = current.version + 1;
+    if (input.finalize) {
+      this.resolved.set(current.reconciliation_id.toLowerCase(), { ...current, version, status: ReconciliationStatus.Resolved });
+      for (const { task_id } of current.tasks) this.resolvedTasks.add(task_id);
+      this.anchor = null;
+      this.observations = [];
+      return;
+    }
     this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id })));
-    this.anchor = { ...anchor, version: anchor.version + 1 };
+    this.anchor = { ...anchor, version };
   }
 
   fork(): ReconciliationCaseLedger {
     const copy = new ReconciliationCaseLedger();
     copy.anchor = structuredClone(this.anchor);
     copy.observations = structuredClone(this.observations);
+    copy.resolved = new Map(this.resolved);
+    copy.resolvedTasks = new Set(this.resolvedTasks);
     return copy;
   }
-  read(entities: Entities, facts: Iterable<DurableFact>): ReconciliationCase | null {
+
+  summaries(entities: Entities, facts: Iterable<DurableFact>, scope: ReconciliationScope): ReconciliationSummary[] {
+    const items = scope === ReconciliationScope.Open ? [] : [...this.resolved.values()].map(summarize);
+    if (scope !== ReconciliationScope.Resolved) {
+      const current = this.read(entities, facts);
+      if (current) items.push(summarize(current));
+    }
+    return items;
+  }
+
+  read(entities: Entities, facts: Iterable<DurableFact>, id?: string): ReconciliationCase | null {
+    if (id !== undefined) {
+      const key = id.toLowerCase();
+      const saved = this.resolved.get(key);
+      if (saved) return structuredClone(saved);
+      if (this.anchor?.reconciliation_id.toLowerCase() !== key) return null;
+    }
     if (!this.anchor) return null;
-    const sources = collect(entities);
+    const sources = collect(entities, this.resolvedTasks);
     if (!sources) return null;
     const ids = affectedOperations(sources);
     const intents = new Map<string, { draft: Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>; event_id: string }>();

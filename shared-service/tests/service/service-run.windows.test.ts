@@ -1793,7 +1793,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.reserved).toEqual(initial.inventory.value.reserved); expect(saved.inventory.value.candidate?.remaining).toEqual(initial.inventory.value.remaining);
     expect(saved.reset_records).toHaveLength(0); expect(saved.intents).toHaveLength(0); expect(saved.device.value.communication_generation).toBeNull();
   }, 90000);
-  it("长等待退出后重启为中断，旧任务保留且继续占用名额", async () => {
+  it("长等待中断占用名额，人工结案后释放并可跨重启查询", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
     if (!credentials.valid) throw new Error("Invalid credentials fixture.");
@@ -1821,8 +1821,43 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const busy = createValidator(TaskSubmitResponseSchema)(await fresh.json());
     if (!busy.valid) throw new Error("Invalid busy response.");
     expect(busy.value).toMatchObject({ request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
-    expect((await task(next, token, task_id, TaskStatus.Interrupted)).progress).toEqual(before.progress);
+    const page = async (instance: Discovery, scope: string) => {
+      const response = await fetch(`http://127.0.0.1:${instance.port}/v1/reconciliations?scope=${scope}`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+      });
+      const checked = createValidator(ReconciliationListResponseSchema)(await response.json());
+      if (!checked.valid || !checked.value.data) throw new Error("Invalid reconciliation results.");
+      return checked.value.data.items;
+    };
+    const [open] = await page(next, "open");
+    if (!open) throw new Error("Missing open reconciliation case.");
+    const input = { finalize: true, observations: [], expected_reconciliation_version: open.version,
+      expected_device_state_version: open.device_state_version, reason: "确认纯等待任务结束", authorization_source: "测试授权" };
+    const file = join(runtime, "finalize-wait.json"), request_id = randomUUID();
+    await writeFile(file, JSON.stringify(input));
+    const finalize = () => cli(["reconciliation", "submit", "--runtime", runtime, "--observations", file,
+      "--reconciliation-id", open.reconciliation_id, "--service-instance-id", next.service_instance_id, "--request-id", request_id]).result;
+    const resolved = { ...open, version: open.version + 1, status: "resolved" };
+    const submitted = await finalize();
+    expect(submitted.code, submitted.text).toBe(0);
+    expect(submitted.value).toMatchObject({ value: { data: { status: "succeeded", result: { reconciliation_id: open.reconciliation_id,
+      device_state_version: open.device_state_version, status: "resolved", version: resolved.version, remaining_items: [] } } } });
+    expect((await finalize()).value).toMatchObject({ value: (submitted.value as { value: unknown }).value });
+    expect(await page(next, "open")).toEqual([]);
+    expect(await page(next, "resolved")).toEqual([resolved]);
+    expect(await task(next, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null });
+    const newTask = await fetch(`http://127.0.0.1:${next.port}/v1/tasks`, { method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
+        move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }) });
+    const submittedWait = createValidator(TaskSubmitResponseSchema)(await newTask.json());
+    if (!submittedWait.valid || !submittedWait.value.data?.task_id) throw new Error("Missing newly admitted task.");
+    await task(next, token, submittedWait.value.data.task_id, TaskStatus.Succeeded);
     await stopped(restarted, "SIGTERM");
+    const replayed = cli(["service", "run", "--runtime", runtime], true), last = await discovery(runtime, replayed, next.service_instance_id);
+    expect(await page(last, "all")).toEqual([resolved]);
+    expect(await task(last, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null });
+    await stopped(replayed, "SIGTERM");
   }, 120000);
   it("真实服务被终止后，新持有者退役旧发现并启动新实例，旧运行文件保持原值", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
