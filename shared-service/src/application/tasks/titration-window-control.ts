@@ -32,7 +32,7 @@ export function prepareTitrationWindowControl(task: SimulationTaskEntity, operat
   const now = new Date(now_ms).toISOString(), cancelled = operation.kind === TaskCommitOperation.Cancel;
   const pause = cancelled ? null : { pause_id: operation.pause_id, action_id: progress.action_id, reconciliation_id: null,
     locked: false as const, reason: PauseReason.ManualPause as const,
-    allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel],
+    allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] as const,
     required_items: [{ kind: TaskRequirementKind.VisionReady as const, vision_session_id: progress.vision_session_id }],
   };
   return immutableCopy({ event_type: JournalEventType.TaskControlCommitted, commit_id,

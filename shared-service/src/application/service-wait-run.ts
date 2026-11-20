@@ -31,12 +31,12 @@ export class ServiceWaitRun {
       && task.value.plan.move_list[task.value.action_index]?.action === ActionType.Wait;
   }
 
-  prepare(kind: WaitTaskControlOperation, input: WaitTaskControlInput, correlation: Correlation): LocalTaskRequest {
+  prepare(kind: WaitTaskControlOperation, input: WaitTaskControlInput, correlation: Correlation, next_id = this.options.uuid): LocalTaskRequest {
     const task = this.runner.status().task;
-    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version: input.expected_task_version, pause_id: this.options.uuid() }
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version: input.expected_task_version, pause_id: next_id() }
       : { kind, expected_task_version: input.expected_task_version };
     transitionLocalTask({ ...this.context(task), task }, operation, this.registry);
-    return { operation, commit_id: this.options.uuid(), correlation };
+    return { operation, commit_id: next_id(), correlation };
   }
 
   async control(request: LocalTaskRequest) {

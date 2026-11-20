@@ -5,7 +5,7 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { UvExecutionStatus, UvExecutionCode } from "../../src/application/tasks/uv-task-executor.js";
 import type { UvExecutionResult } from "../../src/application/tasks/uv-task-executor.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
@@ -111,6 +111,12 @@ describe("服务应用准入与后台驱动", () => {
     const task_id = first.record.task_id;
     await env.asleep.promise;
     const waiting = env.writer.readTask(task_id)!.value;
+    const controls = (purpose: ClientPurpose) => env.app.query(ServiceOperation.TaskGet, principal(purpose), { task_id });
+    const idsBeforeQuery = env.uuid.mock.calls.length, durableBeforeQuery = env.writer.status().last_durable_boundary;
+    expect(await controls(ClientPurpose.Mcp)).toMatchObject({ data: { allowed_operations: [TaskAllowedOperation.Pause, TaskAllowedOperation.Cancel] } });
+    expect(await controls(ClientPurpose.Vision)).toMatchObject({ status: "rejected", error: { code: "PERMISSION_DENIED" } });
+    expect(env.uuid.mock.calls.length).toBe(idsBeforeQuery);
+    expect(env.writer.status().last_durable_boundary).toEqual(durableBeforeQuery);
     const pauseInput = { task_id, expected_task_version: waiting.task_version };
     const paused = await env.app.controlWait(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput);
     expect(paused).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Paused } } });
@@ -121,6 +127,7 @@ describe("服务应用准入与后台驱动", () => {
     env.wake();
     expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Paused, progress: waiting.progress });
     const current = env.writer.readTask(task_id)!.value;
+    expect(await controls(ClientPurpose.Management)).toMatchObject({ data: { allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] } });
     expect(await env.app.controlWait(TaskCommitOperation.Resume, request(843), { task_id, expected_task_version: current.task_version }))
       .toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Running } } });
     await env.app.drain();

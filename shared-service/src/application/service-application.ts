@@ -3,7 +3,8 @@ import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../con
 import { QueryStatus, ServiceCapability, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
+import { titrationResumeState } from "./actions/titration-resume-state.js";
 import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
@@ -84,6 +85,11 @@ import type { WaitTaskControlInput, WaitTaskControlOperation, WaitTaskControlVie
 
 const validateWaitControl = createValidator(WaitTaskControlInputSchema);
 const validateWaitOperation = createValidator(WaitTaskControlOperationSchema);
+const taskOperationViews = [
+  [TaskCommitOperation.Pause, TaskAllowedOperation.Pause],
+  [TaskCommitOperation.Resume, TaskAllowedOperation.Resume],
+  [TaskCommitOperation.Cancel, TaskAllowedOperation.Cancel],
+] as const;
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
@@ -95,7 +101,7 @@ export type ServiceApplicationOptions = Readonly<{
   task_logs?: TaskLogQueryPort;
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
-  reconciliation?: (reconciliation_id: string) => ReconciliationCase | null;
+  reconciliation?: (reconciliation_id?: string) => ReconciliationCase | null;
   list_reconciliations?: (scope: ReconciliationScope) => readonly ReconciliationSummary[];
   check_reconciliation?: (input: ReconciliationSubmitInput) => ApiErrorCode | null;
   record_reconciliation?: RecordReconciliation;
@@ -152,14 +158,14 @@ class PlanPreviewQuery extends ServiceQuery<ServiceOperation.PlanPreview> {
   }
 }
 class TaskGetQuery extends ServiceQuery<ServiceOperation.TaskGet> {
-  constructor(options: ServiceApplicationOptions, private readonly view: (task: SimulationTaskEntity) => TaskView) { super(options); }
+  constructor(options: ServiceApplicationOptions, private readonly view: (task: SimulationTaskEntity, principal: Principal) => TaskView) { super(options); }
   override execute(principal: Principal, input: OperationInput<ServiceOperation.TaskGet>): QueryResult<OperationOutput<ServiceOperation.TaskGet>> {
     const invalid = this.options.authorize(principal, ServiceCapability.TaskRead);
     if (invalid) return { status: QueryStatus.Rejected, error: invalid };
     const checked = validateTaskGet(input);
     if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "任务标识无效。") };
     const task = this.options.store.readTask(checked.value.task_id.toLowerCase());
-    return task ? { status: QueryStatus.Ok, data: this.view(task) } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
+    return task ? { status: QueryStatus.Ok, data: this.view(task, principal) } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
   }
 }
 class TaskLogsQuery extends ServiceQuery<ServiceOperation.TaskLogsGet> {
@@ -311,7 +317,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
-      [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task) => this.view(task)),
+      [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task, principal) => this.view(task, principal)),
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
@@ -442,10 +448,10 @@ export class ServiceApplication implements ServiceApplicationPort {
       && task.value.progress?.action === ActionType.Titrate;
   }
   private prepareControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, input: WaitTaskControlInput,
-    correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
+    correlation: Correlation & { operation_id: string }, nextId = this.options.uuid): (() => Promise<SimulationTaskEntity | null>) | null {
     const wait = this.wait;
     if (wait?.task_id === task.entity_id && wait.runner.manages(task)) {
-      const request = wait.runner.prepare(kind, input, { ...correlation, task_id: task.entity_id, action_id: task.value.action_ids[task.value.action_index]! });
+      const request = wait.runner.prepare(kind, input, { ...correlation, task_id: task.entity_id, action_id: task.value.action_ids[task.value.action_index]! }, nextId);
       return async () => {
         const result = await wait.runner.control(request);
         if (result.status === LocalTaskRunStatus.Blocked) this.blocked.set(task.entity_id, result.code);
@@ -453,15 +459,15 @@ export class ServiceApplication implements ServiceApplicationPort {
       };
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
-    if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
+    if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation, nextId);
     if (hasDeviceBoundaryControl(action)) {
       const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
       if (unit ? !this.options.hasTaskUnitRegistration?.(task)
         : !boundary.paused(task) && !("idle" in boundary && boundary.idle(task))) return null;
       const { expected_task_version } = input;
-      const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+      const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
       const draft = boundary.prepare(task, operation, {
-        correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now(),
+        correlation, commit_id: nextId(), now_ms: this.options.clock.now(),
       });
       return async () => {
         const current = await this.publishControl(draft);
@@ -469,12 +475,12 @@ export class ServiceApplication implements ServiceApplicationPort {
         return current;
       };
     }
-    return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation) : null;
+    return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation, nextId) : null;
   }
   private prepareTitrationControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation,
-    expected_task_version: number, correlation: Correlation & { operation_id: string }) {
-    const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
-    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+    expected_task_version: number, correlation: Correlation & { operation_id: string }, nextId: () => string) {
+    const identity = { correlation, commit_id: nextId(), now_ms: this.options.clock.now() };
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
     const transferControl = titrationTransferControl(task);
     if (transferControl) {
       if (task.value.inflight_unit !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
@@ -508,10 +514,10 @@ export class ServiceApplication implements ServiceApplicationPort {
     return () => this.publishControl(draft);
   }
   private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
-    correlation: Correlation & { operation_id: string }): (() => Promise<SimulationTaskEntity | null>) | null {
+    correlation: Correlation & { operation_id: string }, nextId: () => string): (() => Promise<SimulationTaskEntity | null>) | null {
     if (uvActiveUnit(task.value) !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
-    const identity = { correlation, commit_id: this.options.uuid(), now_ms: this.options.clock.now() };
-    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
+    const identity = { correlation, commit_id: nextId(), now_ms: this.options.clock.now() };
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
     const draft = prepareUvTaskControl(task, operation, identity);
     return () => this.publishControl(draft);
   }
@@ -607,12 +613,53 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.background.add(pending);
     void pending.then(() => this.background.delete(pending));
   }
-  private view(entity: SimulationTaskEntity): TaskView {
+  private allowedOperations(task: SimulationTaskEntity, principal: Principal): TaskAllowedOperation[] {
+    const { task_id, pause, status } = task.value;
+    const operations: TaskAllowedOperation[] = [];
+    if ((pause?.locked || status === TaskStatus.Interrupted) && this.options.reconciliation_writable?.()
+      && !this.options.authorize(principal, ServiceCapability.ReconciliationSubmit)
+      && this.options.reconciliation?.()?.tasks.some(entry => entry.task_id === task_id)) operations.push(TaskAllowedOperation.Reconcile);
+    if (this.active !== task_id || !this.options.storage().writable || principal.purpose === ClientPurpose.Vision
+      || this.options.authorize(principal, ServiceCapability.TaskManage)) return operations;
+    operations.push(...this.availableControls(task, principal));
+    const titration = this.availableTitrationControl(task);
+    if (titration && !operations.includes(titration)) operations.push(titration);
+    return operations;
+  }
+  private availableControls(task: SimulationTaskEntity, principal: Principal): TaskAllowedOperation[] {
+    const { task_id, task_version } = task.value;
+    const operations: TaskAllowedOperation[] = [];
+    let previewSequence = 0;
+    const previewId = () => `00000000-0000-4000-8000-${(++previewSequence).toString(16).padStart(12, "0")}`;
+    const correlation = { operation_id: previewId(), request_id: previewId(), purpose: principal.purpose, session_id: principal.session_id };
+    const input = { task_id, expected_task_version: task_version };
+    for (const [kind, operation] of taskOperationViews) {
+      if (!this.taskControlAvailable(task, kind)) continue;
+      try { if (this.prepareControl(task, kind, input, correlation, previewId)) operations.push(operation); }
+      catch { /* The current state cannot prepare this control. */ }
+    }
+    return operations;
+  }
+  private availableTitrationControl(task: SimulationTaskEntity): TaskAllowedOperation | null {
+    const { task_id, pause, progress, cancel_intent, inflight_unit } = task.value;
+    if (this.blocked.get(task_id) !== ServiceTitrationTaskCode.TaskPaused || progress?.action !== ActionType.Titrate
+      || !pause || pause.locked || cancel_intent || inflight_unit !== null) return null;
+    try {
+      const device = this.options.context(task).device;
+      if (pause.reason === PauseReason.BudgetExhausted && device.value.unresolved_effects.length === 0) return TaskAllowedOperation.ReviseBudget;
+      if (this.options.titration_factory) {
+        titrationResumeState({ task, device });
+        return TaskAllowedOperation.Resume;
+      }
+    } catch { return null; }
+    return null;
+  }
+  private view(entity: SimulationTaskEntity, principal: Principal): TaskView {
     const task = entity.value;
     return { schema_version: task.schema_version, task_id: task.task_id, mock: task.mock, status: task.status,
       task_version: task.task_version, plan_revision: task.plan_revision, progress_seq: task.progress_seq, action_index: task.action_index,
       progress: task.progress, pause: task.pause, budgets: task.budgets, inflight_unit: task.inflight_unit,
       created_at: task.created_at, updated_at: task.updated_at, started_at: task.started_at, finished_at: task.finished_at,
-      allowed_operations: [], execution_blocked: this.blocked.get(entity.entity_id) ?? null };
+      allowed_operations: this.allowedOperations(entity, principal), execution_blocked: this.blocked.get(entity.entity_id) ?? null };
   }
 }

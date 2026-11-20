@@ -1814,7 +1814,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered.progress).toEqual(before.progress);
-    expect(recovered.execution_blocked).toBe("RECOVERY_REQUIRED");
+    expect(recovered).toMatchObject({ execution_blocked: "RECOVERY_REQUIRED", allowed_operations: ["reconcile"] });
     const fresh = await fetch(`http://127.0.0.1:${next.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }), signal: AbortSignal.timeout(10000) });
@@ -1845,7 +1845,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await finalize()).value).toMatchObject({ value: (submitted.value as { value: unknown }).value });
     expect(await page(next, "open")).toEqual([]);
     expect(await page(next, "resolved")).toEqual([resolved]);
-    expect(await task(next, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null });
+    expect(await task(next, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null, allowed_operations: [] });
     const newTask = await fetch(`http://127.0.0.1:${next.port}/v1/tasks`, { method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
@@ -1856,7 +1856,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await stopped(restarted, "SIGTERM");
     const replayed = cli(["service", "run", "--runtime", runtime], true), last = await discovery(runtime, replayed, next.service_instance_id);
     expect(await page(last, "all")).toEqual([resolved]);
-    expect(await task(last, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null });
+    expect(await task(last, token, task_id, TaskStatus.Interrupted)).toEqual({ ...recovered, execution_blocked: null, allowed_operations: [] });
     await stopped(replayed, "SIGTERM");
   }, 120000);
   it("真实服务被终止后，新持有者退役旧发现并启动新实例，旧运行文件保持原值", async () => {

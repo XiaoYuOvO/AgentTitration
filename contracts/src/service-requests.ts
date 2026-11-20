@@ -18,7 +18,7 @@ export enum ServiceCapability {
   DataEdit = "data_edit", ConfigRead = "config_read", ConfigManage = "config_manage", CredentialsManage = "credentials_manage",
   ServiceShutdown = "service_shutdown", ReconciliationSubmit = "reconciliation_submit", VisionBusiness = "vision_business", NativeCommand = "native_command",
 }
-import { TaskStatus } from "./task-state.js";
+import { TaskAllowedOperation, TaskStatus } from "./task-state.js";
 import { RequestStatus, StartupStatus } from "./runtime.js";
 import { DeviceMode } from "./simulation.js";
 export enum StorageStatus {
@@ -74,7 +74,7 @@ export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Li
 export const TaskViewSchema = Type.Object({
   ...Type.Pick(SimulationTaskSchema, ["schema_version", "task_id", "mock", "status", "task_version", "plan_revision", "progress_seq",
     "action_index", "progress", "pause", "budgets", "inflight_unit", "created_at", "updated_at", "started_at", "finished_at"]).properties,
-  allowed_operations: Type.Tuple([]), execution_blocked: Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()]),
+  allowed_operations: Type.Array(Type.Enum(TaskAllowedOperation), { uniqueItems: true }), execution_blocked: Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()]),
 }, { additionalProperties: false });
 export const RequestRecordSchema = Type.Object({ purpose: Purpose, request_id: Uuid, service_instance_id: Uuid,
   operation: Type.String({ minLength: 1, maxLength: 256 }), request_registered: Type.Literal(true),

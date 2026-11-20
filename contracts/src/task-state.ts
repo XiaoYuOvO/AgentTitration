@@ -32,6 +32,7 @@ export enum TaskRequirementKind {
   StorageVerification = "storage_verification",
 }
 export enum TaskAllowedOperation {
+  Pause = "pause",
   Resume = "resume",
   Cancel = "cancel",
   ReviseBudget = "revise_budget",

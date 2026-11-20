@@ -168,7 +168,7 @@ class ReconciliationTool extends ToolHandler<typeof GetDeviceReconciliationSchem
 }
 class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconciliationSchema> {
   readonly name = McpToolName.SubmitDeviceReconciliation;
-  readonly description = "登记历史影响的人工处置。";
+  readonly description = "登记历史影响的人工处置，或结案纯等待中断。";
   constructor(connect: Connect) { super(SubmitDeviceReconciliationSchema, connect); }
   override async execute(input: Static<typeof SubmitDeviceReconciliationSchema>, signal: AbortSignal): Promise<CallToolResult> {
     const { reconciliation_id, service_instance_id: expected, request_id: provided, ...body } = input;
@@ -265,7 +265,7 @@ class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
 }
 class ResumeExecutionTool extends ToolHandler<typeof ResumeControlSchema> {
   readonly name = McpToolName.ResumeExecution;
-  readonly description = "恢复全等待任务或预算已修订的滴定任务。";
+  readonly description = "按当前任务状态恢复执行。滴定视觉窗口恢复另需计划修订和暂停标识。";
   constructor(connect: Connect) { super(ResumeControlSchema, connect); }
   override execute(input: Static<typeof ResumeControlSchema>, signal: AbortSignal): Promise<CallToolResult> {
     return submitTaskControl(this.connect, input, TaskCommitOperation.Resume, signal);
@@ -304,9 +304,9 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.GetExecutionStatus]: new ExecutionStatusTool(connect),
     [McpToolName.GetRequestStatus]: new RequestStatusTool(connect),
     [McpToolName.GetLabDiagnostics]: new DiagnosticsTool(connect),
-    [McpToolName.PauseExecution]: new WaitControlTool(connect, McpToolName.PauseExecution, TaskCommitOperation.Pause, "暂停全等待任务。"),
+    [McpToolName.PauseExecution]: new WaitControlTool(connect, McpToolName.PauseExecution, TaskCommitOperation.Pause, "请求暂停任务，在当前动作允许的边界生效。"),
     [McpToolName.ResumeExecution]: new ResumeExecutionTool(connect),
-    [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "取消全等待任务。"),
+    [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "请求取消任务，在当前动作允许的边界结束执行。"),
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
