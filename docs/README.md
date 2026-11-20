@@ -37,7 +37,7 @@
 - [C# 泵接口兼容](<spec/csharp-pump-compatibility.md>)：IPumpDevice 方法映射、独立计量与最小对接范围。
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [设备人工核对](<spec/reconciliation.md>)：逐项核对、余液声明、设备解锁与故障任务结束。
-- [服务发现与启动协作](<spec/service-discovery.md>)：运行目录、动态端口、发现信息和客户端连接。
+- [服务发现与启动协作](<spec/service-discovery.md>)覆盖运行目录、动态端口、发现信息和客户端连接。[管理停机规格](<../shared-service/docs/spec/service-shutdown.md>)规定退出受理、阻塞对象与目录锁释放确认。
 - [AT1 词汇表](<spec/at1-glossary.md>)：运动许可、通信与运动状态、执行单元、停止和业务提交。
 - [AT1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
 - [AT1 工程映射](<spec/at1-engineering.md>)：资源集合、结果包装与独立模拟配置。
