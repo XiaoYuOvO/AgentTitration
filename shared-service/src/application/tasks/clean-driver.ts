@@ -14,7 +14,8 @@ import type { CleanDriverContext, CleanDriverExecutors, CleanDriverScope } from 
 import type { CleanDriverStep } from "./clean-driver-stages.js";
 import type { WaterDispensePositionAnchor } from "./water-dispense-execution.js";
 
-type Session<A extends CleanDriverAction> = Readonly<{ request: CleanDriverRequest<A>; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
+type Session<A extends CleanDriverAction> = Readonly<{ request: CleanDriverRequest<A>; definition: ValidatedTaskDefinition; epoch: number; generation: string;
+  anchor: WaterDispensePositionAnchor | null }>;
 export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
   private readonly options: CleanDriverOptions;
   private readonly executors: CleanDriverExecutors<A>;
@@ -43,7 +44,7 @@ export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
     catch (error) { if (error instanceof CleanDriverError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
     const gate = this.options.authorization(), generation = context.device.value.communication_generation;
     check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
-    const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation };
+    const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation, anchor: null };
     this.ready(session); this.deadline = null; return this.run(context, { ...session, request });
   }
   private ready(session: Session<A>): void {
@@ -56,22 +57,22 @@ export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
       && next.device.version === context.device.version + device_delta, Code.StateChanged); return next;
   }
   private async run(initial: CleanDriverContext<A>, session: Session<A>): Promise<CleanDriverResult> {
-    let context = initial, anchor: WaterDispensePositionAnchor | null = null;
+    let context = initial, anchor = session.anchor;
     for (;;) {
       this.ready(session); this.stage = context.clean.stage;
       const step: CleanDriverStep = await this.scope.stages[this.stage].run(context, { options: this.options, request: session.request, storage_epoch: session.epoch, anchor, ...this.executors });
       if (step.done) { const next = this.read(context, session, 0, 0); check(anchor !== null, Code.StateChanged); this.continuation = null;
         return { status: Status.Succeeded, task: structuredClone(next.task), position_anchor: structuredClone(anchor) }; }
-      if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = session; this.deadline = step.deadline_at;
+      if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = { ...session, anchor }; this.deadline = step.deadline_at;
         return { status: Status.Waiting, task: structuredClone(next.task), deadline_at: step.deadline_at, remaining_ms: step.remaining_ms }; }
       if (!step.ok) return this.block(step.code);
       const published = this.options.store.readTask(context.task.entity_id);
       if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
       if (published && (cleanPausedBoundary(published) || addPausedCleanBoundary(published) || dropwisePausedCleanBoundary(published))) {
-        this.continuation = session;
+        this.continuation = { ...session, anchor: step.anchor };
         return { status: Status.Paused, task: published };
       }
-      const resumed = cleanSettlesControl(context.clean.stage) && published?.version === context.task.version + 4;
+      const resumed = step.task_delta === 2 && cleanSettlesControl(context.clean.stage) && published?.version === context.task.version + 4;
       context = this.read(context, session, resumed ? 4 : step.task_delta, step.device_delta); anchor = step.anchor;
     }
   }

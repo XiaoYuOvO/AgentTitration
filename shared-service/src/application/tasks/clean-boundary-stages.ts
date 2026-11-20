@@ -10,13 +10,19 @@ export function cleanControlledUnit(unit: Inflight, stage: CleanStage | undefine
   if (stage === CleanStage.Aspirate) {
     return unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe;
   }
+  if (stage === CleanStage.Waste) return unit.command.operation === NativeOperation.MoveXy;
+  if (stage === CleanStage.Lift || stage === CleanStage.Lower || stage === CleanStage.LiftAfter) {
+    return unit.command.operation === NativeOperation.MoveZ;
+  }
   return unit.command.operation === NativeOperation.Valve && (stage === CleanStage.IntakeValve || stage === CleanStage.DispenseValve);
 }
 
 export function isCleanBoundaryStage(stage: CleanStage | undefined): boolean {
-  return stage === CleanStage.Aspirate || stage === CleanStage.Settle || stage === CleanStage.ParallelDispense || stage === CleanStage.LiftAfter;
+  return stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.IntakeValve || stage === CleanStage.Done
+    || stage === CleanStage.Aspirate || stage === CleanStage.Settle || stage === CleanStage.ParallelDispense || stage === CleanStage.LiftAfter;
 }
 
 export function cleanSettlesControl(stage: CleanStage): boolean {
-  return stage === CleanStage.IntakeValve || stage === CleanStage.Aspirate || stage === CleanStage.DispenseValve || stage === CleanStage.ParallelDispense;
+  return stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.LiftAfter
+    || stage === CleanStage.IntakeValve || stage === CleanStage.Aspirate || stage === CleanStage.DispenseValve || stage === CleanStage.ParallelDispense;
 }

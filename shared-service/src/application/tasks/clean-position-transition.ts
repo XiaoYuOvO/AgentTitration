@@ -1,12 +1,12 @@
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
-import { sameValue } from "../../domain/collections.js";
+import { settleControlledPosition } from "./controlled-position-settlement.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { CleanPositionContext } from "../actions/clean-position.js";
 import { PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { PostCleanLiftAfterContext } from "../actions/post-clean-lift-after.js";
-import { createPositionUnit, positionIdentity, positionResources, positionTransition, projectPositionDevice,
+import { createPositionUnit, positionIdentity, positionResources, positionTransition,
   requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "./position-transition-support.js";
 
@@ -35,10 +35,6 @@ export class CleanPositionReservation {
       updatedPositionTask(before.task, pending, unit, input.now_ms), reservePositionDevice(before.device, unit.command), []));
   }
   settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
-    const [taskChange, deviceChange] = this.reservation.changes;
-    requirePosition(sameValue(current.task, taskChange.replacement) && sameValue(current.device, deviceChange.replacement));
-    const device = projectPositionDevice(this.before.device, current.device, this.unit, binding, saved, commit_id);
-    const progress: Parent = { ...this.unit.next_progress, dependency_versions: this.before.dependencies(device) };
-    return positionTransition(EffectCommitPhase.Settle, this.unit, current, updatedPositionTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    return settleControlledPosition(this, this.before, current, binding, saved, commit_id);
   }
 }

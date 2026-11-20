@@ -61,7 +61,9 @@ if (isMainThread) {
             if (process.send && position && !positionSelected && input.correlation.task_id && (!${valveAfterClean} || cleanGroupSeen)) {
               const { operation, params } = input.command;
               if (operation === 'PMOVE' && params.pump === 'SYRINGE' && params.delta_steps < 0) dispensed = true;
-              if ((position === 'move' && operation === 'MXY') || (position === 'lift-after' && dispensed && operation === 'MZ')) {
+              if ((position === 'move' && operation === 'MXY')
+                || (position === 'lift-after' && dispensed && operation === 'MZ')
+                || (position === 'clean-lift-after' && cleanGroupSeen && operation === 'MZ')) {
                 positionSelected = true;
                 globalThis.atFixtureRegistrationNotices ??= new Map();
                 globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_position_registered');

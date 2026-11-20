@@ -36,8 +36,9 @@ import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snap
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { AddStage, DropwiseStage, ShakeStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
-import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
+import { CleanStage, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
+import { resolveTransferPosition } from "../../src/domain/transfer-location.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
@@ -727,6 +728,47 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "95000000" : "93250000", denominator: "1" });
     expect(saved.device.value.liquid_path.valve.output_us.value).toBe(cancel && intake ? valve.intake_us : valve.dispense_us);
     if (intake && cancel) expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "5000000", denominator: "1" });
+  }, 120000);
+  it.each(["clean-lift-after", "move"] as const)("清洗定位结算边界（%s）", async mode => {
+    const cancel = mode === "move", action = cancel ? ActionType.Add : ActionType.Clean;
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
+      snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
+      credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
+    const clean = cancel ? snapshot.value.actions.pre_clean : snapshot.value.actions.standalone_clean;
+    if (!clean) throw new Error("Missing clean configuration.");
+    const waste = resolveTransferPosition(snapshot.value, { kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
+    const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-position", mode);
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href, 110000), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!; await ready(found, token);
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(70000) });
+    const plan = join(runtime, "clean-position-plan.json");
+    const move = cancel ? { action, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.0025, target_tube: 0, post_clean_count: 0 } : { action, cycles: 1 };
+    await writeFile(plan, JSON.stringify({ move_list: [move], ...(cancel ? { initial_volumes_ml: { "0": 0 } } : {}) }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
+    expect((await registered)[0]).toBe("water_position_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    expect(active.inflight_unit).toMatchObject({ command: { operation: cancel ? NativeOperation.MoveXy : NativeOperation.MoveZ } });
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
+    running.child.send("water_position_control_committed");
+    const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
+    const next = cancel ? { stage: AddStage.PreClean, clean_progress: { stage: CleanStage.Lower } } : { stage: CleanStage.Done, completed: false };
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action, ...next } });
+    if (!cancel) {
+      await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
+    expect(intents.at(-1)?.correlation.operation_id).toBe(active.inflight_unit?.operation_id);
+    expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
+    expect(saved.device.value.resources).toMatchObject({ X: { position: { value: waste.x_steps } }, Y: { position: { value: waste.y_steps } }, Z: { position: { value: 0 } } });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: cancel ? "100000000" : "93250000", denominator: "1" });
+    expect(saved.clean_records.filter(record => record.correlation.task_id === task_id)).toHaveLength(cancel ? 0 : 1);
   }, 120000);
   it.each([ActionType.Add, ActionType.Dropwise] as const)("真实 CLI 在药品泵结算边界恢复和取消（%s）", async action => {
     const dropwise = action === ActionType.Dropwise;

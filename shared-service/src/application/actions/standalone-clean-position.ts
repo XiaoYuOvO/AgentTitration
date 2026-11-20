@@ -29,7 +29,7 @@ export class StandaloneCleanPositionContext {
     check(isStage(progress.stage) && progress.cycle_index === 0 && progress.deadline_at === null);
     return new StandaloneCleanPositionContext(context, progress.stage);
   }
-  dependencies() { return intakeDependencyVersions(this.device, []); }
+  dependencies(device = this.device) { return intakeDependencyVersions(device, []); }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): StandaloneCleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
