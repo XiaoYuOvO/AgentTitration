@@ -12,7 +12,7 @@ export enum ReconciliationItemKind {
   Stopped = "stopped", AxisReference = "axis_reference", ValveState = "valve_state", SyringeContents = "syringe_contents",
   TargetContents = "target_contents", SourceStock = "source_stock", HistoricalEffect = "historical_effect",
 }
-export enum ReconciliationBasis { OperatorDeclared = "operator_declared" }
+export enum ReconciliationBasis { OperatorDeclared = "operator_declared", DeviceVerified = "device_verified" }
 export enum HistoricalEffectDisposition {
   OperatorAccounted = "operator_accounted",
   UnreconstructableAcknowledged = "unreconstructable_acknowledged",
@@ -22,11 +22,20 @@ export const HistoricalEffectObservationSchema = Type.Object({
   basis: Type.Literal(ReconciliationBasis.OperatorDeclared), disposition: Type.Enum(HistoricalEffectDisposition),
   observed_at: Timestamp, note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]),
 }, { additionalProperties: false });
-const savedObservation = Type.Object({ observation: HistoricalEffectObservationSchema, event_id: Uuid }, { additionalProperties: false });
+const stoppedObservation = Type.Object({
+  kind: Type.Literal(ReconciliationItemKind.Stopped), resource_id: StateResourceSchema, stopped: Type.Literal(true),
+  basis: Type.Literal(ReconciliationBasis.DeviceVerified), observed_at: Timestamp,
+  note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([Uuid]),
+}, { additionalProperties: false });
+export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation]);
+export type ReconciliationObservation = DeepReadonly<Static<typeof ReconciliationObservationSchema>>;
+const savedObservation = Type.Object({ observation: ReconciliationObservationSchema, event_id: Uuid,
+  device_state_version: Type.Optional(PositiveInteger), service_instance_id: Type.Optional(Uuid) }, { additionalProperties: false });
 export type SavedReconciliationObservation = DeepReadonly<Static<typeof savedObservation>>;
 const nullableId = Type.Union([Uuid, Type.Null()]);
 const item = Type.Union([
-  Type.Object({ kind: Type.Literal(ReconciliationItemKind.Stopped), resource_id: StateResourceSchema }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal(ReconciliationItemKind.Stopped), resource_id: StateResourceSchema,
+    evidence_id: Type.Optional(Uuid) }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: StateResourceSchema }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.ValveState), resource_id: Type.Literal(DeviceResource.Valve) }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.SyringeContents), resource_id: Type.Literal(DeviceResource.Syringe) }, { additionalProperties: false }),

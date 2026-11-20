@@ -154,11 +154,15 @@ export class BusinessCommitState {
   private visionProjects = new Map<string, VisionProjectSnapshot>();
   private reconciliation = new ReconciliationCaseLedger();
 
-  readReconciliation(reconciliation_id?: string) { return this.reconciliation.read(this.entities, this.facts.values(), reconciliation_id); }
+  readReconciliation(reconciliation_id?: string, service_instance_id?: string) {
+    return this.reconciliation.read(this.entities, this.facts.values(), reconciliation_id, service_instance_id);
+  }
   listReconciliations(scope: ReconciliationScope) { return this.reconciliation.summaries(this.entities, this.facts.values(), scope); }
-  checkReconciliation(input: ReconciliationSubmitInput) { return this.reconciliation.check(input, this.entities, this.facts.values()); }
-  publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt): void {
-    this.reconciliation.apply(input, this.entities, this.facts.values(), receipt);
+  checkReconciliation(input: ReconciliationSubmitInput, service_instance_id: string) {
+    return this.reconciliation.check(input, this.entities, this.facts.values(), service_instance_id);
+  }
+  publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt, service_instance_id: string): void {
+    this.reconciliation.apply(input, this.entities, this.facts.values(), receipt, service_instance_id);
   }
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();

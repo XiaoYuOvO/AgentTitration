@@ -12,10 +12,16 @@ export function checkReconciliationSubmission(current: ReconciliationCase | null
   }
   const active = current.tasks.find(({ status }) => status === TaskStatus.Paused);
   if (active?.task_version !== input.expected_task_version) return ApiErrorCode.TaskVersionConflict;
-  const remaining = new Set(current.remaining_items.flatMap(item => item.kind === ReconciliationItemKind.HistoricalEffect
-    ? [item.operation_id.toLowerCase()] : []));
+  const remaining = new Set(current.remaining_items.flatMap(item => {
+    if (item.kind === ReconciliationItemKind.HistoricalEffect) return [`${item.kind}/${item.operation_id.toLowerCase()}`];
+    if (item.kind === ReconciliationItemKind.Stopped && item.evidence_id) return [`${item.kind}/${item.resource_id}/${item.evidence_id.toLowerCase()}`];
+    return [];
+  }));
   for (const observation of input.observations) {
-    if (!remaining.delete(observation.operation_id.toLowerCase()) || !observation.note.trim()) return ApiErrorCode.ValidationFailed;
+    const key = observation.kind === ReconciliationItemKind.HistoricalEffect
+      ? `${observation.kind}/${observation.operation_id.toLowerCase()}`
+      : `${observation.kind}/${observation.resource_id}/${observation.evidence_ids[0].toLowerCase()}`;
+    if (!remaining.delete(key) || !observation.note.trim()) return ApiErrorCode.ValidationFailed;
   }
   return null;
 }

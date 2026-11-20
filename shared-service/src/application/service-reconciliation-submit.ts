@@ -8,7 +8,7 @@ import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import type { ApiError, RequestContext } from "../../../contracts/src/runtime.js";
 import { ServiceCapability } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ReconciliationStatus } from "../../../contracts/src/reconciliation-query.js";
+import { ReconciliationItemKind, ReconciliationStatus } from "../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationCase } from "../../../contracts/src/reconciliation-query.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, AdmissionResult, SerialCoordinator } from "../ports/admission.js";
@@ -36,7 +36,9 @@ export class ServiceReconciliationSubmission {
     const checked = validate(input);
     if (!checked.valid) return Promise.resolve(rejected(error(ApiErrorCode.ValidationFailed, "核对登记参数无效。")));
     const payload = { ...checked.value, reconciliation_id: checked.value.reconciliation_id.toLowerCase(),
-      observations: checked.value.observations.map(item => ({ ...item, operation_id: item.operation_id.toLowerCase() })) };
+      observations: checked.value.observations.map(item => item.kind === ReconciliationItemKind.HistoricalEffect
+        ? { ...item, operation_id: item.operation_id.toLowerCase() }
+        : { ...item, evidence_ids: [item.evidence_ids[0].toLowerCase()] as const }) };
     const permitted = () => this.options.authorize(context.principal, ServiceCapability.ReconciliationSubmit)
       ?? (reconciliation_writable() ? null : unavailable());
     return this.serial.run(() => this.options.admission.admit<ReconciliationSubmitted>({ context, operation: ReconciliationOperation.Submit,

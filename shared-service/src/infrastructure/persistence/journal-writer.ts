@@ -493,9 +493,9 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
 
   readVisionProjects() { return this.business.readVisionProjects(); }
-  readReconciliation(reconciliation_id?: string) { return this.business.readReconciliation(reconciliation_id); }
+  readReconciliation(reconciliation_id?: string) { return this.business.readReconciliation(reconciliation_id, this.options.service_instance_id); }
   listReconciliations(scope: ReconciliationScope) { return this.business.listReconciliations(scope); }
-  checkReconciliation(input: ReconciliationSubmitInput) { return this.business.checkReconciliation(input); }
+  checkReconciliation(input: ReconciliationSubmitInput) { return this.business.checkReconciliation(input, this.options.service_instance_id); }
 
   recordReconciliation(draft: ReconciliationSubmitDraft, authorized: () => boolean): Promise<WriteResult> {
     const denied = this.admissionError();
@@ -506,11 +506,11 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.fault) return this.fault;
       if (this.recoveryPending || !authorized()) return this.rejected("Reconciliation requires current authorization and verified storage.");
       const input = checked.value.payload;
-      if (this.business.checkReconciliation(input) !== null) {
+      if (this.checkReconciliation(input) !== null) {
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
       }
       const result = await this.append(checked.value);
-      if (result.status === WriteStatus.Durable) this.business.publishReconciliation(input, result.receipt);
+      if (result.status === WriteStatus.Durable) this.business.publishReconciliation(input, result.receipt, this.options.service_instance_id);
       return result;
     });
   }

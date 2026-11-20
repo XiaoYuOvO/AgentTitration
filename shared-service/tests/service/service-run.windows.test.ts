@@ -1388,8 +1388,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const observation = { kind: ReconciliationItemKind.HistoricalEffect, operation_id, basis: ReconciliationBasis.OperatorDeclared,
       disposition: HistoricalEffectDisposition.UnreconstructableAcknowledged, observed_at: new Date().toISOString(),
       note: "已核对现场，原段执行量无法重建。", evidence_ids: [] };
+    const stop = beforeRestart.remaining_items.find(item => item.kind === ReconciliationItemKind.Stopped && item.resource_id === DeviceResource.Syringe);
+    if (stop?.kind !== ReconciliationItemKind.Stopped || !stop.evidence_id) throw new Error("Missing current HALT stop evidence.");
+    const stopObservation = { kind: ReconciliationItemKind.Stopped, resource_id: stop.resource_id, stopped: true,
+      basis: ReconciliationBasis.DeviceVerified, observed_at: observation.observed_at, note: "核对两块控制板停止结果", evidence_ids: [stop.evidence_id] };
     const input = { expected_reconciliation_version: beforeRestart.version, expected_device_state_version: beforeRestart.device_state_version,
-      expected_task_version: paused.task_version, observations: [observation], reason: "登记现场核对", authorization_source: "测试授权" };
+      expected_task_version: paused.task_version, observations: [observation, stopObservation], reason: "登记现场核对", authorization_source: "测试授权" };
     const request_id = randomUUID(), file = join(runtime, "reconciliation-observations.json");
     await writeFile(file, JSON.stringify(input));
     const submit = (id: string) => cli(["reconciliation", "submit", "--runtime", runtime, "--observations", file,
@@ -1399,12 +1403,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       body: JSON.stringify({ ...input, service_instance_id: found.service_instance_id, request_id }), signal: AbortSignal.timeout(10000),
     });
     expect(denied.status).toBe(403);
+    await writeFile(file, JSON.stringify({ ...input, observations: [observation, { ...stopObservation, evidence_ids: [randomUUID()] }] }));
+    expect((await submit(randomUUID())).value).toMatchObject({ value: { request_registered: false, error: { code: "VALIDATION_FAILED" } } });
+    await writeFile(file, JSON.stringify(input));
     const recorded = await submit(request_id);
     expect(recorded.code, recorded.text).toBe(0);
     expect(recorded.value).toMatchObject({ value: { request_registered: true, data: { status: "succeeded" } } });
     const receipt = recorded.value as { value: { data: { result: unknown } } };
     const result = createValidator(ReconciliationSubmittedSchema)(receipt.value.data.result);
     expect(result.valid).toBe(true);
+    if (!result.valid) throw new Error("Invalid reconciliation result.");
+    expect(result.value.remaining_items).not.toContainEqual(stop);
     expect(receipt.value.data.result).toMatchObject({ version: beforeRestart.version + 1,
       device_state_version: beforeRestart.device_state_version });
     expect((await submit(request_id)).value).toMatchObject({ value: receipt.value });
@@ -1428,8 +1437,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(afterRestart.version).toBeGreaterThan(beforeRestart.version);
     expect(afterRestart.operations).toContainEqual({ operation_id, task_id, event_id: intent!.event_id,
       request_id: intent!.correlation.request_id ?? null });
-    expect(afterRestart.observations).toEqual([{ observation, event_id: expect.any(String) }]);
+    expect(afterRestart.observations).toEqual([{ observation, event_id: expect.any(String) },
+      { observation: stopObservation, event_id: expect.any(String), device_state_version: beforeRestart.device_state_version,
+        service_instance_id: found.service_instance_id }]);
     expect(afterRestart.remaining_items).not.toContainEqual({ kind: ReconciliationItemKind.HistoricalEffect, operation_id });
+    expect(afterRestart.remaining_items).toContainEqual({ kind: ReconciliationItemKind.Stopped, resource_id: DeviceResource.Syringe });
     await stopped(restarted);
     const replayed = await state(runtime, device_id, source.source_id, task_id);
     expect(replayed.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });

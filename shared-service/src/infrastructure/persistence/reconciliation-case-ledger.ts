@@ -13,6 +13,8 @@ import type { SimulationBusinessEntity } from "../../../../contracts/src/simulat
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
+import { latestReconciliationStop } from "./reconciliation-stop-evidence.js";
+import type { ReconciliationIntent, ReconciliationStop } from "./reconciliation-stop-evidence.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
@@ -31,7 +33,7 @@ function affectedOperations({ device, tasks, inventories }: Sources): Set<string
   for (const { value } of tasks) if (value.inflight_unit) ids.add(value.inflight_unit.operation_id);
   return ids;
 }
-function remaining(sources: Sources, ids: Set<string>, intents: readonly SendIntentPayload[]): ReconciliationItem[] {
+function remaining(sources: Sources, ids: Set<string>, intents: readonly SendIntentPayload[], stop: ReconciliationStop | null): ReconciliationItem[] {
   const items: ReconciliationItem[] = [...ids].map(operation_id => ({ kind: ReconciliationItemKind.HistoricalEffect, operation_id }));
   for (const { value } of sources.inventories) items.push({ kind: ReconciliationItemKind.SourceStock, source_id: value.source_id, batch_id: value.batch_id });
   const { device } = sources;
@@ -43,12 +45,13 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
     }
     if (resource_id === DeviceResource.System || resource_id === DeviceResource.Platform) continue;
     const state = device.value.resources[resource_id];
-    if (state.stopped.value !== true) items.push({ kind: ReconciliationItemKind.Stopped, resource_id });
+    items.push({ kind: ReconciliationItemKind.Stopped, resource_id, ...(stop ? { evidence_id: stop.event_id } : {}) });
     if (state.reference.knowledge === PhysicalKnowledge.Unknown || state.position.knowledge === PhysicalKnowledge.Unknown) {
       items.push({ kind: ReconciliationItemKind.AxisReference, resource_id });
     }
   }
-  if (ids.size > 0 && resources.size === 0) items.push({ kind: ReconciliationItemKind.Stopped, resource_id: DeviceResource.System });
+  if (ids.size > 0 && resources.size === 0) items.push({ kind: ReconciliationItemKind.Stopped, resource_id: DeviceResource.System,
+    ...(stop ? { evidence_id: stop.event_id } : {}) });
   if (resources.has(DeviceResource.Syringe) && device.value.liquid_path.syringe_contents.knowledge === PhysicalKnowledge.Unknown) {
     items.push({ kind: ReconciliationItemKind.SyringeContents, resource_id: DeviceResource.Syringe });
   }
@@ -67,6 +70,15 @@ function canFinalizeWait(current: ReconciliationCase, entities: Entities): boole
       && task.value.budgets.every(budget => budget.reserved_steps === "0")
       && task.value.plan.move_list.every(action => action.action === ActionType.Wait);
   });
+}
+function coversItem(item: ReconciliationItem, saved: SavedReconciliationObservation, deviceVersion: number, stop: ReconciliationStop | null): boolean {
+  const { observation } = saved;
+  if (item.kind === ReconciliationItemKind.HistoricalEffect && observation.kind === item.kind) {
+    return observation.operation_id.toLowerCase() === item.operation_id.toLowerCase();
+  }
+  if (item.kind !== ReconciliationItemKind.Stopped || observation.kind !== item.kind || !stop) return false;
+  return item.resource_id === observation.resource_id && saved.device_state_version === deviceVersion
+    && saved.service_instance_id === stop.service_instance_id && observation.evidence_ids[0].toLowerCase() === stop.event_id.toLowerCase();
 }
 function summarize({ reconciliation_id, status, version, device_id, device_state_version }: ReconciliationCase): ReconciliationSummary {
   return { reconciliation_id, status, version, device_id, device_state_version };
@@ -93,8 +105,8 @@ export class ReconciliationCaseLedger {
     this.anchor = { reconciliation_id: this.anchor?.reconciliation_id ?? receipt.event_id,
       version: (this.anchor?.version ?? 0) + 1, versions };
   }
-  check(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>): ApiErrorCode | null {
-    return this.checkCase(this.read(entities, facts, input.reconciliation_id), input, entities);
+  check(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, service_instance_id: string): ApiErrorCode | null {
+    return this.checkCase(this.read(entities, facts, input.reconciliation_id, service_instance_id), input, entities);
   }
 
   private checkCase(current: ReconciliationCase | null, input: ReconciliationSubmitInput, entities: Entities): ApiErrorCode | null {
@@ -105,8 +117,8 @@ export class ReconciliationCaseLedger {
     return null;
   }
 
-  apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt): void {
-    const current = this.read(entities, facts, input.reconciliation_id), anchor = this.anchor;
+  apply(input: ReconciliationSubmitInput, entities: Entities, facts: Iterable<DurableFact>, receipt: DurableReceipt, service_instance_id: string): void {
+    const current = this.read(entities, facts, input.reconciliation_id, service_instance_id), anchor = this.anchor;
     if (!current || !anchor || this.checkCase(current, input, entities) !== null) {
       throw new Error("Reconciliation submission does not match the published case.");
     }
@@ -118,7 +130,8 @@ export class ReconciliationCaseLedger {
       this.observations = [];
       return;
     }
-    this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id })));
+    this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id,
+      ...(observation.kind === ReconciliationItemKind.Stopped ? { device_state_version: current.device_state_version, service_instance_id } : {}) })));
     this.anchor = { ...anchor, version };
   }
 
@@ -140,7 +153,7 @@ export class ReconciliationCaseLedger {
     return items;
   }
 
-  read(entities: Entities, facts: Iterable<DurableFact>, id?: string): ReconciliationCase | null {
+  read(entities: Entities, facts: Iterable<DurableFact>, id?: string, service_instance_id?: string): ReconciliationCase | null {
     if (id !== undefined) {
       const key = id.toLowerCase();
       const saved = this.resolved.get(key);
@@ -151,12 +164,15 @@ export class ReconciliationCaseLedger {
     const sources = collect(entities, this.resolvedTasks);
     if (!sources) return null;
     const ids = affectedOperations(sources);
-    const intents = new Map<string, { draft: Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>; event_id: string }>();
-    for (const { draft, receipt } of facts) {
+    const evidence = [...facts];
+    const intents = new Map<string, ReconciliationIntent>();
+    for (const { draft, receipt } of evidence) {
       if (draft.event_type === JournalEventType.SendIntent && ids.has(draft.payload.operation_id)) {
-        intents.set(draft.payload.operation_id, { draft, event_id: receipt.event_id });
+        intents.set(draft.payload.operation_id, { draft, event_id: receipt.event_id, record_seq: receipt.record_seq });
       }
     }
+    const stop = latestReconciliationStop(evidence, intents, sources.device.value.communication_generation);
+    const currentStop = stop && (service_instance_id === undefined || service_instance_id === stop.service_instance_id) ? stop : null;
     const operations = [...ids].sort().map(operation_id => {
       const sent = intents.get(operation_id);
       const task = sources.tasks.find(({ value }) => value.inflight_unit?.operation_id === operation_id);
@@ -168,9 +184,8 @@ export class ReconciliationCaseLedger {
       device_id: device.entity_id, device_state_version: device.value.device_state_version, device: device.value,
       tasks: tasks.map(({ value }) => ({ task_id: value.task_id, task_version: value.task_version, status: value.status })),
       inventories: inventories.map(({ value }) => value), operations, observations: this.observations,
-      remaining_items: remaining(sources, ids, [...intents.values()].map(entry => entry.draft.payload)).filter(item =>
-        item.kind !== ReconciliationItemKind.HistoricalEffect || !this.observations.some(({ observation }) =>
-          observation.operation_id.toLowerCase() === item.operation_id.toLowerCase())),
+      remaining_items: remaining(sources, ids, [...intents.values()].map(entry => entry.draft.payload), currentStop).filter(item =>
+        !this.observations.some(saved => coversItem(item, saved, device.value.device_state_version, currentStop))),
     });
   }
 }

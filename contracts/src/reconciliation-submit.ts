@@ -1,7 +1,7 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { ClientPurpose, PositiveInteger, Uuid, type DeepReadonly } from "./common.js";
 import { createJournalRecordSchema, JournalEventType } from "./journal-schema.js";
-import { HistoricalEffectObservationSchema, ReconciliationCaseSchema } from "./reconciliation-query.js";
+import { ReconciliationObservationSchema, ReconciliationCaseSchema } from "./reconciliation-query.js";
 
 export enum ReconciliationOperation { Submit = "reconciliation.submit" }
 const fields = {
@@ -9,7 +9,7 @@ const fields = {
   expected_device_state_version: PositiveInteger,
   expected_task_version: Type.Optional(PositiveInteger),
   finalize: Type.Optional(Type.Literal(true)),
-  observations: Type.Array(HistoricalEffectObservationSchema),
+  observations: Type.Array(ReconciliationObservationSchema),
   reason: Type.String({ minLength: 1, maxLength: 512 }),
   authorization_source: Type.String({ minLength: 1, maxLength: 256 }),
 };
