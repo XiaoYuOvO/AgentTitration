@@ -15,7 +15,8 @@ import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
-import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
+import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
 
@@ -117,12 +118,18 @@ class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
 }
 class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   readonly name = McpToolName.GetLabDiagnostics;
-  readonly description = "查询服务状态或已发布的设备状态。";
+  readonly description = "查询服务及设备状态、权威存储故障记录或证据缓冲计数。";
   private readonly sections = Object.freeze({
     [McpDiagnosticSection.Service]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Devices]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms: 10000 }),
+    [McpDiagnosticSection.Records]: (client: McpConnection["client"]) => this.storageDiagnostics(client, DiagnosticView.Records),
+    [McpDiagnosticSection.Metrics]: (client: McpConnection["client"]) => this.storageDiagnostics(client, DiagnosticView.Metrics),
   });
   constructor(connect: Connect) { super(DiagnosticsSchema, connect); }
+  private storageDiagnostics(client: McpConnection["client"], view: DiagnosticView) {
+    return client.request({ method: HttpMethod.Get, path: `/diagnostics?view=${view}`,
+      response_schema: StorageDiagnosticResponseSchema, timeout_ms: 10000 });
+  }
   override async execute(input: Static<typeof DiagnosticsSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
     return response(await this.sections[input.section ?? McpDiagnosticSection.Service](client));

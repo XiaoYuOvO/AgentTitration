@@ -30,6 +30,8 @@ import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeLayoutCursor } from "./runtime-layout-cursor.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
+import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
+import { storageDiagnostics } from "./storage-fault-diagnostics.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
 function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
@@ -155,6 +157,9 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   override async drain(): Promise<void> {
     try { await this.application.drain(); }
     finally { await this.device?.close(); }
+  }
+  override diagnostics(view: DiagnosticView): StorageDiagnostic {
+    return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
   }
   override snapshot(): ServiceSnapshot {
     const state = this.recovery.writer.status(), healthy = !state.fault && !state.recovery_pending;

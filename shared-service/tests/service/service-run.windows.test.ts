@@ -24,6 +24,8 @@ import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-servi
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
 import { ReconciliationSubmittedSchema } from "../../../contracts/src/reconciliation-submit.js";
+import { StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
+import { DiagnosticEvidenceKind, DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
@@ -1545,6 +1547,24 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       observation: { result: { operation: NativeOperation.Halt, result_code: TerminalCode.Ok,
         payload: { b1_stop_state: StopState.Confirmed, b2_stop_state: StopState.Confirmed } } },
     });
+    const diagnostics = (bearer: string, view: DiagnosticView) => fetch(`http://127.0.0.1:${found.port}/v1/diagnostics?view=${view}`, {
+      headers: { Authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(10_000),
+    });
+    const response = await diagnostics(credentials.value.entries.mcp.token!, DiagnosticView.Records);
+    expect(response.status).toBe(200);
+    const checked = createValidator(StorageDiagnosticResponseSchema)(await response.json());
+    if (!checked.valid || checked.value.data?.view !== DiagnosticView.Records) throw new Error("Invalid storage diagnostics.");
+    expect(checked.value.data).toMatchObject({ storage_epoch: 2, dropped_records: 0,
+      fault: { code: "SYNC_FAILED", phase: "sync", attempted_event_id: evidence.injected.event_id, last_durable_boundary: { record_seq: expect.any(Number) } } });
+    const halt = checked.value.data.records.find(row => row.operation_id === intent?.operation_id && row.kind === DiagnosticEvidenceKind.SendIntent);
+    expect(halt).toMatchObject({ operation: NativeOperation.Halt, target_id: mode === "active" ? evidence.injected.pico_request_id : 0, persisted: false });
+    expect(halt).not.toHaveProperty("frame");
+    expect(checked.value.data.records).toContainEqual(expect.objectContaining({ operation_id: halt?.operation_id,
+      operation: NativeOperation.Halt, result_code: TerminalCode.Ok, b1_stop_state: StopState.Confirmed, b2_stop_state: StopState.Confirmed, persisted: false }));
+    const metrics = await diagnostics(token, DiagnosticView.Metrics);
+    expect(await metrics.json()).toMatchObject({ data: { view: DiagnosticView.Metrics, storage_epoch: 2,
+      unpersisted_records: expect.any(Number), unpersisted_bytes: expect.any(Number), dropped_records: 0 } });
+    expect((await diagnostics(credentials.value.entries.vision.token!, DiagnosticView.Records)).status).toBe(403);
     expect((await status(found, token)).value.data).toMatchObject({ storage_status: "read_only", device_ready: false, capabilities: { task_submit: false } });
     expect((await submit([{ action: ActionType.Wait, seconds: 1 }])).status).toBe(503);
     if (task_id) {

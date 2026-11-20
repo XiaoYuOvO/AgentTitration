@@ -87,7 +87,7 @@ class RuntimeService {
     try {
       this.server = await createM1HttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
-        requestStop: () => this.managementStop.abort(),
+        requestStop: () => this.managementStop.abort(), diagnostics: view => host.diagnostics(view),
         ...(vision ? { vision } : {}) });
     } catch { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed); }
     await this.publish();

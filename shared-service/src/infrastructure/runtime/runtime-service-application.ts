@@ -4,6 +4,8 @@ import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-ser
 import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
 import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
+import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
+import { storageDiagnostics } from "./storage-fault-diagnostics.js";
 import { ReadOnlyServiceApplication } from "../../application/read-only-service-application.js";
 import type { ServiceApplicationPort } from "../../ports/requests.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
@@ -21,6 +23,7 @@ export abstract class RuntimeApplicationHost {
   abstract readonly startup_status: StartupStatus;
   constructor(readonly authority: CredentialAuthority, readonly recovery_error: FailedRuntimeRecovery | null = null) {}
   abstract snapshot(): ServiceSnapshot;
+  diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
   visionSocket(): M1VisionSocket | undefined { return undefined; }
   activate(): void {}
   stop(): void {}

@@ -35,6 +35,10 @@ export const openErrorBoundaries = {
     "pumpMember.reason": "双泵成员事实保留 AT1 扩展原因，沿用 MemberResult 边界。",
     "M1DeviceObservationSchema.code": "保存传输原始诊断。",
   },
+  "contracts/src/storage-fault-diagnostics.ts": {
+    "fault.code": "诊断响应透传存储后端的故障码。",
+    "fault.phase": "诊断响应透传存储后端的故障阶段。",
+  },
   "contracts/src/validation.ts": {
     "SchemaIssue.code": "汇总 Ajv keyword 与多个业务校验域。",
   },

@@ -26,6 +26,8 @@ import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, T
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
+import { StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
 import type { M1VisionSocket } from "./m1-vision-socket.js";
@@ -49,7 +51,7 @@ const writePaths = new Set([shutdownPath, "/v1/tasks", projectCreatePath, reconc
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
-  requestStop?: () => void; port?: number; vision?: M1VisionSocket }>;
+  requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: M1VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -130,6 +132,13 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
+  });
+  app.get<{ Querystring: StorageDiagnosticQuery }>("/v1/diagnostics", {
+    onRequest: guard(Capability.TaskRead), schema: { querystring: StorageDiagnosticQuerySchema },
+  }, async (request, reply) => {
+    const data = options.diagnostics?.(request.query.view ?? DiagnosticView.Records);
+    return data ? send(reply, StorageDiagnosticResponseSchema, 200, { service_instance_id: options.service_instance_id, data })
+      : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例未提供存储故障诊断。"));
   });
   app.post<{ Body: ServiceShutdownHttp }>(shutdownPath, {
     onRequest: guard(Capability.ServiceShutdown), schema: { body: ServiceShutdownHttpSchema },

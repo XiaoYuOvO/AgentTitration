@@ -2,6 +2,7 @@ import { Type } from "@sinclair/typebox";
 import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, TUnion } from "@sinclair/typebox";
 import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
+import { StorageDiagnosticSchema } from "./storage-fault-diagnostics.js";
 import { TaskLogsPageSchema } from "./task-log.js";
 import { LayoutPageSchema } from "./layout-query.js";
 import { VisionModelSnapshotSchema, VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
@@ -27,6 +28,7 @@ function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
 export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.properties, service_instance_id: Uuid, request_id: Uuid },
   { additionalProperties: false });
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
+export const StorageDiagnosticResponseSchema: ApiResponseSchema<typeof StorageDiagnosticSchema> = response(StorageDiagnosticSchema);
 export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = response(LayoutPageSchema);
 export const ReconciliationResponseSchema: ApiResponseSchema<typeof ReconciliationCaseSchema> = response(ReconciliationCaseSchema);

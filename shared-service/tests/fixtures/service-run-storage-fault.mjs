@@ -1,8 +1,11 @@
 import { registerHooks } from "node:module";
 import { isMainThread } from "node:worker_threads";
+import { pathToFileURL } from "node:url";
 
 if (isMainThread) {
-  const path = name => new URL(`../../../dist/shared-service/src/infrastructure/${name}.js`, import.meta.url).href;
+  const entry = process.env.AT1_TEST_CLI_ENTRY;
+  const base = entry ? pathToFileURL(entry) : new URL("../../../dist/shared-service/src/cli.js", import.meta.url);
+  const path = name => new URL(`./infrastructure/${name}.js`, base).href;
   const files = path("platform/runtime-read-session");
   const transport = path("simulation/simulated-byte-transport");
   const policy = path("device/journal-device-policy");
