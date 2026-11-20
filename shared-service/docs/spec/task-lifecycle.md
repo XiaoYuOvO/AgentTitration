@@ -18,9 +18,9 @@
 | `succeeded` | 必需执行节点全部成功完成 | 否 |
 | `cancelled` | 已取消，原任务不再产生后续命令 | 否 |
 | `failed` | 因已明确且不可继续的错误结束 | 否 |
-| `interrupted` | 服务重启后发现的未结束任务 | 否 |
+| `interrupted` | 服务重启后中断的任务 | 关联案例结案前占用 |
 
-前 5 个状态属于未结束任务。`succeeded`、`cancelled`、`failed` 和 `interrupted` 属于终态。终态任务不能恢复执行。
+前 5 个状态属于未结束任务。`succeeded`、`cancelled`、`failed` 和 `interrupted` 属于终态。终态任务不能恢复执行。`interrupted` 的实验名额按[人工核对](<../../../docs/spec/reconciliation.md#分步提交>)释放，任务终态保持原值。
 
 预览不创建执行任务。计划校验失败时不占用实验名额。模拟任务使用同一套状态与名额规则，但不向真实设备发送命令。
 
