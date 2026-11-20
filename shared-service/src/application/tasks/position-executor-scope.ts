@@ -12,11 +12,17 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
 
+import { shakeDwellControlChanged } from "./shake-task-control.js";
+
 export abstract class PositionExecutorScope<A extends PositionAction> {
+  advanceControlChanged(_before: SimulationTaskEntity, _current: SimulationTaskEntity | null): boolean { return false; }
   abstract matches(task: SimulationTaskEntity, request: PositionIdentityRequest<A>): boolean;
   errorCode(error: unknown) { return error instanceof WaterPositionError ? error.code : null; }
 }
 class ShakePositionScope extends PositionExecutorScope<ActionType.Shake> {
+  override advanceControlChanged(before: SimulationTaskEntity, current: SimulationTaskEntity | null): boolean {
+    return shakeDwellControlChanged(before, current);
+  }
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Shake>): boolean {
     const value = task.value, progress = value.progress;
     if (value.task_version !== request.expected_task_version) return false;

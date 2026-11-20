@@ -3,7 +3,8 @@ import type { ChildProcess } from "node:child_process";
 import { on, once } from "node:events";
 import { watch } from "node:fs";
 import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
+import type { TaskView } from "../../../contracts/src/service-requests.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
@@ -107,7 +109,8 @@ async function ready(found: Discovery, token: string): Promise<void> {
   }
   throw new Error("Service did not open task admission.");
 }
-async function task(found: Discovery, token: string, task_id: string, expected: TaskStatus, timeout_ms = 10000) {
+async function task(found: Discovery, token: string, task_id: string, expected: TaskStatus, timeout_ms = 10000,
+  matches: (view: TaskView) => boolean = () => true) {
   const deadline = Date.now() + timeout_ms;
   while (Date.now() < deadline) {
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
@@ -115,7 +118,7 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
     if (!checked.valid) throw new Error("Invalid task response.");
     const current = checked.value.data;
     if (current?.execution_blocked && expected !== TaskStatus.Interrupted && current.status !== expected) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
-    if (current?.status === expected && (expected !== TaskStatus.Running
+    if (current?.status === expected && matches(current) && (expected !== TaskStatus.Running
       || (current.progress && (current.progress.action !== ActionType.Wait || current.progress.deadline_at !== null)))) return current;
     await new Promise(done => setTimeout(done, 20));
   }
@@ -589,6 +592,43 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const outward = snapshot.value.actions.shake.half_stroke_steps * snapshot.value.resource_profiles.RACK.direction;
     expect(saved.device.value.resources.RACK.position.value).toBe(cancel ? outward : 0);
   }, 120000);
+  it.each([false, true])("振荡停留控制（取消=%s）保留已确认往程和原截止时间", async cancel => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshotPath = join(runtime, "config/simulation.json");
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(snapshotPath, "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid shake fixture.");
+    const { content_hash: _hash, ...fixed } = snapshot.value;
+    const content = { ...fixed, actions: { ...fixed.actions, shake: { ...fixed.actions.shake, dwell_ms: 5000 } } };
+    await writeFile(snapshotPath, JSON.stringify({ ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") }));
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
+    const token = credentials.value.entries.management.token!;
+    await ready(found, token);
+    const plan = join(runtime, "shake-dwell-control.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Shake, cycles: 1 }] }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    const dwelling = await task(found, token, task_id, TaskStatus.Running, 10_000,
+      view => view.inflight_unit === null && view.progress?.action === ActionType.Shake && view.progress.stage === ShakeStage.Dwell);
+    const controlled = cancel ? TaskStatus.Cancelled : TaskStatus.Paused;
+    await controlTask(runtime, found, cancel ? "cancel" : "pause", dwelling, controlled);
+    const stoppedTask = await task(found, token, task_id, controlled);
+    expect(stoppedTask.progress).toEqual(dwelling.progress);
+    if (!cancel) {
+      const deadline = dwelling.progress?.action === ActionType.Shake ? dwelling.progress.deadline_at : null;
+      expect(deadline).not.toBeNull();
+      await new Promise(done => setTimeout(done, Math.max(0, Date.parse(deadline!) - Date.now()) + 20));
+      expect((await task(found, token, task_id, TaskStatus.Paused)).progress).toEqual(dwelling.progress);
+      await controlTask(runtime, found, "resume", stoppedTask, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+    expect(saved.intents.filter(record => record.correlation.task_id === task_id && record.payload.command.operation === NativeOperation.RackMove))
+      .toHaveLength(cancel ? 1 : 2);
+  }, 90_000);
   it("真实CLI独立清洗完成两次循环，重启保留完成事件与累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

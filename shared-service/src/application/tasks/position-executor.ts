@@ -58,10 +58,18 @@ export abstract class PositionExecutor<A extends PositionAction> {
       { ...request.correlation, operation_id: request.operation_id }); }
     catch (error) { const code = this.scope.errorCode(error); if (code !== null) return { status: Status.Rejected, code }; throw error; }
     const result = await this.commit(draft);
+    if (result?.status === WriteStatus.Rejected && this.advanceControlChanged(task, device, gate.storage_epoch, generation)) {
+      return { status: Status.Rejected, code: Code.AdvanceControlChanged };
+    }
     if (!result || (result.status !== WriteStatus.Durable && result.status !== WriteStatus.AlreadyCommitted)) return this.block(Code.AdvanceNotDurable);
     if (!this.authorized(gate.storage_epoch) || result.receipt.storage_epoch !== gate.storage_epoch) return this.block(Code.StorageEpochChanged);
     if (this.options.device.snapshot().communication_generation !== generation) return this.block(Code.CommunicationGenerationChanged);
     return { status: Status.Succeeded, receipt: structuredClone(result.receipt) };
+  }
+  private advanceControlChanged(task: PositionTransitionInput["task"], device: PositionTransitionInput["device"], epoch: number, generation: string): boolean {
+    return this.authorized(epoch) && this.options.device.snapshot().communication_generation === generation
+      && sameValue(this.options.store.readDevice(this.options.device_id), device)
+      && this.scope.advanceControlChanged(task, this.options.store.readTask(task.entity_id));
   }
   private context(request: PositionExecutionRequest<A>): PositionTransitionInput | null {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);

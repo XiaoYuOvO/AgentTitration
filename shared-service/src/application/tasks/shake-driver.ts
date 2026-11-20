@@ -11,6 +11,8 @@ import { ShakeDriverStatus as Status, ShakeDriverCode as Code, ShakeDriverError,
 import type { ShakeDriverOptions, ShakeDriverRequest, ShakeDriverResult, ShakeDriverFailure } from "./shake-driver-execution.js";
 import { shakeDriverStages } from "./shake-driver-stages.js";
 import { ShakePositionExecutor } from "./shake-position-executor.js";
+import { shakeDwellControlChanged } from "./shake-task-control.js";
+import { WaterPositionExecutionCode } from "./water-position-execution.js";
 
 type Session = Readonly<{ request: ShakeDriverRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
 export class ShakeDriver {
@@ -61,10 +63,22 @@ export class ShakeDriver {
       this.ready(session); this.stage = context.stage;
       const step = await shakeDriverStages[this.stage].run(context, { options: this.options, request: session.request, executor: this.executor });
       if (step.done) return this.complete(this.read(context, session, 0, 0), session);
+      const published = this.options.store.readTask(context.task.entity_id);
+      const dwellChanged = (step.waiting || (!step.ok && step.code === WaterPositionExecutionCode.AdvanceControlChanged))
+        && shakeDwellControlChanged(context.task, published);
+      if (dwellChanged) {
+        this.ready(session);
+        if (published.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
+        if (published.value.status === TaskStatus.Paused) {
+          this.continuation = session;
+          return { status: Status.Paused, task: published };
+        }
+        context = this.read(context, session, published.version - context.task.version, 0);
+        continue;
+      }
       if (step.waiting) { const next = this.read(context, session, 0, 0); this.continuation = session; this.deadline = step.deadline_at;
         return { status: Status.Waiting, task: structuredClone(next.task), deadline_at: step.deadline_at, remaining_ms: step.remaining_ms }; }
       if (!step.ok) return this.block(step.code);
-      const published = this.options.store.readTask(context.task.entity_id);
       if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
       if (published?.value.status === TaskStatus.Paused) {
         this.continuation = session;

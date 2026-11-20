@@ -296,6 +296,11 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
         const published = store.readTask(task.entity_id);
         if (published === null) return ShakeDriverCode.InvalidState;
         if (published.value.status === TaskStatus.Cancelled) return null;
+        if (published.value.status === TaskStatus.Paused) {
+          if (!options.wait_for_device_control) return ShakeDriverCode.InvalidState;
+          await options.wait_for_device_control(published);
+          continue;
+        }
         const result = await actor.execute({ ...request, expected_task_version: published.value.task_version });
         if (result.status === ShakeDriverStatus.Succeeded || result.status === ShakeDriverStatus.Cancelled) return null;
         if (result.status === ShakeDriverStatus.Paused) {
@@ -307,8 +312,9 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
         if (result.status === ShakeDriverStatus.Waiting) {
           const delay = Date.parse(result.deadline_at) - options.clock.now();
           if (delay > 0) {
-            try { await options.clock.sleep(delay, options.shutdown_signal); }
-            catch (error) { if (!options.shutdown_signal?.aborted) throw error; }
+            const signal = options.device_control_signal?.(result.task) ?? options.shutdown_signal;
+            try { await options.clock.sleep(delay, signal); }
+            catch (error) { if (!signal?.aborted) throw error; }
           }
         }
       }

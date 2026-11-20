@@ -16,7 +16,7 @@ type Operation = Extract<LocalTaskOperation, { kind: WaitTaskControlOperation }>
 type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
 type Identity = Readonly<{ commit_id: string; now_ms: number; correlation: Correlation & { operation_id: string } }>;
 export type DeviceBoundary = Readonly<{ action: ActionType; unit(task: SimulationTaskEntity): { unit_id: string } | null;
-  paused(task: SimulationTaskEntity): boolean }>;
+  paused(task: SimulationTaskEntity): boolean; idle?(task: SimulationTaskEntity): boolean }>;
 
 export function isManualBoundaryPause(task: SimulationTaskEntity, action: ActionType): boolean {
   const { status, progress, inflight_unit, pause } = task.value;
@@ -48,8 +48,10 @@ abstract class BoundaryControl<K extends WaitTaskControlOperation> {
 }
 class PauseBoundary extends BoundaryControl<TaskCommitOperation.Pause> {
   override apply(scope: DeviceBoundary, task: SimulationTaskEntity, now: string, action_id: string, operation: OperationOf<TaskCommitOperation.Pause>) {
+    const pause = manualPause(operation.pause_id, action_id);
+    if (scope.idle?.(task)) return update(task, now, TaskStatus.Paused, pause);
     checkLocal(task.value.status === TaskStatus.Running && scope.unit(task) !== null, Code.InvalidState);
-    return update(task, now, TaskStatus.Pausing, manualPause(operation.pause_id, action_id));
+    return update(task, now, TaskStatus.Pausing, pause);
   }
 }
 class ResumeBoundary extends BoundaryControl<TaskCommitOperation.Resume> {
@@ -60,7 +62,7 @@ class ResumeBoundary extends BoundaryControl<TaskCommitOperation.Resume> {
 }
 class CancelBoundary extends BoundaryControl<TaskCommitOperation.Cancel> {
   override apply(scope: DeviceBoundary, task: SimulationTaskEntity, now: string) {
-    if (scope.paused(task)) return update(task, now, TaskStatus.Cancelled, null);
+    if (scope.paused(task) || scope.idle?.(task)) return update(task, now, TaskStatus.Cancelled, null);
     checkLocal(task.value.status === TaskStatus.Running && scope.unit(task) !== null, Code.InvalidState);
     return update(task, now, TaskStatus.Cancelling, null);
   }

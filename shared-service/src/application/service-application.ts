@@ -15,7 +15,7 @@ import { cancelPausedTitration } from "./tasks/cancel-paused-titration.js";
 import { titrationTransferControl, prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration-segment-control.js";
 import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration-window-control.js";
 import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUnit } from "./tasks/water-intake-cancel.js";
-import { prepareShakeTaskControl, shakeActiveHalf, shakePausedHalf } from "./tasks/shake-task-control.js";
+import { prepareShakeTaskControl, shakeActiveHalf, shakeIdleDwell, shakePausedHalf } from "./tasks/shake-task-control.js";
 import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl } from "./tasks/standalone-clean-task-control.js";
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/add-clean-task-control.js";
 import { dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/dropwise-clean-task-control.js";
@@ -111,13 +111,14 @@ export type ServiceApplicationOptions = Readonly<{
   shutdown_signal?: AbortSignal;
   shutdown?: Readonly<{ check: () => ApiError | null; closeAdmission: () => void }>;
   wait_for_device_control?: (task: SimulationTaskEntity) => Promise<void>;
+  device_control_signal?: (task: SimulationTaskEntity) => AbortSignal;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const deviceBoundaryControls = Object.freeze({
   [ActionType.Water]: { unit: waterControlUnit, paused: settledWaterBoundaryPause, prepare: prepareWaterBoundaryControl },
-  [ActionType.Shake]: { unit: shakeActiveHalf, paused: shakePausedHalf, prepare: prepareShakeTaskControl },
+  [ActionType.Shake]: { unit: shakeActiveHalf, idle: shakeIdleDwell, paused: shakePausedHalf, prepare: prepareShakeTaskControl },
   [ActionType.Clean]: { unit: cleanActiveBoundary, paused: cleanPausedBoundary, prepare: prepareStandaloneCleanControl },
   [ActionType.Add]: { unit: addActiveBoundary, paused: addPausedBoundary, prepare: prepareAddBoundaryControl },
   [ActionType.Dropwise]: { unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary, prepare: prepareDropwiseBoundaryControl },
@@ -302,6 +303,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]),
       wait_for_device_control: task => this.waitDeviceControl(task),
+      device_control_signal: task => this.deviceControlSignal(task),
       next_titration_control_signal: () => (this.titrationControlWake = new AbortController()).signal };
     this.active = options.initial_active_task_id;
     this.queries = Object.freeze({
@@ -413,11 +415,14 @@ export class ServiceApplication implements ServiceApplicationPort {
     }));
   }
 
+  private deviceControlSignal(task: SimulationTaskEntity): AbortSignal {
+    if (this.options.store.readTask(task.entity_id)?.version !== task.version) return AbortSignal.abort();
+    if (this.deviceControlWake.signal.aborted) this.deviceControlWake = new AbortController();
+    const { signal } = this.deviceControlWake, shutdown = this.options.shutdown_signal;
+    return shutdown ? AbortSignal.any([signal, shutdown]) : signal;
+  }
   private async waitDeviceControl(task: SimulationTaskEntity): Promise<void> {
-    if (this.options.store.readTask(task.entity_id)?.version !== task.version) return;
-    this.deviceControlWake = new AbortController();
-    const shutdown = this.options.shutdown_signal;
-    const wake = shutdown ? AbortSignal.any([this.deviceControlWake.signal, shutdown]) : this.deviceControlWake.signal;
+    const wake = this.deviceControlSignal(task);
     if (!wake.aborted) await new Promise<void>(resolve => wake.addEventListener("abort", () => resolve(), { once: true }));
   }
 
@@ -442,7 +447,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation);
     if (hasDeviceBoundaryControl(action)) {
       const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
-      if (unit ? !this.options.hasTaskUnitRegistration?.(task) : !boundary.paused(task)) return null;
+      if (unit ? !this.options.hasTaskUnitRegistration?.(task)
+        : !boundary.paused(task) && !("idle" in boundary && boundary.idle(task))) return null;
       const { expected_task_version } = input;
       const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: this.options.uuid() } : { kind, expected_task_version };
       const draft = boundary.prepare(task, operation, {
