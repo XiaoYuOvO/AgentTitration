@@ -1,6 +1,9 @@
 import { Uuid } from "../../../../contracts/src/common.js";
+import { TerminalCode } from "../../../../contracts/src/device-results.js";
+import type { TaskFaultLockCommit } from "../../../../contracts/src/task-commit.js";
+import { preparePositionFaultPause } from "./position-fault-pause.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
-import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
+import type { CommitResult, DurableReceipt, SavedDeviceObservationResult } from "../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -11,7 +14,7 @@ import type { PositionReservation } from "./position-reservation.js";
 import type { PositionAction, PositionExecutionRequest, PositionAdvanceRequest } from "./position-execution.js";
 import type { PositionExecutorScope } from "./position-executor-scope.js";
 import { positionEffectDraft } from "./position-effect-draft.js";
-import { WaterPositionError } from "./position-transition-support.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";
 import type { PositionTransitionInput } from "./position-transition-support.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "./water-position-execution.js";
 import type { WaterPositionBlockedCode, WaterPositionExecutionResult, WaterPositionExecutorOptions } from "./water-position-execution.js";
@@ -109,7 +112,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
     return current !== null && sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement)
       && this.options.device.snapshot().communication_generation === stage.generation;
   }
-  private async commit(draft: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft): Promise<CommitResult | null> {
+  private async commit(draft: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft | TaskFaultLockCommit): Promise<CommitResult | null> {
     try { return await this.options.store.commit(draft); } catch { return null; }
   }
   private async run(request: PositionExecutionRequest<A>): Promise<WaterPositionExecutionResult> {
@@ -146,13 +149,18 @@ export abstract class PositionExecutor<A extends PositionAction> {
       || evidence.observation.kind !== ObservationKind.Terminal || !sameValue(terminal.result, evidence.observation.result)) return this.block(Code.DeviceTerminalUnavailable);
     if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch
       || !this.authorized(stage.epoch)) return this.block(Code.ObservationNotDurable);
+    if (terminal.result.result_code !== TerminalCode.Ok) return this.lockFault(stage, registration.registered, saved);
+    return this.settle(stage, registration.registered, saved);
+  }
+  private async settle(stage: Stage<A>, registered: Registered, saved: Extract<SavedDeviceObservationResult, { status: SavedObservationStatus.Saved }>): Promise<WaterPositionExecutionResult> {
+    const { unit } = stage.reservation;
     try {
       const build = () => {
         const current = this.context(stage.request);
         if (!current || this.options.device.snapshot().communication_generation !== stage.generation) throw new PositionGenerationChanged();
         const transition = stage.reservation.settle(current, { unit_id: unit.unit_id, operation_id: unit.operation_id,
           service_instance_id: this.options.service_instance_id, communication_generation: stage.generation,
-          pico_request_id: registration.registered.pico_request_id }, saved, stage.request.settle_commit_id);
+          pico_request_id: registered.pico_request_id }, saved, stage.request.settle_commit_id);
         return positionEffectDraft(transition, stage.request.settle_commit_id, stage.draft.correlation, current.now_ms);
       };
       const store = this.options.store;
@@ -163,6 +171,33 @@ export abstract class PositionExecutor<A extends PositionAction> {
       if (error instanceof PositionGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
       if (error instanceof WaterPositionError) return this.block(error.code);
       throw error;
+    }
+  }
+  private async lockFault(stage: Stage<A>, registered: Registered, saved: Extract<SavedDeviceObservationResult, { status: SavedObservationStatus.Saved }>): Promise<Failure> {
+    const { fact, receipt } = saved;
+    if (fact.event_id !== receipt.event_id || fact.originating_service_instance_id !== this.options.service_instance_id
+      || fact.originating_communication_generation !== registered.communication_generation || fact.pico_request_id !== registered.pico_request_id) {
+      return this.block(Code.DeviceTerminalUnavailable);
+    }
+    const store = this.options.store, { task_id, settle_commit_id } = stage.request;
+    const candidate: { draft?: TaskFaultLockCommit } = {};
+    const build = () => {
+      const task = store.readTask(task_id);
+      if (this.options.device.snapshot().communication_generation !== stage.generation) throw new PositionGenerationChanged();
+      const draft = task && preparePositionFaultPause(task, fact, { commit_id: settle_commit_id,
+        pause_id: task.value.pause?.pause_id ?? settle_commit_id, now_ms: this.options.now() });
+      if (!draft) throw new WaterPositionError(WaterPositionErrorCode.InvalidFact);
+      candidate.draft = draft;
+      return draft;
+    };
+    try {
+      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
+      const written = this.receipt(result, stage, Code.SettleNotDurable);
+      if ("status" in written) return written;
+      const published = candidate.draft && sameValue(store.readTask(task_id), candidate.draft.changes[0].replacement);
+      return this.block(published ? WaterPositionErrorCode.InvalidFact : Code.SettleNotDurable);
+    } catch (error) {
+      return this.block(error instanceof PositionGenerationChanged ? Code.CommunicationGenerationChanged : Code.SettleNotDurable);
     }
   }
   private block(code: WaterPositionBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }

@@ -4,6 +4,10 @@ import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { prepareWaterBoundaryControl } from "../../src/application/tasks/water-intake-cancel.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
@@ -164,12 +168,30 @@ describe("加水定位执行器", () => {
     expect(env.policy.status().unpersisted_records).toBeGreaterThanOrEqual(2);
     expect(env.writer.readTask(env.input.task.entity_id)?.value.inflight_unit).not.toBeNull(); expect(env.listeners.size).toBe(0);
   });
-  it("UNKNOWN 不结算，保留原在途单元并关闭后续执行", async () => {
-    const env = await setup(TransferStage.Lift, true), actor = new WaterPositionExecutor(env.options);
+  it.each([false, true])("UNKNOWN 锁定任务并保留原在途单元（已请求取消=%s）", async cancel => {
+    const env = await setup(TransferStage.Lift, true), task_id = env.input.task.entity_id;
+    const actor = new WaterPositionExecutor({ ...env.options, recorder: {
+      recordRegistered: env.policy.recordRegistered.bind(env.policy), async recordObservation(...args) {
+        if (cancel) {
+          const current = env.writer.readTask(task_id)!;
+          const draft = prepareWaterBoundaryControl(current, { kind: TaskCommitOperation.Cancel, expected_task_version: current.value.task_version }, {
+            commit_id: fixtureId(1551), now_ms: 1500, correlation: {
+              purpose: ClientPurpose.Management, request_id: fixtureId(1552), session_id: fixtureId(1553), operation_id: fixtureId(1554),
+            },
+          });
+          expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+        }
+        return env.policy.recordObservation(...args);
+      },
+    } });
     expect((await actor.execute(env.request)).status).toBe(Status.Blocked);
-    expect(env.writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ progress_seq: 2, inflight_unit: { unit_id: fixtureId(301) } });
+    expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Paused, cancel_intent: cancel, progress_seq: 2,
+      inflight_unit: { unit_id: fixtureId(301) }, pause: { reason: PauseReason.DeviceUnknown, locked: true } });
     expect(env.writer.readDevice(env.input.device.entity_id)?.value.resources.Z.position.value).toBeNull();
+    expect(env.writer.readReconciliation()).toMatchObject({ tasks: [{ task_id, status: TaskStatus.Paused }],
+      operations: [{ task_id, operation_id: fixtureId(302) }] });
     expect(await actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
+    replay(env, task_id, env.input.device.entity_id);
   });
   it("结算同步失败保留两实体预留", async () => {
     const env = await setup(), actor = new WaterPositionExecutor(env.options);

@@ -22,6 +22,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { hasTaskUnitRegistration, uvControlMatches } from "./business-uv-control-matching.js";
+import { taskFaultMatches } from "./business-task-fault-matching.js";
 import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js";
 import { isIntakePumpEffect, intakePumpEffectMatches } from "./business-intake-pump-matching.js";
 import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-clean-parallel-matching.js";
@@ -367,6 +368,10 @@ export class BusinessCommitState {
     return null;
   }
   private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+    if (draft.event_type === JournalEventType.TaskControlCommitted && draft.payload.operation === TaskCommitOperation.Lock) {
+      return taskFaultMatches(this.entities, this.facts, draft) ? null
+        : reject(WriteRejectionCode.IdentityConflict, "Task lock does not match the registered operation and durable terminal fact.");
+    }
     if (draft.event_type === JournalEventType.BudgetRevisionCommitted && !this.budgetRevisionMatches(draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Budget revision does not match the paused task and current device.");
     }

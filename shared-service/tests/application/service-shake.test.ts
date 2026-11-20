@@ -97,7 +97,8 @@ describe("单振荡服务受理与原期限继续", { timeout: 30000 }, () => {
       if (!unknown) env.files.beforeSync = async () => { const last = records(env).at(-1);
         if (last?.payload.operation === SimulationEffectOperation.Position && last.payload.phase === EffectCommitPhase.Reserve) env.files.throwSync = true; };
       const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await env.app.drain();
-      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: unknown ? TaskStatus.Running : TaskStatus.Accepted,
+      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: unknown ? TaskStatus.Paused : TaskStatus.Accepted,
+        pause: unknown ? { locked: true } : null,
         execution_blocked: unknown ? WaterPositionErrorCode.InvalidFact : WaterPositionExecutionCode.ReserveNotDurable } });
       if (unknown) { expect(env.writer.readTask(id)?.value.inflight_unit).not.toBeNull(); replay(env, id); }
       else expect(env.writer.readTask(id)?.value).toMatchObject({ started_at: null, progress: null });
