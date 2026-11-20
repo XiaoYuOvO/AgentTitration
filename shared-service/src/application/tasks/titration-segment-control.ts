@@ -1,7 +1,7 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titration-progress.js";
+import { RefillRequestPhase, RefillStage, TitrationConclusion } from "../../../../contracts/src/titration-progress.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -92,10 +92,27 @@ function pausedPosition(task: SimulationTaskEntity): boolean {
 }
 const preparePositionControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activePosition, paused: pausedPosition });
 
+function endpointLiftProgress(task: SimulationTaskEntity) {
+  const { progress } = task.value;
+  if (progress?.action !== ActionType.Titrate || progress.completed || progress.stage !== TitrationStage.PostClean) return null;
+  return progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.clean_progress === null ? progress : null;
+}
+function activeEndpointLift(task: SimulationTaskEntity) {
+  const progress = endpointLiftProgress(task), unit = task.value.inflight_unit;
+  if (!progress || unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.MoveZ) return null;
+  const transfer = progress.transfer_progress;
+  return progress.pending_unit_id === unit.unit_id && transfer?.pending_unit_id === unit.unit_id && transfer.stage === TransferStage.Done ? unit : null;
+}
+function pausedEndpointLift(task: SimulationTaskEntity): boolean {
+  return endpointLiftProgress(task)?.transfer_progress === null && isManualBoundaryPause(task, ActionType.Titrate);
+}
+const prepareEndpointLiftControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activeEndpointLift, paused: pausedEndpointLift });
+
 export function titrationTransferControl(task: SimulationTaskEntity) {
   if (titrationActiveIntake(task) || titrationPausedIntake(task)) return prepareTitrationIntakeControl;
   if (titrationActiveValve(task) || titrationPausedValve(task)) return prepareTitrationValveControl;
   if (activePosition(task) || pausedPosition(task)) return preparePositionControl;
+  if (activeEndpointLift(task) || pausedEndpointLift(task)) return prepareEndpointLiftControl;
   return null;
 }
 

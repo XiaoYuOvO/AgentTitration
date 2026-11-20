@@ -53,16 +53,18 @@ if (isMainThread) {
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
           const selectedPosition = ${JSON.stringify(positionControl)};
-          let aspirated = false;
+          let aspirated = false, dispensed = false;
           device.submit = input => {
             const ticket = submit(input);
             const { operation, params } = input.command;
             const syringe = operation === 'PMOVE' && params.pump === 'SYRINGE';
             const intake = input.correlation.task_id && syringe && params.delta_steps > 0;
             if (intake) aspirated = true;
+            if (input.correlation.task_id && syringe && params.delta_steps < 0) dispensed = true;
             const valve = operation === 'VALVE' && String(params.pulse_width_us) === ${JSON.stringify(valveControl)};
             const position = (selectedPosition === 'move' && operation === 'MXY')
-              || (selectedPosition === 'intake-lift' && aspirated && operation === 'MZ');
+              || (selectedPosition === 'intake-lift' && aspirated && operation === 'MZ')
+              || (selectedPosition === 'endpoint-lift' && dispensed && operation === 'MZ');
             if (input.correlation.task_id && (valve || position || (${intakeControl} && intake))) {
               globalThis.atFixtureTitrationTransfers ??= new Set();
               globalThis.atFixtureTitrationTransfers.add(input.operation_id);

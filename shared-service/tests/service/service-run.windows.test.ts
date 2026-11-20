@@ -34,7 +34,7 @@ import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simula
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationSnapshotSchema } from "../../../contracts/src/simulation-snapshot.js";
 import { DropwiseCompletionRecordSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { AddStage, DropwiseStage, ShakeStage, StartupStage, WaterStage } from "../../../contracts/src/action-progress.js";
+import { AddStage, DropwiseStage, ShakeStage, StartupStage, TitrationStage, WaterStage } from "../../../contracts/src/action-progress.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
@@ -1145,6 +1145,49 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
   }, 100000);
+  it.each(["pause", "cancel"] as const)("滴定终点抬针结算边界执行 %s", async operation => {
+    const pausing = operation === "pause";
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan, source } = await stageTitrationRuntime(runtime);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const preload = new URL("../fixtures/service-run-titration-halt.mjs?position-control=endpoint-lift", import.meta.url);
+    const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
+    await ready(found, token);
+    const vision = launchSimulatedVision(runtime, 5);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
+    const registration = once(running.child, "message", { signal: AbortSignal.timeout(55000) });
+    const file = join(runtime, "titration-endpoint-lift.json");
+    await writeFile(file, JSON.stringify(plan));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", file, "--confirm",
+      "--service-instance-id", found.service_instance_id]).result);
+    expect((await registration)[0]).toBe("dose_registered");
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    expect(active).toMatchObject({ inflight_unit: { command: { operation: NativeOperation.MoveZ } }, progress: { stage: TitrationStage.PostClean } });
+    await controlTask(runtime, found, operation, active, pausing ? TaskStatus.Pausing : TaskStatus.Cancelling);
+    running.child.send("segment_control_committed");
+    const settled = await task(found, token, task_id, pausing ? TaskStatus.Paused : TaskStatus.Cancelled);
+    expect(settled).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "200000", reserved_steps: "0" }],
+      progress: { stage: TitrationStage.PostClean, transfer_progress: null } });
+    if (pausing) {
+      await controlTask(runtime, found, "resume", settled, TaskStatus.Running);
+      await task(found, token, task_id, TaskStatus.Succeeded);
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    expect(saved.task?.value).toMatchObject({ status: pausing ? TaskStatus.Succeeded : TaskStatus.Cancelled,
+      budgets: [{ used_steps: "200000", reserved_steps: "0" }] });
+    const intents = saved.intents.filter(intent => intent.correlation.task_id === task_id);
+    expect(intents.at(-1)?.correlation.operation_id).toBe(active.inflight_unit?.operation_id);
+    expect(intents.filter(intent => intent.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
+    expect(saved.device.value.resources.Z.position.value).toBe(0);
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+    expect(saved.device.value.liquid_path.last_completed_action?.action === ActionType.Titrate).toBe(pausing);
+  }, 110000);
   it("独立视觉在加液前断连，重启保留中断进度和来源扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan, source } = await stageTitrationRuntime(runtime);

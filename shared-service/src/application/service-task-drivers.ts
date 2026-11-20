@@ -59,6 +59,7 @@ export enum ServiceTitrationTaskCode { TaskPaused = "task_paused" }
 export function titrationTaskOutcome(result: TitrationRunResult) {
   if ("code" in result) return result.code;
   if (result.status === TitrationFinishStatus.Completed || result.status === TitrationStartStatus.Cancelled
+    || result.status === TitrationFinishStatus.Cancelled
     || (result.status === TitrationRunStatus.Controlled && result.task_status === TaskStatus.Cancelled)) return null;
   return ServiceTitrationTaskCode.TaskPaused;
 }

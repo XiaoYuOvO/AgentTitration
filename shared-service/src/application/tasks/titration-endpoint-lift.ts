@@ -15,7 +15,8 @@ import { PositionMotionContext, TransferPositionDecisionKind } from "../actions/
 import { valveAt } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { positionAdvanceDraft } from "./position-effect-draft.js";
-import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition, projectPositionDevice,
+import { settleControlledPosition } from "./controlled-position-settlement.js";
+import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition,
   requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode as Code } from "./position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "./position-transition-support.js";
 
@@ -58,13 +59,11 @@ export class TitrationEndpointLiftReservation {
       updatedPositionTask(task, pending, unit, input.now_ms), reservePositionDevice(device, unit.command), []));
   }
   settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
-    const [taskChange, deviceChange] = this.reservation.changes;
-    check(sameValue(current.task, taskChange.replacement) && sameValue(current.device, deviceChange.replacement));
-    const device = projectPositionDevice(this.before.device, current.device, this.unit, binding, saved, commit_id);
-    check(valveAt(device, DeviceResource.Z, 0), Code.InvalidFact);
-    const progress = { ...this.unit.next_progress, dependency_versions: intakeDependencyVersions(device, this.before.dependencies.sources) };
-    return positionTransition(EffectCommitPhase.Settle, this.unit, current,
-      updatedPositionTask(current.task, progress, null, current.now_ms), device, [saved.fact.event_id]);
+    const baseline = { device: this.before.device, dependencies: (device: PositionTransitionInput["device"]) => {
+      check(valveAt(device, DeviceResource.Z, 0), Code.InvalidFact);
+      return intakeDependencyVersions(device, this.before.dependencies.sources);
+    } };
+    return settleControlledPosition(this, baseline, current, binding, saved, commit_id);
   }
 }
 export function prepareTitrationEndpointLiftAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation) {

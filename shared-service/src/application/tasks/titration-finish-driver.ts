@@ -1,12 +1,14 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
-import type { CommitResult } from "../../../../contracts/src/journal.js";
+import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { FinalReviewOutcome } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { Clock } from "../../ports/clock.js";
+import { SendAuthorizationMode } from "../../ports/device.js";
+import { settledPumpControl } from "./dispense-driver.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
 import { valveAt } from "../actions/valve-context-support.js";
 import type { TitrationCompletionIdentity } from "./complete-titration.js";
@@ -31,11 +33,12 @@ export interface TitrationFinishStore extends SimulationBusinessPort {
   checkTitrationResidue(event_id: string, identity: TitrationResidueIdentity): Promise<CommitResult>;
   completeTitration(event_id: string, identity: TitrationCompletionIdentity): Promise<CommitResult>;
 }
-export type TitrationFinishOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationFinishStore; clock: Clock; reviewer: TitrationReviewPort }>;
-export enum TitrationFinishStatus { Completed = "completed", Paused = "paused", Blocked = "blocked" }
+export type TitrationFinishOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationFinishStore; clock: Clock; reviewer: TitrationReviewPort;
+  wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
+export enum TitrationFinishStatus { Completed = "completed", Paused = "paused", Cancelled = "cancelled", Blocked = "blocked" }
 export enum TitrationFinishCode { InvalidState = "invalid_state", InvalidReply = "invalid_reply", VisionUnavailable = "vision_unavailable", WriteRejected = "write_rejected", ExecutionFailed = "execution_failed", Cancelled = "cancelled" }
 type Failure = TitrationFinishCode | WaterPositionBlockedCode | WaterPositionRejectedCode;
-export type TitrationFinishResult = Readonly<{ status: TitrationFinishStatus.Completed | TitrationFinishStatus.Paused; task: SimulationTaskEntity }>
+export type TitrationFinishResult = Readonly<{ status: TitrationFinishStatus.Completed | TitrationFinishStatus.Paused | TitrationFinishStatus.Cancelled; task: SimulationTaskEntity }>
   | Readonly<{ status: TitrationFinishStatus.Blocked; code: Failure }>;
 class FinishError extends Error { constructor(readonly code: Failure) { super(code); } }
 function check(condition: boolean, code = TitrationFinishCode.InvalidState): asserts condition { if (!condition) throw new FinishError(code); }
@@ -103,18 +106,39 @@ export class TitrationFinishDriver {
     written(await store.checkTitrationResidue(endpoint, { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: now() }));
     const task = this.task(task_id);
     if (task.value.status === TaskStatus.Paused) return { status: TitrationFinishStatus.Paused, task };
-    await this.raise(task);
+    const controlled = await this.raise(task);
+    if (controlled) return controlled;
     written(await store.completeTitration(endpoint, { commit_id: id(), operation_id: id(), now_ms: now() }));
     return { status: TitrationFinishStatus.Completed, task: this.task(task_id) };
   }
-  private async raise(task: SimulationTaskEntity): Promise<void> {
+  private async raise(task: SimulationTaskEntity): Promise<TitrationFinishResult | null> {
     const parent = task.value.progress, { store, device_id, next_id: id } = this.options, device = store.readDevice(device_id);
     check(parent?.action === ActionType.Titrate && parent.stage === TitrationStage.PostClean && device !== null);
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id },
       correlation: { vision_session_id: parent.vision_session_id } };
-    const result = valveAt(device, DeviceResource.Z, 0) ? await this.lift.advance({ ...request, operation_id: id(), commit_id: id() })
-      : await this.lift.execute({ ...request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() });
+    const needsMotion = !valveAt(device, DeviceResource.Z, 0);
+    const result = needsMotion
+      ? await this.lift.execute({ ...request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() })
+      : await this.lift.advance({ ...request, operation_id: id(), commit_id: id() });
     if (result.status !== WaterPositionExecutionStatus.Succeeded) throw new FinishError(result.code);
+    return needsMotion ? this.afterLift(task, result.receipt, device.value.communication_generation) : null;
+  }
+  private async afterLift(before: SimulationTaskEntity, receipt: DurableReceipt, generation: string | null): Promise<TitrationFinishResult | null> {
+    const { store, device, authorization, wait_for_control } = this.options;
+    if (!wait_for_control) return null;
+    const ready = () => {
+      const gate = authorization();
+      check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === receipt.storage_epoch
+        && device.snapshot().communication_generation === generation);
+    };
+    const outcome = await settledPumpControl(id => store.readTask(id), ready, wait_for_control)(before, receipt);
+    if (typeof outcome !== "number") {
+      const status = outcome.task.value.status === TaskStatus.Cancelled ? TitrationFinishStatus.Cancelled : TitrationFinishStatus.Paused;
+      return { status, task: outcome.task };
+    }
+    const current = this.task(before.entity_id);
+    check(current.version === before.version + outcome && current.value.task_version === before.value.task_version + outcome);
+    return null;
   }
 }
