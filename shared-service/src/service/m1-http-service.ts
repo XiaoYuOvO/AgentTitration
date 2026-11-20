@@ -42,10 +42,14 @@ const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
 const projectCreatePath = "/v1/vision/projects";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
-const writePaths = new Set(["/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
+
+const shutdownPath = `/v1${ServiceShutdownPath}`;
+const writePaths = new Set([shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
-  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot; port?: number; vision?: M1VisionSocket }>;
+  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
+  requestStop?: () => void; port?: number; vision?: M1VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -126,6 +130,26 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
+  });
+  app.post<{ Body: ServiceShutdownHttp }>(shutdownPath, {
+    onRequest: guard(Capability.ServiceShutdown), schema: { body: ServiceShutdownHttpSchema },
+  }, async (request, reply) => {
+    const stop = options.requestStop;
+    if (!stop || !options.application.shutdownService) {
+      return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "无法核对停机前置状态。"));
+    }
+    const { service_instance_id, request_id, reason } = request.body;
+    const result = await options.application.shutdownService({ service_instance_id, request_id, principal: principal(request) }, reason);
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    if (result.record.result) {
+      if (reply.raw.destroyed) stop();
+      else {
+        reply.raw.once("finish", stop);
+        reply.raw.once("close", stop);
+      }
+    }
+    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
     async (request, reply) => query(request, reply, PlanPreviewResponseSchema,

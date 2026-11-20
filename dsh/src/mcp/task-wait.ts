@@ -8,7 +8,7 @@ import type { ClientResult } from "../../../shared-service/src/infrastructure/cl
 import type { createLocalServiceClient } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { McpReturnReason } from "./schemas.js";
 
-export type McpConnection = Awaited<ReturnType<typeof createLocalServiceClient>>;
+export type McpConnection = Pick<Awaited<ReturnType<typeof createLocalServiceClient>>, "client" | "service_instance_id">;
 type TaskReply = ClientResult<Static<typeof TaskResponseSchema>>;
 function boundary(task: TaskView): McpReturnReason | null {
   if (task.status === TaskStatus.Paused) return McpReturnReason.Paused;

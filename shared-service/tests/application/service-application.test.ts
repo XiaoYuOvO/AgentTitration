@@ -44,7 +44,7 @@ function scenario(supported_plans: readonly SupportedPlan[] = Object.values(Supp
     resources: { ...base.device.value.resources, UV: { resource_version: 2, reference: known(ReferenceKind.Manual as const),
       position: known(0), board_position: known(0), counter_source: CounterSource.Command as const, stopped: known(true) } },
     capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
-  let id = 900, now = 1000, holdWait = true;
+  let id = 900, now = 1000, holdWait = true, accepting = true;
   const asleep = deferred<void>(), wake = deferred<void>(), terminal = deferred<Extract<UvExecutionResult, { status: UvExecutionStatus.Blocked }>>();
   const uuid = vi.fn(() => fixtureId(++id));
   const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
@@ -53,7 +53,8 @@ function scenario(supported_plans: readonly SupportedPlan[] = Object.values(Supp
     admission: new RequestAdmission(instance), store: writer, uuid, resources, uv_factory, supported_plans,
     authorize: (actor, capability) => authority.authorize(actor, capability),
     validateCurrentIdentity: (actor) => authority.validateCurrentIdentity(actor),
-    storage: () => ({ writable: writer.status().fault === null, storage_epoch: writer.status().storage_epoch }),
+    storage: () => ({ writable: accepting && writer.status().fault === null, storage_epoch: writer.status().storage_epoch }),
+    shutdown: { check: () => null, closeAdmission: () => { accepting = false; } },
     context: () => ({ device, inventories: base.inventories, facts: [] }),
     clock: { now: () => now, monotonicNow: () => now, async sleep(ms) {
       if (holdWait) { asleep.resolve(); await wake.promise; } now += ms;
@@ -63,6 +64,17 @@ function scenario(supported_plans: readonly SupportedPlan[] = Object.values(Supp
 }
 
 describe("服务应用准入与后台驱动", () => {
+  it("管理停机与任务提交共享串行边界，停机先受理时拒绝新任务", async () => {
+    const env = scenario(), context = request(870), reason = "管理停机验收";
+    const shuttingDown = env.app.shutdownService(context, reason);
+    const task = env.app.submit(ServiceOperation.TaskSubmit, request(871), {
+      move_list: [{ action: ActionType.Wait, seconds: 1 }], confirm: true,
+    });
+    const [stop, submit] = await Promise.all([shuttingDown, task]);
+    expect(stop).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: "accepted" } } });
+    expect(submit).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: "STORAGE_UNAVAILABLE" } });
+    expect(await env.app.shutdownService(context, reason)).toMatchObject({ status: AdmissionStatus.Duplicate });
+  });
   it("实例计划子集在受理前拒绝UV，外部数组修改不改变门禁", async () => {
     const supported = [SupportedPlan.AllWait], env = scenario(supported);
     supported.push(SupportedPlan.SingleUv);

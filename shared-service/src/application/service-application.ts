@@ -1,4 +1,5 @@
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
+import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import { QueryStatus, ServiceCapability, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
@@ -108,6 +109,7 @@ export type ServiceApplicationOptions = Readonly<{
   titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
   next_titration_control_signal?: () => AbortSignal;
   shutdown_signal?: AbortSignal;
+  shutdown?: Readonly<{ check: () => ApiError | null; closeAdmission: () => void }>;
   wait_for_device_control?: (task: SimulationTaskEntity) => Promise<void>;
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
@@ -353,6 +355,26 @@ export class ServiceApplication implements ServiceApplicationPort {
     return this.submitTask(context, input);
   }
   async drain(): Promise<void> { await Promise.all([...this.background]); }
+
+  shutdownService(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>> {
+    const shutdown = this.options.shutdown;
+    if (!shutdown) return Promise.resolve(rejected(error(ApiErrorCode.StorageUnavailable, "无法核对停机前置状态。")));
+    if (!createValidator(ShutdownReasonSchema)(reason).valid) {
+      return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "退出原因无效。")));
+    }
+    return this.serial.run(() => this.options.admission.admit<ServiceShutdownAccepted>({
+      context, operation: ServiceCapability.ServiceShutdown, canonical_content: { reason }, control_priority: true,
+    }, {
+      validateCurrentIdentity: principal => principal.purpose === ClientPurpose.Management ? this.options.validateCurrentIdentity(principal)
+        : error(ApiErrorCode.PermissionDenied, "当前用途不能请求停机。"),
+      check: () => this.active !== null
+        ? error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.active }) : shutdown.check(),
+      execute: async () => {
+        shutdown.closeAdmission();
+        return { status: RequestStatus.Succeeded, task_id: null, result: { status: RequestStatus.Accepted }, error: null };
+      },
+    }));
+  }
 
   controlWait(operation: WaitTaskControlOperation, context: RequestContext, input: WaitTaskControlInput): Promise<AdmissionResult<WaitTaskControlView>> {
     const checked = validateWaitControl(input);

@@ -40,7 +40,7 @@ import { CleanStage, TransferLocationKind, TransferStage } from "../../../contra
 import { launchSimulatedVision, SimulatedVisionScenario, stageTitrationRuntime } from "../fixtures/runtime-titration.js";
 import { resolveTransferPosition } from "../../src/domain/transfer-location.js";
 
-const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
+const cli_entry = process.env["AT1_TEST_CLI_ENTRY"] ?? fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const validateDiscovery = createValidator(DiscoverySchema), validateService = createValidator(ServiceResponseSchema);
 const controlled_entry = fileURLToPath(new URL("../fixtures/service-run-child.mjs", import.meta.url));
 const children = new Set<ChildProcess>();
@@ -266,6 +266,38 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-service-run-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   });
+  it("管理停机拒绝未结束任务，受理后撤销发现并释放目录锁", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
+    if (!credentials.valid) throw new Error("Invalid credentials fixture.");
+    const token = credentials.value.entries.management.token!;
+    const running = cli(["service", "run", "--runtime", runtime]), found = await discovery(runtime, running);
+    await ready(found, token);
+    const reason = "管理停机验收", instance = found.service_instance_id;
+    const postStop = (bearer: string, service_instance_id: string) => fetch(`http://127.0.0.1:${found.port}/v1/service/shutdown`, {
+      method: "POST", headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id, request_id: randomUUID(), reason }), signal: AbortSignal.timeout(10_000),
+    });
+    expect((await postStop(credentials.value.entries.mcp.token!, instance)).status).toBe(403);
+    expect((await postStop(token, randomUUID())).status).toBe(409);
+    const plan = join(runtime, "shutdown-wait.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 60 }] }));
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", instance]).result);
+    const stop = () => cli(["service", "stop", "--runtime", runtime, "--service-instance-id", instance, "--reason", reason]).result;
+    const busy = await stop();
+    expect(busy.code).toBe(1);
+    expect(busy.value).toMatchObject({ status: 409, value: { request_registered: false, error: { code: "EXPERIMENT_BUSY", details: { task_id } } } });
+    const active = await task(found, token, task_id, TaskStatus.Running);
+    await controlTask(runtime, found, "cancel", active, TaskStatus.Cancelled);
+    const exited = await stop();
+    expect(exited.code, exited.text).toBe(0);
+    expect(exited.value).toMatchObject({ status: 202, shutdown_release: "released", value: { request_registered: true,
+      data: { result: { status: "accepted" } } } });
+    expect(await running.result).toMatchObject({ code: 0, value: { status: "stopped", service_instance_id: instance } });
+    await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    await available(runtime);
+  }, 90_000);
   it("恢复启动后真实CLI完成等待与UV，重启保留库存扣减且原数据不变", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

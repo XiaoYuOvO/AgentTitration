@@ -58,5 +58,5 @@ export async function createLocalServiceClient(runtime: string, purpose: ClientP
       return response.data.runtime_identity;
     },
   });
-  return { client, service_instance_id: found.discovery.service_instance_id };
+  return { client, service_instance_id: found.discovery.service_instance_id, runtime_identity: expected_identity };
 }

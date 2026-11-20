@@ -38,6 +38,7 @@ function waitForStop(signal: AbortSignal): Promise<void> {
 }
 class RuntimeService {
   private readonly ownership = new WindowsRuntimeOwnership();
+  private readonly managementStop = new AbortController();
   private lease: RuntimeLease | undefined;
   private files: RuntimeAppendSession | undefined;
   private server: FastifyInstance | undefined;
@@ -51,7 +52,7 @@ class RuntimeService {
     try {
       if (process.platform !== "win32" || process.arch !== "x64") throw new RuntimeServiceFailure(RuntimeServiceCode.UnsupportedPlatform);
       await this.start();
-      await waitForStop(signal);
+      await waitForStop(AbortSignal.any([signal, this.managementStop.signal]));
     } catch (cause) {
       if (cause instanceof RuntimeApplicationStartupError) this.diagnostic = { ...this.diagnostic, recovery_error: cause.recovery };
       this.code = cause instanceof RuntimeServiceFailure ? cause.code : RuntimeServiceCode.StartupFailed;
@@ -86,6 +87,7 @@ class RuntimeService {
     try {
       this.server = await createM1HttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
+        requestStop: () => this.managementStop.abort(),
         ...(vision ? { vision } : {}) });
     } catch { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed); }
     await this.publish();

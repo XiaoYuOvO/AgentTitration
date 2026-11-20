@@ -54,7 +54,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     this.#api = api;
   }
 
-  async acquire(runtime: string): Promise<AcquireRuntimeResult> {
+  async acquire(runtime: string, expected?: RuntimeDirectoryIdentity): Promise<AcquireRuntimeResult> {
     const handles: Win32Handle[] = [];
     try {
       if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError(Win32Operation.RuntimePath, 123);
@@ -66,6 +66,9 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
         throw new Win32CallError(Win32Operation.LocalNtfsRequired, 50);
       }
       const identity = Object.freeze({ ...inspected.identity });
+      if (expected && (identity.volume_id !== expected.volume_id || identity.directory_file_id !== expected.directory_file_id)) {
+        throw new Win32CallError(Win32Operation.RuntimePath, 4390);
+      }
       const locksPath = win32.join(identity.canonical_path, "locks");
       api.ensureDirectory(locksPath);
       const locksDirectory = api.openDirectoryNoFollow(locksPath);

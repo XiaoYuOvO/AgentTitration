@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
+import { setTimeout as delay } from "node:timers/promises";
+import { ServiceShutdownPath, ShutdownReasonSchema } from "../../contracts/src/service-shutdown.js";
+import { RequestStatus, type RuntimeDirectoryIdentity } from "../../contracts/src/runtime.js";
+import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "./ports/platform.js";
 export enum CliErrorCode {
   InvalidArguments = "INVALID_ARGUMENTS",
   PlanUnavailable = "PLAN_UNAVAILABLE",
@@ -54,6 +58,7 @@ export enum CliCommandKind {
   Init = "init",
   ServiceStatus = "service status",
   ServiceRun = "service run",
+  ServiceStop = "service stop",
   DeviceStatus = "device status",
   LayoutGet = "layout get",
   ReconciliationGet = "reconciliation get",
@@ -77,6 +82,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.Init]: ["mock"],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock"],
+  [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
@@ -165,7 +171,13 @@ async function readPlan(path: string) {
 
 type CliContext = Awaited<ReturnType<typeof createLocalServiceClient>>;
 const timeout_ms = 30_000;
-type CliCommandResult = Readonly<{ value: ClientResult<unknown> | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
+enum ShutdownReleaseStatus {
+  Released = "released",
+  TimedOut = "timed_out",
+  Unavailable = "unavailable",
+}
+type CliCommandResult = Readonly<{ value: ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
+  | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
 abstract class CliCommand {
   validate(options: Map<string, string>): void {
     if (options.get("mock") === "false") fail(CliErrorCode.UnsupportedMode);
@@ -200,6 +212,43 @@ abstract class ConnectedCliCommand extends CliCommand {
 class ServiceStatusCommand extends ConnectedCliCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms });
+  }
+}
+class ServiceStopCommand extends CliCommand {
+  override validate(options: Map<string, string>): void { this.input(options); }
+
+  private input(options: Map<string, string>) {
+    const reason = required(options, "reason"), request = options.get("request-id");
+    if (!createValidator(ShutdownReasonSchema)(reason).valid) fail(CliErrorCode.InvalidArguments);
+    return { reason, instance: uuid(required(options, "service-instance-id")), request_id: request === undefined ? randomUUID() : uuid(request) };
+  }
+
+  override async execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult> {
+    const input = this.input(options), connected = await createLocalServiceClient(runtime);
+    if (input.instance !== connected.service_instance_id) fail(CliErrorCode.InstanceMismatch);
+    const value = await connected.client.request({ method: HttpMethod.Post, path: ServiceShutdownPath,
+      response_schema: TaskSubmitResponseSchema, timeout_ms, request_id: input.request_id, body: { reason: input.reason } });
+    const result = value.kind === ClientResultKind.Response ? value.value.data?.result : null;
+    if (!result || typeof result !== "object" || !("status" in result) || result.status !== RequestStatus.Accepted) {
+      return { value, exit_code: 1 };
+    }
+    const shutdown_release = await this.waitForRelease(runtime, connected.runtime_identity);
+    return { value: { ...value, shutdown_release }, exit_code: shutdown_release === ShutdownReleaseStatus.Released ? 0 : 1 };
+  }
+
+  private async waitForRelease(runtime: string, identity: RuntimeDirectoryIdentity): Promise<ShutdownReleaseStatus> {
+    const { WindowsRuntimeOwnership } = await import("./infrastructure/platform/runtime-ownership.js");
+    const ownership = new WindowsRuntimeOwnership(), deadline = performance.now() + timeout_ms;
+    while (performance.now() < deadline) {
+      const acquired = await ownership.acquire(runtime, identity);
+      if (acquired.status === RuntimeAcquireStatus.Owned) {
+        const released = await ownership.release(acquired.lease);
+        return released.status === RuntimeReleaseStatus.Released ? ShutdownReleaseStatus.Released : ShutdownReleaseStatus.Unavailable;
+      }
+      if (acquired.status !== RuntimeAcquireStatus.Occupied) return ShutdownReleaseStatus.Unavailable;
+      await delay(50);
+    }
+    return ShutdownReleaseStatus.TimedOut;
   }
 }
 class DeviceStatusCommand extends ConnectedCliCommand {
@@ -435,6 +484,7 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
+  [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),

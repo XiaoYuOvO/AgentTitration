@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { StartupStatus } from "../../../../contracts/src/runtime.js";
+import { ApiErrorCode, StartupStatus, type ApiError } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
 import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
 import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
@@ -103,7 +103,9 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       reconciliation_writable: () => this.journalWritable(),
       pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
-      shutdown_signal: this.shutdown.signal, ...(titration_factory ? { titration_factory } : {}),
+      shutdown_signal: this.shutdown.signal,
+      shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },
+      ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         closed_ranges: recovery.publication.generation.closed_segments, active_range: recovery.publication.generation.active_segment,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
@@ -112,6 +114,29 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       ...factories,
       context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
         inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });
+  }
+  private checkShutdown(): ApiError | null {
+    const { writer, configuration } = this.recovery;
+    const { simulation_device_id: device_id } = configuration.config.data;
+    if (!this.enabled) return { code: ApiErrorCode.PreconditionFailed, message: "服务当前不接受停机。", details: null };
+    if (!this.journalWritable()) return { code: ApiErrorCode.StorageUnavailable, message: "无法核对权威停机状态。", details: null };
+    const system = this.device?.port.snapshot().system;
+    if (this.device && !system) return { code: ApiErrorCode.DeviceNotReady, message: "无法核对设备在途操作。", details: { device_id } };
+    if (system && (system.active_id !== 0 || system.active_count !== 0 || system.active_control_id !== 0)) {
+      return { code: ApiErrorCode.PreconditionFailed, message: "设备仍有在途操作。", details: {
+        device_id, active_id: system.active_id, active_count: system.active_count, active_control_id: system.active_control_id,
+      } };
+    }
+    const device = writer.readDevice(device_id);
+    const sources = configuration.snapshot.sources.filter(({ source_id }) => {
+      const inventory = writer.readInventory(source_id);
+      return !inventory || inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0;
+    }).map(({ source_id }) => source_id);
+    if (!device || device.value.unresolved_effects.length > 0 || sources.length > 0) {
+      return { code: ApiErrorCode.PreconditionFailed, message: "设备或库存仍有待核对状态。", details: { device_id, source_ids: sources } };
+    }
+    const pending_writes = writer.pendingWrites();
+    return pending_writes === 0 ? null : { code: ApiErrorCode.PreconditionFailed, message: "仍有待结算写入。", details: { pending_writes } };
   }
   private journalWritable(): boolean {
     const state = this.recovery.writer.status();
