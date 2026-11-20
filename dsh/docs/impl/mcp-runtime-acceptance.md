@@ -24,6 +24,6 @@
 
 单Start复用[正式启动装配](<../../../shared-service/docs/impl/service-start.md>)。两次新服务会话均通过工具受理一条Start，固定Accepted结果保持去重，查询得到Done和空预算。重启后旧任务及完整权威日志保持，新请求可再次执行。退出后的PublishedJournalReader确认每任务恰好一条Inspect、零任务设备意图，全部来源库存及本次资源、液路基线保持，初始化文件与凭据仍为原字节。
 
-完整验证覆盖8类已装配动作及中断恢复。本次定向单Start用例通过，其余7项未选中；CLI/MCP与应用服务的共同验证见[单Start服务](<../../../shared-service/docs/impl/service-start.md>)，CLI/MCP的阶段证据见[M1-G1验收](<../../../docs/impl/m1-g1-acceptance.md>)。
+单滴定用例通过 MCP 提交固定项目和预算，由独立模拟视觉客户端完成就绪、加液及最终判断。任务成功后核对预算、库存、权威完成事件和请求去重。测试使用零次后置清洗。参见[独立模拟滴定](<../../../shared-service/docs/spec/runtime-titration-service.md>)和[MCP 独立服务测试](<../../tests/mcp-runtime.windows.test.ts>)。
 
 源码构建产物的该项验收不替代安装包验收。正式工具入口和使用方式见[MCP 入口](<README.md>)。

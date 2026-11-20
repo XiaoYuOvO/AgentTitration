@@ -1,6 +1,6 @@
 # 当前集成状态
 
-M1-G0 与[M1-G1](<m1-g1-acceptance.md>)已通过。CLI/MCP 均可完成等待与单次添加，查询任务及权威日志，并在服务重启后重新读取旧记录。正式独立服务支持等待、单 UV、单加水、单添加、[单振荡](<../../shared-service/docs/impl/runtime-shake-service.md>)、[单独立清洗](<../../shared-service/docs/impl/runtime-clean-service.md>)、[单滴加](<../../shared-service/docs/impl/runtime-dropwise-service.md>)及[单Start](<../../shared-service/docs/impl/service-start.md>)。等待与单 UV 的人工代码审阅已完成。公共契约已包含 9 类动作进度、设备执行单元及模拟任务、库存、设备与液路模型。枚举与静态分派、Axis、执行上下文及原生内存登记四项审阅改动已完成，代码入口见[领域对象与执行上下文实现](<../../shared-service/docs/impl/domain-objects-and-contexts.md>)。
+M1-G0 与 M1-G1 已通过。CLI 和 MCP 均可完成等待与单次添加，查询任务及权威日志，并在服务重启后重读旧记录。等待与单 UV 已完成人工代码审查。公共契约包含 9 类动作进度、设备执行单元及模拟任务、库存、设备和液路模型。参见 [M1-G1 验收](<m1-g1-acceptance.md>)和[领域对象与执行上下文实现](<../../shared-service/docs/impl/domain-objects-and-contexts.md>)。
 
 模拟快照已串联结构、哈希与语义校验。计划静态分析覆盖 9 类动作的数值、引用与累计容量。完整项目预检固定项目版本、模型标签和批次浓度。全等待受理候选保存原计划与独立空资源包。调用方在刷盘后取得任务实体。
 
@@ -18,7 +18,11 @@ AT1 唯一发送器已接入独立模拟 Pico 字节 Worker。真实文件日志
 
 应用协调器已统一去重与跨用途实验名额。创建任务刷盘后返回固定受理结果，后台继续执行，查询读取已提交状态。2 项应用功能和 2 项真实 HTTP/CLI 功能通过，类型检查、构建与依赖边界检查通过。
 
-[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)已接入配置、凭据和首次日志。[独立模拟服务](<../../shared-service/docs/impl/runtime-uv-service.md>)提供认证查询、等待、单 UV、[单加水](<../../shared-service/docs/impl/runtime-water-service.md>)、[单添加](<../../shared-service/docs/impl/runtime-add-service.md>)、[单振荡](<../../shared-service/docs/impl/runtime-shake-service.md>)、[单独立清洗](<../../shared-service/docs/impl/runtime-clean-service.md>)、[单滴加](<../../shared-service/docs/impl/runtime-dropwise-service.md>)及[单Start](<../../shared-service/docs/impl/service-start.md>)，并保留恢复后的名额门禁。添加已支持[多批次取排液](<../../shared-service/docs/impl/add-multiple-batches.md>)及[前置多循环](<../../shared-service/docs/impl/pre-clean-cycle.md>)。MCP 已接入预览、模拟提交、任务与请求查询及服务诊断。[正式服务集成](<../../dsh/docs/impl/mcp-runtime-acceptance.md>)覆盖这8类动作、客户端退出与服务重启。工具入口见[MCP 实现状态](<../../dsh/docs/impl/README.md>)。任务级完整Start、滴定、混合计划、模拟视觉及停止与恢复收尾、包验收继续按 M1-G2 推进。各组件当前状态分别见：
+独立模拟服务接入 9 类动作。设备就绪后支持等待、单 UV、单加水、单添加、单振荡、单独立清洗、单滴加、单 Start，以及由等待和加水组成的混合计划。配置提供模拟视觉资源时，服务开放单滴定，当前支持零次后置清洗。添加支持多批次取排液和多次前置清洗。能力以服务状态为准。参见[运行装配](<../../shared-service/src/infrastructure/runtime/recovered-wait-application.ts>)、[等待与加水混合计划](<../../shared-service/docs/spec/service-wait-water-plan.md>)和[独立模拟滴定](<../../shared-service/docs/spec/runtime-titration-service.md>)。
+
+CLI 初始化负责配置、凭据和日志。CLI 和 MCP 共用服务的认证、预览、模拟提交、任务管理、请求查询、日志和诊断接口。服务重启后从已发布日志重建状态，继续执行实验名额及设备门禁。参见[CLI 初始化](<../../shared-service/docs/impl/runtime-initialization.md>)和[MCP 独立服务测试](<../../dsh/tests/mcp-runtime.windows.test.ts>)。
+
+各组件当前状态如下。
 
 - [DSH 插件实现状态](<../../dsh/docs/impl/README.md>)。
 - [共享服务实现状态](<../../shared-service/docs/impl/README.md>)。
