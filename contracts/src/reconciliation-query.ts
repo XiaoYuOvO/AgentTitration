@@ -32,7 +32,18 @@ const sourceStockObservation = Type.Object({
   declared_volume_ml: Type.Number({ minimum: 0 }), basis: Type.Literal(ReconciliationBasis.OperatorDeclared),
   observed_at: Timestamp, note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]),
 }, { additionalProperties: false });
-export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation, sourceStockObservation]);
+export enum ReferenceDisposition { ReestablishBeforeMotion = "reestablish_before_motion" }
+const declaration = { basis: Type.Literal(ReconciliationBasis.OperatorDeclared), observed_at: Timestamp,
+  note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]) };
+const syringe = Type.Literal(DeviceResource.Syringe);
+const axisDisposition = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: syringe,
+  reference_disposition: Type.Literal(ReferenceDisposition.ReestablishBeforeMotion) }, { additionalProperties: false });
+const emptySyringe = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.SyringeContents), resource_id: syringe,
+  volume_ml: Type.Literal(0), source: Type.Null() }, { additionalProperties: false });
+const targetContents = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.TargetContents), tube_id: NonNegativeInteger,
+  declared_current_volume_ml: Type.Number({ minimum: 0 }) }, { additionalProperties: false });
+export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation, sourceStockObservation,
+  axisDisposition, emptySyringe, targetContents]);
 export type ReconciliationObservation = DeepReadonly<Static<typeof ReconciliationObservationSchema>>;
 const savedObservation = Type.Object({ observation: ReconciliationObservationSchema, event_id: Uuid,
   device_state_version: Type.Optional(PositiveInteger), service_instance_id: Type.Optional(Uuid) }, { additionalProperties: false });
@@ -56,7 +67,8 @@ export const ReconciliationPageSchema = Type.Object({ items: Type.Array(summary)
 export const ReconciliationCaseSchema = Type.Object({ ...summary.properties, device: SimulationDeviceSchema,
   tasks: Type.Array(Type.Object({ task_id: Uuid, task_version: PositiveInteger, status: TaskStatusSchema }, { additionalProperties: false })),
   inventories: Type.Array(SimulationInventorySchema),
-  operations: Type.Array(Type.Object({ operation_id: Uuid, event_id: nullableId, request_id: nullableId, task_id: nullableId }, { additionalProperties: false })),
+  operations: Type.Array(Type.Object({ operation_id: Uuid, event_id: nullableId, request_id: nullableId, task_id: nullableId,
+    resolved_by: Type.Optional(Uuid) }, { additionalProperties: false })),
   observations: Type.Array(savedObservation), remaining_items: Type.Array(item),
   stop_event_id: Type.Optional(Uuid), system_state_event_id: Type.Optional(Uuid),
 }, { additionalProperties: false });

@@ -159,10 +159,10 @@ export class BusinessCommitState {
   }
   listReconciliations(scope: ReconciliationScope) { return this.reconciliation.summaries(this.entities, this.facts.values(), scope); }
   checkReconciliation(input: ReconciliationSubmitInput, service_instance_id: string) {
-    return this.reconciliation.check(input, this.entities, this.facts.values(), service_instance_id);
+    return this.reconciliation.check(input, this.entities, this.facts, service_instance_id);
   }
-  publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt, service_instance_id: string): void {
-    const entities = this.reconciliation.apply(input, this.entities, this.facts.values(), receipt, service_instance_id);
+  publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt, service_instance_id: string, recorded_at: string): void {
+    const entities = this.reconciliation.apply(input, this.entities, this.facts, receipt, service_instance_id, recorded_at);
     if (entities !== null) this.entities = entities;
   }
   private segmentLedger = new TitrationSegmentLedger();

@@ -9,6 +9,7 @@ const fields = {
   expected_device_state_version: PositiveInteger,
   expected_task_version: Type.Optional(PositiveInteger),
   finalize: Type.Optional(Type.Literal(true)),
+  system_state_event_id: Type.Optional(Uuid),
   observations: Type.Array(ReconciliationObservationSchema),
   reason: Type.String({ minLength: 1, maxLength: 512 }),
   authorization_source: Type.String({ minLength: 1, maxLength: 256 }),

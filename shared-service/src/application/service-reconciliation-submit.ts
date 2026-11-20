@@ -41,7 +41,8 @@ export class ServiceReconciliationSubmission {
         if (item.kind === ReconciliationItemKind.SourceStock) {
           return { ...item, source_id: item.source_id.toLowerCase(), batch_id: item.batch_id?.toLowerCase() ?? null };
         }
-        return { ...item, evidence_ids: [item.evidence_ids[0].toLowerCase()] as const };
+        return item.kind === ReconciliationItemKind.Stopped
+          ? { ...item, evidence_ids: [item.evidence_ids[0].toLowerCase()] as const } : item;
       }) };
     const permitted = () => this.options.authorize(context.principal, ServiceCapability.ReconciliationSubmit)
       ?? (reconciliation_writable() ? null : unavailable());

@@ -1342,7 +1342,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
     expect(saved.task?.value.status).toBe(TaskStatus.Interrupted);
   }, 90000);
-  it("独立视觉在加液登记后断连，HALT 后锁定未知量并在重启时保留证据", async () => {
+  it.each([false, true])("独立视觉在加液登记后断连，HALT 后保留未知量与重放证据（结案=%s）", async (finalizeDose) => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan, source } = await stageTitrationRuntime(runtime);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
@@ -1370,7 +1370,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(paused).toMatchObject({ pause: { reason: "device_unknown", locked: true }, progress: { dose_epoch: null },
       budgets: [{ used_steps: "0", reserved_steps: "200000" }] });
     const readCase = async (found: Discovery) => {
-      const list = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations`, {
+      const list = await fetch(`http://127.0.0.1:${found.port}/v1/reconciliations?scope=all`, {
         headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
       });
       const page = createValidator(ReconciliationListResponseSchema)(await list.json());
@@ -1427,6 +1427,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await submit(request_id)).value).toMatchObject({ value: receipt.value });
     expect((await submit(randomUUID())).value).toMatchObject({ status: 409, value: { request_registered: false,
       error: { code: "PRECONDITION_FAILED" } } });
+    if (finalizeDose) {
+      const open = await readCase(found);
+      const declared = { basis: ReconciliationBasis.OperatorDeclared, observed_at: observation.observed_at, note: "现场确认", evidence_ids: [] };
+      const close = { ...input, finalize: true, expected_reconciliation_version: open.version, system_state_event_id: systemEvent,
+        observations: [
+          { ...declared, kind: ReconciliationItemKind.AxisReference, resource_id: DeviceResource.Syringe, reference_disposition: "reestablish_before_motion" },
+          { ...declared, kind: ReconciliationItemKind.SyringeContents, resource_id: DeviceResource.Syringe, volume_ml: 0, source: null },
+          { ...declared, kind: ReconciliationItemKind.TargetContents, tube_id: 0, declared_current_volume_ml: 2 },
+        ] };
+      await writeFile(file, JSON.stringify({ ...close, system_state_event_id: randomUUID() }));
+      expect((await submit(randomUUID())).value).toMatchObject({ value: { request_registered: false, error: { code: "PRECONDITION_FAILED" } } });
+      await writeFile(file, JSON.stringify(close));
+      const closed = await submit(randomUUID());
+      expect(closed.value, closed.text).toMatchObject({ value: { data: { status: "succeeded", result: { status: "resolved", remaining_items: [] } } } });
+      expect(await task(found, token, task_id, TaskStatus.Failed)).toMatchObject({ inflight_unit: null, execution_blocked: null,
+        budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { active_segment: { operation_id, phase: "unresolved" } } });
+    }
     await stopped(running);
     const device_id = config.value.data.simulation_device_id;
     const saved = await state(runtime, device_id, source.source_id, task_id);
@@ -1435,6 +1452,20 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.observations.find(fact => fact.correlation.operation_id === halt?.correlation.operation_id)).toMatchObject({
       payload: { observation: { result: { result_code: TerminalCode.Ok, payload: { target_result_code: TerminalCode.Unknown } } } } });
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted, found.service_instance_id);
+    if (finalizeDose) {
+      expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
+      expect(saved.device.value).toMatchObject({ unresolved_effects: [], resources: { SYRINGE: { reference: { knowledge: "unknown" },
+        stopped: { value: true } } }, liquid_path: { syringe_contents: { basis: "operator_declared", value: { volume_nl: { numerator: "0" } } } } });
+      expect(saved.observations.find(fact => fact.correlation.operation_id === operation_id && fact.payload.observation.kind === ObservationKind.Terminal))
+        .toMatchObject({ payload: { observation: { result: { result_code: TerminalCode.Unknown, payload: { board_delta: null } } } } });
+      await ready(next, token);
+      expect((await status(next, token)).value.data?.device_ready).toBe(true);
+      expect(await task(next, token, task_id, TaskStatus.Failed)).toMatchObject({ budgets: [{ used_steps: "0", reserved_steps: "0" }] });
+      expect(await readCase(next)).toMatchObject({ status: "resolved", remaining_items: [], tasks: [{ task_id, status: "failed" }],
+        operations: [{ operation_id, resolved_by: beforeRestart.reconciliation_id }] });
+      await stopped(restarted);
+      return;
+    }
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered).toMatchObject({ progress: paused.progress, budgets: paused.budgets, inflight_unit: paused.inflight_unit,
       pause: { reason: "device_unknown", locked: true }, execution_blocked: "RECOVERY_REQUIRED" });

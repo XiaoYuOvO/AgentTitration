@@ -78,7 +78,7 @@ class ReconciliationReplayHandler extends ReplayHandler<JournalEventType.Reconci
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
     const checked = this.validate(record);
     if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid reconciliation record.");
-    try { business.publishReconciliation(checked.value.payload, receipt, checked.value.service_instance_id); }
+    try { business.publishReconciliation(checked.value.payload, receipt, checked.value.service_instance_id, checked.value.recorded_at); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit,
       error instanceof Error ? error.message : "Invalid reconciliation history."); }
   }

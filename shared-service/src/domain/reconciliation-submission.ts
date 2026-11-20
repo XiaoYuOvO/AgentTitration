@@ -9,6 +9,9 @@ function observationKey(observation: ReconciliationObservation): string {
     case ReconciliationItemKind.HistoricalEffect: return `${observation.kind}/${observation.operation_id.toLowerCase()}`;
     case ReconciliationItemKind.Stopped: return `${observation.kind}/${observation.resource_id}/${observation.evidence_ids[0].toLowerCase()}`;
     case ReconciliationItemKind.SourceStock: return `${observation.kind}/${observation.source_id.toLowerCase()}/${observation.batch_id?.toLowerCase() ?? ""}`;
+    case ReconciliationItemKind.AxisReference:
+    case ReconciliationItemKind.SyringeContents: return `${observation.kind}/${observation.resource_id}`;
+    case ReconciliationItemKind.TargetContents: return `${observation.kind}/${observation.tube_id}`;
   }
 }
 
@@ -23,10 +26,14 @@ export function checkReconciliationSubmission(current: ReconciliationCase | null
   const remaining = new Set(current.remaining_items.flatMap(item => {
     if (item.kind === ReconciliationItemKind.HistoricalEffect) return [`${item.kind}/${item.operation_id.toLowerCase()}`];
     if (item.kind === ReconciliationItemKind.Stopped && item.evidence_id) return [`${item.kind}/${item.resource_id}/${item.evidence_id.toLowerCase()}`];
-    if (item.kind === ReconciliationItemKind.SourceStock && input.finalize) {
-      return [`${item.kind}/${item.source_id.toLowerCase()}/${item.batch_id?.toLowerCase() ?? ""}`];
+    if (!input.finalize) return [];
+    switch (item.kind) {
+      case ReconciliationItemKind.SourceStock: return [`${item.kind}/${item.source_id.toLowerCase()}/${item.batch_id?.toLowerCase() ?? ""}`];
+      case ReconciliationItemKind.AxisReference:
+      case ReconciliationItemKind.SyringeContents: return [`${item.kind}/${item.resource_id}`];
+      case ReconciliationItemKind.TargetContents: return [`${item.kind}/${item.tube_id}`];
+      default: return [];
     }
-    return [];
   }));
   for (const observation of input.observations) {
     if (!remaining.delete(observationKey(observation)) || !observation.note.trim()) return ApiErrorCode.ValidationFailed;

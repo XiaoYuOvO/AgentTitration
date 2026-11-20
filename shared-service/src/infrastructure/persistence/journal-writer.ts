@@ -509,8 +509,11 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.checkReconciliation(input) !== null) {
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
       }
-      const result = await this.append(checked.value);
-      if (result.status === WriteStatus.Durable) this.business.publishReconciliation(input, result.receipt, this.options.service_instance_id);
+      const recorded_at = this.recordedAt();
+      const result = await this.append(checked.value, null, recorded_at);
+      if (result.status === WriteStatus.Durable) {
+        this.business.publishReconciliation(input, result.receipt, this.options.service_instance_id, recorded_at);
+      }
       return result;
     });
   }
@@ -650,9 +653,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return result;
   }
 
-  private async append(draft: unknown, identity: BusinessRecordIdentity | null = null): Promise<WriteResult> {
+  private recordedAt(): string { return this.options.recorded_at?.() ?? new Date().toISOString(); }
+
+  private async append(draft: unknown, identity: BusinessRecordIdentity | null = null, recorded_at = this.recordedAt()): Promise<WriteResult> {
     if (this.fault) return this.fault;
-    const recorded_at = (this.options.recorded_at ?? (() => new Date().toISOString()))();
     const clock = new Date(recorded_at);
     const stamp = { time: clock.getTime(), day: `${clock.getFullYear()}-${clock.getMonth()}-${clock.getDate()}`, offset: clock.getTimezoneOffset() };
     const { lastRecorded: previous, boundary } = this;
