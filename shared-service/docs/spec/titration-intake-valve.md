@@ -14,7 +14,7 @@ application/actions/titration-intake-valve-context.ts、tasks/titration-intake-v
 
 复用原ValveUnit及两实体Reserve/Settle。预留同时保存父和传输在途，阀输出和整体液路按原规则标为operation_unknown，针筒内容不变。unit.next_progress设TitrationStage.Aspirate/TransferStage.Pump，父node_index加1，选量、confirmed_steps=0、预算、会话、资源包及来源捕获保留。
 
-成功结算要求当前任务和设备逐值等于预留，派发身份及原完整VALVE OK事实匹配。复用原valve_before、输出/版本和稳定时间验证；清空两级在途并刷新完整intakeDependencyVersions，保留来源库存元数据和内部阀变更依据。错误输出、旧版本、稳定不足或UNKNOWN不能结算成功。
+成功结算按[阀两实体提交](<valve-effect-commit.md#事实关联与成功结算>)核对预留、管理意图、派发身份及完整 VALVE OK 事实。结算验证原阀基值、输出、版本和稳定时间，清空两级在途并刷新完整取液依赖。来源库存元数据和阀变更依据保持原值。暂停或取消按[任务管理规则](<titration-budget-management.md>)一并提交。
 
 ## 静态装配及持久化
 

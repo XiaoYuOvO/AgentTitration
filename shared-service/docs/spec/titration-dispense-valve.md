@@ -16,7 +16,7 @@ TitrationDispenseValveContext消费actions/TitrationTargetContext的受控捕获
 
 TitrationDispenseValveReservation复用原ValveUnit和Reserve/Settle。预留保存父子pending及inflight_unit，父仍为Target、传输仍为Valve；阀输出及整体液路退为operation_unknown，针筒内容保持。unit.next_progress保存Vision/Done，父node_index加1、两级pending清空，零选量、零预算、固定会话、空视觉字段及完整项目资源保持。
 
-成功结算要求当前任务和设备仍逐值等于预留；派发身份、持久化事实和完整VALVE OK终态匹配。输出、阀版本递增和稳定时长通过原valve_before核对。结算清空两级在途、发布Vision/Done并刷新完整intake依赖；内容、预算及库存原值保留。
+成功结算按[阀两实体提交](<valve-effect-commit.md#事实关联与成功结算>)核对预留、管理意图、派发身份及完整 VALVE OK 事实。结算验证原阀基值、输出、版本和稳定时间，清空两级在途并刷新完整取液依赖。首次传输进入 `Vision/Done`，补取进入 `Refill/Done`。内容、预算和库存保持原值。暂停或取消按[任务管理规则](<titration-budget-management.md>)一并提交。
 
 ## 静态装配、发送与恢复
 
