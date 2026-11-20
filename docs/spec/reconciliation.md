@@ -58,6 +58,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | observations | 严格类型的核对项数组。登记时非空，结案时包含本次提交的声明项 |
 | finalize | 可省略。取 `true` 时请求按当前案例条件结案 |
 | refresh_evidence | 可省略。取 `true` 时采集设备证据，此时省略 `finalize`，`observations` 为空 |
+| system_state_event_id | 模拟滴定加液段故障结案时必填，须为案例当前有效的系统状态证据 |
 | reason | 本次提交说明 |
 | authorization_source | 用户授权依据 |
 
@@ -85,7 +86,17 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | 纯等待中断 | 提交空 `observations`。所有关联任务均为纯等待 `interrupted`，且无在途单元、任务预算或库存预留、关联操作及待核对影响。刷盘后增加案例版本并释放实验名额。 |
 | 单独库存占用 | 案例只包含库存预留，无关联任务或设备未决影响。每个来源提交 `source_stock`、`source_id`、`batch_id`、`declared_volume_ml`、`operator_declared` 依据、时间、说明及空 `evidence_ids`。服务检查来源和批次匹配、来源有效，以及体积在布局容量内。一次提交发布案例终态、当前库存及预留释放。声明只建立当前库存依据。 |
 
-两类结案均在可写且已恢复的权威日志中提交。纯等待保留原 `interrupted` 终态。库存结案引用同一条核对事件作为声明依据。
+模拟滴定加液段故障可在原设备会话内结案。案例须关联一个锁定暂停任务和一段未知加液。调用方先登记历史影响及针筒泵停机，采集当前系统状态，再提交 `finalize: true`、当前 `system_state_event_id` 和以下现场声明。
+
+| 核对项 | 结案声明 |
+|---|---|
+| `axis_reference` | 针筒泵 `resource_id=SYRINGE`，`reference_disposition=reestablish_before_motion`，确认后续运动前重建参考。 |
+| `syringe_contents` | `resource_id=SYRINGE`，`volume_ml=0`，`source=null`，确认针筒已空。 |
+| `target_contents` | 受影响的 `tube_id` 及 `declared_current_volume_ml`，体积须符合固定布局容量。 |
+
+三项均使用 `operator_declared`、观测时间、说明及空 `evidence_ids`。服务复核系统空闲证据、任务版本、关联操作及库存。一次刷盘发布空针筒声明、轴参考失效、受影响目标管声明、预留释放、原任务 `failed` 和案例终态。确认用量沿用原记录，原执行事件通过案例的 `operations[].resolved_by` 关联本次处置。当前设备会话保留停止门禁。正常重启后，由模拟设备准备流程按实际状态建立运行条件。
+
+全部结案使用可写且已恢复的权威日志。纯等待保留原 `interrupted` 终态。库存及现场声明引用本次核对事件作为当前依据。
 
 `reconciliation_committed` 保存调用用途、请求标识和完整提交内容。重放按记录中的操作还原登记或结案。库存结案使用初始化日志固定的来源布局、当时的库存版本和声明，得到与在线提交一致的新库存。服务在刷盘后一次发布本条记录的全部变化。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述核对字段。
 
