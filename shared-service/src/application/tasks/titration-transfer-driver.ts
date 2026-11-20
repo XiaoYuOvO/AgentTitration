@@ -114,7 +114,7 @@ class TransferRun {
       return step(result, { task_delta: 1, device_delta: 0, anchor: next });
     }
     const result = await this.actors.position.execute({ ...this.effect(current), execution_identity: { unit_id: id(), operation_id }, settle_commit_id: commit_id });
-    return step(result, { task_delta: 2, device_delta: 2, anchor: next });
+    return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: next, control_receipt: result.receipt };
   }
 }
 abstract class StageHandler { abstract run(driver: TransferRun, current: Context, anchor: WaterDispensePositionAnchor | null): Promise<StepResult>; }
@@ -129,7 +129,8 @@ class IntakeLiftStage extends StageHandler {
     const request = driver.effect(current), position = actors.liftExecutor();
     if (decision.kind === ActionDecisionKind.Pause) return { code: decision.reason };
     if (decision.kind === ExecutionUnitKind.Device) {
-      return step(await position.execute(request), { task_delta: 2, device_delta: 2, anchor: null });
+      const result = await position.execute(request);
+      return "code" in result ? result : { task_delta: 2, device_delta: 2, anchor: null, control_receipt: result.receipt };
     }
     return step(await position.advance({ ...driver.base(current), operation_id: request.execution_identity.operation_id, commit_id: request.settle_commit_id }),
       { task_delta: 1, device_delta: 0, anchor: null });

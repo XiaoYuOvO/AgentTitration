@@ -37,6 +37,6 @@ export function resumedPositionAnchor(draft: SimulationBusinessCommit, entities:
   const anchor = anchors.get(change.entity_id), before = entities.get(`task/${change.entity_id}`);
   if (!anchor || !sameValue(before, anchor.task)) return null;
   const action = anchor.task.value.progress?.action;
-  if (action !== ActionType.Water && action !== ActionType.Add && action !== ActionType.Dropwise && action !== ActionType.Clean) return null;
+  if (action !== ActionType.Water && action !== ActionType.Add && action !== ActionType.Dropwise && action !== ActionType.Clean && action !== ActionType.Titrate) return null;
   return { ...anchor, task: change.replacement };
 }

@@ -7,7 +7,8 @@ if (isMainThread) {
   const policy = new URL("../../../dist/shared-service/src/infrastructure/device/journal-device-policy.js", import.meta.url).href;
   const params = new URL(import.meta.url).searchParams;
   const intakeControl = params.has("intake-control"), valveControl = params.get("valve-control");
-  const transferControl = intakeControl || valveControl !== null;
+  const positionControl = params.get("position-control");
+  const transferControl = intakeControl || valveControl !== null || positionControl !== null;
   const control = transferControl || params.has("segment-control");
   registerHooks({ load(url, context, next) {
     if (url === transport) {
@@ -51,12 +52,18 @@ if (isMainThread) {
         export * from ${JSON.stringify(`${port}?original`)};
         export function createDevicePort(options) {
           const device = actual(options), submit = device.submit.bind(device);
+          const selectedPosition = ${JSON.stringify(positionControl)};
+          let aspirated = false;
           device.submit = input => {
             const ticket = submit(input);
             const { operation, params } = input.command;
             const syringe = operation === 'PMOVE' && params.pump === 'SYRINGE';
+            const intake = input.correlation.task_id && syringe && params.delta_steps > 0;
+            if (intake) aspirated = true;
             const valve = operation === 'VALVE' && String(params.pulse_width_us) === ${JSON.stringify(valveControl)};
-            if (input.correlation.task_id && (valve || (${intakeControl} && syringe && params.delta_steps > 0))) {
+            const position = (selectedPosition === 'move' && operation === 'MXY')
+              || (selectedPosition === 'intake-lift' && aspirated && operation === 'MZ');
+            if (input.correlation.task_id && (valve || position || (${intakeControl} && intake))) {
               globalThis.atFixtureTitrationTransfers ??= new Set();
               globalThis.atFixtureTitrationTransfers.add(input.operation_id);
             } else if (!${control} && syringe && params.delta_steps < 0) {

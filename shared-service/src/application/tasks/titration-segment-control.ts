@@ -5,7 +5,10 @@ import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titra
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { matchesTitrationSourcePhase } from "../actions/titration-refill-source-state.js";
+import { matchesTitrationTargetPhase } from "../actions/titration-refill-target-state.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "./device-boundary-task-control.js";
+import { activeDrugPosition, pausedDrugPosition } from "./drug-position-control.js";
 
 function intakeTransfer(task: SimulationTaskEntity, refillStage: RefillStage) {
   const { progress } = task.value;
@@ -27,14 +30,14 @@ export function titrationPausedIntake(task: SimulationTaskEntity): boolean {
     && transfer.confirmed_steps === transfer.selected_steps && isManualBoundaryPause(task, ActionType.Titrate);
 }
 
-function valveTransfer(task: SimulationTaskEntity) {
+function closedTransfer(task: SimulationTaskEntity) {
   const { progress } = task.value;
   if (progress?.action !== ActionType.Titrate || progress.completed || progress.dose_epoch !== null || !progress.transfer_progress) return null;
   return { progress, transfer: progress.transfer_progress };
 }
 
 function titrationActiveValve(task: SimulationTaskEntity) {
-  const current = valveTransfer(task), { inflight_unit: unit } = task.value;
+  const current = closedTransfer(task), { inflight_unit: unit } = task.value;
   if (!current || unit?.kind !== ExecutionUnitKind.Device || unit.command.operation !== NativeOperation.Valve) return null;
   const { progress, transfer } = current;
   if (transfer.stage !== TransferStage.Valve || transfer.pending_unit_id !== unit.unit_id || progress.pending_unit_id !== unit.unit_id) return null;
@@ -45,7 +48,7 @@ function titrationActiveValve(task: SimulationTaskEntity) {
 }
 
 function titrationPausedValve(task: SimulationTaskEntity): boolean {
-  const current = valveTransfer(task);
+  const current = closedTransfer(task);
   if (!current || !isManualBoundaryPause(task, ActionType.Titrate) || task.value.pause?.required_items.length !== 0) return false;
   const { progress, transfer } = current;
   if (transfer.pending_unit_id !== null) return false;
@@ -64,9 +67,35 @@ const prepareTitrationValveControl = deviceBoundaryControl({
   action: ActionType.Titrate, unit: titrationActiveValve, paused: titrationPausedValve,
 });
 
+type Transfer = NonNullable<ReturnType<typeof closedTransfer>>;
+function locating({ progress, transfer }: Transfer): boolean {
+  return transfer.direction === TransferDirection.Aspirate
+    ? matchesTitrationSourcePhase(progress, TitrationStage.Source)
+    : matchesTitrationTargetPhase(progress);
+}
+function liftingAfterIntake({ progress, transfer }: Transfer): boolean {
+  return transfer.direction === TransferDirection.Aspirate && matchesTitrationSourcePhase(progress, TitrationStage.Aspirate)
+    && transfer.confirmed_steps === transfer.selected_steps;
+}
+function activePosition(task: SimulationTaskEntity) {
+  const current = closedTransfer(task), { inflight_unit: unit } = task.value;
+  if (!current || unit?.kind !== ExecutionUnitKind.Device) return null;
+  const { progress, transfer } = current;
+  if (progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
+  return activeDrugPosition(unit.command.operation, transfer.stage, locating(current), liftingAfterIntake(current)) ? unit : null;
+}
+function pausedPosition(task: SimulationTaskEntity): boolean {
+  const current = closedTransfer(task);
+  if (!current || !isManualBoundaryPause(task, ActionType.Titrate) || current.transfer.pending_unit_id !== null) return false;
+  return locating(current) && pausedDrugPosition(current.transfer)
+    || liftingAfterIntake(current) && current.transfer.stage === TransferStage.Done;
+}
+const preparePositionControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activePosition, paused: pausedPosition });
+
 export function titrationTransferControl(task: SimulationTaskEntity) {
   if (titrationActiveIntake(task) || titrationPausedIntake(task)) return prepareTitrationIntakeControl;
   if (titrationActiveValve(task) || titrationPausedValve(task)) return prepareTitrationValveControl;
+  if (activePosition(task) || pausedPosition(task)) return preparePositionControl;
   return null;
 }
 

@@ -1084,22 +1084,26 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: remaining, denominator: "1" });
   }, 100000);
   it.each([
-    { name: "滴定首次取液结算边界执行 pause", operation: "pause", valveSide: null },
-    { name: "滴定首次取液结算边界执行 cancel", operation: "cancel", valveSide: null },
-    { name: "滴定阀结算边界执行首次取液暂停", operation: "pause", valveSide: "intake_us" },
-    { name: "滴定阀结算边界执行首次排液取消", operation: "cancel", valveSide: "dispense_us" },
-  ] as const)("$name", async ({ operation, valveSide }) => {
+    { name: "滴定首次取液结算边界执行 pause", operation: "pause", command: NativeOperation.PumpMove, stage: TransferStage.LiftAfter },
+    { name: "滴定首次取液结算边界执行 cancel", operation: "cancel", command: NativeOperation.PumpMove, stage: TransferStage.LiftAfter },
+    { name: "滴定阀结算边界执行首次取液暂停", operation: "pause", command: NativeOperation.Valve, stage: TransferStage.Pump },
+    { name: "滴定阀结算边界执行首次排液取消", operation: "cancel", command: NativeOperation.Valve, stage: TransferStage.Done },
+    { name: "滴定定位结算边界执行来源平移暂停", operation: "pause", command: NativeOperation.MoveXy, stage: TransferStage.Lower },
+    { name: "滴定定位结算边界执行取液后抬针取消", operation: "cancel", command: NativeOperation.MoveZ, stage: TransferStage.Done },
+  ] as const)("$name", async ({ operation, command, stage }) => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan, source, valve } = await stageTitrationRuntime(runtime);
-    if (valveSide && !valve) throw new Error("Missing titration valve configuration.");
-    const output = valveSide ? valve![valveSide] : null;
+    if (!valve) throw new Error("Missing titration valve configuration.");
+    const pausing = operation === "pause";
+    const output = pausing ? valve.intake_us : valve.dispense_us;
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
     const token = credentials.value.entries.management.token!;
     const preload = new URL("../fixtures/service-run-titration-halt.mjs", import.meta.url);
-    if (output === null) preload.searchParams.set("intake-control", "");
-    else preload.searchParams.set("valve-control", String(output));
+    if (command === NativeOperation.PumpMove) preload.searchParams.set("intake-control", "");
+    else if (command === NativeOperation.Valve) preload.searchParams.set("valve-control", String(output));
+    else preload.searchParams.set("position-control", command === NativeOperation.MoveXy ? "move" : "intake-lift");
     const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
     await ready(found, token);
     const registration = once(running.child, "message", { signal: AbortSignal.timeout(40000) });
@@ -1108,16 +1112,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", file, "--confirm",
       "--service-instance-id", found.service_instance_id]).result);
     expect((await registration)[0]).toBe("dose_registered");
-    const pausing = operation === "pause";
     const active = await task(found, token, task_id, TaskStatus.Running);
-    expect(active.inflight_unit).toMatchObject({ command: output === null ? { operation: NativeOperation.PumpMove }
-      : { operation: NativeOperation.Valve, params: { pulse_width_us: output } } });
+    expect(active.inflight_unit).toMatchObject({ command: { operation: command,
+      ...(command === NativeOperation.Valve ? { params: { pulse_width_us: output } } : {}) } });
     await controlTask(runtime, found, operation, active, pausing ? TaskStatus.Pausing : TaskStatus.Cancelling);
     running.child.send("segment_control_committed");
     const settled = await task(found, token, task_id, pausing ? TaskStatus.Paused : TaskStatus.Cancelled);
-    const stage = valveSide === "intake_us" ? TransferStage.Pump : valveSide === "dispense_us" ? TransferStage.Done : TransferStage.LiftAfter;
+    const confirmed_steps = command === NativeOperation.PumpMove || command === NativeOperation.MoveZ ? "200000" : "0";
     expect(settled).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
-      progress: { dose_epoch: null, transfer_progress: { stage, confirmed_steps: output === null ? "200000" : "0" } } });
+      progress: { dose_epoch: null, transfer_progress: { stage, confirmed_steps } } });
     if (pausing) {
       const vision = launchSimulatedVision(runtime, 5);
       children.add(vision.child);
@@ -1137,7 +1140,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (!pausing) {
       expect(taskIntents.at(-1)).toEqual(controlled[0]);
       expect(saved.task?.value).toMatchObject({ status: TaskStatus.Cancelled, progress: settled.progress });
-      if (output !== null) expect(saved.device.value.liquid_path.valve.output_us.value).toBe(output);
+      if (command === NativeOperation.Valve) expect(saved.device.value.liquid_path.valve.output_us.value).toBe(output);
+      if (command === NativeOperation.MoveZ) expect(saved.device.value.resources.Z.position.value).toBe(0);
     }
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
   }, 100000);
