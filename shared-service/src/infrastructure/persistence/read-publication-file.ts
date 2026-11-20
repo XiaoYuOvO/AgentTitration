@@ -57,11 +57,15 @@ export async function readPublicationFile(files: JournalReadPort, path: string, 
   }
   return withPublicationFile(files, path, handle => collect(files, handle, limit));
 }
+export function isFileMissingOnOpen(detail: JournalReadError): boolean {
+  const { platform_fault: fault } = detail;
+  return detail.phase === JournalReadPhase.Open && detail.code === JournalReadCode.OpenFailed
+    && detail.close_fault === null && fault?.platform_code === -1073741772
+    && fault.code === ReadSessionErrorCode.PlatformError
+    && fault.operation === NtRelativeFaultOperation.NtCreateFile
+    && fault.phase === NtRelativeFaultOperation.NtCreateFile
+    && fault.write_outcome === WriteOutcome.NotStarted;
+}
 export function isPublicationFileMissing(cause: unknown): boolean {
-  return cause instanceof JournalReadFailure && cause.detail.phase === JournalReadPhase.Open && cause.detail.code === JournalReadCode.OpenFailed
-    && cause.detail.close_fault === null && cause.detail.platform_fault?.platform_code === -1073741772
-    && cause.detail.platform_fault.code === ReadSessionErrorCode.PlatformError
-    && cause.detail.platform_fault.operation === NtRelativeFaultOperation.NtCreateFile
-    && cause.detail.platform_fault.phase === NtRelativeFaultOperation.NtCreateFile
-    && cause.detail.platform_fault.write_outcome === WriteOutcome.NotStarted;
+  return cause instanceof JournalReadFailure && isFileMissingOnOpen(cause.detail);
 }

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { on, once } from "node:events";
 import { watch } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -1754,6 +1754,26 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await available(runtime);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 60000);
+  it.each(["journal/initial.jsonl", "journal/baselines/initial.jsonl"])("必要日志文件缺失时开放认证只读诊断：%s", async relativePath => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials", "access.json"), "utf8")));
+    if (!credentials.valid) throw new Error("Invalid credentials fixture.");
+    const token = credentials.value.entries.management.token!;
+    const manifestPath = join(runtime, "journal", "manifest.json");
+    const initialManifest = await readFile(manifestPath);
+    const requiredPath = join(runtime, relativePath), retainedPath = join(root, "retained.jsonl");
+    const initialBytes = await readFile(requiredPath);
+    await rename(requiredPath, retainedPath);
+    const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
+    expect((await status(found)).status).toBe(401);
+    expect((await status(found, token)).value.data).toMatchObject({ startup_status: "read_only",
+      startup_blocked: "runtime_validation_failed", storage_status: "read_only", capabilities: { task_submit: false } });
+    await stopped(running);
+    await available(runtime);
+    await expect(readFile(requiredPath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(retainedPath)).toEqual(initialBytes);
+    expect(await readFile(manifestPath)).toEqual(initialManifest);
+  }, 90_000);
   it("配置和日志损坏仅开放诊断，无效凭据拒绝启动，原文件与旧发现入口保留", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));

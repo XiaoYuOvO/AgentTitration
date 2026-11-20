@@ -18,7 +18,8 @@ import { M1VisionSocket } from "../../service/m1-vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
 import { RequestAdmission } from "../../service/request-admission.js";
-import { PublicationReadCode } from "../persistence/publication-types.js";
+import { PublicationReadCode, PublicationReadPhase } from "../persistence/publication-types.js";
+import { isFileMissingOnOpen } from "../persistence/read-publication-file.js";
 import { recoverRuntimeJournal } from "./recover-runtime-journal.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
@@ -36,6 +37,9 @@ function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
   if (failure.phase === RuntimeRecoveryPhase.Configuration) return failure.code === RuntimeRecoveryCode.ValidationFailed;
   if (failure.phase !== RuntimeRecoveryPhase.Read) return false;
   const error = failure.detail.read_error;
+  if (error?.detail && isFileMissingOnOpen(error.detail)) {
+    return error.phase === PublicationReadPhase.Segments || error.phase === PublicationReadPhase.Baseline;
+  }
   return error?.code !== PublicationReadCode.FileFailed && !error?.detail?.platform_fault && !error?.detail?.close_fault;
 }
 function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: string, device_id: string): Pick<ServiceApplicationOptions,
