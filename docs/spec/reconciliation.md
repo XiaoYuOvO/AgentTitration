@@ -55,8 +55,8 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | expected_reconciliation_version | 当前案例版本 |
 | expected_device_state_version | 当前设备依赖状态版本 |
 | expected_task_version | 有关联的未结束任务时必填 |
-| observations | 严格类型的核对项数组。登记时非空，纯等待中断结案时为空 |
-| finalize | 可省略。取 `true` 时请求纯等待中断结案 |
+| observations | 严格类型的核对项数组。登记时非空，结案时包含本次提交的声明项 |
+| finalize | 可省略。取 `true` 时请求按当前案例条件结案 |
 | reason | 本次提交说明 |
 | authorization_source | 用户授权依据 |
 
@@ -77,9 +77,16 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 存在未决运动影响时，受影响资源需要本次核对的停机证据。案例详情提供当前可引用的停机事件 ID。设备状态版本改变或服务重启后，原停机核对项保留为历史，待核对列表重新列出该资源。分步登记更新案例版本，设备与任务继续锁定。
 
-首个模拟结案路径处理纯等待计划的 `interrupted` 案例。调用方提交 `finalize: true` 和空 `observations`，携带当前案例版本、设备状态版本、说明和用户授权来源。所有关联任务必须是纯等待中断，且没有在途单元、任务预算预留、库存预留、关联操作或待核对影响。服务在可写且已恢复的权威日志中提交结案，增加案例版本并释放这些任务占用的实验名额。原任务终态和设备版本保持原值。已解决案例可按 ID 读取，也可从 `resolved` 或 `all` 分页查询。
+模拟结案使用 `finalize: true`，携带当前案例版本、设备状态版本、说明和用户授权来源。已解决案例可按 ID 读取，也可从 `resolved` 或 `all` 分页查询。
 
-`reconciliation_committed` 保存调用用途、请求标识和完整提交内容。缺少 `finalize` 的日志仍按历史影响登记重放。带 `finalize: true` 的记录在刷盘后发布结案及名额变化，重放使用同一判定。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述核对字段。
+| 案例 | 结案条件与效果 |
+|---|---|
+| 纯等待中断 | 提交空 `observations`。所有关联任务均为纯等待 `interrupted`，且无在途单元、任务预算或库存预留、关联操作及待核对影响。刷盘后增加案例版本并释放实验名额。 |
+| 单独库存占用 | 案例只包含库存预留，无关联任务或设备未决影响。每个来源提交 `source_stock`、`source_id`、`batch_id`、`declared_volume_ml`、`operator_declared` 依据、时间、说明及空 `evidence_ids`。服务检查来源和批次匹配、来源有效，以及体积在布局容量内。一次提交发布案例终态、当前库存及预留释放。声明只建立当前库存依据。 |
+
+两类结案均在可写且已恢复的权威日志中提交。纯等待保留原 `interrupted` 终态。库存结案引用同一条核对事件作为声明依据。
+
+`reconciliation_committed` 保存调用用途、请求标识和完整提交内容。重放按记录中的操作还原登记或结案。库存结案使用初始化日志固定的来源布局、当时的库存版本和声明，得到与在线提交一致的新库存。服务在刷盘后一次发布本条记录的全部变化。案例详情返回登记项对应的事件标识。CLI 使用 `reconciliation submit --runtime <目录> --reconciliation-id <UUID> --service-instance-id <UUID> --request-id <UUID> --observations <JSON 文件>`，文件包含上述核对字段。
 
 ## 当前状态与历史量
 
