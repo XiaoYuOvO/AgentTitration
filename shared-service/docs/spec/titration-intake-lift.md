@@ -18,7 +18,7 @@ TitrationIntakeLiftContext浅继承来源上下文，create限定LiftAfter，cre
 
 复用nextTransferPosition的LiftAfter规则，Z参考、能力、通信、许可、模式、行程及参数由原核心核对。非零运动生成MZ；已在0且停止未知生成MZ0；已在0且已停止生成单任务position_advance，允许缺Z运动版本。本入口query保持未支持。
 
-成功候选增加父node_index并进入传输Done。TitrationIntakeLiftReservation复用原PositionUnit及任务/设备两实体替换，预留保存完整下一进度及两级在途，Z退为未知候选；完整成功事实刷盘后清空在途并刷新完整intake依赖。库存、针筒资源、内容及液路保持。
+成功候选增加父node_index并进入传输Done。TitrationIntakeLiftReservation复用原PositionUnit及任务/设备两实体替换，预留保存完整下一进度及两级在途，Z退为未知候选；完整成功事实刷盘后，结算清空在途、刷新取液依赖并应用登记后的管理意图。库存、针筒资源、内容及液路保持。暂停后恢复使用原传输完成结果进入目标准备。
 
 prepareTitrationIntakeLiftAdvance复用原单任务进度候选。私存预留、成功结算、零位移推进及重放由同一定位工厂从当前实体重算，沿原事件格式。预留同步前零发送；UNKNOWN和同步失败保留已发布预留、确认内容和库存并阻塞；正式恢复中断任务、保留内容候选并拒绝旧抬针结算。
 

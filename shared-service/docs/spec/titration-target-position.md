@@ -16,7 +16,7 @@
 
 ## 预留、查询与发送
 
-TitrationTargetPositionReservation复用PositionUnit和两实体替换，预留保存完整下一进度及父子在途，参与轴退为未知候选；原完整成功事实和版本匹配且持久化后清空在途、更新设备及依赖。已确认停止的零位移用单任务position_advance，停止未知时发送原零步运动。预算、内容、液路和来源库存原值保留。
+TitrationTargetPositionReservation复用PositionUnit和两实体替换，预留保存完整下一进度及父子在途，参与轴退为未知候选；完整成功事实匹配并持久化后，结算清空在途、更新设备和依赖，并应用登记后的管理意图。恢复沿用[原定位锚点](<position-effect-commit.md#重放与恢复>)。已确认停止的零位移用单任务position_advance，停止未知时发送原零步运动。预算、内容、液路和来源库存原值保留。
 
 TitrationTargetPositionQueryContext通过完整定位阶段子集表选择查询：Lift/Lower缺Z版本时STATE Z，Move缺平台版本时STATE PLATFORM。核对相同目标、固定预算、内容和依赖，仅刷新设备及任务依赖，阶段和来源捕获保持。首次PrepareTarget已作为位置锚点，非零Z缺版本可直接从准备提交查询；后续运动、零推进和刷新沿原锚点。
 
