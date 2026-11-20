@@ -57,6 +57,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | expected_task_version | 有关联的未结束任务时必填 |
 | observations | 严格类型的核对项数组。登记时非空，结案时包含本次提交的声明项 |
 | finalize | 可省略。取 `true` 时请求按当前案例条件结案 |
+| refresh_evidence | 可省略。取 `true` 时采集设备证据，此时省略 `finalize`，`observations` 为空 |
 | reason | 本次提交说明 |
 | authorization_source | 用户授权依据 |
 
@@ -94,7 +95,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 核对可解除当前主机的未知影响阻塞，完成原任务处置。Pico 故障解除、参考和运动许可仍需满足已验证的 AT1 条件。resolved 不表示设备自动取得运动许可。
 
-核对接口只登记观测、声明与处置。需要移动、排液、回零或清洗时，使用明确授权的设备操作与当前允许流程。AT1 的故障状态操作在协议组补齐。
+人工核对可采集当前模拟设备的原始 `STATE SYSTEM` 证据。调用方在核对提交中提供 `refresh_evidence: true`、空 `observations` 和当前版本，服务沿用核对权限、用户授权与请求去重。开放案例必须已有本实例、本通信代次的双板停止证据。采集将发送意图、登记及原始状态观测写入权威日志，保持案例、原任务和设备业务状态。无设备会话、停止证据失效或系统仍有在途操作时返回错误。案例详情提供满足条件的 `system_state_event_id`。需要移动、排液、回零或清洗时，使用各自的设备操作与授权流程。
 
 原段未知量继续显示为未知，并通过 resolved_by 指向案例。人工声明供新任务使用，不重算旧任务预算或伪造旧段结果。
 
