@@ -68,6 +68,13 @@ class SyncHandler extends FileSessionHandler<FileSessionOp.Sync> {
     else context.reply(request.request_id, { kind: FileSessionReplyKind.Synced });
   }
 }
+class RemoveHandler extends FileSessionHandler<FileSessionOp.RemoveVerified> {
+  override handle(request: WorkerRequest<FileSessionOp.RemoveVerified>, context: WorkerContext): void {
+    const result = context.api.removeVerified(FileSessionPath.retiredJournal(request.path), request);
+    if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
+    else context.reply(request.request_id, { kind: FileSessionReplyKind.Removed });
+  }
+}
 class PublicationHandler extends FileSessionHandler<FileSessionOp.PublishCreateOnly> {
   override handle(request: WorkerRequest<FileSessionOp.PublishCreateOnly>, context: WorkerContext): void {
     const result = context.api.publishCreateOnly(parsePublicationPaths(request.source_path, request.target_path, request.expected_source));
@@ -105,6 +112,7 @@ const handlers: { readonly [O in FileSessionOp]: FileSessionHandler<O> } = Objec
   [FileSessionOp.Append]: new AppendHandler(),
   [FileSessionOp.Sync]: new SyncHandler(),
   [FileSessionOp.PublishCreateOnly]: new PublicationHandler(),
+  [FileSessionOp.RemoveVerified]: new RemoveHandler(),
   [FileSessionOp.Read]: new ReadHandler(),
   [FileSessionOp.Close]: new CloseHandler(),
   [FileSessionOp.Shutdown]: new ShutdownHandler(),

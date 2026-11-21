@@ -11,6 +11,8 @@ export enum JournalWriterPhase {
   Sync = "sync",
   Publication = "publication",
 }
+import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
+import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
 import { VisionProjectCreateDraftSchema } from "../../../../contracts/src/vision-project-create.js";
@@ -94,6 +96,9 @@ export type JournalWriterOptions = Readonly<{
   event_id?: () => string;
   recorded_at?: () => string;
   generation?: PublicationGeneration;
+  retention?: Readonly<{ days: number; withLogRead<T>(operation: () => Promise<T>): Promise<T>; archived(id: string): readonly TaskLogEntry[]; retryCleanup(): Promise<void>;
+    compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[]): Promise<JournalTarget & {
+      generation: PublicationGeneration; state: ReturnType<BusinessCommitState["checkpoint"]> }> }>;
   rollover?: JournalRollover;
 }>;
 
@@ -137,7 +142,7 @@ function writerState(options: JournalWriterOptions) {
     : SimulationJournalReplay.takeRecoveryState(options.recovery_source, options.storage_epoch, options.last_durable_boundary, options.segment_id);
 }
 export class AuthoritativeJournalStore implements AuthoritativeFactPort, SimulationBusinessPort {
-  private readonly business: BusinessCommitState;
+  private business: BusinessCommitState;
   private readonly isolation: TailQuarantineJournalState;
   private recoveryPending: boolean;
   private readonly options: JournalWriterOptions;
@@ -182,11 +187,36 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       recovery_pending: this.recoveryPending, pending_tail_isolations: this.isolation.pending };
   }
 
+  withLogRead<T>(operation: () => Promise<T>) { return this.options.retention?.withLogRead(operation) ?? operation(); }
+  archivedLogs(id: string) { return this.options.retention?.archived(id) ?? []; }
+  async maintainRetention(now = Date.now()): Promise<void> {
+    const retention = this.options.retention;
+    if (!retention || this.fault) return;
+    await this.enqueue(async () => {
+      if (!this.boundary || this.recoveryPending || this.fault) return;
+      try {
+        const expired = this.business.expiredTasks(now - retention.days * 86400000);
+        if (expired.length) {
+          const previous_segment_id = this.target.segment_id;
+          const next = await retention.compact({ ...this.target, boundary: this.boundary, offset: this.offset }, expired);
+          const business = new BusinessCommitState(); business.restore(next.state);
+          this.business = business; this.target = { handle: next.handle, segment_id: next.segment_id, generation: next.generation }; this.offset = 0;
+          const result = await this.appendAt({ event_type: JournalEventType.SegmentPublished, correlation: {},
+            payload: { previous_segment_id, generation_id: next.generation.generation_id } }, null, this.recordedAt());
+          if (result.status !== WriteStatus.Durable) throw new Error("Retention boundary could not be recorded.");
+        }
+        await retention.retryCleanup();
+      } catch {
+        this.fail(JournalWriterPhase.Publication, JournalWriterErrorCode.SegmentPublicationFailed, WriteOutcome.Uncertain, null);
+      }
+    });
+  }
   activeGeneration(): PublicationGeneration | undefined { return this.target.generation; }
   activeHandle(): FileHandle { return this.target.handle; }
   pendingWrites(): number { return this.pending; }
   unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
 
+  readPrunedTask(id: string) { return this.business.readPrunedTask(id); }
   peekTask(task_id: string) { return this.business.peekTask(task_id); }
   peekDevice(device_id: string) { return this.business.peekDevice(device_id); }
   peekInventory(source_id: string) { return this.business.peekInventory(source_id); }

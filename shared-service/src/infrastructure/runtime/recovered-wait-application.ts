@@ -65,6 +65,17 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   private readonly clock = new RuntimeClock();
   private readonly shutdown = new AbortController();
   private enabled = false;
+  private maintenance?: ReturnType<typeof setTimeout>;
+  private maintaining: Promise<void> = Promise.resolve();
+  private scheduleMaintenance(interval: number, remaining = interval): void {
+    if (this.shutdown.signal.aborted) return;
+    const delay = Math.min(remaining, 2147483647);
+    this.maintenance = setTimeout(() => {
+      if (delay < remaining) { this.scheduleMaintenance(interval, remaining - delay); return; }
+      this.maintaining = this.recovery.writer.maintainRetention().finally(() => this.scheduleMaintenance(interval));
+    }, delay);
+    this.maintenance.unref();
+  }
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
@@ -115,6 +126,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       ...(titration_factory && device ? { titration_factory, confirm_residue_reference: device.confirmResidueReference.bind(device) } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
+        withLogRead: operation => writer.withLogRead(operation), archived: id => writer.archivedLogs(id), pruned: id => writer.readPrunedTask(id) !== null,
         current: () => {
           const generation = writer.activeGeneration() ?? recovery.publication.generation;
           const { durable_offset, last_durable_boundary } = writer.status();
@@ -157,10 +169,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return this.journalWritable() && (this.device?.healthy() ?? true);
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
-  override activate(): void { this.enabled = true; }
-  override stop(): void { this.enabled = false; this.shutdown.abort(); this.clock.stop(); }
+  override activate(): void { this.enabled = true; if (!this.maintenance) this.scheduleMaintenance(this.recovery.configuration.config.persistence.maintenance_interval_ms); }
+  override stop(): void { this.enabled = false; this.shutdown.abort(); clearTimeout(this.maintenance); this.clock.stop(); }
   override async drain(): Promise<void> {
-    try { await this.application.drain(); }
+    try { await this.application.drain(); await this.maintaining; }
     finally { await this.device?.close(); }
   }
   override diagnostics(view: DiagnosticView): StorageDiagnostic {

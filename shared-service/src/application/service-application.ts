@@ -172,7 +172,8 @@ class TaskGetQuery extends ServiceQuery<ServiceOperation.TaskGet> {
     const checked = validateTaskGet(input);
     if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "任务标识无效。") };
     const task = this.options.store.readTask(checked.value.task_id.toLowerCase());
-    return task ? { status: QueryStatus.Ok, data: this.view(task, principal) } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
+    const data = task ? this.view(task, principal) : this.options.store.readPrunedTask?.(checked.value.task_id.toLowerCase());
+    return data ? { status: QueryStatus.Ok, data } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
   }
 }
 class TaskLogsQuery extends ServiceQuery<ServiceOperation.TaskLogsGet> {
@@ -182,7 +183,7 @@ class TaskLogsQuery extends ServiceQuery<ServiceOperation.TaskLogsGet> {
     const checked = validateTaskLogs(input);
     if (!checked.valid) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "任务日志查询参数无效。") };
     const task_id = checked.value.task_id.toLowerCase();
-    if (!this.options.store.readTask(task_id)) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
+    if (!this.options.store.readTask(task_id) && !this.options.store.readPrunedTask?.(task_id)) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "任务不存在。") };
     if (!this.options.task_logs) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.StorageUnavailable, "任务日志读取尚未就绪。") };
     const result = await this.options.task_logs.read(principal, { ...checked.value, task_id });
     const changed = this.options.validateCurrentIdentity(principal) ?? this.options.authorize(principal, ServiceCapability.TaskRead);
@@ -323,7 +324,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     const store = this.publishedStore = options.store;
-    this.options = { ...options, store: { readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? publishedEntity(store.peekDevice(id)) : store.readDevice(id),
+    this.options = { ...options, store: { readPrunedTask: id => store.readPrunedTask?.(id) ?? null, readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? publishedEntity(store.peekDevice(id)) : store.readDevice(id),
       readInventory: id => store.peekInventory ? publishedEntity(store.peekInventory(id)) : store.readInventory(id), commit: draft => store.commit(draft),
       ...(store.commitFromCurrent && { commitFromCurrent: build => store.commitFromCurrent!(build) }) },
       wait_for_device_control: task => this.waitDeviceControl(task),

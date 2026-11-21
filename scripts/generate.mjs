@@ -15,7 +15,7 @@ import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
-import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
+import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
@@ -228,7 +228,8 @@ const schemas = {
   TaskGetInput: TaskGetInputSchema,
   RequestGetInput: RequestGetInputSchema,
   TaskAcceptedView: TaskAcceptedViewSchema,
-  TaskView: TaskViewSchema,
+  TaskView: TaskQueryViewSchema,
+  PrunedTaskView: PrunedTaskViewSchema,
   RequestRecord: RequestRecordSchema,
   ServiceSnapshot: ServiceSnapshotSchema,
   TaskSubmitHttp: TaskSubmitHttpSchema,

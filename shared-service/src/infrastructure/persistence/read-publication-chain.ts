@@ -11,7 +11,7 @@ import { isPublicationFileMissing, readPublicationFile, withPublicationFile } fr
 export type PublicationChainReadLimits = PublicationChainLimits & Readonly<{ max_generation_bytes: number }>;
 export const PUBLICATION_CHAIN_READ_LIMITS: PublicationChainReadLimits = Object.freeze({ ...PUBLICATION_CHAIN_LIMITS, max_generation_bytes: Number.MAX_SAFE_INTEGER });
 export type PublicationChainReadResult =
-  | Readonly<{ ok: true; publication: PublicationView; chain: PublicationChainSnapshot; provenance: PublicationChainProvenance; error: null }>
+  | Readonly<{ ok: true; historical_data_paths: readonly string[]; publication: PublicationView; chain: PublicationChainSnapshot; provenance: PublicationChainProvenance; error: null }>
   | Readonly<{ ok: false; publication: PublicationView | null; chain: PublicationChainSnapshot | null; error: PublicationReadError }>;
 class PublicationChainReadAttempt {
   private readonly limits: PublicationChainReadLimits;
@@ -19,6 +19,7 @@ class PublicationChainReadAttempt {
   private path = PUBLICATION_MANIFEST_PATH;
   private publicationBytes = 0;
   private generationBytes = 0;
+  private readonly dataPaths = new Set<string>();
   private readonly generationIds: string[] = [];
   private readonly generationPaths: string[] = [];
   private prefix: { publication: PublicationView; chain: PublicationChainSnapshot } | null = null;
@@ -38,7 +39,7 @@ class PublicationChainReadAttempt {
         const bytes = await this.next(cursor);
         if (bytes === null) {
           const chain = cursor.snapshot();
-          return { ok: true, publication, chain, error: null, provenance: { tip: structuredClone(chain),
+          return { ok: true, historical_data_paths: [...this.dataPaths], publication, chain, error: null, provenance: { tip: structuredClone(chain),
             generation_ids: [...this.generationIds], generation_paths: [...this.generationPaths],
             publication_bytes: this.publicationBytes, generation_bytes: this.generationBytes } };
         }
@@ -65,6 +66,7 @@ class PublicationChainReadAttempt {
     }
     for (const path of [generation.baseline.path, generation.active_segment.path, ...generation.closed_segments.map(segment => segment.path),
       ...generation.source_evidence.flatMap(evidence => [evidence.source_path, evidence.tail_path])]) verifyPublicationDataPath(path);
+    for (const path of [generation.baseline.path, generation.active_segment.path, ...generation.closed_segments.map(s => s.path)]) this.dataPaths.add(path);
     this.generationBytes += bytes.length;
     this.generationIds.push(manifest.generation_id.toLowerCase());
     this.generationPaths.push(verifyPublicationDataPath(manifest.generation_path));

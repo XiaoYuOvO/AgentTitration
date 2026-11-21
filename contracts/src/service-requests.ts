@@ -1,3 +1,4 @@
+import { TerminalTaskStatusSchema } from "./task-state.js";
 export enum ServiceOperation {
   TaskSubmit = "task.submit",
   PlanPreview = "plan.preview",
@@ -64,6 +65,10 @@ export const TaskViewSchema = Type.Object({
     "action_index", "progress", "pause", "budgets", "inflight_unit", "created_at", "updated_at", "started_at", "finished_at"]).properties,
   allowed_operations: Type.Array(Type.Enum(TaskAllowedOperation), { uniqueItems: true }), execution_blocked: Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()]),
 }, { additionalProperties: false });
+export const PrunedTaskViewSchema = Type.Object({ task_id: Uuid, status: TerminalTaskStatusSchema, finished_at: Timestamp,
+  pruned: Type.Literal(true) }, { additionalProperties: false });
+export type PrunedTaskView = DeepReadonly<Static<typeof PrunedTaskViewSchema>>;
+export const TaskQueryViewSchema = Type.Union([TaskViewSchema, PrunedTaskViewSchema]);
 export const RequestRecordSchema = Type.Object({ purpose: Purpose, request_id: Uuid, service_instance_id: Uuid,
   operation: Type.String({ minLength: 1, maxLength: 256 }), request_registered: Type.Literal(true),
   status: Type.Union(([RequestStatus.Accepted, RequestStatus.Running, RequestStatus.Succeeded, RequestStatus.Failed, RequestStatus.Unknown] as const).map((value) => Type.Literal(value))),
@@ -89,7 +94,7 @@ export type QueryResult<T> = Readonly<{ status: QueryStatus.Ok; data: T }> | Rea
 export type OperationMap = {
   [ServiceOperation.TaskSubmit]: { input: TaskSubmitInput; output: TaskAcceptedView };
   [ServiceOperation.PlanPreview]: { input: PlanPreviewInput; output: PlanPreviewView };
-  [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView };
+  [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView | PrunedTaskView };
   [ServiceOperation.TaskLogsGet]: { input: TaskLogsGetInput; output: TaskLogsPage };
   [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
   [ServiceOperation.DevicesGet]: { input: Static<typeof DeviceListInputSchema>; output: DeviceListView };

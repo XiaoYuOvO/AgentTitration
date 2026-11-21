@@ -44,7 +44,7 @@ async function reviseAndResume(app: ServiceApplication, task: SimulationTaskEnti
   expect(await app.reviseTitrationBudget(call, { ...revision, resume_after_revision: false })).toMatchObject({ status: AdmissionStatus.Duplicate });
   expect(await app.reviseTitrationBudget({ ...call, request_id: randomUUID() }, revision)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.TaskVersionConflict } });
   const view = await app.query(ServiceOperation.TaskGet, request.principal, { task_id: task.entity_id });
-  if (view.status !== QueryStatus.Ok || !view.data.pause) throw new Error(JSON.stringify(view));
+  if (view.status !== QueryStatus.Ok || "pruned" in view.data || !view.data.pause) throw new Error(JSON.stringify(view));
   const resume = { task_id: task.entity_id, expected_task_version: view.data.task_version, expected_plan_revision: view.data.plan_revision, pause_id: view.data.pause.pause_id };
   const context = { ...request, request_id: randomUUID() };
   const resumed = await app.resumeTitration(context, resume);

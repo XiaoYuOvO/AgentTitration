@@ -5,8 +5,8 @@ import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError
 
 export type TaskLogRange = Readonly<{ path: string; segment_id: string; byte_length: number; first_record_seq: number;
   prev_record_hash: string; last_record_seq: number; last_record_hash: string }>;
-export type TaskLogSnapshot = Readonly<{ ranges: readonly TaskLogRange[]; through: JournalBoundary }>;
-export type TaskLogPosition = Readonly<{ range_index: number; byte_offset: number; previous: JournalBoundary }>;
+export type TaskLogSnapshot = Readonly<{ ranges: readonly TaskLogRange[]; baseline?: JournalBoundary; through: JournalBoundary }>;
+export type TaskLogPosition = Readonly<{ range_index: number; byte_offset: number; archive_index?: number; previous: JournalBoundary }>;
 export type TaskLogPage = Readonly<{ items: readonly TaskLogEntry[]; through_record_seq: number; through_record_hash: string; next_position: TaskLogPosition | null }>;
 export type TaskLogLimits = Readonly<{ page_max: number; scan_records: number; scan_bytes: number; read_chunk_bytes: number; max_line_bytes: number }>;
 export const DEFAULT_TASK_LOG_LIMITS: TaskLogLimits = Object.freeze({ page_max: 200, scan_records: 1000,
@@ -15,7 +15,8 @@ export function requireTaskLog(condition: boolean, message: string, phase = Jour
   if (!condition) throw new JournalReadFailure(journalReadError(phase, code, message));
 }
 export function validateTaskLogSnapshot(snapshot: TaskLogSnapshot): void {
-  let previous: JournalBoundary = { record_seq: 0, record_hash: GENESIS_HASH };
+  let previous: JournalBoundary = snapshot.baseline ?? { record_seq: 0, record_hash: GENESIS_HASH };
+  validateBoundary(previous);
   for (const range of snapshot.ranges) {
     validateBoundary({ record_seq: range.last_record_seq, record_hash: range.last_record_hash });
     requireTaskLog(Number.isSafeInteger(range.byte_length) && range.byte_length >= 0, "Invalid task log file length.");

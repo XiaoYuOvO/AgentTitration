@@ -31,6 +31,7 @@ export interface RuntimeFileSession {
   shutdown(): Promise<FileResult<void>>;
 }
 export interface RuntimeWritableFileSession extends RuntimeFileSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {
+  removeVerified(input: Readonly<{ path: string; byte_length: number; sha256: string }>): Promise<FileResult<void>>;
   ensureDirectory(path: string): Promise<FileResult<void>>;
 }
 type SessionInput = Readonly<{ ownership: WindowsRuntimeOwnership; lease: RuntimeLease; worker_entry?: URL }>;
@@ -216,6 +217,10 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       if (!file?.writable) return failed(fileSessionFault(FileSessionOp.Sync, FileSessionErrorCode.InvalidWriteHandle, "文件凭据没有写权限。"));
       const reply = await call({ op: FileSessionOp.Sync, file_id: file.file_id }, file.path);
       return reply.status === FileStatus.Fault ? reply : { status: FileStatus.Ok, value: undefined };
+    },
+    async removeVerified(input) {
+      const result = await call({ op: FileSessionOp.RemoveVerified, ...input }, input.path);
+      return result.status === FileStatus.Fault ? result : { status: FileStatus.Ok, value: undefined };
     },
     async publishCreateOnly({ source_path, target_path, expected_source }) {
       const result = await call({ op: FileSessionOp.PublishCreateOnly, source_path, target_path,

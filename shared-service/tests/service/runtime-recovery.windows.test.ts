@@ -1,8 +1,18 @@
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
+import { LocalTaskRunner, LocalTaskRunStatus } from "../../src/application/tasks/actions/local-task-runner.js";
+import { buildTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { RecoveredServiceApplicationStartup } from "../../src/infrastructure/runtime/recovered-wait-application.js";
+import { INITIAL_RUNTIME_PATHS } from "../../../contracts/src/service-config.js";
+import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RuntimeInitializationStatus } from "../../../contracts/src/runtime-initialization.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
@@ -49,6 +59,120 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
   }, 30000);
   const input = () => ({ service_instance_id: randomUUID(), storage_epoch: 2 });
   function files(overrides: Partial<RuntimeRecoveryFiles>): RuntimeRecoveryFiles { return { ...session, ...overrides }; }
+  async function seed(recovery: ReturnType<typeof ready>, now_ms: number, cancel = true) {
+    const task_id = randomUUID(), correlation = { purpose: ClientPurpose.Mcp, task_id, operation_id: randomUUID() };
+    const { snapshot, config } = recovery.configuration, writer = recovery.writer;
+    const draft = buildTaskAcceptance({ submitted_plan: { move_list: [{ action: ActionType.Wait, seconds: 1 }] }, snapshot,
+      context: { task_id, action_ids: [randomUUID()], commit_id: randomUUID(), correlation, now_ms } });
+    expect((await writer.commit(draft)).status).toBe(WriteStatus.Durable);
+    if (cancel) {
+      const actor = new LocalTaskRunner({ initial_task: writer.readTask(task_id)!, registry: new ActionDecisionRegistry(), commits: writer,
+        storage: () => ({ writable: true, storage_epoch: writer.status().storage_epoch }), context: () => ({
+          device: writer.readDevice(config.data.simulation_device_id)!, inventories: [], facts: [], now_ms }) });
+      const result = await actor.execute({ operation: { kind: TaskCommitOperation.Cancel, expected_task_version: 1 },
+        commit_id: randomUUID(), correlation: { ...correlation, operation_id: randomUUID() } });
+      expect(result.status, JSON.stringify(result)).toBe(LocalTaskRunStatus.Published);
+    }
+    return { task_id, draft };
+  }
+
+  it("交错到期任务按结束时间清理，非零基线恢复后可写且保护未结任务", async () => {
+    const now = Date.now(), day = 86400000;
+    const first = ready(await recoverRuntimeJournal(session, input()));
+    const retained = await seed(first, now - day), old = await seed(first, now - 100 * day);
+    const active = await seed(first, now - 110 * day, false), old2 = await seed(first, now - 92 * day);
+    const last = first.writer.status().last_durable_boundary!;
+    await first.writer.maintainRetention(now);
+    expect(first.writer.status().fault).toBeNull();
+    expect(first.writer.activeGeneration()!.baseline.through_record_hash).toBe(last.record_hash);
+    expect(first.writer.readTask(active.task_id)?.value.status).toBe(TaskStatus.Accepted);
+    expect(first.writer.archivedLogs(retained.task_id)).toHaveLength(2);
+    expect(first.writer.archivedLogs(old.task_id)).toHaveLength(0);
+    for (const task of [old, old2]) expect(first.writer.readPrunedTask(task.task_id)).toMatchObject({ pruned: true, status: TaskStatus.Cancelled });
+    expect((await first.writer.commit(old.draft)).status).toBe(WriteStatus.AlreadyCommitted);
+    await expect(readFile(join(runtime, first.publication.generation.active_segment.path))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(runtime, "journal/initial.jsonl"))).rejects.toMatchObject({ code: "ENOENT" });
+    const contents = await readFile(join(runtime, first.writer.activeGeneration()!.baseline.path), "utf8");
+    expect(contents).not.toContain(old.draft.changes[0].replacement.value.action_ids[0]);
+    expect(contents).toContain(retained.draft.changes[0].replacement.value.action_ids[0]);
+    const added = await seed(first, now);
+    value(await session.close(first.writer.activeHandle()));
+    const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
+    expect(second.writer.readTask(added.task_id)?.value.status).toBe(TaskStatus.Cancelled);
+    expect(second.writer.readTask(active.task_id)?.value.status).toBe(TaskStatus.Interrupted);
+    expect(second.writer.readPrunedTask(old.task_id)?.pruned).toBe(true);
+    expect(await second.writer.commit(old.draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted, receipt: { storage_epoch: 3 } });
+    await seed(second, now); value(await session.close(second.writer.activeHandle()));
+  }, 60000);
+
+  it.each([false, true])("发布中断后从固定入口恢复，发布记录已创建=%s", async published => {
+    let fail = false;
+    const wrapped = files({ publishCreateOnly: async input => {
+      if (!fail) return session.publishCreateOnly(input);
+      if (published) expect((await session.publishCreateOnly(input)).status).toBe(PublicationStatus.Published);
+      return { status: PublicationStatus.Uncertain, error: injected };
+    } });
+    const first = ready(await recoverRuntimeJournal(wrapped, input()));
+    const task = await seed(first, Date.now() - 100 * 86400000); fail = true;
+    await first.writer.maintainRetention(); expect(first.writer.status().fault).not.toBeNull();
+    expect(await readFile(join(runtime, first.publication.generation.active_segment.path))).not.toHaveLength(0);
+    value(await session.close(first.writer.activeHandle()));
+    const next = ready(await recoverRuntimeJournal(session, input()));
+    expect(next.writer.readPrunedTask(task.task_id)?.pruned).toBe(true);
+    await expect(readFile(join(runtime, first.publication.generation.active_segment.path))).rejects.toMatchObject({ code: "ENOENT" });
+    value(await session.close(next.writer.activeHandle()));
+  }, 60000);
+
+  it("清理失败时保留同名替换文件并在下次维护重试", async () => {
+    const originalPath = "journal/initial.jsonl", target = join(runtime, originalPath), original = await readFile(target);
+    let replaced = false;
+    const wrapped = files({ removeVerified: async ref => {
+      if (ref.path === originalPath && !replaced) { replaced = true; await writeFile(target, "unrelated"); }
+      return session.removeVerified(ref);
+    } });
+    const first = ready(await recoverRuntimeJournal(wrapped, input()));
+    const task = await seed(first, Date.now() - 95 * 86400000);
+    await first.writer.maintainRetention(); expect(first.writer.status().fault).toBeNull();
+    expect(await readFile(target, "utf8")).toBe("unrelated");
+    expect(first.writer.readPrunedTask(task.task_id)?.pruned).toBe(true);
+    await writeFile(target, original); await first.writer.maintainRetention();
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    value(await session.close(first.writer.activeHandle()));
+  }, 60000);
+
+  it("常驻服务按配置到期清理，并提供摘要与连续的保留日志", async () => {
+    const start = Date.now(), day = 86400000;
+    const first = ready(await recoverRuntimeJournal(session, input()));
+    const older = await seed(first, start - day + 30000), recent = await seed(first, start - 3600000);
+    const active = await seed(first, start - 2 * day, false);
+    value(await session.close(first.writer.activeHandle()));
+    const configPath = join(runtime, "config/service.json"), config = JSON.parse(await readFile(configPath, "utf8"));
+    Object.assign(config.persistence, { detail_retention_days: 1, maintenance_interval_ms: 100 });
+    await writeFile(configPath, JSON.stringify(config));
+    const creds = JSON.parse(await readFile(join(runtime, INITIAL_RUNTIME_PATHS.credentials), "utf8"));
+    const auth = first.authority.authenticate("Bearer " + creds.entries.mcp.token);
+    if (!("principal" in auth)) throw new Error("Missing test principal.");
+    const host = await new RecoveredServiceApplicationStartup().start({ files: session, authority: first.authority,
+      service_instance_id: randomUUID(), runtime_identity: lease.identity });
+    host.activate();
+    const query = (id: string) => host.application.query(ServiceOperation.TaskGet, auth.principal, { task_id: id });
+    const logs = (id: string, cursor?: string) => host.application.query(ServiceOperation.TaskLogsGet, auth.principal, { task_id: id, limit: 1, ...(cursor ? { cursor } : {}) });
+    const realNow = Date.now.bind(Date), clock = vi.spyOn(Date, "now");
+    try {
+      expect(await query(older.task_id)).toMatchObject({ data: { status: TaskStatus.Cancelled, budgets: [] } });
+      const before = await logs(recent.task_id);
+      if (!("data" in before) || !before.data.next_cursor) throw new Error("Expected a cursor before retention.");
+      clock.mockImplementation(() => realNow() + 60000);
+      await expect.poll(() => query(older.task_id), { timeout: 10000 }).toMatchObject({ data: { task_id: older.task_id, pruned: true } });
+      expect(await logs(older.task_id)).toMatchObject({ data: { items: [], pruned: true, next_cursor: null } });
+      expect(await query(active.task_id)).toMatchObject({ data: { status: TaskStatus.Interrupted } });
+      expect(await logs(recent.task_id, before.data.next_cursor)).toMatchObject({ data: { items: [{ record_seq: before.data.items[0]!.record_seq + 1 }] } });
+      const page = await logs(recent.task_id); if (!("data" in page) || !page.data.next_cursor) throw new Error("Missing retained history.");
+      const next = await logs(recent.task_id, page.data.next_cursor);
+      expect(next).toMatchObject({ data: { items: [{ task_id: recent.task_id, record_seq: page.data.items[0]!.record_seq + 1 }] } });
+    } finally { clock.mockRestore(); host.stop(); await host.drain(); }
+  }, 60000);
+
   it("缺少发布子目录的旧目录恢复并交接新段，原文件保持原字节", async () => {
     const path = join(runtime, "journal", "publications");
     expect(resolve(path)).toBe(join(resolve(root), "runtime", "journal", "publications"));

@@ -20,7 +20,7 @@ import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
-import { runtimeJournalRollover } from "./runtime-journal-rollover.js";
+import { RuntimeJournalRetention } from "./runtime-journal-retention.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
@@ -44,15 +44,19 @@ class RuntimeJournalRecovery {
       this.phase = RuntimeRecoveryPhase.Publish;
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
-      const writer = await this.openWriter(prepared.publication, published.reader);
+      const retention = new RuntimeJournalRetention(this.files, published.reader);
+      const writer = await this.openWriter(prepared.publication, published.reader, configuration.config.persistence.detail_retention_days, retention);
       const projectIds = new Set(writer.readVisionProjects().map(project => project.vision_project_id.toLowerCase()));
       if (configuration.resources.projects.some(project => projectIds.has(project.vision_project_id.toLowerCase()))) {
         throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
       }
       const receipt = await this.commit(writer, prepared.publication);
       await this.verify(prepared.publication, receipt);
-      const handle = this.handle!; this.handle = null;
-      return { status: RuntimeRecoveryStatus.Ready, configuration, authority, publication: structuredClone(prepared.publication), receipt, writer, handle };
+      await writer.maintainRetention(); this.handle = writer.activeHandle();
+      if (writer.status().fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.WriteFailed, { write_result: writer.status().fault! });
+      const handle = this.handle; this.handle = null;
+      return { status: RuntimeRecoveryStatus.Ready, configuration, authority, publication: structuredClone(retention.publication ?? prepared.publication),
+        receipt: writer.status().last_durable_boundary ?? receipt, writer, handle };
     } catch (cause) { return this.failed(cause); }
   }
   private async prepare(configuration: RuntimeConfiguration): Promise<PreparedRecoveryPublication> {
@@ -76,7 +80,7 @@ class RuntimeJournalRecovery {
     if (result.status !== CandidatePreparationStatus.Prepared) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.CandidateFailed, { preparation: result });
     return result;
   }
-  private async openWriter(publication: PublicationView, reader: PublishedJournalReader): Promise<AuthoritativeJournalStore> {
+  private async openWriter(publication: PublicationView, reader: PublishedJournalReader, days: number, retention: RuntimeJournalRetention): Promise<AuthoritativeJournalStore> {
     this.phase = RuntimeRecoveryPhase.Open;
     const segment = publication.generation.active_segment, opened = await this.files.openExisting(segment.path, FileOpenMode.Append);
     if (opened.status === FileStatus.Fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.FileFailed, { platform_fault: opened.error });
@@ -84,7 +88,8 @@ class RuntimeJournalRecovery {
     return new AuthoritativeJournalStore({ files: this.files, handle: opened.value, codec: createSimulationJournalCodec(),
       service_instance_id: this.input.service_instance_id, segment_id: segment.segment_id, storage_epoch: this.input.storage_epoch,
       initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true,
-      recovery_source: reader.recoverySource(), generation: publication.generation, rollover: runtimeJournalRollover(this.files, reader),
+      recovery_source: reader.recoverySource(), generation: publication.generation, rollover: retention.rollover.bind(retention),
+      retention: { days, withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
       ...(this.input.recorded_at ? { recorded_at: this.input.recorded_at } : {}) });
   }
   private async commit(writer: AuthoritativeJournalStore, publication: PublicationView): Promise<DurableReceipt> {

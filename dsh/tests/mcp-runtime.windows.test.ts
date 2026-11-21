@@ -33,6 +33,11 @@ function envelope<S extends TObject>(body: Record<string, unknown>, schema: S): 
   if (!checked.valid) throw new Error("MCP response did not match its public Schema.");
   return checked.value;
 }
+function retainedTask(body: Record<string, unknown>) {
+  const { data, ...response } = envelope(body, TaskResponseSchema);
+  if (data && "pruned" in data) throw new Error("Expected a retained task.");
+  return { ...response, data };
+}
 async function ready(client: Client) {
   await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data,
     { timeout: 15000, interval: 100 }).toMatchObject({ capabilities: { task_submit: true } });
@@ -100,7 +105,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       move_list: [...uv_plan.move_list, ...wait_plan.move_list, ...uv_plan.move_list],
     });
     expect(reply.result.isError).toBe(false);
-    const task = envelope(reply.body, TaskResponseSchema).data;
+    const task = retainedTask(reply.body).data;
     expect(task).toMatchObject({ status: TaskStatus.Succeeded, budgets: [
       { action_index: 0, used_steps: "500", reserved_steps: "0" },
       { action_index: 2, used_steps: "500", reserved_steps: "0" },
@@ -163,7 +168,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const accepted = await callMcp(client, McpToolName.ExecuteMoves, { confirm: true, async_exec: true, service_instance_id,
       move_list: [{ action: ActionType.Wait, seconds: 30 }] });
     const task_id = taskId(accepted.body);
-    const currentTask = async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const currentTask = async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data;
     await expect.poll(currentTask).toMatchObject({ status: TaskStatus.Running, progress: { deadline_at: expect.any(String) } });
     const before = (await currentTask())!;
     const control = (operation: string, version: number) => env.runCli(["task", operation, "--task-id", task_id,
@@ -202,7 +207,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
     expect(waited.body).toMatchObject({ return_reason: "terminal", fresh: true, value: { data: { status: "succeeded" } } });
-    const wait_task = envelope(waited.body, TaskResponseSchema).data?.task_id;
+    const wait_task = retainedTask(waited.body).data?.task_id;
     if (!wait_task) throw new Error("Completed wait identity unavailable.");
     const wait_logs = await taskLogs(client, wait_task);
     expect(wait_logs.items[0]?.event_type).toBe(JournalEventType.TaskAccepted);
@@ -210,13 +215,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const request_id = randomUUID(), submit = { ...uv_plan, confirm: true, async_exec: true, service_instance_id: first.found.service_instance_id, request_id };
     const accepted = await callMcp(client, McpToolName.ExecuteMoves, submit), task_id = taskId(accepted.body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, submit)).body)).toBe(task_id);
-    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
       { timeout: 3000, interval: 100 }).toMatchObject({ status: "running", inflight_unit: { operation_id: expect.any(String) } });
     await env.disconnect(client);
     const next = await env.connect();
     const done = await callMcp(next, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 30000 });
     expect(done.result.isError).toBe(false);
-    const completed = envelope(done.body, TaskResponseSchema);
+    const completed = retainedTask(done.body);
     expect(completed).toMatchObject({ data: { task_id, status: "succeeded", budgets: [{ used_steps: "500", reserved_steps: "0" }],
       progress: { confirmed_steps: "500" } } });
     expect(envelope((await callMcp(next, McpToolName.GetRequestStatus, { request_id })).body, RequestResponseSchema))
@@ -236,7 +241,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const old = await callMcp(next, McpToolName.ExecuteMoves, submit);
     expect(old.result.isError).toBe(true);
     expect(old.body).toMatchObject({ code: "DISCOVERY_CHANGED", write_outcome: "not_sent", request_id });
-    expect(envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data).toEqual(completed.data);
+    expect(retainedTask((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body).data).toEqual(completed.data);
     const missing = await callMcp(fresh, McpToolName.GetRequestStatus, { request_id });
     expect(missing.body).toMatchObject({ value: { error: { code: "NOT_FOUND" } } });
     const newWait = await callMcp(fresh, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: restarted.found.service_instance_id });
@@ -262,7 +267,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
       return task_id;
     };
-    const readTask = async (connection: Client, task_id: string) => envelope((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const readTask = async (connection: Client, task_id: string) => retainedTask((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body).data;
     const expected = { status: TaskStatus.Succeeded, budgets: [], progress: { action: ActionType.Start, stage: StartupStage.Done, completed: true,
       required_resources: [], resource_index: 0, board_index: 0 } };
     const request_id = randomUUID(), task_id = await submit(client, running.found.service_instance_id, request_id);
@@ -311,7 +316,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       confirm: true, async_exec: true, service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
-    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
       { timeout: 90000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [{ used_steps: "100", reserved_steps: "0" }],
       progress: { action: "water", completed: true, delivered_steps: "100" } });
     await env.stop(running); const saved = await persisted(env.runtime, task_id);
@@ -326,7 +331,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       initial_volumes_ml: { "0": 0 }, confirm: true, async_exec: true, service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
-    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
       { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [{ used_steps: "100", reserved_steps: "0" }],
       progress: { action: "add", completed: true, delivered_steps: "100", stage: "done" } });
     const add_logs = await taskLogs(client, task_id, 200);
@@ -347,7 +352,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
-    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
       { timeout: 90000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [],
       progress: { action: "shake", completed: true, cycle_index: 2, cycle_count: 2, origin_steps: 0 } });
     const logs = await taskLogs(client, task_id, 200);
@@ -355,10 +360,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     await env.stop(running); const first = await persisted(env.runtime, task_id);
     const restarted = await env.start(running.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
     expect((await taskLogs(fresh, task_id, 200)).items).toEqual(logs.items);
-    expect(envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data).toMatchObject({ status: "succeeded" });
+    expect(retainedTask((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body).data).toMatchObject({ status: "succeeded" });
     const next_id = taskId((await callMcp(fresh, McpToolName.ExecuteMoves, { move_list: request.move_list, confirm: true, async_exec: true,
       service_instance_id: restarted.found.service_instance_id, request_id: randomUUID() })).body);
-    await expect.poll(async () => envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: next_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: next_id })).body).data,
       { timeout: 90000, interval: 200 }).toMatchObject({ status: "succeeded", progress: { completed: true, cycle_index: 2, origin_steps: 0 } });
     await env.stop(restarted); const second = await persisted(env.runtime, next_id);
     for (const saved of [first, second]) {
@@ -377,17 +382,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
-    await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
       { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [], progress: { action: ActionType.Clean, stage: "done", completed: true, cycle_index: 1, cycle_count: 2 } });
-    const completed = envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const completed = retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data;
     const logs = await allTaskLogs(client, task_id); expect(logs.items.map(item => item.event_type)).toEqual(expect.arrayContaining([JournalEventType.TaskAccepted, JournalEventType.EffectCommitted]));
     await env.stop(running); const first = await persisted(env.runtime, task_id);
     const restarted = await env.start(running.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
-    expect(envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data).toEqual(completed);
+    expect(retainedTask((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id })).body).data).toEqual(completed);
     expect((await allTaskLogs(fresh, task_id)).items).toEqual(logs.items);
     const next_id = taskId((await callMcp(fresh, McpToolName.ExecuteMoves, { move_list: request.move_list, confirm: true, async_exec: true,
       service_instance_id: restarted.found.service_instance_id, request_id: randomUUID() })).body);
-    await expect.poll(async () => envelope((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: next_id })).body, TaskResponseSchema).data,
+    await expect.poll(async () => retainedTask((await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id: next_id })).body).data,
       { timeout: 180000, interval: 200 }).toMatchObject({ status: "succeeded", progress: { completed: true, cycle_index: 1, cycle_count: 2 } });
     const next_logs = await allTaskLogs(fresh, next_id);
     await env.stop(restarted); const second = await persisted(env.runtime, next_id);
@@ -517,7 +522,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, args)).body);
       expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, args)).body)).toBe(task_id);
       const result = await callMcp(client, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 30000 });
-      expect(envelope(result.body, TaskResponseSchema).data).toMatchObject({ status: TaskStatus.Succeeded,
+      expect(retainedTask(result.body).data).toMatchObject({ status: TaskStatus.Succeeded,
         budgets: [{ budget_nl: "5000000", used_steps: "200000", reserved_steps: "0" }] });
       const logs = await allTaskLogs(client, task_id);
       expect(logs.items.filter(item => item.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
@@ -548,7 +553,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
       return task_id;
     };
-    const readTask = async (connection: Client, task_id: string) => envelope((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const readTask = async (connection: Client, task_id: string) => retainedTask((await callMcp(connection, McpToolName.GetExecutionStatus, { task_id })).body).data;
     const expected = { status: "succeeded", budgets: [{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }], progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true,
       total_steps: "23", delivered_steps: "23", portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", deadline_at: null,
       clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } } };
@@ -594,7 +599,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const accepted = await callMcp(client, McpToolName.ExecuteMoves, { move_list: [{ action: ActionType.Wait, seconds: 3600 }],
       confirm: true, async_exec: true, service_instance_id: first.found.service_instance_id, request_id });
     const task_id = taskId(accepted.body);
-    const readTask = async () => envelope((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const readTask = async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data;
     await expect.poll(readTask, { timeout: 10000, interval: 100 })
       .toMatchObject({ status: "running", progress: { action: "wait", deadline_at: expect.any(String) } });
     const progress = (await readTask())?.progress;
@@ -602,7 +607,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       .toEqual({ items: [], next_cursor: null });
     await env.disconnect(client);
     const replacement = await env.connect();
-    const continuing = envelope((await callMcp(replacement, McpToolName.GetExecutionStatus, { task_id })).body, TaskResponseSchema).data;
+    const continuing = retainedTask((await callMcp(replacement, McpToolName.GetExecutionStatus, { task_id })).body).data;
     expect(continuing).toMatchObject({ status: "running" }); expect(continuing?.progress).toEqual(progress);
     await env.stop(first);
     const restarted = await env.start(first.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
@@ -611,7 +616,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const interrupted = await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 1000 });
     expect(interrupted.result.isError).toBe(false);
     expect(interrupted.body).toMatchObject({ return_reason: "terminal", fresh: true });
-    const recovered = envelope(interrupted.body, TaskResponseSchema).data;
+    const recovered = retainedTask(interrupted.body).data;
     expect(recovered).toMatchObject({ task_id, status: "interrupted", execution_blocked: "RECOVERY_REQUIRED" });
     expect(recovered?.progress).toEqual(progress);
     const cases = envelope((await callMcp(fresh, McpToolName.GetDeviceReconciliation)).body, ReconciliationListResponseSchema).data;

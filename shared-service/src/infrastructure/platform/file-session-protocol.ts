@@ -38,6 +38,7 @@ export enum FileSessionReplyKind {
   Synced = "synced",
   DirectoryReady = "directory_ready",
   Published = "published",
+  Removed = "removed",
   Closed = "closed",
   Drained = "drained",
   Fault = "fault",
@@ -50,12 +51,13 @@ export enum FileSessionOp {
   Append = "append",
   Sync = "sync",
   PublishCreateOnly = "publish_create_only",
+  RemoveVerified = "remove_verified",
   Read = "read",
   Close = "close",
   Shutdown = "shutdown",
 }
 import { Type, type Static } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, Uuid } from "../../../../contracts/src/common.js";
+import { NonNegativeInteger, PositiveInteger, Sha256, Uuid } from "../../../../contracts/src/common.js";
 import { RuntimeIdentitySchema } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileOpenMode } from "../../ports/platform.js";
@@ -92,6 +94,7 @@ const RequestSchema = Type.Union([
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Sync), file_id: PositiveInteger }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.PublishCreateOnly), source_path: Type.String(),
     target_path: Type.String(), expected_source: Type.Optional(Type.Unknown()) }, { additionalProperties: false }),
+  Type.Object({ ...header, op: Type.Literal(FileSessionOp.RemoveVerified), path: Type.String(), byte_length: NonNegativeInteger, sha256: Sha256 }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Read), file_id: PositiveInteger, offset: Type.Number(),
     max_bytes: Type.Number() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Close), file_id: PositiveInteger }, { additionalProperties: false }),
@@ -121,7 +124,7 @@ export const validateFileSessionReply = createValidator(ReplySchema);
 
 export function isMutatingFileOperation(op: FileSessionRequest["op"]): boolean {
   return op === FileSessionOp.Create || op === FileSessionOp.EnsureDirectory || op === FileSessionOp.Append
-    || op === FileSessionOp.Sync || op === FileSessionOp.PublishCreateOnly;
+    || op === FileSessionOp.Sync || op === FileSessionOp.PublishCreateOnly || op === FileSessionOp.RemoveVerified;
 }
 
 export function fileSessionFault<O extends FileSessionFaultOperation>(

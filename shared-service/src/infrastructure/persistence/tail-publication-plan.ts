@@ -65,7 +65,7 @@ export function createTailPublicationPlan(source: PreparedTailQuarantine, input:
       first_record_seq: evidence.last_record_seq + 1, prev_record_hash: evidence.last_record_hash } };
   return encodePlan(source, targets, generation);
 }
-export function createCompletePublicationPlan(source: CompletePublicationSource, input: unknown): TailPublicationPlan {
+export function createCompletePublicationPlan(source: CompletePublicationSource, input: unknown, baseline?: PublicationGeneration["baseline"]): TailPublicationPlan {
   if (source.provenance.tip.publication_seq >= PUBLICATION_CHAIN_LIMITS.max_records) {
     throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record count exhausted.");
   }
@@ -77,8 +77,8 @@ export function createCompletePublicationPlan(source: CompletePublicationSource,
   const closed = summary.observed_bytes === 0 ? [] : [{ ...original.active_segment, byte_length: summary.observed_bytes,
     sha256: summary.file_sha256, last_record_seq: boundary.record_seq, last_record_hash: boundary.record_hash }];
   const generation: PublicationGeneration = { schema_version: 1, generation_id: targets.generation_id,
-    previous_generation_id: original.generation_id, baseline: structuredClone(original.baseline),
-    closed_segments: structuredClone([...original.closed_segments, ...closed]), source_evidence: structuredClone(original.source_evidence),
+    previous_generation_id: original.generation_id, baseline: structuredClone(baseline ?? original.baseline),
+    closed_segments: baseline ? [] : structuredClone([...original.closed_segments, ...closed]), source_evidence: baseline ? [] : structuredClone(original.source_evidence),
     active_segment: { segment_id: targets.active_segment_id, path: targets.active_segment_path,
       first_record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash } };
   return encodePlan(source, targets, generation);

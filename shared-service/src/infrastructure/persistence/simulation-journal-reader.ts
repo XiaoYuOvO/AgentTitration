@@ -36,11 +36,12 @@ export class SimulationJournalReader {
   private activeRead = false;
   private activeComplete = false;
 
-  constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS) {
+  constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS, archiveExclusions?: ReadonlySet<string>) {
     validateLimits(limits);
     this.limits = { ...limits };
-    this.replay = new SimulationJournalReplay(storage_epoch);
+    this.replay = new SimulationJournalReplay(storage_epoch, archiveExclusions);
   }
+  restoreRetention(saved: ReturnType<SimulationJournalReplay["retentionState"]>) { this.replay.restoreRetention(saved); }
   configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
     if (this.reading || this.failure || this.activeRead) throw new Error("Tail evidence must be configured before reading segments.");
     this.replay.configureTailQuarantineEvidence(evidence);

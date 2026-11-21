@@ -3,7 +3,7 @@ import { FileStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
-import { PUBLICATION_FILE_LIMIT } from "./publication-types.js";
+import { PUBLICATION_FILE_LIMIT, PublicationReadFailure } from "./publication-types.js";
 import { FileSessionErrorCode, FileSessionOp } from "../platform/file-session-protocol.js";
 
 function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
@@ -42,9 +42,18 @@ export async function withPublicationFile<T>(files: JournalReadPort, path: strin
     handle = opened.value;
   } catch (cause) { throw new JournalReadFailure(caught(cause, JournalReadPhase.Open)); }
   let result: { value: T; error: null } | { value: null; error: JournalReadError };
+  let publicationFailure: PublicationReadFailure | undefined;
   try { result = { value: await read(handle), error: null }; }
-  catch (cause) { result = { value: null, error: caught(cause, JournalReadPhase.Read) }; }
+  catch (cause) {
+    if (cause instanceof PublicationReadFailure) publicationFailure = cause;
+    result = { value: null, error: caught(cause, JournalReadPhase.Read) };
+  }
   const close_fault = await close(files, handle);
+  if (publicationFailure) {
+    if (!close_fault) throw publicationFailure;
+    throw new PublicationReadFailure(publicationFailure.code, publicationFailure.message, {
+      ...(publicationFailure.detail ?? journalReadError(JournalReadPhase.Decode, JournalReadCode.InvalidRecord, publicationFailure.message)), close_fault });
+  }
   if (close_fault) throw new JournalReadFailure({ ...(result.error ?? journalReadError(JournalReadPhase.Close,
     JournalReadCode.CloseFailed, "Publication file could not be closed.", close_fault)), close_fault });
   if (result.error !== null) throw new JournalReadFailure(result.error);

@@ -1,3 +1,6 @@
+import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
+import { PrunedTaskViewSchema } from "../../../../contracts/src/service-requests.js";
+import { SimulationBusinessEntitySchema } from "../../../../contracts/src/simulation-commit.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { shakeCompletionMatches } from "./business-shake-completion.js";
 import type { NativeEffect } from "./native-effect-commit.js";
@@ -130,7 +133,81 @@ function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffe
     && (draft.payload.phase === EffectCommitPhase.Reserve || draft.payload.phase === EffectCommitPhase.Settle);
 }
 
+const validStoredEntity = createValidator(SimulationBusinessEntitySchema), validPrunedTask = createValidator(PrunedTaskViewSchema);
+
 export class BusinessCommitState {
+  private prunedTasks = new Map<string, PrunedTaskView>();
+  private retiredSettlements = new Set<string>();
+  readPrunedTask(id: string) { return this.prunedTasks.get(id) ?? null; }
+
+  expiredTasks(cutoff: number): PrunedTaskView[] {
+    if (![...this.tasks.values()].some(task => task.value.finished_at && Date.parse(task.value.finished_at) <= cutoff)) return [];
+    const open = this.reconciliation.read(this.entities, this.facts.values());
+    const protectedIds = new Set(open?.tasks.map(task => task.task_id));
+    for (const op of open?.operations ?? []) if (op.task_id) protectedIds.add(op.task_id);
+    const affected = new Set([...this.devices.values(), ...this.inventories.values()].flatMap(e => e.value.unresolved_effects));
+    for (const id of affected) {
+      for (const fact of this.operationFacts(id).values()) if (fact.draft.correlation.task_id) protectedIds.add(fact.draft.correlation.task_id);
+      for (const settlement of this.settlements.values()) if (settlement.draft.correlation.operation_id === id) protectedIds.add(settlement.draft.correlation.task_id);
+    }
+    return [...this.tasks.values()].flatMap(({ value }) => {
+      const { task_id, status, finished_at } = value;
+      if (status !== TaskStatus.Succeeded && status !== TaskStatus.Failed && status !== TaskStatus.Cancelled
+        && !(status === TaskStatus.Interrupted && this.reconciliation.isResolvedTask(task_id))) return [];
+      if (!finished_at || Date.parse(finished_at) > cutoff || value.pause?.locked || value.inflight_unit
+        || protectedIds.has(task_id) || value.budgets.some(b => b.reserved_steps !== "0")) return [];
+      return [{ task_id, status, finished_at, pruned: true as const }];
+    });
+  }
+
+  checkpoint(expired: readonly PrunedTaskView[]) {
+    const ids = new Set(expired.map(t => t.task_id)), retired = new Set(this.retiredSettlements);
+    const settlements = [...this.settlements].filter(([key, entry]) => {
+      if (!ids.has(entry.draft.correlation.task_id)) return true;
+      retired.add(key); return false;
+    });
+    const requiredFacts = new Set<string>();
+    function collectReferences(value: unknown): void {
+      if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) {
+        if ((key === "evidence_ids" || key === "input_event_ids") && Array.isArray(item)) for (const id of item) requiredFacts.add(id);
+        else if ((key === "event_id" || key.endsWith("_event_id")) && typeof item === "string") requiredFacts.add(item);
+        else collectReferences(item);
+      }
+    }
+    const entities = [...this.entities.values()].filter(e => e.entity_kind !== EntityKind.Task || !ids.has(e.entity_id));
+    for (const entity of entities) collectReferences(entity);
+    const requiredOperations = new Set<string>();
+    for (const fact of this.facts.values()) if (requiredFacts.has(fact.receipt.event_id)
+      || (fact.draft.event_type === JournalEventType.DeviceObservation && requiredFacts.has(fact.draft.payload.evidence_id))) {
+      requiredOperations.add(fact.draft.payload.operation_id);
+    }
+    const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
+    return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
+      prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: [...this.visionProjects],
+      startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
+      segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
+  }
+
+  restore(saved: ReturnType<BusinessCommitState["checkpoint"]>): void {
+    for (const value of saved.entities) {
+      const checked = validStoredEntity(value);
+      if (!checked.valid || this.entities.has(entityKey(value))) throw new Error("Invalid baseline entity.");
+      const entity = checked.value.entity_kind === EntityKind.Task ? ValidatedTaskDefinition.capturePublished(checked.value)?.task : checked.value;
+      if (!entity) throw new Error("Invalid baseline task definition.");
+      this.indexEntity(entity);
+    }
+    for (const task of saved.prunedTasks) {
+      if (!validPrunedTask(task).valid || this.tasks.has(task.task_id) || this.prunedTasks.has(task.task_id)) throw new Error("Invalid pruned task summary.");
+      this.prunedTasks.set(task.task_id, Object.freeze(task));
+    }
+    for (const fact of saved.facts) this.rememberDurableFact(fact.draft, fact.receipt, fact.service_instance_id);
+    this.commits = new Map(saved.commits); this.settlements = new Map(saved.settlements);
+    this.retiredSettlements = new Set(saved.retiredSettlements); this.positionAnchors = new Map(saved.positionAnchors);
+    this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = new Map(saved.visionProjects);
+    this.startupLedger.restore(saved.startup); this.visionLedger.restore(saved.vision);
+    this.segmentLedger.restore(saved.segments); this.refillLedger.restore(saved.refills); this.reconciliation.restore(saved.reconciliation);
+  }
   private readonly tasks = new Map<string, SimulationTaskEntity>();
   private readonly devices = new Map<string, SimulationDeviceEntity>();
   private readonly inventories = new Map<string, SimulationInventoryEntity>();
@@ -234,6 +311,7 @@ export class BusinessCommitState {
   }
   fork(): BusinessCommitState {
     const copy = new BusinessCommitState();
+    copy.prunedTasks = new Map(this.prunedTasks); copy.retiredSettlements = new Set(this.retiredSettlements);
     copy.commits = new Map(this.commits);
     copy.settlements = new Map(this.settlements);
     copy.facts = new Map(this.facts);
@@ -317,7 +395,7 @@ export class BusinessCommitState {
     return { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt };
   }
   private settlementConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key) || this.segmentLedger.has(key) || this.refillLedger.has(key))) {
+    if (draft.settlement_keys.some((key) => this.retiredSettlements.has(key) || this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key) || this.segmentLedger.has(key) || this.refillLedger.has(key))) {
       return reject(WriteRejectionCode.IdentityConflict, "Settlement identity already committed.");
     }
     return null;
@@ -327,7 +405,7 @@ export class BusinessCommitState {
     const result = "action_result" in draft.payload ? draft.payload.action_result : null;
     for (const change of draft.changes) {
       const entity = change.replacement, key = entityKey(change);
-      if (keys.has(key) || change.entity_id !== entity.entity_id) {
+      if ((change.entity_kind === EntityKind.Task && this.prunedTasks.has(change.entity_id)) || keys.has(key) || change.entity_id !== entity.entity_id) {
         return reject(WriteRejectionCode.IdentityConflict, "Entity replacement identities do not match.");
       }
       keys.add(key);
@@ -371,7 +449,7 @@ export class BusinessCommitState {
     return null;
   }
   private segmentConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (isTitrationSegmentEffect(draft) && this.refillLedger.read(draft.payload.request.request_id) !== null)
+    if (isTitrationSegmentEffect(draft) && this.refillLedger.hasRequest(draft.payload.request.request_id))
       return reject(WriteRejectionCode.IdentityConflict, "Finite segment request is already registered for refill.");
     if (isTitrationSegmentEffect(draft) && !this.segmentLedger.matches({ entities: this.entities, facts: this.facts, windows: this.visionLedger }, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Finite segment does not match its private window, reservation and durable facts.");

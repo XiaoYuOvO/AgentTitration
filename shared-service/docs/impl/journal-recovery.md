@@ -12,7 +12,7 @@
 
 `PublicationChainCursor` 以初始清单原始字节的 SHA-256 为首个前驱。在 `journal/publications/` 依次读取左侧补零的 16 位序号，验证序号连续、上一发布哈希与世代 ID 匹配、新世代 ID 和路径唯一。每个世代描述按清单哈希核对。下一条在打开时明确返回 `ENOENT` 才结束查找；已存在但解析失败的文件会阻止可写恢复。[链读取器](<../../src/infrastructure/persistence/read-publication-chain.ts>)、[前驱与路径核对](<../../src/infrastructure/persistence/publication-chain.ts>)
 
-`PublishedJournalReader` 读取链尾世代的零序号基线，核对隔离证据，按闭段、活动段的顺序读取。每个文件按块扫描，以 LF 划分记录，跨块拼接同一行。完整行核对事件 Schema、全局序号、前驱、内容哈希和所属段。闭段另核对文件长度、文件哈希与首尾边界。领域重放逐条恢复实体、事实和索引，失败位置之后的记录不能用于交接。当前读取器遇到非零基线返回 `UnsupportedBaseline`。[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[分行扫描](<../../src/infrastructure/persistence/journal-line-scanner.ts>)、[领域重放](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)
+`PublishedJournalReader` 读取链尾世代引用的基线。零序号基线提供初始空状态，非零基线载入被覆盖的实体、索引和末条回执。读取器核对隔离证据，按闭段、活动段的顺序读取。每个文件按块扫描，以 LF 划分记录，跨块拼接同一行。完整行核对事件 Schema、全局序号、前驱、内容哈希和所属段。闭段另核对文件长度、文件哈希与首尾边界。领域重放逐条恢复实体、事实和索引，失败位置之后的记录不能用于交接。[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[分行扫描](<../../src/infrastructure/persistence/journal-line-scanner.ts>)、[领域重放](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)
 
 ## 完整前缀与尾部隔离
 
@@ -29,3 +29,12 @@
 ## 运行中换段
 
 写入器比较本次记录时间与前一条刷盘时间。本地日期变化、时钟回退或时区偏移变化时，先核对当前活动段与末次刷盘回执，再准备和发布新世代，关闭旧句柄并打开新段。新段先写 `segment_published` 连接旧段和新世代，再写触发换段的那条记录。换段接续内存实体和结算索引；只有进程恢复使用恢复提交使设备依据失效。[换段装配](<../../src/infrastructure/runtime/runtime-journal-rollover.ts>)、[写入队列](<journal-storage.md#写入队列与刷盘边界>)
+
+
+## 到期维护与非零基线
+
+启动恢复提交刷盘后，宿主执行一次保留期维护；常驻期间按 `persistence.maintenance_interval_ms` 调度。写入器在自己的串行队列中检查各任务的结束时间、锁定状态、在途执行、预算预留、设备和库存未决操作，以及当前核对案例。中断任务须已完成核对。到期任务的 UUID、终态及结束时间写入摘要，其他任务继续保留详情。[保留条件及索引](<../../src/infrastructure/persistence/business-commit-state.ts>)、[常驻宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)
+
+发生清理时，运行层在写入边界内重读发布日志，核对活动段偏移和末条回执，把设备、库存、保留任务、幂等和结算索引、原始事实及保留任务的日志写入新基线。头行保存边界回执，数据按表分行，尾行保存行数和前部字节的 SHA-256。文件同步、关闭并重读后，新世代以整个文件哈希绑定基线，后续段从同一序号和哈希继续。[基线编解码](<../../src/infrastructure/persistence/retention-baseline.ts>)、[维护装配](<../../src/infrastructure/runtime/runtime-journal-retention.ts>)
+
+运行层重新从固定入口验证新世代，再按已替代文件清单处理旧段及旧基线。每项必须来自发布历史，且与当前使用的文件分离。Worker 打开目标，核对长度、SHA-256、父目录与文件身份后删除；文件已缺失视为完成，失败项留待下次维护。读取旧段中的查询结束后才清理对应文件。隔离尾部单独保留并继续核验；原文件的有效前缀与尾部摘要保存在基线。[发布读取](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[文件 Worker](<../../src/infrastructure/platform/file-session-backend.ts>)

@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 import type { Static } from "@sinclair/typebox";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskResponseSchema } from "../../../contracts/src/service-http.js";
-import type { TaskView } from "../../../contracts/src/service-requests.js";
+import type { PrunedTaskView, TaskView } from "../../../contracts/src/service-requests.js";
 import { ClientFailureCode, ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import type { ClientResult } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import type { createLocalServiceClient } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
@@ -10,7 +10,8 @@ import { McpReturnReason } from "./schemas.js";
 
 export type McpConnection = Pick<Awaited<ReturnType<typeof createLocalServiceClient>>, "client" | "service_instance_id">;
 type TaskReply = ClientResult<Static<typeof TaskResponseSchema>>;
-function boundary(task: TaskView): McpReturnReason | null {
+function boundary(task: TaskView | PrunedTaskView): McpReturnReason | null {
+  if ("pruned" in task) return McpReturnReason.Terminal;
   if (task.status === TaskStatus.Paused) return McpReturnReason.Paused;
   if ([TaskStatus.Succeeded, TaskStatus.Failed, TaskStatus.Cancelled, TaskStatus.Interrupted].includes(task.status)) return McpReturnReason.Terminal;
   return task.execution_blocked === null ? null : McpReturnReason.Blocked;

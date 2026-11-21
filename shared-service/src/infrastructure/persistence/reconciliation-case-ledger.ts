@@ -166,6 +166,22 @@ export class ReconciliationCaseLedger {
     };
   }
 
+  checkpoint(expired: ReadonlySet<string>) {
+    return {
+      anchor: this.anchor,
+      observations: this.observations,
+      resolved: [...this.resolved].filter(([, item]) => !item.tasks.length || !item.tasks.every(task => expired.has(task.task_id))),
+      resolvedTasks: [...this.resolvedTasks],
+      sources: this.sources,
+    };
+  }
+  restore(saved: ReturnType<ReconciliationCaseLedger["checkpoint"]>): void {
+    this.anchor = saved.anchor;
+    this.observations = saved.observations;
+    this.resolved = new Map(saved.resolved);
+    this.resolvedTasks = new Set(saved.resolvedTasks);
+    this.sources = saved.sources;
+  }
   fork(): ReconciliationCaseLedger {
     const copy = new ReconciliationCaseLedger();
     copy.anchor = structuredClone(this.anchor);

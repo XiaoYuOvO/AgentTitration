@@ -119,13 +119,14 @@ describe("已发布入口的只读日志装配", () => {
     expect(files.opened).not.toContain(activePath);
     expect(files.handles.size).toBe(0);
   });
-  it("非零基线明确返回未支持，不装入空状态继续", async () => {
+  it("非零边界指向空基线时拒绝继续", async () => {
     const source = createJournalPublication(segment, activePath);
     source.generation.baseline.through_record_seq = 1; source.generation.baseline.through_record_hash = "1".repeat(64);
     source.generation.active_segment.first_record_seq = 2; source.generation.active_segment.prev_record_hash = "1".repeat(64); source.refresh();
     const files = new Files(source.files);
-    expect(await new PublishedJournalReader(files, 2).read()).toMatchObject({ status: "rejected", error: { phase: "baseline", code: "unsupported_baseline" } });
-    expect(files.opened).toHaveLength(3);
+    expect(await new PublishedJournalReader(files, 2).read()).toMatchObject({ status: "rejected", error: { phase: "baseline", code: "invalid_baseline" } });
+    expect(files.opened).toContain(source.generation.baseline.path);
+    expect(files.opened).not.toContain(activePath);
   });
   it("manifest缺失时不扫描已有代次作为替代入口", async () => {
     const source = createJournalPublication(segment, activePath), files = new Files(source.files);

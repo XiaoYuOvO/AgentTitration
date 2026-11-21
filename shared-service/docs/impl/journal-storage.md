@@ -25,3 +25,6 @@
 首个请求固定末次序号、哈希、活动段 ID 与刷盘偏移。运行层把各闭段和捕获时的活动段范围交给 `TaskLogReader`。读取器从游标的段下标、字节偏移和前驱继续，逐行校验后按 `correlation.task_id` 或任务实体变更筛选。返回记录标识、类型、时间、实例、段、关联和哈希等元数据。扫描达到记录数或字节数限制时可以返回空页，调用方按继续游标翻页。[运行时查询](<../../src/infrastructure/runtime/runtime-task-logs.ts>)、[分页读取器](<../../src/infrastructure/persistence/task-log-reader.ts>)
 
 默认每页 50 条，上限 200 条。返回数据为 1 MiB 上限预留响应开销，每次最多扫描 1000 条或 4 MiB。游标用本实例密钥计算 HMAC-SHA256，绑定任务、用途、凭据版本及固定范围。恢复、服务实例切换或查询身份变化后，调用方可从首页取得本实例的新范围。[读取限制](<../../src/infrastructure/persistence/task-log-types.ts>)、[签名游标](<../../src/infrastructure/persistence/task-log-cursor.ts>)
+
+
+非零基线中的保留任务继续按原始序号查询。分页器先取基线内该任务的记录，再续读后续段；已签发游标固定原查询上界。已清理任务的状态接口返回最小摘要，日志接口返回带 `pruned=true` 的空页。归档按任务身份筛选，同段内的其他任务可继续保留完整记录。[归档索引](<../../src/infrastructure/persistence/retention-archive.ts>)、[日志查询](<../../src/infrastructure/runtime/runtime-task-logs.ts>)、[基线发布与清理](<journal-recovery.md#到期维护与非零基线>)

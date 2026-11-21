@@ -45,7 +45,7 @@ export class TaskLogReader {
     check(validTask(input.task_id).valid, "Invalid task log task identity.");
     const task_id = input.task_id.toLowerCase(), limit = input.limit ?? Math.min(50, this.limits.page_max);
     check(Number.isSafeInteger(limit) && limit > 0 && limit <= this.limits.page_max, "Invalid task log page limit.");
-    const start = input.position ?? { range_index: 0, byte_offset: 0, previous: { record_seq: 0, record_hash: GENESIS_HASH } };
+    const start = input.position ?? { range_index: 0, byte_offset: 0, previous: this.snapshot.baseline ?? { record_seq: 0, record_hash: GENESIS_HASH } };
     this.validatePosition(start);
     const page: Page = { items: [], position: { ...start, previous: { ...start.previous } }, scanned: 0, scanned_bytes: 0, output_bytes: 0, stopped: false };
     while (page.position.range_index < this.snapshot.ranges.length && !this.full(page, limit)) {

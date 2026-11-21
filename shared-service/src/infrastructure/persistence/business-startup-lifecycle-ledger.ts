@@ -76,6 +76,16 @@ export class StartupLifecycleLedger {
   private originals = new Map<string, Original>();
   private keys = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
+  checkpoint(expired: ReadonlySet<string>) {
+    return {
+      originals: [...this.originals].filter(([, entry]) => !expired.has(entry.draft.correlation.task_id)),
+      keys: [...this.keys],
+    };
+  }
+  restore(saved: ReturnType<StartupLifecycleLedger["checkpoint"]>): void {
+    this.originals = new Map(saved.originals);
+    this.keys = new Set(saved.keys);
+  }
   fork(): StartupLifecycleLedger {
     const copy = new StartupLifecycleLedger();
     copy.originals = new Map(this.originals); copy.keys = new Set(this.keys); return copy;

@@ -307,6 +307,21 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
         phase = FileBackendPhase.Closed;
       }, () => true);
     },
+    removeVerified(path: FileSessionPath, expected: PublicationSourceExpectation): FileResult<void> {
+      return operate(FileSessionOp.RemoveVerified, () => {
+        requireWrite();
+        const directory = parent(path), name = win32.join(directory.path, path.name);
+        let entry: FileEntry;
+        try { entry = openFile(name, directory.stats.dev, FileOpenMode.Read); }
+        catch (cause) { if (fsCode(cause) === "ENOENT") return; throw cause; }
+        try {
+          verifySource(entry, expected);
+          requireSameFile(parent(path).path, directory.stats);
+          requireSameFile(name, entry.stats);
+          unlinkSync(name);
+        } finally { closeSync(entry.fd); }
+      });
+    },
     publishCreateOnly,
     status: () => ({ invalidated: phase === FileBackendPhase.Invalidated, held_handles: files.size }),
   };

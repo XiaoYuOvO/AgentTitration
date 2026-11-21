@@ -121,6 +121,7 @@ async function task(found: Discovery, token: string, task_id: string, expected: 
     const checked = createValidator(TaskResponseSchema)(await response.json());
     if (!checked.valid) throw new Error("Invalid task response.");
     const current = checked.value.data;
+    if (current && "pruned" in current) throw new Error("Expected a retained task.");
     if (current?.execution_blocked && expected !== TaskStatus.Interrupted && current.status !== expected) throw new Error(`Task blocked: ${JSON.stringify(current)}; service=${JSON.stringify((await status(found, token)).value.data)}`);
     if (current?.status === expected && matches(current) && (expected !== TaskStatus.Running
       || (current.progress && (current.progress.action !== ActionType.Wait || current.progress.deadline_at !== null)))) return current;

@@ -1,3 +1,4 @@
+import type { PublicationGeneration } from "./publication-types.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { CandidateCreationState, AtomicFilePublisher, CandidatePreparationStatus, CandidateState } from "./candidate-file.js";
@@ -88,15 +89,15 @@ class TailPublicationAttempt extends PublicationPreparationAttempt {
   }
 }
 class CompletePublicationAttempt extends PublicationPreparationAttempt {
-  async run(reader: PublishedJournalReader, input: unknown): Promise<TailPublicationPreparation> {
+  async run(reader: PublishedJournalReader, input: unknown, baseline?: PublicationGeneration["baseline"]): Promise<TailPublicationPreparation> {
     try {
       const source = PublishedJournalReader.takeCompletePublication(reader, this.files);
-      return await this.finish(source, createCompletePublicationPlan(source, input), reader);
+      return await this.finish(source, createCompletePublicationPlan(source, input, baseline), reader);
     } catch (cause) { return this.failed(cause); }
   }
 }
-export function prepareCompletePublication(source: PublishedJournalReader, files: TailQuarantineFiles, input: unknown): Promise<TailPublicationPreparation> {
-  return new CompletePublicationAttempt(files).run(source, input);
+export function prepareCompletePublication(source: PublishedJournalReader, files: TailQuarantineFiles, input: unknown, baseline?: PublicationGeneration["baseline"]): Promise<TailPublicationPreparation> {
+  return new CompletePublicationAttempt(files).run(source, input, baseline);
 }
 export function prepareTailPublication(source: PreparedTailQuarantine, files: TailQuarantineFiles, input: unknown): Promise<TailPublicationPreparation> {
   return new TailPublicationAttempt(files).run(source, input);

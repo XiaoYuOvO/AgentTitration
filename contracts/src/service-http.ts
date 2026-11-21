@@ -8,7 +8,7 @@ import { LayoutPageSchema } from "./layout-query.js";
 import { VisionModelSnapshotSchema, VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
 import { VisionModelPageSchema } from "./vision-model-query.js";
 import { ReconciliationCaseSchema, ReconciliationPageSchema } from "./reconciliation-query.js";
-import { DeviceListViewSchema, PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskViewSchema } from "./service-requests.js";
+import { DeviceListViewSchema, PlanPreviewViewSchema, RequestRecordSchema, ServiceSnapshotSchema, TaskSubmitInputSchema, TaskQueryViewSchema } from "./service-requests.js";
 
 const exactlyOne = [
   { properties: { data: {} }, required: ["data"] },
@@ -38,7 +38,7 @@ export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModel
 export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProjectSnapshotSchema> = response(VisionProjectSnapshotSchema);
 export const VisionProjectPreviewResponseSchema: ApiResponseSchema<typeof VisionProjectPreviewSchema> = response(VisionProjectPreviewSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
-export const TaskResponseSchema: ApiResponseSchema<typeof TaskViewSchema> = response(TaskViewSchema);
+export const TaskResponseSchema: ApiResponseSchema<typeof TaskQueryViewSchema> = response(TaskQueryViewSchema);
 export const TaskLogsResponseSchema: ApiResponseSchema<typeof TaskLogsPageSchema> = response(TaskLogsPageSchema);
 export const RequestResponseSchema: ApiResponseSchema<typeof RequestRecordSchema> = response(RequestRecordSchema);
 export const ApiWriteResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({

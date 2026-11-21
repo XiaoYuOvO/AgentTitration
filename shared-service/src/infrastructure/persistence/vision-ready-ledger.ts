@@ -66,6 +66,7 @@ function matchesWindow<O extends VisionContextOperation>(operation: O, context: 
   return windowHandlers[operation].matches(context, draft);
 }
 export class TitrationVisionState {
+  private retiredBindings = new Set<string>();
   private observations = new Map<string, SavedVisionReady>();
   private latest = new Map<string, string>();
   private windows = new Map<string, SavedVisionWindow>();
@@ -138,7 +139,7 @@ export class TitrationVisionState {
       operation_id: draft.correlation.operation_id, dose_epoch: payload.dose_epoch, now_ms: payload.now_ms }));
   }
   canRecordAtomicWindow(binding_id: string, dose_epoch: string): boolean {
-    return !this.observations.has(binding_id) && !this.epochs.has(dose_epoch);
+    return !this.retiredBindings.has(binding_id) && !this.observations.has(binding_id) && !this.epochs.has(dose_epoch);
   }
   rememberAtomicWindow(draft: VisionWindowDraft, ready: VisionReady, receipt: DurableReceipt): void {
     this.rememberReady(ready, receipt);
@@ -150,8 +151,32 @@ export class TitrationVisionState {
   }
   read(binding_id: string): SavedVisionReady | null { const value = this.observations.get(binding_id); return value ? structuredClone(value) : null; }
   readLatest(task_id: string): SavedVisionReady | null { const binding = this.latest.get(task_id); return binding === undefined ? null : this.read(binding); }
+  checkpoint(expired: ReadonlySet<string>) {
+    return {
+      retiredBindings: [...this.retiredBindings, ...[...this.observations].filter(([, e]) => expired.has(e.ready.binding.task_id)).map(([id]) => id)],
+      observations: [...this.observations].filter(([, entry]) => !expired.has(entry.ready.binding.task_id)),
+      latest: [...this.latest].filter(([key]) => !expired.has(key)),
+      windows: [...this.windows].filter(([, entry]) => !expired.has(entry.commit.payload.binding.task_id)),
+      latestWindow: [...this.latestWindow].filter(([key]) => !expired.has(key)),
+      keys: [...this.keys],
+      epochs: [...this.epochs],
+      finalReviews: [...this.finalReviews].filter(([, entry]) => !expired.has(entry.commit.correlation.task_id)),
+      endpoints: [...this.endpoints].filter(([, entry]) => !expired.has(entry.commit.correlation.task_id)),
+    };
+  }
+  restore(saved: ReturnType<TitrationVisionState["checkpoint"]>): void {
+    this.retiredBindings = new Set(saved.retiredBindings);
+    this.observations = new Map(saved.observations);
+    this.latest = new Map(saved.latest);
+    this.windows = new Map(saved.windows);
+    this.latestWindow = new Map(saved.latestWindow);
+    this.keys = new Set(saved.keys);
+    this.epochs = new Set(saved.epochs);
+    this.finalReviews = new Map(saved.finalReviews);
+    this.endpoints = new Map(saved.endpoints);
+  }
   fork(): TitrationVisionState {
-    const copy = new TitrationVisionState(); copy.observations = new Map(this.observations);
+    const copy = new TitrationVisionState(); copy.retiredBindings = new Set(this.retiredBindings); copy.observations = new Map(this.observations);
     copy.latest = new Map(this.latest); copy.windows = new Map(this.windows);
     copy.latestWindow = new Map(this.latestWindow); copy.keys = new Set(this.keys); copy.epochs = new Set(this.epochs);
     copy.finalReviews = new Map(this.finalReviews); copy.endpoints = new Map(this.endpoints); return copy;
@@ -160,6 +185,7 @@ export class TitrationVisionState {
     try {
       const draft = draftFor(ready);
       if (!matchesEntities(entities, draft.payload.ready, service_instance_id)) throw new Error("Vision readiness does not match current entities and service.");
+      if (this.retiredBindings.has(ready.binding.binding_id)) return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Vision binding belongs to a retired task." };
       const prior = this.observations.get(ready.binding.binding_id);
       if (prior !== undefined) return sameValue(prior.ready, draft.payload.ready) ? { status: WriteStatus.Durable, receipt: prior.receipt }
         : { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Vision binding already has a different observation." };

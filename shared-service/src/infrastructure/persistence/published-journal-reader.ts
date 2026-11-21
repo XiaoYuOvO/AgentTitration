@@ -1,3 +1,5 @@
+import { readRetentionBaseline } from "./retention-baseline.js";
+import type { RetentionBaseline } from "./retention-baseline.js";
 import { JournalReadFailure, JournalSegmentKind, JournalSegmentStatus } from "./journal-segment-types.js";
 import type { JournalReadPort, JournalSegmentSummary } from "./journal-segment-types.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase, PublicationReadStatus } from "./publication-types.js";
@@ -38,8 +40,11 @@ export class PublishedJournalReader {
   private phase = PublicationReadPhase.Manifest;
   private path = PUBLICATION_MANIFEST_PATH;
 
-  constructor(private readonly files: JournalReadPort, private readonly storage_epoch: number) {
-    this.journal = new SimulationJournalReader(files, storage_epoch);
+  private retention: RetentionBaseline | null = null;
+  get retainedBaseline() { return this.retention; }
+
+  constructor(private readonly files: JournalReadPort, private readonly storage_epoch: number, archiveExclusions?: ReadonlySet<string>) {
+    this.journal = new SimulationJournalReader(files, storage_epoch, undefined, archiveExclusions);
   }
   async read(): Promise<PublicationReadResult> {
     if (this.reading) return this.rejected(this.error(PublicationReadCode.Busy, "Publication read is already in progress."), null, []);
@@ -132,11 +137,25 @@ export class PublishedJournalReader {
     }
     const publication = selected.publication, generation = publication.generation;
     this.enter(PublicationReadPhase.Baseline, generation.baseline.path);
-    if (generation.baseline.through_record_seq !== 0) throw new PublicationReadFailure(PublicationReadCode.UnsupportedBaseline,
-      "A nonempty recovery baseline requires entity and index loading.");
-    verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
-    await this.verifyEvidence(generation);
     this.journal.configureTailQuarantineEvidence(generation.source_evidence.map(tailIsolationEvidence));
+    if (generation.baseline.through_record_seq === 0) verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
+    else {
+      this.retention = await readRetentionBaseline(this.files, generation.baseline, this.storage_epoch);
+      const live = new Set([generation.baseline.path, generation.active_segment.path, ...generation.closed_segments.map(s => s.path),
+        ...generation.source_evidence.flatMap(e => [e.source_path, e.tail_path]), ...this.retention.evidence.map(e => e.source.tail_path)].map(p => p.toLowerCase()));
+      const historical = new Set(selected.historical_data_paths);
+      for (const ref of this.retention.cleanup) {
+        if (!historical.has(ref.path) || !/^journal\/(?:baselines\/)?[a-z0-9-]+\.jsonl$/iu.test(ref.path)
+          || live.has(ref.path.toLowerCase()) || !Number.isSafeInteger(ref.byte_length) || ref.byte_length < 0 || !/^[a-f0-9]{64}$/u.test(ref.sha256)) {
+          throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "Baseline cleanup refers to an unverified file.");
+        }
+      }
+      for (const evidence of this.retention.evidence) {
+        await verifyTailFile(this.files, evidence.source);
+      }
+      this.journal.restoreRetention(this.retention.state);
+    }
+    await this.verifyEvidence(generation);
     for (const reference of [...generation.closed_segments.map(closedReference),
       { ...generation.active_segment, kind: JournalSegmentKind.Active as const }]) {
       this.enter(PublicationReadPhase.Segments, reference.path);

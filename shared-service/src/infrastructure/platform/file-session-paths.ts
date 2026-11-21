@@ -12,6 +12,11 @@ const validateSource = createValidator(Type.Object({
 export class FileSessionPath {
   private constructor(readonly parent: readonly string[], readonly name: string) {}
 
+  static retiredJournal(raw: string): FileSessionPath {
+    if (!/^journal\/(?:baselines\/)?[a-z0-9-]+\.jsonl$/iu.test(raw)) throw new RuntimePathError();
+    return this.parse(raw);
+  }
+
   static parse(raw: string): FileSessionPath {
     const segments = normalizeRuntimePath(raw).split("/");
     if (segments.length > FILE_SESSION_LIMITS.path_segments || segments.some((segment) => segment.length > 255)) {

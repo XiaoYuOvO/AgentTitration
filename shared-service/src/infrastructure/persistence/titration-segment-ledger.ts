@@ -37,6 +37,8 @@ const handlers: Readonly<Record<EffectCommitPhase, SegmentPhaseHandler>> = Objec
   [EffectCommitPhase.Reserve]: new SegmentReserveHandler(), [EffectCommitPhase.Settle]: new SegmentSettleHandler(),
 });
 export class TitrationSegmentLedger {
+  private retiredRequests = new Set<string>();
+  hasRequest(id: string) { return this.retiredRequests.has(id) || this.records.has(id); }
   private records = new Map<string, StoredSegment>();
   private operations = new Set<string>();
   private consumedWindows = new Set<string>();
@@ -56,7 +58,7 @@ export class TitrationSegmentLedger {
   matchesReserve(state: State, draft: SimulationTitrationSegmentDraft): boolean {
     const window = state.windows.readLatestWindow(draft.payload.request.task_id);
     if (!window || window.commit.commit_id !== draft.payload.window_commit_id || !sameValue(window.commit.payload.binding, draft.payload.binding)
-      || this.records.has(draft.payload.request.request_id) || this.operations.has(draft.correlation.operation_id) || this.consumedWindows.has(draft.payload.window_commit_id)) return false;
+      || this.hasRequest(draft.payload.request.request_id) || this.operations.has(draft.correlation.operation_id) || this.consumedWindows.has(draft.payload.window_commit_id)) return false;
     if ([...state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
     const before = beforeFor(state.entities, draft), generation = before.device.value.communication_generation;
     if (generation === null) return false;
@@ -110,8 +112,26 @@ export class TitrationSegmentLedger {
     }
     for (const key of draft.settlement_keys) this.keys.add(key);
   }
+  checkpoint(expired: ReadonlySet<string>) {
+    return {
+      retiredRequests: [...this.retiredRequests, ...[...this.records].filter(([, entry]) => expired.has(entry.before.task.entity_id)).map(([id]) => id)],
+      records: [...this.records].filter(([, entry]) => !expired.has(entry.before.task.entity_id)),
+      operations: [...this.operations],
+      consumedWindows: [...this.consumedWindows],
+      keys: [...this.keys],
+      withdrawn: [...this.withdrawn],
+    };
+  }
+  restore(saved: ReturnType<TitrationSegmentLedger["checkpoint"]>): void {
+    this.retiredRequests = new Set(saved.retiredRequests);
+    this.records = new Map(saved.records);
+    this.operations = new Set(saved.operations);
+    this.consumedWindows = new Set(saved.consumedWindows);
+    this.keys = new Set(saved.keys);
+    this.withdrawn = new Set(saved.withdrawn);
+  }
   fork(): TitrationSegmentLedger {
-    const copy = new TitrationSegmentLedger(); copy.records = new Map(this.records);
+    const copy = new TitrationSegmentLedger(); copy.retiredRequests = new Set(this.retiredRequests); copy.records = new Map(this.records);
     copy.operations = new Set(this.operations); copy.consumedWindows = new Set(this.consumedWindows); copy.keys = new Set(this.keys);
     copy.withdrawn = new Set(this.withdrawn); return copy;
   }
