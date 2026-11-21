@@ -1,3 +1,5 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { PauseReason } from "../../../contracts/src/task-state.js";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -46,3 +48,30 @@ it.each([{ contents: "0", position: 0, intake: true }, { contents: "1151", posit
       await env.port.close();
     }
   }, 60000);
+
+it("模型加载失败在首个设备动作前暂停，重试就绪后从同一动作继续", async () => {
+  const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 0, accepted_only: true },
+    createTitrationInspectionInput("0", "2"));
+  const clock = new VisionTestClock(), options = { ...env.options, store: env.writer, next_id: randomUUID, clock, vision_ready_timeout_ms: 100 };
+  const initial = env.current(), task_id = initial.task.entity_id, action_id = initial.task.value.action_ids[0]!;
+  const driver = new TitrationStartDriver({ ...options, vision: new SimulatedVisionPort({ clock, connection_id: randomUUID(), model_ready: false }) });
+  try {
+    const stopped = await driver.execute({ task_id, action_id, action_index: 0, expected_task_version: initial.task.value.task_version,
+      parent_node_id: randomUUID(), correlation: {} });
+    if (stopped.status !== TitrationStartStatus.Paused) throw new Error(JSON.stringify(stopped));
+    const pause = stopped.task.value.pause!;
+    expect(pause).toMatchObject({ reason: PauseReason.VisionUnavailable, locked: false });
+    expect(env.current().device).toEqual(initial.device);
+    const inventory = env.input.inventories[0]!;
+    expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);
+    expect(replayVisionObservation(env).readTask(task_id)).toEqual(stopped.task);
+    const readyDriver = new TitrationStartDriver({ ...options, vision: new SimulatedVisionPort({ clock, connection_id: randomUUID() }) });
+    const result = await readyDriver.resume({ commit_id: randomUUID(), operation_id: randomUUID(), session_id: randomUUID(),
+      purpose: ClientPurpose.Management, request_id: randomUUID(), now_ms: env.options.now(), dose_epoch: randomUUID(),
+      input: { task_id, pause_id: pause.pause_id, expected_task_version: stopped.task.value.task_version, expected_plan_revision: stopped.task.value.plan_revision } },
+      new AbortController().signal, () => true);
+    if (result.status !== TitrationStartStatus.Ready) throw new Error(JSON.stringify(result));
+    expect(result.task.value.progress).toMatchObject({ stage: TitrationStage.Vision, action_id });
+    result.session.release(result.binding_id);
+  } finally { await env.port.close(); }
+}, 60000);

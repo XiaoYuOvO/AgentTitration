@@ -1,3 +1,4 @@
+import { pausedForTitrationReadiness } from "./tasks/titration/titration-readiness-control.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
@@ -674,7 +675,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       const device = this.options.context(task).device;
       if (pause.reason === PauseReason.BudgetExhausted && device.value.unresolved_effects.length === 0) return TaskAllowedOperation.ReviseBudget;
       if (this.options.titration_factory) {
-        titrationResumeState({ task, device });
+        if (!pausedForTitrationReadiness(task)) titrationResumeState({ task, device });
         return TaskAllowedOperation.Resume;
       }
     } catch { return null; }

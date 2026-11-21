@@ -1,3 +1,5 @@
+import { PauseReason } from "../../../../contracts/src/task-state.js";
+import { pausedForTitrationReadiness, prepareTitrationReadinessControl } from "../../application/tasks/titration/titration-readiness-control.js";
 import { ClientPurpose, EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -15,6 +17,8 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   if (task?.entity_kind !== EntityKind.Task || task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Titrate) return true;
+  const readiness = readinessMatches(task, draft);
+  if (readiness !== null) return readiness;
   const { purpose, request_id, session_id, operation_id } = draft.correlation;
   if ((purpose !== ClientPurpose.Mcp && purpose !== ClientPurpose.Management) || !request_id || !session_id) return false;
   const operation = readOperation(draft, task.value.task_version);
@@ -28,6 +32,20 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
 type Control = Extract<SimulationBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 type Operation = Parameters<typeof prepareTitrationSegmentControl>[1];
 type Identity = Parameters<typeof prepareTitrationSegmentControl>[2];
+
+function readinessMatches(task: SimulationTaskEntity, draft: Control): boolean | null {
+  const [change] = draft.changes;
+  const { pause } = change.replacement.value;
+  if ((draft.payload.operation === TaskCommitOperation.Resume && pausedForTitrationReadiness(task)) ||
+    (draft.payload.operation === TaskCommitOperation.Pause && pause && (pause.reason === PauseReason.VisionTimeout || pause.reason === PauseReason.VisionUnavailable))) {
+    if (!draft.correlation.operation_id) return false;
+    const failure = pause && (pause.reason === PauseReason.VisionTimeout || pause.reason === PauseReason.VisionUnavailable)
+      ? { reason: pause.reason, pause_id: pause.pause_id } : null;
+    return sameValue(draft, prepareTitrationReadinessControl(task, failure, { commit_id: draft.commit_id,
+      correlation: { ...draft.correlation, operation_id: draft.correlation.operation_id }, now_ms: Date.parse(change.replacement.value.updated_at) }));
+  }
+  return null;
+}
 
 function readOperation(draft: Control, expected_task_version: number): Operation | null {
   const { operation: kind } = draft.payload;

@@ -1,3 +1,4 @@
+import { pausedForTitrationReadiness } from "../tasks/titration/titration-readiness-control.js";
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import type { TitrationProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
@@ -48,7 +49,7 @@ export class TitrationVisionContext {
     if (parent?.action !== ActionType.Titrate || parent.stage === TitrationStage.Vision) return this.create(input);
     const captured = ValidatedTaskDefinition.capture(input.task), value = input.task.value;
     requireVision(captured !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    requireVision(value.status === TaskStatus.Running && !value.cancel_intent && value.pause === null && value.inflight_unit === null
+    requireVision(((value.status === TaskStatus.Running && value.pause === null) || pausedForTitrationReadiness(input.task)) && !value.cancel_intent && value.inflight_unit === null
       && !parent.completed && (parent.stage === TitrationStage.Source || parent.stage === TitrationStage.Target)
       && parent.transfer_progress === null && parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index]
       && parent.plan_revision === value.plan_revision && parent.dose_epoch === null && parent.pending_unit_id === null);
