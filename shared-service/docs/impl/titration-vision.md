@@ -4,19 +4,23 @@
 
 ## 项目资源与连接绑定
 
-[运行时项目端口](<../../src/infrastructure/runtime/runtime-vision-projects.ts>)合并配置资源与已保存项目。受理任务时固定项目版本、内容哈希和模型索引。模拟宿主在设备可用且具有视觉资源时装配 [VisionSocket](<../../src/service/vision-socket.ts>)与 [SocketVisionPort](<../../src/service/socket-vision-port.ts>)。Socket 管理单一连接、用途身份复核、心跳与输出额度。端口维护当前绑定、连接失联通知及释放操作。
+[运行时项目端口](<../../src/infrastructure/runtime/runtime-vision-projects.ts>)合并配置资源与已保存项目。受理任务时固定项目版本、内容哈希和模型索引。[运行宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)在设备可用且具有视觉资源时装配 [VisionSocket](<../../src/service/vision-socket.ts>)与 [SocketVisionPort](<../../src/service/socket-vision-port.ts>)。Socket 管理单一连接、用途身份复核、心跳与输出额度。端口维护当前绑定、连接失联通知及释放操作。
 
 [TitrationVisionSession](<../../src/application/tasks/titration/titration-vision-session.ts>)从当前任务读取固定项目，选择可用连接并建立绑定。端口推送项目上下文，校验就绪响应匹配服务实例、任务、动作、计划修订、项目身份和本次视觉会话。绑定经历加载、就绪或失败，每次成功交互仍核对连接当前有效。释放时撤回该绑定的监听。就绪事实由[视觉就绪索引](<../../src/infrastructure/persistence/vision-ready-ledger.ts>)保留，用于开窗与恢复核对。
 
+有空闲连接时复用，连接已占用时进入就绪失败。缺少连接时，会话把当前任务的模拟标记交给端口。非模拟分支使用[外部视觉进程](<../../src/service/external-vision-process.ts>)读取已校验的可执行路径、工作目录与参数数组，解析相对路径，以独立进程方式启动。环境变量 `AGENT_TITRATION_RUNTIME_DIRECTORY` 指向本次运行目录。进程启动、连接与项目就绪共用会话的等待期限，超时后仍可复用同一个存活进程。现行任务入口执行模拟任务，模拟连接等待及预览均不启动外部程序。进程分支由真实 Node 子进程和认证 WebSocket 验证，实际 C# 联调随真实任务入口验收。
+
 ## 加液窗口与请求身份
 
-[首次开窗](<../../src/application/tasks/core/prepare-vision-window.ts>)把就绪事实、当前动作进度和机械准备联系到新的加液轮次。[后续开窗](<../../src/application/tasks/core/prepare-next-vision-window.ts>)要求上一段已结算，重新核对余量、预算与设备。[补取开窗](<../../src/application/tasks/core/prepare-refill-vision-window.ts>)另关联原补取请求和返回目标后的阀操作。[窗口校验](<../../src/infrastructure/persistence/vision-window-journal-validator.ts>)约束窗口记录的结构及身份。应用从权威写入器读取当前窗口，端口发送 `mechanical_ready` 后匹配本绑定和轮次的请求。一个窗口同时只有一个在途段，重试按请求 ID 与逻辑操作 ID 核对。
+[首次开窗](<../../src/application/tasks/core/prepare-vision-window.ts>)把就绪事实、当前动作进度和机械准备联系到新的加液轮次。[后续开窗](<../../src/application/tasks/core/prepare-next-vision-window.ts>)要求上一段已结算，重新核对余量、预算与设备。[补取开窗](<../../src/application/tasks/core/prepare-refill-vision-window.ts>)另关联原补取请求和返回目标后的阀操作。[窗口校验](<../../src/infrastructure/persistence/vision-window-journal-validator.ts>)约束窗口记录的结构及身份。端口根据已保存的窗口发送 `mechanical_ready` 并核对本次轮次。各内部终点由视觉客户端切换策略，加液请求按同一动作预算累计。每个窗口允许一个在途段，重试按请求 ID 与逻辑操作 ID 核对。
 
-## 受控急刹与失联
+## 运行控制与失联
 
-Socket 的 `brake_segment` 监听绑定原请求 ID、计划修订、视觉会话和加液轮次。预留已保存但发送前收到同段急刹时，执行器可按未发送结案。登记已保存后，[急刹派发](<../../src/application/tasks/titration/titration-brake-dispatch.ts>)仅在能力、纪元和发送许可满足时发出针对原段的 ABORT。[急刹结算](<../../src/application/tasks/titration/titration-abort-settlement.ts>)核对原段与 ABORT 的脉冲事实，结算成功后通知视觉端。
+Socket 的 `brake_segment` 与 `stop_titration_run` 均匹配原请求 ID、计划修订、视觉会话和加液轮次。后者同时校验并封闭当前逻辑操作 ID。未发送时按撤回或未发送结案。登记已保存后，[急刹派发](<../../src/application/tasks/titration/titration-brake-dispatch.ts>)仅在能力、纪元和发送许可满足时发出针对原段的 ABORT。[急刹结算](<../../src/application/tasks/titration/titration-abort-settlement.ts>)核对原段与 ABORT 的脉冲事实，结算后回送 `brake_completed`。没有在途段的停止直接封闭逻辑操作 ID。
 
-等待窗口请求时连接失联，运行驱动尝试以实时状态停止空闲设备并保存暂停。在途段的失联由[滴定故障停止](<../../src/application/tasks/titration/titration-fault-halt.ts>)按登记身份处理。通用运行期 StopCommand、视觉端主动报告不可用和进程启动的接口要求见[视觉协作契约](../../../docs/spec/vision-collaboration.md)。
+[运行驱动](<../../src/application/tasks/titration/titration-run-driver.ts>)在有效视觉绑定内接受提前自然终点和主动不可用。两者关闭加液入口并撤回尚未发送的段。自然终点请求急刹已登记段，并在安全边界终止补取。主动不可用允许原有限段完成。设备停止和确认量成立后，[运行控制提交](<../../src/application/tasks/titration/record-titration-vision-control.ts>)保存原窗口、来源绑定和视觉请求，通过 `vision_control_recorded` 回显刷盘事件和进度序号。主动不可用保存普通暂停。仍有可用预算时要求重新就绪，预算不足时要求修订。
+
+等待窗口请求时失联，运行驱动尝试以实时状态停止空闲设备并保存暂停。在途段失联由[滴定故障停止](<../../src/application/tasks/titration/titration-fault-halt.ts>)针对原段办理 HALT。设备结算不明时保留未决影响。
 
 ## 预算修订与重新就绪
 

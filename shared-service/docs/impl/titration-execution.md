@@ -18,9 +18,9 @@
 
 预算允许但可信余量不足时，[补取准备](<../../src/application/tasks/titration/titration-refill-preparation.ts>)生成补取路径，[补取提交](<../../src/application/tasks/titration/titration-refill-commit.ts>)关闭当前窗口并保存原请求未受理。[TitrationDoseDriver](<../../src/application/tasks/titration/titration-dose-driver.ts>)经同一传输驱动返回来源，在确认计量后返回原目标并重新切阀。补取后的新窗口关联补取记录与切阀事实，视觉端随后发出新的请求。
 
-## 最终判断与余液处置
+## 终点确认与余液处置
 
-预算不足一个最小可执行段时，驱动在[最终判断开始提交](<../../src/application/tasks/titration/prepare-titration-final-review.ts>)保存判断标识和截止时间。[TitrationFinishDriver](<../../src/application/tasks/titration/titration-finish-driver.ts>)等待视觉端结果或超时，通过[判断结算](<../../src/application/tasks/core/resolve-titration-final-review.ts>)保存结论。仍需加液或超时进入普通预算暂停。
+预算不足一个最小可执行段时，驱动在[最终判断开始提交](<../../src/application/tasks/titration/prepare-titration-final-review.ts>)保存判断标识和截止时间。[TitrationFinishDriver](<../../src/application/tasks/titration/titration-finish-driver.ts>)等待视觉端结果或超时，通过[判断结算](<../../src/application/tasks/core/resolve-titration-final-review.ts>)保存结论。仍需加液或超时进入普通预算暂停。提前自然终点在原段结算且设备状态可确认时由[运行控制提交](<../../src/application/tasks/titration/record-titration-vision-control.ts>)保存，沿用已确认计量。两类终点使用同一余液检查和收尾路径。
 
 完成结论由[余液检查](<../../src/application/tasks/titration/prepare-titration-residue.ts>)绑定到原动作和终点事件。可信空针筒直接进入收尾，可信余液进入普通暂停。针筒内容、停止状态或运动影响未知时，服务发布锁定暂停并保留核对依据。
 
