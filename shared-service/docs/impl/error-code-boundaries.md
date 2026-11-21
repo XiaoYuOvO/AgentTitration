@@ -10,7 +10,7 @@
 
 ## 平台与持久化
 
-[平台内部错误类型](<../../src/infrastructure/platform/native-file-errors.ts>)提供 Win32 操作、NT 故障操作、文件后端方法和平台兜底码。[会话故障工厂](<../../src/infrastructure/platform/read-session-protocol.ts>)接收 ReadSessionErrorCode，泛型保证 operation 与 phase 保持同一成员。路径异常进入会话域前显式映射。
+[平台错误类型](<../../src/infrastructure/platform/native-file-errors.ts>)分别定义 Win32 API 调用和本地校验码。[会话故障工厂](<../../src/infrastructure/platform/file-session-protocol.ts>)以同一枚举成员表示操作和阶段。Node 文件系统的原始错误码保存在 platform_code。
 
 Worker 故障 Schema 继续接收开放 PlatformFault，承接原生写入故障。Win32 数字、NTSTATUS、DOS 码与原异常消息保持原值。NT 失效 reason 继续保存复合诊断。
 
@@ -39,7 +39,7 @@ UV 预检的 INVALID_STATE、INVALID_IDENTITY、INVALID_FACT 继续返回 HTTP 5
 关键回归覆盖以下调用路径：
 
 - [设备扩展码透传](<../../tests/device/at1-error-boundaries.test.ts>)、[模拟传输](<../../tests/simulation/simulated-byte-transport.test.ts>)与[协议字节](<../../tests/simulation/simulated-pico.test.ts>)。
-- [会话工厂及开放 Schema](<../../tests/platform/read-session-protocol.test.ts>)、[候选阶段映射](<../../tests/persistence/candidate-file.test.ts>)与真实 Worker 读写会话。
+- [会话工厂及开放 Schema](<../../tests/platform/file-session-protocol.test.ts>)、[候选阶段映射](<../../tests/persistence/candidate-file.test.ts>)与真实 Worker 读写会话。
 - 本地任务的转换拒绝、提交拒绝和存储冻结，以及真实 UV 预留与结算。
 - [公开 HTTP 错误分类](<../../tests/service/error-boundaries.test.ts>)与[HTTP 客户端扩展码](<../../tests/cli/http-client.test.ts>)。
 

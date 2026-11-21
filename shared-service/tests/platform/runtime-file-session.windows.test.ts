@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实文件 Worker 只读会话", () => {
   it("多段Unicode文件顺序读取、偏移EOF和正常关闭，主线程保持响应", async () => {
@@ -18,10 +18,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    let session: RuntimeReadSession | undefined, ticks = 0;
+    let session: RuntimeFileSession | undefined, ticks = 0;
     const pulse = setInterval(() => { ticks += 1; }, 1);
     try {
-      const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
+      const started = await startRuntimeFileSession({ ownership, lease: acquired.lease, worker_entry });
       if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
       session = started.value;
       expect("ensureDirectory" in session).toBe(false);
@@ -49,20 +49,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     }
   });
 
-  it("普通缺失文件不冻结会话，排空会关闭未手动关闭的文件", async () => {
+  it("读取边界拒绝非法路径与范围，关闭会话时关闭已打开文件", async () => {
     const runtime = await mkdtemp(join(tmpdir(), "at-read-worker-"));
     await writeFile(join(runtime, "data.bin"), "data");
     const ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    let session: RuntimeReadSession | undefined;
+    let session: RuntimeFileSession | undefined;
     try {
-      const started = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
+      const started = await startRuntimeFileSession({ ownership, lease: acquired.lease, worker_entry });
       if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
       session = started.value;
       expect((await session.open("missing.bin")).status).toBe("fault");
+      expect(await session.open("../outside.bin")).toMatchObject({ status: FileStatus.Fault, error: { code: "INVALID_RUNTIME_PATH" } });
       const opened = await session.open("data.bin");
       if (opened.status !== FileStatus.Ok) throw new Error(JSON.stringify(opened.error));
+      expect(await session.read(opened.value, { offset: Number.MAX_SAFE_INTEGER, max_bytes: 4 }))
+        .toMatchObject({ status: FileStatus.Fault, error: { code: "INVALID_READ_RANGE" } });
       const read = await session.read(opened.value, { offset: 0, max_bytes: 4 });
       if (read.status !== FileStatus.Ok) throw new Error(JSON.stringify(read.error));
       expect(Buffer.from(read.value.bytes).toString()).toBe("data");

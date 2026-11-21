@@ -5,13 +5,12 @@ import { BaselineLineKind, PUBLICATION_MANIFEST_PATH } from "../../src/infrastru
 import type { PublicationGeneration, PublicationManifest } from "../../src/infrastructure/persistence/publication-types.js";
 import { fixtureId } from "./action-context.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
-import { NtRelativeFaultOperation } from "../../src/infrastructure/platform/native-file-errors.js";
-import { ReadSessionErrorCode } from "../../src/infrastructure/platform/read-session-protocol.js";
+import { FileSessionErrorCode, FileSessionOp } from "../../src/infrastructure/platform/file-session-protocol.js";
 import type { PlatformFault } from "../../src/ports/platform.js";
 
 export function missingPublicationFileFault(): PlatformFault {
-  return { operation: NtRelativeFaultOperation.NtCreateFile, phase: NtRelativeFaultOperation.NtCreateFile,
-    code: ReadSessionErrorCode.PlatformError, platform_code: -1073741772, message: "Missing publication file.", write_outcome: WriteOutcome.NotStarted };
+  return { operation: FileSessionOp.Open, phase: FileSessionOp.Open,
+    code: FileSessionErrorCode.PlatformError, platform_code: "ENOENT", message: "Missing publication file.", write_outcome: WriteOutcome.NotStarted };
 }
 
 export const jsonLine = (value: unknown): Buffer => Buffer.from(`${canonicalJson(value)}\n`);

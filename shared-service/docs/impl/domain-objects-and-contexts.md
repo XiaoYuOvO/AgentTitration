@@ -16,7 +16,7 @@
 | 计划分析与缺省值 | [计划分析](<../../src/domain/plan-analysis.ts>)、[固定计划](<../../src/domain/fixed-plan.ts>) |
 | 参数编码与结果解析 | [原生命令](<../../src/infrastructure/device/native-command.ts>)、[结果处理器](<../../src/infrastructure/device/result-handler.ts>) |
 | 帧与结果观测 | [帧处理器](<../../src/infrastructure/device/at1-frame-handlers.ts>)、[结果观测器](<../../src/infrastructure/device/at1-result-observers.ts>) |
-| 文件会话操作 | [文件 Worker](<../../src/infrastructure/platform/read-session-worker.ts>) |
+| 文件会话操作 | [文件 Worker](<../../src/infrastructure/platform/file-session-worker.ts>) |
 | 模拟设备操作 | [模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>) |
 | 查询、驱动与权限 | [服务应用](<../../src/application/service-application.ts>)、[任务驱动](<../../src/application/service-task-drivers.ts>)、[用途权限](<../../src/service/credentials.ts>) |
 | 管理命令 | [CLI](<../../src/cli.ts>) |
@@ -54,6 +54,6 @@ Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重
 
 ## 验证入口
 
-[Axis 测试](<../../tests/domain/axis-domain.test.ts>)覆盖精度、方向、取整、行程、深度和固定参数隔离。[上下文测试](<../../tests/application/validated-context.test.ts>)覆盖损坏输入、冻结独立性与动态重检。[内存登记测试](<../../tests/platform/native-allocation-scope.test.ts>)覆盖释放顺序和异常保留。
+[Axis 测试](<../../tests/domain/axis-domain.test.ts>)覆盖精度、方向、取整、行程、深度和固定参数隔离。[上下文测试](<../../tests/application/validated-context.test.ts>)覆盖损坏输入、冻结独立性与动态重检。
 
 等待生命周期、UV 预留与结算、真实文件 Worker、模拟 Pico 和 HTTP/CLI 测试继续验证原调用路径。代码完成后等待本轮人工复审，其余 M1 功能保持后续接入状态。

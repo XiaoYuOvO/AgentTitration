@@ -6,17 +6,17 @@ import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
 }
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实文件 Worker 追加会话", () => {
-  let runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease | undefined, session: RuntimeAppendSession | undefined;
+  let runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease | undefined, session: RuntimeWritableFileSession | undefined;
   beforeEach(async () => {
     lease = undefined; session = undefined;
     runtime = await mkdtemp(join(tmpdir(), "at-append-worker-"));
@@ -26,7 +26,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
   });
   afterEach(async () => {
     const drained = await session?.shutdown();
@@ -60,6 +60,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect((await session.createExclusive("existing.ndjson")).status).toBe("fault");
     const file = value(await session.openExisting("existing.ndjson", FileOpenMode.Append));
     const bytes = Buffer.from("new\n");
+    expect(await session.appendFull(file, { expected_offset: Number.MAX_SAFE_INTEGER, bytes }))
+      .toMatchObject({ status: FileStatus.Fault, error: { code: "INVALID_APPEND" } });
     expect(await session.appendFull(file, { expected_offset: 0, bytes })).toMatchObject({ status: "fault", error: { write_outcome: "not_started" } });
     expect(Buffer.from(value(await session.read(file, { offset: 0, max_bytes: 1024 })).bytes).toString()).toBe("old\n");
     expect(value(await session.appendFull(file, { expected_offset: 4, bytes }))).toEqual({ start_offset: 4, end_offset: 8 });

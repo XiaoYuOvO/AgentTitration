@@ -26,11 +26,8 @@
 
 ## 文件会话
 
-[后端打开](<../../src/infrastructure/platform/read-session-backend.ts>)按路径、额度、逐段打开、失败清理和成功登记拆分。普通失败复用清理流程，隔离结果继续保留原生现场。
-
-[Worker 接收](<../../src/infrastructure/platform/runtime-read-session.ts>)按消息边界、启动、排空和当前请求拆分。[精确成功回执](<../../src/infrastructure/platform/read-session-receipts.ts>)由静态完整处理器表构造。外部协议继续使用宽 Schema，必需字段和内容关系在接收边界验证。消费方法直接使用已经验证的字段。
-
-成功与普通失败共用完成顺序：清 active、清定时器、减预算、resolve、pump。排空、正常退出和解除原目录凭据的条件保持原样。[消息测试](<../../tests/platform/read-session-message.test.ts>)覆盖错代次、错编号、宽字段、启动失败排空、队列推进及追加不确定性。
+[文件后端](<../../src/infrastructure/platform/file-session-backend.ts>)分别处理路径解析、文件描述符和同步调用。Worker 接收时规范化路径并检查字节范围。客户端[成功回执表](<../../src/infrastructure/platform/file-session-receipts.ts>)保留操作和载荷的类型关联，单次验证后交给调用方。
+成功与普通失败共用完成顺序：清 active、清定时器、减预算、resolve、pump。排空、正常退出和解除原目录凭据的条件保持原样。[消息测试](<../../tests/platform/file-session-message.test.ts>)覆盖错代次、错编号、宽字段、启动失败排空、队列推进及追加不确定性。
 
 ## 客户端与快照
 

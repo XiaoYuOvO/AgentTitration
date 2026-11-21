@@ -84,20 +84,10 @@ export const openErrorBoundaries = {
   "shared-service/src/infrastructure/simulation/simulated-byte-transport.ts": {
     "createSimulatedByteTransport.closeListeners.code": "监听器遵守开放 ByteTransport 端口。",
   },
-  "shared-service/src/infrastructure/platform/read-session-protocol.ts": {
-    "FaultSchema.code": "Worker 故障同时接收原生写入错误。",
+  "shared-service/src/infrastructure/platform/file-session-protocol.ts": {
+    "FaultSchema.code": "文件会话透传文件系统故障。",
     "FaultSchema.operation": "Worker 故障聚合平台操作。",
     "FaultSchema.phase": "Worker 故障聚合平台故障步骤。",
-  },
-  "shared-service/src/infrastructure/platform/nt-relative-file.ts": {
-    "NtRelativeOpenResult.reason": "保留原异常及清理失败的复合诊断。",
-    "Invalidated.reason": "失效结果别名保留复合诊断。",
-    "createNtRelativeFileApi.invalidate.reason": "构造原异常及清理失败的复合诊断。",
-  },
-  "shared-service/src/infrastructure/platform/nt-publication-file.ts": {
-    "NtPublicationResult.reason": "保存原始发布和内存释放异常。",
-    "Invalidated.reason": "失效结果别名保留发布诊断。",
-    "createNtPublicationApi.invalidate.reason": "构造包含原始异常的发布诊断。",
   },
   "shared-service/src/infrastructure/persistence/file-verification.ts": {
     "CandidateError.code": "汇总候选域与平台透传错误。",

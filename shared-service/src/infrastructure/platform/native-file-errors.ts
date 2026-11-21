@@ -1,4 +1,4 @@
-export enum Win32Operation {
+export enum Win32ApiCall {
   CreateFileW = "CreateFileW",
   CloseHandle = "CloseHandle",
   CreateDirectoryW = "CreateDirectoryW",
@@ -6,49 +6,22 @@ export enum Win32Operation {
   GetFinalPathNameByHandleW = "GetFinalPathNameByHandleW",
   GetVolumeInformationByHandleW = "GetVolumeInformationByHandleW",
   GetVolumePathNameW = "GetVolumePathNameW",
-  GetFileSizeEx = "GetFileSizeEx",
-  SetFilePointerEx = "SetFilePointerEx",
   SetFileInformationByHandle = "SetFileInformationByHandle",
-  ReadFile = "ReadFile",
-  WriteFile = "WriteFile",
-  FlushFileBuffers = "FlushFileBuffers",
+}
+
+export enum Win32ValidationErrorCode {
   DirectoryReparsePoint = "DirectoryReparsePoint",
   LockReparsePoint = "LockReparsePoint",
   DirectoryRequired = "DirectoryRequired",
-  FileSizeRange = "FileSizeRange",
-  ReadRange = "ReadRange",
-  ReadFileCount = "ReadFileCount",
-  WriteRange = "WriteRange",
-  OffsetMismatch = "OffsetMismatch",
-  WriteFileProgress = "WriteFileProgress",
-  RelativeHandleIdentity = "RelativeHandleIdentity",
   RuntimePath = "RuntimePath",
   LocalNtfsRequired = "LocalNtfsRequired",
   LocksDirectoryIdentity = "LocksDirectoryIdentity",
 }
 
-export enum NtRelativeFaultOperation {
-  Allocate = "Allocate",
-  NtCreateFile = "NtCreateFile",
-  RejectReparsePoint = "RejectReparsePoint",
-  RejectEntryKind = "RejectEntryKind",
-  Attributes = "Attributes",
-}
-
-export enum NtPublicationFaultOperation {
-  NtSetInformationFile = "NtSetInformationFile",
-}
-
 export enum PlatformFileErrorCode {
-  NativeException = "NATIVE_EXCEPTION",
   FilePortThrew = "file_port_threw",
 }
 
 export enum FileBackendOperation {
-  Start = "start",
-  CreateExclusive = "createExclusive",
-  OpenExisting = "openExisting",
-  AppendFull = "appendFull",
-  Sync = "sync",
   Close = "close",
 }
