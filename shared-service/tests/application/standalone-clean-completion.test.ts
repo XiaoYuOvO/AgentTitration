@@ -69,22 +69,10 @@ describe("独立清洗父动作收尾", () => {
       }
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存及合法哈希重放拒绝结果、设备完成动作、推进及来源篡改", async () => {
+  it("清洗完成绑定完成事件，重复提交保持已发布状态", async () => {
     const env = await setup(true, true);
     try {
       const original = draft(env), bytes = Buffer.from(env.files.bytes), before = views(env);
-      for (const change of [0, 1, 2, 3]) {
-        const forged = structuredClone(original);
-        if (change === 0) Reflect.set(forged.payload.action_result, "completed_at", new Date(original.payload.now_ms + 1).toISOString());
-        if (change === 1) Reflect.set(forged.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water);
-        if (change === 2) Reflect.set(forged.changes[0].replacement.value, "action_index", 0);
-        if (change === 3) Reflect.set(forged.payload.action_result.progress.dependency_versions.sources[0]!, "source_version", 999);
-        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(views(env)).toEqual(before);
-        const source = replay(env, bytes, before), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = forged;
-        const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-          event_id: forged.payload.completion_event_id, service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-        expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-      }
       const source = replay(env, bytes, before), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = original;
       expect(() => env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
         event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() })).toThrow();

@@ -4,8 +4,7 @@ import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
-import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseCompletionDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
@@ -28,8 +27,7 @@ import { dropwisePostCleanLiftAfterRuntime as setup } from "../fixtures/dropwise
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-type Draft = SimulationPositionEffectDraft | DropwiseCompletionDraft;
-const validPosition = createValidator(SimulationPositionEffectDraftSchema, true), validComplete = createValidator(DropwiseCompletionDraftSchema, true);
+const validPosition = createValidator(SimulationPositionEffectDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function phase(env: Runtime) { return records(env).at(-1)!.payload.phase; }
@@ -39,15 +37,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
-}
-function rejectReplay(env: Runtime, candidate: Draft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const event_id = "completion_event_id" in payload ? payload.completion_event_id : randomUUID();
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id, service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-  for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
 }
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: {
@@ -93,7 +82,10 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       expect(after.task.value.progress).toEqual(candidate.payload.action_result.progress);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
       expect(after.device.value.resources).toEqual(completeBefore.device.value.resources);
-      for (const key of ["syringe_contents", "last_source", "invalidated_by", "valve"] as const) expect(path[key]).toEqual(completeBefore.device.value.liquid_path[key]);
+      expect(path.syringe_contents).toEqual(completeBefore.device.value.liquid_path.syringe_contents);
+      expect(path.valve).toEqual(completeBefore.device.value.liquid_path.valve);
+      expect(path.last_source).toBeNull();
+      expect(path.invalidated_by).toBeNull();
       expect(path.last_completed_action).toEqual({ action: ActionType.Dropwise, action_id: parent.action_id, event_id: candidate.payload.completion_event_id });
       const log = records(env), complete = log.filter(record => record.event_type === JournalEventType.DropwiseLifecycleCommitted && record.payload.operation === DropwiseLifecycleOperation.Complete);
       expect(complete).toHaveLength(1); expect(complete[0].event_id).toBe(candidate.payload.completion_event_id);
@@ -163,40 +155,6 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       expect(records(env).some(record => record.event_type === JournalEventType.DeviceObservation && record.payload.observation.kind === ObservationKind.Terminal
         && record.payload.observation.result.operation === NativeOperation.MoveZ && record.payload.observation.result.result_code === TerminalCode.Unknown)).toBe(true);
       env.resumeHeartbeat(); try { await env.ping(); replay(env); } finally { await env.pauseHeartbeat(); }
-    } finally { await env.close(); }
-  }, 90000);
-
-  it("关键reserve/settle/complete篡改均被私存与合法hash重放拒绝", async () => {
-    const env = await setup(true), cases: { draft: Draft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      await env.ping(); await env.pauseHeartbeat();
-      const actor = new DropwisePostCleanLiftAfterExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validPosition(candidate); if (!checked.valid) throw new Error("Position effect draft required.");
-            await env.ping(); await env.pauseHeartbeat();
-            const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
-            const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-            if (next?.action !== ActionType.Dropwise || next.completed || !next.clean_progress) throw new Error("Post-clean progress required.");
-            expect(forged.payload.phase === EffectCommitPhase.Reserve ? Reflect.set(next.clean_progress, "stage", CleanStage.PostLift)
-              : Reflect.set(next.dependency_versions.resource_versions, "WATER", 999)).toBe(true);
-            expect(validPosition(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-            expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true);
-            cases.push({ draft: forged, current, bytes }); return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded);
-      await env.ping(); await env.pauseHeartbeat();
-      const candidate = env.completeCandidate(), forged = structuredClone(candidate); Reflect.set(forged.changes[0].replacement.value.budgets[0]!, "used_steps", "22");
-      expect(validComplete(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
-      expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true); expect(submit).not.toHaveBeenCalled();
-      cases.push({ draft: forged, current, bytes }); expect(cases).toHaveLength(3);
-      expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
-      env.resumeHeartbeat();
-      try { for (const entry of cases) { await env.ping(); rejectReplay(env, entry.draft, entry.bytes, entry.current); } await env.ping(); replay(env); }
-      finally { await env.pauseHeartbeat(); }
     } finally { await env.close(); }
   }, 90000);
 

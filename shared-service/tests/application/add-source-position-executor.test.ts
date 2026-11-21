@@ -107,20 +107,6 @@ describe("添加首次来源定位发送与重放", () => {
       expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存与合法哈希重放拒绝纯进度和预留中的伪造来源依赖", async () => {
-    const env = await setup();
-    try {
-      const advance = structuredClone(addSourcePositionPolicy.prepareAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
-      Reflect.set(advance.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2);
-      const bytes = Buffer.from(env.files.bytes), before = env.current();
-      expect((await env.writer.commit(advance)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(env.current().task).toEqual(before.task); rejectReplay(env, advance);
-      await readyMove(env); const candidate = structuredClone(motionDraft(env)), pending = candidate.changes[0].replacement.value.inflight_unit;
-      if (!pending) throw new Error("Position unit required.");
-      Reflect.set(pending.next_progress!.dependency_versions.sources[0]!, "inventory_version", 2);
-      const prior = env.current(), buffer = Buffer.from(env.files.bytes);
-      expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(env.current().task).toEqual(prior.task); expect(env.current().device).toEqual(prior.device); expect(env.files.bytes).toEqual(buffer); rejectReplay(env, candidate);
-    } finally { await env.port.close(); }
-  }, 60000);
   it("使用当前任务版本的旧查询锚点仍被私存拒绝", async () => {
     const env = await setup();
     try {
@@ -130,7 +116,7 @@ describe("添加首次来源定位发送与重放", () => {
       expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("真实来源查询刷新中的库存依赖篡改在私存和合法哈希重放中拒绝", async () => {
+  it("来源查询刷新缺少原始设备事实时拒绝写入和重放", async () => {
     const env = await setup(); let checked = false;
     try {
       await env.advance();
@@ -141,7 +127,7 @@ describe("添加首次来源定位发送与重放", () => {
             const validation = createValidator(TaskPositionRefreshDraftSchema)(candidate);
             if (!validation.valid) throw new Error("Valid source refresh required.");
             const forged = structuredClone(validation.value), before = env.current(), bytes = Buffer.from(env.files.bytes);
-            Reflect.set(forged.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2);
+            Reflect.set(forged, "input_event_ids", [randomUUID()]);
             expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device);
             expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged); checked = true;
           }

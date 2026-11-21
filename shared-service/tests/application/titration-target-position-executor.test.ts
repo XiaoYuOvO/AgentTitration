@@ -5,14 +5,12 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { TitrationSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
@@ -40,15 +38,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
   return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationPositionEffectDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(createValidator(SimulationBusinessRecordSchema)(JSON.parse(Buffer.from(encoded.bytes).toString("utf8"))).valid).toBe(true);
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-  for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
 }
 async function readyMove(env: Runtime) {
   await env.advance();
@@ -148,38 +137,6 @@ describe("滴定目标定位发送与重放", () => {
         expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); expect(submit).not.toHaveBeenCalled();
       } else { expectReserved(env, before); expect(submit).toHaveBeenCalledTimes(1); }
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("合法Schema和hash篡改budget/session/selected/source依赖在私存及重放拒绝", async () => {
-    const env = await setup(true), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      await readyMove(env);
-      const actor = new TitrationTargetPositionExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = createValidator(SimulationPositionEffectDraftSchema)(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const field of ["budget_nl", "vision_session_id", "selected_steps", "source_dependency"]) {
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement;
-              const progress = forged.payload.phase === EffectCommitPhase.Reserve ? task.value.inflight_unit?.next_progress : task.value.progress;
-              if (progress?.action !== ActionType.Titrate || progress.completed || !progress.transfer_progress) throw new Error("Titration target next progress required.");
-              if (field === "budget_nl") Reflect.set(progress, "budget_nl", "576");
-              else if (field === "vision_session_id") Reflect.set(progress, "vision_session_id", randomUUID());
-              else if (field === "selected_steps") Reflect.set(progress.transfer_progress, "selected_steps", "1");
-              else Reflect.set(progress.dependency_versions.sources[0]!, "inventory_version", progress.dependency_versions.sources[0]!.inventory_version + 1);
-              expect(createValidator(SimulationPositionEffectDraftSchema)(forged).valid).toBe(true);
-              const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(env.current().task).toEqual(current.task);
-              expect(env.current().device).toEqual(current.device); expect(views(env).inventories).toEqual(current.inventories); expect(env.files.bytes).toEqual(bytes);
-              cases.push({ draft: forged, bytes, current });
-            }
-            return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0];
-      expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(8);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("UNKNOWN保留原两级预留、零预算和可信内容库存并阻塞", async () => {

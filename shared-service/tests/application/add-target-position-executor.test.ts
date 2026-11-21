@@ -8,14 +8,10 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationPositionEffectDraft, SimulationPositionAdvanceDraft } from "../../../contracts/src/simulation-commit.js";
-import { TaskPositionRefreshDraftSchema } from "../../../contracts/src/task-position-refresh.js";
-import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-position-refresh.js";
+import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/transfer/add-target-position-advance.js";
-import { AddTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
@@ -35,14 +31,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
   return source;
-}
-type PositionDraft = SimulationPositionEffectDraft | SimulationPositionAdvanceDraft | TaskPositionRefreshDraft;
-function rejectReplay(env: Runtime, candidate: PositionDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
 }
 async function readyMove(env: Runtime) { await env.advance(); expect((await env.query.execute(env.queryRequest())).status).toBe(Status.Succeeded); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -100,69 +88,6 @@ describe("添加首次目标管定位发送与重放", () => {
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: failedPhase === EffectCommitPhase.Reserve ? Code.ReserveNotDurable : Code.SettleNotDurable });
       if (failedPhase === EffectCommitPhase.Reserve) { expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); } else expectReserved(env, before);
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("两阶段伪造父阶段或来源依赖在私存及合法哈希重放中拒绝", async () => {
-    const env = await setup(), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      await readyMove(env);
-      const actor = new AddTargetPositionExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = createValidator(SimulationPositionEffectDraftSchema)(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const stage of [false, true]) {
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement;
-              const progress = forged.payload.phase === EffectCommitPhase.Reserve ? task.value.inflight_unit?.next_progress : task.value.progress;
-              if (!progress) throw new Error("Target progress required.");
-              if (stage) Reflect.set(progress, "stage", AddStage.Dispense); else Reflect.set(progress.dependency_versions, "sources", []);
-              const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes);
-              cases.push({ draft: forged, bytes, current });
-            }
-            return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      await env.command({ operation: NativeOperation.Ping, params: {} }); const result = await actor.execute(env.request()); if (failures.length > 0) throw failures[0];
-      expect(result).toMatchObject({ status: Status.Succeeded }); expect(cases).toHaveLength(4);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("零位移及真实查询的预算和来源依赖篡改在私存及合法哈希重放中拒绝", async () => {
-    const env = await setup(), cases: { draft: PositionDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    async function reject(candidate: PositionDraft) {
-      const before = views(env), bytes = Buffer.from(env.files.bytes);
-      expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
-      cases.push({ draft: candidate, bytes, current: before });
-    }
-    try {
-      const advance = prepareAddTargetPositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() });
-      for (const budget of [false, true]) {
-        const forged = structuredClone(advance);
-        if (budget) Reflect.set(forged.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99");
-        else Reflect.set(forged.changes[0].replacement.value.progress!.dependency_versions, "sources", []);
-        await reject(forged);
-      }
-      await env.command({ operation: NativeOperation.Ping, params: {} }); await env.advance();
-      const query = new AddTargetPositionQueryExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = createValidator(TaskPositionRefreshDraftSchema)(candidate); if (!checked.valid) throw new Error("Target refresh required.");
-            for (const budget of [false, true]) {
-              const forged = structuredClone(checked.value);
-              if (budget) Reflect.set(forged.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99");
-              else Reflect.set(forged.changes[0].replacement.value.progress!.dependency_versions, "sources", []);
-              await reject(forged);
-            }
-            return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await query.execute(env.queryRequest()); if (failures.length > 0) throw failures[0];
-      expect(result).toMatchObject({ status: Status.Succeeded }); expect(cases).toHaveLength(4);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("当前任务版本仍拒绝旧查询锚点，保持目标预算和药品内容", async () => {

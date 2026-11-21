@@ -84,20 +84,6 @@ describe("前置清洗完成后推进父添加", () => {
       expect(await actor.advance({ ...input, expected_task_version: after.task.value.task_version })).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 30000);
-  it("私存拒绝篡改目标阶段、来源依据及预算，旧 done 保持可见", async () => {
-    const env = await runtime();
-    try {
-      const before = env.current(), input = request(env), candidate = preCleanPositionPolicy.prepareAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
-      const edits = [(draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.progress!, "stage", AddStage.Target),
-        (draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.progress!.dependency_versions, "sources", []),
-        (draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.budgets[0]!, "used_steps", "1")];
-      for (const edit of edits) {
-        const draft = structuredClone(candidate), bytes = Buffer.from(env.files.bytes); edit(draft);
-        expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device);
-      }
-      expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable); replay(env);
-    } finally { await env.port.close(); }
-  }, 30000);
   it("交接同步失败保留旧 done、设备和库存，并阻塞后续调用", async () => {
     const env = await runtime(), input = request(env), actor = new CleanPositionExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try {

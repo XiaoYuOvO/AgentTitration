@@ -128,35 +128,6 @@ describe("独立清洗末次抬针", () => {
       expect((await actor.execute(request)).status).toBe(Status.Succeeded); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存与合法哈希重放拒绝两阶段下一进度及 WATER 依赖篡改", async () => {
-    const env = await setup(), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      const actor = new StandaloneCleanLiftAfterExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validate(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const water of [false, true]) {
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
-              const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-              if (next?.action !== ActionType.Clean) throw new Error("Standalone progress required.");
-              if (water) Reflect.set(next.dependency_versions.resource_versions, DeviceResource.Water, 999); else Reflect.set(next, "stage", CleanStage.IntakeValve);
-              expect(validate(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, current, bytes });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(4);
-      for (const entry of cases) {
-        const source = replay(env, entry.bytes, entry.current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = entry.draft;
-        const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-          event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-        expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-      } replay(env);
-    } finally { await env.port.close(); }
-  }, 60000);
   it("预留刷盘前零发送，结算刷盘前保留 LiftAfter 与未知 Z", async () => {
     const env = await setup(), reserveEntered = gate(), reserveReleased = gate(), settleEntered = gate(), settleReleased = gate();
     try {

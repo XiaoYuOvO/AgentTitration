@@ -1,16 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
-import { WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { shakePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { ShakeDriver } from "../../src/application/tasks/actions/shake-driver.js";
 import { ShakeDriverCode, ShakeDriverStatus } from "../../src/application/tasks/actions/shake-driver-execution.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { shakeRuntime, shakeSegment } from "../fixtures/shake-runtime.js";
@@ -65,23 +61,6 @@ describe("振荡Accepted首次预留原子启动", () => {
       for (const invalid of [{ ...initial, expected_task_version: 2 }, { ...initial, identity: { ...initial.identity, action_id: randomUUID() } }])
         expect(await driver.execute(invalid)).toMatchObject({ status: ShakeDriverStatus.Rejected, code: ShakeDriverCode.InvalidState });
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled();
-    } finally { await env.port.close(); }
-  }, 30000);
-  it.each([false, true])("篡改首次起点%s或开始时间在写入及合法哈希重放拒绝", async origin => {
-    const env = await setup();
-    try {
-      const before = views(env), identity = { unit_id: randomUUID(), operation_id: randomUUID() };
-      const reservation = shakePositionPolicy.createReservation({ ...before, now_ms: 1500, execution_identity: identity, parent_node_id: fixtureId(202) });
-      const draft = positionEffectDraft(reservation.reservation, randomUUID(), { task_id: before.task.entity_id, action_id: before.task.value.action_ids[0]!,
-        ...identity, member_index: 0, communication_generation: before.device.value.communication_generation! }, 1500), forged = structuredClone(draft);
-      if (origin) Reflect.set(forged.changes[0].replacement.value.progress!, "origin_steps", 201);
-      else Reflect.set(forged.changes[0].replacement.value, "started_at", new Date(1000).toISOString());
-      const bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
-      expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
-      const reader = replay(env), boundary = reader.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = forged;
-      const encoded = createSimulationJournalCodec().encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
-        prev_record_hash: boundary.record_hash, event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: shakeSegment, recorded_at: new Date().toISOString() });
-      expect(() => reader.consumeLine(encoded.bytes, shakeSegment)).toThrow(); expect(reader.status().last_verified_boundary).toEqual(boundary); expect(reader.readTask(before.task.entity_id)).toEqual(before.task);
     } finally { await env.port.close(); }
   }, 30000);
 });

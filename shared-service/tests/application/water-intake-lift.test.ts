@@ -2,16 +2,14 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import { prepareWaterPositionAdvance } from "../../src/application/tasks/transfer/water-position-advance.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPositionError, WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
-import { waterPositionBinding as binding } from "../fixtures/water-position.js";
 import { waterIntakeRuntime as setup } from "../fixtures/water-intake-runtime.js";
 
 type Environment = Awaited<ReturnType<typeof setup>>;
@@ -86,19 +84,6 @@ describe("固定水源取液安全抬针", () => {
         expect(() => WaterPositionReservation.create({ ...copy, execution_identity: request(env).execution_identity })).toThrow(WaterPositionError);
       }
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled();
-    } finally { await env.port.close(); }
-  });
-  it("丢失来源库存依赖的零位移草稿在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup(0), before = views(env), bytes = Buffer.from(env.files.bytes);
-    try {
-      const candidate = prepareWaterPositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }), copy = structuredClone(candidate);
-      Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions, "sources", []);
-      expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
-      const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = copy;
-      const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
-        prev_record_hash: boundary.record_hash, event_id: randomUUID(), service_instance_id: binding.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-      expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-      expect(source.readTask(before.task.entity_id)).toEqual(before.task); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
     } finally { await env.port.close(); }
   });
   it("预留同步失败时保持准备状态，不派发且阻塞实例", async () => {

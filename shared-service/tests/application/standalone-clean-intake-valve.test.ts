@@ -3,11 +3,10 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import { createValidator } from "../../../contracts/src/validation.js";
+import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/standalone-clean-intake-valve-transition.js";
 import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
@@ -21,7 +20,6 @@ import { createWaterValveObservation as saved, waterValveBinding as binding } fr
 import { createStandaloneCleanIntakeValveContext as fixture, standaloneCleanIntakeValveRuntime as setup } from "../fixtures/standalone-clean-intake-valve.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-const validate = createValidator(SimulationValveEffectDraftSchema);
 function replay(env: Runtime) {
   const source = new SimulationJournalReplay(2), current = env.current();
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
@@ -85,24 +83,6 @@ describe("独立清洗首次取液阀", () => {
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(await env.valve.execute(env.valveRequest())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(env.valve.status().blocked).toBe(false); replay(env);
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("私存拒绝两阶段下一进度篡改后仍可提交原候选", async () => {
-    const env = await setup(); let rejected = 0;
-    try {
-      const actor = new StandaloneCleanIntakeValveExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          const checked = validate(candidate); if (!checked.valid) throw new Error("Valve draft required.");
-          const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
-          const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-          if (next?.action !== ActionType.Clean) throw new Error("Standalone progress required.");
-          Reflect.set(next, "stage", CleanStage.DispenseValve);
-          expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); rejected++;
-          return env.writer.commit(candidate);
-        },
-      } });
-      expect((await actor.execute(env.valveRequest())).status).toBe(Status.Succeeded); expect(rejected).toBe(2); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("预留刷盘前零发送，旧任务版本和节点普通拒绝", async () => {

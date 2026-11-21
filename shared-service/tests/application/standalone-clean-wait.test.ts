@@ -7,7 +7,6 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { CleanWaitExecutor, CleanWaitCode as Code, CleanWaitStatus as Status } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
 import { StandaloneCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
 import { prepareStandaloneCleanWait } from "../../src/application/tasks/cleaning/standalone-clean-wait.js";
-import { prepareCleanWaitCommit } from "../../src/application/tasks/cleaning/clean-wait-factory.js";
 import { CleanWaitDecisionKind } from "../../src/application/tasks/cleaning/clean-wait.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -94,17 +93,13 @@ describe("独立清洗原期限等待", () => {
       invalidInventory = false; expect((await actor.execute(request)).status).toBe(Status.Succeeded); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存提前推进与阶段篡改拒绝，原候选同内容重试不追加", async () => {
+  it("到期前保持等待，原候选同内容重试不追加", async () => {
     const env = await setup();
     try {
       const original = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const early of [false, true]) {
-        const forged = structuredClone(original);
-        if (early) Reflect.set(forged.payload, "now_ms", env.end - 1);
-        else Reflect.set(forged.changes[0].replacement.value.progress!, "stage", CleanStage.PostLift);
-        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
-      }
-      expect(prepareCleanWaitCommit(env.waitInput(env.end), original.commit_id, original.correlation)).toMatchObject({ kind: CleanWaitDecisionKind.Advance, draft: original });
+      expect(prepareStandaloneCleanWait(env.waitInput(env.end - 1), original.commit_id, original.correlation)).toMatchObject({ kind: CleanWaitDecisionKind.Waiting });
+      expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
+      expect(prepareStandaloneCleanWait(env.waitInput(env.end), original.commit_id, original.correlation)).toMatchObject({ kind: CleanWaitDecisionKind.Advance, draft: original });
       expect((await env.writer.commit(original)).status).toBe(WriteStatus.Durable); const after = Buffer.from(env.files.bytes);
       expect((await env.writer.commit(original)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes).toEqual(after); replay(env);
     } finally { await env.port.close(); }

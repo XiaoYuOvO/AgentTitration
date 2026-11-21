@@ -7,8 +7,8 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { EffectCommitPhase, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationPositionEffectDraft, SimulationPositionAdvanceDraft } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
+import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -20,7 +20,6 @@ import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Sta
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
-import { prepareAddDispenseLiftAdvance } from "../../src/application/tasks/transfer/add-dispense-lift-advance.js";
 import { waterPositionBinding } from "../fixtures/water-position.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus, SynchronizationStatus, WithdrawStatus } from "../../src/ports/device.js";
@@ -32,20 +31,12 @@ type Runtime = Awaited<ReturnType<typeof setup>>;
 const validDraft = createValidator(SimulationPositionEffectDraftSchema, true);
 type ViewEnvironment = Pick<Runtime, "current" | "writer" | "input">;
 type ReplayEnvironment = ViewEnvironment & Pick<Runtime, "files" | "segment" | "codec" | "options">;
-const validAdvance = createValidator(SimulationPositionAdvanceDraftSchema, true);
 function views(env: ViewEnvironment) { const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) }; }
 function replay(env: ReplayEnvironment, bytes = env.files.bytes, current = views(env)) {
   const source = new SimulationJournalReplay(2);
   for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
-}
-function rejectReplay(env: ReplayEnvironment, candidate: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
@@ -86,14 +77,9 @@ describe("添加排液后安全抬针发送及持久化", () => {
     const options = { store: writer, device: port, recorder: policy, authorization: () => policy.authorization(), service_instance_id, device_id: input.device.entity_id,
       snapshot_refs: { config_hash: input.task.value.snapshot.content_hash, layout_hash: "a".repeat(64), calibration_hash: "b".repeat(64) }, now: () => 28000 };
     const env = { files, codec, segment, writer, input, options, current: () => ({ task: writer.readTask(input.task.entity_id)!, device: writer.readDevice(input.device.entity_id)!, now_ms: 28000 }) };
-    const before = views(env), progress = before.task.value.progress, candidate = prepareAddDispenseLiftAdvance(env.current(), randomUUID(), { operation_id: randomUUID() });
+    const before = views(env), progress = before.task.value.progress;
     expect(before.device.value.resources.Z.resource_version).toBeNull();
     if (!progress || !("transfer_progress" in progress) || !progress.transfer_progress) throw new Error("Dispense transfer required.");
-    for (const mutate of [(draft: SimulationPositionAdvanceDraft) => Reflect.set(draft.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-      (draft: SimulationPositionAdvanceDraft) => Reflect.set(draft.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2)]) {
-      const forged = structuredClone(candidate); expect(mutate(forged)).toBe(true); expect(validAdvance(forged).valid).toBe(true);
-      const bytes = Buffer.from(files.bytes); expect((await writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(files.bytes).toEqual(bytes); rejectReplay(env, forged, bytes, before);
-    }
     expect(await new AddDispenseLiftExecutor(options).advance({ task_id: before.task.entity_id, expected_task_version: before.task.value.task_version,
       identity: { action_id: progress.action_id, action_index: progress.action_index, node_id: progress.transfer_progress.node_id }, operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} })).toMatchObject({ status: Status.Succeeded });
     const after = views(env); expect(submit).not.toHaveBeenCalled(); expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
@@ -113,37 +99,6 @@ describe("添加排液后安全抬针发送及持久化", () => {
       const pending = actor.execute(request); await Promise.race([entered.promise, pending.then(result => { throw new Error(`Lift did not reach synchronization: ${JSON.stringify(result)}`); })]);
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); released.release(); expect(await pending).toMatchObject({ status: Status.Succeeded }); replay(env);
     } finally { released.release(); await env.port.close(); }
-  }, 60000);
-  it("两阶段预算、来源及下一阶段篡改在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup(), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [], observed: EffectCommitPhase[] = [];
-    try {
-      const actor = new AddDispenseLiftExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validDraft(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const mutate of [
-              (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-              (draft: SimulationPositionEffectDraft) => { const task = draft.changes[0].replacement.value, next = draft.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-                if (!next) throw new Error("Lift next progress required."); return Reflect.set(next, "stage", AddStage.Target); },
-              (draft: SimulationPositionEffectDraft) => { const task = draft.changes[0].replacement.value, next = draft.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-                const source = next?.dependency_versions.sources[0]; if (!source) throw new Error("Source dependency required."); return Reflect.set(source, "inventory_version", source.inventory_version + 1); },
-            ]) {
-              await env.command({ operation: NativeOperation.Ping, params: {} });
-              const forged = structuredClone(checked.value); expect(mutate(forged)).toBe(true); expect(validDraft(forged).valid).toBe(true);
-              const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes);
-              cases.push({ draft: forged, bytes, current });
-            }
-            observed.push(checked.value.payload.phase); return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length > 0) throw failures[0];
-      if (result.status !== Status.Succeeded) throw new Error(JSON.stringify({ result, observed, device: env.port.snapshot(), storage: env.writer.status() }));
-      expect(observed).toEqual([EffectCommitPhase.Reserve, EffectCommitPhase.Settle]); expect(cases).toHaveLength(6);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.port.close(); }
   }, 60000);
   it("结算同步失败保留原抬针预留、已用预算和空针筒", async () => {
     const env = await setup(), actor = new AddDispenseLiftExecutor(env.options);

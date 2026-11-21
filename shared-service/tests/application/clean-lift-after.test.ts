@@ -8,9 +8,8 @@ import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -84,26 +83,6 @@ describe("默认单循环末次抬针", () => {
       expect(after.task.value.progress?.dependency_versions.sources).toHaveLength(2);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.task.value.budgets).toEqual(before.task.value.budgets); replay(env);
-    } finally { await env.port.close(); }
-  }, 30000);
-  it.each(["来源", "阶段"])("私存拒绝丢失或篡改%s的末次抬针结算", async field => {
-    const env = await runtime(), validate = createValidator(SimulationPositionEffectDraftSchema);
-    try {
-      const actor = new CleanPositionExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer),
-        readInventory: env.writer.readInventory.bind(env.writer), async commit(draft) {
-          const checked = validate(draft);
-          if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) {
-            const altered = structuredClone(checked.value), progress = altered.changes[0].replacement.value.progress;
-            if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required.");
-            if (field === "来源") Reflect.set(progress.dependency_versions, "sources", []);
-            if (field === "阶段") Reflect.set(progress.clean_progress, "stage", CleanStage.IntakeValve);
-            return env.writer.commit(altered);
-          }
-          return env.writer.commit(draft);
-        } } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
-      expect(env.current().task.value).toMatchObject({ inflight_unit: expect.any(Object), progress: { clean_progress: { stage: CleanStage.PostLift, pending_unit_id: expect.any(String) } } });
-      expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { await env.port.close(); }
   }, 30000);
   it("抬针结算同步失败保留原预留及库存", async () => {

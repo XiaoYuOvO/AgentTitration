@@ -11,7 +11,6 @@ import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
 import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDropwisePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { prepareCleanWaitCommit } from "../../src/application/tasks/cleaning/clean-wait-factory.js";
 import { DropwisePostCleanIntakePumpContext } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-context.js";
 import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-transition.js";
 import { dropwisePostCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
@@ -89,7 +88,7 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     const input = filled(), before = structuredClone(input);
     expect(wait(input, 34749)).toEqual({ kind: Kind.Waiting, deadline_at: "1970-01-01T00:00:34.750Z", remaining_ms: 1 });
     for (const now_ms of [34750, 39750]) {
-      const decision = wait(input, now_ms); expect(prepareCleanWaitCommit({ ...input, now_ms }, fixtureId(7932), { operation_id: fixtureId(7933) })).toEqual(decision);
+      const decision = wait(input, now_ms);
       if (decision.kind !== Kind.Advance) throw new Error("Due wait required.");
       expect(decision.draft.changes).toHaveLength(1); const task = decision.draft.changes[0].replacement;
       expect(task.version).toBe(input.task.version + 1); expect(task.value.task_version).toBe(input.task.value.task_version + 1);

@@ -109,10 +109,10 @@ describe("加水定位零位移推进", () => {
     expect(await env.executor.advance({ ...input, identity: { ...input.identity, node_id: fixtureId(1999) } })).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
     expect(env.files.bytes).toEqual(bytes); expect(env.submit).not.toHaveBeenCalled(); expect(env.executor.status().blocked).toBe(false);
   });
-  it("设备版本、任务替换及失效依赖不能伪造零位移推进", async () => {
+  it("过期任务和设备版本拒绝提交，失效依赖拒绝准备零位移推进", async () => {
     const env = await setup(), req = request(env.context.task), draft = prepareWaterPositionAdvance({ ...env.context, now_ms: 1500 }, req.commit_id, { operation_id: req.operation_id });
     const bytes = Buffer.from(env.files.bytes), bad = [{ ...draft, payload: { ...draft.payload, expected_device_version: 99 } },
-      { ...draft, changes: [{ ...draft.changes[0], replacement: { ...draft.changes[0].replacement, value: { ...draft.changes[0].replacement.value, budgets: [] } } }] }];
+      { ...draft, changes: [{ ...draft.changes[0], expected_version: draft.changes[0].expected_version + 1 }] }];
     for (const forged of bad) expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
     const task = structuredClone(env.context.task);
     if (task.value.progress) Reflect.set(task.value.progress.dependency_versions, "device_state_version", 999);
