@@ -14,8 +14,8 @@ import { createSimulationJournalCodec } from "../../src/infrastructure/persisten
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import type { FileResult, PlatformFault, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { CandidatePreparations, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { InitializationStatus, initializeSimulationPublication } from "../../src/infrastructure/persistence/initial-publication.js";
 import type { InitialPublicationFiles } from "../../src/infrastructure/persistence/initial-publication.js";
@@ -25,7 +25,7 @@ import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { fileHash, jsonLine } from "../fixtures/journal-publication.js";
 import { encodePublicationRecord, publicationRecordPath } from "../../src/infrastructure/persistence/publication-record.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
@@ -42,7 +42,7 @@ const injected: PlatformFault = { operation: "test", phase: "test", code: "INJEC
   message: "Injected failure.", write_outcome: WriteOutcome.Uncertain };
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实首次模拟日志初始化", () => {
-  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeAppendSession;
+  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeWritableFileSession;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "at-initial-journal-"));
     await mkdir(join(root, "journal", "baselines"), { recursive: true });
@@ -52,7 +52,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const acquired = await ownership.acquire(root);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
   });
   afterEach(async () => {
     expect((await session.shutdown()).status).toBe(FileStatus.Ok);

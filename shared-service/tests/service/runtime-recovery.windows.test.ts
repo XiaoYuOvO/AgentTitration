@@ -8,8 +8,8 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import type { FileHandle, FileResult, PlatformFault, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { initializeRuntime } from "../../src/infrastructure/runtime/initialize-runtime.js";
 import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-runtime-journal.js";
 import { RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "../../src/infrastructure/runtime/runtime-recovery-types.js";
@@ -18,7 +18,7 @@ import { PublishedJournalReader } from "../../src/infrastructure/persistence/pub
 import { RUNTIME_VISION_RESOURCES_PATH } from "../../src/infrastructure/runtime/runtime-configuration.js";
 import { createAcceptanceResourcesFixture } from "../fixtures/acceptance-resources.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const injected: PlatformFault = { operation: "test", phase: "test", code: "INJECTED_FAILURE", platform_code: null,
   message: "Injected recovery failure.", write_outcome: WriteOutcome.Uncertain };
 function value<T>(result: FileResult<T>): T {
@@ -30,7 +30,7 @@ function ready(result: RuntimeRecoveryResult) {
   return result;
 }
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实运行目录日志恢复装配", () => {
-  let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeAppendSession;
+  let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeWritableFileSession;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "at-runtime-recovery-")); runtime = join(root, "runtime");
     const initialized = await initializeRuntime(runtime, worker_entry);
@@ -38,7 +38,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    lease = acquired.lease; session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    lease = acquired.lease; session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
   }, 60000);
   afterEach(async () => {
     expect((await session.shutdown()).status).toBe(FileStatus.Ok);

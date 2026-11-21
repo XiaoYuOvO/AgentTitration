@@ -18,8 +18,8 @@ import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-dev
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { initializeRuntime } from "../../src/infrastructure/runtime/initialize-runtime.js";
 import { recoverRuntimeJournal } from "../../src/infrastructure/runtime/recover-runtime-journal.js";
 import { RuntimeDeviceCommands, RuntimeDeviceCode } from "../../src/infrastructure/runtime/runtime-device-commands.js";
@@ -30,21 +30,21 @@ import type { DeviceEvidence, DevicePort } from "../../src/ports/device.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const pico_entry = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T { if (result.status === FileStatus.Fault) throw new Error(result.error.code); return result.value; }
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
 const validateIntent = createValidator(SendIntentRecordSchema), validateRegistered = createValidator(RegisteredRecordSchema);
 const validateObservation = createValidator(DeviceObservationRecordSchema), validateStateRecord = createValidator(DeviceStateRecordSchema);
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后真实文件与模拟Pico的设备状态", () => {
-  let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, files: RuntimeAppendSession, port: DevicePort | undefined;
+  let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, files: RuntimeWritableFileSession, port: DevicePort | undefined;
   beforeEach(async () => {
     port = undefined; root = await mkdtemp(join(tmpdir(), "at-device-state-")); runtime = join(root, "runtime");
     expect((await initializeRuntime(runtime, worker_entry)).result.status).toBe(RuntimeInitializationStatus.Initialized);
     ownership = new WindowsRuntimeOwnership();
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    lease = acquired.lease; files = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    lease = acquired.lease; files = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
   }, 60000);
   afterEach(async () => {
     await port?.close();

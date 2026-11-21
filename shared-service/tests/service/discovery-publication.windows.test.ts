@@ -5,27 +5,27 @@ import type { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ReadSessionErrorCode, ReadSessionOp, readSessionFault } from "../../src/infrastructure/platform/read-session-protocol.js";
+import { FileSessionErrorCode, FileSessionOp, fileSessionFault } from "../../src/infrastructure/platform/file-session-protocol.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StartupStatus } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { DiscoveryPublication } from "../../src/infrastructure/runtime/discovery-publication.js";
 import { retireStaleDiscovery } from "../../src/infrastructure/runtime/stale-discovery-retirement.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
 }
 const jsonLine = (input: unknown) => Buffer.from(`${canonicalJson(input)}\n`);
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实发现文件发布与撤销", () => {
-  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeAppendSession, server: Server, discovery: Discovery;
+  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeWritableFileSession, server: Server, discovery: Discovery;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "at-discovery-publication-"));
     await mkdir(join(root, "discovery"));
@@ -33,7 +33,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const acquired = await ownership.acquire(root);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
     server = createServer();
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
@@ -104,7 +104,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
   });
   it("相同名称缺失状态码的后端失效不作为入口缺失，保留原读取故障", async () => {
-    const error = readSessionFault(ReadSessionOp.Open, ReadSessionErrorCode.BackendInvalidated, "Native allocation release failed.", -1073741772);
+    const error = fileSessionFault(FileSessionOp.Open, FileSessionErrorCode.BackendInvalidated, "File session invalidated.", "EIO");
     const publishCreateOnly = vi.fn(session.publishCreateOnly);
     const result = await retireStaleDiscovery({ ...session, open: async () => ({ status: FileStatus.Fault, error }), publishCreateOnly }, lease.identity);
     expect(result).toMatchObject({ status: "unchanged", error: { code: "read_failed", read_error: { platform_fault: error } } });

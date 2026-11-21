@@ -19,7 +19,7 @@
 | API 工厂 | 通常接 ApiErrorCode；服务应用工厂另接 ServicePreparationErrorCode |
 | 客户端与 CLI | 本地客户端异常接客户端码或发现码；CLI 使用自身错误类型和 CliErrorCode，输出格式保持原样 |
 | 视觉校验 | 固定业务问题的辅助参数使用已有 VisionResourceCode；通用问题列表保持开放汇总 |
-| 文件会话 | readSessionFault.code 接 ReadSessionErrorCode；路径错误在进入会话域前显式映射 |
+| 文件会话 | fileSessionFault.code 接 FileSessionErrorCode；路径错误在进入会话域前显式映射 |
 | 原生文件操作 | Win32 调用名、本地检查名、NT 故障操作与写入兜底码使用平台实现可共享的有限类型 |
 | 候选文件 | 本地错误使用 CandidateErrorCode；阶段包括基础阶段及发布前后验证阶段 |
 | 日志写入器 | 本地错误使用所属枚举；本地故障阶段只包含 sequence、append、sync |
@@ -42,9 +42,9 @@ CLI 与基础设施分别拥有错误类。最终格式化同时识别本地客�
 
 原生操作名由项目调用点选定，可以闭合。Win32CallError.code 来自 GetLastError，继续使用 number。NTSTATUS、DOS 码和平台原始诊断继续开放。
 
-文件会话的故障 operation 来自请求操作、会话技术操作、后端方法及 NT 故障操作。故障 phase 与会话生命周期 ReadSessionPhase、证据阶段 ReadEvidencePhase 分开建模。
+文件会话的故障 operation 来自请求操作、会话技术操作、后端方法及 NT 故障操作。故障 phase 与会话生命周期 FileSessionPhase、证据阶段 ReadEvidencePhase 分开建模。
 
-readSessionFault 返回精确的会话故障类型。原生写入故障可以绕过该工厂进入 Worker 响应，故共享 FaultSchema 的 code、operation、phase 继续承接开放 PlatformFault。不能把该 Schema 仅收窄为 ReadSessionErrorCode。
+fileSessionFault 返回精确的会话故障类型。Worker 响应的 FaultSchema 以 PlatformFault 聚合各操作的故障。Node 文件系统错误保留原始 platform_code。
 
 CandidateError.code、StorageFault.code 和 PlatformFault.code 继续承接原有平台透传值。本地构造入口使用枚举；处理本地码与平台透传码的混合工厂保留开放参数。不得以 Enum | string 声称已经收紧。
 

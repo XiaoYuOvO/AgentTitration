@@ -7,8 +7,8 @@ import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../ports/platform.js";
 import type { PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import { WindowsRuntimeOwnership } from "../platform/runtime-ownership.js";
-import { startRuntimeAppendSession, startRuntimeReadSession } from "../platform/runtime-read-session.js";
-import type { RuntimeAppendSession, RuntimeReadSession } from "../platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession, startRuntimeFileSession } from "../platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession, RuntimeFileSession } from "../platform/runtime-file-session.js";
 import { CandidatePreparations, CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import type { CandidateError } from "../persistence/file-verification.js";
 import { InitializationStatus, initializeSimulationPublication } from "../persistence/initial-publication.js";
@@ -29,7 +29,7 @@ class RuntimeInitializationFailure extends Error {
 class RuntimeInitialization {
   private readonly ownership = new WindowsRuntimeOwnership();
   private lease: RuntimeLease | undefined;
-  private session: RuntimeReadSession | undefined;
+  private session: RuntimeFileSession | undefined;
   private status = RuntimeInitializationStatus.Failed;
   private code = RuntimeInitializationCode.InitializationFailed;
   private diagnostic: RuntimeInitializationDiagnostic = {};
@@ -62,7 +62,7 @@ class RuntimeInitialization {
     }
   }
   private async inspect(): Promise<void> {
-    const started = await startRuntimeReadSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
+    const started = await startRuntimeFileSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
     if (started.status === FileStatus.Fault) throw new RuntimeInitializationFailure(RuntimeInitializationCode.FileSessionFailed, { platform_fault: started.error });
     this.session = started.value;
     const initialized = await inspectInitializedRuntime(started.value);
@@ -72,7 +72,7 @@ class RuntimeInitialization {
   private async initialize(): Promise<void> {
     const bundle = createInitialRuntimeBundle(), credentials = createInitialCredentialPreparation();
     for (const directory of directories) await mkdir(join(this.lease!.identity.canonical_path, directory));
-    const started = await startRuntimeAppendSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
+    const started = await startRuntimeWritableFileSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
     if (started.status === FileStatus.Fault) throw new RuntimeInitializationFailure(RuntimeInitializationCode.FileSessionFailed, { platform_fault: started.error });
     this.session = started.value;
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.config, bundle.config);
@@ -86,7 +86,7 @@ class RuntimeInitialization {
     if (initialized.status !== InitializationStatus.Initialized) throw new RuntimeInitializationFailure(RuntimeInitializationCode.JournalFailed, { journal_error: initialized });
     this.status = RuntimeInitializationStatus.Initialized; this.code = RuntimeInitializationCode.Ok;
   }
-  private async prepare(files: RuntimeAppendSession, path: string, value: unknown): Promise<void> {
+  private async prepare(files: RuntimeWritableFileSession, path: string, value: unknown): Promise<void> {
     const prepared = await new CandidatePreparations(files).prepare(path, Buffer.from(`${canonicalJson(value)}\n`));
     if (prepared.status === CandidatePreparationStatus.Failed) throw new RuntimeInitializationFailure(RuntimeInitializationCode.CandidateFailed, { candidate_error: prepared.error });
   }

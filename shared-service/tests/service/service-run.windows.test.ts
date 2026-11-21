@@ -32,7 +32,7 @@ import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runti
 import { FileStatus } from "../../src/ports/platform.js";
 import type { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
-import { startRuntimeReadSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { ServiceConfigSchema } from "../../../contracts/src/service-config.js";
 import { SimulationLiquidResetRecordSchema } from "../../../contracts/src/simulation-liquid-reset.js";
 import { SimulationCleanCompletionRecordSchema } from "../../../contracts/src/simulation-commit.js";
@@ -153,8 +153,8 @@ async function available(runtime: string) {
 async function state(runtime: string, device_id: string, source_id: string, task_id?: string, source_ids: readonly string[] = [source_id]) {
   const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Runtime ownership was not released.");
-  const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
-  const session = await startRuntimeReadSession({ ownership, lease: acquired.lease, worker_entry });
+  const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
+  const session = await startRuntimeFileSession({ ownership, lease: acquired.lease, worker_entry });
   if (session.status !== FileStatus.Ok) throw new Error("Read session unavailable.");
   try {
     const reader = new PublishedJournalReader(session.value, 3), loaded = await reader.read();

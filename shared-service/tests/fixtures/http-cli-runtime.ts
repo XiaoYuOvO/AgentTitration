@@ -45,8 +45,8 @@ import type { RecordData } from "../../src/infrastructure/persistence/journal-co
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { createSimulationInventories } from "../../src/infrastructure/simulation/inventory-fixture.js";
 import type { DeviceDescriptor, DeviceEvidence, DevicePort } from "../../src/ports/device.js";
@@ -60,13 +60,13 @@ type Reply<R extends TObject> = Readonly<{ status: number; value: Static<R> }>;
 export type HttpCliRuntime = Readonly<{
   runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
   application: ServiceApplication; native_operations: readonly string[]; motion_started: Promise<void>;
-  journal_files: RuntimeAppendSession; journal_path: string; stopHeartbeat(): Promise<void>;
+  journal_files: RuntimeWritableFileSession; journal_path: string; stopHeartbeat(): Promise<void>;
   cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>>;
   http<R extends TObject>(method: "GET" | "POST", path: string, body: object | undefined,
     purpose: Principal["purpose"] | null, schema: R): Promise<Reply<R>>;
   records(): Promise<RecordData[]>; close(): Promise<void>;
 }>;
-const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const pico_worker = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
@@ -81,7 +81,7 @@ function record(input: unknown): input is Record<string, unknown> {
 
 export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
   const runtime = await mkdtemp(join(tmpdir(), "at-http-cli-")), ownership = new WindowsRuntimeOwnership();
-  let lease: RuntimeLease | undefined, files: RuntimeAppendSession | undefined, port: DevicePort | undefined;
+  let lease: RuntimeLease | undefined, files: RuntimeWritableFileSession | undefined, port: DevicePort | undefined;
   let server: FastifyInstance | undefined, application: ServiceApplication | undefined;
   let stopHeartbeat: () => Promise<void> = async () => {}, heartbeatFailed = false;
   async function close(): Promise<void> {
@@ -98,7 +98,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    const session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
+    const session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry: file_worker }));
     files = session;
     const handle = value(await session.createExclusive("数据/events.ndjson")), codec = createSimulationJournalCodec();
     const service_instance_id = randomUUID(), device_id = fixtureId(204), source_id = fixtureId(44);

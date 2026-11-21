@@ -9,9 +9,9 @@ vi.mock("../../src/infrastructure/platform/runtime-ownership.js", async importOr
   const original = await importOriginal<typeof import("../../src/infrastructure/platform/runtime-ownership.js")>();
   return { ...original, WindowsRuntimeOwnership: class { acquire = backend.acquire; release = backend.release; } };
 });
-vi.mock("../../src/infrastructure/platform/runtime-read-session.js", async importOriginal => {
-  const original = await importOriginal<typeof import("../../src/infrastructure/platform/runtime-read-session.js")>();
-  return { ...original, startRuntimeAppendSession: backend.start };
+vi.mock("../../src/infrastructure/platform/runtime-file-session.js", async importOriginal => {
+  const original = await importOriginal<typeof import("../../src/infrastructure/platform/runtime-file-session.js")>();
+  return { ...original, startRuntimeWritableFileSession: backend.start };
 });
 vi.mock("../../src/infrastructure/runtime/initial-credentials.js", async importOriginal => {
   const original = await importOriginal<typeof import("../../src/infrastructure/runtime/initial-credentials.js")>();

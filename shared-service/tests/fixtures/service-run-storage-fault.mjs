@@ -6,7 +6,7 @@ if (isMainThread) {
   const entry = process.env.AT1_TEST_CLI_ENTRY;
   const base = entry ? pathToFileURL(entry) : new URL("../../../dist/shared-service/src/cli.js", import.meta.url);
   const path = name => new URL(`./infrastructure/${name}.js`, base).href;
-  const files = path("platform/runtime-read-session");
+  const files = path("platform/runtime-file-session");
   const transport = path("simulation/simulated-byte-transport");
   const policy = path("device/journal-device-policy");
   registerHooks({ load(url, context, next) {
@@ -17,8 +17,8 @@ if (isMainThread) {
       export function createSimulatedByteTransport(options = {}) { return actual({ ...options, operation_delay_ms: 5000 }); }
     `);
     if (url === files) return module(`
-      import { startRuntimeAppendSession as actual } from ${original};
-      export async function startRuntimeAppendSession(input) {
+      import { startRuntimeWritableFileSession as actual } from ${original};
+      export async function startRuntimeWritableFileSession(input) {
         const result = await actual(input);
         if (result.status !== 'ok') return result;
         const session = result.value;

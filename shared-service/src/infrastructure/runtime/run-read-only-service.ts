@@ -10,8 +10,8 @@ import type { JournalReadError } from "../persistence/journal-segment-types.js";
 import { createHttpService } from "../../service/http-service.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import { WindowsRuntimeOwnership } from "../platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 import { DiscoveryPublication, DiscoveryPublicationState } from "./discovery-publication.js";
 import type { DiscoveryPublicationResult } from "./discovery-publication.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
@@ -40,7 +40,7 @@ class RuntimeService {
   private readonly ownership = new WindowsRuntimeOwnership();
   private readonly managementStop = new AbortController();
   private lease: RuntimeLease | undefined;
-  private files: RuntimeAppendSession | undefined;
+  private files: RuntimeWritableFileSession | undefined;
   private server: FastifyInstance | undefined;
   private publication: DiscoveryPublication | undefined;
   private application: RuntimeApplicationHost | undefined;
@@ -69,7 +69,7 @@ class RuntimeService {
     }
     this.lease = acquired.lease;
     this.service_instance_id = randomUUID();
-    const started = await startRuntimeAppendSession({ ownership: this.ownership, lease: this.lease });
+    const started = await startRuntimeWritableFileSession({ ownership: this.ownership, lease: this.lease });
     if (started.status === FileStatus.Fault) {
       this.diagnostic = { platform_fault: started.error };
       throw new RuntimeServiceFailure(RuntimeServiceCode.FileSessionFailed);
