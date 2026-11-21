@@ -16,6 +16,8 @@
 
 ## 滴加
 
+滴加和滴定分别校验本动作的初始进度与预算，再由 `inspectTransferResidue` 按[余液检查规格](../spec/transfer-and-position.md#滴加与滴定的余液检查)核对液路、容量、来源格位、位置和批次。它返回失败原因或可排出的整脉冲数。各动作据此处理来源不可用、生成暂停或推进自己的阶段。[共用余液检查](../../src/application/actions/inspect-transfer-residue.ts) · [滴加检查](../../src/application/actions/dropwise-inspection.ts) · [滴定检查](../../src/application/actions/titration-inspection.ts)
+
 滴加分别记录批次和份额。同来源同批次的可信药品余量可以用于首份。总量一次量化为总脉冲，按固定份数分配。每份可能用多批取液完成。每次排液只采用该份剩余量与针筒可供整脉冲中的可用量。当前份尚未送完时，若余量足够，继续目标阶段。否则返回来源补取。非末份的最后一次排液结算保存下一份的最早排液时间。此次抬针和批次收尾结束后，驱动推进份下标。准备和定位可在等待期间进行。[份额计算](../../src/domain/dropwise-portion.ts) · [下一份准备](../../src/application/tasks/transfer/dropwise-next-portion.ts) · [滴加规格](../spec/action-dropwise.md)
 
 总量交付完毕后，零次后置清洗允许保留可信余量。要求清洗且余液已知非空时，批次提交写入普通暂停及余液原因，停止发送本次清洗命令。处置后驱动重查清洗前提。已完成的清洗须有末次抬针和空针筒依据，之后才提交滴加结果。[批次收尾与暂停](../../src/application/tasks/transfer/dropwise-batch-finish.ts) · [完成条件](../../src/application/tasks/transfer/dropwise-completion-context.ts)
