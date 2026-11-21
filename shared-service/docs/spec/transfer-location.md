@@ -8,7 +8,7 @@
 
 ## 输入与结果
 
-[公共取排液契约](<../../../contracts/src/action-subprogress.ts>)定义 TransferPositionRequestSchema。定位请求是闭合联合，kind 使用 TransferLocationKind。source 请求包含 source_id 和非负 depth_z，深度来自固定动作输入。target 请求包含 tube_id。waste 请求包含 waste_id。领域解析器导入公共 Schema，遵守领域层的依赖边界。
+定位请求遵循[公共类型约束](<../../../docs/spec/typescript-domain-model.md>)。进程内调用使用只读判别联合 TransferPositionRequest。source 请求包含 source_id 和来自固定动作的非负 depth_z，target 请求包含 tube_id，waste 请求包含 waste_id。解析器按 kind 选择固定快照中的位置。
 
 source 必须解析到唯一、活跃的格位来源。位置为网格原点加格位 x/y 与对应向量的乘积。固定管路入口没有平台位置，不能作为格位来源。来源身份、批次及格位沿用固定快照。
 
