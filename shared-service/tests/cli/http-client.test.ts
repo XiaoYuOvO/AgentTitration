@@ -238,7 +238,7 @@ describe("认证 HTTP 客户端", () => {
 
   it("拒绝开放响应 Schema、越界路径和缺失写请求标识", async () => {
     const connected = client();
-    await expect(connected.request({ method: HttpMethod.Get, path: "/tasks", response_schema: Type.Object({}), timeout_ms: 1000 })).rejects.toThrow("关闭额外字段");
+    await expect(connected.request({ method: HttpMethod.Get, path: "/tasks", response_schema: Type.Object({ service_instance_id: Uuid }), timeout_ms: 1000 })).rejects.toThrow("关闭额外字段");
     await expect(connected.request({ method: HttpMethod.Get, path: "/../../outside", response_schema: querySchema, timeout_ms: 1000 })).rejects.toThrow("/v1");
     await expect(connected.request({ method: HttpMethod.Post, path: "/tasks", body: {}, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("原请求标识");
     await expect(connected.request({ method: HttpMethod.Post, path: "/tasks", body: { service_instance_id: sessionId }, request_id: requestId, response_schema: responseSchema, timeout_ms: 1000 })).rejects.toThrow("绑定实例");

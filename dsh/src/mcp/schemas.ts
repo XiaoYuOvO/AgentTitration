@@ -26,7 +26,6 @@ export enum McpToolName {
   GetDeviceReconciliation = "get_device_reconciliation",
   SubmitDeviceReconciliation = "submit_device_reconciliation",
 }
-export const McpToolNameSchema = Type.Enum(McpToolName);
 export const SubmitDeviceReconciliationSchema = Type.Object({ ...ReconciliationSubmitInputSchema.properties,
   service_instance_id: Uuid, request_id: Type.Optional(Uuid),
 }, reconciliationSubmissionOptions);

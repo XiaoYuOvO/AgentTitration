@@ -33,6 +33,8 @@ import { ReconciliationListInputSchema } from "../../contracts/src/reconciliatio
 import { ReconciliationSubmitInputSchema } from "../../contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { createValidator } from "../../contracts/src/validation.js";
+import type { ValidationResult } from "../../contracts/src/validation.js";
+import type { Static } from "@sinclair/typebox";
 import type { ClientResult } from "./infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "./infrastructure/client/local-service-client.js";
 import { decodeUtf8Json } from "./infrastructure/client/utf8-json.js";
@@ -45,9 +47,12 @@ import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
 import { WaitTaskControlInputSchema } from "../../contracts/src/wait-task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../contracts/src/vision-window-commit.js";
-import type { WaitTaskControlOperation } from "../../contracts/src/wait-task-control.js";
+import type { WaitTaskControlInput, WaitTaskControlOperation } from "../../contracts/src/wait-task-control.js";
+import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../contracts/src/titration-management.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
+const validateShutdownReason = createValidator(ShutdownReasonSchema);
+const validateLayoutGet = createValidator(LayoutGetInputSchema);
 const validateWaitControl = createValidator(WaitTaskControlInputSchema);
 const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
 const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
@@ -148,12 +153,23 @@ function parse(argv: readonly string[]): { command: CliCommandKind; options: Map
   if ([...options.keys()].some(key => key !== "runtime" && !allowed.includes(key))) fail(CliErrorCode.InvalidArguments);
   return { command, options };
 }
-function required(options: Map<string, string>, name: string): string {
-  return options.get(name) ?? fail(CliErrorCode.InvalidArguments);
+function requiredValue(value: string | undefined): string {
+  return value ?? fail(CliErrorCode.InvalidArguments);
+}
+function required(options: ReadonlyMap<string, string>, name: string): string {
+  return requiredValue(options.get(name));
+}
+function validInput<T>(checked: ValidationResult<T>): T {
+  return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
 }
 function uuid(input: string): string {
-  const checked = validateUuid(input);
-  return checked.valid ? checked.value.toLowerCase() : fail(CliErrorCode.InvalidArguments);
+  return validInput(validateUuid(input)).toLowerCase();
+}
+function requestId(provided: string | undefined): string {
+  return provided === undefined ? randomUUID() : uuid(provided);
+}
+function requireMockMode(options: ReadonlyMap<string, string>): void {
+  if (options.get("mock") === "false") fail(CliErrorCode.UnsupportedMode);
 }
 async function readJsonInput(path: string, unavailable: CliErrorCode, invalid: CliErrorCode): Promise<unknown> {
   let bytes: Buffer;
@@ -178,20 +194,24 @@ enum ShutdownReleaseStatus {
 }
 type CliCommandResult = Readonly<{ value: ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
   | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
-abstract class CliCommand {
-  validate(options: Map<string, string>): void {
-    if (options.get("mock") === "false") fail(CliErrorCode.UnsupportedMode);
+abstract class CliCommand<TInput> {
+  async run(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
+    return this.execute(runtime, this.parseInput(options));
   }
-  abstract execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult>;
+  protected abstract parseInput(options: ReadonlyMap<string, string>): TInput;
+  protected abstract execute(runtime: string, input: TInput): Promise<CliCommandResult>;
 }
-class InitCommand extends CliCommand {
+abstract class MockRuntimeCommand extends CliCommand<void> {
+  protected override parseInput(options: ReadonlyMap<string, string>): void { requireMockMode(options); }
+}
+class InitCommand extends MockRuntimeCommand {
   override async execute(runtime: string): Promise<CliCommandResult> {
     const { initializeRuntime } = await import("./infrastructure/runtime/initialize-runtime.js");
     const attempt = await initializeRuntime(runtime);
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
   }
 }
-class ServiceRunCommand extends CliCommand {
+class ServiceRunCommand extends MockRuntimeCommand {
   override async execute(runtime: string): Promise<CliCommandResult> {
     const control = new AbortController(), stop = () => control.abort();
     process.on("SIGINT", stop); process.on("SIGTERM", stop);
@@ -202,29 +222,30 @@ class ServiceRunCommand extends CliCommand {
     } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }
 }
-abstract class ConnectedCliCommand extends CliCommand {
-  override async execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult> {
-    const value = await this.request(await createLocalServiceClient(runtime), options);
+abstract class ConnectedCliCommand<TInput> extends CliCommand<TInput> {
+  override async execute(runtime: string, input: TInput): Promise<CliCommandResult> {
+    const value = await this.request(await createLocalServiceClient(runtime), input);
     return { value, exit_code: value.kind === ClientResultKind.Response && value.status >= 200 && value.status < 300 ? 0 : 1 };
   }
-  abstract request(context: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>>;
+  protected abstract request(context: CliContext, input: TInput): Promise<ClientResult<unknown>>;
 }
-class ServiceStatusCommand extends ConnectedCliCommand {
+abstract class UnparameterizedCommand extends ConnectedCliCommand<void> {
+  protected override parseInput(): void {}
+}
+class ServiceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms });
   }
 }
-class ServiceStopCommand extends CliCommand {
-  override validate(options: Map<string, string>): void { this.input(options); }
-
-  private input(options: Map<string, string>) {
-    const reason = required(options, "reason"), request = options.get("request-id");
-    if (!createValidator(ShutdownReasonSchema)(reason).valid) fail(CliErrorCode.InvalidArguments);
-    return { reason, instance: uuid(required(options, "service-instance-id")), request_id: request === undefined ? randomUUID() : uuid(request) };
+type ServiceStopInput = Readonly<{ reason: Static<typeof ShutdownReasonSchema>; instance: string; request_id: string }>;
+class ServiceStopCommand extends CliCommand<ServiceStopInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): ServiceStopInput {
+    const reason = validInput(validateShutdownReason(required(options, "reason")));
+    return { reason, instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
   }
 
-  override async execute(runtime: string, options: Map<string, string>): Promise<CliCommandResult> {
-    const input = this.input(options), connected = await createLocalServiceClient(runtime);
+  override async execute(runtime: string, input: ServiceStopInput): Promise<CliCommandResult> {
+    const connected = await createLocalServiceClient(runtime);
     if (input.instance !== connected.service_instance_id) fail(CliErrorCode.InstanceMismatch);
     const value = await connected.client.request({ method: HttpMethod.Post, path: ServiceShutdownPath,
       response_schema: TaskSubmitResponseSchema, timeout_ms, request_id: input.request_id, body: { reason: input.reason } });
@@ -251,42 +272,39 @@ class ServiceStopCommand extends CliCommand {
     return ShutdownReleaseStatus.TimedOut;
   }
 }
-class DeviceStatusCommand extends ConnectedCliCommand {
+class DeviceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms });
   }
 }
-class LayoutGetCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
-  private input(options: Map<string, string>) {
+type LayoutGetInput = Static<typeof LayoutGetInputSchema>;
+class LayoutGetCommand extends ConnectedCliCommand<LayoutGetInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): LayoutGetInput {
     const task_id = options.get("task-id"), limit = options.get("limit"), cursor = options.get("cursor");
     if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    const checked = createValidator(LayoutGetInputSchema)({
-      ...(task_id === undefined ? {} : { task_id: uuid(task_id) }),
+    return validInput(validateLayoutGet({
+      ...(task_id === undefined ? {} : { task_id }),
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
-    });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+    }));
   }
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const { task_id, limit, cursor } = this.input(options), query = new URLSearchParams();
-    if (task_id !== undefined) query.set("task_id", task_id);
+  override request({ client }: CliContext, { task_id, limit, cursor }: LayoutGetInput): Promise<ClientResult<unknown>> {
+    const query = new URLSearchParams();
+    if (task_id !== undefined) query.set("task_id", task_id.toLowerCase());
     if (limit !== undefined) query.set("limit", String(limit));
     if (cursor !== undefined) query.set("cursor", cursor);
     return client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`, response_schema: LayoutResponseSchema, timeout_ms });
   }
 }
 const validateVisionModelList = createValidator(VisionModelListInputSchema);
-class VisionModelListCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
-  private input(options: Map<string, string>) {
+type VisionModelListInput = Static<typeof VisionModelListInputSchema>;
+class VisionModelListCommand extends ConnectedCliCommand<VisionModelListInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): VisionModelListInput {
     const limit = options.get("limit"), cursor = options.get("cursor");
     if (limit !== undefined && !/^[1-9][0-9]{0,15}$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateVisionModelList({ ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+    return validInput(validateVisionModelList({ ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) }));
   }
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const { limit, cursor } = this.input(options);
+  override request({ client }: CliContext, { limit, cursor }: VisionModelListInput): Promise<ClientResult<unknown>> {
     const params = new URLSearchParams();
     if (limit !== undefined) params.set("limit", String(limit));
     if (cursor !== undefined) params.set("cursor", cursor);
@@ -295,72 +313,79 @@ class VisionModelListCommand extends ConnectedCliCommand {
   }
 }
 const validateReconciliationList = createValidator(ReconciliationListInputSchema);
-class ReconciliationGetCommand extends ConnectedCliCommand {
-  private query(options: Map<string, string>) {
+type ReconciliationGetInput = { id: string; list: null } | { id: null; list: Static<typeof ReconciliationListInputSchema> };
+class ReconciliationGetCommand extends ConnectedCliCommand<ReconciliationGetInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): ReconciliationGetInput {
     const id = options.get("reconciliation-id"), scope = options.get("scope"), limit = options.get("limit"), cursor = options.get("cursor");
     if (id !== undefined) {
       if (scope !== undefined || limit !== undefined || cursor !== undefined) fail(CliErrorCode.InvalidArguments);
-      return { id: uuid(id), params: null };
+      return { id: uuid(id), list: null };
     }
     if (limit !== undefined && !/^[1-9][0-9]{0,15}$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateReconciliationList({ ...(scope === undefined ? {} : { scope }),
-      ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) });
-    if (!checked.valid) fail(CliErrorCode.InvalidArguments);
-    const params = new URLSearchParams();
-    if (checked.value.scope) params.set("scope", checked.value.scope);
-    if (checked.value.limit !== undefined) params.set("limit", String(checked.value.limit));
-    if (checked.value.cursor) params.set("cursor", checked.value.cursor);
-    return { id: null, params };
+    const list = validInput(validateReconciliationList({ ...(scope === undefined ? {} : { scope }),
+      ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) }));
+    return { id: null, list };
   }
-  override validate(options: Map<string, string>): void { super.validate(options); this.query(options); }
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const query = this.query(options);
-    if (query.id !== null) return client.request({ method: HttpMethod.Get, path: `/reconciliations/${query.id}`,
+  override request({ client }: CliContext, input: ReconciliationGetInput): Promise<ClientResult<unknown>> {
+    if (input.id !== null) return client.request({ method: HttpMethod.Get, path: `/reconciliations/${input.id}`,
       response_schema: ReconciliationResponseSchema, timeout_ms });
-    return client.request({ method: HttpMethod.Get, path: `/reconciliations${query.params.size ? `?${query.params}` : ""}`,
+    const { scope, limit, cursor } = input.list;
+    const params = new URLSearchParams();
+    if (scope) params.set("scope", scope);
+    if (limit !== undefined) params.set("limit", String(limit));
+    if (cursor) params.set("cursor", cursor);
+    return client.request({ method: HttpMethod.Get, path: `/reconciliations${params.size ? `?${params}` : ""}`,
       response_schema: ReconciliationListResponseSchema, timeout_ms });
   }
 }
 const validateReconciliationSubmit = createValidator(ReconciliationSubmitInputSchema);
-class ReconciliationSubmitCommand extends ConnectedCliCommand {
-  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
-    const request_id = uuid(required(options, "request-id"));
-    const raw = await readJsonInput(required(options, "observations"), CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
+type WriteOptions = Readonly<{ instance: string | undefined; request_id: string | undefined }>;
+function writeOptions(options: ReadonlyMap<string, string>): WriteOptions {
+  return { instance: options.get("service-instance-id"), request_id: options.get("request-id") };
+}
+function requireInstance(expected: string, current: string): void {
+  if (expected !== current.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
+}
+type ReconciliationSubmitOptions = WriteOptions & Readonly<{ reconciliation_id: string | undefined; observations: string | undefined }>;
+class ReconciliationSubmitCommand extends ConnectedCliCommand<ReconciliationSubmitOptions> {
+  protected override parseInput(options: ReadonlyMap<string, string>): ReconciliationSubmitOptions {
+    return { ...writeOptions(options), reconciliation_id: options.get("reconciliation-id"), observations: options.get("observations") };
+  }
+  override async request({ client, service_instance_id }: CliContext, input: ReconciliationSubmitOptions): Promise<ClientResult<unknown>> {
+    requireInstance(uuid(requiredValue(input.instance)), service_instance_id);
+    const request_id = uuid(requiredValue(input.request_id));
+    const raw = await readJsonInput(requiredValue(input.observations), CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateReconciliationSubmit({ ...raw, reconciliation_id: uuid(required(options, "reconciliation-id")) });
-    if (!checked.valid) fail(CliErrorCode.InvalidArguments);
-    const { reconciliation_id, ...body } = checked.value;
-    return client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id}/observations`, request_id, body,
+    const { reconciliation_id, ...body } = validInput(validateReconciliationSubmit({ ...raw, reconciliation_id: requiredValue(input.reconciliation_id) }));
+    return client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id.toLowerCase()}/observations`, request_id, body,
       response_schema: TaskSubmitResponseSchema, timeout_ms });
   }
 }
-class VisionModelGetCommand extends ConnectedCliCommand {
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const id = uuid(required(options, "model-id"));
+class VisionModelGetCommand extends ConnectedCliCommand<string | undefined> {
+  protected override parseInput(options: ReadonlyMap<string, string>): string | undefined { return options.get("model-id"); }
+  override request({ client }: CliContext, input: string | undefined): Promise<ClientResult<unknown>> {
+    const id = uuid(requiredValue(input));
     return client.request({ method: HttpMethod.Get, path: `/vision/models/${id}`, response_schema: VisionModelResponseSchema, timeout_ms });
   }
 }
 const validateVisionProjectGet = createValidator(VisionProjectGetInputSchema);
-class VisionProjectGetCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
-  private input(options: Map<string, string>) {
+type VisionProjectGetInput = Static<typeof VisionProjectGetInputSchema>;
+class VisionProjectGetCommand extends ConnectedCliCommand<VisionProjectGetInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): VisionProjectGetInput {
     const version = required(options, "version");
     if (!/^[1-9][0-9]{0,15}$/u.test(version)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateVisionProjectGet({ vision_project_id: uuid(required(options, "project-id")), vision_project_version: Number(version) });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+    return validInput(validateVisionProjectGet({ vision_project_id: required(options, "project-id"), vision_project_version: Number(version) }));
   }
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const { vision_project_id, vision_project_version } = this.input(options);
-    const path = `/vision/projects/${vision_project_id}/versions/${vision_project_version}`;
+  override request({ client }: CliContext, { vision_project_id, vision_project_version }: VisionProjectGetInput): Promise<ClientResult<unknown>> {
+    const path = `/vision/projects/${vision_project_id.toLowerCase()}/versions/${vision_project_version}`;
     return client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms });
   }
 }
 const validateVisionProjectInput = createValidator(VisionProjectInputSchema);
-class VisionProjectPreviewCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void { super.validate(options); required(options, "project"); }
-  override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const raw = await readJsonInput(required(options, "project"), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
+class VisionProjectPreviewCommand extends ConnectedCliCommand<string> {
+  protected override parseInput(options: ReadonlyMap<string, string>): string { return required(options, "project"); }
+  override async request({ client }: CliContext, path: string): Promise<ClientResult<unknown>> {
+    const raw = await readJsonInput(path, CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
     const checked = validateVisionProjectInput(raw);
     if (!checked.valid) fail(CliErrorCode.InvalidProject);
     return client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: checked.value,
@@ -368,119 +393,135 @@ class VisionProjectPreviewCommand extends ConnectedCliCommand {
   }
 }
 const validateVisionProjectCreate = createValidator(VisionProjectCreateInputSchema);
-class VisionProjectCreateCommand extends ConnectedCliCommand {
-  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
-    const request_id = uuid(required(options, "request-id"));
-    const project = await readJsonInput(required(options, "project"), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
-    const checked = validateVisionProjectCreate({ project, reason: required(options, "reason"),
-      authorization_source: required(options, "authorization-source") });
+type VisionProjectCreateOptions = WriteOptions & Readonly<{ project: string | undefined; reason: string | undefined; authorization_source: string | undefined }>;
+class VisionProjectCreateCommand extends ConnectedCliCommand<VisionProjectCreateOptions> {
+  protected override parseInput(options: ReadonlyMap<string, string>): VisionProjectCreateOptions {
+    return { ...writeOptions(options), project: options.get("project"), reason: options.get("reason"), authorization_source: options.get("authorization-source") };
+  }
+  override async request({ client, service_instance_id }: CliContext, input: VisionProjectCreateOptions): Promise<ClientResult<unknown>> {
+    requireInstance(uuid(requiredValue(input.instance)), service_instance_id);
+    const request_id = uuid(requiredValue(input.request_id));
+    const project = await readJsonInput(requiredValue(input.project), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
+    const checked = validateVisionProjectCreate({ project, reason: requiredValue(input.reason), authorization_source: requiredValue(input.authorization_source) });
     if (!checked.valid) fail(CliErrorCode.InvalidProject);
     return client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id, body: checked.value,
       response_schema: TaskSubmitResponseSchema, timeout_ms });
   }
 }
-class TaskPreviewCommand extends ConnectedCliCommand {
-  override async request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const plan = await readPlan(required(options, "plan"));
+class TaskPreviewCommand extends ConnectedCliCommand<string | undefined> {
+  protected override parseInput(options: ReadonlyMap<string, string>): string | undefined { return options.get("plan"); }
+  override async request({ client }: CliContext, path: string | undefined): Promise<ClientResult<unknown>> {
+    const plan = await readPlan(requiredValue(path));
     return client.request({ method: HttpMethod.Post, path: "/plans/preview", body: { ...plan }, response_schema: PlanPreviewResponseSchema, timeout_ms });
   }
 }
-class TaskSubmitCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void {
+type TaskSubmitOptions = WriteOptions & Readonly<{ plan: string | undefined }>;
+class TaskSubmitCommand extends ConnectedCliCommand<TaskSubmitOptions> {
+  protected override parseInput(options: ReadonlyMap<string, string>): TaskSubmitOptions {
     if (options.get("confirm") !== "true") fail(CliErrorCode.ConfirmationRequired);
-    super.validate(options);
+    requireMockMode(options);
+    return { ...writeOptions(options), plan: options.get("plan") };
   }
-  override async request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const expected = uuid(required(options, "service-instance-id"));
-    if (expected !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
-    const request_id = uuid(options.get("request-id") ?? randomUUID());
-    const plan = await readPlan(required(options, "plan"));
+  override async request({ client, service_instance_id }: CliContext, input: TaskSubmitOptions): Promise<ClientResult<unknown>> {
+    requireInstance(uuid(requiredValue(input.instance)), service_instance_id);
+    const request_id = requestId(input.request_id);
+    const plan = await readPlan(requiredValue(input.plan));
     return client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: true },
       request_id, response_schema: TaskSubmitResponseSchema, timeout_ms });
   }
 }
-class TaskStatusCommand extends ConnectedCliCommand {
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    return client.request({ method: HttpMethod.Get, path: `/tasks/${uuid(required(options, "task-id"))}`,
+class TaskStatusCommand extends ConnectedCliCommand<string | undefined> {
+  protected override parseInput(options: ReadonlyMap<string, string>): string | undefined { return options.get("task-id"); }
+  override request({ client }: CliContext, id: string | undefined): Promise<ClientResult<unknown>> {
+    return client.request({ method: HttpMethod.Get, path: `/tasks/${uuid(requiredValue(id))}`,
       response_schema: TaskResponseSchema, timeout_ms });
   }
 }
-class TaskLogsCommand extends ConnectedCliCommand {
-  override validate(options: Map<string, string>): void { super.validate(options); this.input(options); }
-  private input(options: Map<string, string>) {
+type TaskLogsInput = Static<typeof TaskLogsGetInputSchema>;
+class TaskLogsCommand extends ConnectedCliCommand<TaskLogsInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): TaskLogsInput {
     const limit = options.get("limit");
     if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateTaskLogs({ task_id: uuid(required(options, "task-id")),
-      limit: limit === undefined ? undefined : Number(limit), cursor: options.get("cursor") });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+    return validInput(validateTaskLogs({ task_id: required(options, "task-id"),
+      limit: limit === undefined ? undefined : Number(limit), cursor: options.get("cursor") }));
   }
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const input = this.input(options), query = new URLSearchParams();
+  override request({ client }: CliContext, input: TaskLogsInput): Promise<ClientResult<unknown>> {
+    const query = new URLSearchParams();
     if (input.limit !== undefined) query.set("limit", String(input.limit));
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
-    return client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id}/logs${query.size ? `?${query}` : ""}`,
+    return client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/logs${query.size ? `?${query}` : ""}`,
       response_schema: TaskLogsResponseSchema, timeout_ms });
   }
 }
-class TaskControlCommand extends ConnectedCliCommand {
+type TaskControlInput = WaitTaskControlInput | TitrationResumeInput | TitrationBudgetManagementInput;
+type TaskControlOptions = Readonly<{ control: TaskControlInput; instance: string; request_id: string }>;
+function readTaskControl(options: ReadonlyMap<string, string>): WaitTaskControlInput {
+  const version = required(options, "expected-task-version");
+  if (!/^[1-9]\d*$/u.test(version)) fail(CliErrorCode.InvalidArguments);
+  return { task_id: required(options, "task-id"), expected_task_version: Number(version) };
+}
+
+abstract class TaskControlCommand extends ConnectedCliCommand<TaskControlOptions> {
   constructor(private readonly operation: WaitTaskControlOperation | "budget-revisions") { super(); }
 
-  protected input(options: Map<string, string>) {
-    const version = required(options, "expected-task-version");
-    if (!/^[1-9]\d*$/u.test(version)) fail(CliErrorCode.InvalidArguments);
-    const checked = validateWaitControl({ task_id: uuid(required(options, "task-id")), expected_task_version: Number(version) });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  protected override parseInput(options: ReadonlyMap<string, string>): TaskControlOptions {
+    const control = this.parseControl(options);
+    return { control, instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
   }
 
-  override validate(options: Map<string, string>): void {
-    this.input(options);
-    uuid(required(options, "service-instance-id"));
-    const request_id = options.get("request-id");
-    if (request_id !== undefined) uuid(request_id);
-  }
+  protected abstract parseControl(options: ReadonlyMap<string, string>): TaskControlInput;
 
-  override request({ client, service_instance_id }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    if (uuid(required(options, "service-instance-id")) !== service_instance_id.toLowerCase()) fail(CliErrorCode.InstanceMismatch);
-    const { task_id, ...body } = this.input(options);
-    return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id}/${this.operation}`, body,
-      request_id: uuid(options.get("request-id") ?? randomUUID()), response_schema: TaskSubmitResponseSchema, timeout_ms });
+  override request({ client, service_instance_id }: CliContext, input: TaskControlOptions): Promise<ClientResult<unknown>> {
+    requireInstance(input.instance, service_instance_id);
+    const { task_id, ...body } = input.control;
+    return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id.toLowerCase()}/${this.operation}`, body,
+      request_id: input.request_id, response_schema: TaskSubmitResponseSchema, timeout_ms });
   }
 }
-function resumeFields(options: Map<string, string>) {
+class WaitControlCommand extends TaskControlCommand {
+  constructor(operation: TaskCommitOperation.Pause | TaskCommitOperation.Cancel) { super(operation); }
+
+  protected override parseControl(options: ReadonlyMap<string, string>): WaitTaskControlInput {
+    return validInput(validateWaitControl(readTaskControl(options)));
+  }
+}
+function resumeFields(options: ReadonlyMap<string, string>) {
   const revision = required(options, "expected-plan-revision");
   if (!/^[1-9]\d*$/u.test(revision)) fail(CliErrorCode.InvalidArguments);
-  return { expected_plan_revision: Number(revision), pause_id: uuid(required(options, "pause-id")) };
+  return { expected_plan_revision: Number(revision), pause_id: required(options, "pause-id") };
 }
 class ResumeCommand extends TaskControlCommand {
   constructor() { super(TaskCommitOperation.Resume); }
-  override input(options: Map<string, string>) {
-    const base = super.input(options);
-    if (!options.has("expected-plan-revision") && !options.has("pause-id")) return base;
-    const checked = validateTitrationResume({ ...base, ...resumeFields(options) });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+  protected override parseControl(options: ReadonlyMap<string, string>): WaitTaskControlInput | TitrationResumeInput {
+    const control = readTaskControl(options);
+    if (!options.has("expected-plan-revision") && !options.has("pause-id")) return validInput(validateWaitControl(control));
+    const resume = validInput(validateTitrationResume({ ...control, ...resumeFields(options) }));
+    return { ...resume, pause_id: resume.pause_id.toLowerCase() };
   }
 }
 class BudgetRevisionCommand extends TaskControlCommand {
   constructor() { super("budget-revisions"); }
-  override input(options: Map<string, string>) {
-    const checked = validateBudgetRevision({ ...super.input(options), ...resumeFields(options),
+  protected override parseControl(options: ReadonlyMap<string, string>): TitrationBudgetManagementInput {
+    const revision = validInput(validateBudgetRevision({ ...readTaskControl(options), ...resumeFields(options),
       declared_current_volume_ml: Number(required(options, "declared-current-volume-ml")),
       additional_budget_ml: Number(required(options, "additional-budget-ml")),
       reason: required(options, "reason"), authorization_source: required(options, "authorization-source"),
-      resume_after_revision: options.get("resume-after-revision") === "true" });
-    return checked.valid ? checked.value : fail(CliErrorCode.InvalidArguments);
+      resume_after_revision: options.get("resume-after-revision") === "true" }));
+    return { ...revision, pause_id: revision.pause_id.toLowerCase() };
   }
 }
-class RequestStatusCommand extends ConnectedCliCommand {
-  override request({ client }: CliContext, options: Map<string, string>): Promise<ClientResult<unknown>> {
-    const purpose = validatePurpose(required(options, "purpose"));
-    if (!purpose.valid) fail(CliErrorCode.InvalidArguments);
-    const request_id = uuid(required(options, "request-id"));
-    return client.request({ method: HttpMethod.Get, path: `/requests/${purpose.value}/${request_id}`, response_schema: RequestResponseSchema, timeout_ms });
+type RequestStatusOptions = Readonly<{ purpose: string | undefined; request_id: string | undefined }>;
+class RequestStatusCommand extends ConnectedCliCommand<RequestStatusOptions> {
+  protected override parseInput(options: ReadonlyMap<string, string>): RequestStatusOptions {
+    return { purpose: options.get("purpose"), request_id: options.get("request-id") };
+  }
+  override request({ client }: CliContext, input: RequestStatusOptions): Promise<ClientResult<unknown>> {
+    const purpose = validInput(validatePurpose(requiredValue(input.purpose)));
+    const request_id = uuid(requiredValue(input.request_id));
+    return client.request({ method: HttpMethod.Get, path: `/requests/${purpose}/${request_id}`, response_schema: RequestResponseSchema, timeout_ms });
   }
 }
-const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
+const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>> = Object.freeze({
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
@@ -498,17 +539,16 @@ const commands: Readonly<Record<CliCommandKind, CliCommand>> = Object.freeze({
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
   [CliCommandKind.TaskLogs]: new TaskLogsCommand(),
-  [CliCommandKind.TaskPause]: new TaskControlCommand(TaskCommitOperation.Pause),
+  [CliCommandKind.TaskPause]: new WaitControlCommand(TaskCommitOperation.Pause),
   [CliCommandKind.TaskResume]: new ResumeCommand(),
   [CliCommandKind.TaskReviseBudget]: new BudgetRevisionCommand(),
-  [CliCommandKind.TaskCancel]: new TaskControlCommand(TaskCommitOperation.Cancel),
+  [CliCommandKind.TaskCancel]: new WaitControlCommand(TaskCommitOperation.Cancel),
   [CliCommandKind.RequestStatus]: new RequestStatusCommand(),
 });
 async function execute(argv: readonly string[]): Promise<CliCommandResult> {
   const { command, options } = parse(argv);
   const runtime = required(options, "runtime"), handler = commands[command];
-  handler.validate(options);
-  return handler.execute(runtime, options);
+  return handler.run(runtime, options);
 }
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {

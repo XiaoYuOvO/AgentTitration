@@ -9,7 +9,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
-  McpReturnReason, McpToolName, McpToolNameSchema, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
+  McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
@@ -78,15 +78,15 @@ class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
     return response({ ...result, request_id, acceptance: accepted.value.data });
   }
 }
-class StatusDetail extends ValidatedHandler<typeof StatusDetailSchema> {
-  constructor(connect: Connect) { super(StatusDetailSchema, connect); }
-  override async execute(input: Static<typeof StatusDetailSchema>, signal: AbortSignal): Promise<CallToolResult> {
+class StatusDetailHandler {
+  constructor(private readonly connect: Connect) {}
+  async execute(input: Static<typeof StatusDetailSchema>, signal: AbortSignal): Promise<CallToolResult> {
     return response(await waitForTask(await this.connect(), input.task_id.toLowerCase(), input.wait_timeout_ms ?? 0, signal));
   }
 }
-class LogsDetail extends ValidatedHandler<typeof LogsDetailSchema> {
-  constructor(connect: Connect) { super(LogsDetailSchema, connect); }
-  override async execute(input: Static<typeof LogsDetailSchema>): Promise<CallToolResult> {
+class LogsDetailHandler {
+  constructor(private readonly connect: Connect) {}
+  async execute(input: Static<typeof LogsDetailSchema>): Promise<CallToolResult> {
     const { client } = await this.connect(), query = new URLSearchParams();
     if (input.limit !== undefined) query.set("limit", String(input.limit));
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
@@ -100,10 +100,11 @@ class ExecutionStatusTool extends ToolHandler<typeof ExecutionStatusSchema> {
   private readonly details;
   constructor(connect: Connect) {
     super(ExecutionStatusSchema, connect);
-    this.details = Object.freeze({ [McpDetail.Status]: new StatusDetail(connect), [McpDetail.Logs]: new LogsDetail(connect) });
+    this.details = Object.freeze({ [McpDetail.Status]: new StatusDetailHandler(connect), [McpDetail.Logs]: new LogsDetailHandler(connect) });
   }
   override execute(input: Static<typeof ExecutionStatusSchema>, signal: AbortSignal): Promise<CallToolResult> {
-    return this.details[input.detail ?? McpDetail.Status].call(input, signal);
+    return input.detail === McpDetail.Logs ? this.details[input.detail].execute(input)
+      : this.details[input.detail ?? McpDetail.Status].execute(input, signal);
   }
 }
 class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
@@ -184,16 +185,16 @@ class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconcilia
   }
 }
 type LabDataInput = Static<typeof QueryLabDataSchema>;
-abstract class LabDataCall<S extends McpLabDataSection> {
+abstract class LabDataQueryHandler<S extends McpLabDataSection> {
   abstract execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: S }>): Promise<CallToolResult>;
 }
-class ProjectDataCall extends LabDataCall<McpLabDataSection.VisionProjects> {
+class VisionProjectQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionProjects> {
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
     const path = `/vision/projects/${input.vision_project_id.toLowerCase()}/versions/${input.vision_project_version}`;
     return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
   }
 }
-class ModelDataCall extends LabDataCall<McpLabDataSection.VisionModels> {
+class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionModels> {
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionModels }>): Promise<CallToolResult> {
     if ("model_id" in input) return response(await client.request({ method: HttpMethod.Get, path: `/vision/models/${input.model_id.toLowerCase()}`,
       response_schema: VisionModelResponseSchema, timeout_ms: 10000 }));
@@ -207,8 +208,8 @@ class ModelDataCall extends LabDataCall<McpLabDataSection.VisionModels> {
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
   readonly description = "读取视觉项目固定版本或模型目录与标签。";
-  private readonly sections = Object.freeze({ [McpLabDataSection.VisionProjects]: new ProjectDataCall(),
-    [McpLabDataSection.VisionModels]: new ModelDataCall() });
+  private readonly sections = Object.freeze({ [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(),
+    [McpLabDataSection.VisionModels]: new VisionModelQueryHandler() });
   constructor(connect: Connect) { super(QueryLabDataSchema, connect); }
   override async execute(input: LabDataInput): Promise<CallToolResult> {
     const { client } = await this.connect();
@@ -216,18 +217,18 @@ class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
       : this.sections[input.section].execute(client, input);
   }
 }
-abstract class VisionProjectCall<T> {
+abstract class VisionProjectModeHandler<T> {
   constructor(protected readonly connect: Connect) {}
   abstract execute(input: T, signal: AbortSignal): Promise<CallToolResult>;
 }
-class VisionProjectPreviewCall extends VisionProjectCall<Static<typeof PreviewVisionProjectSchema>> {
+class VisionProjectPreviewHandler extends VisionProjectModeHandler<Static<typeof PreviewVisionProjectSchema>> {
   override async execute(input: Static<typeof PreviewVisionProjectSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
     return response(await client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: input.project,
       response_schema: VisionProjectPreviewResponseSchema, timeout_ms: 10000 }));
   }
 }
-class VisionProjectCreateCall extends VisionProjectCall<Static<typeof CreateVisionProjectSchema>> {
+class VisionProjectCreateHandler extends VisionProjectModeHandler<Static<typeof CreateVisionProjectSchema>> {
   override async execute(input: Static<typeof CreateVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
     const { request_id: provided, service_instance_id: expected, project, reason, authorization_source } = input;
     const request_id = (provided ?? randomUUID()).toLowerCase();
@@ -246,8 +247,8 @@ class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> 
   private readonly modes;
   constructor(connect: Connect) {
     super(SaveVisionProjectSchema, connect);
-    this.modes = Object.freeze({ [McpVisionProjectMode.Preview]: new VisionProjectPreviewCall(connect),
-      [McpVisionProjectMode.Create]: new VisionProjectCreateCall(connect) });
+    this.modes = Object.freeze({ [McpVisionProjectMode.Preview]: new VisionProjectPreviewHandler(connect),
+      [McpVisionProjectMode.Create]: new VisionProjectCreateHandler(connect) });
   }
   override execute(input: Static<typeof SaveVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
     return input.mode === McpVisionProjectMode.Create ? this.modes[input.mode].execute(input, signal)
@@ -313,8 +314,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
-  });
-  const names = createValidator(McpToolNameSchema);
+  } satisfies Record<McpToolName, ToolHandler<TSchema & Pick<TObject, "type">>>);
   const closed = new AbortController();
   const server = new Server({ name: "agent-titration", version: "0.1.0-dev.0" }, { capabilities: { tools: {} } });
   server.onclose = () => { closed.abort(); };
@@ -322,9 +322,9 @@ export function createMcpServer(runtime: string): Server {
     name: handler.name, description: handler.description, inputSchema: handler.schema,
   })) }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const checked = names(request.params.name);
-    if (!checked.valid) return text({ error: { code: McpAdapterCode.UnknownTool } }, true);
-    const handler = handlers[checked.value];
+    const name = request.params.name;
+    if (!Object.hasOwn(handlers, name)) return text({ error: { code: McpAdapterCode.UnknownTool } }, true);
+    const handler = handlers[name as keyof typeof handlers];
     try { return await handler.call(request.params.arguments ?? {}, AbortSignal.any([extra.signal, closed.signal])); }
     catch (error) { return failure(error); }
   });
