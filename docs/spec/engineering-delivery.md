@@ -41,6 +41,10 @@
 
 包内 `agent-titration` 指向 `dist/shared-service/src/cli.js`，`agent-titration-mcp` 指向 `dist/dsh/src/mcp/stdio.js`。串口与 Koffi 原生依赖随包保留为磁盘文件。安装验收使用 Windows x64 上的独立目录、离线模式和禁用安装脚本，验证两条命令入口共享同一服务。提交源码、锁文件、Schema 定义与验证样例。
 
+## 源码与文档维护
+
+类型依赖导出读取工作树中的共享服务、公共契约和 MCP 源码，生成带当前 Git 提交号的 JSON。结果包含类型声明、源码位置和静态关系，写入构建产物目录。文档链接检查覆盖四个组件文档根目录中的 Markdown，核对本地相对路径和 Markdown 标题锚点，报告出错的文档与行号。两项工具均可从仓库根目录独立运行。
+
 ## 圈复杂度
 
 采用 ESLint classic 圈复杂度。生产 TypeScript 与 lint 工具按函数检查。
