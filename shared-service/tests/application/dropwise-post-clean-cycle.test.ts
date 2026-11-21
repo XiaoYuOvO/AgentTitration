@@ -7,13 +7,13 @@ import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from ".
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { CleanCycleContext } from "../../src/application/tasks/cleaning/clean-cycle-context.js";
 import { CleanWaitDecisionKind } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { DropwisePostCleanCycleContext } from "../../src/application/tasks/cleaning/dropwise-post-clean-cycle-context.js";
-import { prepareDropwisePostCleanCycleCommit } from "../../src/application/tasks/cleaning/dropwise-post-clean-cycle.js";
-import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-transition.js";
+import { DeliveredPostCleanCycleContext } from "../../src/application/tasks/cleaning/delivered-post-clean-cycle-context.js";
+import { prepareDeliveredPostCleanCycleCommit } from "../../src/application/tasks/cleaning/delivered-post-clean-cycle.js";
+import { DeliveredPostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-transition.js";
 import { adjustVolumeNl } from "../../src/domain/numeric.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
@@ -33,10 +33,10 @@ function finalPortion(input: Pick<Input, "task">) {
 describe("滴加后置清洗循环交接候选", () => {
   it.each([false, true])("同源/独立来源=%s 真实首次 PAR 后只更新任务，捕获折为一份清洗液", independent => {
     const { input, candidate } = fixture(independent), before = structuredClone(input), parent = dropwiseParent(input);
-    const context = DropwisePostCleanCycleContext.create(input), task = candidate.changes[0].replacement, next = dropwiseParent({ task });
+    const context = DeliveredPostCleanCycleContext.create(input), task = candidate.changes[0].replacement, next = dropwiseParent({ task });
     const clean = stock(input, input.task.value.snapshot.bindings.syringe_clean);
     expect(context).toBeInstanceOf(CleanCycleContext);
-    expect(DropwisePostCleanContext.createCycle(input).progress).toEqual(parent);
+    expect(DeliveredPostCleanContext.createCycle(input).progress).toEqual(parent);
     expect(parent.clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2, deadline_at: null });
     expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
     expect(createValidator(DropwisePostCleanCycleDraftSchema)(candidate).valid).toBe(true);
@@ -60,12 +60,12 @@ describe("滴加后置清洗循环交接候选", () => {
     const { input, candidate } = fixture(independent), next = { ...input, task: candidate.changes[0].replacement };
     const cleanId = input.task.value.snapshot.bindings.syringe_clean, waterId = input.task.value.snapshot.bindings.water_pump;
     const clean = stock(input, cleanId), water = stock(input, waterId), startPosition = input.device.value.resources.SYRINGE.position.value;
-    expect(() => DropwisePostCleanContext.create(next)).toThrow();
-    expect(DropwisePostCleanContext.createIntake(next).progress.clean_progress?.cycle_index).toBe(1);
+    expect(() => DeliveredPostCleanContext.create(next)).toThrow();
+    expect(DeliveredPostCleanContext.createIntake(next).progress.clean_progress?.cycle_index).toBe(1);
     const result = runPureDropwisePostCleanCycle(next), after = result.after, parent = dropwiseParent(after);
     expect(result.waiting).toMatchObject({ kind: CleanWaitDecisionKind.Waiting, remaining_ms: 1 });
-    expect(DropwisePostCleanContext.createFilled(result.filledInput).progress.clean_progress?.cycle_index).toBe(1);
-    expect(DropwisePostCleanContext.createParallel(result.parallelInput).progress.clean_progress?.cycle_index).toBe(1);
+    expect(DeliveredPostCleanContext.createFilled(result.filledInput).progress.clean_progress?.cycle_index).toBe(1);
+    expect(DeliveredPostCleanContext.createParallel(result.parallelInput).progress.clean_progress?.cycle_index).toBe(1);
     expect(result.parallel.unit.command.params.members.map(member => member.params.delta_steps)).toEqual([-10000, 7000]);
     expect(parent.clean_progress).toMatchObject({ node_id: dropwiseParent(input).clean_progress!.node_id, stage: CleanStage.PostLift,
       cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null });
@@ -80,10 +80,10 @@ describe("滴加后置清洗循环交接候选", () => {
     expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
     expect(after.task.value.budgets).toEqual(input.task.value.budgets); expect(finalPortion(after)).toEqual(finalPortion(input));
-    expect(() => prepareDropwisePostCleanCycleCommit(after, dropwisePostCleanCycleIdentity(after))).toThrow();
+    expect(() => prepareDeliveredPostCleanCycleCommit(after, dropwisePostCleanCycleIdentity(after))).toThrow();
     const stale = structuredClone(result.pumpInput), inventory = stale.inventories.find(entry => entry.entity_id === clean.entity_id)!;
     Reflect.set(inventory, "version", inventory.version + 1);
-    expect(() => DropwisePostCleanIntakePumpReservation.create(stale)).toThrow();
+    expect(() => DeliveredPostCleanIntakePumpReservation.create(stale)).toThrow();
   });
 
   it("次数、阶段、最终份、预算、来源、依赖和物理安全失配均拒绝交接", () => {
@@ -106,10 +106,10 @@ describe("滴加后置清洗循环交接候选", () => {
     ];
     for (const mutate of mutations) {
       const input = structuredClone(createDropwisePostCleanCycleInput(true)); expect(mutate(input)).toBe(true);
-      expect(() => prepareDropwisePostCleanCycleCommit(input, dropwisePostCleanCycleIdentity(input))).toThrow();
+      expect(() => prepareDeliveredPostCleanCycleCommit(input, dropwisePostCleanCycleIdentity(input))).toThrow();
     }
     const input = createDropwisePostCleanCycleInput(), identity = dropwisePostCleanCycleIdentity(input);
-    expect(() => prepareDropwisePostCleanCycleCommit(input, { ...identity, parent_node_id: fixtureId(8291) })).toThrow();
-    expect(() => prepareDropwisePostCleanCycleCommit(input, { ...identity, clean_node_id: fixtureId(8292) })).toThrow();
+    expect(() => prepareDeliveredPostCleanCycleCommit(input, { ...identity, parent_node_id: fixtureId(8291) })).toThrow();
+    expect(() => prepareDeliveredPostCleanCycleCommit(input, { ...identity, clean_node_id: fixtureId(8292) })).toThrow();
   });
 });

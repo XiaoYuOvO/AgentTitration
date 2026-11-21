@@ -7,9 +7,9 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
 import { CleanParallelContext } from "../../src/application/tasks/cleaning/clean-parallel-context.js";
-import { DropwisePostCleanParallelReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-parallel-transition.js";
+import { DeliveredPostCleanParallelReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-parallel-transition.js";
 import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";
 import { adjustVolumeNl } from "../../src/domain/numeric.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -19,7 +19,7 @@ import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanParallelInput as fixture, createDropwisePostCleanParallelFacts as saved } from "../fixtures/dropwise-post-clean-parallel-pump.js";
 
 type Input = ReturnType<typeof fixture>;
-function current(reservation: DropwisePostCleanParallelReservation) {
+function current(reservation: DeliveredPostCleanParallelReservation) {
   const [task, device, inventory] = reservation.reservation.changes;
   return { task: task.replacement, device: device.replacement, inventory: inventory.replacement, now_ms: 38000 };
 }
@@ -35,10 +35,10 @@ function hash(input: Input) {
 
 describe("滴加后置清洗首次双泵候选", () => {
   it("真实阀成功后用独立后置参数构造单条 PAR 和三实体预留", () => {
-    const input = fixture(), before = structuredClone(input), context = CleanParallelContext.createDropwisePost(input);
-    const reservation = DropwisePostCleanParallelReservation.create(input), pending = current(reservation), parent = dropwiseParent(pending);
-    expect(DropwisePostCleanContext.createParallel(input).progress).toEqual(dropwiseParent(input));
-    expect(DropwisePostCleanParallelReservation.create(input).reservation).toEqual(reservation.reservation);
+    const input = fixture(), before = structuredClone(input), context = CleanParallelContext.createDeliveredPost(input);
+    const reservation = DeliveredPostCleanParallelReservation.create(input), pending = current(reservation), parent = dropwiseParent(pending);
+    expect(DeliveredPostCleanContext.createParallel(input).progress).toEqual(dropwiseParent(input));
+    expect(DeliveredPostCleanParallelReservation.create(input).reservation).toEqual(reservation.reservation);
     expect(context.before.clean.stage).toBe(CleanStage.ParallelDispense); expect(context.command).toEqual(reservation.unit.command);
     expect(input.task.value.snapshot.actions.post_clean.aspirate.delta_steps).toBe(10000);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.Parallel, params: { count: 2, members: [
@@ -59,13 +59,13 @@ describe("滴加后置清洗首次双泵候选", () => {
       candidate: { value: { volume_nl: { numerator: "250000", denominator: "1" } } } });
     expect(input).toEqual(before);
     for (const create of [CleanParallelReservation.create, CleanParallelReservation.createPost]) expect(() => create(input)).toThrow();
-    for (const create of [DropwisePostCleanContext.create, DropwisePostCleanContext.createFilled, DropwisePostCleanContext.createDispenseValve]) expect(() => create(input)).toThrow();
+    for (const create of [DeliveredPostCleanContext.create, DeliveredPostCleanContext.createFilled, DeliveredPostCleanContext.createDispenseValve]) expect(() => create(input)).toThrow();
   });
 
   it.each([false, true])("同源/独立来源=%s 精确排空 250000 nl，仅扣 WATER 122500 nl 并保留有理数占用", independent => {
     const input = fixture(independent, independent), water = stock(input), clean = stock(input, input.task.value.snapshot.bindings.syringe_clean);
     Reflect.set(input.inventories.find(entry => entry.entity_id === water.entity_id)!.value, "reserved", { numerator: "7", denominator: "3" });
-    const before = structuredClone(input), context = CleanParallelContext.createDropwisePost(input), reservation = DropwisePostCleanParallelReservation.create(input);
+    const before = structuredClone(input), context = CleanParallelContext.createDeliveredPost(input), reservation = DeliveredPostCleanParallelReservation.create(input);
     expect(water.entity_id === clean.entity_id).toBe(!independent);
     expect(current(reservation).inventory.value.reserved).toEqual({ numerator: "367507", denominator: "3" });
     expect(context.dependencies().sources).toHaveLength(independent ? 2 : 1);
@@ -111,10 +111,10 @@ describe("滴加后置清洗首次双泵候选", () => {
       input => Reflect.set(dropwiseParent(input).dependency_versions.sources[0]!, "source_id", fixtureId(44)),
       input => Reflect.set(input.inventories.find(entry => entry.entity_id === stock(input).entity_id)!, "version", stock(input).version + 1),
     ];
-    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DropwisePostCleanParallelReservation.create(input)).toThrow(); }
+    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DeliveredPostCleanParallelReservation.create(input)).toThrow(); }
     for (const resource of [DeviceResource.Syringe, DeviceResource.Water] as const) {
       const input = fixture(); Reflect.set(input.task.value.snapshot.resource_profiles[resource], resource === DeviceResource.Syringe ? "max_delta" : "max_position", resource === DeviceResource.Syringe ? 9999 : 6999); hash(input);
-      expect(() => DropwisePostCleanParallelReservation.create(input)).toThrow();
+      expect(() => DeliveredPostCleanParallelReservation.create(input)).toThrow();
     }
   });
 
@@ -128,11 +128,11 @@ describe("滴加后置清洗首次双泵候选", () => {
       input => Reflect.set(input.task.value.snapshot.actions.post_clean.syringe_dispense, "delta_steps", -9999),
       input => Reflect.set(input.task.value.snapshot.actions.post_clean.water_dispense, "delta_steps", -7000),
     ];
-    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); hash(input); expect(() => DropwisePostCleanParallelReservation.create(input)).toThrow(); }
+    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); hash(input); expect(() => DeliveredPostCleanParallelReservation.create(input)).toThrow(); }
   });
 
   it("必须有三个独立完整事实、同一绑定和一致组成员", () => {
-    const reservation = DropwisePostCleanParallelReservation.create(fixture()), before = structuredClone(reservation.reservation);
+    const reservation = DeliveredPostCleanParallelReservation.create(fixture()), before = structuredClone(reservation.reservation);
     const mutations: ((facts: ReturnType<typeof saved>) => unknown)[] = [
       facts => Reflect.set(facts, "members", [facts.members[0]]),
       facts => { Reflect.set(facts.group.fact, "event_id", facts.members[0].fact.event_id); return Reflect.set(facts.group.receipt, "event_id", facts.members[0].fact.event_id); },
@@ -158,7 +158,7 @@ describe("滴加后置清洗首次双泵候选", () => {
   });
 
   it("原 task/device/inventory 任一变化拒绝旧结算", () => {
-    const reservation = DropwisePostCleanParallelReservation.create(fixture());
+    const reservation = DeliveredPostCleanParallelReservation.create(fixture());
     for (const entity of ["task", "device", "inventory"] as const) {
       const changed = structuredClone(current(reservation)); Reflect.set(changed[entity], "version", changed[entity].version + 1);
       expect(() => reservation.settle(changed, binding, saved(reservation), fixtureId(7951))).toThrow();

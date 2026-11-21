@@ -12,6 +12,8 @@ import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { confirmResidueReference } from "./runtime-residue-reference.js";
+import type { Correlation } from "../../../../contracts/src/journal.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeMotionAndLiquidPreparation } from "./runtime-liquid-preparation.js";
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
@@ -49,6 +51,9 @@ export class RuntimeSimulatedDevice {
       if (options.writer.storageFaultSignal.aborted) session.stopForStorageFault();
       return session;
     } catch (cause) { await session.close(); throw cause; }
+  }
+  confirmResidueReference(position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) {
+    return confirmResidueReference(this.commands, () => this.options.writer.peekDevice(this.options.device_id)!, position, profileVersion, trace, authorized);
   }
   healthy(): boolean {
     return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;

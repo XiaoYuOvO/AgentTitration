@@ -2,16 +2,23 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
+import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
-import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { ObservationKind } from "../../../contracts/src/journal.js";
+import { ReferenceKind } from "../../../contracts/src/device-results.js";
+import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { TitrationRunDriver } from "../../src/application/tasks/titration/titration-run-driver.js";
+import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
+import { confirmResidueReference } from "../../src/infrastructure/runtime/runtime-residue-reference.js";
 import { RuntimeClock } from "../../src/infrastructure/runtime/runtime-wait-clock.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
@@ -73,13 +80,26 @@ async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEn
   expect(await app.controlTask(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
-it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束滴定并释放实验名额，预算管理方式 %s", async mode => {
-  const revise = mode !== "unchanged";
-  const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
-  const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
+it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residue"] as const)("滴定动作完成后可接受下一任务，管理路径 %s", async mode => {
+  const residue = mode === "residue" || mode === "unknown_residue", revise = mode !== "unchanged" && !residue;
+  const seed = createTitrationInspectionInput(revise || residue ? "1350" : "1150", "2");
+  const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, ...(residue && { water_position: 0 }), device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), clock = new RuntimeClock();
   const instance = env.options.service_instance_id, device_id = seed.device.entity_id;
   const vision = new SimulatedVisionPort({ clock, connection_id: randomUUID() });
+  const commands = new RuntimeDeviceCommands({ device: env.port, policy: env.policy, writer: env.writer, device_id, snapshot_refs: env.options.snapshot_refs });
+  let beforeLock: SimulationTaskEntity | null = null;
+  let activeId = "";
+  if (mode === "unknown_residue") {
+    const checkResidue = env.writer.checkTitrationResidue.bind(env.writer);
+    vi.spyOn(env.writer, "checkTitrationResidue").mockImplementationOnce(async (endpoint, identity) => {
+      beforeLock = env.writer.readTask(activeId);
+      const device = env.writer.peekDevice(device_id)!.value;
+      await commands.execute({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -1,
+        speed_raw: 900, pump_version: device.resources.SYRINGE.resource_version!, valve_version: device.liquid_path.valve.valve_version!, timeout_ms: 5000 } }, true);
+      return checkResidue(endpoint, identity);
+    });
+  }
   let reviews = 0;
   const factory = vi.fn(() => new TitrationRunDriver({ ...env.options, store: env.writer, next_id: randomUUID, clock, vision,
     vision_ready_timeout_ms: 1000, client: {
@@ -90,38 +110,99 @@ it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束滴
         return { final_review_id, outcome: ++reviews === 1 && revise ? FinalReviewOutcome.NeedsMore : FinalReviewOutcome.Completed };
       },
     } }));
+  let referenceFailure: unknown;
   const app = new ServiceApplication({ service_instance_id: instance, initial_active_task_id: null, admission: new RequestAdmission(instance),
     authorize: () => null, validateCurrentIdentity: () => null, clock, uuid: randomUUID, store: env.writer,
     storage: () => ({ writable: env.policy.authorization().mode === SendAuthorizationMode.Normal, storage_epoch: env.writer.status().storage_epoch }),
     resources: () => ({ snapshot: seed.task.value.snapshot, resources: seed.task.value.acceptance_resources! }),
     context: () => ({ device: env.writer.readDevice(device_id)!, inventories: seed.inventories.map(item => env.writer.readInventory(item.entity_id)!), facts: [] }),
+    confirm_residue_reference: (position, profile, trace, authorized) => confirmResidueReference(commands, () => env.writer.peekDevice(device_id)!, position, profile, trace, authorized).catch(cause => { referenceFailure = cause; throw cause; }),
     titration_factory: factory });
   const principal = { purpose: ClientPurpose.Management, session_id: randomUUID(), credential_version: 1 } as const;
   const request = { principal, service_instance_id: instance, request_id: randomUUID() };
-  const suffix = mode === "explicit" ? [{ action: ActionType.Wait, seconds: 0.001 } as const] : [];
-  const plan = { ...seed.task.value.plan, move_list: [...seed.task.value.plan.move_list, ...suffix], confirm: true } as const;
+  const suffix = mode === "explicit" || residue ? [{ action: ActionType.Wait, seconds: 0.001 } as const] : [];
+  const plan = { ...seed.task.value.plan, move_list: [...seed.task.value.plan.move_list.map(action => action.action === ActionType.Titrate && residue ? { ...action, post_clean_count: 2 } : action), ...suffix], confirm: true } as const;
   try {
     const accepted = await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan));
     if (accepted.status === AdmissionStatus.Rejected || accepted.record.task_id === null) throw new Error(JSON.stringify(accepted));
     const task_id = accepted.record.task_id;
+    activeId = task_id;
     expect(accepted).toMatchObject({ record: { result: { status: TaskStatus.Accepted, task_version: 1 } } });
     expect(await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan))).toMatchObject({ record: accepted.record });
     await app.drain();
     const paused = env.writer.readTask(task_id)!;
     const deviceBeforeCancel = env.writer.readDevice(device_id);
+    if (residue) {
+      const progress = paused.value.progress, device = deviceBeforeCancel!;
+      if (progress?.action !== ActionType.Titrate || !progress.endpoint || !paused.value.pause) throw new Error("Confirmed endpoint required.");
+      const disposition = { endpoint_event_id: progress.endpoint.event_id, expected_device_state_version: device.value.device_state_version,
+        syringe_volume_ml: 0 as const, syringe_position_steps: 0, note: "现场已清空针筒并核实停机位置" };
+      const input = { task_id, expected_task_version: paused.value.task_version, expected_plan_revision: paused.value.plan_revision,
+        pause_id: paused.value.pause.pause_id, residue_disposition: disposition };
+      const resume = (arg: typeof input) => app.resumeTitration({ ...request, request_id: randomUUID() }, arg);
+      if (mode === "unknown_residue") {
+        const before = beforeLock as SimulationTaskEntity | null;
+        if (!before) throw new Error("缺少终点发布时的任务版本。");
+        expect(paused.version).toBe(before.version + 1);
+        expect(paused.value.task_version).toBe(before.value.task_version + 1);
+        expect(paused.value.pause).toMatchObject({ reason: PauseReason.DeviceUnknown, locked: true,
+          allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] });
+        expect(device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
+        await heartbeat.pauseHeartbeat();
+        const sent = vi.spyOn(env.port, "submit");
+        expect(await resume(input)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.PreconditionFailed } });
+        await app.drain();
+        expect(sent).not.toHaveBeenCalled();
+        expect(env.writer.readTask(task_id)).toEqual(paused);
+        expect(env.writer.readDevice(device_id)).toEqual(device);
+        const recovered = replayVisionObservation(env);
+        expect(recovered.readTask(task_id)).toEqual(paused);
+        expect(recovered.readDevice(device_id)).toEqual(device);
+        return;
+      }
+      expect(paused.value.pause).toMatchObject({ reason: PauseReason.ResidueRemaining, locked: false });
+      const current = device.value.resources.SYRINGE.position;
+      if (current.knowledge !== StateCertainty.Known) throw new Error("Confirmed syringe position required.");
+      expect(await resume({ ...input, expected_task_version: input.expected_task_version - 1 })).toMatchObject({ status: AdmissionStatus.Rejected });
+      expect(await resume({ ...input, residue_disposition: { ...disposition, expected_device_state_version: disposition.expected_device_state_version - 1 } })).toMatchObject({ status: AdmissionStatus.Rejected });
+      expect(env.writer.readTask(task_id)).toEqual(paused);
+      expect(current.value).toBe(77);
+      const management = { ...request, request_id: randomUUID() };
+      const acceptedResume = await app.resumeTitration(management, input);
+      expect(acceptedResume, String(referenceFailure ?? JSON.stringify(acceptedResume))).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded } });
+      const records = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+      const disposal = records.find(record => record.event_type === JournalEventType.TitrationLifecycleCommitted && record.payload.operation === TitrationLifecycleOperation.DisposeResidue);
+      expect(disposal).toMatchObject({ correlation: { request_id: management.request_id, task_id, action_id: progress.action_id },
+        payload: { input_event_ids: [disposition.endpoint_event_id, expect.any(String)] } });
+      const observed = records.find(record => record.event_id === disposal.payload.input_event_ids[1]);
+      expect(observed).toMatchObject({ event_type: JournalEventType.DeviceObservation,
+        correlation: { request_id: management.request_id, session_id: principal.session_id, task_id, action_id: progress.action_id },
+        payload: { observation: { kind: ObservationKind.ResourceState, resource: DeviceResource.Syringe,
+          state: { ref_kind: ReferenceKind.Manual, estimated_steps: 0, busy: false } } } });
+      expect(observed.record_seq).toBeLessThan(disposal.record_seq);
+    }
     if (mode === "explicit") await reviseAndResume(app, paused, request);
     if (mode === "atomic") await atomicRevision(app, paused, request, vision);
     if (mode === "cancel") await cancelBudgetPause(app, paused, request);
     await app.drain();
-    expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : mode === "explicit" ? 2 : 1);
+    if (!residue) expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : mode === "explicit" ? 2 : 1);
     const expected = mode === "cancel"
       ? { status: TaskStatus.Cancelled, progress: paused.value.progress, budgets: paused.value.budgets }
-      : mode === "explicit" ? { status: TaskStatus.Succeeded, action_index: 1, progress: { action: ActionType.Wait, completed: true },
-        budgets: [{ action_index: 0, used_steps: "27" }] }
+      : mode === "explicit" || residue ? { status: TaskStatus.Succeeded, action_index: 1, progress: { action: ActionType.Wait, completed: true },
+        budgets: [{ action_index: 0, used_steps: residue ? "23" : "27" }] }
       : { status: TaskStatus.Succeeded, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" } };
-    expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok,
+    const view = await app.query(ServiceOperation.TaskGet, principal, { task_id });
+    expect(view, JSON.stringify(view)).toMatchObject({ status: QueryStatus.Ok,
       data: { ...expected, execution_blocked: null },
     });
+    if (residue) {
+      const state = env.writer.readDevice(device_id)!.value;
+      expect(state.resources.SYRINGE.position.value).toBe(0);
+      expect(state.resources.SYRINGE.board_position.value).toBe(deviceBeforeCancel!.value.resources.SYRINGE.board_position.value);
+      expect(state.liquid_path).toMatchObject({ last_source: null, invalidated_by: null, last_completed_action: { action: ActionType.Titrate, action_id: paused.value.action_ids[0] } });
+      const stock = env.writer.readInventory(seed.task.value.snapshot.bindings.syringe_clean)!;
+      expect(stock.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
+    }
     if (mode === "cancel") expect(env.writer.readDevice(device_id)).toEqual(deviceBeforeCancel);
     const replay = replayVisionObservation(env);
     expect(replay.readTask(task_id)).toEqual(env.writer.readTask(task_id));

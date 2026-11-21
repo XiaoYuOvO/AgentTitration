@@ -6,14 +6,14 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
-import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDropwisePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { DropwisePostCleanIntakePumpContext } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-context.js";
-import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-transition.js";
-import { dropwisePostCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
+import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDeliveredPostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import { DeliveredPostCleanIntakePumpContext } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-context.js";
+import { DeliveredPostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-transition.js";
+import { deliveredPostCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakePumpInput as fixture } from "../fixtures/dropwise-post-clean-intake-pump.js";
@@ -24,31 +24,31 @@ function stock(input: Input) {
   const inventory = input.inventories.find(entry => entry.value.source_id === input.task.value.snapshot.bindings.syringe_clean);
   if (!inventory) throw new Error("Clean inventory required."); return inventory;
 }
-function current(reservation: DropwisePostCleanIntakePumpReservation) {
+function current(reservation: DeliveredPostCleanIntakePumpReservation) {
   const [task, device, inventory] = reservation.reservation.changes;
   return { task: task.replacement, device: device.replacement, inventory: inventory.replacement, now_ms: 34000 };
 }
 function filled(completed = false) {
-  const input = fixture(completed), reservation = DropwisePostCleanIntakePumpReservation.create(input);
+  const input = fixture(completed), reservation = DeliveredPostCleanIntakePumpReservation.create(input);
   const result = reservation.settle(current(reservation), binding, saved(reservation), fixtureId(7931));
   return { ...input, task: result.changes[0].replacement, device: result.changes[1].replacement, now_ms: 34000,
     inventories: input.inventories.map(entry => entry.entity_id === result.changes[2].entity_id ? result.changes[2].replacement : entry) };
 }
-const wait = (input: Input, now_ms: number) => prepareDropwisePostCleanWait({ ...input, now_ms }, fixtureId(7932), { operation_id: fixtureId(7933) });
+const wait = (input: Input, now_ms: number) => prepareDeliveredPostCleanWait({ ...input, now_ms }, fixtureId(7932), { operation_id: fixtureId(7933) });
 
 describe("滴加后置清洗首次吸液与原期限等待候选", () => {
   it.each([false, true])("来源捕获0/1均按独立后置参数三实体预留，保持最终份和药品预算（已补取=%s）", completed => {
     const input = fixture(completed); Reflect.set(stock(input).value, "reserved", { numerator: "7", denominator: "3" });
     const before = structuredClone(input), fixed = ValidatedTaskDefinition.create(input.task);
     if (!fixed) throw new Error("Fixed definition required.");
-    const context = DropwisePostCleanIntakePumpContext.create(input, fixed), reservation = DropwisePostCleanIntakePumpReservation.create(input, fixed);
+    const context = DeliveredPostCleanIntakePumpContext.create(input, fixed), reservation = DeliveredPostCleanIntakePumpReservation.create(input, fixed);
     const pending = current(reservation), parent = dropwiseParent(pending), source = stock(input);
     expect(dropwiseParent(input).dependency_versions.sources).toHaveLength(completed ? 1 : 0);
     expect(context.before.progress).toEqual(dropwiseParent(input)); expect(context.configuration).toEqual(input.task.value.snapshot.actions.post_clean);
     expect(context.amount).toEqual({ numerator: "250000", denominator: "1" }); expect(context.command).toEqual(reservation.unit.command);
     expect(context.reserved_total).toEqual({ numerator: "750007", denominator: "3" });
     expect(context.remaining_after).toEqual(cleanIntakeVolume(source.value.remaining!, context.amount, -1));
-    expect(dropwisePostCleanIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Syringe]);
+    expect(deliveredPostCleanIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Syringe]);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 10000, speed_raw: 900 } });
     expect(input.task.value.snapshot.actions.pre_clean.aspirate.delta_steps).not.toBe(10000); expect(reservation.reservation.changes).toHaveLength(3);
     expect(pending.task.value.inflight_unit).toEqual(reservation.unit); expect(parent).toMatchObject({ stage: DropwiseStage.PostClean,
@@ -68,7 +68,7 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     expect(() => CleanIntakePumpReservation.create(input)).toThrow(); expect(() => CleanIntakePumpReservation.createPost(input)).toThrow();
   });
   it.each([false, true])("完整成功精确扣清洗液并切换来源，期限仅由结算生成（已补取=%s）", completed => {
-    const before = fixture(completed), input = filled(completed), inventory = stock(input), context = DropwisePostCleanContext.createFilled(input);
+    const before = fixture(completed), input = filled(completed), inventory = stock(input), context = DeliveredPostCleanContext.createFilled(input);
     const parent = dropwiseParent(input), path = input.device.value.liquid_path;
     expect(parent).toMatchObject({ stage: DropwiseStage.PostClean, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
       pending_unit_id: null, clean_progress: { stage: CleanStage.Settle, cycle_index: 0, cycle_count: 2, deadline_at: "1970-01-01T00:00:34.750Z", pending_unit_id: null } });
@@ -82,7 +82,7 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     expect(path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);
     expect(context.progress.dependency_versions.sources).toMatchObject([{ source_id: inventory.value.source_id, inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
     expect(input.inventories.filter(entry => entry.entity_id !== inventory.entity_id)).toEqual(before.inventories.filter(entry => entry.entity_id !== inventory.entity_id));
-    expect(input.task.value.budgets).toEqual(before.task.value.budgets); expect(() => DropwisePostCleanContext.create(input)).toThrow();
+    expect(input.task.value.budgets).toEqual(before.task.value.budgets); expect(() => DeliveredPostCleanContext.create(input)).toThrow();
   });
   it("原期限前等待，恰好到期或迟到仅推进任务且保留最终份、预算和全部物理实体", () => {
     const input = filled(), before = structuredClone(input);
@@ -113,10 +113,10 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
       input => Reflect.set(input.task.value.budgets[0]!, "used_steps", "22"),
       input => Reflect.set(dropwiseParent(input).clean_progress!, "cycle_index", 1),
     ];
-    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DropwisePostCleanIntakePumpReservation.create(input)).toThrow(); }
+    for (const mutate of mutations) { const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DeliveredPostCleanIntakePumpReservation.create(input)).toThrow(); }
   });
   it("不完整终态、错误绑定及旧三实体拒绝结算", () => {
-    const input = fixture(), reservation = DropwisePostCleanIntakePumpReservation.create(input), pending = current(reservation);
+    const input = fixture(), reservation = DeliveredPostCleanIntakePumpReservation.create(input), pending = current(reservation);
     for (const field of ["requested_steps", "sent_steps", "board_delta", "resource_version"] as const) {
       const fact = saved(reservation), observation = fact.fact.observation;
       if (observation.kind !== ObservationKind.Terminal || observation.result.operation !== NativeOperation.PumpMove || observation.result.result_code !== TerminalCode.Ok)

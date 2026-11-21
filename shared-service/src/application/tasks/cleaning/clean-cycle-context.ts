@@ -8,14 +8,14 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ActionContext } from "../../actions/action-command.js";
 import type { StandaloneCleanContext } from "../../actions/standalone-clean-context.js";
-import type { DropwisePostCleanContext } from "../../actions/dropwise-post-clean-context.js";
+import type { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
 import type { AddCleanPositionContext } from "../../actions/clean-position.js";
 import { requirePreClean as check } from "../../actions/pre-clean-context.js";
 import { isAxisAtPosition, valveReady } from "../../actions/valve-context-support.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 
 export type CleanCycleInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
-export type CleanCycleState = Pick<AddCleanPositionContext, "definition" | "task" | "device" | "clean"> & Readonly<{ progress: AddCleanPositionContext["progress"] | StandaloneCleanContext["progress"] | DropwisePostCleanContext["progress"] }>;
+export type CleanCycleState = Pick<AddCleanPositionContext, "definition" | "task" | "device" | "clean"> & Readonly<{ progress: AddCleanPositionContext["progress"] | StandaloneCleanContext["progress"] | DeliveredPostCleanContext["progress"] }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export abstract class CleanCycleContext<C extends CleanCycleState> {
   readonly inventory: SimulationInventoryEntity;

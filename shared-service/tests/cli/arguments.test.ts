@@ -41,6 +41,17 @@ describe("CLI 参数消费与拒绝顺序", () => {
     expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "UNSUPPORTED_MODE" }));
     expect(createLocalServiceClient).not.toHaveBeenCalled();
   });
+  it("余液处置从恢复命令传入当前任务的管理请求", async () => {
+    const task_id = "22222222-2222-4222-8222-222222222222", pause_id = "33333333-3333-4333-8333-333333333333";
+    const residue_disposition = { endpoint_event_id: "44444444-4444-4444-8444-444444444444", expected_device_state_version: 12,
+      syringe_volume_ml: 0, syringe_position_steps: 0, note: "已现场清空" };
+    expect(await runCli(["task", "resume", "--runtime=.", "--service-instance-id=11111111-1111-4111-8111-111111111111",
+      "--task-id", task_id, "--expected-task-version=3", "--expected-plan-revision=1", "--pause-id", pause_id,
+      "--residue-disposition", JSON.stringify(residue_disposition)])).toBe(0);
+    const connected = await vi.mocked(createLocalServiceClient).mock.results.at(-1)?.value;
+    expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "POST", path: `/tasks/${task_id}/resume`,
+      body: { expected_task_version: 3, expected_plan_revision: 1, pause_id, residue_disposition } }));
+  });
   it("任务日志传递页限额和编码游标，每次仅发一个只读请求", async () => {
     const task_id = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";
     expect(await runCli(["task", "logs", "--runtime=.", "--task-id", task_id, "--limit=2", "--cursor=a+b.c"])).toBe(0);

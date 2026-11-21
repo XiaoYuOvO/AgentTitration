@@ -1,3 +1,5 @@
+import { DeliveredPostCleanDriver } from "../cleaning/clean-drivers.js";
+import { CleanDriverStatus, type CleanDriverFailure } from "../cleaning/clean-driver-execution.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
@@ -37,7 +39,7 @@ export type TitrationFinishOptions = WaterDispenseExecutorOptions & Readonly<{ s
   wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
 export enum TitrationFinishStatus { Completed = "completed", Paused = "paused", Cancelled = "cancelled", Blocked = "blocked" }
 export enum TitrationFinishCode { InvalidState = "invalid_state", InvalidReply = "invalid_reply", VisionUnavailable = "vision_unavailable", WriteRejected = "write_rejected", ExecutionFailed = "execution_failed", Cancelled = "cancelled" }
-type Failure = TitrationFinishCode | WaterPositionBlockedCode | WaterPositionRejectedCode;
+type Failure = CleanDriverFailure | TitrationFinishCode | WaterPositionBlockedCode | WaterPositionRejectedCode;
 export type TitrationFinishResult = Readonly<{ status: TitrationFinishStatus.Completed | TitrationFinishStatus.Paused | TitrationFinishStatus.Cancelled; task: SimulationTaskEntity }>
   | Readonly<{ status: TitrationFinishStatus.Blocked; code: Failure }>;
 class FinishError extends Error { constructor(readonly code: Failure) { super(code); } }
@@ -99,15 +101,41 @@ export class TitrationFinishDriver {
       : await store.resolveTitrationFinalReview(session, binding_id, review.start_event_id, { ...input, outcome });
     const endpoint = written(resolved).event_id;
     if (outcome !== FinalReviewOutcome.Completed) return { status: TitrationFinishStatus.Paused, task: this.task(task_id) };
-    return this.finish(task_id, endpoint);
+    return this.finish(task_id, endpoint, signal);
   }
-  private async finish(task_id: string, endpoint: string): Promise<TitrationFinishResult> {
+  private async finish(task_id: string, endpoint: string, signal?: AbortSignal): Promise<TitrationFinishResult> {
     const { next_id: id, store, now } = this.options;
     written(await store.checkTitrationResidue(endpoint, { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: now() }));
     const task = this.task(task_id);
     if (task.value.status === TaskStatus.Paused) return { status: TitrationFinishStatus.Paused, task };
+    return this.continueEndpoint(task, endpoint, signal);
+  }
+  async continueEndpoint(task: SimulationTaskEntity, endpoint: string, signal?: AbortSignal): Promise<TitrationFinishResult> {
+    try { return await this.completeEndpoint(task, endpoint, signal); }
+    catch (failure) { return { status: TitrationFinishStatus.Blocked, code: failure instanceof FinishError ? failure.code : TitrationFinishCode.ExecutionFailed }; }
+  }
+  private async completeEndpoint(task: SimulationTaskEntity, endpoint: string, signal?: AbortSignal): Promise<TitrationFinishResult> {
+    const { store, now, next_id: id } = this.options, task_id = task.entity_id;
+    signal?.throwIfAborted();
     const controlled = await this.raise(task);
     if (controlled) return controlled;
+    const clean = this.task(task_id).value.progress;
+    if (clean?.action === ActionType.Titrate && clean.clean_progress) {
+      const driver = new DeliveredPostCleanDriver(this.options);
+      for (;;) {
+        signal?.throwIfAborted();
+        const current = this.task(task_id);
+        const step = await driver.execute({ task_id, expected_task_version: current.value.task_version,
+          identity: { action_id: clean.action_id, action_index: clean.action_index, node_id: clean.clean_progress.node_id, vision_session_id: clean.vision_session_id },
+          correlation: { vision_session_id: clean.vision_session_id } });
+        if (step.status === CleanDriverStatus.Succeeded) break;
+        if (step.status === CleanDriverStatus.Paused || step.status === CleanDriverStatus.Cancelled)
+          return { task: step.task, status: step.status === CleanDriverStatus.Paused ? TitrationFinishStatus.Paused : TitrationFinishStatus.Cancelled };
+        if ("code" in step) throw new FinishError(step.code);
+        check(step.status === CleanDriverStatus.Waiting);
+        await this.options.clock.sleep(step.remaining_ms, signal);
+      }
+    }
     written(await store.completeTitration(endpoint, { commit_id: id(), operation_id: id(), now_ms: now() }));
     return { status: TitrationFinishStatus.Completed, task: this.task(task_id) };
   }

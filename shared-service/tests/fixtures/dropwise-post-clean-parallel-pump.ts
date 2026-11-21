@@ -4,10 +4,10 @@ import { Effect, EvidenceBasis, OperationPhase, TerminalCode } from "../../../co
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwisePostCleanDispenseValveReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-dispense-valve-transition.js";
-import type { DropwisePostCleanParallelPumpExecutionRequest } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
-import type { DropwisePostCleanParallelReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-parallel-transition.js";
+import { DeliveredPostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DeliveredPostCleanDispenseValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-dispense-valve-transition.js";
+import type { DeliveredPostCleanParallelPumpExecutionRequest } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
+import type { DeliveredPostCleanParallelReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-parallel-transition.js";
 import type { CleanParallelFacts } from "../../src/application/tasks/cleaning/clean-parallel-support.js";
 import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
@@ -19,7 +19,7 @@ import { createDropwisePostCleanDispenseValveInput, dropwisePostCleanDispenseVal
 import { createWaterValveObservation, waterValveBinding } from "./water-valve.js";
 
 export function createDropwisePostCleanParallelInput(independent = false, completed_intake = false) {
-  const input = createDropwisePostCleanDispenseValveInput(completed_intake), valve = DropwisePostCleanDispenseValveReservation.create(input);
+  const input = createDropwisePostCleanDispenseValveInput(completed_intake), valve = DeliveredPostCleanDispenseValveReservation.create(input);
   const [task, device] = valve.reservation.changes;
   const settled = valve.settle({ task: task.replacement, device: device.replacement, now_ms: 35000 },
     waterValveBinding, createWaterValveObservation(valve), fixtureId(7950));
@@ -41,7 +41,7 @@ export function createDropwisePostCleanParallelInput(independent = false, comple
   return result;
 }
 
-export function createDropwisePostCleanParallelFacts(reservation: Pick<DropwisePostCleanParallelReservation, "unit">): CleanParallelFacts {
+export function createDropwisePostCleanParallelFacts(reservation: Pick<DeliveredPostCleanParallelReservation, "unit">): CleanParallelFacts {
   const unit = reservation.unit;
   const member = (index: 0 | 1) => {
     const command = unit.command.params.members[index];
@@ -65,12 +65,12 @@ export function createDropwisePostCleanParallelFacts(reservation: Pick<DropwiseP
 
 export async function dropwisePostCleanParallelPumpRuntime(options: Readonly<{ at_parallel?: boolean; independent?: boolean }> = {}) {
   const env = await dropwisePostCleanDispenseValveRuntime(true, { water_position: 0, water_source_id: fixtureId(options.independent ? 44 : 43) });
-  const request = (): DropwisePostCleanParallelPumpExecutionRequest => env.request();
+  const request = (): DeliveredPostCleanParallelPumpExecutionRequest => env.request();
   async function toParallel() {
     env.resumeHeartbeat();
     try {
       await env.ping();
-      const result = await new DropwisePostCleanDispenseValveExecutor(env.options).execute(env.request());
+      const result = await new DeliveredPostCleanDispenseValveExecutor(env.options).execute(env.request());
       if (result.status !== WaterValveExecutionStatus.Succeeded) throw new Error(`Dropwise post-clean dispense valve failed: ${result.code}`);
     } finally { await env.pauseHeartbeat(); }
   }

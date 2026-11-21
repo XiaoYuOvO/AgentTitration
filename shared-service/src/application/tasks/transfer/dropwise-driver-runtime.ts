@@ -11,7 +11,7 @@ import { DropwiseDriverContext } from "./dropwise-driver-context.js";
 import { DropwiseExecutionError, DropwiseExecutionStatus, DropwiseExecutionCode as Code, requireDropwiseExecution as check } from "./dropwise-execution.js";
 import { CleanDriverStatus } from "../cleaning/clean-driver-execution.js";
 import type { DropwiseExecutionRequest, DropwiseExecutorOptions } from "./dropwise-execution.js";
-import { DropwisePostCleanDriver } from "../cleaning/clean-drivers.js";
+import { DeliveredPostCleanDriver } from "../cleaning/clean-drivers.js";
 import { DropwiseIntakeDriver } from "./dropwise-intake-driver.js";
 import { DropwiseDispenseDriver } from "./dropwise-dispense-driver.js";
 
@@ -20,16 +20,16 @@ export type DropwiseDriverSession = Readonly<{ request: DropwiseExecutionRequest
 export type DropwiseChildResult = Readonly<{ waiting: true; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ waiting: false; context: DropwiseDriverContext }>
   | Readonly<{ control: { status: DropwiseExecutionStatus.BoundaryPaused | DropwiseExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
-type Child = Pick<DropwiseIntakeDriver, "execute"> | Pick<DropwiseDispenseDriver, "execute"> | Pick<DropwisePostCleanDriver, "execute">;
+type Child = Pick<DropwiseIntakeDriver, "execute"> | Pick<DropwiseDispenseDriver, "execute"> | Pick<DeliveredPostCleanDriver, "execute">;
 export class DropwiseDriverRuntime {
   readonly options: DropwiseExecutorOptions;
   readonly intake: DropwiseIntakeDriver;
   readonly dispense: DropwiseDispenseDriver;
-  readonly postClean: DropwisePostCleanDriver;
+  readonly postClean: DeliveredPostCleanDriver;
   constructor(options: DropwiseExecutorOptions) {
     this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } };
     this.intake = new DropwiseIntakeDriver(this.options); this.dispense = new DropwiseDispenseDriver(this.options);
-    this.postClean = new DropwisePostCleanDriver(this.options);
+    this.postClean = new DeliveredPostCleanDriver(this.options);
   }
   ready(session: DropwiseDriverSession): void {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);

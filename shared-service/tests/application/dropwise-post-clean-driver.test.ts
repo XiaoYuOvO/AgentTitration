@@ -8,8 +8,8 @@ import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/s
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { DropwisePostCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { DropwisePostCleanDriverCode as Code, DropwisePostCleanDriverStatus as Status } from "../../src/application/tasks/cleaning/dropwise-post-clean-driver-execution.js";
+import { DeliveredPostCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
+import { DeliveredPostCleanDriverCode as Code, DeliveredPostCleanDriverStatus as Status } from "../../src/application/tasks/cleaning/delivered-post-clean-driver-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwisePostCleanDriverRuntime as setup } from "../fixtures/dropwise-post-clean-driver.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
@@ -53,7 +53,7 @@ describe("滴加后置清洗连续子驱动", () => {
         const waiting = views(env), bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit"), commit = vi.spyOn(env.writer, "commit");
         for (let index = 0; index < 2; index++) expect(await actor.execute(env.currentRequest())).toMatchObject({ status: Status.Waiting,
           task: waiting.task, deadline_at: result.deadline_at, remaining_ms: 1 });
-        if (waits === 1) actor = new DropwisePostCleanDriver(env.options);
+        if (waits === 1) actor = new DeliveredPostCleanDriver(env.options);
         expect(await actor.execute(env.currentRequest())).toMatchObject({ status: Status.Waiting, deadline_at: result.deadline_at, remaining_ms: 1 });
         expect(views(env)).toEqual(waiting); expect(env.files.bytes.equals(bytes)).toBe(true);
         expect(submit).not.toHaveBeenCalled(); expect(commit).not.toHaveBeenCalled(); submit.mockRestore(); commit.mockRestore();
@@ -100,7 +100,7 @@ describe("滴加后置清洗连续子驱动", () => {
   }, 120000);
 
   it("初始错误身份普通拒绝，刷盘前旧值、busy与请求/快照隔离共用同一条执行路径", async () => {
-    const env = await setup(), entered = gate(), released = gate(); let pending: ReturnType<DropwisePostCleanDriver["execute"]> | null = null;
+    const env = await setup(), entered = gate(), released = gate(); let pending: ReturnType<DeliveredPostCleanDriver["execute"]> | null = null;
     try {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env), bytes = Buffer.from(env.files.bytes), request = env.currentRequest(), original = structuredClone(request),
         hash = env.options.snapshot_refs.config_hash, submit = vi.spyOn(env.port, "submit");

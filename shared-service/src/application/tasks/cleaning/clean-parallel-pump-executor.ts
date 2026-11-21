@@ -11,7 +11,7 @@ import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { Registered } from "../../../ports/device.js";
 import { PumpContextError } from "../../actions/water-pump-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
-import type { DropwisePostCleanParallelReservation } from "./dropwise-post-clean-parallel-transition.js";
+import type { DeliveredPostCleanParallelReservation } from "./delivered-post-clean-parallel-transition.js";
 import type { StandaloneCleanParallelReservation } from "./standalone-clean-parallel-transition.js";
 import { cleanParallelEffectDraft } from "./clean-parallel-effect-draft.js";
 import { CleanParallelObservations } from "./clean-parallel-observations.js";
@@ -21,13 +21,13 @@ import type { SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../primitives/water-pump-execution.js";
 import type { WaterPumpBlockedCode, WaterPumpExecutionResult, WaterPumpExecutorOptions } from "../primitives/water-pump-execution.js";
 
-export type CleanParallelReservationLike = CleanParallelReservation | StandaloneCleanParallelReservation | DropwisePostCleanParallelReservation;
-export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise = ActionType.Add> = IntakePumpExecutionRequest<A>;
+export type CleanParallelReservationLike = CleanParallelReservation | StandaloneCleanParallelReservation | DeliveredPostCleanParallelReservation;
+export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> = IntakePumpExecutionRequest<A>;
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
-type PreparedExecution<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; transaction: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
+type PreparedExecution<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; transaction: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
 class ParallelGenerationChanged extends Error {}
-export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise = ActionType.Add> {
+export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
   private blocked: WaterPumpBlockedCode | null = null;

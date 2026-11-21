@@ -1,6 +1,6 @@
-import type { ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
+import { isDeliveredCleanProgress, type DeliveredCleanProgress } from "./delivered-clean-progress.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
-import { DropwiseProgressSchema } from "../../../../contracts/src/action-progress.js";
+import { ActionProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
@@ -8,7 +8,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "./delivered-post-clean-context.js";
 import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
@@ -16,23 +16,23 @@ import type { PositionMotionDecision, PositionStage } from "./position-motion.js
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
-type Decision = PositionMotionDecision & Readonly<{ next_progress: ActiveDropwiseProgress }>;
-const validProgress = createValidator(DropwiseProgressSchema);
+type Decision = PositionMotionDecision & Readonly<{ next_progress: DeliveredCleanProgress }>;
+const validProgress = createValidator(ActionProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
-export class DropwisePostCleanPositionContext {
-  private constructor(private readonly current: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">, readonly stage: Stage) { Object.freeze(this); }
+export class DeliveredPostCleanPositionContext {
+  private constructor(private readonly current: Pick<DeliveredPostCleanContext, "definition" | "task" | "device" | "progress" | "clean">, readonly stage: Stage) { Object.freeze(this); }
   get definition() { return this.current.definition; }
   get task() { return this.current.task; }
   get device() { return this.current.device; }
   get progress() { return this.current.progress; }
   get clean() { return this.current.clean; }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
-  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanPositionContext {
-    return this.fromParent(DropwisePostCleanContext.create(input, fixed));
+  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanPositionContext {
+    return this.fromParent(DeliveredPostCleanContext.create(input, fixed));
   }
-  static fromParent(context: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">): DropwisePostCleanPositionContext {
+  static fromParent(context: Pick<DeliveredPostCleanContext, "definition" | "task" | "device" | "progress" | "clean">): DeliveredPostCleanPositionContext {
     check(isStage(context.clean.stage));
-    return new DropwisePostCleanPositionContext(context, context.clean.stage);
+    return new DeliveredPostCleanPositionContext(context, context.clean.stage);
   }
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
   preconditionFailure(): PauseReason.DeviceUnknown | PauseReason.PreconditionFailed | null {
@@ -47,14 +47,14 @@ export class DropwisePostCleanPositionContext {
   success(decision: Exclude<PositionMotionDecision, { kind: ActionDecisionKind.Pause }>, stage: CleanStage): Decision {
     const dependencies = this.dependencies(), checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1,
       dependency_versions: dependencies, clean_progress: { ...this.clean, stage } });
-    check(checked.valid && !checked.value.completed);
+    check(checked.valid && isDeliveredCleanProgress(checked.value));
     return immutableCopy({ ...decision, dependency_versions: dependencies, next_progress: checked.value });
   }
   decide(): Decision { const reason = this.preconditionFailure(); return reason === null ? handlers[this.stage].next(this) : this.pause(reason); }
 }
-abstract class Handler { abstract next(context: DropwisePostCleanPositionContext): Decision; }
+abstract class Handler { abstract next(context: DeliveredPostCleanPositionContext): Decision; }
 class InspectHandler extends Handler {
-  override next(context: DropwisePostCleanPositionContext): Decision {
+  override next(context: DeliveredPostCleanPositionContext): Decision {
     try { context.definition.resolvePosition(context.request); }
     catch (error) { if (error instanceof TransferLocationError) return context.pause(PauseReason.PreconditionFailed); throw error; }
     return context.success({ kind: TransferPositionDecisionKind.Advance, dependency_versions: positionDependencyVersions(context.device) }, CleanStage.Lift);
@@ -63,7 +63,7 @@ class InspectHandler extends Handler {
 abstract class MotionHandler extends Handler {
   protected abstract readonly motion_stage: PositionStage;
   protected abstract readonly next_stage: CleanStage;
-  override next(context: DropwisePostCleanPositionContext): Decision {
+  override next(context: DeliveredPostCleanPositionContext): Decision {
     let motion: PositionMotionContext;
     try { motion = PositionMotionContext.create(context.definition, { device: context.device, stage: this.motion_stage,
       request: context.request, expected_dependencies: null }); }

@@ -18,10 +18,10 @@ import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-in
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { CleanWaitExecutor, CleanWaitCode as WaitCode, CleanWaitStatus as WaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
 import type { CleanWaitRequest } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
-import { CleanWaitDecisionKind, prepareDropwisePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import { CleanWaitDecisionKind, prepareDeliveredPostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
 import { DropwiseIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { DropwisePostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { DropwisePostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
+import { DeliveredPostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { DeliveredPostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
 import { PostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { PostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
@@ -61,7 +61,7 @@ function waitRequest(env: Runtime): CleanWaitRequest<ActionType.Dropwise> {
     operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} };
 }
 function waitInput(env: Runtime) { return { ...env.current(), inventories: env.inventories() }; }
-async function pump(env: Runtime) { expect((await new DropwisePostCleanIntakePumpExecutor(env.options).execute(env.request())).status).toBe(Status.Succeeded); }
+async function pump(env: Runtime) { expect((await new DeliveredPostCleanIntakePumpExecutor(env.options).execute(env.request())).status).toBe(Status.Succeeded); }
 function deadline(env: Runtime) {
   const clean = dropwiseParent(env.current()).clean_progress;
   if (!clean?.deadline_at) throw new Error("Saved clean deadline required."); return Date.parse(clean.deadline_at);
@@ -93,7 +93,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
   it.each([0, 5000])("真实10份、后置定位和阀后吸液，deadline-1零日志零发送，原期限+%s推进并重放", async late => {
     const env = await setup();
     try {
-      await env.pauseHeartbeat(); const before = views(env), stock = inventory(env), actor = new DropwisePostCleanIntakePumpExecutor(env.options);
+      await env.pauseHeartbeat(); const before = views(env), stock = inventory(env), actor = new DeliveredPostCleanIntakePumpExecutor(env.options);
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(before.task.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: CleanStage.Aspirate, cycle_index: 0 } });
       expect(before.inventories).toEqual(env.initial_inventories);
@@ -114,7 +114,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
       expect(after.inventories.filter(entry => entry.entity_id !== stock.entity_id)).toEqual(before.inventories.filter(entry => entry.entity_id !== stock.entity_id));
       expect(end).toBe(env.options.now() + after.task.value.snapshot.actions.post_clean.before_dispense_wait_ms);
       env.setNow(end - 1); await env.pauseHeartbeat(); submit.mockClear();
-      const waiter = new DropwisePostCleanWaitExecutor(env.options), waiting = waitRequest(env), commit = vi.spyOn(env.writer, "commit"), bytes = Buffer.from(env.files.bytes);
+      const waiter = new DeliveredPostCleanWaitExecutor(env.options), waiting = waitRequest(env), commit = vi.spyOn(env.writer, "commit"), bytes = Buffer.from(env.files.bytes);
       expect(await waiter.execute(waiting)).toEqual({ status: WaitStatus.Waiting, deadline_at: new Date(end).toISOString(), remaining_ms: 1 });
       expect(commit).not.toHaveBeenCalled(); expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes.equals(bytes)).toBe(true); expect(views(env)).toEqual(after);
       env.setNow(end + late); expect((await waiter.execute(waiting)).status).toBe(WaitStatus.Succeeded); expect(commit).toHaveBeenCalledTimes(1); expect(submit).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
     } finally { await env.close(); }
   }, 90000);
   it("旧阶段、版本、父节点及原吸液等待入口拒绝，预留刷盘前零发送", async () => {
-    const env = await setup(false), actor = new DropwisePostCleanIntakePumpExecutor(env.options), entered = gate(), released = gate();
+    const env = await setup(false), actor = new DeliveredPostCleanIntakePumpExecutor(env.options), entered = gate(), released = gate();
     try {
       await env.pauseHeartbeat(); const submit = vi.spyOn(env.port, "submit");
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(submit).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
       env.setNow(deadline(env)); const waiting = waitRequest(env), bytes = Buffer.from(env.files.bytes); submit.mockClear();
       for (const old of [new CleanWaitExecutor(env.options), new PostCleanWaitExecutor(env.options)])
         expect(await old.execute(waiting)).toMatchObject({ status: WaitStatus.Rejected, code: WaitCode.InvalidState });
-      expect(await new DropwisePostCleanWaitExecutor(env.options).execute({ ...waiting, identity: { ...waiting.identity, node_id: dropwiseParent(env.current()).node_id } }))
+      expect(await new DeliveredPostCleanWaitExecutor(env.options).execute({ ...waiting, identity: { ...waiting.identity, node_id: dropwiseParent(env.current()).node_id } }))
         .toMatchObject({ status: WaitStatus.Rejected, code: WaitCode.InvalidState });
       expect(env.files.bytes.equals(bytes)).toBe(true); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { released.release(); await env.close(); }
@@ -150,7 +150,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保留相应三实体状态", async failedPhase => {
     const env = await setup();
     try {
-      await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DropwisePostCleanIntakePumpExecutor(env.options);
+      await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DeliveredPostCleanIntakePumpExecutor(env.options);
       env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: failedPhase === EffectCommitPhase.Reserve ? Code.ReserveNotDurable : Code.SettleNotDurable });
       if (failedPhase === EffectCommitPhase.Reserve) { expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); }
@@ -161,7 +161,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
   it("UNKNOWN保存后保留三实体预留和清洗液占用", async () => {
     const env = await setup();
     try {
-      const before = views(env), actor = new DropwisePostCleanIntakePumpExecutor({ ...env.options, device: {
+      const before = views(env), actor = new DeliveredPostCleanIntakePumpExecutor({ ...env.options, device: {
         snapshot: env.port.snapshot.bind(env.port), synchronize: env.port.synchronize.bind(env.port), withdraw: env.port.withdraw.bind(env.port), close: env.port.close.bind(env.port),
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownPump(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
@@ -172,7 +172,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
   it("恢复保留真实预留、成功事实和清洗液占用，拒绝旧结算", async () => {
     const env = await setup(), captured: SimulationIntakePumpDraft[] = [];
     try {
-      const before = views(env), request = env.request(), actor = new DropwisePostCleanIntakePumpExecutor({ ...env.options, store: {
+      const before = views(env), request = env.request(), actor = new DeliveredPostCleanIntakePumpExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) { const checked = validPump(candidate); if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) { captured.push(checked.value);
           return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold dropwise post-clean intake settlement." }; } return env.writer.commit(candidate); },
@@ -192,7 +192,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
     const env = await setup();
     try {
       await pump(env); env.setNow(deadline(env)); await env.pauseHeartbeat();
-      const decision = prepareDropwisePostCleanWait(waitInput(env), randomUUID(), { operation_id: randomUUID() });
+      const decision = prepareDeliveredPostCleanWait(waitInput(env), randomUUID(), { operation_id: randomUUID() });
       if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait draft required.");
       const before = views(env), bytes = Buffer.from(env.files.bytes);
       const stale = structuredClone(decision.draft);
@@ -209,7 +209,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
     const env = await setup(), entered = gate(), released = gate();
     try {
       await pump(env); env.setNow(deadline(env)); await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit");
-      const actor = new DropwisePostCleanWaitExecutor(env.options);
+      const actor = new DeliveredPostCleanWaitExecutor(env.options);
       env.files.beforeSync = async () => { entered.release(); await released.promise; env.files.syncFault = fault; };
       const pending = actor.execute(waitRequest(env)); await Promise.race([entered.promise, pending.then(result => { throw new Error(`Wait did not reach sync: ${JSON.stringify(result)}`); })]);
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); released.release();

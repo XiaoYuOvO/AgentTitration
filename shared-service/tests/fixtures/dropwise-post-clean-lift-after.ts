@@ -2,7 +2,7 @@ import { WriteStatus, ObservationKind } from "../../../contracts/src/journal.js"
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect } from "../../../contracts/src/device-results.js";
 import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise-completion.js";
-import { DropwisePostCleanPostLiftReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-lift-after-transition.js";
+import { DeliveredPostCleanPostLiftReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-lift-after-transition.js";
 import type { PositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { fixtureId } from "./action-context.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";
@@ -25,7 +25,7 @@ export function createDropwisePostCleanLiftObservation(reservation: Readonly<{ u
     observation: { ...observation, result: { ...observation.result, effect } } } };
 }
 export function settleDropwisePostCleanLift(input: ReturnType<typeof createDropwisePostCleanPostLiftInput>) {
-  const reservation = DropwisePostCleanPostLiftReservation.create(input), [task, device] = reservation.reservation.changes;
+  const reservation = DeliveredPostCleanPostLiftReservation.create(input), [task, device] = reservation.reservation.changes;
   const current = { task: task.replacement, device: device.replacement, now_ms: 49000 };
   const binding = { ...waterPositionBinding, ...input.execution_identity }, saved = createDropwisePostCleanLiftObservation(reservation);
   const settled = reservation.settle(current, binding, saved, fixtureId(8504));

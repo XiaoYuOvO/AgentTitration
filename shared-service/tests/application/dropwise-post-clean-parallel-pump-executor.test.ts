@@ -13,8 +13,8 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-pump-executor.js";
-import { DropwisePostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { DropwisePostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
+import { DeliveredPostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { DeliveredPostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
 import { PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../src/domain/numeric.js";
@@ -68,7 +68,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
     const env = await setup({ independent });
     try {
       await env.pauseHeartbeat(); const before = views(env), water = stock(env), clean_id = before.task.value.snapshot.bindings.syringe_clean, clean = stock(env, clean_id);
-      const configuration = before.task.value.snapshot.actions.post_clean, request = env.request(), actor = new DropwisePostCleanParallelPumpExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+      const configuration = before.task.value.snapshot.actions.post_clean, request = env.request(), actor = new DeliveredPostCleanParallelPumpExecutor(env.options), submit = vi.spyOn(env.port, "submit");
       expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: 23 });
       expect(env.inspection.device.value.resources.WATER.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(env.inspection.device.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: StateCertainty.Known, value: true });
@@ -122,7 +122,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
   }, 90000);
 
   it("旧请求、旧入口拒绝且 reserve 同步前零发送", async () => {
-    const env = await setup({ at_parallel: false }), actor = new DropwisePostCleanParallelPumpExecutor(env.options), entered = gate(), released = gate();
+    const env = await setup({ at_parallel: false }), actor = new DeliveredPostCleanParallelPumpExecutor(env.options), entered = gate(), released = gate();
     try {
       await env.pauseHeartbeat(); const submit = vi.spyOn(env.port, "submit"), oldRequest = env.request(), waiting = views(env), bytes = Buffer.from(env.files.bytes);
       expect(await actor.execute(oldRequest)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
@@ -131,7 +131,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
       for (const invalid of [oldRequest, { ...request, expected_task_version: 1 }, { ...request, identity: { ...request.identity, node_id: dropwiseParent(before).node_id } },
         { ...request, identity: { ...request.identity, action_id: randomUUID() } }])
         expect(await actor.execute(invalid)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
-      for (const old of [new CleanParallelPumpExecutor(env.options), new PostCleanParallelPumpExecutor(env.options), new DropwisePostCleanIntakePumpExecutor(env.options)]) {
+      for (const old of [new CleanParallelPumpExecutor(env.options), new PostCleanParallelPumpExecutor(env.options), new DeliveredPostCleanIntakePumpExecutor(env.options)]) {
         expect(await old.execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(old.status().blocked).toBe(false);
       }
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled();
@@ -143,7 +143,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
   }, 90000);
 
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留发布状态并阻塞后续发送", async failedPhase => {
-    const env = await setup(), actor = new DropwisePostCleanParallelPumpExecutor(env.options);
+    const env = await setup(), actor = new DeliveredPostCleanParallelPumpExecutor(env.options);
     try {
       await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit");
       env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };
@@ -161,7 +161,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
     }));
     try {
       await env.pauseHeartbeat(); const before = views(env);
-      expect(await new DropwisePostCleanParallelPumpExecutor(env.options).execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.DeviceTerminalUnavailable });
+      expect(await new DeliveredPostCleanParallelPumpExecutor(env.options).execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.DeviceTerminalUnavailable });
       expectReserved(env, before); replay(env);
     } finally { await env.close(); }
   }, 90000);
@@ -169,7 +169,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
   it("UNKNOWN 组事实保存后拒绝结算并保留原 WATER 占用", async () => {
     const env = await setup();
     try {
-      await env.pauseHeartbeat(); const before = views(env), actor = new DropwisePostCleanParallelPumpExecutor({ ...env.options, recorder: {
+      await env.pauseHeartbeat(); const before = views(env), actor = new DeliveredPostCleanParallelPumpExecutor({ ...env.options, recorder: {
         recordRegistered: env.policy.recordRegistered.bind(env.policy),
         recordObservation(evidence, correlation) {
           const observation = evidence.observation;
@@ -186,7 +186,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
     const env = await setup({ independent: true }), captured: SimulationCleanParallelDraft[] = [];
     try {
       const before = views(env), request = env.request(), clean_id = before.task.value.snapshot.bindings.syringe_clean, clean = stock(env, clean_id);
-      const actor = new DropwisePostCleanParallelPumpExecutor({ ...env.options, store: {
+      const actor = new DeliveredPostCleanParallelPumpExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) {
           const checked = validDraft(candidate);

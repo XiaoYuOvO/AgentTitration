@@ -7,6 +7,7 @@ import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contr
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
+import { residueDispositionAvailable } from "./tasks/titration/dispose-titration-residue.js";
 import { titrationResumeState } from "./actions/titration-resume-state.js";
 import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -119,7 +120,8 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "resume" | "reviseAndResume" | "continueResumed">;
+  confirm_residue_reference?: (position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) => Promise<void>;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "resume" | "reviseAndResume" | "continueResumed"> & Partial<Pick<TitrationRunDriver, "continueEndpoint">>;
   next_titration_control_signal?: () => AbortSignal;
   shutdown_signal?: AbortSignal;
   shutdown?: Readonly<{ check: () => ApiError | null; closeAdmission: () => void }>;
@@ -357,13 +359,13 @@ export class ServiceApplication implements ServiceApplicationPort {
     });
     this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.serializedStore,
       task_id => this.activeTaskId === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
-      (driver, ready, signal) => {
-        const task_id = ready.task.entity_id;
+      (task, run) => {
+        const task_id = task.entity_id;
         this.blocked.delete(task_id);
         const prepared = this.activePlan;
-        const resumed = async () => titrationTaskOutcome(await driver.continueResumed(ready, signal));
+        const resumed = async () => titrationTaskOutcome(await run());
         this.track(task_id, () => prepared && prepared.definition.task_id === task_id
-          ? this.actionRegistry.drive(prepared, ready.task, { drive: resumed }, [this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)])
+          ? this.actionRegistry.drive(prepared, task, { drive: resumed }, [this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)])
           : resumed());
       });
   }
@@ -681,6 +683,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       const device = this.options.context(task).device;
       if (pause.reason === PauseReason.BudgetExhausted && device.value.unresolved_effects.length === 0) return TaskAllowedOperation.ReviseBudget;
       if (this.options.titration_factory) {
+        if (residueDispositionAvailable(task, device)) return TaskAllowedOperation.Resume;
         if (!pausedForTitrationReadiness(task)) titrationResumeState({ task, device });
         return TaskAllowedOperation.Resume;
       }

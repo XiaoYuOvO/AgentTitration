@@ -46,7 +46,7 @@ import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.j
 import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
 import { TaskControlInputSchema } from "../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../contracts/src/titration-management.js";
-import { TitrationResumeInputSchema } from "../../contracts/src/vision-window-commit.js";
+import { TitrationManagementResumeInputSchema } from "../../contracts/src/titration-management.js";
 import type { TaskControlInput, TaskControlOperation } from "../../contracts/src/task-control.js";
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../contracts/src/titration-management.js";
 
@@ -57,7 +57,7 @@ const validateWaitControl = createValidator(TaskControlInputSchema);
 const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
 const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
 const budgetOptions = ["declared-current-volume-ml", "additional-budget-ml", "reason", "authorization-source"] as const;
-const validateTitrationResume = createValidator(TitrationResumeInputSchema);
+const validateTitrationResume = createValidator(TitrationManagementResumeInputSchema);
 const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
 export enum CliCommandKind {
   Init = "init",
@@ -102,7 +102,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskStatus]: ["task-id"],
   [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskPause]: controlOptions,
-  [CliCommandKind.TaskResume]: [...controlOptions, ...resumeOptions],
+  [CliCommandKind.TaskResume]: [...controlOptions, ...resumeOptions, "residue-disposition"],
   [CliCommandKind.TaskReviseBudget]: [...controlOptions, ...resumeOptions, ...budgetOptions, "resume-after-revision"],
   [CliCommandKind.TaskCancel]: controlOptions,
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
@@ -111,7 +111,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", "observations", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", "observations", "residue-disposition", ...controlOptions, ...resumeOptions, ...budgetOptions]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -494,8 +494,14 @@ class ResumeCommand extends TaskControlCommand {
   constructor() { super(TaskCommitOperation.Resume); }
   protected override parseControl(options: ReadonlyMap<string, string>): TaskControlInput | TitrationResumeInput {
     const control = readTaskControl(options);
-    if (!options.has("expected-plan-revision") && !options.has("pause-id")) return validInput(validateWaitControl(control));
-    const resume = validInput(validateTitrationResume({ ...control, ...resumeFields(options) }));
+    if (!options.has("expected-plan-revision") && !options.has("pause-id") && !options.has("residue-disposition")) return validInput(validateWaitControl(control));
+    const disposition = options.get("residue-disposition");
+    let parsed: unknown;
+    if (disposition !== undefined) {
+      try { parsed = JSON.parse(disposition); } catch { fail(CliErrorCode.InvalidArguments); }
+    }
+    const resume = validInput(validateTitrationResume({ ...control, ...resumeFields(options),
+      ...(disposition !== undefined && { residue_disposition: parsed }) }));
     return { ...resume, pause_id: resume.pause_id.toLowerCase() };
   }
 }

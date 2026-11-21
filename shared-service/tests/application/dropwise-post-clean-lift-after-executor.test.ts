@@ -14,7 +14,7 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DeliveredPostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { PostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
@@ -55,7 +55,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup(independent);
     try {
       await env.ping(); await env.pauseHeartbeat();
-      const before = views(env), parent = dropwiseParent(before), submit = vi.spyOn(env.port, "submit"), actor = new DropwisePostCleanPostLiftExecutor(env.options);
+      const before = views(env), parent = dropwiseParent(before), submit = vi.spyOn(env.port, "submit"), actor = new DeliveredPostCleanPostLiftExecutor(env.options);
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(records(env).filter(record => record.event_type === JournalEventType.SendIntent && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
       expect(parent.clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, deadline_at: null });
@@ -100,7 +100,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup(false, false);
     try {
       await env.ping(); await env.pauseHeartbeat();
-      const actor = new DropwisePostCleanPostLiftExecutor(env.options), middle = views(env), submit = vi.spyOn(env.port, "submit");
+      const actor = new DeliveredPostCleanPostLiftExecutor(env.options), middle = views(env), submit = vi.spyOn(env.port, "submit");
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(() => env.completeCandidate()).toThrow(); expect(views(env)).toEqual(middle); expect(submit).not.toHaveBeenCalled();
       await env.toLift(); await env.ping(); await env.pauseHeartbeat(); submit.mockClear();
@@ -120,7 +120,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup(), entered = gate(), released = gate();
     try {
       await env.ping(); await env.pauseHeartbeat();
-      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DropwisePostCleanPostLiftExecutor(env.options);
+      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DeliveredPostCleanPostLiftExecutor(env.options);
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { entered.release(); await released.promise; } };
       const pending = actor.execute(env.request());
       await Promise.race([entered.promise, pending.then(result => { throw new Error(`Lift reserve sync required: ${JSON.stringify(result)}`); })]);
@@ -134,7 +134,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup();
     try {
       await env.ping(); await env.pauseHeartbeat();
-      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DropwisePostCleanPostLiftExecutor(env.options);
+      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new DeliveredPostCleanPostLiftExecutor(env.options);
       env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: failedPhase === EffectCommitPhase.Reserve ? Code.ReserveNotDurable : Code.SettleNotDurable });
       if (failedPhase === EffectCommitPhase.Reserve) { expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); }
@@ -147,7 +147,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup();
     try {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env);
-      const actor = new DropwisePostCleanPostLiftExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
+      const actor = new DeliveredPostCleanPostLiftExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
         recordObservation(evidence, correlation) { const observation = evidence.observation;
           return env.policy.recordObservation(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.MoveZ && observation.result.result_code !== TerminalCode.Rejected
             ? { ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } } : evidence, correlation); } } });
@@ -162,7 +162,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
     const env = await setup(true), captured: SimulationPositionEffectDraft[] = [];
     try {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env), request = env.request();
-      const actor = new DropwisePostCleanPostLiftExecutor({ ...env.options, store: {
+      const actor = new DeliveredPostCleanPostLiftExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) {
           const checked = validPosition(candidate);

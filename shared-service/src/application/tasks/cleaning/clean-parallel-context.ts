@@ -12,7 +12,7 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { AddPreCleanContext, requireCleanContents } from "../../actions/pre-clean-context.js";
 import { AddPostCleanContext } from "../../actions/post-clean-position.js";
-import { DropwisePostCleanContext } from "../../actions/dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
 import { StandaloneCleanParallelContext } from "../../actions/standalone-clean-parallel-context.js";
 import type { CleanStrategyConfiguration } from "../../../../../contracts/src/simulation-snapshot.js";
 import { isAxisAtPosition, valveReady } from "../../actions/valve-context-support.js";
@@ -22,7 +22,7 @@ import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
 
 type AddCleanContext = AddPreCleanContext | AddPostCleanContext;
-type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DropwisePostCleanContext;
+type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DeliveredPostCleanContext;
 type Source = AddPreCleanContext["definition"]["snapshot"]["sources"][number];
 type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
@@ -77,8 +77,8 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
     const context = StandaloneCleanParallelContext.create(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.standalone_clean);
   }
-  static createDropwisePost(input: CleanParallelInput): CleanParallelContext<DropwisePostCleanContext> {
-    const context = DropwisePostCleanContext.createParallel(input);
+  static createDeliveredPost(input: CleanParallelInput): CleanParallelContext<DeliveredPostCleanContext> {
+    const context = DeliveredPostCleanContext.createParallel(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.post_clean);
   }
   private static capture<C extends CleanContext>(input: CleanParallelInput, context: C, configuration: CleanStrategyConfiguration): CleanParallelContext<C> {

@@ -1,5 +1,6 @@
+import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { AddIntakePumpReservation } from "../transfer/add-intake-pump-transition.js";
-import { DropwisePostCleanIntakePumpReservation } from "../cleaning/dropwise-post-clean-intake-pump-transition.js";
+import { DeliveredPostCleanIntakePumpReservation } from "../cleaning/delivered-post-clean-intake-pump-transition.js";
 import { DropwiseIntakePumpReservation } from "../transfer/dropwise-intake-pump-transition.js";
 import { TitrationIntakePumpReservation } from "../titration/titration-intake-pump-transition.js";
 import type { ActionContext } from "../../actions/action-command.js";
@@ -84,11 +85,11 @@ class DropwiseIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Drop
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
 }
-class DropwisePostCleanIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Dropwise> {
-  override createReservation(input: IntakePumpInput): DropwisePostCleanIntakePumpReservation { return DropwisePostCleanIntakePumpReservation.create(input); }
-  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Dropwise>): boolean {
+class DeliveredPostCleanIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Dropwise | ActionType.Titrate> {
+  override createReservation(input: IntakePumpInput): DeliveredPostCleanIntakePumpReservation { return DeliveredPostCleanIntakePumpReservation.create(input); }
+  override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+    return isDeliveredCleanProgress(progress, request.identity)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.Aspirate;
@@ -108,7 +109,7 @@ class TitrationIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Tit
   override inventoryId(task: SimulationTaskEntity): string { return task.value.progress?.dependency_versions.sources[0]?.inventory_id ?? ""; }
 }
 export const titrationIntakePumpPolicy = Object.freeze(new TitrationIntakePumpPolicy());
-export const dropwisePostCleanIntakePumpPolicy = Object.freeze(new DropwisePostCleanIntakePumpPolicy());
+export const deliveredPostCleanIntakePumpPolicy = Object.freeze(new DeliveredPostCleanIntakePumpPolicy());
 export const dropwiseIntakePumpPolicy = Object.freeze(new DropwiseIntakePumpPolicy());
 export const addIntakePumpPolicy = Object.freeze(new AddIntakePumpPolicy());
 export const waterIntakePumpPolicy = Object.freeze(new WaterIntakePumpPolicy());
@@ -116,6 +117,6 @@ export const postCleanIntakePumpPolicy = Object.freeze(new PostCleanIntakePumpPo
 export const preCleanIntakePumpPolicy = Object.freeze(new PreCleanIntakePumpPolicy());
 export const standaloneCleanIntakePumpPolicy = Object.freeze(new StandaloneCleanIntakePumpPolicy());
 
-export type IntakePumpReservation = TitrationIntakePumpReservation | DropwisePostCleanIntakePumpReservation | DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
+export type IntakePumpReservation = TitrationIntakePumpReservation | DeliveredPostCleanIntakePumpReservation | DropwiseIntakePumpReservation | WaterIntakePumpReservation | CleanIntakePumpReservation | AddIntakePumpReservation | StandaloneCleanIntakePumpReservation;
 
 export type IntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;

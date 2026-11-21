@@ -69,6 +69,9 @@ export class TitrationRunDriver {
   execute(input: TitrationStartRequest, signal: AbortSignal): Promise<TitrationRunResult> {
     return this.executeFrom(async () => { signal.throwIfAborted(); return this.start.execute(input); }, signal);
   }
+  continueEndpoint(task: SimulationTaskEntity, endpoint: string, signal: AbortSignal): Promise<TitrationRunResult> {
+    return this.finish.continueEndpoint(task, endpoint, signal);
+  }
   continueResumed(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
     return this.executeFrom(async () => ready, signal);
   }

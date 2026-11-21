@@ -3,8 +3,8 @@ import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { prepareDropwiseBatchFinish } from "../../src/application/tasks/transfer/dropwise-batch-finish.js";
-import { DropwisePostCleanPositionExecutor, DropwisePostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import type { DropwisePostCleanPositionAdvanceRequest, DropwisePostCleanPositionExecutionRequest, DropwisePostCleanPositionQueryRequest } from "../../src/application/tasks/primitives/position-executors.js";
+import { DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import type { DeliveredPostCleanPositionAdvanceRequest, DeliveredPostCleanPositionExecutionRequest, DeliveredPostCleanPositionQueryRequest } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -49,7 +49,7 @@ export function createDropwisePostCleanPositionInput(stage = CleanStage.Inspect,
 export async function dropwisePostCleanPositionRuntime(syringe_position = 100, initial: DropwiseCompletionInitial = {}) {
   const env = await dropwiseCompletionRuntime(false, false, 2, syringe_position, initial);
   try {
-    const position = new DropwisePostCleanPositionExecutor(env.options), query = new DropwisePostCleanPositionQueryExecutor(env.options);
+    const position = new DeliveredPostCleanPositionExecutor(env.options), query = new DeliveredPostCleanPositionQueryExecutor(env.options);
     let anchor = { position_operation_id: "", position_commit_id: "" };
     const cursor = () => {
       const input = env.current(), parent = dropwiseParent(input);
@@ -57,10 +57,10 @@ export async function dropwisePostCleanPositionRuntime(syringe_position = 100, i
       return { task_id: input.task.entity_id, expected_task_version: input.task.value.task_version,
         identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.clean_progress.node_id } };
     };
-    const request = (): DropwisePostCleanPositionExecutionRequest => ({ ...cursor(),
+    const request = (): DeliveredPostCleanPositionExecutionRequest => ({ ...cursor(),
       execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() }, reserve_commit_id: randomUUID(), settle_commit_id: randomUUID(), correlation: {} });
-    const advanceRequest = (): DropwisePostCleanPositionAdvanceRequest => ({ ...cursor(), operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} });
-    const queryRequest = (): DropwisePostCleanPositionQueryRequest => ({ ...advanceRequest(), unit_id: randomUUID(), ...anchor });
+    const advanceRequest = (): DeliveredPostCleanPositionAdvanceRequest => ({ ...cursor(), operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} });
+    const queryRequest = (): DeliveredPostCleanPositionQueryRequest => ({ ...advanceRequest(), unit_id: randomUUID(), ...anchor });
     async function advance() {
       const value = advanceRequest(), result = await position.advance(value);
       if (result.status !== Status.Succeeded) throw new Error(`Post-clean advance failed: ${result.code}`);

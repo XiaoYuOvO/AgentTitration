@@ -110,7 +110,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal,
       shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },
-      ...(titration_factory ? { titration_factory } : {}),
+      ...(titration_factory && device ? { titration_factory, confirm_residue_reference: device.confirmResidueReference.bind(device) } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
         current: () => {

@@ -1,3 +1,4 @@
+import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { TitrationEndpointLiftReservation, prepareTitrationEndpointLiftAdvance } from "../titration/titration-endpoint-lift.js";
 import { TitrationTargetPositionReservation, prepareTitrationTargetPositionAdvance } from "../titration/titration-target-position-transition.js";
 import { TitrationTargetPositionQueryContext } from "../titration/titration-target-position-query.js";
@@ -5,9 +6,9 @@ import { TitrationIntakeLiftReservation } from "../titration/titration-intake-li
 import { prepareTitrationIntakeLiftAdvance } from "../titration/titration-intake-lift-advance.js";
 import { TitrationSourcePositionReservation, prepareTitrationSourcePositionAdvance } from "../titration/titration-source-position-transition.js";
 import { TitrationSourcePositionQueryContext } from "../titration/titration-source-position-query.js";
-import { DropwisePostCleanPostLiftReservation, prepareDropwisePostCleanLiftAdvance } from "../cleaning/dropwise-post-clean-lift-after-transition.js";
-import { DropwisePostCleanPositionReservation, prepareDropwisePostCleanPositionAdvance } from "../cleaning/dropwise-post-clean-position-transition.js";
-import { DropwisePostCleanPositionQueryContext } from "../cleaning/dropwise-post-clean-position-query.js";
+import { DeliveredPostCleanPostLiftReservation, prepareDeliveredPostCleanLiftAdvance } from "../cleaning/delivered-post-clean-lift-after-transition.js";
+import { DeliveredPostCleanPositionReservation, prepareDeliveredPostCleanPositionAdvance } from "../cleaning/delivered-post-clean-position-transition.js";
+import { DeliveredPostCleanPositionQueryContext } from "../cleaning/delivered-post-clean-position-query.js";
 import { ShakePositionReservation, prepareShakeDwellAdvance } from "../actions/shake-position-transition.js";
 import { DropwiseSourcePositionReservation, prepareDropwiseSourcePositionAdvance } from "../transfer/dropwise-source-position-transition.js";
 import { DropwiseSourcePositionQueryContext } from "../transfer/dropwise-source-position-query.js";
@@ -197,13 +198,13 @@ class DropwiseSourcePositionPolicy extends PositionExecutionPolicy<ActionType.Dr
   }
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
-class DropwisePostCleanPositionPolicy extends PositionExecutionPolicy<ActionType.Dropwise> {
-  override createReservation(input: PositionTransitionInput): DropwisePostCleanPositionReservation { return DropwisePostCleanPositionReservation.create(input); }
-  override prepareAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwisePostCleanPositionAdvance(input, commit_id, correlation); }
-  override createQuery(input: PositionTransitionInput): DropwisePostCleanPositionQueryContext { return DropwisePostCleanPositionQueryContext.create(input); }
-  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+class DeliveredPostCleanPositionPolicy extends PositionExecutionPolicy<ActionType.Dropwise | ActionType.Titrate> {
+  override createReservation(input: PositionTransitionInput): DeliveredPostCleanPositionReservation { return DeliveredPostCleanPositionReservation.create(input); }
+  override prepareAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDeliveredPostCleanPositionAdvance(input, commit_id, correlation); }
+  override createQuery(input: PositionTransitionInput): DeliveredPostCleanPositionQueryContext { return DeliveredPostCleanPositionQueryContext.create(input); }
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    if (progress?.action !== ActionType.Dropwise || progress.completed || progress.stage !== DropwiseStage.PostClean) return false;
+    if (!isDeliveredCleanProgress(progress, request.identity)) return false;
     const clean = progress.clean_progress;
     return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
@@ -211,28 +212,28 @@ class DropwisePostCleanPositionPolicy extends PositionExecutionPolicy<ActionType
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
-class DropwisePostCleanPostLiftPolicy extends PositionExecutionPolicy<ActionType.Dropwise> {
-  override createReservation(input: PositionTransitionInput): DropwisePostCleanPostLiftReservation { return DropwisePostCleanPostLiftReservation.create(input); }
-  override prepareAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDropwisePostCleanLiftAdvance(input, commit_id, correlation); }
+class DeliveredPostCleanPostLiftPolicy extends PositionExecutionPolicy<ActionType.Dropwise | ActionType.Titrate> {
+  override createReservation(input: PositionTransitionInput): DeliveredPostCleanPostLiftReservation { return DeliveredPostCleanPostLiftReservation.create(input); }
+  override prepareAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareDeliveredPostCleanLiftAdvance(input, commit_id, correlation); }
   override createQuery(_input: PositionTransitionInput): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
-  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+    return isDeliveredCleanProgress(progress, request.identity)
       && progress.clean_progress?.stage === CleanStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.clean_progress.node_id === request.identity.node_id;
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
-export const dropwisePostCleanPostLiftPolicy = Object.freeze(new DropwisePostCleanPostLiftPolicy());
-class DropwisePostCleanQueryPolicy extends DropwisePostCleanPositionPolicy {
-  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
+export const deliveredPostCleanPostLiftPolicy = Object.freeze(new DeliveredPostCleanPostLiftPolicy());
+class DeliveredPostCleanQueryPolicy extends DeliveredPostCleanPositionPolicy {
+  override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return super.matches(task, request) && progress?.action === ActionType.Dropwise && !progress.completed && progress.clean_progress?.stage !== CleanStage.Inspect;
+    return super.matches(task, request) && isDeliveredCleanProgress(progress, request.identity) && progress.clean_progress?.stage !== CleanStage.Inspect;
   }
 }
-export const dropwisePostCleanPositionPolicy = Object.freeze(new DropwisePostCleanPositionPolicy());
-export const dropwisePostCleanQueryPolicy = Object.freeze(new DropwisePostCleanQueryPolicy());
+export const deliveredPostCleanPositionPolicy = Object.freeze(new DeliveredPostCleanPositionPolicy());
+export const deliveredPostCleanQueryPolicy = Object.freeze(new DeliveredPostCleanQueryPolicy());
 export const dropwiseSourcePositionPolicy = Object.freeze(new DropwiseSourcePositionPolicy());
 class TitrationSourcePositionPolicy extends PositionExecutionPolicy<ActionType.Titrate> {
   override createReservation(input: PositionTransitionInput): TitrationSourcePositionReservation { return TitrationSourcePositionReservation.create(input); }
@@ -383,4 +384,4 @@ export const standaloneCleanPositionPolicy = Object.freeze(new StandaloneCleanPo
 export const standaloneCleanQueryPolicy = Object.freeze(new StandaloneCleanQueryPolicy());
 export const standaloneCleanPostLiftPolicy = Object.freeze(new StandaloneCleanPostLiftPolicy());
 
-export type PositionReservation = TitrationEndpointLiftReservation | TitrationTargetPositionReservation | TitrationIntakeLiftReservation | TitrationSourcePositionReservation | DropwisePostCleanPostLiftReservation | DropwisePostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanPostLiftReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;
+export type PositionReservation = TitrationEndpointLiftReservation | TitrationTargetPositionReservation | TitrationIntakeLiftReservation | TitrationSourcePositionReservation | DeliveredPostCleanPostLiftReservation | DeliveredPostCleanPositionReservation | DropwiseDispenseLiftReservation | DropwiseTargetPositionReservation | DropwiseIntakeLiftReservation | DropwiseSourcePositionReservation | ShakePositionReservation | StandaloneCleanPositionReservation | StandaloneCleanPostLiftReservation | WaterPositionReservation | CleanPositionReservation | AddSourcePositionReservation | AddIntakeLiftReservation | AddTargetPositionReservation | AddDispenseLiftReservation;

@@ -1,0 +1,27 @@
+import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
+import type { ActionType } from "../../../../../contracts/src/plan.js";
+import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
+import { CleanDriverScope } from "./clean-driver-scope.js";
+import type { DeliveredPostCleanDriverOptions, DeliveredPostCleanDriverRequest } from "./delivered-post-clean-driver-execution.js";
+import { DeliveredPostCleanDriverContext } from "./delivered-post-clean-driver-context.js";
+import { deliveredPostCleanStages } from "./delivered-post-clean-driver-stages.js";
+import { DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor } from "../primitives/position-executors.js";
+import { DeliveredPostCleanPostLiftExecutor } from "../primitives/position-executors.js";
+import { DeliveredPostCleanIntakeValveExecutor } from "../primitives/valve-executors.js";
+import { DeliveredPostCleanDispenseValveExecutor } from "../primitives/valve-executors.js";
+import { DeliveredPostCleanIntakePumpExecutor } from "../primitives/intake-pump-executors.js";
+import { DeliveredPostCleanParallelPumpExecutor } from "./clean-parallel-executors.js";
+import { DeliveredPostCleanWaitExecutor } from "./clean-wait-executors.js";
+
+export class DeliveredPostCleanDriverScope extends CleanDriverScope<ActionType.Dropwise | ActionType.Titrate> {
+  override readonly stages = deliveredPostCleanStages;
+  override initial(options: DeliveredPostCleanDriverOptions, request: DeliveredPostCleanDriverRequest, fixed?: ValidatedTaskDefinition) { return DeliveredPostCleanDriverContext.initial(options, request, fixed); }
+  override read(options: DeliveredPostCleanDriverOptions, request: DeliveredPostCleanDriverRequest, fixed: ValidatedTaskDefinition) { return DeliveredPostCleanDriverContext.read(options, request, fixed); }
+  override executors(options: DeliveredPostCleanDriverOptions) {
+    const position = new DeliveredPostCleanPositionExecutor(options);
+    return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
+      [CleanStage.PostLift]: new DeliveredPostCleanPostLiftExecutor(options) }), query: new DeliveredPostCleanPositionQueryExecutor(options),
+      intakeValve: new DeliveredPostCleanIntakeValveExecutor(options), dispenseValve: new DeliveredPostCleanDispenseValveExecutor(options),
+      intake: new DeliveredPostCleanIntakePumpExecutor(options), parallel: new DeliveredPostCleanParallelPumpExecutor(options), wait: new DeliveredPostCleanWaitExecutor(options) };
+  }
+}

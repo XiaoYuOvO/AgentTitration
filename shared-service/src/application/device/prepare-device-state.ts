@@ -181,6 +181,22 @@ class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabiliti
     return capabilityProjectors[result.payload.resource].project(context, result.payload);
   }
 }
+class SyringeReferenceProjector extends TerminalProjector<NativeOperation.Reference> {
+  override resource(): DeviceResource.Syringe { return DeviceResource.Syringe; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Reference], current: SimulationDevice) {
+    return command.operation === NativeOperation.Reference && command.params.resource === DeviceResource.Syringe
+      && command.params.resource_version === current.resources.SYRINGE.resource_version && result.payload.resource_version === command.params.resource_version + 1
+      && result.payload.reference_steps === command.params.position_steps;
+  }
+  override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.Reference]): SimulationDevice {
+    context.assertConnected();
+    const current = context.input.device.value, pump = current.resources.SYRINGE;
+    requireState(current.mode === MotionMode.Unarmed && current.armed.value === false && pump.stopped.value === true && current.unresolved_effects.length === 0);
+    return { ...current, device_state_version: context.nextDeviceStateVersion, resources: { ...current.resources, SYRINGE: { ...pump,
+      resource_version: payload.resource_version, position: context.known(payload.reference_steps, PhysicalBasis.OperatorDeclared),
+      reference: context.known(payload.ref_kind, PhysicalBasis.OperatorDeclared) } } };
+  }
+}
 class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
   override resource(): DeviceResource.System { return DeviceResource.System; }
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Arm], current: SimulationDevice): boolean {
@@ -372,7 +388,7 @@ class RackMotionProjector extends TerminalProjector<NativeOperation.RackMove> {
   }
 }
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
-  [NativeOperation.Arm]: new ArmStateProjector(),
+  [NativeOperation.Arm]: new ArmStateProjector(), [NativeOperation.Reference]: new SyringeReferenceProjector(),
   [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(), [NativeOperation.RackMove]: new RackMotionProjector(),
   [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });

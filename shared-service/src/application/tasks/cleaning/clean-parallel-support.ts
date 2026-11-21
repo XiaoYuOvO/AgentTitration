@@ -1,7 +1,7 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import type { ActionContext } from "../../actions/action-command.js";
 import type { StandaloneCleanContext } from "../../actions/standalone-clean-context.js";
-import type { DropwisePostCleanContext } from "../../actions/dropwise-post-clean-context.js";
+import type { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
 import type { ParallelUnit } from "../../../../../contracts/src/execution-unit.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
 import { CounterSource, Effect, EvidenceBasis, TerminalCode } from "../../../../../contracts/src/device-results.js";
@@ -26,7 +26,7 @@ export type CleanPump = DeviceResource.Syringe | DeviceResource.Water;
 export type CleanPumpCommand<P extends CleanPump> = NativeCommandOf<NativeOperation.PumpMove> & Readonly<{ params: NativeCommandOf<NativeOperation.PumpMove>["params"] & { pump: P } }>;
 export type CleanPumpPair = readonly [CleanPumpCommand<DeviceResource.Syringe>, CleanPumpCommand<DeviceResource.Water>];
 export type CleanParallelCommand = NativeCommandOf<NativeOperation.Parallel> & Readonly<{ params: { count: 2; members: CleanPumpPair } }>;
-export type CleanParallelProgress = ActiveAddProgress | StandaloneCleanContext["progress"] | DropwisePostCleanContext["progress"];
+export type CleanParallelProgress = ActiveAddProgress | StandaloneCleanContext["progress"] | DeliveredPostCleanContext["progress"];
 export type CleanParallelUnit<P extends CleanParallelProgress = ActiveAddProgress> = ParallelUnit & Readonly<{ command: CleanParallelCommand; next_progress: P }>;
 export type CleanParallelInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 export type CleanParallelFacts = Readonly<{ members: readonly [SavedPumpObservation, SavedPumpObservation]; group: SavedPumpObservation }>;

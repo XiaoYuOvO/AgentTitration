@@ -1,5 +1,5 @@
 import type { ActionType } from "../../../../../contracts/src/plan.js";
-import { addDispenseValvePolicy, addIntakeValvePolicy, dropwiseDispenseValvePolicy, dropwiseIntakeValvePolicy, dropwisePostCleanDispenseValvePolicy, dropwisePostCleanIntakeValvePolicy, postCleanDispenseValvePolicy, postCleanIntakeValvePolicy, preCleanValvePolicy, standaloneCleanDispenseValvePolicy, standaloneCleanIntakeValvePolicy, titrationDispenseValvePolicy, titrationIntakeValvePolicy, waterValvePolicy } from "./valve-execution-policy.js";
+import { addDispenseValvePolicy, addIntakeValvePolicy, dropwiseDispenseValvePolicy, dropwiseIntakeValvePolicy, deliveredPostCleanDispenseValvePolicy, deliveredPostCleanIntakeValvePolicy, postCleanDispenseValvePolicy, postCleanIntakeValvePolicy, preCleanValvePolicy, standaloneCleanDispenseValvePolicy, standaloneCleanIntakeValvePolicy, titrationDispenseValvePolicy, titrationIntakeValvePolicy, waterValvePolicy } from "./valve-execution-policy.js";
 import type { ValveExecutionRequest } from "./valve-execution.js";
 import { ValveExecutor } from "./valve-executor.js";
 import type { WaterValveExecutorOptions } from "./water-valve-execution.js";
@@ -29,14 +29,14 @@ export class DropwiseIntakeValveExecutor extends ValveExecutor<ActionType.Dropwi
   constructor(options: WaterValveExecutorOptions) { super(options, dropwiseIntakeValvePolicy); }
 }
 
-export type DropwisePostCleanDispenseValveExecutionRequest = ValveExecutionRequest<ActionType.Dropwise>;
-export class DropwisePostCleanDispenseValveExecutor extends ValveExecutor<ActionType.Dropwise> {
-  constructor(options: WaterValveExecutorOptions) { super(options, dropwisePostCleanDispenseValvePolicy); }
+export type DeliveredPostCleanDispenseValveExecutionRequest = ValveExecutionRequest<ActionType.Dropwise | ActionType.Titrate>;
+export class DeliveredPostCleanDispenseValveExecutor extends ValveExecutor<ActionType.Dropwise | ActionType.Titrate> {
+  constructor(options: WaterValveExecutorOptions) { super(options, deliveredPostCleanDispenseValvePolicy); }
 }
 
-export type DropwisePostCleanIntakeValveExecutionRequest = ValveExecutionRequest<ActionType.Dropwise>;
-export class DropwisePostCleanIntakeValveExecutor extends ValveExecutor<ActionType.Dropwise> {
-  constructor(options: WaterValveExecutorOptions) { super(options, dropwisePostCleanIntakeValvePolicy); }
+export type DeliveredPostCleanIntakeValveExecutionRequest = ValveExecutionRequest<ActionType.Dropwise | ActionType.Titrate>;
+export class DeliveredPostCleanIntakeValveExecutor extends ValveExecutor<ActionType.Dropwise | ActionType.Titrate> {
+  constructor(options: WaterValveExecutorOptions) { super(options, deliveredPostCleanIntakeValvePolicy); }
 }
 
 export class PostCleanDispenseValveExecutor extends ValveExecutor<ActionType.Add> {

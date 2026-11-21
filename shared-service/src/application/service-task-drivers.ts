@@ -316,7 +316,7 @@ class TitrationServiceTaskDriver extends ServiceActionDriver {
   override available(options: ServiceApplicationOptions) { return options.titration_factory !== undefined; }
   override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.titration_factory, action = task.value.plan.move_list[task.value.action_index];
-    if (!factory || action?.action !== ActionType.Titrate || (action.post_clean_count ?? 0) !== 0) throw new TitrationInspectionError();
+    if (!factory || action?.action !== ActionType.Titrate) throw new TitrationInspectionError();
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, parent_node_id: prepared.node_ids[task.value.action_index]!, correlation: prepared.draft.correlation };
     const inspection = prepareTitrationInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() }, {

@@ -1,6 +1,6 @@
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import { TransferDirection, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy, TransferDirection, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
@@ -32,7 +32,7 @@ function actionProgressFor(input: PositionTransitionInput) {
     && progress.transfer_progress.direction === TransferDirection.Dispense && progress.transfer_progress.pending_unit_id === null);
   return { actionProgress: progress, transfer: progress.transfer_progress };
 }
-function liftContext(input: PositionTransitionInput) {
+function liftContext(input: PositionTransitionInput, cleanNodeId: string) {
   const captured = immutableCopy(input);
   const { task, device } = captured, { actionProgress, transfer } = actionProgressFor(captured);
   const definition = ValidatedTaskDefinition.create(task);
@@ -43,14 +43,18 @@ function liftContext(input: PositionTransitionInput) {
   const dependencies = intakeDependencyVersions(device, actionProgress.dependency_versions.sources);
   check(sameValue(dependencies, actionProgress.dependency_versions) && input.now_ms >= Date.parse(task.value.updated_at), Code.PreconditionFailed);
   const decision = PositionMotionContext.create(definition, { device, stage: TransferStage.Lift, request: null, expected_dependencies: null }).decide();
-  const progress: ActiveTitrationProgress = { ...actionProgress, transfer_progress: null, node_index: nextPositionVersion(actionProgress.node_index) };
+  const action = definition.plan.move_list[actionProgress.action_index]; check(action?.action === ActionType.Titrate);
+  const count = action.post_clean_count;
+  const clean_progress = count > 0 ? { strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: count,
+    waste_id: definition.snapshot.actions.post_clean.waste_id, node_id: cleanNodeId, deadline_at: null, pending_unit_id: null } as const : null;
+  const progress: ActiveTitrationProgress = { ...actionProgress, clean_progress, transfer_progress: null, node_index: nextPositionVersion(actionProgress.node_index) };
   return { task, device, actionProgress, transfer, progress, decision, dependencies };
 }
 export class TitrationEndpointLiftReservation {
   private constructor(private readonly before: ReturnType<typeof liftContext>, readonly unit: PositionUnit<ActiveTitrationProgress>, readonly reservation: PositionTransition) { Object.freeze(this); }
   get resources() { return positionResources(this.unit.command); }
   static create(input: PositionTransitionInput): TitrationEndpointLiftReservation {
-    const context = liftContext(input), { decision, actionProgress, transfer, task, device } = context;
+    const context = liftContext(input, positionIdentity(input.execution_identity).operation_id), { decision, actionProgress, transfer, task, device } = context;
     check(decision.kind === ExecutionUnitKind.Device && decision.command.operation === NativeOperation.MoveZ, Code.PreconditionFailed);
     const unit = createPositionUnit(task, context.progress, actionProgress.node_id, decision.command, context.dependencies, positionIdentity(input.execution_identity));
     const pending = { ...actionProgress, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
@@ -66,7 +70,7 @@ export class TitrationEndpointLiftReservation {
   }
 }
 export function prepareTitrationEndpointLiftAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation) {
-  const context = liftContext(input);
+  const context = liftContext(input, commit_id);
   check(context.decision.kind === TransferPositionDecisionKind.Advance, Code.PreconditionFailed);
   return positionAdvanceDraft(input, context.progress, commit_id, correlation);
 }

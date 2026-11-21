@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { DropwisePostCleanPositionContext } from "../../src/application/actions/dropwise-post-clean-position.js";
+import { DeliveredPostCleanPositionContext } from "../../src/application/actions/delivered-post-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import type { DropwisePostCleanIntakeValveExecutionRequest } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwisePostCleanPositionReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-position-transition.js";
+import type { DeliveredPostCleanIntakeValveExecutionRequest } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DeliveredPostCleanPositionReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-position-transition.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
@@ -13,7 +13,7 @@ import { createDropwisePostCleanPositionInput, dropwisePostCleanPositionRuntime 
 import { waterPositionBinding } from "./water-position.js";
 
 export function createDropwisePostCleanIntakeValveInput(completed_intake = false) {
-  const input = createDropwisePostCleanPositionInput(CleanStage.Lower, completed_intake), reservation = DropwisePostCleanPositionReservation.create(input);
+  const input = createDropwisePostCleanPositionInput(CleanStage.Lower, completed_intake), reservation = DeliveredPostCleanPositionReservation.create(input);
   const changes = reservation.reservation.changes, settled = reservation.settle({ ...input, task: changes[0].replacement, device: changes[1].replacement },
     waterPositionBinding, createAddTargetPositionObservation(reservation), fixtureId(7920));
   const result = structuredClone({ ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, now_ms: 32000 });
@@ -26,7 +26,7 @@ export function createDropwisePostCleanIntakeValveInput(completed_intake = false
 
 export async function dropwisePostCleanIntakeValveRuntime(at_valve = true, syringe_position = 100, initial: DropwiseCompletionInitial = {}) {
   const env = await dropwisePostCleanPositionRuntime(syringe_position, initial);
-  const request = (): DropwisePostCleanIntakeValveExecutionRequest => env.request();
+  const request = (): DeliveredPostCleanIntakeValveExecutionRequest => env.request();
   async function toValve() {
     env.resumeHeartbeat();
     try {
@@ -36,7 +36,7 @@ export async function dropwisePostCleanIntakeValveRuntime(at_valve = true, syrin
       await env.motion();
       if (env.current().device.value.resources.Z.resource_version === null && (await env.query.execute(env.queryRequest())).status !== Status.Succeeded)
         throw new Error("Dropwise post-clean Z query failed.");
-      const lower = DropwisePostCleanPositionContext.create(env.current()).decide();
+      const lower = DeliveredPostCleanPositionContext.create(env.current()).decide();
       if (lower.kind === TransferPositionDecisionKind.Advance) await env.advance(); else await env.motion();
     } finally { await env.pauseHeartbeat(); }
   }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { DropwisePostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-valve-transition.js";
-import type { DropwisePostCleanIntakePumpExecutionRequest } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { DeliveredPostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DeliveredPostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-valve-transition.js";
+import type { DeliveredPostCleanIntakePumpExecutionRequest } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
@@ -11,7 +11,7 @@ import { createWaterValveObservation, waterValveBinding } from "./water-valve.js
 import { waterPumpBinding } from "./water-pump.js";
 
 export function createDropwisePostCleanIntakePumpInput(completed_intake = false) {
-  const input = createDropwisePostCleanIntakeValveInput(completed_intake), valve = DropwisePostCleanIntakeValveReservation.create(input);
+  const input = createDropwisePostCleanIntakeValveInput(completed_intake), valve = DeliveredPostCleanIntakeValveReservation.create(input);
   const changes = valve.reservation.changes, settled = valve.settle({ ...input, task: changes[0].replacement, device: changes[1].replacement },
     waterValveBinding, createWaterValveObservation(valve), fixtureId(7930));
   const result = structuredClone({ ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, now_ms: 33000,
@@ -26,12 +26,12 @@ export function createDropwisePostCleanIntakePumpInput(completed_intake = false)
 
 export async function dropwisePostCleanIntakePumpRuntime(at_pump = true, initial: DropwiseCompletionInitial = {}) {
   const env = await dropwisePostCleanIntakeValveRuntime(true, 23, initial);
-  const request = (): DropwisePostCleanIntakePumpExecutionRequest => env.request();
+  const request = (): DeliveredPostCleanIntakePumpExecutionRequest => env.request();
   async function toPump() {
     env.resumeHeartbeat();
     try {
       await env.ping();
-      const result = await new DropwisePostCleanIntakeValveExecutor(env.options).execute(env.request());
+      const result = await new DeliveredPostCleanIntakeValveExecutor(env.options).execute(env.request());
       if (result.status !== WaterValveExecutionStatus.Succeeded) throw new Error(`Dropwise post-clean valve failed: ${result.code}`);
     } finally { await env.pauseHeartbeat(); }
   }

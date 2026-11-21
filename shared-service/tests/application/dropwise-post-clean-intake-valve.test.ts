@@ -8,11 +8,11 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
-import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
-import { DropwisePostCleanIntakeValveContext } from "../../src/application/actions/dropwise-post-clean-intake-valve-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
+import { DeliveredPostCleanIntakeValveContext } from "../../src/application/actions/delivered-post-clean-intake-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-valve-transition.js";
-import { dropwisePostCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import { DeliveredPostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-valve-transition.js";
+import { deliveredPostCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakeValveInput as fixture } from "../fixtures/dropwise-post-clean-intake-valve.js";
@@ -20,16 +20,16 @@ import { createWaterValveObservation as saved, waterValveBinding as binding } fr
 
 type Input = ReturnType<typeof fixture>;
 const validTask = createValidator(SimulationTaskEntitySchema);
-function current(input: Input, reservation: DropwisePostCleanIntakeValveReservation) {
+function current(input: Input, reservation: DeliveredPostCleanIntakeValveReservation) {
   return { ...input, task: reservation.reservation.changes[0].replacement, device: reservation.reservation.changes[1].replacement };
 }
 describe("滴加后置清洗首次取液阀候选", () => {
   it.each([false, true])("独立后置参数及两级预留成功进入 Aspirate，保持最终份与计量（已补取=%s）", completed => {
-    const input = fixture(completed), before = structuredClone(input), common = DropwisePostCleanContext.create(input), context = DropwisePostCleanIntakeValveContext.create(input);
-    const reservation = DropwisePostCleanIntakeValveReservation.create(input), pending = current(input, reservation), sources = dropwiseParent(input).dependency_versions.sources;
+    const input = fixture(completed), before = structuredClone(input), common = DeliveredPostCleanContext.create(input), context = DeliveredPostCleanIntakeValveContext.create(input);
+    const reservation = DeliveredPostCleanIntakeValveReservation.create(input), pending = current(input, reservation), sources = dropwiseParent(input).dependency_versions.sources;
     expect(sources).toHaveLength(completed ? 1 : 0); expect(common.progress).toEqual(context.actionProgress); expect(common.clean).toEqual(context.clean);
     expect(common.task).toEqual(context.task); expect(common.device).toEqual(context.device); expect(common.definition.snapshot).toEqual(input.task.value.snapshot);
-    expect(context.dependencies().sources).toEqual(sources); expect(dropwisePostCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
+    expect(context.dependencies().sources).toEqual(sources); expect(deliveredPostCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.resources).toEqual([DeviceResource.Valve]); expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve,
       params: { pulse_width_us: 800, settle_ms: 650, valve_version: input.device.value.liquid_path.valve.valve_version } });
     expect(input.task.value.snapshot.actions.pre_clean.intake_us).not.toBe(800); expect(input.task.value.snapshot.actions.transfer_valve?.intake_us).not.toBe(800);
@@ -65,18 +65,18 @@ describe("滴加后置清洗首次取液阀候选", () => {
   ];
   it.each(invalid)("%s 结构合法但业务失配时拒绝", (_name, mutate) => {
     const input = fixture(true); expect(mutate(input)).toBe(true); expect(validTask(input.task).valid).toBe(true);
-    expect(() => DropwisePostCleanIntakeValveReservation.create(input)).toThrow();
+    expect(() => DeliveredPostCleanIntakeValveReservation.create(input)).toThrow();
   });
   it("非空、Unknown、旧依赖和错误位置阻止准备", () => {
     for (const mutate of [(input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value, "liquid_path", createActionContext().device.value.liquid_path),
       (input: Input) => Reflect.set(input.device.value, "device_state_version", input.device.value.device_state_version + 1),
       (input: Input) => Reflect.set(input.device.value.resources.X.position, "value", 0)]) {
-      const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DropwisePostCleanIntakeValveReservation.create(input)).toThrow();
+      const input = fixture(); expect(mutate(input)).toBe(true); expect(() => DeliveredPostCleanIntakeValveReservation.create(input)).toThrow();
     }
   });
   it("错误输出、旧阀版本、稳定不足及 UNKNOWN 不结算", () => {
-    const input = fixture(), reservation = DropwisePostCleanIntakeValveReservation.create(input), pending = current(input, reservation);
+    const input = fixture(), reservation = DeliveredPostCleanIntakeValveReservation.create(input), pending = current(input, reservation);
     for (const field of ["applied_us", "valve_version", "settle_elapsed_ms"] as const) {
       const fact = saved(reservation), observation = fact.fact.observation;
       if (observation.kind !== ObservationKind.Terminal || observation.result.operation !== NativeOperation.Valve || observation.result.result_code !== TerminalCode.Ok)

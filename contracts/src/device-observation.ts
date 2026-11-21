@@ -39,6 +39,7 @@ export const CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next_p
   can_halt: Type.Boolean(), can_report_executed_steps: Type.Boolean(), ref_required: Type.Boolean(), min_position: nullable(Steps), max_position: nullable(Steps),
   max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
 export const CapabilityResultSchema = terminal(NativeOperation.Capabilities, CapabilityPayloadSchema);
+export const ReferenceResultSchema = terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) }));
 export const ArmResultSchema = terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode }));
 export const PlatformStateResultSchema = terminal(NativeOperation.State, platform);
 export const IdleHaltPayloadSchema = closed({ target_id: Type.Literal(0), state_version: ProtocolVersion, mode,
@@ -101,7 +102,7 @@ const terminalResult = Type.Union([
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   CapabilityResultSchema, IdleHaltResultSchema, confirmedPumpHalt, successfulAbort, unsuccessfulAbort, resultQuery,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
-  terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) })),
+  ReferenceResultSchema,
   ArmResultSchema,
   terminal(NativeOperation.Disarm, closed({ state_version: ProtocolVersion, mode })),
   terminal(NativeOperation.Recover, closed({ state_version: ProtocolVersion, mode })),

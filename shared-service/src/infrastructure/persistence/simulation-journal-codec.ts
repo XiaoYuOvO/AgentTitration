@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
-import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionProjectEventValidator } from "./vision-project-journal.js";
@@ -172,7 +172,7 @@ enum TitrationRefillRecordIssueCode { BindingMismatch = "titration_refill_servic
 enum TitrationReviewRecordIssueCode { BindingMismatch = "titration_review_service_instance_mismatch", EventMismatch = "titration_review_resolution_event_mismatch" }
 class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;

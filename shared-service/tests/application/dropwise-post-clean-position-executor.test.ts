@@ -12,7 +12,7 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DeliveredPostCleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { PostCleanPositionExecutor, PostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
@@ -107,7 +107,7 @@ describe("滴加后置清洗定位发送与重放", () => {
   it("UNKNOWN 保留原两级预留、最终份、预算及可信液路", async () => {
     const env = await setup();
     try {
-      await readyMove(env); const before = views(env), actor = new DropwisePostCleanPositionExecutor({ ...env.options, device: {
+      await readyMove(env); const before = views(env), actor = new DeliveredPostCleanPositionExecutor({ ...env.options, device: {
         snapshot: env.port.snapshot.bind(env.port), synchronize: env.port.synchronize.bind(env.port), withdraw: env.port.withdraw.bind(env.port), close: env.port.close.bind(env.port),
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownMove(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownMove(result.result) } : result) }; },
@@ -118,7 +118,7 @@ describe("滴加后置清洗定位发送与重放", () => {
   it("正式恢复保留真实预留及成功事实，拒绝旧结算", async () => {
     const env = await setup(), captured: SimulationPositionEffectDraft[] = [];
     try {
-      await readyMove(env); const before = views(env), request = env.request(), actor = new DropwisePostCleanPositionExecutor({ ...env.options, store: {
+      await readyMove(env); const before = views(env), request = env.request(), actor = new DeliveredPostCleanPositionExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) { const checked = validDraft(candidate); if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) { captured.push(checked.value);
           return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold dropwise post-clean settlement." }; } return env.writer.commit(candidate); },

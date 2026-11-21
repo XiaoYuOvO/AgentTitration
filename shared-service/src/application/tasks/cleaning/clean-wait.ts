@@ -10,7 +10,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { AddPreCleanContext, requireCleanContents, requirePreClean as check } from "../../actions/pre-clean-context.js";
 import { AddPostCleanContext } from "../../actions/post-clean-position.js";
-import { DropwisePostCleanContext } from "../../actions/dropwise-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
 import type { ActionContext } from "../../actions/action-command.js";
 import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
@@ -20,7 +20,7 @@ export type CleanWaitInput = Pick<ActionContext, "task" | "device" | "inventorie
 export type CleanWaitDecision = Readonly<{ kind: CleanWaitDecisionKind.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ kind: CleanWaitDecisionKind.Advance; draft: SimulationCleanWaitDraft }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
-type CleanContext = AddPreCleanContext | AddPostCleanContext | DropwisePostCleanContext;
+type CleanContext = AddPreCleanContext | AddPostCleanContext | DeliveredPostCleanContext;
 function sourceFor(context: CleanContext, inventories: CleanWaitInput["inventories"]) {
   const { definition } = context;
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
@@ -49,8 +49,8 @@ export function preparePostCleanWait(input: CleanWaitInput, commit_id: string, c
   const context = AddPostCleanContext.createFilled(input);
   return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
 }
-export function prepareDropwisePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
-  const context = DropwisePostCleanContext.createFilled(input);
+export function prepareDeliveredPostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
+  const context = DeliveredPostCleanContext.createFilled(input);
   return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
 }
 function prepareWait(input: CleanWaitInput, context: ReturnType<typeof contextFor>, commit_id: string, correlation: Correlation): CleanWaitDecision {

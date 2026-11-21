@@ -1,10 +1,19 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createValidator } from "../../contracts/src/validation.js";
 import { ExecuteMovesSchema, ExecutionStatusSchema, McpDetail, McpToolName } from "../src/mcp/schemas.js";
 import { createMcpServer } from "../src/mcp/server.js";
 
+import { createLocalServiceClient } from "../../shared-service/src/infrastructure/client/local-service-client.js";
+
+vi.mock("../../shared-service/src/infrastructure/client/local-service-client.js", async importOriginal => {
+  const original = await importOriginal<typeof import("../../shared-service/src/infrastructure/client/local-service-client.js")>();
+  return { ...original, createLocalServiceClient: vi.fn(async () => ({
+    service_instance_id: "11111111-1111-4111-8111-111111111111",
+    client: { request: vi.fn(async () => ({ kind: "response", status: 200, data: {} })) },
+  })) };
+});
 describe("MCP 工具发现与输入边界", () => {
   const clients: Client[] = [];
   afterEach(async () => { await Promise.all(clients.splice(0).map(client => client.close())); });
@@ -28,6 +37,17 @@ describe("MCP 工具发现与输入边界", () => {
     const validateStatus = createValidator(ExecutionStatusSchema), task_id = "11111111-1111-4111-8111-111111111111";
     expect(validateStatus({ task_id }).valid).toBe(true);
     expect(validateStatus({ task_id, detail: McpDetail.Logs, limit: 1 }).valid).toBe(true);
+  });
+  it("余液处置随恢复工具的请求转交服务", async () => {
+    const client = await connect(), task_id = "22222222-2222-4222-8222-222222222222", pause_id = "33333333-3333-4333-8333-333333333333";
+    const residue_disposition = { endpoint_event_id: "44444444-4444-4444-8444-444444444444", expected_device_state_version: 12,
+      syringe_volume_ml: 0, syringe_position_steps: 0, note: "已现场清空" };
+    const body = { expected_task_version: 3, expected_plan_revision: 1, pause_id, residue_disposition };
+    const result = await client.callTool({ name: McpToolName.ResumeExecution,
+      arguments: { task_id, service_instance_id: "11111111-1111-4111-8111-111111111111", ...body } });
+    expect(result.isError).toBeFalsy();
+    const connected = await vi.mocked(createLocalServiceClient).mock.results.at(-1)?.value;
+    expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "POST", path: `/tasks/${task_id}/resume`, body }));
   });
   it.each([
     { detail: McpDetail.Logs, wait_timeout_ms: 0 },

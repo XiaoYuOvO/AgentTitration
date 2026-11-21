@@ -1,5 +1,5 @@
 import type { ActionType } from "../../../../../contracts/src/plan.js";
-import { addDispenseLiftPolicy, addIntakeLiftPolicy, addSourcePositionPolicy, addTargetPositionPolicy, dropwiseDispenseLiftPolicy, dropwiseIntakeLiftPolicy, dropwisePostCleanPostLiftPolicy, dropwisePostCleanPositionPolicy, dropwisePostCleanQueryPolicy, dropwiseSourcePositionPolicy, dropwiseTargetPositionPolicy, postCleanPostLiftPolicy, postCleanPositionPolicy, postCleanQueryPolicy, preCleanPositionPolicy, shakePositionPolicy, standaloneCleanPostLiftPolicy, standaloneCleanPositionPolicy, standaloneCleanQueryPolicy, titrationEndpointLiftPolicy, titrationIntakeLiftPolicy, titrationSourcePositionPolicy, titrationTargetPositionPolicy, waterPositionPolicy } from "./position-execution-policy.js";
+import { addDispenseLiftPolicy, addIntakeLiftPolicy, addSourcePositionPolicy, addTargetPositionPolicy, dropwiseDispenseLiftPolicy, dropwiseIntakeLiftPolicy, deliveredPostCleanPostLiftPolicy, deliveredPostCleanPositionPolicy, deliveredPostCleanQueryPolicy, dropwiseSourcePositionPolicy, dropwiseTargetPositionPolicy, postCleanPostLiftPolicy, postCleanPositionPolicy, postCleanQueryPolicy, preCleanPositionPolicy, shakePositionPolicy, standaloneCleanPostLiftPolicy, standaloneCleanPositionPolicy, standaloneCleanQueryPolicy, titrationEndpointLiftPolicy, titrationIntakeLiftPolicy, titrationSourcePositionPolicy, titrationTargetPositionPolicy, waterPositionPolicy } from "./position-execution-policy.js";
 import type { PositionAdvanceRequest, PositionExecutionRequest, PositionQueryRequest } from "./position-execution.js";
 import { PositionExecutor } from "./position-executor.js";
 import { PositionQueryExecutor } from "./position-query-executor.js";
@@ -62,19 +62,19 @@ export class DropwiseIntakeLiftExecutor extends PositionExecutor<ActionType.Drop
   constructor(options: WaterPositionExecutorOptions) { super(options, dropwiseIntakeLiftPolicy); }
 }
 
-export type DropwisePostCleanPostLiftExecutionRequest = PositionExecutionRequest<ActionType.Dropwise>;
-export class DropwisePostCleanPostLiftExecutor extends PositionExecutor<ActionType.Dropwise> {
-  constructor(options: WaterPositionExecutorOptions) { super(options, dropwisePostCleanPostLiftPolicy); }
+export type DeliveredPostCleanPostLiftExecutionRequest = PositionExecutionRequest<ActionType.Dropwise | ActionType.Titrate>;
+export class DeliveredPostCleanPostLiftExecutor extends PositionExecutor<ActionType.Dropwise | ActionType.Titrate> {
+  constructor(options: WaterPositionExecutorOptions) { super(options, deliveredPostCleanPostLiftPolicy); }
 }
 
-export type DropwisePostCleanPositionExecutionRequest = PositionExecutionRequest<ActionType.Dropwise>;
-export type DropwisePostCleanPositionAdvanceRequest = PositionAdvanceRequest<ActionType.Dropwise>;
-export type DropwisePostCleanPositionQueryRequest = PositionQueryRequest<ActionType.Dropwise>;
-export class DropwisePostCleanPositionExecutor extends PositionExecutor<ActionType.Dropwise> {
-  constructor(options: WaterPositionExecutorOptions) { super(options, dropwisePostCleanPositionPolicy); }
+export type DeliveredPostCleanPositionExecutionRequest = PositionExecutionRequest<ActionType.Dropwise | ActionType.Titrate>;
+export type DeliveredPostCleanPositionAdvanceRequest = PositionAdvanceRequest<ActionType.Dropwise | ActionType.Titrate>;
+export type DeliveredPostCleanPositionQueryRequest = PositionQueryRequest<ActionType.Dropwise | ActionType.Titrate>;
+export class DeliveredPostCleanPositionExecutor extends PositionExecutor<ActionType.Dropwise | ActionType.Titrate> {
+  constructor(options: WaterPositionExecutorOptions) { super(options, deliveredPostCleanPositionPolicy); }
 }
-export class DropwisePostCleanPositionQueryExecutor extends PositionQueryExecutor<ActionType.Dropwise> {
-  constructor(options: WaterPositionExecutorOptions) { super(options, dropwisePostCleanQueryPolicy); }
+export class DeliveredPostCleanPositionQueryExecutor extends PositionQueryExecutor<ActionType.Dropwise | ActionType.Titrate> {
+  constructor(options: WaterPositionExecutorOptions) { super(options, deliveredPostCleanQueryPolicy); }
 }
 
 export type DropwiseSourcePositionExecutionRequest = PositionExecutionRequest<ActionType.Dropwise>;

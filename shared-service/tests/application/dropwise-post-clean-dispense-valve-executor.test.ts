@@ -15,8 +15,8 @@ import { ValveContextErrorCode } from "../../src/application/actions/valve-conte
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwisePostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwisePostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DeliveredPostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DeliveredPostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -59,7 +59,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
     const env = await setup();
     try {
       await env.pauseHeartbeat(); const before = views(env), configuration = before.task.value.snapshot.actions.post_clean;
-      const actor = new DropwisePostCleanDispenseValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+      const actor = new DeliveredPostCleanDispenseValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");
       expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: 23 });
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(before.task.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null } });
@@ -83,7 +83,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
     } finally { await env.close(); }
   }, 90000);
   it("未到期、旧请求和旧入口拒绝，reserve同步前零发送", async () => {
-    const env = await setup(false), actor = new DropwisePostCleanDispenseValveExecutor(env.options), entered = gate(), released = gate();
+    const env = await setup(false), actor = new DeliveredPostCleanDispenseValveExecutor(env.options), entered = gate(), released = gate();
     try {
       await env.pauseHeartbeat(); const submit = vi.spyOn(env.port, "submit"), oldRequest = env.request(), waiting = views(env), bytes = Buffer.from(env.files.bytes);
       expect(env.options.now()).toBeLessThan(env.deadline);
@@ -94,7 +94,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
         { ...request, identity: { ...request.identity, action_id: randomUUID() } }])
         expect(await actor.execute(invalid)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       for (const old of [new DropwiseIntakeValveExecutor(env.options), new DropwiseDispenseValveExecutor(env.options),
-        new DropwisePostCleanIntakeValveExecutor(env.options), new PostCleanDispenseValveExecutor(env.options)]) {
+        new DeliveredPostCleanIntakeValveExecutor(env.options), new PostCleanDispenseValveExecutor(env.options)]) {
         expect(await old.execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(old.status().blocked).toBe(false);
       }
       expect(actor.status().blocked).toBe(false); expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
     } finally { released.release(); await env.close(); }
   }, 90000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保留相应发布状态并阻塞", async failedPhase => {
-    const env = await setup(), actor = new DropwisePostCleanDispenseValveExecutor(env.options);
+    const env = await setup(), actor = new DeliveredPostCleanDispenseValveExecutor(env.options);
     try {
       await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit");
       env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };
@@ -117,7 +117,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
   it("UNKNOWN保存后保留双pending、已填充清洗液和最终份预算库存", async () => {
     const env = await setup();
     try {
-      const before = views(env), actor = new DropwisePostCleanDispenseValveExecutor({ ...env.options, device: {
+      const before = views(env), actor = new DeliveredPostCleanDispenseValveExecutor({ ...env.options, device: {
         snapshot: env.port.snapshot.bind(env.port), synchronize: env.port.synchronize.bind(env.port), withdraw: env.port.withdraw.bind(env.port), close: env.port.close.bind(env.port),
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownValve(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
@@ -128,7 +128,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
   it("恢复保留真实阀预留和成功事实，拒绝旧结算", async () => {
     const env = await setup(), captured: SimulationValveEffectDraft[] = [];
     try {
-      const before = views(env), request = env.request(), actor = new DropwisePostCleanDispenseValveExecutor({ ...env.options, store: {
+      const before = views(env), request = env.request(), actor = new DeliveredPostCleanDispenseValveExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) { const checked = validDraft(candidate); if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) { captured.push(checked.value);
           return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold dropwise post-clean dispense valve settlement." }; } return env.writer.commit(candidate); },

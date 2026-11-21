@@ -19,6 +19,8 @@ class ResidueValidator<S extends TSchema> extends TitrationOperationValidator<S>
 class CompleteValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.Complete; }
 class UnknownDoseValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PauseUnknownDose; }
 class VisionWindowPauseValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PauseVisionWindow; }
+class DispositionValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.DisposeResidue; }
+class CleanCycleValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.ContinuePostClean; }
 enum TitrationValidationIssue { UnsupportedOperation = "unsupported_titration_lifecycle_operation" }
 function operationOf(input: unknown): string | undefined {
   if (input === null || typeof input !== "object" || !("payload" in input)) return undefined;
@@ -26,7 +28,7 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema, R extends TSchema, F extends TSchema, V extends TSchema, S extends TSchema, U extends TSchema, C extends TSchema, P extends TSchema, W extends TSchema>(inspect: I, intake: T, target: R, refill: F, review: V, resolution: S, residue: U, complete: C, unknownDose: P, windowPause: W) {
+export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema, R extends TSchema, F extends TSchema, V extends TSchema, S extends TSchema, U extends TSchema, C extends TSchema, P extends TSchema, W extends TSchema, D extends TSchema, Q extends TSchema>(inspect: I, intake: T, target: R, refill: F, review: V, resolution: S, residue: U, complete: C, unknownDose: P, windowPause: W, disposition: D, cleanCycle: Q) {
   const branches = Object.freeze({
     [TitrationLifecycleOperation.Inspect]: new InspectValidator(inspect),
     [TitrationLifecycleOperation.PrepareIntake]: new IntakeValidator(intake),
@@ -35,12 +37,14 @@ export function createTitrationLifecycleValidator<I extends TSchema, T extends T
     [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartValidator(review),
     [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionValidator(resolution),
     [TitrationLifecycleOperation.CheckResidue]: new ResidueValidator(residue),
+    [TitrationLifecycleOperation.DisposeResidue]: new DispositionValidator(disposition),
+    [TitrationLifecycleOperation.ContinuePostClean]: new CleanCycleValidator(cleanCycle),
     [TitrationLifecycleOperation.Complete]: new CompleteValidator(complete),
     [TitrationLifecycleOperation.PauseUnknownDose]: new UnknownDoseValidator(unknownDose),
     [TitrationLifecycleOperation.PauseVisionWindow]: new VisionWindowPauseValidator(windowPause),
   } satisfies Record<TitrationLifecycleOperation, TitrationOperationValidator<TSchema>>);
   const validators = new Map<string, (typeof branches)[TitrationLifecycleOperation]>(Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<R> | Static<F> | Static<V> | Static<S> | Static<U> | Static<C> | Static<P> | Static<W>> => {
+  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<R> | Static<F> | Static<V> | Static<S> | Static<U> | Static<C> | Static<P> | Static<W> | Static<D> | Static<Q>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: TitrationValidationIssue.UnsupportedOperation, message: "Unsupported titration lifecycle operation." }] };

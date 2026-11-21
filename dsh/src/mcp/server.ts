@@ -266,7 +266,7 @@ class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
 }
 class ResumeExecutionTool extends ToolHandler<typeof ResumeControlSchema> {
   readonly name = McpToolName.ResumeExecution;
-  readonly description = "按当前任务状态恢复执行。滴定视觉窗口恢复另需计划修订和暂停标识。";
+  readonly description = "恢复任务。滴定恢复需计划修订和暂停标识；终点有已知余液时，还需提交现场清空声明。";
   constructor(connect: Connect) { super(ResumeControlSchema, connect); }
   override execute(input: Static<typeof ResumeControlSchema>, signal: AbortSignal): Promise<CallToolResult> {
     return submitTaskControl(this.connect, input, TaskCommitOperation.Resume, signal);

@@ -1,4 +1,6 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
+import { CleanStage, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -16,7 +18,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import { nextPositionVersion as next, requirePosition as check } from "../primitives/position-transition-support.js";
 
 export type TitrationCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; now_ms: number }>;
@@ -28,7 +30,7 @@ function endpointProgress(task: SimulationTaskEntity, saved: SavedFinalReviewRes
   const prior = saved.commit.changes[0].replacement.value.progress;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
   check(progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.PostClean);
-  check(progress.clean_progress === null && progress.transfer_progress === null && progress.pending_unit_id === null);
+  check(progress.transfer_progress === null && progress.pending_unit_id === null);
   check(progress.dose_epoch === null && progress.active_segment === null && progress.reserved_steps === "0");
   check(task.value.budgets.every(budget => budget.reserved_steps === "0"));
   check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && prior?.action === ActionType.Titrate);
@@ -44,26 +46,34 @@ function emptyStoppedPath(device: SimulationDeviceEntity) {
   check(liquid_path.knowledge === StateCertainty.Known && liquid_path.syringe_contents.value.volume_nl.numerator === "0");
   return liquid_path;
 }
-function completeDevice(device: SimulationDeviceEntity, action_id: string, event_id: string): SimulationDeviceEntity {
+function completeDevice(device: SimulationDeviceEntity, action_id: string, event_id: string, cleaned: boolean): SimulationDeviceEntity {
   const path = emptyStoppedPath(device), version = next(path.version);
-  const skip_basis = path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
+  const skip_basis = !cleaned && path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
   return { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
-    liquid_path: { ...path, version, skip_basis, last_completed_action: { action: ActionType.Titrate, action_id, event_id },
+    liquid_path: { ...path, ...(cleaned && { last_source: null, invalidated_by: null }), version, skip_basis, last_completed_action: { action: ActionType.Titrate, action_id, event_id },
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } };
 }
 export function completeTitration({ task, device }: Current, endpoint: SavedFinalReviewResolution, lift: LiftBasis,
   identity: TitrationCompletionIdentity): TitrationCompletionDraft {
-  check(sameValue(task, lift.task) && sameValue(device, lift.device));
+  check(matchesPublishedEntity(task, lift.task) && matchesPublishedEntity(device, lift.device));
   check(endpoint.commit.payload.binding.device_id === device.entity_id && endpoint.commit.correlation.task_id === task.entity_id);
   const actionProgress = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
   const action = definition?.plan.move_list[task.value.action_index];
-  check(action?.action === ActionType.Titrate && (action.post_clean_count ?? 0) === 0);
-  check(sameValue(actionProgress.dependency_versions, intakeDependencyVersions(device, actionProgress.dependency_versions.sources)));
+  check(action?.action === ActionType.Titrate && definition !== undefined);
+  const count = action.post_clean_count, clean = actionProgress.clean_progress;
+  if (count > 0) {
+    check(clean?.stage === CleanStage.Done && clean.cycle_count === count && clean.cycle_index + 1 === count && clean.pending_unit_id === null
+      && clean.waste_id === definition.snapshot.actions.post_clean.waste_id);
+    const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
+    check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps));
+  } else check(clean === null);
+  const dependencies = count > 0 ? parallelPumpDependencyVersions : intakeDependencyVersions;
+  check(sameValue(actionProgress.dependency_versions, dependencies(device, actionProgress.dependency_versions.sources)));
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
   const updated_at = new Date(identity.now_ms).toISOString(), last = task.value.action_index + 1 === task.value.plan.move_list.length;
-  const completedDevice = completeDevice(device, actionProgress.action_id, identity.commit_id);
+  const completedDevice = completeDevice(device, actionProgress.action_id, identity.commit_id, count > 0);
   const progress = { ...actionProgress, stage: TitrationStage.Done, completed: true, node_index: next(actionProgress.node_index),
-    dependency_versions: intakeDependencyVersions(completedDevice, actionProgress.dependency_versions.sources) };
+    dependency_versions: dependencies(completedDevice, actionProgress.dependency_versions.sources) };
   const endpoint_event_id = endpoint.receipt.event_id, lift_event_id = lift.receipt.event_id;
   const checked = validate({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { ...endpoint.commit.correlation, operation_id: identity.operation_id }, input_event_ids: [endpoint_event_id, lift_event_id], settlement_keys: [],

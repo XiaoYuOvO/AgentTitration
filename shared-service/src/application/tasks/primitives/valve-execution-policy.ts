@@ -1,6 +1,7 @@
+import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { AddIntakeValveReservation } from "../transfer/add-intake-valve-transition.js";
-import { DropwisePostCleanDispenseValveReservation } from "../cleaning/dropwise-post-clean-dispense-valve-transition.js";
-import { DropwisePostCleanIntakeValveReservation } from "../cleaning/dropwise-post-clean-intake-valve-transition.js";
+import { DeliveredPostCleanDispenseValveReservation } from "../cleaning/delivered-post-clean-dispense-valve-transition.js";
+import { DeliveredPostCleanIntakeValveReservation } from "../cleaning/delivered-post-clean-intake-valve-transition.js";
 import { DropwiseIntakeValveReservation } from "../transfer/dropwise-intake-valve-transition.js";
 import { TitrationDispenseValveReservation } from "../titration/titration-dispense-valve-transition.js";
 import { TitrationIntakeValveReservation } from "../titration/titration-intake-valve-transition.js";
@@ -119,30 +120,30 @@ class DropwiseDispenseValvePolicy extends ValveExecutionPolicy<ActionType.Dropwi
       && progress.action_index === request.identity.action_index && progress.transfer_progress?.node_id === request.identity.node_id;
   }
 }
-class DropwisePostCleanIntakeValvePolicy extends ValveExecutionPolicy<ActionType.Dropwise> {
-  override createReservation(input: ValveInput): DropwisePostCleanIntakeValveReservation { return DropwisePostCleanIntakeValveReservation.create(input); }
-  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+class DeliveredPostCleanIntakeValvePolicy extends ValveExecutionPolicy<ActionType.Dropwise | ActionType.Titrate> {
+  override createReservation(input: ValveInput): DeliveredPostCleanIntakeValveReservation { return DeliveredPostCleanIntakeValveReservation.create(input); }
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+    return isDeliveredCleanProgress(progress, request.identity)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.IntakeValve;
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
-class DropwisePostCleanDispenseValvePolicy extends ValveExecutionPolicy<ActionType.Dropwise> {
-  override createReservation(input: ValveInput): DropwisePostCleanDispenseValveReservation { return DropwisePostCleanDispenseValveReservation.create(input); }
-  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
+class DeliveredPostCleanDispenseValvePolicy extends ValveExecutionPolicy<ActionType.Dropwise | ActionType.Titrate> {
+  override createReservation(input: ValveInput): DeliveredPostCleanDispenseValveReservation { return DeliveredPostCleanDispenseValveReservation.create(input); }
+  override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
+    return isDeliveredCleanProgress(progress, request.identity)
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.DispenseValve;
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError || error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
-export const dropwisePostCleanDispenseValvePolicy = Object.freeze(new DropwisePostCleanDispenseValvePolicy());
-export const dropwisePostCleanIntakeValvePolicy = Object.freeze(new DropwisePostCleanIntakeValvePolicy());
+export const deliveredPostCleanDispenseValvePolicy = Object.freeze(new DeliveredPostCleanDispenseValvePolicy());
+export const deliveredPostCleanIntakeValvePolicy = Object.freeze(new DeliveredPostCleanIntakeValvePolicy());
 export const dropwiseDispenseValvePolicy = Object.freeze(new DropwiseDispenseValvePolicy());
 class AddDispenseValvePolicy extends ValveExecutionPolicy<ActionType.Add> {
   override createReservation(input: ValveInput): AddDispenseValveReservation { return AddDispenseValveReservation.create(input); }
@@ -184,4 +185,4 @@ export const preCleanValvePolicy = Object.freeze(new PreCleanValvePolicy());
 export const standaloneCleanIntakeValvePolicy = Object.freeze(new StandaloneCleanIntakeValvePolicy());
 export const standaloneCleanDispenseValvePolicy = Object.freeze(new StandaloneCleanDispenseValvePolicy());
 
-export type ValveReservation = TitrationDispenseValveReservation | TitrationIntakeValveReservation | DropwisePostCleanDispenseValveReservation | DropwisePostCleanIntakeValveReservation | DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;
+export type ValveReservation = TitrationDispenseValveReservation | TitrationIntakeValveReservation | DeliveredPostCleanDispenseValveReservation | DeliveredPostCleanIntakeValveReservation | DropwiseDispenseValveReservation | DropwiseIntakeValveReservation | WaterValveReservation | CleanValveReservation | AddIntakeValveReservation | AddDispenseValveReservation | StandaloneCleanIntakeValveReservation | StandaloneCleanDispenseValveReservation;

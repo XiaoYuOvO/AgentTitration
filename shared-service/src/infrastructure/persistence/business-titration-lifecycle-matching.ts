@@ -1,3 +1,5 @@
+import { disposeTitrationResidue } from "../../application/tasks/titration/dispose-titration-residue.js";
+import { prepareDeliveredPostCleanCycleCommit } from "../../application/tasks/cleaning/delivered-post-clean-cycle.js";
 import { TitrationIntakeError } from "../../application/tasks/titration/titration-intake-context.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
@@ -11,6 +13,9 @@ import { prepareFinalReviewResolution } from "../../application/tasks/core/resol
 import { prepareTitrationResidue } from "../../application/tasks/titration/prepare-titration-residue.js";
 import { completeTitration } from "../../application/tasks/core/complete-titration.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { ObservationKind } from "../../../../contracts/src/journal.js";
+import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { pauseUnknownTitrationDose } from "../../application/tasks/titration/pause-unknown-titration-dose.js";
 import { pauseTitrationVisionWindow } from "../../application/tasks/core/pause-titration-vision-window.js";
@@ -91,6 +96,37 @@ class ResidueMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperati
     }));
   }
 }
+class DispositionMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.DisposeResidue> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.DisposeResidue]): boolean {
+    const { payload, correlation } = draft, endpoint = state.windows.readEndpoint(payload.disposition.endpoint_event_id);
+    const task = state.entities.get(`task/${correlation.task_id}`), device = state.entities.get(`device/${payload.device_id}`);
+    return endpoint?.commit.payload.binding.task_id === correlation.task_id && endpoint.commit.payload.binding.device_id === payload.device_id
+      && endpoint.commit.payload.binding.action_id === correlation.action_id && task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device
+      && this.matchesPosition(state, draft, device.value.communication_generation)
+      && sameValue(draft, disposeTitrationResidue(task, device, payload, draft.commit_id, correlation));
+  }
+  private matchesPosition(state: State, draft: CommitMap[TitrationLifecycleOperation.DisposeResidue], generation: string | null): boolean {
+    const { correlation, payload, input_event_ids } = draft, evidence = input_event_ids[1];
+    if (!evidence) return payload.verified_device_state_version === payload.disposition.expected_device_state_version;
+    const fact = state.facts.get(evidence)?.draft;
+    if (fact?.event_type !== JournalEventType.DeviceObservation) return false;
+    const { observation } = fact.payload;
+    return fact.correlation.task_id === correlation.task_id && fact.correlation.action_id === correlation.action_id
+      && fact.correlation.request_id === correlation.request_id && fact.correlation.session_id === correlation.session_id
+      && fact.correlation.purpose === correlation.purpose && fact.payload.observed_communication_generation === generation
+      && observation.kind === ObservationKind.ResourceState && observation.resource === DeviceResource.Syringe && !observation.state.busy
+      && observation.state.ref_kind === ReferenceKind.Manual && observation.state.estimated_steps === payload.disposition.syringe_position_steps;
+  }
+}
+class CleanCycleMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.ContinuePostClean> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.ContinuePostClean]): boolean {
+    const { payload, correlation } = draft;
+    const task = state.entities.get(`task/${correlation.task_id}`), device = state.entities.get(`device/${payload.device_id}`), inventory = state.entities.get(`inventory/${payload.inventory_id}`);
+    return task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device && inventory?.entity_kind === EntityKind.Inventory
+      && sameValue(draft, prepareDeliveredPostCleanCycleCommit({ task, device, inventories: [inventory], now_ms: payload.now_ms },
+        { ...payload, commit_id: draft.commit_id, operation_id: correlation.operation_id, correlation }));
+  }
+}
 class CompleteMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.Complete> {
   override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.Complete]): boolean {
     const { endpoint_event_id, lift_event_id, device_id, now_ms } = draft.payload;
@@ -134,6 +170,7 @@ const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycl
   [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionMatcher(),
   [TitrationLifecycleOperation.CheckResidue]: new ResidueMatcher(),
   [TitrationLifecycleOperation.Complete]: new CompleteMatcher(),
+  [TitrationLifecycleOperation.DisposeResidue]: new DispositionMatcher(), [TitrationLifecycleOperation.ContinuePostClean]: new CleanCycleMatcher(),
   [TitrationLifecycleOperation.PauseUnknownDose]: new UnknownDoseMatcher(),
   [TitrationLifecycleOperation.PauseVisionWindow]: new VisionWindowPauseMatcher(),
 });
