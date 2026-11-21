@@ -19,7 +19,7 @@ class Reader {
 }
 class PositionReader extends Reader {
   override capture(input: PreCleanInput, fixed: ValidatedTaskDefinition) { return AddCleanPositionContext.create(input, fixed); }
-  override position(context: Captured) { return AddCleanPositionContext.create(context, context.definition).decide(); }
+  override position(context: Captured) { return AddCleanPositionContext.fromParent(context).decide(); }
 }
 class DoneReader extends PositionReader {
   override capture(input: PreCleanInput, fixed: ValidatedTaskDefinition) {

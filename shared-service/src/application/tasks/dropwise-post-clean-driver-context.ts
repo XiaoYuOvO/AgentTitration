@@ -22,7 +22,7 @@ abstract class Reader {
 }
 class PositionReader extends Reader {
   override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition) { return DropwisePostCleanContext.create(input, fixed); }
-  override position(context: Captured) { return DropwisePostCleanPositionContext.create(context, context.definition).decide(); }
+  override position(context: Captured) { return DropwisePostCleanPositionContext.fromParent(context).decide(); }
 }
 class IntakeReader extends Reader { override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition) { return DropwisePostCleanContext.createIntake(input, fixed); } }
 class FilledReader extends Reader { override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition) { return DropwisePostCleanContext.createFilled(input, fixed); } }
@@ -33,7 +33,7 @@ class LiftReader extends Reader {
     const clean = input.task.value.progress?.action === ActionType.Dropwise ? input.task.value.progress.clean_progress : null; check(clean !== null);
     return clean.cycle_index + 1 < clean.cycle_count ? DropwisePostCleanContext.createCycle(input, fixed) : DropwisePostCleanContext.createLiftAfter(input, fixed);
   }
-  override position(context: Captured) { return DropwisePostCleanLiftAfterContext.create(context, context.definition).decide(); }
+  override position(context: Captured) { return DropwisePostCleanLiftAfterContext.fromParent(context).decide(); }
 }
 class DoneReader extends Reader {
   override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition): Captured {

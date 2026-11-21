@@ -1,4 +1,4 @@
-import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
+import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
@@ -19,7 +19,6 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 export type AddTargetParent = Extract<AddProgress, { completed: false }>;
 export type AddTargetPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddTargetParent }>;
@@ -52,9 +51,12 @@ function validateSource(definition: ValidatedTaskDefinition, { parent, transfer,
   check(captured.length === 1 && captured[0]?.source_id === source.source_id && captured[0].batch_id === source.batch_id
     && captured[0].source_version === source.version && captured[0].inventory_id === source.source_id);
 }
-export class AddTargetContext {
-  protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: AddTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
+export class AddTargetContext extends TransferPositionContextBase<AddTargetParent> {
+  protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
+    progress: AddTargetParent, transfer: TransferProgress, readonly target_tube: number) {
+    super(definition, task, device, progress, transfer);
+    Object.freeze(this);
+  }
   static create(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Target, fixed); }
   static createDispense(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed); }
   static createDispenseLift(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed, true); }
@@ -65,13 +67,8 @@ export class AddTargetContext {
     validateBatch(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new AddTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
-  get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
-  dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
-  protected pause(reason: PauseReason.DeviceUnknown | PauseReason.DeviceNotReady | PauseReason.PreconditionFailed): AddTargetPositionDecision {
-    const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
-    return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
-  }
-  preconditionFailure(): AddTargetPositionDecision | null {
+  override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
+  override preconditionFailure(): AddTargetPositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
     if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);

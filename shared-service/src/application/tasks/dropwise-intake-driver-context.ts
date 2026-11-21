@@ -24,14 +24,14 @@ abstract class StageReader {
 }
 class SourceReader extends StageReader {
   override capture(input: DropwiseSourceInput, fixed: ValidatedTaskDefinition) { return DropwiseSourceContext.create(input, fixed); }
-  override position(context: DropwiseSourceContext) { return DropwiseSourcePositionContext.create(context, context.definition).decide(); }
+  override position(context: DropwiseSourceContext) { return DropwiseSourcePositionContext.fromParent(context).decide(); }
 }
 class PumpReader extends StageReader {
   override capture(input: DropwiseSourceInput, fixed: ValidatedTaskDefinition) { return DropwiseSourceContext.createAspirate(input, fixed); }
 }
 class LiftReader extends StageReader {
   override capture(input: DropwiseSourceInput, fixed: ValidatedTaskDefinition) { return DropwiseSourceContext.createIntakeLift(input, fixed); }
-  override position(context: DropwiseSourceContext) { return DropwiseIntakeLiftContext.create(context, context.definition).decide(); }
+  override position(context: DropwiseSourceContext) { return DropwiseIntakeLiftContext.fromParent(context).decide(); }
 }
 const source = new SourceReader(), lift = new LiftReader();
 const readers: Readonly<Record<TransferStage, StageReader>> = Object.freeze({

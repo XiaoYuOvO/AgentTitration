@@ -20,7 +20,7 @@ type Decision = PositionMotionDecision & Readonly<{ next_progress: DropwisePostC
 const validProgress = createValidator(DropwiseProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class DropwisePostCleanPositionContext {
-  private constructor(private readonly current: DropwisePostCleanContext, readonly stage: Stage) { Object.freeze(this); }
+  private constructor(private readonly current: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">, readonly stage: Stage) { Object.freeze(this); }
   get definition() { return this.current.definition; }
   get task() { return this.current.task; }
   get device() { return this.current.device; }
@@ -28,7 +28,10 @@ export class DropwisePostCleanPositionContext {
   get clean() { return this.current.clean; }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanPositionContext {
-    const context = DropwisePostCleanContext.create(input, fixed); check(isStage(context.clean.stage));
+    return this.fromParent(DropwisePostCleanContext.create(input, fixed));
+  }
+  static fromParent(context: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">): DropwisePostCleanPositionContext {
+    check(isStage(context.clean.stage));
     return new DropwisePostCleanPositionContext(context, context.clean.stage);
   }
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }

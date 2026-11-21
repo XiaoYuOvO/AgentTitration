@@ -19,8 +19,8 @@ class Reader {
   validate(_context: Input): void {}
   position(_context: Input): PositionMotionDecision { throw new CleanDriverError(Code.InvalidState); }
 }
-class PositionReader extends Reader { override position(context: Input) { return StandaloneCleanPositionContext.create(context, context.definition).decide(); } }
-class LiftReader extends Reader { override position(context: Input) { return StandaloneCleanLiftAfterContext.create(context, context.definition).decide(); } }
+class PositionReader extends Reader { override position(context: Input) { return StandaloneCleanPositionContext.fromParent(context).decide(); } }
+class LiftReader extends Reader { override position(context: Input) { return StandaloneCleanLiftAfterContext.fromParent(context).decide(); } }
 class DoneReader extends Reader { override validate(context: Input) { StandaloneCleanCompletionContext.create(context); } }
 const positioning = new PositionReader(), liquid = new Reader();
 const readers: Readonly<Record<CleanStage, Reader>> = Object.freeze({

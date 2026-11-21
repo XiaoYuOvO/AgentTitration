@@ -23,7 +23,7 @@ abstract class StageReader {
 }
 class TargetReader extends StageReader {
   override capture(input: DropwiseTargetInput, fixed: ValidatedTaskDefinition) { return DropwiseTargetContext.create(input, fixed); }
-  override position(context: DropwiseTargetContext) { return DropwiseTargetPositionContext.create(context, context.definition).decide(); }
+  override position(context: DropwiseTargetContext) { return DropwiseTargetPositionContext.fromParent(context).decide(); }
 }
 class PumpReader extends StageReader {
   override capture(input: DropwiseTargetInput, fixed: ValidatedTaskDefinition) { return DropwiseTargetContext.createDispense(input, fixed); }

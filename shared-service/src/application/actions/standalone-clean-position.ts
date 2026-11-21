@@ -25,7 +25,10 @@ export class StandaloneCleanPositionContext {
   get progress() { return this.base.progress; }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.progress.waste_id } as const; }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanPositionContext {
-    const context = StandaloneCleanContext.create(input, fixed), progress = context.progress;
+    return this.fromParent(StandaloneCleanContext.create(input, fixed));
+  }
+  static fromParent(context: StandaloneCleanContext): StandaloneCleanPositionContext {
+    const progress = context.progress;
     check(isStage(progress.stage) && progress.cycle_index === 0 && progress.deadline_at === null);
     return new StandaloneCleanPositionContext(context, progress.stage);
   }

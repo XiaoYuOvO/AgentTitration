@@ -100,7 +100,10 @@ export class AddPostCleanContext {
 }
 export class PostCleanPositionContext extends AddCleanPositionContext {
   static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanPositionContext {
-    const context = AddPostCleanContext.create(input, fixed), stage = context.clean.stage;
+    return this.fromParent(AddPostCleanContext.create(input, fixed));
+  }
+  static override fromParent(context: AddPostCleanContext): PostCleanPositionContext {
+    const stage = context.clean.stage;
     check(stage === CleanStage.Inspect || stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower);
     return new PostCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, stage);
   }

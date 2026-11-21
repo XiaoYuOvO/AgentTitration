@@ -18,7 +18,10 @@ export class StandaloneCleanLiftAfterContext {
   get device() { return this.base.device; }
   get progress() { return this.base.progress; }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanLiftAfterContext {
-    const context = StandaloneCleanContext.create(input, fixed), progress = context.progress;
+    return this.fromParent(StandaloneCleanContext.create(input, fixed));
+  }
+  static fromParent(context: StandaloneCleanContext): StandaloneCleanLiftAfterContext {
+    const progress = context.progress;
     check(progress.stage === CleanStage.LiftAfter && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
     return new StandaloneCleanLiftAfterContext(context);
   }

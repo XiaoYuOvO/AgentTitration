@@ -22,7 +22,7 @@ abstract class Reader {
 }
 class PositionReader extends Reader {
   override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.create(input, fixed); }
-  override position(context: Captured) { return PostCleanPositionContext.create(context, context.definition).decide(); }
+  override position(context: Captured) { return PostCleanPositionContext.fromParent(context).decide(); }
 }
 class IntakeReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createIntake(input, fixed); } }
 class FilledReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createFilled(input, fixed); } }
@@ -33,7 +33,7 @@ class LiftReader extends Reader {
     const clean = input.task.value.progress?.action === ActionType.Add ? input.task.value.progress.clean_progress : null; check(clean !== null);
     return clean.cycle_index + 1 < clean.cycle_count ? AddPostCleanContext.createCycle(input, fixed) : AddPostCleanContext.createLiftAfter(input, fixed);
   }
-  override position(context: Captured) { return PostCleanLiftAfterContext.create(context, context.definition).decide(); }
+  override position(context: Captured) { return PostCleanLiftAfterContext.fromParent(context).decide(); }
 }
 class DoneReader extends Reader {
   override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition): Captured {

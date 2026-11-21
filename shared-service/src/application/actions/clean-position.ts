@@ -28,7 +28,10 @@ export class AddCleanPositionContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Parent, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddCleanPositionContext {
-    const context = AddPreCleanContext.create(input, fixed); check(isStage(context.clean.stage));
+    return this.fromParent(AddPreCleanContext.create(input, fixed));
+  }
+  static fromParent(context: AddPreCleanContext): AddCleanPositionContext {
+    check(isStage(context.clean.stage));
     check(context.clean.cycle_index === 0 || context.clean.stage === CleanStage.LiftAfter || context.clean.stage === CleanStage.Done);
     return new AddCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }

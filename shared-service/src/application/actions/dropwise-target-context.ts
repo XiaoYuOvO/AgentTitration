@@ -1,4 +1,4 @@
-import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
+import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import type { DropwiseProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
@@ -19,7 +19,6 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 export type DropwiseTargetParent = Extract<DropwiseProgress, { completed: false }>;
 export type DropwiseTargetPositionDecision = PositionMotionDecision & Readonly<{ next_progress: DropwiseTargetParent }>;
@@ -56,9 +55,12 @@ function validateSource(definition: ValidatedTaskDefinition, { parent, transfer,
   const captured = parent.dependency_versions.sources;
   check(captured.length <= 1 && captured.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id && entry.source_version === source.version && entry.inventory_id === source.source_id));
 }
-export class DropwiseTargetContext {
-  protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: DropwiseTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
+export class DropwiseTargetContext extends TransferPositionContextBase<DropwiseTargetParent> {
+  protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
+    progress: DropwiseTargetParent, transfer: TransferProgress, readonly target_tube: number) {
+    super(definition, task, device, progress, transfer);
+    Object.freeze(this);
+  }
   static create(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
     return this.capture(input, DropwiseStage.Target, fixed);
   }
@@ -75,13 +77,8 @@ export class DropwiseTargetContext {
     validatePortion(copied.task, definition, state, confirmed); validateDeadline(state.parent, confirmed); validateSource(definition, state);
     return new DropwiseTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
-  get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
-  dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
-  protected pause(reason: PauseReason.DeviceUnknown | PauseReason.DeviceNotReady | PauseReason.PreconditionFailed): DropwiseTargetPositionDecision {
-    const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
-    return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
-  }
-  preconditionFailure(): DropwiseTargetPositionDecision | null {
+  override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
+  override preconditionFailure(): DropwiseTargetPositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE, profile = this.definition.snapshot.resource_profiles.SYRINGE;
     if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);

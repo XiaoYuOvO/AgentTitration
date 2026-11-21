@@ -1,4 +1,4 @@
-import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
+import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
@@ -19,7 +19,6 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 export type AddSourceParent = Extract<AddProgress, { completed: false }>;
 export type AddSourcePositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddSourceParent }>;
@@ -50,9 +49,12 @@ function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDef
   check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()
     && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && budget.reserved_steps === "0");
 }
-export class AddSourceContext {
-  protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: AddSourceParent, readonly transfer: TransferProgress, readonly depth_z: number) { Object.freeze(this); }
+export class AddSourceContext extends TransferPositionContextBase<AddSourceParent> {
+  protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
+    progress: AddSourceParent, transfer: TransferProgress, readonly depth_z: number) {
+    super(definition, task, device, progress, transfer);
+    Object.freeze(this);
+  }
   static create(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Source, fixed); }
   static createAspirate(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed); }
   static createIntakeLift(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed, true); }
@@ -63,13 +65,8 @@ export class AddSourceContext {
     validateBatch(state, confirmed); validateSource(copied.task, definition, state);
     return new AddSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
-  get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
-  dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
-  protected pause(reason: PauseReason.DeviceUnknown | PauseReason.DeviceNotReady | PauseReason.PreconditionFailed): AddSourcePositionDecision {
-    const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
-    return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
-  }
-  preconditionFailure(): AddSourcePositionDecision | null {
+  override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
+  override preconditionFailure(): AddSourcePositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
     if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
