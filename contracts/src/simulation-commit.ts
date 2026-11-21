@@ -151,9 +151,10 @@ const positionAdvanceCorrelation = closed({ ...Type.Omit(CorrelationSchema, ["un
 const positionAdvancePayload = closed({ operation: Type.Literal(SimulationEffectOperation.PositionAdvance), phase: Type.Null(), action_result: Type.Null(),
   device_id: Uuid, expected_device_version: PositiveInteger, now_ms: UnixMilliseconds });
 const positionAdvanceFields = { commit_id: Uuid, input_event_ids: Type.Tuple([]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([updatedChanges.items[0]]) };
+const positionAdvanceWithDevice = { ...positionAdvanceFields, changes: Type.Union([positionAdvanceFields.changes, Type.Tuple([updatedChanges.items[0], updatedChanges.items[1]])]) };
 export const SimulationPositionAdvanceDraftSchema = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: positionAdvanceCorrelation,
-  ...positionAdvanceFields, payload: positionAdvancePayload });
-const positionAdvanceEnvelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...positionAdvancePayload.properties, ...positionAdvanceFields }));
+  ...positionAdvanceWithDevice, payload: positionAdvancePayload });
+const positionAdvanceEnvelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...positionAdvancePayload.properties, ...positionAdvanceWithDevice }));
 export const SimulationPositionAdvanceRecordSchema = closed({ ...positionAdvanceEnvelope.properties, correlation: positionAdvanceCorrelation });
 const cleanWaitPayload = closed({ operation: Type.Literal(SimulationEffectOperation.CleanWait), phase: Type.Null(), action_result: Type.Null(),
   device_id: Uuid, expected_device_version: PositiveInteger, inventory_id: Uuid, expected_inventory_version: PositiveInteger, now_ms: UnixMilliseconds });

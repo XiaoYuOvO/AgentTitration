@@ -36,19 +36,18 @@ function reservationIdentity(input: ActionContext, identity: ActionIdentity<Acti
   const execution = input.execution_identity, value = input.task.value;
   ensure(execution !== undefined && [execution.unit_id, execution.operation_id, execution.pause_id, identity.action_id, identity.node_id]
     .every(id => validId(id).valid), UvTransitionErrorCode.InvalidIdentity);
-  ensure(identity.action_index === 0 && value.action_ids.length === 1 && identity.action_id === value.action_ids[0]
+  ensure(identity.action_index === value.action_index && identity.action_id === value.action_ids[value.action_index]
     && input.device.entity_id === input.device.value.device_id, UvTransitionErrorCode.InvalidIdentity);
   return execution;
 }
 function acceptedAction(input: ActionContext) {
-  const value = input.task.value, action = value.plan.move_list[0];
-  ensure(value.status === TaskStatus.Accepted && value.plan.move_list.length === 1 && action?.action === ActionType.Uv
-    && value.action_index === 0 && value.progress === null && value.inflight_unit === null);
+  const value = input.task.value, action = value.plan.move_list[value.action_index];
+  ensure((value.status === TaskStatus.Accepted || value.status === TaskStatus.Running) && action?.action === ActionType.Uv && value.progress === null && value.inflight_unit === null);
   checkAcceptedState(value);
   return action;
 }
 function checkAcceptedState(value: ActionContext["task"]["value"]): void {
-  ensure(value.pause === null && !value.cancel_intent && value.started_at === null && value.finished_at === null && value.budgets.length === 1);
+  ensure(value.pause === null && !value.cancel_intent && value.finished_at === null && (value.status === TaskStatus.Accepted ? value.started_at === null && value.action_index === 0 : value.started_at !== null));
 }
 function prepareReservation(input: ActionContext, identity: ActionIdentity<ActionType.Uv>, definition?: ValidatedTaskDefinition) {
   const fixed = definition ?? ValidatedTaskDefinition.create(input.task);
@@ -57,7 +56,7 @@ function prepareReservation(input: ActionContext, identity: ActionIdentity<Actio
   ensure(current !== undefined);
   const context = structuredClone({ ...input, task: current }), execution = reservationIdentity(context, identity), action = acceptedAction(context);
   const now = new Date(context.now_ms).toISOString();
-  const running: ActionContext = { ...context, task: { ...current, value: { ...current.value, status: TaskStatus.Running, started_at: now } } };
+  const running: ActionContext = { ...context, task: { ...current, value: { ...current.value, status: TaskStatus.Running, started_at: current.value.started_at ?? now } } };
   return { context, execution, action, fixed, now, running };
 }
 function inspectReservation(prepared: ReturnType<typeof prepareReservation>, identity: ActionIdentity<ActionType.Uv>) {
@@ -92,10 +91,10 @@ function reserveDevice(context: ActionContext) {
 }
 function reserveTask(prepared: ReturnType<typeof prepareReservation>, stage: ReturnType<typeof inspectReservation>, steps: bigint) {
   const task = prepared.context.task, value = task.value, { progress, decision } = stage;
-  return { ...task, version: nextUvVersion(task.version), value: { ...value, status: TaskStatus.Running, started_at: prepared.now, updated_at: prepared.now,
+  return { ...task, version: nextUvVersion(task.version), value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? prepared.now, updated_at: prepared.now,
     task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
     progress: { ...progress, pending_unit_id: decision.unit_id, dependency_versions: decision.dependency_versions }, inflight_unit: decision,
-    budgets: value.budgets.map(budget => ({ ...budget, reserved_steps: steps.toString() })),
+    budgets: value.budgets.map(budget => budget.action_id === progress.action_id ? { ...budget, reserved_steps: steps.toString() } : budget),
   } };
 }
 export function reserveUvTask(input: ActionContext, identity: ActionIdentity<ActionType.Uv>, definition?: ValidatedTaskDefinition): UvEffectTransition {

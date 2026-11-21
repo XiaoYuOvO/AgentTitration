@@ -42,7 +42,7 @@ export function uvSettlementStatus(task: SimulationTask, action_id: string): Tas
 }
 
 function settledPause(task: SimulationTask, action_id: string, allowed: TaskAllowedOperation): boolean {
-  const { progress, pause } = task, budget = task.budgets[0];
+  const { progress, pause } = task, budget = task.budgets.find(entry => entry.action_index === task.action_index);
   return task.status === TaskStatus.Paused && task.inflight_unit === null && !task.cancel_intent
     && manualPause(pause, action_id) && pause.allowed_operations.some(operation => operation === allowed)
     && progress?.action === ActionType.Uv && progress.completed && progress.action_id === action_id
@@ -88,15 +88,15 @@ function dispatch<K extends TaskControlOperation>(kind: K, task: SimulationTask,
 export function prepareUvTaskControl(task: SimulationTaskEntity, operation: UvControlOperation, input: Readonly<{
   commit_id: string; now_ms: number; correlation: Correlation & { operation_id: string };
 }>): UvControlCommit {
-  const value = task.value, { now_ms, correlation, commit_id } = input, action_id = value.action_ids[0];
+  const value = task.value, { now_ms, correlation, commit_id } = input, action_id = value.action_ids[value.action_index];
   checkLocal(value.task_version === operation.expected_task_version, Code.VersionConflict);
-  checkLocal(action_id !== undefined && value.action_index === 0 && value.plan.move_list.length === 1
-    && value.plan.move_list[0]?.action === ActionType.Uv, Code.UnsupportedAction);
+  checkLocal(action_id !== undefined && value.plan.move_list[value.action_index]?.action === ActionType.Uv, Code.UnsupportedAction);
   checkLocal(value.started_at !== null && value.finished_at === null, Code.InvalidState);
   checkLocal(validLocalTime(now_ms) && Date.parse(value.updated_at) <= now_ms, Code.InvalidTime);
   const now = new Date(now_ms).toISOString(), next = dispatch(operation.kind, value, action_id, now, operation);
+  const handoff = next.status === TaskStatus.Succeeded && value.action_index + 1 < value.plan.move_list.length;
   const replacement = { ...task, version: nextUvVersion(task.version), value: {
-    ...value, ...next, task_version: nextUvVersion(value.task_version), updated_at: now,
+    ...value, ...next, ...(handoff && { status: TaskStatus.Running, finished_at: null, action_index: value.action_index + 1, progress: null, progress_seq: nextUvVersion(value.progress_seq) }), task_version: nextUvVersion(value.task_version), updated_at: now,
   } };
   return immutableCopy({ event_type: JournalEventType.TaskControlCommitted, commit_id,
     correlation: { ...correlation, task_id: task.entity_id, action_id, ...(value.inflight_unit ? { unit_id: value.inflight_unit.unit_id } : {}) },

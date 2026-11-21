@@ -144,7 +144,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       await Promise.race([entered.promise, app.drain().then(() => { throw new Error("Expected ARM registration."); })]);
       const inFlight = env.writer.readTask(id)!;
       const request = (kind: TaskCommitOperation.Pause | TaskCommitOperation.Resume | TaskCommitOperation.Cancel, version: number) =>
-        app.controlWait(kind, env.request(), { task_id: id, expected_task_version: version });
+        app.controlTask(kind, env.request(), { task_id: id, expected_task_version: version });
       const first = await request(cancel ? TaskCommitOperation.Cancel : TaskCommitOperation.Pause, inFlight.value.task_version);
       expect(first).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: cancel ? TaskStatus.Cancelling : TaskStatus.Pausing } } });
       released.release();

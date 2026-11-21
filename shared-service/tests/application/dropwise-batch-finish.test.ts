@@ -148,9 +148,11 @@ describe("滴加批次收尾纯交接", () => {
       clean_progress: { strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: 1,
         waste_id: input.task.value.snapshot.actions.post_clean.waste_id, node_id: fixtureId(7502), deadline_at: null, pending_unit_id: null } });
   });
-  it("需要后清洗时非空余液拒绝且不丢弃内容，清洗节点须独立有效", () => {
+  it("需要后置清洗且有余液时普通暂停，保留针筒内容及清洗节点", () => {
     const nonempty = final(false, 1), before = structuredClone(nonempty);
-    fail(nonempty, Code.PreconditionFailed, fixtureId(7502));
+    const stopped = prepareDropwiseBatchFinish(nonempty, fixtureId(7502)).changes[0].replacement.value;
+    expect(stopped).toMatchObject({ status: "paused", pause: { locked: false, reason: "residue_remaining" },
+      progress: { stage: DropwiseStage.PostClean, clean_progress: { node_id: fixtureId(7502) } } });
     expect(nonempty).toEqual(before);
     const empty = final(true, 1), progress = parent(empty);
     for (const id of [null, "invalid", progress.node_id, progress.transfer_progress!.node_id]) fail(empty, Code.InvalidIdentity, id);

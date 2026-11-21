@@ -7,7 +7,7 @@ import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { VisionBinding } from "../../../contracts/src/vision-session.js";
-import { ReadOnlyServiceApplication } from "../../src/application/read-only-service-application.js";
+import { UnavailableServiceApplication } from "../../src/application/unavailable-service-application.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { createHttpService } from "../../src/service/http-service.js";
 import { VisionSocket } from "../../src/service/vision-socket.js";
@@ -23,7 +23,7 @@ async function serverFor(heartbeat_timeout_ms: number) {
   const credentials = { schema_version: 1, entries: { mcp: entry("m"), management: entry("a"), vision: entry("v") } };
   const authority = new CredentialAuthority(credentials), service_instance_id = randomUUID();
   const identity = { canonical_path: "H:/vision-socket-fixture", volume_id: "volume", directory_file_id: "directory" };
-  const application = new ReadOnlyServiceApplication(service_instance_id, principal => authority.validateCurrentIdentity(principal));
+  const application = new UnavailableServiceApplication(service_instance_id, principal => authority.validateCurrentIdentity(principal));
   const vision = new VisionSocket({ heartbeat_timeout_ms, message_bytes: 4096, ws_frames: 8, ws_bytes: 8192 });
   const server = await createHttpService({ application, authority, service_instance_id, runtime_identity: identity, vision,
     snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.ReadOnly, storage_status: StorageStatus.ReadOnly,

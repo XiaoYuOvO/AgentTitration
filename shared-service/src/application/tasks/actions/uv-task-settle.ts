@@ -52,12 +52,13 @@ function completionDecision(context: UvSettlementContext): DoneDecision {
 }
 function settleTask(context: UvSettlementContext) {
   const { input, budget, total, pump, status } = context.state, task = input.task, value = task.value;
-  const budgets = [{ ...budget, used_steps: (BigInt(budget.used_steps) + total).toString(), reserved_steps: (BigInt(budget.reserved_steps) - total).toString() }];
+  const budgets = value.budgets.map(entry => entry.action_id === budget.action_id ? { ...budget, used_steps: (BigInt(budget.used_steps) + total).toString(), reserved_steps: (BigInt(budget.reserved_steps) - total).toString() } : entry);
   const pumping: SimulationTaskEntity = { ...task, value: { ...value, progress: pump, inflight_unit: null, budgets } };
   const done = completionDecision(context), now = new Date(input.now_ms).toISOString();
+  const next = status === TaskStatus.Succeeded && value.action_index + 1 < value.plan.move_list.length;
   const completed: SimulationTaskEntity = { ...task, version: nextUvVersion(task.version), value: { ...pumping.value,
-    status, task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
-    progress: done.result.progress, finished_at: status === TaskStatus.Paused ? null : now, updated_at: now,
+    status: next ? TaskStatus.Running : status, action_index: value.action_index + (next ? 1 : 0), task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
+    progress: next ? null : done.result.progress, finished_at: next || status === TaskStatus.Paused ? null : now, updated_at: now,
   } };
   return { completed, result: done.result };
 }

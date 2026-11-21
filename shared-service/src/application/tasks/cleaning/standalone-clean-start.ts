@@ -13,10 +13,10 @@ import { requirePosition as check, WaterPositionErrorCode } from "../primitives/
 const validId = createValidator(Uuid);
 export function initialStandaloneCleanTask(task: SimulationTaskEntity, device: SimulationDeviceEntity, parent_node_id: string | undefined, now_ms: number): SimulationTaskEntity {
   const value = task.value;
-  if (value.status !== TaskStatus.Accepted) return task;
+  if (value.status !== TaskStatus.Accepted && !(value.status === TaskStatus.Running && value.progress === null)) return task;
   const action = value.plan.move_list[value.action_index], node = validId(parent_node_id);
-  check(action?.action === ActionType.Clean && value.action_index === 0 && value.progress === null);
-  check(value.pause === null && !value.cancel_intent && value.inflight_unit === null && value.started_at === null && value.finished_at === null);
+  check(action?.action === ActionType.Clean && value.progress === null);
+  check(value.pause === null && !value.cancel_intent && value.inflight_unit === null && (value.status === TaskStatus.Accepted ? value.action_index === 0 && value.started_at === null : value.started_at !== null) && value.finished_at === null);
   check(node.valid, WaterPositionErrorCode.InvalidIdentity);
   const date = new Date(now_ms); check(Number.isSafeInteger(now_ms) && Number.isFinite(date.getTime()));
   const progress: Extract<CleanActionProgress, { completed: false }> = { schema_version: 1, action: ActionType.Clean,
@@ -24,5 +24,5 @@ export function initialStandaloneCleanTask(task: SimulationTaskEntity, device: S
     completed: false, stage: CleanStage.Inspect, strategy: CleanStrategy.Standalone, pending_unit_id: null,
     cycle_index: 0, cycle_count: action.cycles, waste_id: value.snapshot.actions.standalone_clean.waste_id, deadline_at: null,
     dependency_versions: intakeDependencyVersions(device, []) };
-  return immutableCopy({ ...task, value: { ...value, status: TaskStatus.Running, started_at: date.toISOString(), progress } });
+  return immutableCopy({ ...task, value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? date.toISOString(), progress } });
 }

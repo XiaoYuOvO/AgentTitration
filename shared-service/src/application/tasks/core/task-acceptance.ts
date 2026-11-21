@@ -1,3 +1,4 @@
+import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
@@ -100,5 +101,6 @@ function assembleAcceptance(
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: structuredClone(plan) },
   };
   if (!validateDraft(draft).valid) throw new Error("受理候选不符合闭合任务模型。");
-  return draft;
+  const change = draft.changes[0];
+  return { ...draft, changes: [{ ...change, replacement: ValidatedTaskDefinition.accepted(change.replacement).task }] };
 }

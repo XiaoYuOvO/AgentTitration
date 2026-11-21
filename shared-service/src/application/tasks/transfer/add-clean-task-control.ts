@@ -4,7 +4,7 @@ import { DeviceResource, NativeOperation } from "../../../../../contracts/src/de
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { activeDrugPosition, pausedDrugPosition } from "../core/drug-position-control.js";
+import { activeDrugPosition, isPausableTransferStage } from "../core/drug-position-control.js";
 import { cleanControlledUnit, isCleanBoundaryStage } from "../cleaning/clean-boundary-stages.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
 
@@ -45,7 +45,7 @@ export function addPausedBoundary(task: SimulationTaskEntity): boolean {
   if (addPausedCleanBoundary(task)) return true;
   const progress = drugTransfer(task), transfer = progress?.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null || !isManualBoundaryPause(task, ActionType.Add)) return false;
-  if (progress.stage === AddStage.Source || progress.stage === AddStage.Target) return pausedDrugPosition(transfer);
+  if (progress.stage === AddStage.Source || progress.stage === AddStage.Target) return isPausableTransferStage(transfer);
   if (progress.stage !== AddStage.Aspirate && progress.stage !== AddStage.Dispense) return false;
   if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0";
   return (transfer.stage === TransferStage.LiftAfter || transfer.stage === TransferStage.Done) && transfer.confirmed_steps === transfer.selected_steps;

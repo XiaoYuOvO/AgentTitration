@@ -25,8 +25,8 @@ describe("添加父动作完成候选", () => {
     expect(task.value.progress?.dependency_versions.sources).toEqual(parent(input).dependency_versions.sources);
     expect(task.value.progress?.dependency_versions.liquid_path_version).toBe(device.value.liquid_path.version);
     expect(device.value.resources).toEqual(input.device.value.resources); expect(device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
-    expect(device.value.liquid_path.last_source).toEqual(input.device.value.liquid_path.last_source); expect(device.value.liquid_path.valve).toEqual(input.device.value.liquid_path.valve);
-    expect(device.value.liquid_path.invalidated_by).toEqual(input.device.value.liquid_path.invalidated_by);
+    expect(device.value.liquid_path.last_source).toEqual(clean ? null : input.device.value.liquid_path.last_source); expect(device.value.liquid_path.valve).toEqual(input.device.value.liquid_path.valve);
+    expect(device.value.liquid_path.invalidated_by).toEqual(clean ? null : input.device.value.liquid_path.invalidated_by);
     expect(device.value.liquid_path.last_completed_action).toEqual({ action: ActionType.Add, action_id: parent(input).action_id, event_id: draft.payload.completion_event_id });
     expect(draft.payload.action_result.progress).toEqual(task.value.progress); expect(draft.payload.action_result.evidence_ids).toEqual([draft.payload.completion_event_id]);
     expect(input).toEqual(before); expect(Object.isFrozen(draft.changes[0].replacement.value)).toBe(true);

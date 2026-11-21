@@ -14,7 +14,7 @@ import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { immutableActionContext } from "../../actions/action-command.js";
 import type { ActionCommand, ActionContext } from "../../actions/action-command.js";
-import type { ActionRegistry } from "../../actions/action-registry.js";
+import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
 
 export enum LocalTaskTransitionErrorCode {
   InvalidTask = "INVALID_TASK", InvalidOperation = "INVALID_OPERATION", InvalidState = "INVALID_STATE",
@@ -82,7 +82,7 @@ export class LocalTaskContext {
 
   checkManagementVersion(expected: number): void { checkLocal(expected === this.task.task_version, E.VersionConflict); }
 
-  localExecution(): Readonly<{ action: Readonly<ActionOf<ActionType.Wait>>; progress: WaitProgress | null }> {
+  requireWaitExecution(): Readonly<{ action: Readonly<ActionOf<ActionType.Wait>>; progress: WaitProgress | null }> {
     const task = this.task, action = task.plan.move_list[task.action_index], progress = task.progress;
     checkLocal(action?.action === ActionType.Wait, E.UnsupportedAction);
     checkLocal(!task.cancel_intent && task.inflight_unit === null && (progress === null || progress.pending_unit_id === null), E.InvalidState);
@@ -108,8 +108,8 @@ export class WaitAdvanceContext {
   private constructor(readonly local: LocalTaskContext, readonly action: Readonly<ActionOf<ActionType.Wait>>, readonly progress: WaitProgress,
     private readonly command: ActionCommand<ActionType.Wait>) { Object.freeze(this); }
 
-  static create(local: LocalTaskContext, registry: ActionRegistry, node_id: string): WaitAdvanceContext {
-    const { action, progress } = local.localExecution(), command = registry.resolve(ActionType.Wait);
+  static create(local: LocalTaskContext, registry: ActionDecisionRegistry, node_id: string): WaitAdvanceContext {
+    const { action, progress } = local.requireWaitExecution(), command = registry.resolve(ActionType.Wait);
     const input = progress ?? command.initialProgress(action, { action_id: local.action_id, action_index: local.task.action_index, node_id }, local.input);
     if (progress === null) {
       checkLocal(validateProgress(input).valid && input.action_id === local.action_id && input.action_index === local.task.action_index

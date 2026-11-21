@@ -1,3 +1,8 @@
+import { AddStage } from "../../../../../contracts/src/action-progress.js";
+import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
+import { ActionType } from "../../../../../contracts/src/plan.js";
+import { nextPositionVersion as next } from "./position-transition-support.js";
+import { parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
@@ -23,10 +28,18 @@ export function positionEffectDraft(transition: PositionTransition, commit_id: s
 const validateAdvance = createValidator(SimulationPositionAdvanceDraftSchema);
 export function positionAdvanceDraft(input: PositionTransitionInput, progress: ActionProgress, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, ...trace } = correlation;
+  const previous = input.task.value.progress, before = input.device;
+  const cleanDone = previous?.action === ActionType.Add && previous.stage === AddStage.PreClean && previous.clean_progress?.stage === CleanStage.Done
+    && progress.action === ActionType.Add && progress.stage === AddStage.Source && progress.clean_progress === null;
+  const path = before.value.liquid_path;
+  const device = cleanDone ? { ...before, version: next(before.version), value: { ...before.value, device_state_version: next(before.value.device_state_version),
+    liquid_path: { ...path, version: next(path.version), invalidated_by: null, last_source: null, skip_basis: null } } } : null;
+  const settled = device ? { ...progress, dependency_versions: parallelPumpDependencyVersions(device, progress.dependency_versions.sources) } : progress;
   const checked = validateAdvance({ event_type: JournalEventType.EffectCommitted, commit_id,
     correlation: { ...trace, task_id: input.task.entity_id, action_id: progress.action_id }, input_event_ids: [], settlement_keys: [],
     changes: [{ entity_kind: EntityKind.Task, entity_id: input.task.entity_id, expected_version: input.task.version,
-      replacement: updatedPositionTask(input.task, progress, null, input.now_ms) }],
+      replacement: updatedPositionTask(input.task, settled, null, input.now_ms) },
+      ...(device ? [{ entity_kind: EntityKind.Device, entity_id: before.entity_id, expected_version: before.version, replacement: device }] : [])],
     payload: { operation: SimulationEffectOperation.PositionAdvance, phase: null, action_result: null,
       device_id: input.device.entity_id, expected_device_version: input.device.version, now_ms: input.now_ms } });
   if (!checked.valid) throw new WaterPositionError(WaterPositionErrorCode.InvalidState);

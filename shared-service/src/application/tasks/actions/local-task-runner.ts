@@ -14,7 +14,7 @@ import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { BusinessCommitPort } from "../../../ports/storage.js";
 import type { ActionContext } from "../../actions/action-command.js";
-import type { ActionRegistry } from "../../actions/action-registry.js";
+import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
 import { LocalTaskTransitionError, LocalTaskTransitionErrorCode, transitionLocalTask } from "./local-task-transition.js";
 import type { LocalTaskOperation } from "./local-task-transition.js";
 
@@ -22,7 +22,7 @@ export type LocalTaskRequest = Readonly<{ operation: LocalTaskOperation; commit_
 type StorageGate = Readonly<{ writable: boolean; storage_epoch: number }>;
 export type LocalTaskRunnerOptions = Readonly<{
   initial_task: SimulationTaskEntity;
-  registry: ActionRegistry;
+  registry: ActionDecisionRegistry;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task">;
   commits: BusinessCommitPort<SimulationTaskEntity, LocalTaskPayload>;
   storage: () => StorageGate;
@@ -57,7 +57,7 @@ export class LocalTaskRunner {
   private task: SimulationTaskEntity;
   private tail: Promise<void> = Promise.resolve();
   private pending = 0;
-  private frozen = false;
+  private blocked = false;
 
   constructor(options: LocalTaskRunnerOptions) {
     this.options = { ...options };
@@ -65,15 +65,15 @@ export class LocalTaskRunner {
     const definition = Number.isSafeInteger(this.limit) && this.limit >= 1 ? ValidatedTaskDefinition.create(options.initial_task) : undefined;
     if (definition === undefined) throw new Error("Invalid local task runner configuration.");
     this.definition = definition;
-    this.task = structuredClone(options.initial_task);
+    this.task = definition.current(options.initial_task)!;
   }
 
-  status(): Readonly<{ task: SimulationTaskEntity; pending: number; frozen: boolean }> {
-    return { task: structuredClone(this.task), pending: this.pending, frozen: this.frozen };
+  status(): Readonly<{ task: SimulationTaskEntity; pending: number; blocked: boolean }> {
+    return { task: structuredClone(this.task), pending: this.pending, blocked: this.blocked };
   }
 
   execute(request: LocalTaskRequest): Promise<LocalTaskRunResult> {
-    if (this.frozen) return Promise.resolve(this.block(LocalTaskRunCode.StorageUnavailable));
+    if (this.blocked) return Promise.resolve(this.block(LocalTaskRunCode.StorageUnavailable));
     if (this.pending >= this.limit) return Promise.resolve({ status: LocalTaskRunStatus.Rejected, code: LocalTaskRunCode.QueueFull });
     let snapshot: LocalTaskRequest;
     try { snapshot = structuredClone(request); }
@@ -85,18 +85,17 @@ export class LocalTaskRunner {
   }
 
   private async run(request: LocalTaskRequest): Promise<LocalTaskRunResult> {
-    if (this.frozen) return this.block(LocalTaskRunCode.StorageUnavailable);
+    if (this.blocked) return this.block(LocalTaskRunCode.StorageUnavailable);
     const gate = this.gate();
     if (!gate?.writable || !Number.isSafeInteger(gate.storage_epoch) || gate.storage_epoch < 1) return this.block(LocalTaskRunCode.StorageUnavailable);
     let candidate;
     try {
-      const current = structuredClone(this.task);
+      const current = this.task;
       candidate = transitionLocalTask({ ...this.options.context(current), task: current }, request.operation, this.options.registry, this.definition);
     } catch (error) {
       return { status: LocalTaskRunStatus.Rejected, code: error instanceof LocalTaskTransitionError ? error.code : LocalTaskRunCode.InvalidTransition };
     }
     if (candidate === null) return { status: LocalTaskRunStatus.Unchanged, task: structuredClone(this.task) };
-    const publication = structuredClone(candidate.task);
     const draft: BusinessCommitDraft<SimulationTaskEntity, LocalTaskPayload> = {
       event_type: candidate.event_type, correlation: request.correlation, commit_id: request.commit_id,
       input_event_ids: [], settlement_keys: [],
@@ -114,7 +113,7 @@ export class LocalTaskRunner {
     if (result.status === WriteStatus.Rejected) return { status: LocalTaskRunStatus.Rejected, code: result.code };
     if (result.receipt.storage_epoch !== gate.storage_epoch) return this.block(LocalTaskRunCode.StaleStorageEpoch);
     if (result.status === WriteStatus.AlreadyCommitted && result.commit_id !== request.commit_id) return this.block(LocalTaskRunCode.InvalidCommitReceipt);
-    this.task = publication;
+    this.task = candidate.task;
     return { status: LocalTaskRunStatus.Published, task: structuredClone(this.task), receipt: structuredClone(result.receipt) };
   }
 
@@ -124,7 +123,7 @@ export class LocalTaskRunner {
   }
 
   private block(code: LocalTaskBlockedCode, fault: StorageFault | null = null): LocalTaskRunResult {
-    this.frozen = true;
+    this.blocked = true;
     return { status: LocalTaskRunStatus.Blocked, code, fault };
   }
 }

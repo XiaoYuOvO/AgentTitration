@@ -5,14 +5,14 @@ import type { Correlation } from "../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import type { TaskControlInput, TaskControlOperation } from "../../../contracts/src/task-control.js";
 import type { SerialCoordinator } from "../ports/admission.js";
-import { ActionRegistry } from "./actions/action-registry.js";
+import { ActionDecisionRegistry } from "./actions/action-decision-registry.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 import { LocalTaskRunner, LocalTaskRunStatus } from "./tasks/actions/local-task-runner.js";
 import type { LocalTaskFailureCode, LocalTaskRequest } from "./tasks/actions/local-task-runner.js";
 import { transitionLocalTask } from "./tasks/actions/local-task-transition.js";
 
 export class ServiceWaitRun {
-  private readonly registry = new ActionRegistry();
+  private readonly registry = new ActionDecisionRegistry();
   private readonly runner: LocalTaskRunner;
   private wake = new AbortController();
   private failure: LocalTaskFailureCode | null = null;

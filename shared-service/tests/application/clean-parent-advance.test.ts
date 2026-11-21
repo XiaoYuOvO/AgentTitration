@@ -32,13 +32,13 @@ function parent(input: ReturnType<typeof fixture>) {
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 
 describe("前置清洗完成后推进父添加", () => {
-  it.each([false, true])("清洗完成后单任务推进，独立来源 %s 的完整依据保留", independent => {
+  it.each([false, true])("清洗完成后原子交接任务并清除液路失效标记，独立来源 %s 的完整依据保留", independent => {
     const input = fixture(independent), before = structuredClone(input), progress = parent(input), decision = nextPreCleanPosition(input);
     expect(decision).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { stage: AddStage.Source, completed: false,
       node_id: progress.node_id, node_index: progress.node_index + 1, pending_unit_id: null, clean_progress: null, transfer_progress: null,
       dependency_versions: progress.dependency_versions, delivered_steps: "0", batch_steps: "0", batch_index: 0 } });
     const draft = preCleanPositionPolicy.prepareAdvance(input, fixtureId(5901), { operation_id: fixtureId(5902) });
-    expect(draft.changes).toHaveLength(1); expect(draft.input_event_ids).toEqual([]); expect(draft.settlement_keys).toEqual([]);
+    expect(draft.changes).toHaveLength(2); expect(draft.changes[1]?.replacement.value.liquid_path).toMatchObject({ invalidated_by: null, last_source: null, skip_basis: null }); expect(draft.input_event_ids).toEqual([]); expect(draft.settlement_keys).toEqual([]);
     expect(draft.payload.expected_device_version).toBe(input.device.version);
     expect(draft.changes[0].replacement).toMatchObject({ version: input.task.version + 1, value: { task_version: input.task.value.task_version + 1,
       progress_seq: input.task.value.progress_seq + 1, status: TaskStatus.Running, action_index: 0, inflight_unit: null, budgets: input.task.value.budgets } });
@@ -75,7 +75,7 @@ describe("前置清洗完成后推进父添加", () => {
         expect(await actor.advance(input)).toMatchObject({ status: Status.Rejected, code: Code.ExecutorBusy });
       } finally { released.release(); }
       const first = await pending; expect(first.status).toBe(Status.Succeeded);
-      const after = env.current(); expect(after.task).toEqual(draft.changes[0].replacement); expect(after.device).toEqual(before.device);
+      const after = env.current(); expect(after.task).toEqual(draft.changes[0].replacement); expect(after.device).toEqual(draft.changes[1]?.replacement);
       expect(after.task.value.progress).toMatchObject({ stage: AddStage.Source, completed: false, clean_progress: null, transfer_progress: null });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(submit).not.toHaveBeenCalled();
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);

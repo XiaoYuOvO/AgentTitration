@@ -26,8 +26,8 @@ function ensure(condition: boolean, code: UvTransitionErrorCode = UvTransitionEr
 
 const validId = createValidator(Uuid), validObservation = createValidator(DeviceObservationSchema);
 function resolveTaskAction(input: ActionContext) {
-  const value = input.task.value, action = value.plan.move_list[0], action_id = value.action_ids[0];
-  ensure(value.plan.move_list.length === 1 && action?.action === ActionType.Uv && value.action_index === 0 && action_id !== undefined);
+  const value = input.task.value, action = value.plan.move_list[value.action_index], action_id = value.action_ids[value.action_index];
+  ensure(action?.action === ActionType.Uv && action_id !== undefined);
   const status = uvSettlementStatus(value, action_id);
   ensure(status !== null && value.finished_at === null);
   return { action, status };
@@ -49,8 +49,8 @@ function checkExecution(input: ActionContext, reservation: Reservation, dispatch
 }
 function checkReservationIdentity(input: ActionContext, { unit, progress }: Reservation): void {
   ensure(input.device.entity_id === input.device.value.device_id && progress.pending_unit_id === unit.unit_id
-    && progress.node_id === unit.node_id && progress.action_id === input.task.value.action_ids[0]
-    && progress.action_index === 0 && unit.plan_revision === input.task.value.plan_revision, UvTransitionErrorCode.InvalidIdentity);
+    && progress.node_id === unit.node_id && progress.action_id === input.task.value.action_ids[input.task.value.action_index]
+    && progress.action_index === input.task.value.action_index && unit.plan_revision === input.task.value.plan_revision, UvTransitionErrorCode.InvalidIdentity);
 }
 function resolvePumpProgress({ unit, progress }: Reservation) {
   const pump = unit.next_progress;
@@ -98,8 +98,8 @@ function resolveInventory(input: ActionContext, { source, dependency }: ReturnTy
   return { ...inventory, value: inventory.value };
 }
 function resolveBudget(input: ActionContext, reservation: Reservation, quantity: Quantity) {
-  const value = input.task.value, budget = value.budgets[0], { calibration, requested, total } = quantity;
-  ensure(value.budgets.length === 1 && budget !== undefined && budget.action_id === reservation.progress.action_id && budget.action_index === 0
+  const value = input.task.value, budget = findUnique(value.budgets, entry => entry.action_index === value.action_index), { calibration, requested, total } = quantity;
+  ensure(budget !== undefined && budget.action_id === reservation.progress.action_id
     && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version
     && budget.budget_nl === requested.toString() && budget.used_steps === "0" && budget.reserved_steps === total.toString());
   return budget;

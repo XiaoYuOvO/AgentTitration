@@ -3,7 +3,7 @@ import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "../../../contracts/src/device-results.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { UvExecutionStatus, UvExecutionCode } from "../../src/application/tasks/actions/uv-task-executor.js";
@@ -30,7 +30,7 @@ const principal = (purpose: Principal["purpose"]): Principal => ({ purpose, sess
 const request = (id: number, purpose: Principal["purpose"] = ClientPurpose.Management): RequestContext => ({
   service_instance_id: instance, request_id: fixtureId(id), principal: principal(purpose),
 });
-function scenario(supported_plans: readonly SupportedPlan[] = Object.values(SupportedPlan)) {
+function scenario(uvEnabled = true) {
   const base = createActionContext(), files = new MemoryJournalFiles();
   const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     service_instance_id: instance, segment_id: fixtureId(803), initial_offset: 0, last_durable_boundary: null,
@@ -50,7 +50,7 @@ function scenario(supported_plans: readonly SupportedPlan[] = Object.values(Supp
   const resources = vi.fn(() => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }));
   const execute = vi.fn(() => terminal.promise), uv_factory = vi.fn(() => ({ execute }));
   const app = new ServiceApplication({ service_instance_id: instance, initial_active_task_id: null,
-    admission: new RequestAdmission(instance), store: writer, uuid, resources, uv_factory, supported_plans,
+    admission: new RequestAdmission(instance), store: writer, uuid, resources, ...(uvEnabled && { uv_factory }),
     authorize: (actor, capability) => authority.authorize(actor, capability),
     validateCurrentIdentity: (actor) => authority.validateCurrentIdentity(actor),
     storage: () => ({ writable: accepting && writer.status().fault === null, storage_epoch: writer.status().storage_epoch }),
@@ -75,9 +75,9 @@ describe("服务应用准入与后台驱动", () => {
     expect(submit).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: "STORAGE_UNAVAILABLE" } });
     expect(await env.app.shutdownService(context, reason)).toMatchObject({ status: AdmissionStatus.Duplicate });
   });
-  it("实例计划子集在受理前拒绝UV，外部数组修改不改变门禁", async () => {
-    const supported = [SupportedPlan.AllWait], env = scenario(supported);
-    supported.push(SupportedPlan.SingleUv);
+  it("仅装配等待时，受理前拒绝紫外动作", async () => {
+    const env = scenario(false);
+    expect(env.app.supportedActions).toEqual([ActionType.Wait]);
     expect(await env.app.submit(ServiceOperation.TaskSubmit, request(830), { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true }))
       .toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
     expect(env.uuid).not.toHaveBeenCalled(); expect(env.resources).not.toHaveBeenCalled(); expect(env.uv_factory).not.toHaveBeenCalled();
@@ -118,17 +118,17 @@ describe("服务应用准入与后台驱动", () => {
     expect(env.uuid.mock.calls.length).toBe(idsBeforeQuery);
     expect(env.writer.status().last_durable_boundary).toEqual(durableBeforeQuery);
     const pauseInput = { task_id, expected_task_version: waiting.task_version };
-    const paused = await env.app.controlWait(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput);
+    const paused = await env.app.controlTask(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput);
     expect(paused).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Paused } } });
-    expect(await env.app.controlWait(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput))
+    expect(await env.app.controlTask(TaskCommitOperation.Pause, request(841, ClientPurpose.Mcp), pauseInput))
       .toMatchObject({ status: AdmissionStatus.Duplicate });
-    expect(await env.app.controlWait(TaskCommitOperation.Resume, request(842), pauseInput))
+    expect(await env.app.controlTask(TaskCommitOperation.Resume, request(842), pauseInput))
       .toMatchObject({ status: AdmissionStatus.Rejected, error: { code: "TASK_VERSION_CONFLICT" } });
     env.wake();
     expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Paused, progress: waiting.progress });
     const current = env.writer.readTask(task_id)!.value;
     expect(await controls(ClientPurpose.Management)).toMatchObject({ data: { allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] } });
-    expect(await env.app.controlWait(TaskCommitOperation.Resume, request(843), { task_id, expected_task_version: current.task_version }))
+    expect(await env.app.controlTask(TaskCommitOperation.Resume, request(843), { task_id, expected_task_version: current.task_version }))
       .toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Running } } });
     await env.app.drain();
     expect(env.writer.readTask(task_id)?.value).toMatchObject({ status: TaskStatus.Succeeded });
@@ -137,7 +137,7 @@ describe("服务应用准入与后台驱动", () => {
     if (accepted.status === AdmissionStatus.Rejected || !accepted.record.task_id) throw new Error("未受理待取消任务。");
     await next.asleep.promise;
     const active = next.writer.readTask(accepted.record.task_id)!.value;
-    expect(await next.app.controlWait(TaskCommitOperation.Cancel, request(845), { task_id: active.task_id, expected_task_version: active.task_version }))
+    expect(await next.app.controlTask(TaskCommitOperation.Cancel, request(845), { task_id: active.task_id, expected_task_version: active.task_version }))
       .toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Cancelled } } });
     next.wake();
     await next.app.drain();

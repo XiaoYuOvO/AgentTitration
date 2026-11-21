@@ -43,9 +43,9 @@ describe("添加父动作完成提交", () => {
       expect(result.receipt.event_id).toBe(draft.payload.completion_event_id);
       const after = views(env); expect(after.task.value).toMatchObject({ status: TaskStatus.Succeeded, progress: { action: ActionType.Add, stage: AddStage.Done, completed: true, delivered_steps: "100" } });
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
-      expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source);
+      expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.liquid_path.last_source).toEqual(cycles > 0 ? null : before.device.value.liquid_path.last_source);
       expect(after.device.value.liquid_path.last_completed_action).toMatchObject({ action: ActionType.Add, event_id: result.receipt.event_id });
-      expect(after.device.value.liquid_path.invalidated_by).toEqual(before.device.value.liquid_path.invalidated_by);
+      expect(after.device.value.liquid_path.invalidated_by).toEqual(cycles > 0 ? null : before.device.value.liquid_path.invalidated_by);
       expect(after.task.value.progress?.dependency_versions.sources).toEqual(before.task.value.progress!.dependency_versions.sources); expect(submit).not.toHaveBeenCalled();
       const saved = JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!);
       expect(saved.event_type).toBe(JournalEventType.AddLifecycleCommitted); expect(saved.event_id).toBe(saved.payload.completion_event_id); expect(saved.payload.action_result.progress).toEqual(after.task.value.progress);

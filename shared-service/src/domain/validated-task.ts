@@ -15,7 +15,8 @@ type FixedTaskData = Pick<SimulationTask, "task_id" | "plan" | "snapshot" | "act
 type CapturedTask = Readonly<{ definition: ValidatedTaskDefinition; task: SimulationTaskEntity }>;
 
 export class ValidatedTaskDefinition {
-  static #last: ValidatedTaskDefinition | undefined;
+  static readonly #views = new WeakMap<object, CapturedTask>();
+  static readonly #plans = new WeakMap<object, ValidatedTaskDefinition>();
   readonly axes: Axes;
   readonly #projects: ReadonlyMap<string, VisionProjectSnapshot>;
   readonly #models: ReadonlyMap<string, VisionModelSnapshot>;
@@ -24,6 +25,7 @@ export class ValidatedTaskDefinition {
     this.axes = createAxes(fixed.snapshot.resource_profiles);
     this.#projects = new Map(fixed.acceptance_resources?.projects.map(p => [`${p.vision_project_id}/${p.vision_project_version}`, p]));
     this.#models = new Map(fixed.acceptance_resources?.models.map(m => [m.model_id, m]));
+    ValidatedTaskDefinition.#plans.set(fixed.plan, this);
     Object.freeze(this);
   }
 
@@ -32,24 +34,42 @@ export class ValidatedTaskDefinition {
   }
 
   static capture(entity: unknown, fixed?: ValidatedTaskDefinition): CapturedTask | undefined {
+    const known = entity && typeof entity === "object" ? this.#views.get(entity) : undefined;
+    if (known && (!fixed || known.definition === fixed)) return known;
     const checked = validateTask(entity);
-    if (!checked.valid) return undefined;
-    const task = checked.value, value = task.value;
+    return checked.valid ? this.captureTask(checked.value, fixed) : undefined;
+  }
+
+  static accepted<T extends SimulationTaskEntity>(task: T): Readonly<{ definition: ValidatedTaskDefinition; task: T }> {
+    const capture = this.owned(task, new ValidatedTaskDefinition(this.copyFixed(task.value)));
+    return { definition: capture.definition, task: capture.task as T };
+  }
+
+  static capturePublished(task: SimulationTaskEntity, fixed?: ValidatedTaskDefinition): CapturedTask | undefined {
+    const known = this.#views.get(task);
+    if (known && (!fixed || known.definition === fixed)) return known;
+    return this.captureTask(task, fixed);
+  }
+
+  private static captureTask(task: SimulationTaskEntity, fixed?: ValidatedTaskDefinition): CapturedTask | undefined {
+    const value = task.value;
     if (task.entity_id !== value.task_id || value.action_ids.length !== value.plan.move_list.length) return undefined;
-    let definition = fixed;
-    if (definition) {
-      if (!definition.matches(value)) return undefined;
-    } else if (this.#last?.matches(value)) {
-      definition = this.#last;
-    } else {
-      const { task_id, plan, snapshot, action_ids, acceptance_resources } = value;
-      if (plan.move_list.some(action => action.action === ActionType.Titrate)
-        && (!acceptance_resources || !analyzeTaskAcceptanceResources(plan, snapshot, acceptance_resources, createDefaultPlanLimits()).valid)) return undefined;
-      definition = new ValidatedTaskDefinition(immutableCopy({ task_id, plan, snapshot, action_ids,
-        ...(acceptance_resources && { acceptance_resources }) }));
-      this.#last = definition;
-    }
-    return { definition, task: definition.view(task) };
+    const definition = fixed ?? this.#plans.get(value.plan);
+    if (definition) return definition.matches(value) ? this.owned(task, definition) : undefined;
+    if (value.plan.move_list.some(action => action.action === ActionType.Titrate)
+      && (!value.acceptance_resources || !analyzeTaskAcceptanceResources(value.plan, value.snapshot, value.acceptance_resources, createDefaultPlanLimits()).valid))
+      return undefined;
+    return this.accepted(task);
+  }
+
+  private static copyFixed({ task_id, plan, snapshot, action_ids, acceptance_resources }: SimulationTask): FixedTaskData {
+    return immutableCopy({ task_id, plan, snapshot, action_ids, ...(acceptance_resources && { acceptance_resources }) });
+  }
+
+  private static owned(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): CapturedTask {
+    const captured = { definition, task: definition.view(task) };
+    this.#views.set(captured.task, captured);
+    return captured;
   }
 
   private matches(value: SimulationTask): boolean {

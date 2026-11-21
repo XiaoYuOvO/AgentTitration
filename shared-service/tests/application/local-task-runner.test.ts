@@ -6,7 +6,7 @@ import { LocalTaskRunStatus } from "../../src/application/tasks/actions/local-ta
 import { describe, expect, it, vi } from "vitest";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, StorageFault } from "../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
-import { ActionRegistry } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskRequest, LocalTaskRunnerOptions } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskPayload } from "../../../contracts/src/task-commit.js";
@@ -26,7 +26,7 @@ const request = (operation: LocalTaskOperation, n = 1): LocalTaskRequest => ({
 });
 const advance = (n = 1) => request({ kind: TaskCommitOperation.Advance, node_id: fixtureId(202) }, n);
 function setup(limit = 128) {
-  const registry = new ActionRegistry();
+  const registry = new ActionDecisionRegistry();
   const clock = { now_ms: 1000 }, gate = { writable: true, storage_epoch: 1 };
   const commit = vi.fn<(draft: Draft) => Promise<CommitResult>>();
   commit.mockImplementation(async () => ({ status: WriteStatus.Durable, receipt: receipt(commit.mock.calls.length) }));
@@ -44,7 +44,7 @@ describe("本地等待任务串行提交", () => {
     const original = h.runner.status().task;
     const pending = h.runner.execute(advance());
     await entered.promise;
-    expect(h.runner.status()).toEqual({ task: original, pending: 1, frozen: false });
+    expect(h.runner.status()).toEqual({ task: original, pending: 1, blocked: false });
     const draft = h.commit.mock.calls[0]?.[0];
     expect(draft).toMatchObject({ event_type: "effect_committed", input_event_ids: [], settlement_keys: [],
       payload: { operation: "advance", phase: "progress", action_result: null },
@@ -118,7 +118,7 @@ describe("本地等待任务串行提交", () => {
     const h = setup(), original = h.runner.status().task;
     h.commit.mockResolvedValueOnce({ status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "测试冲突。" });
     expect(await h.runner.execute(advance())).toEqual({ status: "rejected", code: "version_conflict" });
-    expect(h.runner.status()).toEqual({ task: original, pending: 0, frozen: false });
+    expect(h.runner.status()).toEqual({ task: original, pending: 0, blocked: false });
     expect((await h.runner.execute(advance(2))).status).toBe("published");
   });
 
@@ -137,7 +137,7 @@ describe("本地等待任务串行提交", () => {
     else h.gate.writable = false;
     durable.resolve({ status: WriteStatus.Durable, receipt: receipt() });
     expect(await pending).toMatchObject({ status: "blocked", code: "STALE_STORAGE_EPOCH" });
-    expect(h.runner.status()).toEqual({ task: original, pending: 0, frozen: true });
+    expect(h.runner.status()).toEqual({ task: original, pending: 0, blocked: true });
     h.gate.writable = true;
     expect((await h.runner.execute(advance(2))).status).toBe("blocked");
     expect(h.commit).toHaveBeenCalledTimes(1);
@@ -155,7 +155,7 @@ describe("本地等待任务串行提交", () => {
     const queued = h.runner.execute(request({ kind: TaskCommitOperation.Pause, expected_task_version: 1, pause_id: fixtureId(501) }, 2));
     expect((await first).status).toBe("blocked");
     expect((await queued).status).toBe("blocked");
-    expect(h.runner.status()).toEqual({ task: original, pending: 0, frozen: true });
+    expect(h.runner.status()).toEqual({ task: original, pending: 0, blocked: true });
     expect((await h.runner.execute(advance(3))).status).toBe("blocked");
     expect(h.commit).toHaveBeenCalledTimes(1);
   });
