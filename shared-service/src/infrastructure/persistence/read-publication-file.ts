@@ -4,8 +4,7 @@ import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
 import { PUBLICATION_FILE_LIMIT } from "./publication-types.js";
-import { NtRelativeFaultOperation } from "../platform/native-file-errors.js";
-import { ReadSessionErrorCode } from "../platform/read-session-protocol.js";
+import { FileSessionErrorCode, FileSessionOp } from "../platform/file-session-protocol.js";
 
 function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
   return cause instanceof JournalReadFailure ? cause.detail : journalReadError(phase, JournalReadCode.PortThrew,
@@ -60,10 +59,10 @@ export async function readPublicationFile(files: JournalReadPort, path: string, 
 export function isFileMissingOnOpen(detail: JournalReadError): boolean {
   const { platform_fault: fault } = detail;
   return detail.phase === JournalReadPhase.Open && detail.code === JournalReadCode.OpenFailed
-    && detail.close_fault === null && fault?.platform_code === -1073741772
-    && fault.code === ReadSessionErrorCode.PlatformError
-    && fault.operation === NtRelativeFaultOperation.NtCreateFile
-    && fault.phase === NtRelativeFaultOperation.NtCreateFile
+    && detail.close_fault === null && fault?.platform_code === "ENOENT"
+    && fault.code === FileSessionErrorCode.PlatformError
+    && fault.operation === FileSessionOp.Open
+    && fault.phase === FileSessionOp.Open
     && fault.write_outcome === WriteOutcome.NotStarted;
 }
 export function isPublicationFileMissing(cause: unknown): boolean {

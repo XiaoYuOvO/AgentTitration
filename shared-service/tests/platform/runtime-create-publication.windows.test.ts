@@ -9,8 +9,8 @@ import { SimulationOperation } from "../../../contracts/src/simulation-commit.js
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { CandidatePreparationStatus, CandidatePreparations } from "../../src/infrastructure/persistence/candidate-file.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
@@ -19,13 +19,13 @@ import { createSimulationJournalCodec } from "../../src/infrastructure/persisten
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
   return result.value;
 }
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实Worker首次发布", () => {
-  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeAppendSession;
+  let root: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, session: RuntimeWritableFileSession;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "at-first-publication-"));
     await mkdir(join(root, "实验"));
@@ -35,7 +35,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
     const acquired = await ownership.acquire(root);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    session = value(await startRuntimeAppendSession({ ownership, lease, worker_entry }));
+    session = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry }));
   });
   afterEach(async () => {
     expect((await session.shutdown()).status).toBe("ok");

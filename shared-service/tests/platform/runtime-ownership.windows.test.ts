@@ -1,4 +1,4 @@
-import { Win32Operation } from "../../src/infrastructure/platform/native-file-errors.js";
+import { Win32ApiCall } from "../../src/infrastructure/platform/native-file-errors.js";
 import { RuntimeAcquireStatus } from "../../src/ports/platform.js";
 import { mkdir, mkdtemp, readFile, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,13 +17,13 @@ function enableCaseSensitivity(path: string): void {
   const getLastError = library.func("uint32_t __stdcall GetLastError()");
   const handle: unknown = createFile(path, 0x100, 0x3, null, 3, 0x02000000, null);
   const code = Number(getLastError());
-  if (handle === null || koffi.address(handle) === 0xffffffffffffffffn) throw new Win32CallError(Win32Operation.CreateFileW, code);
+  if (handle === null || koffi.address(handle) === 0xffffffffffffffffn) throw new Win32CallError(Win32ApiCall.CreateFileW, code);
   try {
     const flags = Buffer.alloc(4);
     flags.writeUInt32LE(1);
-    if (!setInformation(handle, 23, flags, 4)) throw new Win32CallError(Win32Operation.SetFileInformationByHandle, Number(getLastError()));
+    if (!setInformation(handle, 23, flags, 4)) throw new Win32CallError(Win32ApiCall.SetFileInformationByHandle, Number(getLastError()));
   } finally {
-    if (!closeHandle(handle)) throw new Win32CallError(Win32Operation.CloseHandle, Number(getLastError()));
+    if (!closeHandle(handle)) throw new Win32CallError(Win32ApiCall.CloseHandle, Number(getLastError()));
   }
 }
 

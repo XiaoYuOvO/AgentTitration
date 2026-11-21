@@ -1,4 +1,4 @@
-import { Win32Operation } from "./native-file-errors.js";
+import { Win32ValidationErrorCode } from "./native-file-errors.js";
 export enum RuntimeLeaseState {
   Active = "active",
   Releasing = "releasing",
@@ -19,9 +19,9 @@ import type { AcquireRuntimeResult, RuntimeLease, RuntimeOwnershipPort } from ".
 import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
 import type { RuntimeWin32Api, Win32Handle } from "./win32-runtime.js";
 
-export type RuntimeFileSession = Readonly<{ id: symbol }>;
+export type FileSessionCredential = Readonly<{ id: symbol }>;
 export type FileSessionRegistration =
-  | Readonly<{ status: FileSessionStatus.Registered; session: RuntimeFileSession }>
+  | Readonly<{ status: FileSessionStatus.Registered; session: FileSessionCredential }>
   | Readonly<{ status: FileSessionStatus.IdentityMismatch | FileSessionStatus.SessionActive | FileSessionStatus.Unavailable; message: string }>;
 export type FileSessionUpdate = Readonly<{
   status: FileSessionStatus.Closed | FileSessionStatus.Invalidated | FileSessionStatus.IdentityMismatch; message: string | null;
@@ -30,7 +30,7 @@ type HeldRuntime = {
   lease: RuntimeLease;
   handles: Win32Handle[];
   state: RuntimeLeaseState;
-  file_session: RuntimeFileSession | null;
+  file_session: FileSessionCredential | null;
 };
 
 function acquireFailure(cause: unknown): Exclude<AcquireRuntimeResult, { status: RuntimeAcquireStatus.Owned }> {
@@ -53,17 +53,17 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
   async acquire(runtime: string, expected?: RuntimeDirectoryIdentity): Promise<AcquireRuntimeResult> {
     const handles: Win32Handle[] = [];
     try {
-      if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError(Win32Operation.RuntimePath, 123);
+      if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError(Win32ValidationErrorCode.RuntimePath, 123);
       const api = this.#api ??= createRuntimeWin32Api();
       const directory = api.openDirectory(win32.toNamespacedPath(win32.resolve(runtime)));
       handles.push(directory);
       const inspected = api.inspectDirectory(directory);
       if (inspected.filesystem !== "NTFS" || (inspected.drive_type !== 2 && inspected.drive_type !== 3)) {
-        throw new Win32CallError(Win32Operation.LocalNtfsRequired, 50);
+        throw new Win32CallError(Win32ValidationErrorCode.LocalNtfsRequired, 50);
       }
       const identity = Object.freeze({ ...inspected.identity });
       if (expected && (identity.volume_id !== expected.volume_id || identity.directory_file_id !== expected.directory_file_id)) {
-        throw new Win32CallError(Win32Operation.RuntimePath, 4390);
+        throw new Win32CallError(Win32ValidationErrorCode.RuntimePath, 4390);
       }
       const locksPath = win32.join(identity.canonical_path, "locks");
       api.ensureDirectory(locksPath);
@@ -71,7 +71,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
       handles.push(locksDirectory);
       const locks = api.inspectDirectory(locksDirectory);
       if (locks.identity.volume_id !== identity.volume_id) {
-        throw new Win32CallError(Win32Operation.LocksDirectoryIdentity, 4390);
+        throw new Win32CallError(Win32ValidationErrorCode.LocksDirectoryIdentity, 4390);
       }
       handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock")));
       const lease: RuntimeLease = Object.freeze({ id: Symbol("runtime-lease"), identity });
@@ -102,12 +102,12 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     if (held === undefined) return { status: FileSessionStatus.IdentityMismatch, message: "运行目录持有凭据不匹配。" };
     if (held.state !== RuntimeLeaseState.Active) return { status: FileSessionStatus.Unavailable, message: "运行目录凭据已进入释放或失效状态。" };
     if (held.file_session !== null) return { status: FileSessionStatus.SessionActive, message: "运行目录已有文件会话。" };
-    const session: RuntimeFileSession = Object.freeze({ id: Symbol("runtime-file-session") });
+    const session: FileSessionCredential = Object.freeze({ id: Symbol("runtime-file-session") });
     held.file_session = session;
     return { status: FileSessionStatus.Registered, session };
   }
 
-  closeFileSession(lease: RuntimeLease, session: RuntimeFileSession): FileSessionUpdate {
+  closeFileSession(lease: RuntimeLease, session: FileSessionCredential): FileSessionUpdate {
     const held = this.#findHeld(lease);
     if (held === undefined || held.file_session !== session) {
       return { status: FileSessionStatus.IdentityMismatch, message: "文件会话凭据不匹配。" };
@@ -117,7 +117,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     return { status: FileSessionStatus.Closed, message: null };
   }
 
-  invalidateFileSession(lease: RuntimeLease, session: RuntimeFileSession): FileSessionUpdate {
+  invalidateFileSession(lease: RuntimeLease, session: FileSessionCredential): FileSessionUpdate {
     const held = this.#findHeld(lease);
     if (held === undefined || held.file_session !== session) {
       return { status: FileSessionStatus.IdentityMismatch, message: "文件会话凭据不匹配。" };
