@@ -1,9 +1,11 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import type { DependencyVersions, TransferPositionRequest, TransferProgress } from "../../../../contracts/src/action-subprogress.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
-import { immutableCopy } from "../../domain/collections.js";
+import type { ValidationResult } from "../../../../contracts/src/validation.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TransferPositionError, type PositionMotionDecision } from "./position-motion.js";
 import { nextTransferPosition } from "./transfer-position.js";
@@ -26,7 +28,20 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     if (!Number.isSafeInteger(node_index)) throw new TransferPositionError();
     return { ...this.progress, node_index, dependency_versions, transfer_progress };
   }
-  protected decidePosition(): Decision<P> {
+  protected checkPostLiftDevice() {
+    const { liquid_path, resources, unresolved_effects } = this.device.value;
+    const pump = resources.SYRINGE;
+    if (liquid_path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
+      || pump.stopped.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0) {
+      return { failure: this.pause(PauseReason.DeviceUnknown) };
+    }
+    if (pump.resource_version === null) return { failure: this.pause(PauseReason.DeviceNotReady) };
+    if (!pump.stopped.value || !sameValue(this.progress.dependency_versions, this.dependencies())) {
+      return { failure: this.pause(PauseReason.PreconditionFailed) };
+    }
+    return { failure: null, contents: liquid_path.syringe_contents.value };
+  }
+  protected decidePosition(validateProgress?: (progress: P) => ValidationResult<{ completed: boolean }>): Decision<P> {
     const failure = this.preconditionFailure();
     if (failure !== null) return failure;
     let decision;
@@ -39,6 +54,11 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     }
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);
     const dependencies = this.dependencies();
-    return immutableCopy({ ...decision, dependency_versions: dependencies, next_progress: this.advancePosition(decision.next_progress, dependencies) });
+    const next_progress = this.advancePosition(decision.next_progress, dependencies);
+    if (validateProgress) {
+      const checked = validateProgress(next_progress);
+      if (!checked.valid || checked.value.completed) throw new TransferPositionError();
+    }
+    return immutableCopy({ ...decision, dependency_versions: dependencies, next_progress });
   }
 }

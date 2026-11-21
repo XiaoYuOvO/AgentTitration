@@ -8,6 +8,8 @@
 
 `nextTransferPosition` 依据当前进度与设备状态决定抬针、平移或下针。Z 已到安全高度才允许平移。MZ 命令使用当前 Z 资源版本，MXY 使用平台版本。定位上下文的 `fromParent` 从已验证的来源、目标或清洗上下文取得动作、坐标与依赖。各定位策略把动作进度映射为设备单元或直接推进，执行器以本次动作和节点身份构造预留及结算。[定位决策](../../src/application/actions/transfer-position.ts) · [定位上下文](../../src/application/actions/transfer-position-context-base.ts) · [执行策略](../../src/application/tasks/primitives/position-execution-policy.ts)
 
+添加和滴加在取液、排液后，滴定在取液后，都由 `checkPostLiftDevice` 按[末次抬针的设备复核顺序](../spec/transfer-and-position.md#设备阶段)取得可信的针筒内容。各抬针上下文据此检查本阶段余量。添加取液要求针筒液量等于本批确认量，排液要求为空。滴加取液允许带入不足一步的余量，排液允许保留容量以内的同批余液。滴定首次取液沿用不足一步的限制，补取时允许带入同批整步余液。设备或余液检查失败时，动作保留当前进度。通过后，`decidePosition` 生成定位决策，并用所属动作的进度 Schema 校验下一节点。
+
 ## 查询与直接推进
 
 位移为零且已有可信的停止依据时，驱动提交进度推进。需要执行设备操作的分支等待匹配的终态。定位版本缺失时，查询上下文选择平台或 Z：平台检查成功终态与原观测。Z 同时检查 STATE 终态、Z 资源观测及其原始载荷相等。查询保存事实后重读任务和设备，匹配原版本才发布刷新。后续动作可引用本次位置操作及提交作为定位依据。[位置查询执行器](../../src/application/tasks/primitives/position-query-executor.ts) · [观测选择与匹配](../../src/application/tasks/primitives/position-query-support.ts)
