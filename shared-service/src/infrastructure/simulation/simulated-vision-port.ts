@@ -46,7 +46,7 @@ export class SimulatedVisionPort implements VisionPort {
     const copied = immutableCopy(context); this.sent.push(copied);
     await this.options.clock.sleep(this.options.load_delay_ms ?? 0, signal); signal.throwIfAborted();
     if (this.connection?.binding_id !== copied.binding.binding_id) throw new Error("Simulated vision binding changed during loading.");
-    return immutableCopy({ binding: copied.binding, camera_ready: this.options.camera_ready ?? true, model_ready: this.options.model_ready ?? true });
+    return Object.freeze({ binding: copied.binding, camera_ready: this.options.camera_ready ?? true, model_ready: this.options.model_ready ?? true });
   }
   release(binding: VisionBinding): void {
     if (this.connection?.connection_id === binding.connection_id && this.connection.binding_id === binding.binding_id)

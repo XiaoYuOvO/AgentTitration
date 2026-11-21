@@ -194,12 +194,10 @@ describe("模拟快照内容哈希与冻结", () => {
     expect(hasValidSimulationSnapshotHash(snapshot)).toBe(true);
   });
 
-  it.each(variants)("%s 递归冻结全部对象和数组，重复生成不共享对象", (variant) => {
+  it.each(variants)("%s 递归冻结全部对象和数组，重复调用复用快照", (variant) => {
     const snapshot = createSimulationSnapshot(variant);
-    const firstObjects = objectTree(snapshot);
-    const secondObjects = new Set(objectTree(createSimulationSnapshot(variant)));
-    expect(firstObjects.every(Object.isFrozen)).toBe(true);
-    expect(firstObjects.every((object) => !secondObjects.has(object))).toBe(true);
+    expect(objectTree(snapshot).every(Object.isFrozen)).toBe(true);
+    expect(createSimulationSnapshot(variant)).toBe(snapshot);
     expect(() => Object.assign(snapshot.resource_profiles.X.logic_to_steps, { numerator: "1" })).toThrow(TypeError);
     expect(() => Object.assign(snapshot.sources, { 0: null })).toThrow(TypeError);
     expect(() => Object.assign(snapshot.actions.pre_clean.aspirate, { delta_steps: 0 })).toThrow(TypeError);

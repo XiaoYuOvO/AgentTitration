@@ -110,7 +110,7 @@ export function createSimulatedByteTransport(options: Readonly<{
         pending.set(id, item); pendingBytes += item.size;
         try {
           const message: PicoWrite = { kind: PicoMessageKind.Write, id, bytes: copy };
-          worker.postMessage(message); item.dispatched = true;
+          worker.postMessage(message, [copy.buffer]); item.dispatched = true;
         } catch {
           pending.delete(id); pendingBytes -= item.size;
           resolve({ outcome: ByteWriteOutcome.NotWritten, bytes_written: 0, code: SimulatedTransportErrorCode.PostFailed });

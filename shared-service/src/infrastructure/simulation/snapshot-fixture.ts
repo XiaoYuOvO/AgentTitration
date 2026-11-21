@@ -20,6 +20,7 @@ const variants = {
   no_reference: { profile: 15, config: 14, layout: 21, reference: ReferenceKind.None, capacity: 3 },
   large_target: { profile: 11, config: 13, layout: 22, reference: ReferenceKind.Manual, capacity: 10 },
 } as const;
+const snapshots = new Map<SimulationSnapshotVariant, SimulationSnapshot>();
 const fixtureId = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
 function contentHash(content: Omit<SimulationSnapshot, "content_hash">): string {
@@ -40,6 +41,8 @@ export function hasValidSimulationSnapshotHash(snapshot: SimulationSnapshot): bo
 
 export function createSimulationSnapshot(variant: SimulationSnapshotVariant = SimulationSnapshotVariant.Manual): SimulationSnapshot {
   if (typeof variant !== "string" || !Object.hasOwn(variants, variant)) throw new TypeError("模拟快照变体无效。");
+  const cached = snapshots.get(variant);
+  if (cached !== undefined) return cached;
   const selected = variants[variant];
   const profile = createSimulationProfile();
   function resource(
@@ -112,5 +115,6 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = Si
   };
   const snapshot: SimulationSnapshot = { ...content, content_hash: contentHash(content) };
   freezeNested(snapshot);
+  snapshots.set(variant, snapshot);
   return snapshot;
 }

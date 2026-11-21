@@ -12,16 +12,14 @@ import type { NativeCommandDescription, NativeCommandOf, Pump } from "../../../.
 import type { WireFrame } from "../../ports/device.js";
 import { FrameDecoder, encodeFrame } from "../device/framing.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
-import { decodeNativeCommandResult } from "../device/native-result.js";
 import { decodeSync } from "../device/parameter-commands.js";
 import { simulatedCapabilityPage, simulatedPumpLimits, simulatedPositionLimits } from "./simulated-capabilities.js";
 import type { SimulatedPositionResource } from "./simulated-capabilities.js";
 import { PicoFaultCode, SimulatedPumpUnit, SimulatedParallelPumpUnit, SimulatedValveUnit, SimulatedZUnit, SimulatedXyUnit, SimulatedRackUnit } from "./simulated-pico-unit.js";
-import type { PumpState, ValveState, PlatformMotionState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
+import type { AxisMotionState, ValveState, PlatformMotionState, RegisteredRequest, SimulatedPicoUnit } from "./simulated-pico-unit.js";
 
 export enum PicoRejectionReason {
   Busy = "BUSY",
-  VersionExhausted = "VERSION_EXHAUSTED",
   InvalidState = "INVALID_STATE",
   VersionMismatch = "VERSION_MISMATCH",
   OutOfRange = "OUT_OF_RANGE",
@@ -49,11 +47,10 @@ type PicoErrorEventReason = PicoProtocolErrorReason | PicoEventReason;
 type PicoResultCode = TerminalCode.Ok | TerminalCode.Rejected | TerminalCode.Unknown | TerminalCode.Aborted | TerminalCode.Failed;
 type PicoSendCode = TerminalCode.Ok | At1RegistrationCode.Registered | At1EventCode.Error;
 
-function abortResultHead(upgraded: boolean, counted: boolean, originalReason: string) {
+function abortResultHead(upgraded: boolean, original: NonNullable<RegisteredRequest["pumpTerminal"]>) {
   if (upgraded) return { code: TerminalCode.Failed, fields: [PicoRejectionReason.HaltIntervened, Effect.Partial, EvidenceBasis.Board] } as const;
-  if (counted) return { code: TerminalCode.Ok, fields: [PicoResultReason.None, Effect.Full, EvidenceBasis.Board] } as const;
-  const fault = originalReason === PicoFaultCode.HaltRequested ? PicoFaultCode.HaltRequested : PicoFaultCode.OperationTimeout;
-  return { code: TerminalCode.Unknown, fields: [fault, Effect.Unknown, EvidenceBasis.Unknown] } as const;
+  if (original.code === TerminalCode.Unknown) return { code: TerminalCode.Unknown, fields: [original.reason, Effect.Unknown, EvidenceBasis.Unknown] } as const;
+  return { code: TerminalCode.Ok, fields: [PicoResultReason.None, Effect.Full, EvidenceBasis.Board] } as const;
 }
 
 export const SIMULATED_PICO_LIMITS = { frame: 4096, rx: 8192, tx_frames: 64, tx_bytes: 32768, budget: 512, pending: 32 } as const;
@@ -62,7 +59,7 @@ export type PicoReply = Readonly<{ kind: PicoMessageKind.Bytes; bytes: Uint8Arra
 type AbortTransaction = Readonly<{ request: RegisteredRequest; target: SimulatedPumpUnit; confirmed_at: number }>;
 type HaltTransaction = { request: RegisteredRequest; target: SimulatedPumpUnit | null; upgraded: AbortTransaction | null;
   b1_at: number; b2_at: number; b1: StopState.Sent | StopState.Confirmed };
-const MAX_VERSION = 2_147_483_647;
+const MAX_REQUEST_ID = 2_147_483_647;
 const platformResources = Object.freeze({ [DeviceResource.X]: true, [DeviceResource.Y]: true, [DeviceResource.Z]: true });
 function supportsPosition(resource: string, context: PicoContext): resource is SimulatedPositionResource {
   return Object.hasOwn(context.positions, resource);
@@ -152,10 +149,7 @@ function dispatchState<R extends SimulatedStateResource>(resource: R, request: R
 abstract class PicoCommandHandler<O extends SimulatedOperation> {
   protected readonly requiresIdle: boolean = false;
   handle(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void {
-    if (this.requiresIdle) {
-      if (context.active || context.activeControl()) { context.reject(request, PicoRejectionReason.Busy); return; }
-      if (context.version === MAX_VERSION) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
-    }
+    if (this.requiresIdle && (context.active || context.activeControl())) { context.reject(request, PicoRejectionReason.Busy); return; }
     this.execute(command, request, context, now);
   }
   protected abstract execute(command: SimulatedCommand<O>, request: RegisteredRequest, context: PicoContext, now: number): void;
@@ -201,7 +195,6 @@ class ReferenceHandler extends PicoCommandHandler<NativeOperation.Reference> {
     const pump = context.positions[params.resource];
     if (context.armed || context.mode === MotionMode.Fault) { context.reject(request, PicoRejectionReason.InvalidState); return; }
     if (pump.version !== params.resource_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (pump.version === MAX_VERSION || !context.platformAvailable(params.resource, 1)) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (!context.inRange(params.resource, params.position_steps)) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
     pump.position = params.position_steps; pump.reference = ReferenceKind.Manual; pump.version++; pump.updated_at = now; context.advancePlatform(params.resource); context.bump();
     context.result(request, TerminalCode.Ok, `NONE,F,OPERATOR,${pump.version},MANUAL,${pump.position}`);
@@ -237,12 +230,11 @@ class AbortHandler extends PicoCommandHandler<NativeOperation.Abort> {
     const active = context.active;
     if (active?.request.id === targetId) {
       if (!(active instanceof SimulatedPumpUnit)) { context.reject(request, ParameterError.Unsupported); return; }
-      if (context.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
       context.beginAbort(request, active, now);
       return;
     }
     const prior = context.retainedRequest(targetId);
-    if (prior?.command?.operation === NativeOperation.PumpMove && prior.result && targetId === context.lastTerminal) {
+    if (prior?.pumpTerminal && targetId === context.lastTerminal) {
       context.reportAbort(request, prior);
       return;
     }
@@ -256,7 +248,6 @@ class HaltHandler extends PicoCommandHandler<NativeOperation.Halt> {
     if (target_id !== (active?.request.id ?? 0)) { context.reject(request, PicoRejectionReason.TargetMismatch); return; }
     if (active !== null && !(active instanceof SimulatedPumpUnit)) { context.reject(request, ParameterError.Unsupported); return; }
     if (target_id === 0 && state_version !== context.version) { context.reject(request, PicoRejectionReason.StaleState); return; }
-    if (context.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     context.armed = false;
     context.mode = MotionMode.Halting;
     context.boardsStopped = false;
@@ -294,7 +285,6 @@ function pumpRejection(command: NativeCommandOf<NativeOperation.PumpMove>, conte
   const params = command.params, pump = context.pumps[params.pump];
   if (!context.armed || context.mode !== MotionMode.Idle) return PicoRejectionReason.NotArmed;
   if (pump.version !== params.pump_version) return PicoRejectionReason.VersionMismatch;
-  if (pump.version >= MAX_VERSION - 1) return PicoRejectionReason.VersionExhausted;
   if (pump.reference !== ReferenceKind.Manual || pump.position === null) return PicoRejectionReason.ReferenceRequired;
   const valveRejection = pumpGuards[params.pump].validateValve(params.valve_version, context.valve), limits = simulatedPumpLimits(params.pump);
   if (valveRejection !== null) return valveRejection;
@@ -334,7 +324,6 @@ class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
     const params = command.params, z = context.z, limits = simulatedPositionLimits(DeviceResource.Z);
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (z.version !== params.z_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (z.version >= MAX_VERSION - 1 || !context.platformAvailable(DeviceResource.Z, 2)) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (z.reference !== ReferenceKind.Manual || z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
     if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
       || Math.abs(params.dz) > limits.max_delta || !context.inRange(DeviceResource.Z, z.position + params.dz)
@@ -344,7 +333,7 @@ class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
     context.active = new SimulatedZUnit(request, command, now, context.operationDelayMs);
   }
 }
-function positionRejection(state: PumpState, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Rack, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
+function positionRejection(state: AxisMotionState, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Rack, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
   if (state.reference !== ReferenceKind.Manual || state.position === null) return PicoRejectionReason.ReferenceRequired;
   const limits = simulatedPositionLimits(resource);
   if (speed < limits.min_speed || speed > limits.max_speed || Math.abs(delta) > limits.max_delta
@@ -357,9 +346,6 @@ class MoveXyHandler extends PicoCommandHandler<NativeOperation.MoveXy> {
     const params = command.params, platform = context.platform;
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (params.platform_version !== platform.version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if ([context.version, platform.version, platform.x.version, platform.y.version].some(version => version >= MAX_VERSION - 1)) {
-      context.reject(request, PicoRejectionReason.VersionExhausted); return;
-    }
     const rejected = positionRejection(platform.x, DeviceResource.X, params.dx, params.sx, context)
       ?? positionRejection(platform.y, DeviceResource.Y, params.dy, params.sy, context);
     if (rejected !== null) { context.reject(request, rejected); return; }
@@ -377,7 +363,6 @@ class RackMoveHandler extends PicoCommandHandler<NativeOperation.RackMove> {
     const params = command.params, rack = context.rack;
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (rack.version !== params.rack_version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (rack.version >= MAX_VERSION - 1 || context.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (params.timeout_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
     const rejected = positionRejection(rack, DeviceResource.Rack, params.delta_steps, params.speed_raw, context);
     if (rejected !== null) { context.reject(request, rejected); return; }
@@ -391,7 +376,6 @@ class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
     const { params } = command, valve = context.valve;
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (params.valve_version !== valve.version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (valve.version >= MAX_VERSION - 1) { context.reject(request, PicoRejectionReason.VersionExhausted); return; }
     if (params.pulse_width_us < 500 || params.pulse_width_us > 2500 || params.settle_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
     valve.version++; valve.output_us = params.pulse_width_us; valve.updated_at = now;
     context.mode = MotionMode.Running; context.bump(); context.active = new SimulatedValveUnit(request, command, now);
@@ -420,17 +404,17 @@ function dispatchCommand<O extends SimulatedOperation>(command: SimulatedCommand
 class PicoContext {
   private readonly decoder = new FrameDecoder(SIMULATED_PICO_LIMITS.frame);
   private readonly registry = createNativeCommandRegistry();
-  readonly pumps: Record<Pump, PumpState> = {
+  readonly pumps: Record<Pump, AxisMotionState> = {
     [DeviceResource.Syringe]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
     [DeviceResource.Water]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
     [DeviceResource.Uv]: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
   };
-  readonly z: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
-  readonly rack: PumpState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
+  readonly z: AxisMotionState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
+  readonly rack: AxisMotionState = { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 };
   readonly platform: PlatformMotionState = { version: 1,
     x: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 },
     y: { version: 1, reference: ReferenceKind.None, position: null, counter: 0, updated_at: 0 } };
-  readonly positions: Readonly<Record<SimulatedPositionResource, PumpState>> = Object.freeze({ ...this.pumps,
+  readonly positions: Readonly<Record<SimulatedPositionResource, AxisMotionState>> = Object.freeze({ ...this.pumps,
     [DeviceResource.X]: this.platform.x, [DeviceResource.Y]: this.platform.y, [DeviceResource.Z]: this.z, [DeviceResource.Rack]: this.rack });
   private readonly retained = new Map<number, RegisteredRequest>();
   lastReceived = 0;
@@ -505,20 +489,13 @@ class PicoContext {
   }
 
   reportAbort(request: RegisteredRequest, target: RegisteredRequest, upgraded = false): void {
-    const { command, result } = target;
-    if (command?.operation !== NativeOperation.PumpMove || !result) { this.reject(request, PicoRejectionReason.TargetMismatch); return; }
-    const decoded = decodeNativeCommandResult(command, result);
-    if (!decoded.ok || decoded.result.operation !== NativeOperation.PumpMove || decoded.result.result_code === TerminalCode.Rejected) {
-      this.reject(request, PicoRejectionReason.TargetMismatch);
-      return;
-    }
-    const original = decoded.result;
-    const { board_delta, resource_version, requested_steps } = original.payload;
-    const counted = board_delta !== null && (original.result_code === TerminalCode.Ok || original.result_code === TerminalCode.Aborted);
-    const { code, fields: head } = abortResultHead(upgraded, counted, original.reason);
+    const { pumpTerminal: original, result } = target;
+    if (!original || !result) { this.reject(request, PicoRejectionReason.TargetMismatch); return; }
+    const { pump, board_delta, resource_version, requested_steps } = original;
+    const { code, fields: head } = abortResultHead(upgraded, original);
     const fields = [...head, target.id, this.version, this.mode,
-      command.params.pump, resource_version, upgraded ? StopState.Confirmed : StopState.NotSent, StopState.Confirmed,
-      requested_steps, board_delta ?? "?", OperationPhase.Terminal, original.result_code];
+      pump, resource_version, upgraded ? StopState.Confirmed : StopState.NotSent, StopState.Confirmed,
+      requested_steps, board_delta ?? "?", OperationPhase.Terminal, original.code];
     if (this.control !== request && !upgraded && this.fault === PicoFaultCode.None) {
       this.control = request;
       this.companionControl = null;
@@ -595,21 +572,18 @@ class PicoContext {
   }
 
   zSafe(): boolean { return this.z.reference === ReferenceKind.Manual && this.z.position === 0 && !(this.active?.busy(DeviceResource.Z) ?? false); }
-  platformAvailable(resource: SimulatedPositionResource, increments: number): boolean {
-    return !Object.hasOwn(platformResources, resource) || this.platform.version <= MAX_VERSION - increments;
-  }
   advancePlatform(resource: SimulatedPositionResource): void { if (Object.hasOwn(platformResources, resource)) this.platform.version++; }
   inRange(resource: SimulatedPositionResource, position: number): boolean {
     const limits = simulatedPositionLimits(resource);
     return position >= limits.min_position && position <= limits.max_position;
   }
-  bump(): void { this.version = Math.min(MAX_VERSION, this.version + 1); }
+  bump(): void { this.version++; }
   revoke(): void { this.armed = false; if (this.mode === MotionMode.Idle) this.mode = MotionMode.Unarmed; }
   private protocolError(reason: PicoProtocolErrorReason, received: number | null): void {
     this.revoke(); this.synced = false; this.bump(); this.errorEvent(reason, received);
   }
   private errorEvent(reason: PicoErrorEventReason, received: number | null): void {
-    this.send(FrameKind.E, 0, At1EventCode.Error, `${reason},${received ?? "?"},${Math.min(MAX_VERSION, this.lastReceived + 1)},${this.version}`);
+    this.send(FrameKind.E, 0, At1EventCode.Error, `${reason},${received ?? "?"},${Math.min(MAX_REQUEST_ID, this.lastReceived + 1)},${this.version}`);
   }
   retainedRequest(id: number): RegisteredRequest | undefined { return this.retained.get(id); }
   reject(request: RegisteredRequest, reason: ParameterError | PicoRejectionReason): void { this.result(request, TerminalCode.Rejected, `${reason},N,SW`); }

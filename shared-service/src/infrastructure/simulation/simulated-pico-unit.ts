@@ -4,15 +4,26 @@ import { Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, Termi
 import type { WireFrame } from "../../ports/device.js";
 
 export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT", HaltRequested = "HALT_REQUESTED" }
-export type PumpState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown;
+export type AxisMotionState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown;
   position: number | null; counter: number | null; updated_at: number };
-export type PlatformMotionState = { version: number; x: PumpState; y: PumpState };
+export type PlatformMotionState = { version: number; x: AxisMotionState; y: AxisMotionState };
 export type ValveState = { version: number; output_us: number | null; updated_at: number };
-export type RegisteredRequest = { id: number; content: string; command: NativeCommandDescription | null; result: WireFrame | null };
+type PumpTerminal = Readonly<{
+  pump: Pump; resource_version: number; requested_steps: number;
+}> & (Readonly<{
+  code: TerminalCode.Ok | TerminalCode.Aborted; reason: PicoFaultCode.None;
+  effect: Effect.None | Effect.Full | Effect.Partial; basis: EvidenceBasis.Software | EvidenceBasis.Board; board_delta: number;
+}> | Readonly<{
+  code: TerminalCode.Unknown; reason: PicoFaultCode.OperationTimeout | PicoFaultCode.HaltRequested;
+  effect: Effect.Unknown; basis: EvidenceBasis.Unknown; board_delta: null;
+}>);
+export type RegisteredRequest = {
+  id: number; content: string; command: NativeCommandDescription | null; result: WireFrame | null; pumpTerminal?: PumpTerminal;
+};
 export interface SimulatedUnitContext {
-  readonly pumps: Record<Pump, PumpState>;
-  readonly z: PumpState;
-  readonly rack: PumpState;
+  readonly pumps: Record<Pump, AxisMotionState>;
+  readonly z: AxisMotionState;
+  readonly rack: AxisMotionState;
   readonly platform: PlatformMotionState;
   readonly valve: ValveState;
   armed: boolean;
@@ -28,17 +39,22 @@ export abstract class SimulatedPicoUnit {
   abstract busy(resource: StateResource): boolean;
   abstract finish(context: SimulatedUnitContext, now: number): void;
 }
-function finishPumps(context: SimulatedUnitContext, commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], now: number, fault: PicoFaultCode): string[] {
+function encodePumpTerminal(result: PumpTerminal): string {
+  return [result.reason, result.effect, result.basis, result.resource_version, result.requested_steps, result.requested_steps, result.board_delta ?? "?"].join(",");
+}
+function finishPumps(context: SimulatedUnitContext, commands: readonly NativeCommandOf<NativeOperation.PumpMove>[], now: number, fault: PicoFaultCode): PumpTerminal[] {
   const results = commands.map(({ params }) => {
     const { pump: resource, delta_steps: delta } = params, pump = context.pumps[resource];
     pump.version++; pump.updated_at = now;
+    const payload = { pump: resource, resource_version: pump.version, requested_steps: delta };
     if (fault !== PicoFaultCode.None) {
       pump.reference = ReferenceKind.Unknown; pump.position = null; pump.counter = null;
-      return `${fault},U,UNKNOWN,${pump.version},${delta},${delta},?`;
+      return { ...payload, code: TerminalCode.Unknown, reason: fault, effect: Effect.Unknown, basis: EvidenceBasis.Unknown, board_delta: null } as const;
     }
     if (pump.position !== null) pump.position += delta;
     if (pump.counter !== null) pump.counter += delta;
-    return `NONE,${delta === 0 ? Effect.None : Effect.Full},SW,${pump.version},${delta},${delta},${delta}`;
+    return { ...payload, code: TerminalCode.Ok, reason: PicoFaultCode.None,
+      effect: delta === 0 ? Effect.None : Effect.Full, basis: EvidenceBasis.Software, board_delta: delta } as const;
   });
   if (fault !== PicoFaultCode.None) { context.armed = false; context.mode = MotionMode.Fault; context.fault = fault; }
   else { context.boardsStopped = true; context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold; }
@@ -64,17 +80,23 @@ export class SimulatedPumpUnit extends SimulatedPicoUnit {
     if (pump.counter !== null) pump.counter += executed;
     context.boardsStopped = true;
     context.mode = context.armed ? MotionMode.Idle : MotionMode.Hold;
-    const effect = executed === 0 ? Effect.None : Effect.Partial;
-    context.result(this.request, TerminalCode.Aborted, `NONE,${effect},BOARD,${pump.version},${requested},${requested},${executed}`);
+    this.recordTerminal(context, {
+      code: TerminalCode.Aborted, reason: PicoFaultCode.None, effect: executed === 0 ? Effect.None : Effect.Partial, basis: EvidenceBasis.Board,
+      pump: this.pump, resource_version: pump.version, requested_steps: requested, board_delta: executed,
+    });
   }
   override finish(context: SimulatedUnitContext, now: number): void {
     const timedOut = this.deadline < this.finish_at;
     const fault = timedOut ? PicoFaultCode.OperationTimeout : PicoFaultCode.None;
-    context.result(this.request, timedOut ? TerminalCode.Unknown : TerminalCode.Ok, finishPumps(context, [this.command], now, fault)[0]!);
+    this.recordTerminal(context, finishPumps(context, [this.command], now, fault)[0]!);
   }
   halt(context: SimulatedUnitContext, now: number): string {
-    const data = finishPumps(context, [this.command], now, PicoFaultCode.HaltRequested)[0]!;
-    context.result(this.request, TerminalCode.Unknown, data);
+    return this.recordTerminal(context, finishPumps(context, [this.command], now, PicoFaultCode.HaltRequested)[0]!);
+  }
+  private recordTerminal(context: SimulatedUnitContext, terminal: PumpTerminal): string {
+    const data = encodePumpTerminal(terminal);
+    this.request.pumpTerminal = terminal;
+    context.result(this.request, terminal.code, data);
     return data;
   }
 }
@@ -90,8 +112,8 @@ export class SimulatedParallelPumpUnit extends SimulatedPicoUnit {
     const effect = timedOut ? Effect.Unknown : this.members.every(member => member.params.delta_steps === 0) ? Effect.None : Effect.Full;
     const head = timedOut ? `${PicoFaultCode.OperationTimeout},${effect},${EvidenceBasis.Unknown}` : `NONE,${effect},${EvidenceBasis.Software}`;
     const fault = timedOut ? PicoFaultCode.OperationTimeout : PicoFaultCode.None;
-    const members = finishPumps(context, this.members, now, fault).map((data, index) =>
-      `${index},${NativeOperation.PumpMove},${OperationPhase.Terminal},${code},${data}`);
+    const members = finishPumps(context, this.members, now, fault).map((terminal, index) =>
+      `${index},${NativeOperation.PumpMove},${OperationPhase.Terminal},${terminal.code},${encodePumpTerminal(terminal)}`);
     context.result(this.request, code, `${head};2;${members.join(";")}`);
   }
 }
