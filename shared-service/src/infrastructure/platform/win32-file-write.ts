@@ -39,7 +39,7 @@ export function createFileWriteWin32Api() {
       let count: Buffer | undefined;
       try {
         if (files.size(handle) !== expected_offset) return fault(FileBackendOperation.AppendFull, new Win32CallError(Win32Operation.OffsetMismatch, 87), false);
-        buffer = Buffer.from(bytes);
+        buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         count = Buffer.alloc(4);
         if (!seek(handle.value, BigInt(expected_offset), null, 0)) throw failure(Win32Operation.SetFilePointerEx);
         let written = 0;

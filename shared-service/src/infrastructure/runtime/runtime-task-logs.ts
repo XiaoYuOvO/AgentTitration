@@ -21,13 +21,12 @@ export class RuntimeTaskLogs implements TaskLogQueryPort {
   private readonly cursor: TaskLogCursor;
   private readonly options: Options;
   constructor(options: Options) {
-    if (!Number.isSafeInteger(options.page_default) || !Number.isSafeInteger(options.page_max) || options.page_default < 1 || options.page_default > options.page_max) throw new RangeError("Invalid task log page limits.");
     this.options = { ...options };
     this.cursor = new TaskLogCursor(options.service_instance_id);
   }
   async read(principal: Principal, input: TaskLogsGetInput): Promise<QueryResult<TaskLogsPage>> {
     const task_id = input.task_id.toLowerCase(), limit = input.limit ?? this.options.page_default;
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > this.options.page_max) return { status: QueryStatus.Rejected,
+    if (limit > this.options.page_max) return { status: QueryStatus.Rejected,
       error: { code: ApiErrorCode.InvalidRequest, message: "任务日志页条数超出允许范围。", details: null } };
     try {
       const current = this.options.current(), state = input.cursor === undefined ? null : this.cursor.read(input.cursor, principal, task_id);

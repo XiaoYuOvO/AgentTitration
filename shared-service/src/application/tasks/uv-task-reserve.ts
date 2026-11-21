@@ -20,6 +20,8 @@ import { rethrowUvActionError } from "./uv-action-error.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
 import type { UvEffectTransition } from "./uv-task-types.js";
 
+const validId = createValidator(Uuid);
+
 function ensure(condition: boolean, code: UvTransitionError["code"] = UvTransitionErrorCode.InvalidState): asserts condition {
   if (!condition) throw new UvTransitionError(code);
 }
@@ -31,7 +33,7 @@ export function adjustUvVolume(current: NonNegativeRationalValue, amount: ExactR
   const result = adjustVolumeNl(current, amount, sign); ensure(result !== null); return result;
 }
 function reservationIdentity(input: ActionContext, identity: ActionIdentity<ActionType.Uv>) {
-  const execution = input.execution_identity, value = input.task.value, validId = createValidator(Uuid);
+  const execution = input.execution_identity, value = input.task.value;
   ensure(execution !== undefined && [execution.unit_id, execution.operation_id, execution.pause_id, identity.action_id, identity.node_id]
     .every(id => validId(id).valid), UvTransitionErrorCode.InvalidIdentity);
   ensure(identity.action_index === 0 && value.action_ids.length === 1 && identity.action_id === value.action_ids[0]

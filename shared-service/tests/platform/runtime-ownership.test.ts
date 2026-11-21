@@ -236,15 +236,16 @@ describe("运行目录持有凭据", () => {
     expect(api.close.mock.calls).toEqual([[locks], [directory]]);
   });
 
-  it("目录身份改变时保留句柄，供原 lease 继续核对", async () => {
-    const { api, inspection } = backend();
+  it("祖先目录改名后仍按原凭据释放全部句柄", async () => {
+    const { api, inspection, lock, locks, directory } = backend();
     const owner = new WindowsRuntimeOwnership(api);
     const acquired = await owner.acquire("C:\\runtime");
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    api.inspectDirectory.mockReturnValueOnce({ ...inspection, identity: { ...inspection.identity, directory_file_id: "replaced" } });
-    expect(await owner.release(acquired.lease)).toMatchObject({ status: "identity_mismatch" });
-    expect(api.close).not.toHaveBeenCalled();
+    api.inspectDirectory.mockClear().mockReturnValueOnce({ ...inspection,
+      identity: { ...inspection.identity, canonical_path: "\\\\?\\C:\\moved\\runtime" } });
     expect(await owner.release(acquired.lease)).toMatchObject({ status: "released" });
+    expect(api.inspectDirectory).not.toHaveBeenCalled();
+    expect(api.close.mock.calls).toEqual([[lock], [locks], [directory]]);
   });
 
   it("获取失败后逐个尝试清理，并报告句柄释放错误", async () => {

@@ -29,13 +29,9 @@ export type FileSessionUpdate = Readonly<{
 type HeldRuntime = {
   lease: RuntimeLease;
   handles: Win32Handle[];
-  directory: Win32Handle;
   state: RuntimeLeaseState;
   file_session: RuntimeFileSession | null;
 };
-const sameIdentity = (first: RuntimeDirectoryIdentity, second: RuntimeDirectoryIdentity): boolean =>
-  first.canonical_path === second.canonical_path && first.volume_id === second.volume_id
-  && first.directory_file_id === second.directory_file_id;
 
 function acquireFailure(cause: unknown): Exclude<AcquireRuntimeResult, { status: RuntimeAcquireStatus.Owned }> {
   if (!(cause instanceof Win32CallError)) return { status: RuntimeAcquireStatus.PlatformError, message: "运行目录平台调用失败。", platform_code: null };
@@ -79,7 +75,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
       }
       handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock")));
       const lease: RuntimeLease = Object.freeze({ id: Symbol("runtime-lease"), identity });
-      this.#held.set(lease.id, { lease, handles, directory, state: RuntimeLeaseState.Active, file_session: null });
+      this.#held.set(lease.id, { lease, handles, state: RuntimeLeaseState.Active, file_session: null });
       return { status: RuntimeAcquireStatus.Owned, lease };
     } catch (cause) {
       let cleanupFailed = false;
@@ -140,9 +136,6 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     }
     try {
       const api = this.#api!;
-      if (!sameIdentity(api.inspectDirectory(held.directory).identity, held.lease.identity)) {
-        return { status: RuntimeReleaseStatus.IdentityMismatch, message: "当前目录身份与持有身份不匹配。" };
-      }
       // 关闭过程可能只完成一部分，原凭据随后只能重试释放。
       held.state = RuntimeLeaseState.Releasing;
       while (held.handles.length > 0) {

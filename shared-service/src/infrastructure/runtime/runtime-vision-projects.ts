@@ -17,8 +17,7 @@ export class RuntimeVisionProjects implements VisionProjectWritePort {
     const { content, purpose, request_id, reason, authorization_source } = input;
     const project = { vision_project_id, vision_project_version: 1 as const, content_hash: projectContentHash(content), content };
     const result = await this.writer.recordVisionProject({ event_type: JournalEventType.VisionProjectCommitted,
-      correlation: { purpose, request_id }, payload: { project, reason, authorization_source } },
-    () => authorized() && !this.baseline.projects.some(item => item.vision_project_id.toLowerCase() === vision_project_id));
+      correlation: { purpose, request_id }, payload: { project, reason, authorization_source } }, authorized);
     return { result, project: { vision_project_id, vision_project_version: project.vision_project_version,
       content_hash: project.content_hash, path: `/v1/vision/projects/${vision_project_id}/versions/1` } };
   }

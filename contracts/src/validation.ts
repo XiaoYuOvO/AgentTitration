@@ -16,6 +16,8 @@ const ajv = new Ajv({
 addFormats.default(ajv);
 ajv.addSchema(JsonValueSchema);
 const compiler = new ReferencedSchemaCompiler(ajv);
+const compiled = new WeakMap<TSchema, ValidateFunction>();
+const warmed = new WeakSet<TSchema>();
 
 export type SchemaIssue = Readonly<{
   path: string;
@@ -36,8 +38,16 @@ function issuePath(error: ErrorObject): string {
 }
 
 export function createValidator<S extends TSchema>(schema: S, warmup = false): (input: unknown) => ValidationResult<Static<S>> {
-  const validate: ValidateFunction<Static<S>> = ajv.compile<Static<S>>(compiler.schema(schema));
-  if (warmup) validate(null);
+  let cached = compiled.get(schema);
+  if (!cached) {
+    cached = ajv.compile(compiler.schema(schema));
+    compiled.set(schema, cached);
+  }
+  const validate = cached as ValidateFunction<Static<S>>;
+  if (warmup && !warmed.has(schema)) {
+    validate(null);
+    warmed.add(schema);
+  }
   return (input) => {
     if (validate(input)) return { valid: true, value: input };
     return {

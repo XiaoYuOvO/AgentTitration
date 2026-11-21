@@ -19,6 +19,11 @@ import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 import { createSimulationInventories } from "../simulation/inventory-fixture.js";
 import { createSimulationSnapshot } from "../simulation/snapshot-fixture.js";
 
+const validateConfig = createValidator(ServiceConfigSchema);
+const validateLayout = createValidator(LayoutSchema);
+const validateCatalog = createValidator(SourceCatalogSchema);
+const validateInventory = createValidator(InitialInventoryViewSchema);
+
 export function createInitialRuntimeBundle() {
   const snapshot = createSimulationSnapshot(), water = randomUUID(), uv = randomUUID(), camera = randomUUID();
   const evidence_id = randomUUID(), device = createInitialSimulationDevice(randomUUID()), inventories = createSimulationInventories(evidence_id);
@@ -61,8 +66,7 @@ export function createInitialRuntimeBundle() {
       request_records: 100000, emergency_records: 256, clients: 32 },
     persistence: { detail_retention_days: 90, maintenance_interval_ms: 3600000, snapshot_record_count: 1000, snapshot_interval_ms: 30000 },
     access: { mcp_native_enabled: false, vision_native_allowed: false }, editors: { xlsx_executable: null, xlsx_args: [] } };
-  if (!createValidator(ServiceConfigSchema)(config).valid || !createValidator(LayoutSchema)(layout).valid
-    || !createValidator(SourceCatalogSchema)(catalog).valid || !createValidator(InitialInventoryViewSchema)(inventory).valid
+  if (!validateConfig(config).valid || !validateLayout(layout).valid || !validateCatalog(catalog).valid || !validateInventory(inventory).valid
     || !validRuntimeLayoutReferences(config, layout) || !validRuntimeCatalogReferences(catalog, inventory, layout)) throw new Error("Invalid initial runtime bundle.");
   const draft: SimulationInitializationDraft = { event_type: JournalEventType.SimulationInitialized, commit_id: randomUUID(),
     correlation: { operation_id: randomUUID() }, input_event_ids: [], settlement_keys: [],

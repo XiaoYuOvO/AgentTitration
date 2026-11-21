@@ -85,6 +85,7 @@ import type { WaitTaskControlInput, WaitTaskControlOperation, WaitTaskControlVie
 
 const validateWaitControl = createValidator(WaitTaskControlInputSchema);
 const validateWaitOperation = createValidator(WaitTaskControlOperationSchema);
+const validateShutdownReason = createValidator(ShutdownReasonSchema);
 const taskOperationViews = [
   [TaskCommitOperation.Pause, TaskAllowedOperation.Pause],
   [TaskCommitOperation.Resume, TaskAllowedOperation.Resume],
@@ -377,7 +378,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   shutdownService(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>> {
     const shutdown = this.options.shutdown;
     if (!shutdown) return Promise.resolve(rejected(error(ApiErrorCode.StorageUnavailable, "无法核对停机前置状态。")));
-    if (!createValidator(ShutdownReasonSchema)(reason).valid) {
+    if (!validateShutdownReason(reason).valid) {
       return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "退出原因无效。")));
     }
     return this.serial.run(() => this.options.admission.admit<ServiceShutdownAccepted>({

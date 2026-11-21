@@ -6,7 +6,7 @@ import Fastify from "fastify";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
-import type { TObject } from "@sinclair/typebox";
+import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
@@ -14,13 +14,14 @@ import type { ReconciliationGetInput, ReconciliationScope } from "../../../contr
 import { ReconciliationSubmitHttpSchema } from "../../../contracts/src/reconciliation-submit.js";
 import type { ReconciliationSubmitHttp } from "../../../contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../../contracts/src/service-http.js";
+import type { ApiResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateHttpSchema } from "../../../contracts/src/vision-project-create.js";
 import type { VisionProjectCreateHttp } from "../../../contracts/src/vision-project-create.js";
 import { PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
-import type { ApiError, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
+import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
@@ -65,6 +66,8 @@ const statuses: Readonly<Record<string, number>> = {
   DEVICE_NOT_READY: 503, INVALID_CONFIGURATION: 503, REQUEST_TOO_LARGE: 413, INTERNAL_ERROR: 500,
 };
 const statusFor = (error: ApiError) => statuses[error.code] ?? 500;
+type ResponseValue<T> = Static<typeof JsonValueSchema> extends T ? JsonValue
+  : T extends object ? { readonly [K in keyof T]: ResponseValue<T[K]> } : T;
 function object(input: unknown): input is Record<string, unknown> { return input !== null && typeof input === "object" && !Array.isArray(input); }
 
 export async function createM1HttpService(options: M1HttpServiceOptions): Promise<FastifyInstance> {
@@ -80,18 +83,14 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     const checked = validateUuid(object(request.body) ? request.body["request_id"] : null);
     return checked.valid ? checked.value.toLowerCase() : null;
   }
-  function send(reply: FastifyReply, schema: TObject, status: number, body: unknown): FastifyReply {
-    const checked = createValidator(schema)(body);
-    return checked.valid ? reply.code(status).send(checked.value) : reply.code(500).send({ service_instance_id: options.service_instance_id,
-      error: failure(ApiErrorCode.InternalError, "服务响应未通过校验。"), ...(schema === TaskSubmitResponseSchema
-        ? { request_id: null, request_registered: false } : {}) });
+  function send<S extends TObject>(_schema: S, reply: FastifyReply, status: number, body: ResponseValue<Static<NoInfer<S>>>): FastifyReply {
+    return reply.code(status).send(body);
   }
   function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
     const write = writeRequest(request);
-    return send(reply, write ? TaskSubmitResponseSchema : ServiceResponseSchema, statusFor(error), {
-      service_instance_id: options.service_instance_id, error,
-      ...(write ? { request_id: requestId(request), request_registered: false } : {}),
-    });
+    const body = { service_instance_id: options.service_instance_id, error };
+    return write ? send(TaskSubmitResponseSchema, reply, statusFor(error), { ...body, request_id: requestId(request), request_registered: false })
+      : send(ServiceResponseSchema, reply, statusFor(error), body);
   }
   function principal(request: FastifyRequest): Principal {
     const found = principals.get(request);
@@ -102,8 +101,9 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     const invalid = options.authority.authorize(principal(request), capability);
     if (invalid) return sendError(request, reply, invalid);
   };
-  function query<T>(request: FastifyRequest, reply: FastifyReply, schema: TObject, result: QueryResult<T>): FastifyReply {
-    return result.status === QueryStatus.Ok ? send(reply, schema, 200, { service_instance_id: options.service_instance_id, data: result.data })
+  function query<S extends TSchema>(request: FastifyRequest, reply: FastifyReply, _schema: ApiResponseSchema<S>,
+    result: QueryResult<ResponseValue<Static<NoInfer<S>>>>): FastifyReply {
+    return result.status === QueryStatus.Ok ? reply.code(200).send({ service_instance_id: options.service_instance_id, data: result.data })
       : sendError(request, reply, result.error);
   }
   app.addHook("onRequest", async (request, reply) => {
@@ -126,7 +126,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   app.get("/v1/service", { onRequest: guard(Capability.ServiceRead) }, async (request, reply) => {
     const current = options.snapshot(), actor = principal(request);
     const read = options.authority.authorize(actor, Capability.TaskRead) === null;
-    return send(reply, ServiceResponseSchema, 200, { service_instance_id: options.service_instance_id, data: {
+    return send(ServiceResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: {
       ...current, runtime_identity: options.runtime_identity, capabilities: { ...current.capabilities,
         plan_preview: current.capabilities.plan_preview && read, task_read: current.capabilities.task_read && read,
         task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
@@ -137,7 +137,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     onRequest: guard(Capability.TaskRead), schema: { querystring: StorageDiagnosticQuerySchema },
   }, async (request, reply) => {
     const data = options.diagnostics?.(request.query.view ?? DiagnosticView.Records);
-    return data ? send(reply, StorageDiagnosticResponseSchema, 200, { service_instance_id: options.service_instance_id, data })
+    return data ? send(StorageDiagnosticResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
       : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例未提供存储故障诊断。"));
   });
   app.post<{ Body: ServiceShutdownHttp }>(shutdownPath, {
@@ -157,7 +157,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         reply.raw.once("close", stop);
       }
     }
-    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
@@ -189,7 +189,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     const result = await options.application.createVisionProject?.({ service_instance_id, request_id, principal: principal(request) }, input);
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "视觉项目存储不可用。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: VisionProjectInput }>("/v1/vision/projects/preview", { onRequest: guard(Capability.TaskRead) },
@@ -218,7 +218,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       { ...input, reconciliation_id: request.params.reconciliation_id });
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "核对登记不可用。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.get<{ Params: ReconciliationGetInput }>("/v1/reconciliations/:reconciliation_id", {
@@ -245,7 +245,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       const { service_instance_id, request_id, ...input } = request.body;
       const result = await options.application.submit(ServiceOperation.TaskSubmit, { service_instance_id, request_id, principal: principal(request) }, input);
       if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-      return send(reply, TaskSubmitResponseSchema, 202, {
+      return send(TaskSubmitResponseSchema, reply, 202, {
         service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
       });
     });
@@ -258,14 +258,14 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         const result = await application.controlWait(operation, { service_instance_id, request_id, principal: principal(request) },
           { task_id: request.params.task_id, expected_task_version });
         if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-        return send(reply, TaskSubmitResponseSchema, 202, {
+        return send(TaskSubmitResponseSchema, reply, 202, {
           service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
         });
       });
   }
   function controlResponse(request: FastifyRequest, reply: FastifyReply, request_id: string, result: AdmissionResult<WaitTaskControlView>) {
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(reply, TaskSubmitResponseSchema, 202, { service_instance_id: options.service_instance_id,
+    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   }
   app.post<{ Params: TaskGetInput; Body: TaskResumeHttp }>(resumePath,
