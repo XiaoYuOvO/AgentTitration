@@ -28,7 +28,7 @@ async function serverFor(heartbeat_timeout_ms: number) {
   const server = await createHttpService({ application, authority, service_instance_id, runtime_identity: identity, vision,
     snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.ReadOnly, storage_status: StorageStatus.ReadOnly,
       storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
-      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_plans: [] } }) });
+      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_actions: [] } }) });
   async function connect(token = "v") {
     let initial!: ReturnType<typeof message>;
     const socket = await server.injectWS(path, headers(token), { onInit(ws) { initial = message(ws); } });

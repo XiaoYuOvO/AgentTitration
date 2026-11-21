@@ -73,13 +73,11 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
       env.files.beforeSync = null; env.resumeHeartbeat(); released.release(); taskId(await pending); await env.app.drain();
     } finally { released.release(); await env.close(); }
   });
-  it("默认能力、缺失工厂和检查暂停均在登记前拒绝", async () => {
+  it("缺少动作工厂和检查暂停均在登记前拒绝", async () => {
     const env = await setup({ nonempty: true }); await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
     try {
-      const { supported_plans: _supported, ...defaults } = env.options;
-      expect(await new ServiceApplication(defaults).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
       const { add_factory: _factory, ...missing } = env.options;
-      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
       expect(await env.app.submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
       const contents = createActionContext().device.value.liquid_path.syringe_contents; if (contents.knowledge !== StateCertainty.Unknown) throw new Error("Unknown required.");
       const app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task); return { ...current, device: { ...current.device,

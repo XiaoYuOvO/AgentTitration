@@ -1,7 +1,7 @@
 import { StartupStatus } from "../../../../contracts/src/runtime.js";
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
-import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
+import { StorageStatus } from "../../../../contracts/src/service-requests.js";
 import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
@@ -45,7 +45,7 @@ export class ReadOnlyApplicationHost extends RuntimeApplicationHost {
   override snapshot(): ServiceSnapshot {
     return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: this.startup_status, startup_blocked: this.reason,
       storage_status: StorageStatus.ReadOnly, storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
-      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } };
+      capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_actions: [] } };
   }
 }
 export class ReadOnlyApplicationStartup extends RuntimeApplicationStartup {

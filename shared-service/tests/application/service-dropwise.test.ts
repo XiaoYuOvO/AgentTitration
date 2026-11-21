@@ -137,17 +137,17 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
     } finally { env.files.beforeSync = null; env.resumeHeartbeat(); released.release(); try { await pending; } finally { await env.close(); } }
   });
 
-  it("默认能力、缺工厂、其他来源余液及Unknown均在登记前拒绝且零副作用", async () => {
+  it("缺少动作工厂、其他来源余液及Unknown均在登记前拒绝且零副作用", async () => {
     const env = await setup({ nonempty: true });
     try {
       await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
-      const { supported_plans: _supported, ...defaults } = env.options, { dropwise_factory: _factory, ...missing } = env.options;
+      const { dropwise_factory: _factory, ...missing } = env.options;
       const unknown = createActionContext().device.value.liquid_path.syringe_contents;
       if (unknown.knowledge !== StateCertainty.Unknown) throw new Error("Unknown required.");
       const unknownApp = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task);
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...current.device.value.liquid_path,
           knowledge: StateCertainty.Unknown, syringe_contents: unknown } } } }; } });
-      for (const [app, code] of [[new ServiceApplication(defaults), ApiErrorCode.UnsupportedAction], [new ServiceApplication(missing), ApiErrorCode.PreconditionFailed],
+      for (const [app, code] of [[new ServiceApplication(missing), ApiErrorCode.UnsupportedAction],
         [env.app, ApiErrorCode.PreconditionFailed], [unknownApp, ApiErrorCode.PreconditionFailed]] as const) {
         const request = env.request();
         expect(await app.submit(ServiceOperation.TaskSubmit, request, input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code } });

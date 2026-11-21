@@ -72,14 +72,12 @@ describe("单振荡服务受理与原期限继续", { timeout: 30000 }, () => {
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.RackMove)).toHaveLength(4);
     } finally { released.release(); await env.close(); }
   });
-  it("默认能力、缺失工厂及RACK前提不足均在登记前拒绝", async () => {
+  it("缺少动作工厂及RACK前提不足均在登记前拒绝", async () => {
     const env = await setup(); await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
     try {
-      const { supported_plans: _supported, ...defaults } = env.options, { shake_factory: _factory, ...missing } = env.options;
-      expect(await new ServiceApplication(defaults).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected,
-        request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
+      const { shake_factory: _factory, ...missing } = env.options;
       expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected,
-        request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+        request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
       const app = new ServiceApplication({ ...env.options, context(task) {
         const current = env.options.context(task), capability = current.device.value.capabilities.RACK;
         if (capability.knowledge !== StateCertainty.Known) throw new Error("Known capability required.");

@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
-import { SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
@@ -32,7 +31,7 @@ export async function serviceShakeRuntime(initial: Readonly<{ timeout_ms?: numbe
     storage: () => ({ writable: env.policy.authorization().mode === SendAuthorizationMode.Normal, storage_epoch: env.writer.status().storage_epoch }),
     resources: () => ({ snapshot: env.input.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }),
     context: () => ({ device: env.writer.readDevice(env.input.device.entity_id)!, inventories: env.input.inventories.map(value => env.writer.readInventory(value.entity_id)!), facts: [] }),
-    supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleShake], shake_factory: factory };
+    shake_factory: factory };
   const app = new ServiceApplication(options), request = (purpose: ClientPurpose = ClientPurpose.Management, request_id = randomUUID()) => ({ service_instance_id: instance,
     request_id, principal: { purpose, session_id: fixtureId(802), credential_version: 1 } });
   const close = async () => { try { await app.drain(); } finally { await heartbeat.close(); } };

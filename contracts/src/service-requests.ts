@@ -25,18 +25,6 @@ export enum StorageStatus {
   Verified = "verified",
   ReadOnly = "read_only",
 }
-export enum SupportedPlan {
-  AllWait = "all_wait",
-  SingleUv = "single_uv",
-  SingleWater = "single_water",
-  SingleAdd = "single_add",
-  SingleShake = "single_shake",
-  SingleClean = "single_clean",
-  SingleDropwise = "single_dropwise",
-  SingleStart = "single_start",
-  SingleTitrate = "single_titrate",
-  WaitWaterSequence = "wait_water_sequence",
-}
 export enum QueryStatus {
   Ok = "ok",
   Rejected = "rejected",
@@ -46,7 +34,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
-import { PlanSchema } from "./plan.js";
+import { ActionType, PlanSchema } from "./plan.js";
 import { PlanAnalysisSchema } from "./plan-analysis.js";
 import { ApiErrorSchema, JsonValueSchema, RuntimeIdentitySchema } from "./runtime.js";
 import type { ApiError, RequestRecord } from "./runtime.js";
@@ -86,7 +74,7 @@ export const ServiceSnapshotSchema = Type.Object({ schema_version: SchemaVersion
   storage_status: Type.Union([Type.Literal(StorageStatus.Verified), Type.Literal(StorageStatus.ReadOnly)]), storage_epoch: PositiveInteger,
   device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   capabilities: Type.Object({ plan_preview: Type.Boolean(), task_submit: Type.Boolean(), task_read: Type.Boolean(), request_read: Type.Boolean(),
-    supported_plans: Type.Array(Type.Enum(SupportedPlan), { uniqueItems: true }) }, { additionalProperties: false }),
+    supported_actions: Type.Array(Type.Enum(ActionType), { uniqueItems: true }) }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export const PlanPreviewViewSchema = PlanAnalysisSchema;
 export type TaskSubmitInput = DeepReadonly<Static<typeof TaskSubmitInputSchema>>;

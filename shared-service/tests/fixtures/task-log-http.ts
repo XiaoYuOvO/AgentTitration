@@ -1,8 +1,9 @@
+import { ActionType } from "../../../contracts/src/plan.js";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { CredentialStatus, StartupStatus } from "../../../contracts/src/runtime.js";
-import { StorageStatus, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
@@ -35,7 +36,7 @@ export async function taskLogHttpFixture() {
   const server = await createHttpService({ application: app, authority, service_instance_id: instance, runtime_identity: identity,
     snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
       storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: [SupportedPlan.AllWait] } }) });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_actions: [ActionType.Wait] } }) });
   const headers = (purpose = ClientPurpose.Management) => ({ authorization: `Bearer ${credentials.entries[purpose].token}` });
   return { ...env, app, options, logs, createLogs, server, principal, headers, commit, authority, credentials,
     setCurrent(value: typeof current) { current = value; }, close: () => server.close() };

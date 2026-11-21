@@ -50,6 +50,7 @@ export class ActionRegistry {
       if (failure !== null) return failure;
       const current = await this.afterAction(runtime[0], task.entity_id);
       if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
+      if (task.value.action_index + 1 === task.value.plan.move_list.length) return null;
       if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
         || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;
       task = current;

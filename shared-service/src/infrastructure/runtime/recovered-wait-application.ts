@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiErrorCode, StartupStatus, type ApiError } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
-import { StorageStatus, SupportedPlan } from "../../../../contracts/src/service-requests.js";
+import { StorageStatus } from "../../../../contracts/src/service-requests.js";
 import type { ServiceSnapshot } from "../../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { ServiceApplication } from "../../application/service-application.js";
@@ -64,7 +64,6 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   private readonly clock = new RuntimeClock();
   private readonly shutdown = new AbortController();
   private enabled = false;
-  private readonly supportedPlans: readonly SupportedPlan[];
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
@@ -75,9 +74,6 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
     const visionPort = this.vision ? new SocketVisionPort(this.vision) : undefined;
-    this.supportedPlans = Object.freeze(device === null ? [SupportedPlan.AllWait] : [SupportedPlan.AllWait, SupportedPlan.SingleUv,
-      SupportedPlan.SingleWater, SupportedPlan.SingleAdd, SupportedPlan.SingleShake, SupportedPlan.SingleClean,
-      SupportedPlan.SingleDropwise, SupportedPlan.SingleStart, SupportedPlan.WaitWaterSequence, ...(visionPort ? [SupportedPlan.SingleTitrate] : [])]);
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, readTask: writer.peekTask.bind(writer), readDevice: writer.peekDevice.bind(writer), readInventory: writer.peekInventory.bind(writer), status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
@@ -103,7 +99,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
-      resources: () => ({ snapshot, resources: visionProjects.resources() }), supported_plans: this.supportedPlans,
+      resources: () => ({ snapshot, resources: visionProjects.resources() }),
       vision_projects: visionProjects,
       reconciliation: id => writer.readReconciliation(id), list_reconciliations: scope => writer.listReconciliations(scope),
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),
@@ -169,11 +165,11 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
   }
   override snapshot(): ServiceSnapshot {
-    const state = this.recovery.writer.status(), healthy = !state.fault && !state.recovery_pending;
+    const state = this.recovery.writer.status(), healthy = !state.fault && !state.recovery_pending, writable = this.writable();
     return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: healthy ? StartupStatus.Ready : StartupStatus.ReadOnly,
       storage_status: healthy ? StorageStatus.Verified : StorageStatus.ReadOnly, storage_epoch: state.storage_epoch,
       device_ready: this.device?.healthy() ?? false, device_mode: DeviceMode.Simulated, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: this.writable(), task_read: true, request_read: true, supported_plans: [...this.supportedPlans] } };
+      capabilities: { plan_preview: true, task_submit: writable, task_read: true, request_read: true, supported_actions: writable ? this.application.supportedActions : [] } };
   }
 }
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {

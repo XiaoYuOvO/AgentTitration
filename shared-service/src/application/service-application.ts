@@ -2,7 +2,7 @@ import { pausedForTitrationReadiness } from "./tasks/titration/titration-readine
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
-import { QueryStatus, ServiceCapability, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -112,7 +112,6 @@ export type ServiceApplicationOptions = Readonly<{
   reconciliation_writable?: () => boolean;
   capture_reconciliation_state?: () => Promise<void>;
   pagination?: LayoutQueryOptions;
-  supported_plans?: readonly SupportedPlan[];
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   hasTaskUnitRegistration?: (task: SimulationTaskEntity) => boolean;
   water_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<WaterDriver, "execute">;

@@ -81,12 +81,11 @@ describe("单独立清洗服务受理", { timeout: 60000 }, () => {
       expect(env.writer.readTask(id)?.value.status).toBe(TaskStatus.Succeeded); expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.Parallel)).toHaveLength(2);
     } finally { released.release(); await pending; await env.close(); }
   });
-  it("默认能力、缺失工厂和非空针筒在登记前拒绝且不占名额", async () => {
+  it("缺少动作工厂和非空针筒在登记前拒绝且不占名额", async () => {
     const env = await setup(); await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
     try {
-      const { supported_plans: _supported, ...defaults } = env.options, { clean_factory: _factory, ...missing } = env.options;
-      expect(await new ServiceApplication(defaults).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
-      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+      const { clean_factory: _factory, ...missing } = env.options;
+      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
       const app = new ServiceApplication({ ...env.options, context(task) {
         const current = env.options.context(task), path = current.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path,

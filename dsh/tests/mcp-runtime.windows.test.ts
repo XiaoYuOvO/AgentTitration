@@ -91,6 +91,27 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   beforeEach(async () => { runtime = await createMcpRuntime(); }, 60000);
   afterEach(async () => { await runtime?.close(); }, 30000);
   function current() { if (!runtime) throw new Error("Runtime fixture missing."); return runtime; }
+  it("在同一计划中按序执行 UV、等待和第二次 UV，分别结算两次输送", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false });
+    const client = await env.connect();
+    await ready(client);
+    const reply = await callMcp(client, McpToolName.ExecuteMoves, {
+      service_instance_id: run.found.service_instance_id, confirm: true,
+      move_list: [...uv_plan.move_list, ...wait_plan.move_list, ...uv_plan.move_list],
+    });
+    expect(reply.result.isError).toBe(false);
+    const task = envelope(reply.body, TaskResponseSchema).data;
+    expect(task).toMatchObject({ status: TaskStatus.Succeeded, budgets: [
+      { action_index: 0, used_steps: "500", reserved_steps: "0" },
+      { action_index: 2, used_steps: "500", reserved_steps: "0" },
+    ] });
+    if (!task) throw new Error("Missing completed task.");
+    await env.stop(run);
+    const saved = await persisted(env.runtime, task.task_id);
+    expect(saved.task?.value.budgets).toEqual(task.budgets);
+    expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
+    expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
+  }, 90000);
   it("CLI 和 MCP 读取同一已发布设备状态，视觉用途不能读取完整状态", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false });
     const client = await env.connect();
@@ -175,7 +196,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const env = current(), first = await env.start(), client = await env.connect(); await ready(client);
     const diagnostics = envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema);
     expect(diagnostics).toMatchObject({ service_instance_id: first.found.service_instance_id, data: { storage_status: "verified", device_ready: true,
-      hardware_verified: false, capabilities: { supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start", "wait_water_sequence"] } } });
+      hardware_verified: false, capabilities: { supported_actions: expect.arrayContaining(Object.values(ActionType).filter(action => action !== ActionType.Titrate)) } } });
+    expect(diagnostics.data?.capabilities.supported_actions).not.toContain(ActionType.Titrate);
     const preview = await callMcp(client, McpToolName.ExecuteMoves, uv_plan);
     expect(preview.body).toMatchObject({ return_reason: "preview", correlation: { request_id: null } });
     const waited = await callMcp(client, McpToolName.ExecuteMoves, { ...wait_plan, confirm: true, service_instance_id: first.found.service_instance_id });
@@ -228,7 +250,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(initial.inventories.every(inventory => inventory !== null)).toBe(true);
     const running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
     expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data)
-      .toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_start"]) } });
+      .toMatchObject({ hardware_verified: false, capabilities: { supported_actions: expect.arrayContaining([ActionType.Start]) } });
     const plan = { move_list: [{ action: ActionType.Start }] }, submissions = new Map<string, unknown>();
     const submit = async (connection: Client, instance: string, request_id: string) => {
       const accepted = await callMcp(connection, McpToolName.ExecuteMoves, { ...plan, confirm: true, async_exec: true, service_instance_id: instance, request_id });
@@ -350,7 +372,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   }, 240000);
   it("MCP通过正式准备完成独立清洗，重启查询与再次清洗累计扣减", async () => {
     const env = current(), running = await env.start(), client = await env.connect(); await ready(client);
-    expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data?.capabilities.supported_plans).toContain("single_clean");
+    expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data?.capabilities.supported_actions).toContain(ActionType.Clean);
     const request_id = randomUUID(), request = { move_list: [{ action: ActionType.Clean, cycles: 2 }], confirm: true, async_exec: true,
       service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
@@ -513,7 +535,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   it("MCP真实滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     const env = current(), running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
     expect(envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data)
-      .toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_dropwise"]) } });
+      .toMatchObject({ hardware_verified: false, capabilities: { supported_actions: expect.arrayContaining([ActionType.Dropwise]) } });
     const plan = { move_list: [{ action: ActionType.Dropwise, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.000575, target_tube: 0, post_clean_count: 2 }], initial_volumes_ml: { "0": 0 } };
     const submissions = new Map<string, unknown>();
     const submit = async (connection: Client, instance: string, request_id: string) => {
@@ -585,7 +607,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     await env.stop(first);
     const restarted = await env.start(first.found.service_instance_id), fresh = await env.connect(); await ready(fresh);
     expect(envelope((await callMcp(fresh, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema)).toMatchObject({ data: {
-      device_ready: false, capabilities: { supported_plans: ["all_wait"] } } });
+      device_ready: false, capabilities: { supported_actions: [ActionType.Wait] } } });
     const interrupted = await callMcp(fresh, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 1000 });
     expect(interrupted.result.isError).toBe(false);
     expect(interrupted.body).toMatchObject({ return_reason: "terminal", fresh: true });

@@ -185,11 +185,11 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     } finally { env.files.beforeSync = null; released.release(); try { await pending; await duplicate; } finally { await env.close(); } }
   });
 
-  it("默认能力、缺factory、HOLD和检查输入无效均在登记前拒绝且不占名额", async () => {
+  it("缺少启动工厂、HOLD和检查输入无效均在登记前拒绝且不占名额", async () => {
     const env = await setup();
     try {
       await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
-      const { supported_plans: _supported, ...defaults } = env.options, { start_factory: _factory, ...missing } = env.options;
+      const { start_factory: _factory, ...missing } = env.options;
       const held = new ServiceApplication({ ...env.options, context(task) {
         const current = env.options.context(task), armed = current.device.value.armed;
         if (armed.knowledge !== StateCertainty.Known) throw new Error("Known armed state required.");
@@ -197,7 +197,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       } });
       const malformed = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task);
         return { ...current, device: { ...current.device, entity_id: "invalid" } }; } });
-      for (const [app, code] of [[new ServiceApplication(defaults), ApiErrorCode.UnsupportedAction], [new ServiceApplication(missing), ApiErrorCode.PreconditionFailed],
+      for (const [app, code] of [[new ServiceApplication(missing), ApiErrorCode.UnsupportedAction],
         [held, ApiErrorCode.PreconditionFailed], [malformed, "INVALID_STATE"]] as const) {
         const request = env.request();
         expect(await app.submit(ServiceOperation.TaskSubmit, request, input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code } });

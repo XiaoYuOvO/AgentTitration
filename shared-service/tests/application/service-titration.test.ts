@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { QueryStatus, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
@@ -95,7 +95,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单
     storage: () => ({ writable: env.policy.authorization().mode === SendAuthorizationMode.Normal, storage_epoch: env.writer.status().storage_epoch }),
     resources: () => ({ snapshot: seed.task.value.snapshot, resources: seed.task.value.acceptance_resources! }),
     context: () => ({ device: env.writer.readDevice(device_id)!, inventories: seed.inventories.map(item => env.writer.readInventory(item.entity_id)!), facts: [] }),
-    supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleTitrate], titration_factory: factory });
+    titration_factory: factory });
   const principal = { purpose: ClientPurpose.Management, session_id: randomUUID(), credential_version: 1 } as const;
   const request = { principal, service_instance_id: instance, request_id: randomUUID() };
   const plan = { ...seed.task.value.plan, confirm: true } as const;

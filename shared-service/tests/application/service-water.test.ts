@@ -5,7 +5,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
-import { QueryStatus, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
@@ -39,7 +39,7 @@ async function setup(empty = true) {
     storage: () => ({ writable: env.policy.authorization().mode === SendAuthorizationMode.Normal, storage_epoch: env.writer.status().storage_epoch }),
     resources: () => ({ snapshot: env.input.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }),
     context: () => ({ device: env.writer.readDevice(env.input.device.entity_id)!, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!), facts: [] }),
-    supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleWater], water_factory: factory };
+    water_factory: factory };
   const app = new ServiceApplication(options), request = (purpose: ClientPurpose = ClientPurpose.Management, request_id = randomUUID()) => ({
     service_instance_id: instance, request_id, principal: { purpose, session_id: fixtureId(802), credential_version: 1 } });
   let pending: Promise<void> | null = null, heartbeatFailure: unknown = null;
@@ -92,13 +92,11 @@ describe("单加水服务受理", { timeout: 60000 }, () => {
       await env.app.drain(); taskId(await env.app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), input)); await env.app.drain(); expect(env.factory).toHaveBeenCalledTimes(2);
     } finally { await env.close(); }
   });
-  it("默认能力、缺失工厂及未知余量均在登记前拒绝", async () => {
+  it("缺少动作工厂及未知余量均在登记前拒绝", async () => {
     const env = await setup(), bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
     try {
-      const { supported_plans: _supported, ...defaults } = env.options;
-      expect(await new ServiceApplication(defaults).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
       const { water_factory: _factory, ...missing } = env.options;
-      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "PRECONDITION_FAILED" } });
+      expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
       const app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task), path = current.device.value.liquid_path;
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path, knowledge: StateCertainty.Unknown,
           syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], candidate: null, device_state_version: current.device.value.device_state_version, unknown_reason: PhysicalUnknownReason.OperationUnknown } } } } }; } });

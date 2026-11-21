@@ -358,7 +358,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await ready(found, token);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "ready",
       storage_status: "verified", device_ready: true, hardware_verified: false,
-      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: ["all_wait", "single_uv", "single_water", "single_add", "single_shake", "single_clean", "single_dropwise", "single_start", "wait_water_sequence"] } });
+      capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_actions: expect.arrayContaining(Object.values(ActionType).filter(action => action !== ActionType.Titrate)) } });
+    expect((await status(found, token)).value.data?.capabilities.supported_actions).not.toContain(ActionType.Titrate);
     const reported = await cli(["--runtime", runtime, "service", "status"]).result;
     expect(reported.code).toBe(0); expect(reported.value).toMatchObject({ kind: "response", status: 200 });
     const plan = join(runtime, "wait-plan.json"), request_id = randomUUID();
@@ -446,7 +447,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const expected = { status: TaskStatus.Succeeded, budgets: [], progress: { action: ActionType.Start, stage: StartupStage.Done, completed: true,
       required_resources: [], resource_index: 0, board_index: 0 } };
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
-    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_start"]) } });
+    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_actions: expect.arrayContaining([ActionType.Start]) } });
     const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id);
     const completed = await task(found, token, first_id, TaskStatus.Succeeded); expect(completed).toMatchObject(expected);
     expect(await submit(found.service_instance_id, request_id)).toBe(first_id);
@@ -576,7 +577,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const plan = join(runtime, "shake-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Shake, cycles: 2 }] }));
     const submit = (instance: string, request_id: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
-    expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_shake");
+    expect((await status(found, token)).value.data?.capabilities.supported_actions).toContain(ActionType.Shake);
     const request_id = randomUUID(), first_id = acceptedTaskId(await submit(found.service_instance_id, request_id));
     const completed = await task(found, token, first_id, TaskStatus.Succeeded);
     expect(completed).toMatchObject({ budgets: [], progress: { action: "shake", completed: true, cycle_index: 2, cycle_count: 2, origin_steps: 0 } });
@@ -685,7 +686,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const plan = join(runtime, "clean-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Clean, cycles: 2 }] }));
     const submit = (instance: string, request_id: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", instance, "--request-id", request_id]).result;
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running); await ready(found, token);
-    expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_clean");
+    expect((await status(found, token)).value.data?.capabilities.supported_actions).toContain(ActionType.Clean);
     const request_id = randomUUID(), first_id = acceptedTaskId(await submit(found.service_instance_id, request_id));
     const completed = await task(found, token, first_id, TaskStatus.Succeeded, 30000);
     expect(completed).toMatchObject({ budgets: [], progress: { action: ActionType.Clean, stage: "done", completed: true, cycle_index: 1, cycle_count: 2 } });
@@ -1091,7 +1092,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const running = cli(["service", "run", "--runtime", runtime], true, preload);
     const found = await discovery(runtime, running);
     await ready(found, token);
-    expect((await status(found, token)).value.data?.capabilities.supported_plans).toContain("single_titrate");
+    expect((await status(found, token)).value.data?.capabilities.supported_actions).toContain(ActionType.Titrate);
     const vision = launchSimulatedVision(runtime, firstVolume, scenario);
     children.add(vision.child);
     vision.child.once("close", () => children.delete(vision.child));
@@ -1336,7 +1337,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered.progress).toEqual(before.progress);
     expect(recovered).toMatchObject({ budgets: before.budgets, execution_blocked: "RECOVERY_REQUIRED" });
-    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
+    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_actions: [ActionType.Wait] } });
     await stopped(restarted);
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "5000000", denominator: "1" });
@@ -1513,7 +1514,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const preload = new URL("../fixtures/service-run-group-registration.mjs", import.meta.url).href;
     const running = cli(["service", "run", "--runtime", runtime], true, preload, 120000), found = await discovery(runtime, running);
     await ready(found, token);
-    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_plans: expect.arrayContaining(["single_dropwise"]) } });
+    expect((await status(found, token)).value.data).toMatchObject({ hardware_verified: false, capabilities: { supported_actions: expect.arrayContaining([ActionType.Dropwise]) } });
     const registration = once(running.child, "message", { signal: AbortSignal.timeout(60000) });
     const request_id = randomUUID(), first_id = await submit(found.service_instance_id, request_id);
     expect((await registration)[0]).toBe("clean_group_registered");
@@ -1660,7 +1661,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(await metrics.json()).toMatchObject({ data: { view: DiagnosticView.Metrics, storage_epoch: 2,
       unpersisted_records: expect.any(Number), unpersisted_bytes: expect.any(Number), dropped_records: 0 } });
     expect((await diagnostics(credentials.value.entries.vision.token!, DiagnosticView.Records)).status).toBe(403);
-    expect((await status(found, token)).value.data).toMatchObject({ storage_status: "read_only", device_ready: false, capabilities: { task_submit: false } });
+    expect((await status(found, token)).value.data).toMatchObject({ storage_status: "read_only", device_ready: false, capabilities: { task_submit: false, supported_actions: [] } });
     expect((await submit([{ action: ActionType.Wait, seconds: 1 }])).status).toBe(503);
     if (task_id) {
       const view = await task(found, token, task_id, TaskStatus.Running);
@@ -1837,7 +1838,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const source_id = snapshot.value.bindings.valve_water, device_id = config.value.data.simulation_device_id, initial = await state(runtime, device_id, source_id);
     expect(initial.inventory.value.reserved).toEqual({ numerator: "1", denominator: "1" });
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running), token = credentials.value.entries.management.token!;
-    await ready(found, token); expect((await status(found, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
+    await ready(found, token); expect((await status(found, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_actions: [ActionType.Wait] } });
     const plan = join(runtime, "wait-plan.json"); await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }));
     const id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
     await task(found, token, id, TaskStatus.Succeeded);
@@ -1892,7 +1893,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await available(runtime);
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted);
     await ready(next, token);
-    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_plans: ["all_wait"] } });
+    expect((await status(next, token)).value.data).toMatchObject({ device_ready: false, capabilities: { supported_actions: [ActionType.Wait] } });
     const recovered = await task(next, token, task_id, TaskStatus.Interrupted);
     expect(recovered.progress).toEqual(before.progress);
     expect(recovered).toMatchObject({ execution_blocked: "RECOVERY_REQUIRED", allowed_operations: ["reconcile"] });
@@ -1986,7 +1987,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const running = cli(["service", "run", "--runtime", runtime], true), found = await discovery(runtime, running);
     expect((await status(found)).status).toBe(401);
     expect((await status(found, token)).value.data).toMatchObject({ startup_status: "read_only",
-      startup_blocked: "runtime_validation_failed", storage_status: "read_only", capabilities: { task_submit: false } });
+      startup_blocked: "runtime_validation_failed", storage_status: "read_only", capabilities: { task_submit: false, supported_actions: [] } });
     await stopped(running);
     await available(runtime);
     await expect(readFile(requiredPath)).rejects.toMatchObject({ code: "ENOENT" });

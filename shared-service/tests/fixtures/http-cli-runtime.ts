@@ -15,7 +15,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EntityKind, ClientPurpose } from "../../../contracts/src/common.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { StartupStatus } from "../../../contracts/src/runtime.js";
-import { StorageStatus, SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { spawn } from "node:child_process";
@@ -191,7 +191,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     server = await createHttpService({ application: app, authority, service_instance_id, runtime_identity: identity,
       snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
         storage_epoch: writer.status().storage_epoch, device_ready: true, device_mode: DeviceMode.Simulated, hardware_verified: false,
-        capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } }) });
+        capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_actions: [ActionType.Wait, ActionType.Uv] } }) });
     const address = server.server.address();
     if (address === null || typeof address === "string") throw new Error("服务未返回TCP端口。");
     const base_url = `http://127.0.0.1:${address.port}/v1/`;
