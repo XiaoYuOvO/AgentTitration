@@ -9,8 +9,8 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
@@ -48,7 +48,7 @@ async function setup(input = zeroContext()) {
   return { files, writer, context };
 }
 function draft(input: ActionContext) {
-  return preparePositionAdvance(input, commit, { operation_id: operation, unit_id: fixtureId(2603), communication_generation: fixtureId(2609), pico_request_id: 91 });
+  return preCleanPositionPolicy.prepareAdvance(input, commit, { operation_id: operation, unit_id: fixtureId(2603), communication_generation: fixtureId(2609), pico_request_id: 91 });
 }
 function replay(files: MemoryJournalFiles) {
   const source = new SimulationJournalReplay(2);

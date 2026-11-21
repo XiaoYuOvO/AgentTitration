@@ -4,8 +4,8 @@ import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationTitra
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
-import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration-segment-effect-draft.js";
-import { TitrationSegmentReservation } from "../../application/tasks/titration-segment-transition.js";
+import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration/titration-segment-effect-draft.js";
+import { TitrationSegmentReservation } from "../../application/tasks/titration/titration-segment-transition.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";

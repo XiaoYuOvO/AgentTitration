@@ -10,9 +10,9 @@ import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-s
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PumpContextErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
-import { DropwiseDispensePumpContext } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
-import { DropwiseDispensePumpReservation } from "../../src/application/tasks/dropwise-dispense-pump-transition.js";
-import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";
+import { DropwiseDispensePumpContext } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
+import { DropwiseDispensePumpReservation } from "../../src/application/tasks/transfer/dropwise-dispense-pump-transition.js";
+import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDispensePumpInput as fixture } from "../fixtures/dropwise-dispense-pump.js";
@@ -24,7 +24,7 @@ function current(input: Input, reservation: DropwiseDispensePumpReservation) { r
 describe("滴加份内实际排液泵候选", () => {
   it.each([false, true])("实际切阀后只排本份选量，同时结算两层用量并保留后续份液（已补取=%s）", completed => {
     const input = fixture(completed), before = structuredClone(input), context = DropwiseDispensePumpContext.create(input), reservation = DropwiseDispensePumpReservation.create(input), pending = current(input, reservation);
-    expect(createPumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(dropwiseDispensePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit).toMatchObject({ command: { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -2 } },
       member_effects: [{ kind: MemberEffectKind.Dispense, requested_steps: "-2", source_id: context.before.transfer.source_id, batch_id: context.before.transfer.batch_id, destination: { kind: EffectDestinationKind.Target, tube_id: 0 } }] });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Dispense, pending_unit_id: reservation.unit.unit_id, portion_delivered_steps: "0", delivered_steps: "0",
@@ -72,7 +72,7 @@ describe("滴加份内实际排液泵候选", () => {
       (input: Input) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", 800), (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "49", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "batch_id", fixtureId(9999)), (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "5000001", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.resources.SYRINGE, "resource_version", null), (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
-      const input = fixture(); mutate(input); expect(() => createPumpReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = fixture(); mutate(input); expect(() => dropwiseDispensePumpPolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("份量、预算与错误父子阶段使用InvalidState", () => {

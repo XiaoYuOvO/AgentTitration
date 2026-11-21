@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration-inspection-commit.js";
-import { prepareTitrationIntakeCommit } from "../../src/application/tasks/titration-intake-commit.js";
-import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor } from "../../src/application/tasks/titration-source-position-executor.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
+import { prepareTitrationIntakeCommit } from "../../src/application/tasks/titration/titration-intake-commit.js";
+import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createTitrationInspectionInput } from "./titration-inspection.js";
 import { titrationInspectionCommitIdentity } from "./titration-inspection-commit.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";

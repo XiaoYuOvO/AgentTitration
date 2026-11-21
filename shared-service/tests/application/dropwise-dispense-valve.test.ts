@@ -9,8 +9,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { DropwiseDispenseValveContext } from "../../src/application/actions/dropwise-dispense-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { DropwiseDispenseValveReservation } from "../../src/application/tasks/dropwise-dispense-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { DropwiseDispenseValveReservation } from "../../src/application/tasks/transfer/dropwise-dispense-valve-transition.js";
+import { dropwiseDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDispenseValveInput as fixture } from "../fixtures/dropwise-dispense-valve.js";
@@ -28,7 +28,7 @@ describe("滴加目标排液阀候选", () => {
   it.each([false, true])("切固定排液输出后交接Dispense/pump，保留余液和份内预算（已补取=%s）", completed => {
     const input = configured(fixture(completed), { intake_us: 800, dispense_us: 1600, settle_ms: 650 }), before = structuredClone(input), context = DropwiseDispenseValveContext.create(input);
     const reservation = DropwiseDispenseValveReservation.create(input), pending = current(input, reservation);
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(dropwiseDispenseValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit).toMatchObject({ command: { operation: NativeOperation.Valve, params: { pulse_width_us: 1600, settle_ms: 650 } }, next_progress: { stage: DropwiseStage.Dispense, transfer_progress: { stage: TransferStage.Pump } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Target, pending_unit_id: reservation.unit.unit_id, transfer_progress: { stage: TransferStage.Valve, pending_unit_id: reservation.unit.unit_id } } });
     expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
@@ -48,13 +48,13 @@ describe("滴加目标排液阀候选", () => {
     for (const edit of [(input: Input) => Reflect.set(input.device.value.resources.X.position, "value", 999), (input: Input) => Reflect.set(input.device.value.resources.Z.stopped, "value", false),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "49", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
-      const input = fixture(); edit(input); expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = fixture(); edit(input); expect(() => dropwiseDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("缺失或相同配置、预算或错误阶段拒绝切阀", () => {
-    for (const input of [configured(fixture(), undefined), configured(fixture(), { intake_us: 500, dispense_us: 500, settle_ms: 0 })]) expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+    for (const input of [configured(fixture(), undefined), configured(fixture(), { intake_us: 500, dispense_us: 500, settle_ms: 0 })]) expect(() => dropwiseDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     for (const budget of [false, true]) { const input = fixture(); if (budget) Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "1"); else Reflect.set(parent(input).transfer_progress!, "stage", TransferStage.Lower);
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState })); }
+      expect(() => dropwiseDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState })); }
   });
   it("错误输出、旧版本、非负不足稳定时长与UNKNOWN不能结算", () => {
     const input = fixture(), reservation = DropwiseDispenseValveReservation.create(input), pending = current(input, reservation), good = saved(reservation), observation = good.fact.observation;

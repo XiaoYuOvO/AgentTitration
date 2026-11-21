@@ -9,8 +9,8 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/ph
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationIntakeValveContext } from "../../src/application/actions/titration-intake-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { TitrationIntakeValveReservation } from "../../src/application/tasks/titration-intake-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { TitrationIntakeValveReservation } from "../../src/application/tasks/titration/titration-intake-valve-transition.js";
+import { titrationIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -59,7 +59,7 @@ describe("滴定来源取液阀候选", () => {
     for (const edit of [(input: Input) => Reflect.set(input.device.value.resources.X.position, "value", 999), (input: Input) => Reflect.set(input.device.value.resources.Z.stopped, "value", false),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "25", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
-      const input = structuredClone(base); edit(input); expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = structuredClone(base); edit(input); expect(() => titrationIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("缺失或相同输出配置拒绝", async () => {
@@ -74,7 +74,7 @@ describe("滴定来源取液阀候选", () => {
       if (progress?.action !== ActionType.Titrate || progress.completed || !progress.transfer_progress) throw new Error("Titration required.");
       if (parentStage) Reflect.set(progress, "stage", TitrationStage.Inspect); else Reflect.set(progress.transfer_progress, "stage", TransferStage.Lower);
       expect(() => TitrationIntakeValveContext.create(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+      expect(() => titrationIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }
   });
   it("错误输出、旧阀版本、稳定时长不足及UNKNOWN拒绝结算并保留预留", async () => {

@@ -11,11 +11,11 @@ import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-ta
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DropwiseDispenseLiftContext } from "../../src/application/actions/dropwise-dispense-lift.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwiseBatchContext } from "../../src/application/tasks/dropwise-batch-context.js";
-import { prepareDropwiseBatchFinish } from "../../src/application/tasks/dropwise-batch-finish.js";
-import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/dropwise-dispense-lift-transition.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/dropwise-intake-context.js";
-import { prepareDropwiseTarget } from "../../src/application/tasks/dropwise-target-preparation.js";
+import { DropwiseBatchContext } from "../../src/application/tasks/transfer/dropwise-batch-context.js";
+import { prepareDropwiseBatchFinish } from "../../src/application/tasks/transfer/dropwise-batch-finish.js";
+import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/transfer/dropwise-dispense-lift-transition.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
+import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise-target-preparation.js";
 import { fillPlanDefaults } from "../../src/domain/fixed-plan.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

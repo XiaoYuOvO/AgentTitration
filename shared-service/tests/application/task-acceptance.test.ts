@@ -7,7 +7,7 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { TaskAcceptedDraftSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { buildTaskAcceptance, TaskAcceptanceError } from "../../src/application/tasks/task-acceptance.js";
+import { buildTaskAcceptance, TaskAcceptanceError } from "../../src/application/tasks/core/task-acceptance.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createSimulationSnapshot, hasValidSimulationSnapshotHash } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { prepareTaskAcceptance } from "../../src/infrastructure/simulation/task-acceptance.js";

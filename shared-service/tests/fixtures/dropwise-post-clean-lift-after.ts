@@ -1,9 +1,9 @@
 import { WriteStatus, ObservationKind } from "../../../contracts/src/journal.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect } from "../../../contracts/src/device-results.js";
-import { completeDropwiseTaskCommit } from "../../src/application/tasks/dropwise-completion.js";
-import { DropwisePostCleanLiftAfterReservation } from "../../src/application/tasks/dropwise-post-clean-lift-after-transition.js";
-import type { PositionUnit } from "../../src/application/tasks/position-transition-support.js";
+import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise-completion.js";
+import { DropwisePostCleanLiftAfterReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-lift-after-transition.js";
+import type { PositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { fixtureId } from "./action-context.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";
 import { completionIdentity } from "./dropwise-completion.js";

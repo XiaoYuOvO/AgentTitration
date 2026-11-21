@@ -2,8 +2,8 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
-import { CleanWaitDecisionKind } from "../../application/tasks/clean-wait.js";
-import { prepareCleanWaitCommit } from "../../application/tasks/clean-wait-factory.js";
+import { CleanWaitDecisionKind } from "../../application/tasks/cleaning/clean-wait.js";
+import { prepareCleanWaitCommit } from "../../application/tasks/cleaning/clean-wait-factory.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function isCleanWait(draft: SimulationBusinessDraft): draft is SimulationCleanWaitDraft {

@@ -8,13 +8,13 @@ import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
-import { cleanIntakeVolume } from "../../src/application/tasks/clean-intake-pump-context.js";
-import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDropwisePostCleanWait } from "../../src/application/tasks/clean-wait.js";
-import { prepareCleanWaitCommit } from "../../src/application/tasks/clean-wait-factory.js";
-import { DropwisePostCleanIntakePumpContext } from "../../src/application/tasks/dropwise-post-clean-intake-pump-context.js";
-import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/dropwise-post-clean-intake-pump-transition.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
+import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
+import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
+import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDropwisePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import { prepareCleanWaitCommit } from "../../src/application/tasks/cleaning/clean-wait-factory.js";
+import { DropwisePostCleanIntakePumpContext } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-context.js";
+import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-transition.js";
+import { dropwisePostCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakePumpInput as fixture } from "../fixtures/dropwise-post-clean-intake-pump.js";
@@ -49,7 +49,7 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     expect(context.amount).toEqual({ numerator: "250000", denominator: "1" }); expect(context.command).toEqual(reservation.unit.command);
     expect(context.reserved_total).toEqual({ numerator: "750007", denominator: "3" });
     expect(context.remaining_after).toEqual(cleanIntakeVolume(source.value.remaining!, context.amount, -1));
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Syringe]);
+    expect(dropwisePostCleanIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Syringe]);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: 10000, speed_raw: 900 } });
     expect(input.task.value.snapshot.actions.pre_clean.aspirate.delta_steps).not.toBe(10000); expect(reservation.reservation.changes).toHaveLength(3);
     expect(pending.task.value.inflight_unit).toEqual(reservation.unit); expect(parent).toMatchObject({ stage: DropwiseStage.PostClean,

@@ -2,11 +2,11 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DropwiseLifecycleDraft, DropwiseInspectionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit, prepareDropwiseBatchFinishCommit, prepareDropwiseNextPortionCommit } from "../../application/tasks/dropwise-lifecycle-draft.js";
+import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit, prepareDropwiseBatchFinishCommit, prepareDropwiseNextPortionCommit } from "../../application/tasks/transfer/dropwise-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
-import { completeDropwiseTaskCommit } from "../../application/tasks/dropwise-completion.js";
+import { completeDropwiseTaskCommit } from "../../application/tasks/transfer/dropwise-completion.js";
 import { dropwiseInspectionMatches } from "./business-dropwise-inspection-matching.js";
-import { prepareDropwisePostCleanCycleCommit } from "../../application/tasks/dropwise-post-clean-cycle.js";
+import { prepareDropwisePostCleanCycleCommit } from "../../application/tasks/cleaning/dropwise-post-clean-cycle.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 function isInspection(draft: DropwiseLifecycleDraft): draft is DropwiseInspectionDraft { return draft.payload.operation === DropwiseLifecycleOperation.Inspect; }

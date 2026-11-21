@@ -11,8 +11,8 @@ import { PostCleanLiftAfterContext } from "../../src/application/actions/post-cl
 import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
+import { postCleanLiftAfterPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanLiftAfterContext as fixture } from "../fixtures/post-clean-lift-after.js";
 import { createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";
@@ -25,7 +25,7 @@ function parent(input: ReturnType<typeof fixture>) {
 describe("添加后置单循环末次抬针候选", () => {
   it.each([false, true])("共用或独立来源 %s 的末次 MZ 保留 WATER、库存及已用预算", independent => {
     const input = fixture(independent), before = structuredClone(input), reservation = CleanPositionReservation.createPostLift(input), [task, device] = reservation.reservation.changes;
-    expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    expect(postCleanLiftAfterPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(() => CleanPositionReservation.create(input)).toThrow(); expect(() => PostCleanPositionContext.create(input)).toThrow();
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(task.replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
@@ -39,12 +39,12 @@ describe("添加后置单循环末次抬针候选", () => {
     expect(afterDevice.replacement.value.liquid_path).toEqual(input.device.value.liquid_path);
     for (const pump of [DeviceResource.Syringe, DeviceResource.Water] as const) expect(afterDevice.replacement.value.resources[pump]).toEqual(input.device.value.resources[pump]);
     expect(afterTask.replacement.value.budgets).toEqual(input.task.value.budgets); expect(input).toEqual(before);
-    expect(() => preparePositionAdvance({ ...input, task: afterTask.replacement, device: afterDevice.replacement }, fixtureId(8002), { operation_id: fixtureId(8003) })).toThrow();
+    expect(() => postCleanLiftAfterPolicy.prepareAdvance({ ...input, task: afterTask.replacement, device: afterDevice.replacement }, fixtureId(8002), { operation_id: fixtureId(8003) })).toThrow();
   });
   it("安全高度已确认停止时仅推进任务，停止未知时仍要求 MZ0", () => {
     const input = structuredClone(fixture()); Reflect.set(input.device.value.resources.Z.position, "value", 0);
     expect(PostCleanLiftAfterContext.create(input).decide()).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { stage: AddStage.PostClean, clean_progress: { stage: CleanStage.Done } } });
-    const draft = preparePositionAdvance(input, fixtureId(8002), { operation_id: fixtureId(8003) });
+    const draft = postCleanLiftAfterPolicy.prepareAdvance(input, fixtureId(8002), { operation_id: fixtureId(8003) });
     expect(draft.changes).toHaveLength(1); expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(draft.changes[0].replacement.value.progress?.dependency_versions).toEqual(parent(input).dependency_versions);
     Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);

@@ -10,8 +10,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddIntakeValveContext } from "../../src/application/actions/add-intake-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { AddIntakeValveReservation } from "../../src/application/tasks/add-intake-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { AddIntakeValveReservation } from "../../src/application/tasks/transfer/add-intake-valve-transition.js";
+import { addIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddIntakeValveContext as fixture } from "../fixtures/add-intake-valve.js";
@@ -51,7 +51,7 @@ describe("添加首次来源取液阀候选", () => {
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents, "value", { volume_nl: { numerator: "25", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) }),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)];
     for (const mutate of mutations) { const input = structuredClone(fixture()); mutate(input);
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed })); }
+      expect(() => addIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed })); }
   });
   it("缺失或相同输出的配置拒绝切阀，错误传输阶段使用 invalid_state", () => {
     for (const input of [configured(fixture(), undefined), configured(fixture(), { intake_us: 500, dispense_us: 500, settle_ms: 0 })])
@@ -59,7 +59,7 @@ describe("添加首次来源取液阀候选", () => {
     const input = structuredClone(fixture()), progress = input.task.value.progress;
     if (progress?.action !== ActionType.Add || progress.completed) throw new Error("Add required.");
     Reflect.set(progress.transfer_progress!, "stage", TransferStage.Lower);
-    expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+    expect(() => addIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
   });
   it("错误输出、旧阀版本、稳定时长不足及 UNKNOWN 均保留预留", () => {
     const input = fixture(), reservation = AddIntakeValveReservation.create(input), pending = current(input, reservation), good = saved(reservation), observation = good.fact.observation;

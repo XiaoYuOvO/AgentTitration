@@ -4,9 +4,9 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
-import { startupArmCommit } from "../../src/application/tasks/startup-arm-commit.js";
-import { StartupArmReservation } from "../../src/application/tasks/startup-arm-transition.js";
-import type { SavedStartupArmObservation, StartupArmDispatchBinding } from "../../src/application/tasks/startup-arm-transition.js";
+import { startupArmCommit } from "../../src/application/tasks/actions/startup-arm-commit.js";
+import { StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
+import type { SavedStartupArmObservation, StartupArmDispatchBinding } from "../../src/application/tasks/actions/startup-arm-transition.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { armObservation, createArmStateStore } from "./arm-state-commit.js";
 

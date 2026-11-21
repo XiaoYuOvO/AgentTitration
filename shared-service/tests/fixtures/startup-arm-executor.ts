@@ -4,7 +4,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
-import type { StartupArmExecutionRequest, StartupArmExecutorOptions } from "../../src/application/tasks/startup-arm-execution.js";
+import type { StartupArmExecutionRequest, StartupArmExecutorOptions } from "../../src/application/tasks/actions/startup-arm-execution.js";
 import { encodeFrame } from "../../src/infrastructure/device/framing.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";

@@ -10,8 +10,8 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode } from "../../src/application/tasks/water-position-execution.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { serviceShakeRuntime as setup } from "../fixtures/service-shake.js";

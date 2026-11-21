@@ -6,14 +6,14 @@ import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { initialAddProgress } from "../../src/application/actions/add-inspection-context.js";
 import { inspectAdd, AddInspectionDecisionKind } from "../../src/application/actions/add-inspection.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanDoneContext } from "./clean-done.js";
 
 export function createAddSourceContext(cleaned = true): ActionContext {
   const base = createCleanDoneContext(true);
-  if (cleaned) return { ...base, task: preparePositionAdvance(base, fixtureId(6100), { operation_id: fixtureId(6101) }).changes[0].replacement, now_ms: 10000 };
+  if (cleaned) return { ...base, task: preCleanPositionPolicy.prepareAdvance(base, fixtureId(6100), { operation_id: fixtureId(6101) }).changes[0].replacement, now_ms: 10000 };
   const definition = ValidatedTaskDefinition.create(base.task), parent = base.task.value.progress, path = base.device.value.liquid_path;
   if (!definition || !parent || path.knowledge !== StateCertainty.Known) throw new Error("Fixed empty add required.");
   const source = definition.snapshot.sources.find(value => value.kind === SourceContainerKind.Grid && value.grid.x === 0 && value.grid.y === 0);

@@ -3,17 +3,17 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareShakeTaskControl } from "../../application/tasks/shake-task-control.js";
-import { prepareStandaloneCleanControl } from "../../application/tasks/standalone-clean-task-control.js";
+import { prepareShakeTaskControl } from "../../application/tasks/actions/shake-task-control.js";
+import { prepareStandaloneCleanControl } from "../../application/tasks/cleaning/standalone-clean-task-control.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
 
-import { prepareAddBoundaryControl } from "../../application/tasks/add-clean-task-control.js";
+import { prepareAddBoundaryControl } from "../../application/tasks/transfer/add-clean-task-control.js";
 
-import { prepareDropwiseBoundaryControl } from "../../application/tasks/dropwise-clean-task-control.js";
+import { prepareDropwiseBoundaryControl } from "../../application/tasks/transfer/dropwise-clean-task-control.js";
 
-import { prepareStartupControl } from "../../application/tasks/startup-task-control.js";
+import { prepareStartupControl } from "../../application/tasks/actions/startup-task-control.js";
 
 const prepareControls = Object.freeze({ [ActionType.Shake]: prepareShakeTaskControl, [ActionType.Clean]: prepareStandaloneCleanControl,
   [ActionType.Add]: prepareAddBoundaryControl, [ActionType.Dropwise]: prepareDropwiseBoundaryControl, [ActionType.Start]: prepareStartupControl });

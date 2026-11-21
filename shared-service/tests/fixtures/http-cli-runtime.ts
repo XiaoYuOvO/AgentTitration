@@ -35,7 +35,7 @@ import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
-import { UvTaskExecutor } from "../../src/application/tasks/uv-task-executor.js";
+import { UvTaskExecutor } from "../../src/application/tasks/actions/uv-task-executor.js";
 import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";

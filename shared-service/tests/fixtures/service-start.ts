@@ -2,7 +2,7 @@ import { vi } from "vitest";
 import { SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
-import { StartupDriver } from "../../src/application/tasks/startup-driver.js";
+import { StartupDriver } from "../../src/application/tasks/actions/startup-driver.js";
 import { serviceDropwiseRuntime } from "./service-dropwise.js";
 
 export async function serviceStartRuntime() {

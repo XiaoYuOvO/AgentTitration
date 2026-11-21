@@ -5,9 +5,9 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { createWaterValveContext } from "./water-valve.js";
 import { seedWaterPosition } from "./water-position-store.js";
-import { AddDispensePumpExecutor } from "../../src/application/tasks/add-dispense-pump-executor.js";
-import { AddDispensePumpReservation } from "../../src/application/tasks/add-dispense-pump-transition.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
+import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
+import { AddDispensePumpReservation } from "../../src/application/tasks/transfer/add-dispense-pump-transition.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { fixtureId } from "./action-context.js";
 import { createAddDispensePumpContext, addDispensePumpRuntime } from "./add-dispense-pump.js";
 import { createWaterPumpObservation, waterPumpBinding } from "./water-pump.js";

@@ -6,12 +6,12 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { StandaloneCleanDriver } from "../../src/application/tasks/standalone-clean-driver.js";
-import { StandaloneCleanDriverStatus as Status, StandaloneCleanDriverCode as Code } from "../../src/application/tasks/standalone-clean-driver-execution.js";
-import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/standalone-clean-completion.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/standalone-clean-position-executor.js";
-import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { StandaloneCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
+import { StandaloneCleanDriverStatus as Status, StandaloneCleanDriverCode as Code } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";
+import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/cleaning/standalone-clean-completion.js";
+import { standaloneCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -39,7 +39,7 @@ function replay(env: Runtime) {
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(reader.readInventory(inventory.entity_id)).toEqual(inventory); } return reader;
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-function draft(env: Runtime) { return preparePositionAdvance({ ...env.current(), now_ms: env.options.now(), parent_node_id: fixtureId(331) }, randomUUID(), { operation_id: randomUUID() }); }
+function draft(env: Runtime) { return standaloneCleanPositionPolicy.prepareAdvance({ ...env.current(), now_ms: env.options.now(), parent_node_id: fixtureId(331) }, randomUUID(), { operation_id: randomUUID() }); }
 describe("独立清洗Accepted原子启动", () => {
   it("Accepted空进度从首次推进完成两次循环与收尾，开始时间随Lift发布并完整重放", async () => {
     const env = await setup(), submit = vi.spyOn(env.port, "submit");

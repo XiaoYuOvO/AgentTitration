@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/standalone-clean-position-executor.js";
-import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createStandaloneCleanPositionContext } from "./standalone-clean-position.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 

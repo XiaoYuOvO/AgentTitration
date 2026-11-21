@@ -9,10 +9,10 @@ import { AddCleanPositionContext, CleanPositionError } from "../../src/applicati
 import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
-import { CleanPositionQueryContext } from "../../src/application/tasks/clean-position-query.js";
-import { preparePostCleanPositionAdvance } from "../../src/application/tasks/post-clean-position-advance.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
+import { CleanPositionQueryContext } from "../../src/application/tasks/cleaning/clean-position-query.js";
+import { preparePostCleanPositionAdvance } from "../../src/application/tasks/cleaning/post-clean-position-advance.js";
+import { postCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanPositionContext as fixture } from "../fixtures/post-clean-position.js";
 import { createAddTargetPositionObservation } from "../fixtures/add-target-position.js";
@@ -32,7 +32,7 @@ describe("添加后置清洗首次废液位定位候选", () => {
     const input = fixture(stage), context = PostCleanPositionContext.create(input), target = context.definition.resolvePosition(context.request);
     expect(context.request).toEqual({ kind: TransferLocationKind.Waste, waste_id: fixtureId(7501) });
     expect(context.clean.waste_id).not.toBe(context.definition.snapshot.actions.pre_clean.waste_id);
-    const reservation = CleanPositionReservation.createPost(input); expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    const reservation = CleanPositionReservation.createPost(input); expect(postCleanPositionPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command.operation).toBe(stage === CleanStage.Waste ? NativeOperation.MoveXy : NativeOperation.MoveZ);
     expect(reservation.unit.kind).toBe(ExecutionUnitKind.Device);
     const changes = reservation.reservation.changes, result = reservation.settle({ ...input, task: changes[0].replacement, device: changes[1].replacement },

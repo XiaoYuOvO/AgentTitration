@@ -12,11 +12,10 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextTitrationIntakeLift, TitrationIntakeLiftContext } from "../../src/application/actions/titration-intake-lift.js";
 import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareTitrationIntakeLiftAdvance } from "../../src/application/tasks/titration-intake-lift-advance.js";
-import { TitrationIntakeLiftReservation } from "../../src/application/tasks/titration-intake-lift-transition.js";
-import { titrationIntakeLiftScope } from "../../src/application/tasks/position-executor-scope.js";
-import { createPositionReservation, createPositionQueryContext, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionError, WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
+import { prepareTitrationIntakeLiftAdvance } from "../../src/application/tasks/titration/titration-intake-lift-advance.js";
+import { TitrationIntakeLiftReservation } from "../../src/application/tasks/titration/titration-intake-lift-transition.js";
+import { titrationIntakeLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionError, WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createTitrationIntakeLiftInput as fixture } from "../fixtures/titration-intake-lift.js";
 import { createWaterPositionObservation, waterPositionBinding as binding } from "../fixtures/water-position.js";
@@ -35,7 +34,7 @@ describe("滴定取液后安全抬针", () => {
   it.each([false, true])("真实取液后抬至0，保留200000/199999完整确认、内容和库存（分数=%s）", async fraction => {
     const input = await fixture(fraction), before = structuredClone(input), initial = parent(input), selected_steps = fraction ? "199999" : "200000";
     const context = TitrationIntakeLiftContext.create(input), reservation = TitrationIntakeLiftReservation.create(input), state = current(reservation);
-    expect(context.decide()).toEqual(nextTitrationIntakeLift(input)); expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    expect(context.decide()).toEqual(nextTitrationIntakeLift(input)); expect(titrationIntakeLiftPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.resources).toEqual([DeviceResource.Z]);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index,
@@ -62,8 +61,8 @@ describe("滴定取液后安全抬针", () => {
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(nextTitrationIntakeLift(input)).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { transfer_progress: { stage: TransferStage.Done } } });
     const draft = prepareTitrationIntakeLiftAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) });
-    expect(preparePositionAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
-    expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(() => createPositionQueryContext(input)).toThrow(WaterPositionError);
+    expect(titrationIntakeLiftPolicy.prepareAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
+    expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(() => titrationIntakeLiftPolicy.createQuery(input)).toThrow(WaterPositionError);
     Reflect.set(input.device.value.resources.Z, "resource_version", 2); Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(nextTitrationIntakeLift(input)).toMatchObject({ kind: ExecutionUnitKind.Device, command: { operation: NativeOperation.MoveZ, params: { dz: 0 } } });
@@ -100,7 +99,7 @@ describe("滴定取液后安全抬针", () => {
       const input = structuredClone(base); edit(input); expect(() => nextTitrationIntakeLift(input)).toThrow(TransferPositionError);
     }
     expect(() => TitrationIntakeLiftContext.createDone(base)).toThrow(TransferPositionError);
-    expect(titrationIntakeLiftScope.errorCode(new TransferPositionError())).toBe(WaterPositionErrorCode.InvalidState);
+    expect(titrationIntakeLiftPolicy.errorCode(new TransferPositionError())).toBe(WaterPositionErrorCode.InvalidState);
   });
   it("UNKNOWN、错误身份和当前实体变化拒绝结算", async () => {
     const reservation = TitrationIntakeLiftReservation.create(await fixture(true)), state = current(reservation), good = saved(reservation), observation = good.fact.observation;

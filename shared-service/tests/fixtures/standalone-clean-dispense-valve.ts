@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/standalone-clean-intake-pump-executor.js";
-import { StandaloneCleanWaitExecutor } from "../../src/application/tasks/standalone-clean-wait-executor.js";
-import { CleanWaitStatus } from "../../src/application/tasks/clean-wait-executor.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { StandaloneCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { standaloneCleanPumpSeed } from "./standalone-clean-intake-pump.js";
 import { standaloneCleanIntakeValveRuntime } from "./standalone-clean-intake-valve.js";

@@ -15,12 +15,12 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanLiftAfterExecutor } from "../../src/application/tasks/dropwise-post-clean-lift-after-executor.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
-import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/dropwise-target-position-executor.js";
-import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/post-clean-lift-after-executor.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/water-position-execution.js";
+import { DropwisePostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";

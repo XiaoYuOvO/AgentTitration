@@ -13,10 +13,10 @@ import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-d
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { initialStartupProgress, StartupInspectionError, StartupInspectionErrorCode } from "../../src/application/actions/startup-inspection-context.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
-import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/startup-arm-transition.js";
-import type { SavedStartupArmObservation, StartupArmInput } from "../../src/application/tasks/startup-arm-transition.js";
-import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
-import { StartupTaskContext } from "../../src/application/tasks/startup-task-context.js";
+import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
+import type { SavedStartupArmObservation, StartupArmInput } from "../../src/application/tasks/actions/startup-arm-transition.js";
+import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
+import { StartupTaskContext } from "../../src/application/tasks/actions/startup-task-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createStartupArmInput, createStartupArmSettlement } from "../fixtures/startup-arm-transition.js";
 import { startupInspectionIdentity } from "../fixtures/startup-inspection-commit.js";

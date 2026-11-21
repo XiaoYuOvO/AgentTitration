@@ -8,10 +8,9 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
-import { CleanParallelContext } from "../../src/application/tasks/clean-parallel-context.js";
-import { createCleanParallelReservation } from "../../src/application/tasks/clean-parallel-reservation.js";
-import { CleanParallelReservation } from "../../src/application/tasks/clean-parallel-transition.js";
-import { DropwisePostCleanParallelReservation } from "../../src/application/tasks/dropwise-post-clean-parallel-transition.js";
+import { CleanParallelContext } from "../../src/application/tasks/cleaning/clean-parallel-context.js";
+import { DropwisePostCleanParallelReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-parallel-transition.js";
+import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";
 import { adjustVolumeNl } from "../../src/domain/numeric.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -39,7 +38,7 @@ describe("滴加后置清洗首次双泵候选", () => {
     const input = fixture(), before = structuredClone(input), context = CleanParallelContext.createDropwisePost(input);
     const reservation = DropwisePostCleanParallelReservation.create(input), pending = current(reservation), parent = dropwiseParent(pending);
     expect(DropwisePostCleanContext.createParallel(input).progress).toEqual(dropwiseParent(input));
-    expect(createCleanParallelReservation(input).reservation).toEqual(reservation.reservation);
+    expect(DropwisePostCleanParallelReservation.create(input).reservation).toEqual(reservation.reservation);
     expect(context.before.clean.stage).toBe(CleanStage.ParallelDispense); expect(context.command).toEqual(reservation.unit.command);
     expect(input.task.value.snapshot.actions.post_clean.aspirate.delta_steps).toBe(10000);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.Parallel, params: { count: 2, members: [

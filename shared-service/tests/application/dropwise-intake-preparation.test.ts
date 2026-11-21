@@ -7,8 +7,8 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { DropwiseIntakeContext, DropwiseIntakeError, DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/dropwise-intake-context.js";
-import { prepareDropwiseIntake, DropwiseIntakeOperation } from "../../src/application/tasks/dropwise-intake-preparation.js";
+import { DropwiseIntakeContext, DropwiseIntakeError, DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
+import { prepareDropwiseIntake, DropwiseIntakeOperation } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeInput as fixture } from "../fixtures/dropwise-intake.js";
 

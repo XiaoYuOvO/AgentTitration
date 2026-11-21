@@ -7,7 +7,7 @@ import type { SimulationTaskEntity } from "../../../contracts/src/simulation-tas
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { initialStartupProgress, type StartupInspectionInput } from "../../src/application/actions/startup-inspection-context.js";
-import { buildResourceTaskAcceptance } from "../../src/application/tasks/task-acceptance.js";
+import { buildResourceTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 

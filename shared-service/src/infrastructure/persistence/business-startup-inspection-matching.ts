@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { StartupInspectionDraft } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareStartupInspectionCommit } from "../../application/tasks/startup-inspection-commit.js";
+import { prepareStartupInspectionCommit } from "../../application/tasks/actions/startup-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function startupInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: StartupInspectionDraft): boolean {

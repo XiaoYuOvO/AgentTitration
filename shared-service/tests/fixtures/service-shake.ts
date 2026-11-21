@@ -6,7 +6,7 @@ import { SupportedPlan } from "../../../contracts/src/service-requests.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
-import { ShakeDriver } from "../../src/application/tasks/shake-driver.js";
+import { ShakeDriver } from "../../src/application/tasks/actions/shake-driver.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";

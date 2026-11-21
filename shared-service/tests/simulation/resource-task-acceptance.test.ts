@@ -6,7 +6,7 @@ import type { TaskAcceptanceContext } from "../../../contracts/src/plan-analysis
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { TaskAcceptedDraftSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { TaskAcceptanceError } from "../../src/application/tasks/task-acceptance.js";
+import { TaskAcceptanceError } from "../../src/application/tasks/core/task-acceptance.js";
 import { prepareResourceTaskAcceptance } from "../../src/infrastructure/simulation/resource-task-acceptance.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { createAcceptanceResourcesFixture, resourceIds } from "../fixtures/acceptance-resources.js";

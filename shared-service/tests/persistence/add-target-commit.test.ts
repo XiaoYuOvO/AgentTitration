@@ -9,7 +9,7 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { prepareAddTargetCommit } from "../../src/application/tasks/add-lifecycle-draft.js";
+import { prepareAddTargetCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addTargetRuntime as setup } from "../fixtures/add-target.js";

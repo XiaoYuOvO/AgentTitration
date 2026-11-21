@@ -15,7 +15,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
-import { WaterPositionErrorCode, WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
+import { WaterPositionErrorCode, WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 

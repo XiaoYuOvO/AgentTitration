@@ -13,11 +13,11 @@ import type { SimulationValveEffectDraft } from "../../../contracts/src/simulati
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanValveExecutor } from "../../src/application/tasks/clean-valve-executor.js";
-import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/post-clean-intake-valve-executor.js";
-import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/post-clean-dispense-valve-executor.js";
+import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
+import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { TitrationStartDriver, TitrationStartStatus } from "../../src/application/tasks/titration-start-driver.js";
+import { TitrationStartDriver, TitrationStartStatus } from "../../src/application/tasks/titration/titration-start-driver.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import { createTitrationInspectionInput } from "../fixtures/titration-inspection.js";
 import { VisionTestClock } from "../fixtures/titration-vision.js";

@@ -8,10 +8,10 @@ import type { TitrationSegmentRequest } from "../../../contracts/src/titration-s
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
 import { NextVisionWindowRecordSchema, VisionContextOperation, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
-import type { TitrationRefillInput } from "../../src/application/tasks/titration-refill-preparation.js";
-import { TitrationSegmentExecutionStatus } from "../../src/application/tasks/titration-segment-execution.js";
-import type { TitrationSegmentExecutionRequest } from "../../src/application/tasks/titration-segment-execution.js";
-import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-segment-executor.js";
+import type { TitrationRefillInput } from "../../src/application/tasks/titration/titration-refill-preparation.js";
+import { TitrationSegmentExecutionStatus } from "../../src/application/tasks/titration/titration-segment-execution.js";
+import type { TitrationSegmentExecutionRequest } from "../../src/application/tasks/titration/titration-segment-execution.js";
+import { TitrationSegmentExecutor } from "../../src/application/tasks/titration/titration-segment-executor.js";
 import { sameValue } from "../../src/domain/collections.js";
 import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";

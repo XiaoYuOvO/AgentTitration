@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/post-clean-intake-valve-executor.js";
-import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createPostCleanIntakeValveContext, postCleanIntakeValveRuntime } from "./post-clean-intake-valve.js";
 import { createWaterValveObservation, waterValveBinding } from "./water-valve.js";

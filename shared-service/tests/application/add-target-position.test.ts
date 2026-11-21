@@ -12,10 +12,10 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AddTargetPositionContext, nextAddTargetPosition } from "../../src/application/actions/add-target-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/add-target-position-advance.js";
-import { AddTargetPositionReservation } from "../../src/application/tasks/add-target-position-transition.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionError } from "../../src/application/tasks/position-transition-support.js";
+import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/transfer/add-target-position-advance.js";
+import { AddTargetPositionReservation } from "../../src/application/tasks/transfer/add-target-position-transition.js";
+import { addTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddTargetPositionContext as fixture, createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";
 import { waterPositionBinding as binding } from "../fixtures/water-position.js";
@@ -29,7 +29,7 @@ describe("添加首次目标管定位", () => {
     const input = fixture(stage), before = structuredClone(input), context = AddTargetPositionContext.create(input), decision = context.decide();
     const target = context.definition.resolvePosition(context.request);
     expect(decision).toMatchObject({ kind: ExecutionUnitKind.Device });
-    const reservation = AddTargetPositionReservation.create(input); expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    const reservation = AddTargetPositionReservation.create(input); expect(addTargetPositionPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     const command = reservation.unit.command;
     if (stage === TransferStage.Move) expect(command).toMatchObject({ operation: NativeOperation.MoveXy,
       params: { dx: target.x_steps - input.device.value.resources.X.position.value!, dy: target.y_steps - input.device.value.resources.Y.position.value! } });

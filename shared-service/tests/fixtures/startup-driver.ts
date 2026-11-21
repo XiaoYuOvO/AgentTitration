@@ -3,7 +3,7 @@ import { TerminalCode } from "../../../contracts/src/device-results.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { StartupInspectionInput } from "../../src/application/actions/startup-inspection-context.js";
-import type { StartupDriverOptions, StartupDriverRequest } from "../../src/application/tasks/startup-driver-execution.js";
+import type { StartupDriverOptions, StartupDriverRequest } from "../../src/application/tasks/actions/startup-driver-execution.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SynchronizationStatus, WithdrawStatus } from "../../src/ports/device.js";

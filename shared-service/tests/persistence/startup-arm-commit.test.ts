@@ -13,11 +13,11 @@ import { StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupLifec
 import type { StartupArmDraft } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { startupArmCommit } from "../../src/application/tasks/startup-arm-commit.js";
-import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/startup-arm-transition.js";
-import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { waterPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { startupArmCommit } from "../../src/application/tasks/actions/startup-arm-commit.js";
+import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
+import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { armObservation } from "../fixtures/arm-state-commit.js";
@@ -358,7 +358,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
       const segment = randomUUID(), instance = randomUUID();
       const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
-      const input = await seedWaterPosition(writer, createWaterPositionContext()), reservation = createPositionReservation(input), unit = reservation.unit;
+      const input = await seedWaterPosition(writer, createWaterPositionContext()), reservation = waterPositionPolicy.createReservation(input), unit = reservation.unit;
       const ordinary = positionEffectDraft(reservation.reservation, randomUUID(), { task_id: input.task.entity_id,
         action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id }, input.now_ms);
       expect((await writer.commit(ordinary)).status).toBe(WriteStatus.Durable);

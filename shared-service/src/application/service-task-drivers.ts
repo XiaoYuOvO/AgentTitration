@@ -1,6 +1,6 @@
 import { SupportedPlan } from "../../../contracts/src/service-requests.js";
-import { UvExecutionStatus } from "./tasks/uv-task-executor.js";
-import { UvTransitionError, UvTransitionErrorCode } from "./tasks/uv-task-types.js";
+import { UvExecutionStatus } from "./tasks/actions/uv-task-executor.js";
+import { UvTransitionError, UvTransitionErrorCode } from "./tasks/actions/uv-task-types.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
@@ -10,43 +10,43 @@ import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { SerialCoordinator } from "../ports/admission.js";
 import { ServiceWaitRun } from "./service-wait-run.js";
-import type { LocalTaskFailureCode } from "./tasks/local-task-runner.js";
-import type { UvExecutionFailureCode } from "./tasks/uv-task-executor.js";
-import { buildResourceTaskAcceptance } from "./tasks/task-acceptance.js";
-import { reserveUvTask } from "./tasks/uv-task-reserve.js";
+import type { LocalTaskFailureCode } from "./tasks/actions/local-task-runner.js";
+import type { UvExecutionFailureCode } from "./tasks/actions/uv-task-executor.js";
+import { buildResourceTaskAcceptance } from "./tasks/core/task-acceptance.js";
+import { reserveUvTask } from "./tasks/actions/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
-import type { WaterExecutionFailureCode } from "./tasks/water-execution.js";
-import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/water-lifecycle-draft.js";
-import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/water-lifecycle-types.js";
-import { AddExecutionCode, AddExecutionStatus } from "./tasks/add-execution.js";
-import type { AddExecutionFailure } from "./tasks/add-execution.js";
-import { AddIntakeError, AddIntakeErrorCode } from "./tasks/add-intake-context.js";
-import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/shake-driver-execution.js";
-import type { ShakeDriverFailure } from "./tasks/shake-driver-execution.js";
+import type { WaterExecutionFailureCode } from "./tasks/transfer/water-execution.js";
+import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/transfer/water-lifecycle-draft.js";
+import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/transfer/water-lifecycle-types.js";
+import { AddExecutionCode, AddExecutionStatus } from "./tasks/transfer/add-execution.js";
+import type { AddExecutionFailure } from "./tasks/transfer/add-execution.js";
+import { AddIntakeError, AddIntakeErrorCode } from "./tasks/transfer/add-intake-context.js";
+import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/actions/shake-driver-execution.js";
+import type { ShakeDriverFailure } from "./tasks/actions/shake-driver-execution.js";
 import { sameValue } from "../domain/collections.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { StandaloneCleanError } from "./actions/standalone-clean-context.js";
-import { CleanDriverStatus, CleanDriverCode } from "./tasks/clean-driver-execution.js";
-import type { CleanDriverFailure } from "./tasks/clean-driver-execution.js";
-import { completeStandaloneCleanTaskCommit } from "./tasks/standalone-clean-completion.js";
-import { createPositionReservation, preparePositionAdvance } from "./tasks/position-reservation.js";
-import { WaterPositionError, WaterPositionErrorCode } from "./tasks/position-transition-support.js";
-import { prepareAddInspectionCommit } from "./tasks/add-inspection-commit.js";
-import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/dropwise-execution.js";
-import type { DropwiseExecutionFailure } from "./tasks/dropwise-execution.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/dropwise-intake-context.js";
-import { prepareDropwiseInspectionCommit } from "./tasks/dropwise-inspection-commit.js";
-import { StartupDriverCode, StartupDriverStatus } from "./tasks/startup-driver-execution.js";
-import type { StartupDriverFailure } from "./tasks/startup-driver-execution.js";
-import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "./tasks/startup-arm-transition.js";
-import { prepareStartupInspectionCommit } from "./tasks/startup-inspection-commit.js";
+import { CleanDriverStatus, CleanDriverCode } from "./tasks/cleaning/clean-driver-execution.js";
+import type { CleanDriverFailure } from "./tasks/cleaning/clean-driver-execution.js";
+import { completeStandaloneCleanTaskCommit } from "./tasks/cleaning/standalone-clean-completion.js";
+import { shakePositionPolicy, standaloneCleanPositionPolicy } from "./tasks/primitives/position-execution-policy.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/position-transition-support.js";
+import { prepareAddInspectionCommit } from "./tasks/transfer/add-inspection-commit.js";
+import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/transfer/dropwise-execution.js";
+import type { DropwiseExecutionFailure } from "./tasks/transfer/dropwise-execution.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/transfer/dropwise-intake-context.js";
+import { prepareDropwiseInspectionCommit } from "./tasks/transfer/dropwise-inspection-commit.js";
+import { StartupDriverCode, StartupDriverStatus } from "./tasks/actions/startup-driver-execution.js";
+import type { StartupDriverFailure } from "./tasks/actions/startup-driver-execution.js";
+import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "./tasks/actions/startup-arm-transition.js";
+import { prepareStartupInspectionCommit } from "./tasks/actions/startup-inspection-commit.js";
 import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
-import { TitrationFinishStatus } from "./tasks/titration-finish-driver.js";
-import { prepareTitrationInspectionCommit } from "./tasks/titration-inspection-commit.js";
-import { TitrationDoseStatus } from "./tasks/titration-dose-driver.js";
-import { TitrationRunStatus } from "./tasks/titration-run-driver.js";
-import type { TitrationRunResult } from "./tasks/titration-run-driver.js";
-import { TitrationStartStatus } from "./tasks/titration-start-driver.js";
+import { TitrationFinishStatus } from "./tasks/titration/titration-finish-driver.js";
+import { prepareTitrationInspectionCommit } from "./tasks/titration/titration-inspection-commit.js";
+import { TitrationDoseStatus } from "./tasks/titration/titration-dose-driver.js";
+import { TitrationRunStatus } from "./tasks/titration/titration-run-driver.js";
+import type { TitrationRunResult } from "./tasks/titration/titration-run-driver.js";
+import { TitrationStartStatus } from "./tasks/titration/titration-start-driver.js";
 
 type PreparedTaskData = Readonly<{
   draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
@@ -288,7 +288,7 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
     const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
-    createPositionReservation({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id,
+    shakePositionPolicy.createReservation({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id,
       execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
     return { ...prepared, drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
@@ -330,7 +330,7 @@ class CleanServiceTaskDriver extends ServiceTaskDriver {
     const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
-    try { preparePositionAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
+    try { standaloneCleanPositionPolicy.prepareAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
       options.uuid(), { ...prepared.draft.correlation, operation_id: options.uuid() }); }
     catch (error) { if (error instanceof StandaloneCleanError) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed); throw error; }
     return { ...prepared, drive: async store => {

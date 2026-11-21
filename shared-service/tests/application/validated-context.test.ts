@@ -14,7 +14,7 @@ import { UvAction } from "../../src/application/actions/uv-action.js";
 import { UvActionContext, UvCompletionContext, UvInspectContext } from "../../src/application/actions/uv-context.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
-import { LocalTaskContext, WaitAdvanceContext } from "../../src/application/tasks/local-task-context.js";
+import { LocalTaskContext, WaitAdvanceContext } from "../../src/application/tasks/actions/local-task-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId, waitAction, waitIdentity } from "../fixtures/action-context.js";
 

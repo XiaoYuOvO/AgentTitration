@@ -4,7 +4,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareUvTaskControl } from "../../application/tasks/uv-task-control.js";
+import { prepareUvTaskControl } from "../../application/tasks/actions/uv-task-control.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { taskFaultMatches } from "./business-task-fault-matching.js";
 import { sameValue } from "../../domain/collections.js";

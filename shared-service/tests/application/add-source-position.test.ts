@@ -12,9 +12,9 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { AddSourcePositionContext, nextAddSourcePosition } from "../../src/application/actions/add-source-position.js";
 import { TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { AddSourcePositionReservation } from "../../src/application/tasks/add-source-position-transition.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
+import { AddSourcePositionReservation } from "../../src/application/tasks/transfer/add-source-position-transition.js";
+import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { fixtureId, createActionContext } from "../fixtures/action-context.js";
 import { createAddSourcePositionContext as fixture } from "../fixtures/add-source-position.js";
 import { createWaterPositionObservation as saved, waterPositionBinding as binding } from "../fixtures/water-position.js";
@@ -48,7 +48,7 @@ describe("添加首次来源定位", () => {
     const input = { ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       Z: { ...base.device.value.resources.Z, position: { ...position, value: 0 } } } } } };
     expect(nextAddSourcePosition(input).kind).toBe(TransferPositionDecisionKind.Advance);
-    expect(preparePositionAdvance(input, fixtureId(6401), { operation_id: fixtureId(6402) }).changes[0].replacement.value.progress).toMatchObject({ transfer_progress: { stage: TransferStage.Move } });
+    expect(addSourcePositionPolicy.prepareAdvance(input, fixtureId(6401), { operation_id: fixtureId(6402) }).changes[0].replacement.value.progress).toMatchObject({ transfer_progress: { stage: TransferStage.Move } });
     const unknown = { ...input, device: { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources,
       Z: { ...input.device.value.resources.Z, stopped: createActionContext().device.value.resources.Z.stopped } } } } };
     expect(AddSourcePositionReservation.create(unknown).unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: 0 } });

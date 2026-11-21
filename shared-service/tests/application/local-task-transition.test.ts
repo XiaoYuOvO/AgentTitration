@@ -1,7 +1,7 @@
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus, TaskRequirementKind } from "../../../contracts/src/task-state.js";
-import { LocalTaskTransitionErrorCode } from "../../src/application/tasks/local-task-context.js";
+import { LocalTaskTransitionErrorCode } from "../../src/application/tasks/actions/local-task-context.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { MemberOrigin, MemberEffectKind, EffectDestinationKind, LiquidPathEffect } from "../../../contracts/src/journal-schema.js";
@@ -16,8 +16,8 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
-import { LocalTaskTransitionError, transitionLocalTask } from "../../src/application/tasks/local-task-transition.js";
-import type { LocalTaskOperation, LocalTaskTransition } from "../../src/application/tasks/local-task-transition.js";
+import { LocalTaskTransitionError, transitionLocalTask } from "../../src/application/tasks/actions/local-task-transition.js";
+import type { LocalTaskOperation, LocalTaskTransition } from "../../src/application/tasks/actions/local-task-transition.js";
 import { createActionContext, fixtureId, waitAction, waitIdentity } from "../fixtures/action-context.js";
 
 const advance = { kind: TaskCommitOperation.Advance, node_id: waitIdentity.node_id } as const;

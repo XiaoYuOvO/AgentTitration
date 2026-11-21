@@ -6,8 +6,8 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RefillStage } from "../../../contracts/src/titration-progress.js";
-import { prepareTitrationIntakeControl, titrationActiveIntake } from "../../src/application/tasks/titration-segment-control.js";
-import { TitrationDoseDriver, TitrationDoseStatus as Status } from "../../src/application/tasks/titration-dose-driver.js";
+import { prepareTitrationIntakeControl, titrationActiveIntake } from "../../src/application/tasks/titration/titration-segment-control.js";
+import { TitrationDoseDriver, TitrationDoseStatus as Status } from "../../src/application/tasks/titration/titration-dose-driver.js";
 import { segmentExecutionRequest, titrationSegmentRuntime } from "../fixtures/titration-segment-runtime.js";
 import { replayVisionObservation } from "../fixtures/vision-ready-observation.js";
 

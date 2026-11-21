@@ -10,9 +10,9 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { WaterPositionErrorCode as Code } from "../../src/application/tasks/position-transition-support.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { WaterPositionErrorCode as Code } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanPositionContext as fixture } from "../fixtures/clean-position.js";
 import { createWaterPositionObservation as saved, waterPositionBinding as binding, waterPositionExecution as identity } from "../fixtures/water-position.js";

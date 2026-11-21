@@ -8,8 +8,8 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PumpContextError } from "../../src/application/actions/water-pump-context.js";
-import { AddIntakePumpReservation } from "../../src/application/tasks/add-intake-pump-transition.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
+import { AddIntakePumpReservation } from "../../src/application/tasks/transfer/add-intake-pump-transition.js";
+import { addIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddIntakePumpContext as fixture } from "../fixtures/add-intake-pump.js";
@@ -31,7 +31,7 @@ function rehash(input: ReturnType<typeof fixture>) {
 describe("添加首次网格来源取液候选", () => {
   it("预留保持零预算与库存剩余量，成功进入安全抬针并确认本批来源", () => {
     const input = fixture(), before = structuredClone(input), reservation = AddIntakePumpReservation.create(input), reserved = current(reservation), result = settle(reservation);
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(addIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reserved.task.value).toMatchObject({ inflight_unit: { unit_id: binding.unit_id }, progress: { stage: AddStage.Aspirate,
       pending_unit_id: binding.unit_id, transfer_progress: { stage: TransferStage.Pump, pending_unit_id: binding.unit_id, confirmed_steps: "0" } } });
     expect(reserved.inventory.value).toMatchObject({ remaining: inventory(input).value.remaining, reserved: { numerator: "2500", denominator: "1" } });

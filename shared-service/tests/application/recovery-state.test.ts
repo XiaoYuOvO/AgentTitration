@@ -8,7 +8,7 @@ import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contract
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareSimulationRecovery } from "../../src/application/recovery/prepare-recovery.js";
 import { RecoveryPreparationCode, RecoveryPreparationError } from "../../src/application/recovery/recovery-types.js";
-import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
+import { reserveUvTask } from "../../src/application/tasks/actions/uv-task-reserve.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
 const event_id = fixtureId(1001), operation_id = fixtureId(1002), validChange = createValidator(SimulationEntityChangeSchema);

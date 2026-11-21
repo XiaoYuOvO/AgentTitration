@@ -8,7 +8,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
-import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
+import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision, PositionStage } from "./position-motion.js";

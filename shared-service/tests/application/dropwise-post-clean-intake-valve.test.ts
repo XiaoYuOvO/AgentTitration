@@ -11,8 +11,8 @@ import { AddCleanValveContext } from "../../src/application/actions/clean-valve-
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { DropwisePostCleanIntakeValveContext } from "../../src/application/actions/dropwise-post-clean-intake-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/dropwise-post-clean-intake-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-valve-transition.js";
+import { dropwisePostCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakeValveInput as fixture } from "../fixtures/dropwise-post-clean-intake-valve.js";
@@ -29,7 +29,7 @@ describe("滴加后置清洗首次取液阀候选", () => {
     const reservation = DropwisePostCleanIntakeValveReservation.create(input), pending = current(input, reservation), sources = dropwiseParent(input).dependency_versions.sources;
     expect(sources).toHaveLength(completed ? 1 : 0); expect(common.progress).toEqual(context.parent); expect(common.clean).toEqual(context.clean);
     expect(common.task).toEqual(context.task); expect(common.device).toEqual(context.device); expect(common.definition.snapshot).toEqual(input.task.value.snapshot);
-    expect(context.dependencies().sources).toEqual(sources); expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(context.dependencies().sources).toEqual(sources); expect(dropwisePostCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.resources).toEqual([DeviceResource.Valve]); expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve,
       params: { pulse_width_us: 800, settle_ms: 650, valve_version: input.device.value.liquid_path.valve.valve_version } });
     expect(input.task.value.snapshot.actions.pre_clean.intake_us).not.toBe(800); expect(input.task.value.snapshot.actions.transfer_valve?.intake_us).not.toBe(800);

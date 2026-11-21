@@ -6,8 +6,8 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddPostCleanContext } from "../../src/application/actions/post-clean-position.js";
-import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
+import { postCleanDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanDispenseValveContext as fixture } from "../fixtures/post-clean-dispense-valve.js";
 import { createWaterValveObservation as saved, waterValveBinding as binding } from "../fixtures/water-valve.js";
@@ -16,7 +16,7 @@ function current(reservation: CleanValveReservation) { return { task: reservatio
 describe("添加后置清洗首次排液阀候选", () => {
   it("独立后置输出预留两实体，保持清洗液和添加预算", () => {
     const input = fixture(), before = structuredClone(input), reservation = CleanValveReservation.createPostDispense(input), [task, device] = reservation.reservation.changes;
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(postCleanDispenseValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve, params: { pulse_width_us: 1900, settle_ms: 650, valve_version: input.device.value.liquid_path.valve.valve_version } });
     expect(task.replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null, pending_unit_id: reservation.unit.unit_id } } });

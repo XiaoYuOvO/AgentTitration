@@ -3,8 +3,8 @@ import { Effect, EvidenceBasis, MotionMode, TerminalCode } from "../../../contra
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import type { Action } from "../../../contracts/src/plan.js";
-import { StartupArmReservation } from "../../src/application/tasks/startup-arm-transition.js";
-import type { SavedStartupArmObservation, StartupArmDispatchBinding, StartupArmInput } from "../../src/application/tasks/startup-arm-transition.js";
+import { StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
+import type { SavedStartupArmObservation, StartupArmDispatchBinding, StartupArmInput } from "../../src/application/tasks/actions/startup-arm-transition.js";
 import { createStartupInspectionCommitInput } from "./startup-inspection-commit.js";
 import { startupKnown } from "./startup-inspection.js";
 

@@ -8,7 +8,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
-import { TitrationVisionSession, VisionSessionPhase } from "../../src/application/tasks/titration-vision-session.js";
+import { TitrationVisionSession, VisionSessionPhase } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

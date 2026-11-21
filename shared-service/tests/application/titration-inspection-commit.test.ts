@@ -7,7 +7,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationInspectionError, TitrationInspectionErrorCode } from "../../src/application/actions/titration-inspection-context.js";
-import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration-inspection-commit.js";
+import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { runningTitrationInspectionInput, titrationInspectionCommitIdentity } from "../fixtures/titration-inspection-commit.js";
 import { createTitrationInspectionInput } from "../fixtures/titration-inspection.js";

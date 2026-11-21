@@ -1,7 +1,7 @@
-import { TaskAcceptanceErrorCode } from "../../application/tasks/task-acceptance.js";
+import { TaskAcceptanceErrorCode } from "../../application/tasks/core/task-acceptance.js";
 import type { PlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
-import { buildTaskAcceptance, TaskAcceptanceError } from "../../application/tasks/task-acceptance.js";
+import { buildTaskAcceptance, TaskAcceptanceError } from "../../application/tasks/core/task-acceptance.js";
 import { validateSimulationSnapshotInput } from "./snapshot-validation.js";
 
 export function prepareTaskAcceptance(input: Readonly<{

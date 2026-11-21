@@ -11,7 +11,7 @@ import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
-import { TitrationRunDriver } from "../../src/application/tasks/titration-run-driver.js";
+import { TitrationRunDriver } from "../../src/application/tasks/titration/titration-run-driver.js";
 import { RuntimeWaitClock } from "../../src/infrastructure/runtime/runtime-wait-clock.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";

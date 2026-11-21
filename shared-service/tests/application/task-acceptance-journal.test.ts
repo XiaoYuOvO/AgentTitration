@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema, TaskBusinessRecordSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
-import { LocalTaskRunner } from "../../src/application/tasks/local-task-runner.js";
+import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";

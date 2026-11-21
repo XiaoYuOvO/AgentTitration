@@ -10,13 +10,13 @@ import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import type { PositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import type { ValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import type { SavedValveObservation } from "../../src/application/tasks/valve-transition-support.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import type { PositionReservation } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
+import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import type { ValveReservation } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import type { SavedValveObservation } from "../../src/application/tasks/primitives/valve-transition-support.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -84,14 +84,14 @@ async function evidence(env: Store, reservation: ValveReservation | PositionRese
 async function setup(lower = false) {
   const env = await store(lower);
   if (lower) {
-    const position = createPositionReservation({ ...env.input, ...env.current(1000) }), trace = correlation(env, position, 7);
+    const position = preCleanPositionPolicy.createReservation({ ...env.input, ...env.current(1000) }), trace = correlation(env, position, 7);
     expect((await env.writer.commit(positionEffectDraft(position.reservation, fixtureId(2805), trace, 1000))).status).toBe(WriteStatus.Durable);
     const saved = await evidence(env, position, fixtureId(2805), createWaterPositionObservation(position), 7, 1500);
     const settled = position.settle(env.current(1500), binding, saved, fixtureId(2806));
     expect((await env.writer.commit(positionEffectDraft(settled, fixtureId(2806), trace, 1500))).status).toBe(WriteStatus.Durable);
     expect(env.current().device.value.platform_version).toBeNull();
   }
-  const before = env.current(2000), reservation = createValveReservation({ ...before, execution_identity: { unit_id: fixtureId(2801), operation_id: fixtureId(2802) } });
+  const before = env.current(2000), reservation = preCleanValvePolicy.createReservation({ ...before, execution_identity: { unit_id: fixtureId(2801), operation_id: fixtureId(2802) } });
   const trace = correlation(env, reservation, 8), reserve = valveEffectDraft(reservation.reservation, reserveId, trace, 2000);
   return { ...env, before, reservation, trace, reserve };
 }

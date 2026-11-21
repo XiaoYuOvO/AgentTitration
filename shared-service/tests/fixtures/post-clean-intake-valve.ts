@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { CleanPositionReservation } from "../../src/application/tasks/clean-position-transition.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
 import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";

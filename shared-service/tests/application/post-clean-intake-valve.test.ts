@@ -10,8 +10,8 @@ import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-ta
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
+import { postCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanIntakeValveContext as fixture } from "../fixtures/post-clean-intake-valve.js";
 import { createWaterValveObservation as saved, waterValveBinding as binding } from "../fixtures/water-valve.js";
@@ -23,7 +23,7 @@ function current(input: Input, reservation: CleanValveReservation) { return { ..
 describe("添加后置清洗首次取液阀候选", () => {
   it("使用独立后置参数预留，完整成功进入 Aspirate 并保留预算及来源", () => {
     const input = fixture(), before = structuredClone(input), reservation = CleanValveReservation.createPost(input), pending = current(input, reservation);
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(postCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve, params: { pulse_width_us: 800, settle_ms: 650, valve_version: input.device.value.liquid_path.valve.valve_version } });
     expect(input.task.value.snapshot.actions.pre_clean.intake_us).not.toBe(800); expect(input.task.value.snapshot.actions.transfer_valve?.intake_us).not.toBe(800);
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,

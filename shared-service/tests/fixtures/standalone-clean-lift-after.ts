@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { prepareStandaloneCleanCycle } from "../../src/application/tasks/standalone-clean-cycle.js";
-import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/standalone-clean-intake-valve-executor.js";
-import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/standalone-clean-intake-pump-executor.js";
-import { StandaloneCleanWaitExecutor } from "../../src/application/tasks/standalone-clean-wait-executor.js";
-import { StandaloneCleanDispenseValveExecutor } from "../../src/application/tasks/standalone-clean-dispense-valve-executor.js";
-import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/standalone-clean-parallel-pump-executor.js";
-import { CleanWaitStatus } from "../../src/application/tasks/clean-wait-executor.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { prepareStandaloneCleanCycle } from "../../src/application/tasks/cleaning/standalone-clean-cycle.js";
+import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { StandaloneCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
+import { StandaloneCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { standaloneCleanParallelPumpRuntime } from "./standalone-clean-parallel-pump.js";
 
 export async function standaloneCleanLiftAfterRuntime(independent = true, at_last = true, zero_lift = false, following_wait = false) {

@@ -1,6 +1,6 @@
-import { AddDispenseLiftExecutor } from "../../src/application/tasks/add-dispense-lift-executor.js";
-import { AddDispenseLiftReservation } from "../../src/application/tasks/add-dispense-lift-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { AddDispenseLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddDispenseLiftReservation } from "../../src/application/tasks/transfer/add-dispense-lift-transition.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { fixtureId } from "./action-context.js";
 import { createAddDispenseLiftContext, addDispenseLiftRuntime } from "./add-dispense-lift.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";

@@ -8,13 +8,13 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { intakePumpEffectDraft } from "../../src/application/tasks/intake-pump-effect-draft.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
-import type { IntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
-import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import type { ValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/water-syringe-motion.js";
+import { intakePumpEffectDraft } from "../../src/application/tasks/primitives/intake-pump-effect-draft.js";
+import { preCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
+import type { IntakePumpReservation } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
+import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
+import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import type { ValveReservation } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -63,12 +63,12 @@ async function evidence(env: Store, reservation: IntakePumpReservation | ValveRe
   if (saved.status !== WriteStatus.Durable) throw new Error("Durable observation required."); return { receipt: saved.receipt, fact: { ...payload, event_id: saved.receipt.event_id } };
 }
 async function setup(fraction = false) {
-  const env = await store(fraction), valve = createValveReservation({ ...env.current(1000), execution_identity: { unit_id: waterValveBinding.unit_id, operation_id: waterValveBinding.operation_id } }), valveTrace = trace(env, valve, 7);
+  const env = await store(fraction), valve = preCleanValvePolicy.createReservation({ ...env.current(1000), execution_identity: { unit_id: waterValveBinding.unit_id, operation_id: waterValveBinding.operation_id } }), valveTrace = trace(env, valve, 7);
   expect((await env.writer.commit(valveEffectDraft(valve.reservation, fixtureId(3101), valveTrace, 1000))).status).toBe(WriteStatus.Durable);
   const saved = await evidence(env, valve, fixtureId(3101), createWaterValveObservation(valve), 7, 1500);
   const settled = valve.settle(env.current(1500), waterValveBinding, saved, fixtureId(3102));
   expect((await env.writer.commit(valveEffectDraft(settled, fixtureId(3102), valveTrace, 1500))).status).toBe(WriteStatus.Durable);
-  const current = env.current(2000), reservation = createIntakePumpReservation({ ...current, inventories: env.input.inventories,
+  const current = env.current(2000), reservation = preCleanIntakePumpPolicy.createReservation({ ...current, inventories: env.input.inventories,
     execution_identity: { unit_id: binding.unit_id, operation_id: binding.operation_id } });
   const correlation = trace(env, reservation, 8), reserve = intakePumpEffectDraft(reservation.reservation, reserveId, correlation, 2000);
   return { ...env, reservation, correlation, reserve };

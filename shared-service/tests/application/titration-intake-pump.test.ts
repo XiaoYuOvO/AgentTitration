@@ -10,9 +10,9 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PumpContextErrorCode as Code } from "../../src/application/actions/water-pump-context.js";
-import { TitrationIntakePumpContext } from "../../src/application/tasks/titration-intake-pump-context.js";
-import { TitrationIntakePumpReservation } from "../../src/application/tasks/titration-intake-pump-transition.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
+import { TitrationIntakePumpContext } from "../../src/application/tasks/titration/titration-intake-pump-context.js";
+import { TitrationIntakePumpReservation } from "../../src/application/tasks/titration/titration-intake-pump-transition.js";
+import { titrationIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createTitrationIntakePumpInput as fixture } from "../fixtures/titration-intake-pump.js";
@@ -31,7 +31,7 @@ describe("滴定来源取液泵候选", () => {
   it.each([false, true])("选量200000/199999完整结算，保留半纳升余液、固定预算和会话（分数=%s）", async fraction => {
     const input = await fixture(fraction), before = structuredClone(input), initial = parent(input), selected_steps = fraction ? "199999" : "200000", amount = fraction ? 4999975n : 5000000n;
     const context = TitrationIntakePumpContext.create(input), reservation = TitrationIntakePumpReservation.create(input), pending = current(reservation), result = settle(reservation);
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(titrationIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(BigInt(context.amount.numerator)).toBe(amount * BigInt(context.amount.denominator));
     expect(reservation.unit).toMatchObject({ node_id: initial.transfer_progress!.node_id, command: context.command });
     expect(pending.task.value).toMatchObject({ inflight_unit: { unit_id: binding.unit_id }, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index,
@@ -79,7 +79,7 @@ describe("滴定来源取液泵候选", () => {
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "25", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.resources.Z.position, "value", 0),
       (input: Input) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", 1500)]) {
-      const input = structuredClone(base); edit(input); expect(() => createIntakePumpReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = structuredClone(base); edit(input); expect(() => titrationIntakePumpPolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("错误父阶段及传输阶段映射InvalidState", async () => {
@@ -88,7 +88,7 @@ describe("滴定来源取液泵候选", () => {
       const input = structuredClone(base), progress = parent(input);
       if (parentStage) Reflect.set(progress, "stage", TitrationStage.Source); else Reflect.set(progress.transfer_progress!, "stage", TransferStage.Valve);
       expect(() => TitrationIntakePumpContext.create(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
-      expect(() => createIntakePumpReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+      expect(() => titrationIntakePumpPolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }
   });
   it("非完整执行、UNKNOWN及错误身份拒绝成功结算", async () => {

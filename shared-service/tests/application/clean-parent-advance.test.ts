@@ -8,10 +8,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/water-position-execution.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -37,7 +37,7 @@ describe("前置清洗完成后推进父添加", () => {
     expect(decision).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { stage: AddStage.Source, completed: false,
       node_id: progress.node_id, node_index: progress.node_index + 1, pending_unit_id: null, clean_progress: null, transfer_progress: null,
       dependency_versions: progress.dependency_versions, delivered_steps: "0", batch_steps: "0", batch_index: 0 } });
-    const draft = preparePositionAdvance(input, fixtureId(5901), { operation_id: fixtureId(5902) });
+    const draft = preCleanPositionPolicy.prepareAdvance(input, fixtureId(5901), { operation_id: fixtureId(5902) });
     expect(draft.changes).toHaveLength(1); expect(draft.input_event_ids).toEqual([]); expect(draft.settlement_keys).toEqual([]);
     expect(draft.payload.expected_device_version).toBe(input.device.version);
     expect(draft.changes[0].replacement).toMatchObject({ version: input.task.version + 1, value: { task_version: input.task.value.task_version + 1,
@@ -46,7 +46,7 @@ describe("前置清洗完成后推进父添加", () => {
     expect(Object.isFrozen(draft.changes[0].replacement)).toBe(true); expect(input).toEqual(before);
   });
   it("未完成抬针、非安全高度、未停止及旧依赖均不推进", () => {
-    expect(() => preparePositionAdvance(createCleanLiftAfterContext(), fixtureId(5901), { operation_id: fixtureId(5902) }))
+    expect(() => preCleanPositionPolicy.prepareAdvance(createCleanLiftAfterContext(), fixtureId(5901), { operation_id: fixtureId(5902) }))
       .toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.PreconditionFailed }));
     const edits = [(input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.Z.position, "value", 1),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.Z.stopped, "value", false),
@@ -66,7 +66,7 @@ describe("前置清洗完成后推进父添加", () => {
     const submit = vi.spyOn(env.port, "submit"), entered = gate(), released = gate();
     try {
       const before = env.current(), inventories = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id));
-      const draft = preparePositionAdvance({ ...before, now_ms }, input.commit_id, { operation_id: input.operation_id });
+      const draft = preCleanPositionPolicy.prepareAdvance({ ...before, now_ms }, input.commit_id, { operation_id: input.operation_id });
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const pending = actor.advance(input);
       try {
@@ -87,7 +87,7 @@ describe("前置清洗完成后推进父添加", () => {
   it("私存拒绝篡改目标阶段、来源依据及预算，旧 done 保持可见", async () => {
     const env = await runtime();
     try {
-      const before = env.current(), input = request(env), candidate = preparePositionAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
+      const before = env.current(), input = request(env), candidate = preCleanPositionPolicy.prepareAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
       const edits = [(draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.progress!, "stage", AddStage.Target),
         (draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.progress!.dependency_versions, "sources", []),
         (draft: typeof candidate) => Reflect.set(draft.changes[0].replacement.value.budgets[0]!, "used_steps", "1")];
@@ -111,7 +111,7 @@ describe("前置清洗完成后推进父添加", () => {
   it("正式恢复中断 done 任务并拒绝旧交接候选", async () => {
     const env = await runtime();
     try {
-      const input = request(env), before = env.current(), candidate = preparePositionAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
+      const input = request(env), before = env.current(), candidate = preCleanPositionPolicy.prepareAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
       const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(),
         segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });

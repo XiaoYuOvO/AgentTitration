@@ -23,8 +23,8 @@ import type { NativeCommandDescription } from "../../../contracts/src/device.js"
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import type { SimulationInitializationDraft } from "../../../contracts/src/simulation-commit.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
-import { buildResourceTaskAcceptance } from "../../src/application/tasks/task-acceptance.js";
-import { UvTaskExecutor } from "../../src/application/tasks/uv-task-executor.js";
+import { buildResourceTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
+import { UvTaskExecutor } from "../../src/application/tasks/actions/uv-task-executor.js";
 import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";

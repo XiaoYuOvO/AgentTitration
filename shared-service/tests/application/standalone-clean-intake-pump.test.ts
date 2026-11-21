@@ -11,12 +11,12 @@ import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../con
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { cleanIntakeVolume } from "../../src/application/tasks/clean-intake-preparation.js";
-import { StandaloneCleanIntakePumpReservation } from "../../src/application/tasks/standalone-clean-intake-pump-transition.js";
-import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/standalone-clean-intake-pump-executor.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
+import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-preparation.js";
+import { StandaloneCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/standalone-clean-intake-pump-transition.js";
+import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { standaloneCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
@@ -44,7 +44,7 @@ describe("独立清洗首次取液三实体提交", () => {
     input.inventories = input.inventories.map(inventory => inventory.value.source_id === source_id
       ? { ...inventory, value: { ...inventory.value, reserved: { numerator: "3", denominator: "7" } } } : inventory);
     const before = structuredClone(input), reservation = StandaloneCleanIntakePumpReservation.create(input);
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(standaloneCleanIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: 40000, speed_raw: 1300 } });
     expect(reservation.unit.next_progress).toMatchObject({ stage: CleanStage.Settle, deadline_at: null, node_index: 2, pending_unit_id: null });
     const changes = reservation.reservation.changes, inventory = changes[2].replacement;

@@ -3,7 +3,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { prepareWaterBoundaryControl, waterControlUnit } from "../../application/tasks/water-intake-cancel.js";
+import { prepareWaterBoundaryControl, waterControlUnit } from "../../application/tasks/transfer/water-intake-cancel.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";

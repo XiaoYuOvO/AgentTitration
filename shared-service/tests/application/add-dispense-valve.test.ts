@@ -9,8 +9,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddDispenseValveContext } from "../../src/application/actions/add-dispense-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { AddDispenseValveReservation } from "../../src/application/tasks/add-dispense-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { AddDispenseValveReservation } from "../../src/application/tasks/transfer/add-dispense-valve-transition.js";
+import { addDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddDispenseValveContext as fixture } from "../fixtures/add-dispense-valve.js";
@@ -29,7 +29,7 @@ describe("添加首次目标排液阀候选", () => {
   it("使用固定排液参数构造两级预留，完整成功进入 Dispense/pump", () => {
     const input = configured(fixture(), { intake_us: 800, dispense_us: 1600, settle_ms: 650 }), before = structuredClone(input);
     const reservation = AddDispenseValveReservation.create(input), pending = current(input, reservation), context = AddDispenseValveContext.create(input);
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(addDispenseValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit).toMatchObject({ node_id: context.target.transfer.node_id, command: { operation: NativeOperation.Valve, params: { pulse_width_us: 1600, settle_ms: 650 } },
       next_progress: { stage: AddStage.Dispense, transfer_progress: { stage: TransferStage.Pump } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.Target, pending_unit_id: reservation.unit.unit_id,
@@ -52,7 +52,7 @@ describe("添加首次目标排液阀候选", () => {
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1),
       (input: Input) => Reflect.set(input.device.value.resources.SYRINGE, "resource_version", null)];
     for (const mutate of mutations) { const input = structuredClone(fixture()); mutate(input);
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed })); }
+      expect(() => addDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed })); }
   });
   it("预算失配、错误阶段和缺失配置拒绝切阀", () => {
     for (const input of [configured(fixture(), undefined), configured(fixture(), { intake_us: 500, dispense_us: 500, settle_ms: 0 })])
@@ -61,7 +61,7 @@ describe("添加首次目标排液阀候选", () => {
       const input = structuredClone(fixture()), progress = input.task.value.progress;
       if (progress?.action !== ActionType.Add || progress.completed) throw new Error("Add required.");
       if (budget) Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "1"); else Reflect.set(progress.transfer_progress!, "stage", TransferStage.Lower);
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+      expect(() => addDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }
   });
   it("错误输出、旧阀版本、稳定时长不足及 UNKNOWN 保留预留", () => {
