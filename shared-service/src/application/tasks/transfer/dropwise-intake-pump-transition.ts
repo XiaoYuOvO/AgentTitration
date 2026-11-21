@@ -1,24 +1,20 @@
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
-import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
-import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { CleanSkipBasisKind } from "../../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
 import { DropwiseIntakePumpContext } from "./dropwise-intake-pump-context.js";
-import { sourceIntakeVolume } from "../core/source-intake-pump-support.js";
+import { settleSourceIntake } from "../core/source-intake-pump-support.js";
 import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
 import { intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
 import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
@@ -56,18 +52,7 @@ export class DropwiseIntakePumpReservation {
       task: updatedSyringeTask(task, pending, unit, input.now_ms), device: reservedSyringeDevice(device, path), inventory: reservedInventory }, []));
   }
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SyringeIntakeTransition {
-    const changes = this.reservation.changes;
-    const status = deviceBoundarySettlement(changes[0].replacement, current.task);
-    check(status !== null && matchesPublishedEntity(current.device, changes[1].replacement) && matchesPublishedEntity(current.inventory, changes[2].replacement));
-    check(validId(commit_id).valid, Code.InvalidIdentity); const context = this.before;
-    const device = settledDevice(context, current.device, this.unit, binding, saved, commit_id);
-    const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,
-      remaining: context.remaining_after, reserved: sourceIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
-      evidence_ids: [...new Set([...context.inventory.value.evidence_ids, saved.fact.event_id])], device_state_version: device.value.device_state_version } };
-    const progress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
-    const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
-    const task = { ...updated, value: { ...updated.value, status,
-      finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
-    return transition(EffectCommitPhase.Settle, this.unit, current, { task, device, inventory }, [saved.fact.event_id]);
+    return settleSourceIntake(this, current, this.before, commit_id, saved.fact.event_id,
+      () => settledDevice(this.before, current.device, this.unit, binding, saved, commit_id));
   }
 }

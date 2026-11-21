@@ -18,4 +18,6 @@
 
 ## 吸入与排出
 
-吸入执行器为来源库存和任务在途单元预留，确认成功后扣除本次吸入量、释放预留并写入针筒内容。排出执行器按本次目标、阀输出、可用整脉冲、预算和行程确定命令。成功后减少针筒余量并增加目标已交付量。两者使用各自的结算依据和依赖版本。执行量未知时进入设备影响核对。双泵清洗另按成员确认量结算。[吸入执行器](../../src/application/tasks/primitives/intake-pump-executor.ts) · [排出执行器](../../src/application/tasks/primitives/pump-executor.ts) · [清洗双泵](cleaning-engine.md#双泵排放)
+添加、滴加和滴定预留来源库存及任务在途单元。结算先核对预留与提交身份，再由所属动作按泵终态计算针筒内容。共用结算扣除本次取液量、释放本次预留，并以新的设备和库存版本更新任务进度。[来源取液](../../src/application/tasks/core/source-intake-pump-support.ts) · [库存与任务结算](../../src/application/tasks/primitives/pump-inventory-settlement.ts)
+
+排出执行器按本次目标、阀输出、可用整脉冲、预算和行程确定命令。成功后减少针筒余量并增加目标已交付量。执行量未知时进入设备影响核对。双泵清洗按成员确认量结算。[排出执行器](../../src/application/tasks/primitives/pump-executor.ts) · [清洗双泵](cleaning-engine.md#双泵排放)

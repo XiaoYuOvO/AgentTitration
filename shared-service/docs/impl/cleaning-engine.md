@@ -14,7 +14,7 @@
 
 ## 双泵排放
 
-排液阀就位后，执行器预留组操作，再发送同板 `PAR_SYRINGE_WATER`。成员 0 为注射泵排放，成员 1 为水泵供水。观测收集器分别保留两份终态成员观测及一份组终态。只有本次操作、成员下标、通信纪元、Pico 请求编号及已保存回执匹配，才按各自标定结算。共用来源与独立来源按实际库存绑定记账。成员结果缺失或执行量未知时保留待核对影响。清洗耗量单独记在来源库存。[双泵执行器](../../src/application/tasks/cleaning/clean-parallel-pump-executor.ts) · [成员和组观测](../../src/application/tasks/cleaning/clean-parallel-observations.ts)
+排液阀就位后，执行器预留组操作，再发送同板 `PAR_SYRINGE_WATER`。成员 0 为注射泵排放，成员 1 为水泵供水。各清洗入口将预留交给同一双泵上下文。上下文匹配两份成员事实、组终态、本次操作、通信纪元、Pico 请求编号及回执，再按固定标定更新设备。水泵绑定的库存引用成员 1 的事实扣减，任务结算同时引用两份成员事实和组事实。成员结果缺失或执行量未知时保留待核对影响。[双泵结算上下文](../../src/application/tasks/cleaning/clean-parallel-context.ts) · [双泵执行器](../../src/application/tasks/cleaning/clean-parallel-pump-executor.ts) · [成员和组观测](../../src/application/tasks/cleaning/clean-parallel-observations.ts)
 
 默认每循环注射泵取液 5 ml，水泵供水 1.75 ml。共用来源的名义消耗为 6.75 ml。两泵联动和这些默认值来自旧固件，实际耗量仍待实机液路核对。[默认值与用途](../spec/liquid-path-and-cleaning.md#三类策略)
 

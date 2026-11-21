@@ -14,10 +14,24 @@ import type { DropwiseSourceContext } from "../../actions/dropwise-source-contex
 import type { TitrationSourceContext } from "../../actions/titration-source-context.js";
 import { isAxisAtPosition } from "../../actions/valve-context-support.js";
 import { PumpContextErrorCode as Code, requirePump as check } from "../../actions/water-pump-context.js";
+import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
+import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
+import { requirePumpSettlement, settlePumpInventory } from "../primitives/pump-inventory-settlement.js";
+import type { PumpInventoryCharge } from "../primitives/pump-inventory-settlement.js";
+import { intakePumpTransition } from "../primitives/water-syringe-motion.js";
+import type { SyringeIntakeCurrent, SyringeIntakeTransition, SyringePumpUnit } from "../primitives/water-syringe-motion.js";
 
 export type KnownSourcePath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 type SourceContext = AddSourceContext | DropwiseSourceContext | TitrationSourceContext;
+type SourceReservation = Readonly<{ unit: SyringePumpUnit<SourceContext["progress"]>; reservation: SyringeIntakeTransition }>;
+
+export function settleSourceIntake({ unit, reservation }: SourceReservation, current: SyringeIntakeCurrent,
+  context: PumpInventoryCharge & { readonly inventory: KnownSourceInventory }, commit_id: string, event_id: string, projectDevice: () => SimulationDeviceEntity) {
+  const status = requirePumpSettlement(reservation.changes, current, commit_id);
+  const entities = settlePumpInventory(current, status, unit.next_progress, projectDevice(), context, context.inventory, event_id);
+  return intakePumpTransition(EffectCommitPhase.Settle, unit, current, entities, [event_id]);
+}
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function sourceIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;

@@ -1,21 +1,16 @@
-import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
-import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, StateCertainty } from "../../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { StandaloneCleanParallelContext } from "../../actions/standalone-clean-parallel-context.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
-import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import { CleanParallelContext } from "./clean-parallel-context.js";
-import { checkedParallelFacts, projectCleanParallel, cleanParallelTransition as transition } from "./clean-parallel-support.js";
+import { cleanParallelTransition as transition } from "./clean-parallel-support.js";
 import type { CleanParallelInput, CleanParallelUnit, CleanParallelTransition, CleanParallelFacts } from "./clean-parallel-support.js";
 import { nextPumpVersion as next, reservedSyringeDevice, reservedPumpResource, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
 import type { PumpDispatchBinding, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
@@ -49,18 +44,6 @@ export class StandaloneCleanParallelReservation {
       task: updatedSyringeTask(task, pending, unit, input.now_ms), device: reservedDevice, inventory: reservedInventory }, []));
   }
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, facts: CleanParallelFacts, commit_id: string): CleanParallelTransition {
-    const changes = this.reservation.changes;
-    const status = deviceBoundarySettlement(changes[0].replacement, current.task);
-    check(status !== null && matchesPublishedEntity(current.device, changes[1].replacement) && matchesPublishedEntity(current.inventory, changes[2].replacement));
-    check(validId(commit_id).valid, Code.InvalidIdentity);
-    const context = this.before, members = checkedParallelFacts(this.unit, context.before.device, binding, facts), device = projectCleanParallel(context.before.device, current.device, members, facts);
-    const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.water_inventory.value,
-      remaining: context.remaining_after, reserved: cleanIntakeVolume(current.inventory.value.reserved, context.amount, -1), basis: PhysicalBasis.CommandDerived,
-      evidence_ids: [...new Set([...context.water_inventory.value.evidence_ids, facts.members[1].fact.event_id])], device_state_version: device.value.device_state_version } };
-    const progress: Progress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory) };
-    const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
-    const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
-    return transition(EffectCommitPhase.Settle, this.unit, current, { task, device, inventory },
-      [facts.members[0].fact.event_id, facts.members[1].fact.event_id, facts.group.fact.event_id]);
+    return this.before.settle(this, current, binding, facts, commit_id);
   }
 }

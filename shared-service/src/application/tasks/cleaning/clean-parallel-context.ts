@@ -19,7 +19,11 @@ import { isAxisAtPosition, valveReady } from "../../actions/valve-context-suppor
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
-import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
+import { checkedParallelFacts, cleanParallelTransition, projectCleanParallel } from "./clean-parallel-support.js";
+import type { CleanParallelFacts, CleanParallelInput, CleanParallelCommand, CleanParallelTransition, CleanParallelUnit, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
+import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
+import { requirePumpSettlement, settlePumpInventory } from "../primitives/pump-inventory-settlement.js";
+import type { PumpDispatchBinding, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
 
 type AddCleanContext = AddPreCleanContext | AddPostCleanContext;
 type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DeliveredPostCleanContext;
@@ -100,5 +104,14 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
   dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.water_inventory): DependencyVersions {
     const unique = new Map([sourceDependency(this.clean_source, this.clean_inventory), sourceDependency(this.water_source, inventory)].map(value => [value.inventory_id, value]));
     return parallelPumpDependencyVersions(device, [...unique.values()]);
+  }
+  settle({ unit, reservation }: Readonly<{ unit: CleanParallelUnit<C["progress"]>; reservation: CleanParallelTransition }>,
+    current: SyringeIntakeCurrent, binding: PumpDispatchBinding, facts: CleanParallelFacts, commit_id: string): CleanParallelTransition {
+    const status = requirePumpSettlement(reservation.changes, current, commit_id);
+    const members = checkedParallelFacts(unit, this.before.device, binding, facts);
+    const device = projectCleanParallel(this.before.device, current.device, members, facts);
+    const [syringe, water] = facts.members;
+    const entities = settlePumpInventory(current, status, unit.next_progress, device, this, this.water_inventory, water.fact.event_id);
+    return cleanParallelTransition(EffectCommitPhase.Settle, unit, current, entities, [syringe.fact.event_id, water.fact.event_id, facts.group.fact.event_id]);
   }
 }
