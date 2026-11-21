@@ -9,7 +9,7 @@ import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js
 export class PostCleanLiftAfterContext extends AddCleanPositionContext {
   static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanLiftAfterContext {
     const context = AddPostCleanContext.createLiftAfter(input, fixed);
-    return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.LiftAfter);
+    return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.PostLift);
   }
   override get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
   override dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }

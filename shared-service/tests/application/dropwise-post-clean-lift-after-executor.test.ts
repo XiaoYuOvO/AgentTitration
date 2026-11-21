@@ -52,7 +52,7 @@ function rejectReplay(env: Runtime, candidate: Draft, bytes: Buffer, current: Re
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: {
     stage: DropwiseStage.PostClean, completed: false, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
-    pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, pending_unit_id: expect.any(String) } } });
+    pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, pending_unit_id: expect.any(String) } } });
   expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
@@ -69,7 +69,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       const before = views(env), parent = dropwiseParent(before), submit = vi.spyOn(env.port, "submit"), actor = new DropwisePostCleanLiftAfterExecutor(env.options);
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(records(env).filter(record => record.event_type === JournalEventType.SendIntent && record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(2);
-      expect(parent.clean_progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, deadline_at: null });
+      expect(parent.clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, deadline_at: null });
       expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
       const request = env.request(); expect((await actor.execute(request)).status).toBe(Status.Succeeded);
       expect(submit).toHaveBeenCalledTimes(1);
@@ -179,7 +179,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
             const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
             const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
             if (next?.action !== ActionType.Dropwise || next.completed || !next.clean_progress) throw new Error("Post-clean progress required.");
-            expect(forged.payload.phase === EffectCommitPhase.Reserve ? Reflect.set(next.clean_progress, "stage", CleanStage.LiftAfter)
+            expect(forged.payload.phase === EffectCommitPhase.Reserve ? Reflect.set(next.clean_progress, "stage", CleanStage.PostLift)
               : Reflect.set(next.dependency_versions.resource_versions, "WATER", 999)).toBe(true);
             expect(validPosition(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
             expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true);
@@ -226,7 +226,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);
-      expect(task?.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: holdSettle ? CleanStage.LiftAfter : CleanStage.Done, cycle_index: 1 } });
+      expect(task?.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: holdSettle ? CleanStage.PostLift : CleanStage.Done, cycle_index: 1 } });
       if (holdSettle) { expect(device?.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id); }
       for (const inventory of before.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);
       expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task);

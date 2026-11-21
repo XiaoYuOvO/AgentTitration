@@ -64,3 +64,10 @@ export function portionSteps(totalSteps: bigint, portionCount: number, portionIn
   const index = BigInt(portionIndex);
   return (index + 1n) * totalSteps / count - index * totalSteps / count;
 }
+
+export function versionIncrement(check: (valid: boolean) => void): (value: number) => number {
+  return value => {
+    check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER);
+    return value + 1;
+  };
+}

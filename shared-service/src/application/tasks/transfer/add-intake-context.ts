@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -30,9 +31,7 @@ export class AddIntakeError extends Error {
   constructor(readonly code: AddIntakeErrorCode) { super(code); this.name = "AddIntakeError"; }
 }
 export function requireAddIntake(condition: boolean, code = AddIntakeErrorCode.InvalidState): asserts condition { if (!condition) throw new AddIntakeError(code); }
-export function nextAddIntakeVersion(value: number): number {
-  requireAddIntake(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1;
-}
+export const nextAddIntakeVersion = versionIncrement(requireAddIntake);
 export type AddIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 type Parent = Extract<AddProgress, { completed: false }>;
 type Action = Readonly<ActionOf<ActionType.Add>>;

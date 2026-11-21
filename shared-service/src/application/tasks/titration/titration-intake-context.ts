@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import type { TitrationProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -29,9 +30,7 @@ export class TitrationIntakeError extends Error {
   constructor(readonly code: TitrationIntakeErrorCode) { super(code); this.name = "TitrationIntakeError"; }
 }
 export function requireTitrationIntake(condition: boolean, code = TitrationIntakeErrorCode.InvalidState): asserts condition { if (!condition) throw new TitrationIntakeError(code); }
-export function nextTitrationIntakeVersion(value: number): number {
-  requireTitrationIntake(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1;
-}
+export const nextTitrationIntakeVersion = versionIncrement(requireTitrationIntake);
 export type TitrationIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 type Parent = Extract<TitrationProgress, { completed: false }>;
 type Action = Readonly<ActionOf<ActionType.Titrate>>;

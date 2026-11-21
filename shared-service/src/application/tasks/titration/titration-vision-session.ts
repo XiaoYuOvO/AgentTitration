@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
@@ -55,12 +56,15 @@ export class TitrationVisionSession {
   ready(binding_id: string): VisionReady | null {
     const session = this.#session;
     if (session === null || session.request.binding_id !== binding_id || session.phase !== VisionSessionPhase.Ready) return null;
-    try { this.#checkedReady(session); return session.value; } catch { return null; }
+    try { this.#checkedReady(session); return session.value; } catch (error) { if (error instanceof TitrationVisionError) return null; throw error; }
+  }
+  static connectedBindingOf(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
+    return session && #session in session ? TitrationVisionSession.prototype.connectedBinding.call(session, binding_id) : null;
   }
   connectedBinding(binding_id: string): VisionBinding | null {
     const session = this.#session;
     if (session === null || session.request.binding_id !== binding_id || session.phase !== VisionSessionPhase.Ready || session.value === null) return null;
-    try { this.#active(session); this.#owned(session); this.#active(session); return session.binding; }
+    try { this.#active(session); this.#owned(session); return session.binding; }
     catch (error) { this.#fail(session, error); return null; }
   }
   connectionLoss(binding_id: string): AbortSignal | undefined {
@@ -87,7 +91,7 @@ export class TitrationVisionSession {
         && sameVisionScope(binding, mechanical.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), Code.StaleContext);
       return;
     }
-    requireVision(sameValue(current.task, session.context.task) && sameValue(current.device, session.context.device), Code.StaleContext);
+    requireVision(matchesPublishedEntity(current.task, session.context.task) && matchesPublishedEntity(current.device, session.context.device), Code.StaleContext);
   }
   #owned(session: Session): void {
     const binding = session.binding;
@@ -98,7 +102,7 @@ export class TitrationVisionSession {
     const error = errorFor(cause); session.phase = VisionSessionPhase.Failed; session.error = error; session.controller.abort(error); return error;
   }
   #checkedReady(session: Session): void {
-    try { this.#active(session); this.#unchanged(session); this.#owned(session); this.#active(session); } catch (error) { throw this.#fail(session, error); }
+    try { this.#active(session); this.#unchanged(session); this.#owned(session); } catch (error) { throw this.#fail(session, error); }
   }
   async #perform(session: Session): Promise<VisionReady> {
     this.#active(session); this.#unchanged(session);

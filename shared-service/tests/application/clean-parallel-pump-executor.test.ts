@@ -51,7 +51,7 @@ describe("清洗双泵发送", () => {
       expect(facts[1].payload.observation.member).toMatchObject({ index: 1, result_code: TerminalCode.Ok, effect: Effect.Full, payload: { sent_steps: 100000 } });
       expect(facts[2].payload.observation.result).toMatchObject({ operation: NativeOperation.Parallel, result_code: TerminalCode.Ok, effect: Effect.Full });
       expect(records(env).at(-1).payload.input_event_ids).toEqual(facts.map(record => record.event_id));
-      expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", pending_unit_id: null, clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: null } } });
+      expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", pending_unit_id: null, clean_progress: { stage: CleanStage.PostLift, pending_unit_id: null } } });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.SYRINGE.board_position.value).toBe(0);
       expect(after.device.value.resources.WATER.position.value).toBe(100000); expect(after.device.value.resources.WATER.board_position.value).toBe(100000);
       expect(after.device.value.resources.SYRINGE.resource_version).toBe(before.device.value.resources.SYRINGE.resource_version! + 2);

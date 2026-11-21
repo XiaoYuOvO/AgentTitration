@@ -66,7 +66,7 @@ describe("滴加来源取液发送及持久化", () => {
       const before = views(env), request = env.request(); expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded }); const after = views(env);
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Aspirate, node_index: before.task.value.progress!.node_index + 1,
         portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", batch_index: 0, pending_unit_id: null,
-        transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "23", confirmed_steps: "23", pending_unit_id: null } } });
+        transfer_progress: { stage: TransferStage.PostLift, selected_steps: "23", confirmed_steps: "23", pending_unit_id: null } } });
       expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: {
         volume_nl: fraction ? { numerator: "1151", denominator: "2" } : { numerator: "575", denominator: "1" }, source_id: after.inventory.value.source_id, batch_id: after.inventory.value.batch_id } } });
       expect(after.inventory.value).toMatchObject({ remaining: { numerator: (BigInt(before.inventory.value.remaining.numerator) - 575n).toString(), denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });

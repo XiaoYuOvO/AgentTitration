@@ -184,7 +184,7 @@ describe("滴定补取返回目标与机械就绪", () => {
     const env = runtime, baseline = source(TransferStage.Done), initial = parent(baseline.current.task);
     const history = env.writer.readTitrationRefill(env.request.request_id), firstSegment = env.writer.readTitrationSegment(env.seed.first_input.request.request_id);
     expect(history).toMatchObject({ segment_accepted: false }); expect(firstSegment).not.toBeNull();
-    expect(initial).toMatchObject({ stage: TitrationStage.Refill, refill_stage: RefillStage.LiftAfter, used_steps: "4", reserved_steps: "0",
+    expect(initial).toMatchObject({ stage: TitrationStage.Refill, refill_stage: RefillStage.PostLift, used_steps: "4", reserved_steps: "0",
       transfer_progress: { stage: TransferStage.Done, selected_steps: "199904", confirmed_steps: "199904" } });
     expect(baseline.current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "9996001", denominator: "2" } } });
@@ -323,14 +323,14 @@ describe("滴定补取返回目标与机械就绪", () => {
   }, 120000);
 
   it("真实阶段context只在副本拒绝提前准备、错误补取phase/预算/目标，名义量用交叉乘比较", () => {
-    for (const stage of [TransferStage.Lift, TransferStage.Move, TransferStage.Lower, TransferStage.Valve, TransferStage.Pump, TransferStage.LiftAfter]) {
+    for (const stage of [TransferStage.Lift, TransferStage.Move, TransferStage.Lower, TransferStage.Valve, TransferStage.Pump, TransferStage.PostLift]) {
       const original = input(source(stage)), before = structuredClone(original);
       expect(() => TitrationTargetContext.create(original)).toThrow(); expect(original).toEqual(before);
     }
     const cases = [
       { prefix: source(TransferStage.Done), create: (value: ReturnType<typeof input>) => TitrationTargetContext.create(value), wrongStage: RefillStage.Target },
       ...[TransferStage.Lift, TransferStage.Move, TransferStage.Lower].map(stage => ({ prefix: saved(stage),
-        create: (value: ReturnType<typeof input>) => TitrationTargetPositionContext.create(value), wrongStage: RefillStage.LiftAfter })),
+        create: (value: ReturnType<typeof input>) => TitrationTargetPositionContext.create(value), wrongStage: RefillStage.PostLift })),
       { prefix: saved(TransferStage.Valve), create: (value: ReturnType<typeof input>) => TitrationDispenseValveContext.create(value), wrongStage: RefillStage.Target },
     ];
     for (const entry of cases) {

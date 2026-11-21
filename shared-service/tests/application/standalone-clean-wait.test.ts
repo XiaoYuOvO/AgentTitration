@@ -101,7 +101,7 @@ describe("独立清洗原期限等待", () => {
       for (const early of [false, true]) {
         const forged = structuredClone(original);
         if (early) Reflect.set(forged.payload, "now_ms", env.end - 1);
-        else Reflect.set(forged.changes[0].replacement.value.progress!, "stage", CleanStage.LiftAfter);
+        else Reflect.set(forged.changes[0].replacement.value.progress!, "stage", CleanStage.PostLift);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
       }
       expect(prepareCleanWaitCommit(env.waitInput(env.end), original.commit_id, original.correlation)).toMatchObject({ kind: CleanWaitDecisionKind.Advance, draft: original });

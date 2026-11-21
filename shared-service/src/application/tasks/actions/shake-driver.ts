@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
@@ -95,8 +96,8 @@ export class ShakeDriver {
     const result = await this.options.store.commit(draft);
     check(result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted, Code.CompletionNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    check(sameValue(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
-      && sameValue(this.options.store.readDevice(context.device.entity_id), context.device), Code.StateChanged);
+    check(matchesPublishedEntity(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
+      && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), context.device), Code.StateChanged);
     this.continuation = null; this.deadline = null;
     return { status: Status.Succeeded, task: structuredClone(draft.changes[0].replacement), receipt: structuredClone(result.receipt) };
   }

@@ -33,7 +33,7 @@ class DispensePositionHandler extends WaterPositionHandler {
     const action = definition.plan.move_list[parent.action_index];
     check(action?.action === ActionType.Water && transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
     check((parent.stage === WaterStage.Target && [TransferStage.Lift, TransferStage.Move, TransferStage.Lower].includes(transfer.stage))
-      || (parent.stage === WaterStage.Dispense && transfer.stage === TransferStage.LiftAfter && transfer.confirmed_steps === transfer.selected_steps));
+      || (parent.stage === WaterStage.Dispense && transfer.stage === TransferStage.PostLift && transfer.confirmed_steps === transfer.selected_steps));
   }
   override next(input: PositionInput, definition: ValidatedTaskDefinition, { parent, transfer }: PositionState): TransferPositionDecision {
     check(transfer.location.kind === TransferLocationKind.Target);

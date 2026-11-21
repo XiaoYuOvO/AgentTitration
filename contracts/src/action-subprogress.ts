@@ -4,7 +4,7 @@ export enum TransferStage {
   Lower = "lower",
   Valve = "valve",
   Pump = "pump",
-  LiftAfter = "lift_after",
+  PostLift = "lift_after",
   Done = "done",
 }
 export enum TransferDirection {
@@ -44,7 +44,7 @@ export enum CleanStage {
   Settle = "settle",
   DispenseValve = "dispense_valve",
   ParallelDispense = "parallel_dispense",
-  LiftAfter = "lift_after",
+  PostLift = "lift_after",
   Done = "done",
 }
 export const CleanStageSchema = Type.Enum(CleanStage);

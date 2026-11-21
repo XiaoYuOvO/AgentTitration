@@ -22,7 +22,7 @@ type Physical<T> = Known<T> | Readonly<{ knowledge: StateCertainty.Unknown; valu
 function requireState(condition: boolean): asserts condition { if (!condition) throw new Error("Invalid current device observation."); }
 
 export class DeviceStateContext {
-  private constructor(readonly input: DeviceStatePreparation, readonly version: number) { Object.freeze(this); }
+  private constructor(readonly input: DeviceStatePreparation, readonly nextDeviceStateVersion: number) { Object.freeze(this); }
   static create(input: DeviceStatePreparation): DeviceStateContext {
     const copy = immutableCopy(input), device = copy.device, fact = copy.evidence.fact;
     requireState(device.version < Number.MAX_SAFE_INTEGER && device.value.device_state_version < Number.MAX_SAFE_INTEGER);
@@ -30,11 +30,11 @@ export class DeviceStateContext {
     requireState(device.value.communication_generation === null || device.value.communication_generation === fact.observed_communication_generation);
     return new DeviceStateContext(copy, device.value.device_state_version + 1);
   }
-  protocol(version: number): void { requireState(version >= (this.input.device.value.protocol_state_version ?? 0)); }
-  connected(): void { requireState(this.input.device.value.comm_state === CommunicationState.Synced && this.input.device.value.communication_generation !== null); }
+  assertProtocolVersion(version: number): void { requireState(version >= (this.input.device.value.protocol_state_version ?? 0)); }
+  assertConnected(): void { requireState(this.input.device.value.comm_state === CommunicationState.Synced && this.input.device.value.communication_generation !== null); }
   known<T>(value: T, basis: PhysicalBasis): Known<T> {
     return { knowledge: StateCertainty.Known, value, basis, evidence_ids: [this.input.evidence.event_id],
-      device_state_version: this.version, candidate: null, unknown_reason: null };
+      device_state_version: this.nextDeviceStateVersion, candidate: null, unknown_reason: null };
   }
   reported<T extends NonNullable<unknown>>(value: T | null, previous: Physical<T>, basis: PhysicalBasis): Physical<T> {
     if (value !== null) return this.known(value, basis);
@@ -44,7 +44,7 @@ export class DeviceStateContext {
     const candidate = previous.knowledge === StateCertainty.Known ? { value: previous.value, basis: previous.basis,
       evidence_ids: previous.evidence_ids, device_state_version: previous.device_state_version } : previous.candidate;
     return { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [this.input.evidence.event_id],
-      device_state_version: this.version, candidate, unknown_reason: reason };
+      device_state_version: this.nextDeviceStateVersion, candidate, unknown_reason: reason };
   }
 }
 type ProjectedResource = DeviceStateDraft["payload"]["resource"];
@@ -59,9 +59,9 @@ class SystemStateProjector extends StateProjector<ObservationKind.SystemState> {
   override resource(): DeviceResource.System { return DeviceResource.System; }
   override matches(command: NativeCommandDescription): boolean { return command.operation === NativeOperation.State && command.params.resource === this.resource(); }
   override project(context: DeviceStateContext, { state }: StateMap[ObservationKind.SystemState]): SimulationDevice {
-    context.protocol(state.state_version);
+    context.assertProtocolVersion(state.state_version);
     requireState(state.comm_state === CommunicationState.Synced);
-    return { ...context.input.device.value, device_state_version: context.version, protocol_state_version: state.state_version,
+    return { ...context.input.device.value, device_state_version: context.nextDeviceStateVersion, protocol_state_version: state.state_version,
       communication_generation: context.input.evidence.fact.observed_communication_generation, comm_state: state.comm_state,
       mode: state.mode, armed: context.known(state.armed, PhysicalBasis.BoardReported) };
   }
@@ -70,7 +70,7 @@ abstract class PositionResourceProjector<P extends DeviceStatePositionResource> 
   abstract readonly resource: P;
   project(context: DeviceStateContext, state: StateMap[ObservationKind.ResourceState]["state"]): SimulationDevice {
     const current = context.input.device.value, previous = current.resources[this.resource];
-    context.protocol(state.state_version); context.connected();
+    context.assertProtocolVersion(state.state_version); context.assertConnected();
     requireState(state.resource_version >= (previous.resource_version ?? 0));
     const pump: ResourcePhysicalState = { resource_version: state.resource_version,
       reference: context.reported<Exclude<ReferenceKind, ReferenceKind.Unknown>>(state.ref_kind === ReferenceKind.Unknown ? null : state.ref_kind, previous.reference, PhysicalBasis.BoardReported),
@@ -78,7 +78,7 @@ abstract class PositionResourceProjector<P extends DeviceStatePositionResource> 
       board_position: context.reported<number>(state.board_source === CounterSource.Unknown ? null : state.board_steps, previous.board_position,
         state.board_source === CounterSource.Command ? PhysicalBasis.CommandDerived : PhysicalBasis.BoardReported),
       counter_source: state.board_source, stopped: this.stopped(context, state, previous) };
-    return { ...current, device_state_version: context.version, protocol_state_version: state.state_version, resources: { ...current.resources, [this.resource]: pump } };
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: state.state_version, resources: { ...current.resources, [this.resource]: pump } };
   }
   private stopped(context: DeviceStateContext, state: StateMap[ObservationKind.ResourceState]["state"], previous: ResourcePhysicalState): ResourcePhysicalState["stopped"] {
     if (state.busy) return context.known(false, PhysicalBasis.BoardReported);
@@ -121,7 +121,7 @@ abstract class CapabilityProjector<P extends DeviceStateCapabilityResource> {
     this.validate(capability);
     const value = capability.verified ? context.known(capability.can_move, PhysicalBasis.BoardReported)
       : context.reported<boolean>(null, current.capabilities[this.resource], PhysicalBasis.BoardReported);
-    return { ...current, device_state_version: context.version, capabilities: { ...current.capabilities, [this.resource]: value } };
+    return { ...current, device_state_version: context.nextDeviceStateVersion, capabilities: { ...current.capabilities, [this.resource]: value } };
   }
 }
 abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> extends CapabilityProjector<P> {
@@ -175,7 +175,7 @@ class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabiliti
     return command.operation === NativeOperation.Capabilities && command.params.page === result.payload.page;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Capabilities]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     requireState(result.effect === Effect.None && result.basis === EvidenceBasis.Software);
     return capabilityProjectors[result.payload.resource].project(context, result.payload);
   }
@@ -187,11 +187,11 @@ class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
       && result.payload.state_version > command.params.state_version;
   }
   override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.Arm]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value;
     requireState(current.mode === MotionMode.Unarmed && current.armed.knowledge === StateCertainty.Known && current.armed.value === false
       && current.protocol_state_version !== null && payload.state_version > current.protocol_state_version && current.unresolved_effects.length === 0);
-    return { ...current, device_state_version: context.version, protocol_state_version: payload.state_version, mode: payload.mode,
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: payload.state_version, mode: payload.mode,
       armed: context.known(true, PhysicalBasis.CommandDerived) };
   }
 }
@@ -201,11 +201,11 @@ class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
     return command.operation === NativeOperation.State && command.params.resource === DeviceResource.Platform;
   }
   override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.State]): SimulationDevice {
-    context.connected(); context.protocol(payload.state_version);
+    context.assertConnected(); context.assertProtocolVersion(payload.state_version);
     const current = context.input.device.value;
     requireState(payload.platform_version >= (current.platform_version ?? 0));
     const changed = payload.platform_version !== current.platform_version;
-    return { ...current, device_state_version: context.version, protocol_state_version: payload.state_version, platform_version: payload.platform_version,
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: payload.state_version, platform_version: payload.platform_version,
       resources: { ...current.resources,
         X: this.axis(context, DeviceResource.X, payload.x_ref, payload.x_est, changed),
         Y: this.axis(context, DeviceResource.Y, payload.y_ref, payload.y_est, changed),
@@ -227,9 +227,9 @@ class UvIdleHaltProjector extends TerminalProjector<NativeOperation.Halt> {
     return command.operation === NativeOperation.Halt && command.params.target_id === 0 && command.params.state_version < result.payload.state_version;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Halt]): SimulationDevice {
-    context.connected(); context.protocol(result.payload.state_version);
+    context.assertConnected(); context.assertProtocolVersion(result.payload.state_version);
     const current = context.input.device.value;
-    return { ...current, device_state_version: context.version, protocol_state_version: result.payload.state_version, mode: result.payload.mode,
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: result.payload.state_version, mode: result.payload.mode,
       armed: context.known(false, PhysicalBasis.BoardReported),
       resources: { ...current.resources, UV: { ...current.resources.UV, stopped: context.known(true, PhysicalBasis.BoardReported) } } };
   }
@@ -241,7 +241,7 @@ class ValveOutputProjector extends TerminalProjector<NativeOperation.Valve> {
       && command.params.valve_version < result.payload.valve_version && command.params.settle_ms <= result.payload.settle_elapsed_ms;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Valve]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value, previous = current.liquid_path, contents = previous.syringe_contents;
     requireState(previous.version < Number.MAX_SAFE_INTEGER && result.payload.valve_version > (previous.valve.valve_version ?? 0));
     const valve = { valve_version: result.payload.valve_version, output_us: context.known(result.payload.applied_us, PhysicalBasis.CommandDerived) };
@@ -252,7 +252,7 @@ class ValveOutputProjector extends TerminalProjector<NativeOperation.Valve> {
     const liquid_path = contents.knowledge === StateCertainty.Known
       ? { ...fields, knowledge: StateCertainty.Known, syringe_contents: contents } as const
       : { ...fields, knowledge: StateCertainty.Unknown, syringe_contents: contents } as const;
-    return { ...current, device_state_version: context.version, liquid_path };
+    return { ...current, device_state_version: context.nextDeviceStateVersion, liquid_path };
   }
 }
 class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove> {
@@ -264,7 +264,7 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
       && result.payload.resource_version > command.params.pump_version;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.PumpMove]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value, previous = current.resources.SYRINGE, unknown = result.result_code === TerminalCode.Unknown;
     const delta = result.payload.requested_steps;
     requireState(result.payload.resource_version > (previous.resource_version ?? 0));
@@ -278,7 +278,7 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
       position: unknown ? context.unknown<number>(previous.position, reason) : this.moved(context, previous.position, delta, PhysicalBasis.CommandDerived),
       board_position: unknown ? context.unknown<number>(previous.board_position, reason) : this.moved(context, previous.board_position, delta, boardBasis),
       stopped: unknown ? context.unknown<boolean>(previous.stopped, reason) : context.known(true, PhysicalBasis.CommandDerived) };
-    return { ...current, device_state_version: context.version, resources: { ...current.resources, SYRINGE: pump },
+    return { ...current, device_state_version: context.nextDeviceStateVersion, resources: { ...current.resources, SYRINGE: pump },
       liquid_path: this.liquid(context, delta, unknown),
       ...(unknown ? { mode: MotionMode.Fault, armed: context.known(false, PhysicalBasis.CommandDerived),
         unresolved_effects: [...new Set([...current.unresolved_effects, context.input.evidence.fact.operation_id])] } : {}) };
@@ -328,12 +328,12 @@ class XyMotionProjector extends TerminalProjector<NativeOperation.MoveXy> {
       && payload.platform_version > command.params.platform_version && command.params.dx === payload.dx_requested && command.params.dy === payload.dy_requested;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.MoveXy]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value, payload = result.payload, dx = payload.dx_requested, dy = payload.dy_requested;
     requireState(current.platform_version !== null && payload.platform_version > current.platform_version);
     const unknown = motionUnknown(result, dx === 0 && dy === 0,
       payload.dx_sent === dx && payload.dy_sent === dy && payload.xl_board_delta === dx && payload.xr_board_delta === dx && payload.y_board_delta === dy);
-    return { ...current, device_state_version: context.version, platform_version: payload.platform_version,
+    return { ...current, device_state_version: context.nextDeviceStateVersion, platform_version: payload.platform_version,
       resources: { ...current.resources, X: movedPosition(context, DeviceResource.X, null, dx, unknown, result.basis),
         Y: movedPosition(context, DeviceResource.Y, null, dy, unknown, result.basis) }, ...(unknown ? motionFault(context) : {}) };
   }
@@ -345,11 +345,11 @@ class ZMotionProjector extends TerminalProjector<NativeOperation.MoveZ> {
       && payload.resource_version > command.params.z_version && command.params.dz === payload.requested_steps;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.MoveZ]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value, payload = result.payload, delta = payload.requested_steps;
     requireState(payload.resource_version > (current.resources.Z.resource_version ?? 0));
     const unknown = motionUnknown(result, delta === 0, payload.sent_steps === delta && payload.board_delta === delta);
-    return { ...current, device_state_version: context.version, platform_version: null,
+    return { ...current, device_state_version: context.nextDeviceStateVersion, platform_version: null,
       resources: { ...current.resources, Z: movedPosition(context, DeviceResource.Z, payload.resource_version, delta, unknown, result.basis) },
       ...(unknown ? motionFault(context) : {}) };
   }
@@ -361,11 +361,11 @@ class RackMotionProjector extends TerminalProjector<NativeOperation.RackMove> {
       && payload.resource_version > command.params.rack_version && command.params.delta_steps === payload.requested_steps;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.RackMove]): SimulationDevice {
-    context.connected();
+    context.assertConnected();
     const current = context.input.device.value, payload = result.payload, delta = payload.requested_steps;
     requireState(payload.resource_version > (current.resources.RACK.resource_version ?? 0));
     const unknown = motionUnknown(result, delta === 0, payload.sent_steps === delta && payload.board_delta === delta);
-    return { ...current, device_state_version: context.version,
+    return { ...current, device_state_version: context.nextDeviceStateVersion,
       resources: { ...current.resources, RACK: movedPosition(context, DeviceResource.Rack, payload.resource_version, delta, unknown, result.basis) },
       ...(unknown ? motionFault(context) : {}) };
   }

@@ -72,7 +72,7 @@ describe("滴加后置清洗首次双泵候选", () => {
     const settled = reservation.settle(current(reservation), binding, saved(reservation), fixtureId(7951)), [task, device, inventory] = settled.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.PostClean, portion_index: 9,
       portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: null,
-      clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
+      clean_progress: { stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
     expect(task.replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(device.replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });

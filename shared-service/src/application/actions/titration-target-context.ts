@@ -29,10 +29,10 @@ export type TitrationTargetPositionDecision = PositionMotionDecision & Readonly<
 export type TitrationTargetInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
-function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, initialWindow: boolean) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && matchesTitrationTargetPhase(parent));
+  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed && (initialWindow ? parent.stage === TitrationStage.Vision : matchesTitrationTargetPhase(parent)));
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.node_index >= 2);
   const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
@@ -43,7 +43,7 @@ function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinit
     if (parent.stage === TitrationStage.Refill) { requireTitrationRefillTargetState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
-    check(sameValue(parent, { ...initial, stage: TitrationStage.Target, node_index: parent.node_index,
+    check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
     requireInitialTitrationBudget(task, definition, parent);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
@@ -62,9 +62,13 @@ export class TitrationTargetContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: TitrationTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
   static create(input: TitrationTargetInput, fixed?: ValidatedTaskDefinition): TitrationTargetContext {
+    return this.capture(input, fixed, false);
+  }
+  static forInitialWindow(input: TitrationTargetInput): TitrationTargetContext { return this.capture(input, undefined, true); }
+  private static capture(input: TitrationTargetInput, fixed: ValidatedTaskDefinition | undefined, initialWindow: boolean): TitrationTargetContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition);
+    const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition, initialWindow);
     fixedState(copied.task, definition, state.parent); validateTransfer(definition, state);
     return new TitrationTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }

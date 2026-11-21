@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import type { ShakeProgress } from "../../../../../contracts/src/action-progress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
@@ -109,7 +110,7 @@ export class ShakePositionReservation {
   settle(current: Pick<PositionTransitionInput, "task" | "device" | "now_ms">, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
     const [task, device] = this.reservation.changes;
     const status = deviceBoundarySettlement(task.replacement, current.task);
-    check(status !== null && sameValue(current.device, device.replacement));
+    check(status !== null && matchesPublishedEntity(current.device, device.replacement));
     const nextDevice = projectPositionDevice(this.context.input.device, current.device, this.unit, binding, saved, commit_id);
     const next = halves[this.context.stage].settled(this.unit.next_progress, current.now_ms, this.context.definition.snapshot.actions.shake.dwell_ms);
     const progress: ShakeProgress = { ...next, dependency_versions: shakeDependencyVersions(nextDevice) };

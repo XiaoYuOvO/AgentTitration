@@ -42,7 +42,7 @@ describe("滴定来源取液泵候选", () => {
     const [task, device, stock] = result.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index + 1,
       budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: null,
-      transfer_progress: { stage: TransferStage.LiftAfter, selected_steps, confirmed_steps: selected_steps, pending_unit_id: null },
+      transfer_progress: { stage: TransferStage.PostLift, selected_steps, confirmed_steps: selected_steps, pending_unit_id: null },
       dependency_versions: { sources: [{ inventory_version: stock.replacement.version }] } } });
     expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, invalidated_by: null,
       syringe_contents: { value: { volume_nl: fraction ? { numerator: "9999951", denominator: "2" } : { numerator: "5000000", denominator: "1" }, source_id: stock.entity_id, batch_id: stock.replacement.value.batch_id } },

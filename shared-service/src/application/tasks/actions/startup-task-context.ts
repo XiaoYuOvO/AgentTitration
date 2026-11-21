@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import type { StartupProgress } from "../../../../../contracts/src/action-progress.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
@@ -7,7 +8,7 @@ import { initialStartupProgress, requireStartupInspection as check } from "../..
 import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
 
 type Parent = Extract<StartupProgress, { completed: false }>;
-export function nextStartupVersion(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+export const nextStartupVersion = versionIncrement(check);
 export function startupTaskTimestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
   check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);

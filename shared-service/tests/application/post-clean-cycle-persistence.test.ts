@@ -42,7 +42,7 @@ describe("后置多循环连续执行与持久化", () => {
         expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
         const next = views(env); expect(next.task.value.progress).toMatchObject({ stage: AddStage.PostClean, completed: false, clean_progress: { stage: CleanStage.IntakeValve, cycle_index: index, cycle_count: cycles } });
         expect(next.device).toEqual(before.device); expect(next.inventories).toEqual(before.inventories); expect(next.task.value.budgets).toEqual(before.task.value.budgets); expect(submit.mock.calls).toHaveLength(sent);
-        await env.runCycle(); expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.LiftAfter, cycle_index: index } });
+        await env.runCycle(); expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.PostLift, cycle_index: index } });
         expect(env.current().device.value.resources.Z.position).toEqual(z);
       }
       const beforeLift = views(env); expect((await new PostCleanLiftAfterExecutor(env.options).execute(env.request())).status).toBe(Status.Succeeded);

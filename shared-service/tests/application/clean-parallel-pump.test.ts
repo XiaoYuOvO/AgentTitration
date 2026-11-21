@@ -53,7 +53,7 @@ describe("前置清洗双泵候选", () => {
     const reservation = CleanParallelReservation.create(input), result = settle(reservation), [task, device, inventory] = result.changes;
     expect(input.device.value.resources.SYRINGE.resource_version).toBe(4); expect(input.device.value.resources.WATER.resource_version).toBe(2);
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", batch_steps: "0", pending_unit_id: null,
-      clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: null, cycle_index: 0, deadline_at: null } } });
+      clean_progress: { stage: CleanStage.PostLift, pending_unit_id: null, cycle_index: 0, deadline_at: null } } });
     const state_version = device.replacement.value.device_state_version;
     expect(device.replacement.value.resources).toMatchObject({
       SYRINGE: { resource_version: 6, position: { value: 0, evidence_ids: [fixtureId(4820)], device_state_version: state_version },

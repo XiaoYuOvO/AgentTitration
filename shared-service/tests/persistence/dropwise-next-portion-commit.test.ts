@@ -49,7 +49,7 @@ function expectSecond(env: Runtime, old: string, success_ms: number) {
   const task = env.current().task;
   expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "4", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
     portion_index: 1, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "4", pending_unit_id: null,
-    transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
+    transfer_progress: { stage: TransferStage.PostLift, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
   expect(parent({ task }).deadline_at).toBe(new Date(success_ms + task.value.snapshot.actions.dropwise_interval_ms).toISOString());
   expect(parent({ task }).deadline_at).not.toBe(old);
 }

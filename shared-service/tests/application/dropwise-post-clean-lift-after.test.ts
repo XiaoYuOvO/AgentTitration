@@ -39,7 +39,7 @@ function refresh(input: Input) {
 describe("滴加两次后置清洗末次抬针与父完成候选", () => {
   it.each([false, true])("同源/独立来源=%s 从真实两次PAR末次MZ进入Done，保留计量和液路", independent => {
     const input = fixture(independent), before = structuredClone(input), context = DropwisePostCleanLiftAfterContext.create(input);
-    expect(parent(input).clean_progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, deadline_at: null });
+    expect(parent(input).clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, deadline_at: null });
     expect(context.task).toEqual(input.task); expect(context.device).toEqual(input.device); expect(context.progress).toEqual(parent(input));
     expect(context.clean).toEqual(parent(input).clean_progress);
     expect(DropwisePostCleanContext.createLiftAfter(input).progress).toEqual(context.progress);
@@ -50,7 +50,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     expect(reservation.resources).toEqual([DeviceResource.Z]);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(current.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.PostClean,
-      pending_unit_id: reservation.unit.unit_id, clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
+      pending_unit_id: reservation.unit.unit_id, clean_progress: { stage: CleanStage.PostLift, pending_unit_id: reservation.unit.unit_id } } });
     expect(current.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     expect(settled.input_event_ids).toHaveLength(1); expect(settled.changes).toHaveLength(2);
     expect(parent(after)).toMatchObject({ stage: DropwiseStage.PostClean, completed: false, pending_unit_id: null,

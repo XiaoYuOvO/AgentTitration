@@ -34,7 +34,7 @@ describe("滴加份内实际排液泵候选", () => {
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7301)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense, pending_unit_id: null,
       portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0, node_index: context.before.progress.node_index + 1,
-      transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
+      transfer_progress: { stage: TransferStage.PostLift, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
     expect(reservation.unit.next_progress.deadline_at).toBeNull();
     expect(task.value.progress).toMatchObject({ deadline_at: new Date(pending.now_ms + input.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
     expect(task.value.progress?.dependency_versions).toEqual(context.dependencies(device));
@@ -51,7 +51,7 @@ describe("滴加份内实际排液泵候选", () => {
       const reservation = DropwiseDispensePumpReservation.create(input), result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(7301)), amount = BigInt(selected);
       expect(result.changes[0].replacement.value.progress).toMatchObject({ deadline_at: selected === "2" ? new Date(25000 + input.task.value.snapshot.actions.dropwise_interval_ms).toISOString() : null });
       expect(result.changes[0].replacement.value).toMatchObject({ budgets: [{ used_steps: (7n + amount).toString(), reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
-        portion_index: 3, portion_steps: "3", portion_delivered_steps: (1n + amount).toString(), delivered_steps: (7n + amount).toString(), batch_index: 2, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: selected } } });
+        portion_index: 3, portion_steps: "3", portion_delivered_steps: (1n + amount).toString(), delivered_steps: (7n + amount).toString(), batch_index: 2, transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: selected } } });
     }
   });
   it("最后一份成功不建立额外间隔", () => {

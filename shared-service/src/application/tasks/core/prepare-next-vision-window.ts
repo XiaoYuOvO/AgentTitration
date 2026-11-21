@@ -1,3 +1,5 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
+import { versionIncrement } from "../../../domain/numeric.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
@@ -24,11 +26,11 @@ const validCommit = createValidator(NextVisionWindowDraftSchema);
 const validReserve = createValidator(SimulationTitrationSegmentReserveDraftSchema), validSettle = createValidator(SimulationTitrationSegmentSettleDraftSchema);
 type Input = Pick<TitrationVisionInput, "task" | "device">;
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
-function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
+const next = versionIncrement(valid => check(valid, Code.InvalidInput));
 export function settledVisionBasis(input: Input, saved: SavedTitrationSegment) {
   const settled = saved.settle;
   check(validReserve(saved.reserve.commit).valid && settled !== null && validSettle(settled.commit).valid, Code.InvalidInput);
-  check(sameValue(input.task, settled.commit.changes[0].replacement) && sameValue(input.device, settled.commit.changes[1].replacement));
+  check(matchesPublishedEntity(input.task, settled.commit.changes[0].replacement) && matchesPublishedEntity(input.device, settled.commit.changes[1].replacement));
   check(sameValue(saved.reserve.commit.payload.request, settled.commit.payload.request) && sameValue(saved.reserve.commit.payload.binding, settled.commit.payload.binding));
   const value = input.task.value, parent = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);

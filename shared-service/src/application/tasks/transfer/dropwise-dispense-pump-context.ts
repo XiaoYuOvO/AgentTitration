@@ -16,6 +16,14 @@ export type DropwiseDispensePumpInput = DropwiseTargetInput & Readonly<{ now_ms:
 export enum DropwiseIntervalDecisionKind { Waiting = "waiting", Ready = "ready" }
 export type DropwiseIntervalDecision = Readonly<{ kind: DropwiseIntervalDecisionKind.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ kind: DropwiseIntervalDecisionKind.Ready }>;
+export function dropwiseIntervalDecision(deadline_at: string | null, updated_at: string, now_ms: number): DropwiseIntervalDecision {
+  check(Number.isSafeInteger(now_ms) && Number.isFinite(new Date(now_ms).getTime()) && now_ms >= Date.parse(updated_at));
+  if (deadline_at !== null && now_ms < Date.parse(deadline_at)) {
+    const remaining_ms = Date.parse(deadline_at) - now_ms; check(Number.isSafeInteger(remaining_ms));
+    return immutableCopy({ kind: DropwiseIntervalDecisionKind.Waiting, deadline_at, remaining_ms });
+  }
+  return immutableCopy({ kind: DropwiseIntervalDecisionKind.Ready });
+}
 function targetContext(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
   try { return DropwiseTargetContext.createDispense(input, fixed); }
   catch (cause) { if (cause instanceof TransferPositionError) throw new PumpContextError(Code.InvalidState, { cause }); throw cause; }
@@ -31,14 +39,8 @@ export class DropwiseDispensePumpContext {
   static inspectInterval(input: DropwiseDispensePumpInput, fixed?: ValidatedTaskDefinition): DropwiseIntervalDecision {
     return this.capture(input, fixed).intervalDecision(input.now_ms);
   }
-  private intervalDecision(now_ms: number): DropwiseIntervalDecision {
-    check(Number.isSafeInteger(now_ms) && Number.isFinite(new Date(now_ms).getTime()) && now_ms >= Date.parse(this.task.value.updated_at));
-    const deadline_at = this.before.progress.deadline_at;
-    if (deadline_at !== null && now_ms < Date.parse(deadline_at)) {
-      const remaining_ms = Date.parse(deadline_at) - now_ms; check(Number.isSafeInteger(remaining_ms));
-      return immutableCopy({ kind: DropwiseIntervalDecisionKind.Waiting, deadline_at, remaining_ms });
-    }
-    return immutableCopy({ kind: DropwiseIntervalDecisionKind.Ready });
+  private intervalDecision(now_ms: number) {
+    return dropwiseIntervalDecision(this.before.progress.deadline_at, this.task.value.updated_at, now_ms);
   }
   private static capture(input: DropwiseDispensePumpInput, fixed?: ValidatedTaskDefinition): DropwiseDispensePumpContext {
     const before = targetContext(input, fixed); check(before.transfer.stage === TransferStage.Pump);

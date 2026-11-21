@@ -39,7 +39,7 @@ export class DropwisePostCleanLiftAfterContext {
     if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
       || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     let motion: PositionMotionContext;
-    try { motion = PositionMotionContext.create(this.before.definition, { device: this.device, stage: TransferStage.LiftAfter,
+    try { motion = PositionMotionContext.create(this.before.definition, { device: this.device, stage: TransferStage.PostLift,
       request: { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id }, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
     if (!isAxisAtPosition(this.device, DeviceResource.X, motion.target.x_steps) || !isAxisAtPosition(this.device, DeviceResource.Y, motion.target.y_steps)) return this.pause(PauseReason.PreconditionFailed);

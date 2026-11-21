@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
@@ -6,7 +7,7 @@ import { DeviceResource, NativeOperation } from "../../../../../contracts/src/de
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema } from "../../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateEvidence } from "../../../../../contracts/src/device-state-commit.js";
-import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { DeviceUnit } from "../../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -14,9 +15,7 @@ import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin
 import { StateCertainty, PhysicalUnknownReason } from "../../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
-import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
@@ -36,10 +35,9 @@ export type PositionTransitionInput = Pick<ActionContext, "task" | "device" | "n
 type PositionOperation = NativeOperation.MoveXy | NativeOperation.MoveZ | NativeOperation.RackMove;
 type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Rack;
 export type PositionUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ next_progress: P; command: NativeCommandOf<PositionOperation> }>;
-const validId = createValidator(Uuid), validEvidence = createValidator(DeviceStateEvidenceSchema), validUnit = createValidator(DeviceUnitSchema);
-const validTask = createValidator(SimulationTaskEntitySchema), validDevice = createValidator(SimulationDeviceEntitySchema);
+const validId = createValidator(Uuid), validEvidence = createValidator(DeviceStateEvidenceSchema);
 export function requirePosition(condition: boolean, code = WaterPositionErrorCode.InvalidState): asserts condition { if (!condition) throw new WaterPositionError(code); }
-export function nextPositionVersion(value: number): number { requirePosition(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+export const nextPositionVersion = versionIncrement(requirePosition);
 function timestamp(now_ms: number): string { requirePosition(Number.isSafeInteger(now_ms)); const date = new Date(now_ms); requirePosition(Number.isFinite(date.getTime())); return date.toISOString(); }
 export function positionIdentity(identity: PositionTransitionInput["execution_identity"]): NonNullable<PositionTransitionInput["execution_identity"]> {
   requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity); return identity;
@@ -79,11 +77,10 @@ export function createPositionUnit<P extends ActionProgress>(task: SimulationTas
     node_id, plan_revision: task.value.plan_revision, command, dependency_versions, next_progress,
     member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.None, source_id: null, batch_id: null,
       calibration_id: null, calibration_version: null, requested_steps: "0", destination: { kind: EffectDestinationKind.None }, liquid_path_effect: LiquidPathEffect.Preserve }] });
-  requirePosition(validUnit(unit).valid); return unit;
+  return unit;
 }
 export function positionTransition(phase: EffectCommitPhase, unit: PositionUnit, before: Pick<ActionContext, "task" | "device">,
   task: SimulationTaskEntity, device: SimulationDeviceEntity, event_ids: readonly string[]): PositionTransition {
-  requirePosition(validTask(task).valid && validDevice(device).valid);
   return immutableCopy({ phase, action_result: null, input_event_ids: event_ids, settlement_keys: [singleMemberSettlementKey(unit.operation_id, phase)], changes: [
     { entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: task },
     { entity_kind: EntityKind.Device, entity_id: before.device.entity_id, expected_version: before.device.version, replacement: device },

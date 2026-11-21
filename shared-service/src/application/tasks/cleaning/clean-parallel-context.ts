@@ -62,10 +62,10 @@ function atWaste(context: CleanContext, output_us: number) {
     && path.valve.output_us.value === output_us, Code.PreconditionFailed);
 }
 export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
-  private constructor(readonly before: C, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly source: Source,
-    readonly inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
+  private constructor(readonly before: C, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly water_source: Source,
+    readonly water_inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
     readonly reserved_total: ReturnType<typeof cleanIntakeVolume>, readonly remaining_after: ReturnType<typeof cleanIntakeVolume>) { Object.freeze(this); }
-  static create(input: CleanParallelInput): CleanParallelContext {
+  static createPreClean(input: CleanParallelInput): CleanParallelContext {
     const context = AddPreCleanContext.create(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.pre_clean);
   }
@@ -97,8 +97,8 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
     const reserved = cleanIntakeVolume(water.inventory.value.reserved, amount, 1); cleanIntakeVolume(water.inventory.value.remaining, reserved, -1);
     return new CleanParallelContext(context, syringe.source, syringe.inventory, water.source, water.inventory, command, amount, reserved, cleanIntakeVolume(water.inventory.value.remaining, amount, -1));
   }
-  dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.inventory): DependencyVersions {
-    const unique = new Map([sourceDependency(this.clean_source, this.clean_inventory), sourceDependency(this.source, inventory)].map(value => [value.inventory_id, value]));
+  dependencies(device: SimulationDeviceEntity = this.before.device, inventory: SimulationInventoryEntity = this.water_inventory): DependencyVersions {
+    const unique = new Map([sourceDependency(this.clean_source, this.clean_inventory), sourceDependency(this.water_source, inventory)].map(value => [value.inventory_id, value]));
     return parallelPumpDependencyVersions(device, [...unique.values()]);
   }
 }

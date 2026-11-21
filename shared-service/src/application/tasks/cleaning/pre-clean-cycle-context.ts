@@ -8,7 +8,7 @@ export type PreCleanCycleInput = CleanCycleInput;
 export class PreCleanCycleContext extends CleanCycleContext<AddPreCleanContext> {
   static create(input: PreCleanCycleInput): PreCleanCycleContext {
     const context = AddPreCleanContext.create(input), { clean } = context;
-    check(clean.stage === CleanStage.LiftAfter && clean.deadline_at === null && clean.cycle_index + 1 < clean.cycle_count && cleanLiftSourcesMatch(context));
+    check(clean.stage === CleanStage.PostLift && clean.deadline_at === null && clean.cycle_index + 1 < clean.cycle_count && cleanLiftSourcesMatch(context));
     return new PreCleanCycleContext(context, input);
   }
 }

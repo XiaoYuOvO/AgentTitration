@@ -1,7 +1,8 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
-import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { CleanSkipBasisKind } from "../../../../../contracts/src/liquid-path.js";
@@ -10,7 +11,7 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { adjustVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
@@ -23,7 +24,7 @@ import type { PumpDispatchBinding, SavedPumpObservation, WaterPumpUnit, SyringeI
 
 export type WaterIntakePumpTransition = SyringeIntakeTransition;
 export type WaterIntakePumpCurrent = SyringeIntakeCurrent;
-const validId = createValidator(Uuid), validUnit = createValidator(DeviceUnitSchema);
+const validId = createValidator(Uuid);
 function settledDevice(context: WaterIntakePumpContext, current: SimulationDeviceEntity, unit: WaterPumpUnit,
   binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SimulationDeviceEntity {
   const { lifecycle: { device, path, definition, source } } = context, projected = projectSyringeSuccess(device, current, unit, binding, saved, commit_id);
@@ -50,7 +51,6 @@ export class WaterIntakePumpReservation {
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Aspirate, source_id: transfer.source_id, batch_id: transfer.batch_id,
         calibration_id: transfer.calibration_id, calibration_version: transfer.calibration_version, requested_steps: context.command.params.delta_steps.toString(),
         destination: { kind: EffectDestinationKind.Syringe }, liquid_path_effect: LiquidPathEffect.Update }] });
-    check(validUnit(unit).valid);
     const pending = { ...parent, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };
     return new WaterIntakePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, { task, device, inventory }, {
@@ -60,8 +60,8 @@ export class WaterIntakePumpReservation {
     const reserved = this.reservation.changes[0].replacement;
     const cancelled = waterIntakeCancellationMatches(reserved, current.task);
     const paused = waterIntakePauseMatches(reserved, current.task);
-    check((cancelled || paused || sameValue(current.task, reserved)) && sameValue(current.device, this.reservation.changes[1].replacement)
-      && sameValue(current.inventory, this.reservation.changes[2].replacement));
+    check((cancelled || paused || matchesPublishedEntity(current.task, reserved)) && matchesPublishedEntity(current.device, this.reservation.changes[1].replacement)
+      && matchesPublishedEntity(current.inventory, this.reservation.changes[2].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity); const context = this.before;
     const device = settledDevice(context, current.device, this.unit, binding, saved, commit_id), released = adjustVolumeNl(current.inventory.value.reserved, context.amount, -1);
     check(released !== null); const inventory: SimulationInventoryEntity = { ...current.inventory, version: next(current.inventory.version), value: { ...context.inventory.value,

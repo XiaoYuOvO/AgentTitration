@@ -19,7 +19,7 @@ export class StandaloneCleanLiftAfterContext {
   get progress() { return this.base.progress; }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanLiftAfterContext {
     const context = StandaloneCleanContext.create(input, fixed), progress = context.progress;
-    check(progress.stage === CleanStage.LiftAfter && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
+    check(progress.stage === CleanStage.PostLift && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
     return new StandaloneCleanLiftAfterContext(context);
   }
   dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
@@ -34,7 +34,7 @@ export class StandaloneCleanLiftAfterContext {
     if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
       || !cleanLiftSourcesMatch(this.base) || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     let motion: PositionMotionContext;
-    try { motion = PositionMotionContext.create(this.base.definition, { device: this.device, stage: TransferStage.LiftAfter,
+    try { motion = PositionMotionContext.create(this.base.definition, { device: this.device, stage: TransferStage.PostLift,
       request: { kind: TransferLocationKind.Waste, waste_id: this.progress.waste_id }, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
     const decision = motion.decide();

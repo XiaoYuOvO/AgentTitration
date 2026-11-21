@@ -79,7 +79,7 @@ const deadline = Type.Union([Timestamp, Type.Null()]);
 function progress<const A extends ActionName, const S extends readonly string[], const D extends string, P extends TProperties>(action: A, stages: S, done: D, extra: P) {
   const properties = { ...fields, action: Type.Literal(action), ...extra };
   return Type.Union([
-    Type.Object({ ...properties, stage: Type.Union(stages.map((stage) => Type.Literal(stage))), completed: Type.Literal(false) }, { additionalProperties: false }),
+    Type.Object({ ...properties, stage: Type.Union(stages.map((stage) => Type.Literal<S[number]>(stage))), completed: Type.Literal(false) }, { additionalProperties: false }),
     Type.Object({ ...properties, stage: Type.Literal(done), completed: Type.Literal(true) }, { additionalProperties: false }),
   ]);
 }
@@ -101,7 +101,7 @@ const batchFields = {
   batch_index: NonNegativeInteger, batch_steps: NonNegativeDecimalInteger,
   transfer_progress: Type.Union([TransferProgressSchema, Type.Null()]),
 };
-const cleanStages = [CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower, CleanStage.IntakeValve, CleanStage.Aspirate, CleanStage.Settle, CleanStage.DispenseValve, CleanStage.ParallelDispense, CleanStage.LiftAfter, CleanStage.Done] as const;
+const cleanStages = [CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower, CleanStage.IntakeValve, CleanStage.Aspirate, CleanStage.Settle, CleanStage.DispenseValve, CleanStage.ParallelDispense, CleanStage.PostLift, CleanStage.Done] as const;
 export const CleanActionProgressSchema = progress(ActionType.Clean, cleanStages, CleanStage.Done, CleanProgressSchema.properties);
 export const UvProgressSchema = progress(ActionType.Uv, [UvStage.Inspect, UvStage.Pump], UvStage.Done, {
   total_steps: NonNegativeDecimalInteger, confirmed_steps: NonNegativeDecimalInteger,

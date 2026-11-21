@@ -63,7 +63,7 @@ describe("加水排液泵纯预留与成功结算", () => {
     const task = result.changes[0].replacement, device = result.changes[1].replacement, path = device.value.liquid_path, previous = input.device.value.liquid_path;
     expect(result).toMatchObject({ phase: EffectCommitPhase.Settle, action_result: null, input_event_ids: [fixtureId(1410)] });
     expect(task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null, budgets: [{ budget_nl: "2500", used_steps: "100", reserved_steps: "0" }],
-      progress: { completed: false, delivered_steps: "100", pending_unit_id: null, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: null } } });
+      progress: { completed: false, delivered_steps: "100", pending_unit_id: null, transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100", pending_unit_id: null } } });
     expect(device.value.resources.SYRINGE).toMatchObject({ resource_version: 4, position: { knowledge: StateCertainty.Known, value: 0 },
       board_position: { knowledge: StateCertainty.Known, value: -100 }, stopped: { knowledge: StateCertainty.Known, value: true } });
     expect(path).toMatchObject({ knowledge: StateCertainty.Known, version: previous.version + 2,
@@ -90,7 +90,7 @@ describe("加水排液泵纯预留与成功结算", () => {
     expect(reserved.task.value.progress).toMatchObject({ delivered_steps: "40", transfer_progress: { confirmed_steps: "0" } });
     const result = reservation.settle(reserved, binding, saved(reservation), fixtureId(1412)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value.budgets).toMatchObject([{ budget_nl, used_steps: "100", reserved_steps: "0" }]);
-    expect(task.value.progress).toMatchObject({ total_steps: total, delivered_steps: "100", completed: false, transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "60", confirmed_steps: "60" } });
+    expect(task.value.progress).toMatchObject({ total_steps: total, delivered_steps: "100", completed: false, transfer_progress: { stage: TransferStage.PostLift, selected_steps: "60", confirmed_steps: "60" } });
     expect(device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "1000", denominator: "1" });
     expect(() => WaterPositionReservation.create({ ...input, task, device })).not.toThrow();
   });

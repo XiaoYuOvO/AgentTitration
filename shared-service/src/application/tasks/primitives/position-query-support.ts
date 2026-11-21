@@ -1,3 +1,4 @@
+import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
@@ -46,10 +47,17 @@ const validDraft = createValidator(TaskPositionRefreshDraftSchema);
 export function positionQueryInput(input: PositionTransitionInput): PositionTransitionInput {
   check(validDevice(input.device).valid); return immutableCopy(input);
 }
+function queryReady(device: SimulationDeviceEntity["value"]): boolean {
+  return device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value && device.unresolved_effects.length === 0;
+}
+export function transferPositionQueryNeeded({ value }: SimulationDeviceEntity, stage: TransferStage): boolean {
+  if (!queryReady(value)) return false;
+  return stage === TransferStage.Move ? value.platform_version === null
+    : (stage === TransferStage.Lift || stage === TransferStage.Lower) && value.resources.Z.resource_version === null;
+}
 export function requirePositionQueryReady(input: PositionTransitionInput): void {
-  const device = input.device.value;
-  check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === StateCertainty.Known && device.armed.value && device.unresolved_effects.length === 0, WaterPositionErrorCode.PreconditionFailed);
+  check(queryReady(input.device.value), WaterPositionErrorCode.PreconditionFailed);
 }
 export abstract class PositionQueryContext<P extends ActionProgress = ActionProgress> {
   protected constructor(readonly input: PositionTransitionInput, readonly parent: P, private readonly selector: PositionQuerySelector) {

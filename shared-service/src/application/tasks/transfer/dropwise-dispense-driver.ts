@@ -30,7 +30,7 @@ export class DropwiseDispenseDriver {
     this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } };
     const position = new DropwiseTargetPositionExecutor(this.options);
     this.executors = { position: Object.freeze({ [TransferStage.Lift]: position, [TransferStage.Move]: position, [TransferStage.Lower]: position,
-      [TransferStage.LiftAfter]: new DropwiseDispenseLiftExecutor(this.options) }), query: new DropwiseTargetPositionQueryExecutor(this.options),
+      [TransferStage.PostLift]: new DropwiseDispenseLiftExecutor(this.options) }), query: new DropwiseTargetPositionQueryExecutor(this.options),
       valve: new DropwiseDispenseValveExecutor(this.options), pump: new DropwiseDispensePumpExecutor(this.options) };
   }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked, stage: this.stage, deadline_at: this.deadline }; }

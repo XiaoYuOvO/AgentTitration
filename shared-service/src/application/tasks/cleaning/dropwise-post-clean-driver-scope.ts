@@ -20,7 +20,7 @@ export class DropwisePostCleanDriverScope extends CleanDriverScope<ActionType.Dr
   override executors(options: DropwisePostCleanDriverOptions) {
     const position = new DropwisePostCleanPositionExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
-      [CleanStage.LiftAfter]: new DropwisePostCleanLiftAfterExecutor(options) }), query: new DropwisePostCleanPositionQueryExecutor(options),
+      [CleanStage.PostLift]: new DropwisePostCleanLiftAfterExecutor(options) }), query: new DropwisePostCleanPositionQueryExecutor(options),
       intakeValve: new DropwisePostCleanIntakeValveExecutor(options), dispenseValve: new DropwisePostCleanDispenseValveExecutor(options),
       intake: new DropwisePostCleanIntakePumpExecutor(options), parallel: new DropwisePostCleanParallelPumpExecutor(options), wait: new DropwisePostCleanWaitExecutor(options) };
   }

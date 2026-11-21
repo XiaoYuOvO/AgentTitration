@@ -5,7 +5,7 @@ import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import { DropwiseInspectionError } from "../../actions/dropwise-inspection-context.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
-import { DropwiseDriverContext, isDropwiseDriverStage } from "./dropwise-driver-context.js";
+import { DropwiseDriverContext } from "./dropwise-driver-context.js";
 import { DropwiseDriverRuntime } from "./dropwise-driver-runtime.js";
 import type { DropwiseDriverSession } from "./dropwise-driver-runtime.js";
 import { dropwiseDriverStages } from "./dropwise-driver-stages.js";
@@ -49,7 +49,7 @@ export class DropwiseDriver {
       const result = step.result;
       if (result.status === Status.Waiting) {
         const parent = result.task.value.progress; check(parent?.action === ActionType.Dropwise && !parent.completed);
-        const stage = parent.stage; check(isDropwiseDriverStage(stage));
+        const stage = parent.stage;
         this.continuation = session; this.deadline = result.deadline_at; this.stage = stage;
       }
       else if (result.status === Status.BoundaryPaused) this.continuation = session;

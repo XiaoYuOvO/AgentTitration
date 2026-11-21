@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
@@ -25,10 +26,7 @@ const validId = createValidator(Uuid);
 function ensure(condition: boolean, code: UvTransitionError["code"] = UvTransitionErrorCode.InvalidState): asserts condition {
   if (!condition) throw new UvTransitionError(code);
 }
-export function nextUvVersion(value: number): number {
-  ensure(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER);
-  return value + 1;
-}
+export const nextUvVersion = versionIncrement(ensure);
 export function adjustUvVolume(current: NonNegativeRationalValue, amount: ExactRational, sign: 1 | -1): NonNegativeRationalValue {
   const result = adjustVolumeNl(current, amount, sign); ensure(result !== null); return result;
 }
@@ -50,11 +48,10 @@ function checkAcceptedState(value: ActionContext["task"]["value"]): void {
   ensure(value.pause === null && !value.cancel_intent && value.finished_at === null && (value.status === TaskStatus.Accepted ? value.started_at === null && value.action_index === 0 : value.started_at !== null));
 }
 function prepareReservation(input: ActionContext, identity: ActionIdentity<ActionType.Uv>, definition?: ValidatedTaskDefinition) {
-  const fixed = definition ?? ValidatedTaskDefinition.create(input.task);
-  ensure(fixed !== undefined);
-  const current = fixed.current(input.task);
-  ensure(current !== undefined);
-  const context = structuredClone({ ...input, task: current }), execution = reservationIdentity(context, identity), action = acceptedAction(context);
+  const capture = ValidatedTaskDefinition.capture(input.task, definition);
+  ensure(capture !== undefined);
+  const { definition: fixed, task: current } = capture, { task: _task, ...dynamic } = input;
+  const context = { ...structuredClone(dynamic), task: current }, execution = reservationIdentity(context, identity), action = acceptedAction(context);
   const now = new Date(context.now_ms).toISOString();
   const running: ActionContext = { ...context, task: { ...current, value: { ...current.value, status: TaskStatus.Running, started_at: current.value.started_at ?? now } } };
   return { context, execution, action, fixed, now, running };

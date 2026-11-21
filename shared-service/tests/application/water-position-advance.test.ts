@@ -77,11 +77,11 @@ async function captureQuery(env: Awaited<ReturnType<typeof waterPositionRuntime>
   if (!captured.draft) throw new Error("Query not captured."); return captured.draft;
 }
 describe("加水定位零位移推进", () => {
-  it.each([TransferStage.Lift, TransferStage.Move, TransferStage.Lower, TransferStage.LiftAfter] as const)("%s 无需运动版本即可推进，只发布任务且不派发", async stage => {
+  it.each([TransferStage.Lift, TransferStage.Move, TransferStage.Lower, TransferStage.PostLift] as const)("%s 无需运动版本即可推进，只发布任务且不派发", async stage => {
     const env = await setup(zeroContext(stage)), before = env.context;
     expect((await env.executor.advance(request(before.task))).status).toBe(Status.Succeeded);
     const expected = { [TransferStage.Lift]: TransferStage.Move, [TransferStage.Move]: TransferStage.Lower,
-      [TransferStage.Lower]: TransferStage.Valve, [TransferStage.LiftAfter]: TransferStage.Done };
+      [TransferStage.Lower]: TransferStage.Valve, [TransferStage.PostLift]: TransferStage.Done };
     expect(env.writer.readTask(before.task.entity_id)?.value).toMatchObject({ task_version: 3, progress_seq: 2, inflight_unit: null,
       budgets: before.task.value.budgets, progress: { node_index: 6, pending_unit_id: null, transfer_progress: { stage: expected[stage], pending_unit_id: null } } });
     expect(env.writer.readDevice(before.device.entity_id)).toEqual(before.device); expect(env.submit).not.toHaveBeenCalled();

@@ -50,7 +50,7 @@ describe("添加父动作完成候选", () => {
   it("已送量、预算和未完成清洗拒绝收尾", () => {
     for (const mutate of [(input: Input) => Reflect.set(parent(input), "delivered_steps", "99"),
       (input: Input) => Reflect.set(input.task.value.budgets[0]!, "used_steps", "99"),
-      (input: Input) => Reflect.set(parent(input).clean_progress!, "stage", CleanStage.LiftAfter),
+      (input: Input) => Reflect.set(parent(input).clean_progress!, "stage", CleanStage.PostLift),
       (input: Input) => Reflect.set(parent(input).clean_progress!, "cycle_index", 1)]) {
       const input = structuredClone(fixture(true)); mutate(input); expect(() => candidate(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }

@@ -15,8 +15,7 @@ import { requireAddExecution as check } from "./add-execution.js";
 import type { AddExecutionRequest, AddExecutorOptions } from "./add-execution.js";
 
 type Parent = Extract<AddProgress, { completed: false }>;
-const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), stages = new Set<string>(Object.values(AddStage));
-function isStage(stage: string): stage is AddStage { return stages.has(stage); }
+const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema);
 function running(task: SimulationTaskEntity): void {
   const value = task.value;
   check(value.status === TaskStatus.Running || (value.status === TaskStatus.Accepted && value.progress === null && value.started_at === null));
@@ -32,16 +31,16 @@ function currentParent(task: SimulationTaskEntity, request: AddExecutionRequest)
 export class AddDriverContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Parent | null, readonly now_ms: number) { Object.freeze(this); }
-  get stage(): AddStage { const stage = this.parent?.stage ?? AddStage.Inspect; check(isStage(stage)); return stage; }
+  get stage(): AddStage { return this.parent?.stage ?? AddStage.Inspect; }
   static initial(options: AddExecutorOptions, request: AddExecutionRequest, fixed?: ValidatedTaskDefinition): AddDriverContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
-    const context = AddDriverContext.read(options, request, definition), clean = context.parent?.clean_progress;
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id), fixed); check(captured !== undefined && validId(request.identity.node_id).valid);
+    const context = AddDriverContext.read(options, request, captured.definition, captured.task), clean = context.parent?.clean_progress;
     const waiting = (context.stage === AddStage.PreClean || context.stage === AddStage.PostClean)
       && (clean?.stage === CleanStage.Settle || (fixed !== undefined && isCleanBoundaryStage(clean?.stage)));
     check(context.task.value.task_version === request.expected_task_version && (context.stage === AddStage.Inspect || waiting)); return context;
   }
-  static read(options: AddExecutorOptions, request: AddExecutionRequest, definition: ValidatedTaskDefinition): AddDriverContext {
-    const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id); check(task !== undefined && device !== null && validDevice(device).valid);
+  static read(options: AddExecutorOptions, request: AddExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): AddDriverContext {
+    const task = definition.current(source), device = options.store.readDevice(options.device_id); check(task !== undefined && device !== null && validDevice(device).valid);
     running(task); const parent = currentParent(task, request);
     check(definition.plan.move_list[task.value.action_index]?.action === ActionType.Add && device.entity_id === device.value.device_id);
     return new AddDriverContext(definition, task, immutableCopy(device), parent, options.now());

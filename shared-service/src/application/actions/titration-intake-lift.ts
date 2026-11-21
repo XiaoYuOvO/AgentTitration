@@ -16,12 +16,12 @@ import { nextTransferPosition } from "./transfer-position.js";
 const validProgress = createValidator(TitrationProgressSchema);
 export class TitrationIntakeLiftContext extends TitrationSourceContext {
   static override create(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationIntakeLiftContext {
-    return TitrationIntakeLiftContext.captureStage(TitrationSourceContext.createIntakeLift(input, fixed), TransferStage.LiftAfter);
+    return TitrationIntakeLiftContext.captureStage(TitrationSourceContext.createIntakeLift(input, fixed), TransferStage.PostLift);
   }
   static createDone(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationIntakeLiftContext {
     return TitrationIntakeLiftContext.captureStage(TitrationSourceContext.createIntakeLift(input, fixed), TransferStage.Done);
   }
-  private static captureStage(context: TitrationSourceContext, stage: TransferStage.LiftAfter | TransferStage.Done): TitrationIntakeLiftContext {
+  private static captureStage(context: TitrationSourceContext, stage: TransferStage.PostLift | TransferStage.Done): TitrationIntakeLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
     return new TitrationIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
   }

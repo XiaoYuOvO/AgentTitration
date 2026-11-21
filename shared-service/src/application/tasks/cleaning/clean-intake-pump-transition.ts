@@ -1,16 +1,17 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
-import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { LiquidPathInvalidationReason } from "../../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { PreCleanParent } from "../../actions/pre-clean-context.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
@@ -19,7 +20,7 @@ import type { CleanIntakePumpInput } from "./clean-intake-pump-context.js";
 import { intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
 import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
 
-const validId = createValidator(Uuid), validUnit = createValidator(DeviceUnitSchema);
+const validId = createValidator(Uuid);
 const resources = Object.freeze([DeviceResource.Syringe] as const);
 
 export class CleanIntakePumpReservation {
@@ -42,7 +43,6 @@ export class CleanIntakePumpReservation {
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Aspirate, source_id: source.source_id, batch_id: source.batch_id,
         calibration_id: calibration.calibration_id, calibration_version: calibration.version, requested_steps: context.command.params.delta_steps.toString(),
         destination: { kind: EffectDestinationKind.Syringe }, liquid_path_effect: LiquidPathEffect.Update }] });
-    check(validUnit(unit).valid);
     const pending: PreCleanParent = { ...parent, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };
     return new CleanIntakePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, { task, device, inventory }, {
@@ -51,7 +51,7 @@ export class CleanIntakePumpReservation {
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SyringeIntakeTransition {
     const changes = this.reservation.changes;
     const status = deviceBoundarySettlement(changes[0].replacement, current.task);
-    check(status !== null && sameValue(current.device, changes[1].replacement) && sameValue(current.inventory, changes[2].replacement));
+    check(status !== null && matchesPublishedEntity(current.device, changes[1].replacement) && matchesPublishedEntity(current.inventory, changes[2].replacement));
     check(validId(commit_id).valid, Code.InvalidIdentity);
     const context = this.before, { before, path, source } = context, projected = projectSyringeSuccess(before.device, current.device, this.unit, binding, saved, commit_id);
     const version = projected.device.value.device_state_version, liquidVersion = projected.device.value.liquid_path.version, event_id = projected.evidence.event_id;

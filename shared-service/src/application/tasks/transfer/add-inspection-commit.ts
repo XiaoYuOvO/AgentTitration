@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { AddInspectionDraftSchema, AddLifecycleOperation } from "../../../../../contracts/src/add-lifecycle-commit.js";
 import type { AddInspectionDraft } from "../../../../../contracts/src/add-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
@@ -20,7 +21,7 @@ import type { AddInspectionDecision } from "../../actions/add-inspection.js";
 export type AddInspectionCommitInput = AddInspectionInput & Readonly<{ now_ms: number }>;
 export type AddInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; pause_id: string; correlation: Correlation }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new AddInspectionError(); }
-function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+const next = versionIncrement(check);
 const validCommit = createValidator(AddInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at;

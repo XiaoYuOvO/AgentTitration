@@ -1,8 +1,8 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { sameValue } from "../../../domain/collections.js";
 import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { positionTransition, projectPositionDevice, requirePosition, updatedPositionTask } from "../primitives/position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
@@ -13,7 +13,7 @@ export function settleControlledPosition({ reservation, unit }: ControlledPositi
   binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
   const [taskChange, deviceChange] = reservation.changes;
   const status = deviceBoundarySettlement(taskChange.replacement, current.task);
-  requirePosition(status !== null && sameValue(current.device, deviceChange.replacement));
+  requirePosition(status !== null && matchesPublishedEntity(current.device, deviceChange.replacement));
   const device = projectPositionDevice(before.device, current.device, unit, binding, saved, commit_id);
   const progress = { ...unit.next_progress, dependency_versions: before.dependencies(device) };
   const updated = updatedPositionTask(current.task, progress, null, current.now_ms);

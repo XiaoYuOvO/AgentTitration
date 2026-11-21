@@ -100,7 +100,7 @@ describe("添加前置清洗连续驱动", () => {
   }, 60000);
   it.each([{ operation: SimulationEffectOperation.IntakePump, phase: EffectCommitPhase.Settle, code: WaterPumpExecutionCode.SettleNotDurable, stage: CleanStage.Aspirate },
     { operation: SimulationEffectOperation.CleanParallelPump, phase: EffectCommitPhase.Settle, code: WaterPumpExecutionCode.SettleNotDurable, stage: CleanStage.ParallelDispense },
-    { operation: SimulationEffectOperation.Position, phase: EffectCommitPhase.Reserve, code: WaterPositionExecutionCode.ReserveNotDurable, stage: CleanStage.LiftAfter }])("$stage 持久化失败停止后续发送", async failure => {
+    { operation: SimulationEffectOperation.Position, phase: EffectCommitPhase.Reserve, code: WaterPositionExecutionCode.ReserveNotDurable, stage: CleanStage.PostLift }])("$stage 持久化失败停止后续发送", async failure => {
     const env = await setup(), submit = vi.spyOn(env.port, "submit"); let injected = false;
     try {
       env.files.beforeSync = async () => { const last = records(env).at(-1); if (!injected && last?.payload.operation === failure.operation && last.payload.phase === failure.phase

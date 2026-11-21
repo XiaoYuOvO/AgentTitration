@@ -21,7 +21,7 @@ export class StandaloneCleanDriverScope extends CleanDriverScope<ActionType.Clea
   override executors(options: CleanDriverOptions) {
     const position = new StandaloneCleanPositionExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
-      [CleanStage.LiftAfter]: new StandaloneCleanLiftAfterExecutor(options) }), query: new StandaloneCleanPositionQueryExecutor(options),
+      [CleanStage.PostLift]: new StandaloneCleanLiftAfterExecutor(options) }), query: new StandaloneCleanPositionQueryExecutor(options),
       intakeValve: new StandaloneCleanIntakeValveExecutor(options), dispenseValve: new StandaloneCleanDispenseValveExecutor(options),
       intake: new StandaloneCleanIntakePumpExecutor(options), parallel: new StandaloneCleanParallelPumpExecutor(options), wait: new StandaloneCleanWaitExecutor(options) };
   }

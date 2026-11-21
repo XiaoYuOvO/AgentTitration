@@ -48,12 +48,12 @@ export class DropwisePostCleanContext {
   }
   static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.capture(input, fixed);
-    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count
+    check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count
       && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
   }
   static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {
     const context = DropwisePostCleanContext.capture(input, fixed);
-    check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count
+    check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 < context.clean.cycle_count
       && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
   }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanContext {

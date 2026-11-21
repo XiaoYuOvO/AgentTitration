@@ -37,7 +37,7 @@ describe("滴加后置清洗循环交接候选", () => {
     const clean = stock(input, input.task.value.snapshot.bindings.syringe_clean);
     expect(context).toBeInstanceOf(CleanCycleContext);
     expect(DropwisePostCleanContext.createCycle(input).progress).toEqual(parent);
-    expect(parent.clean_progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null });
+    expect(parent.clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2, deadline_at: null });
     expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
     expect(createValidator(DropwisePostCleanCycleDraftSchema)(candidate).valid).toBe(true);
     expect(candidate).toMatchObject({ event_type: JournalEventType.DropwiseLifecycleCommitted, input_event_ids: [], settlement_keys: [], payload: {
@@ -67,7 +67,7 @@ describe("滴加后置清洗循环交接候选", () => {
     expect(DropwisePostCleanContext.createFilled(result.filledInput).progress.clean_progress?.cycle_index).toBe(1);
     expect(DropwisePostCleanContext.createParallel(result.parallelInput).progress.clean_progress?.cycle_index).toBe(1);
     expect(result.parallel.unit.command.params.members.map(member => member.params.delta_steps)).toEqual([-10000, 7000]);
-    expect(parent.clean_progress).toMatchObject({ node_id: dropwiseParent(input).clean_progress!.node_id, stage: CleanStage.LiftAfter,
+    expect(parent.clean_progress).toMatchObject({ node_id: dropwiseParent(input).clean_progress!.node_id, stage: CleanStage.PostLift,
       cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null });
     expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
     expect(parent.dependency_versions).toEqual(parallelPumpDependencyVersions(after.device, parent.dependency_versions.sources));

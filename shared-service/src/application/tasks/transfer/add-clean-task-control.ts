@@ -48,7 +48,7 @@ export function addPausedBoundary(task: SimulationTaskEntity): boolean {
   if (progress.stage === AddStage.Source || progress.stage === AddStage.Target) return isPausableTransferStage(transfer);
   if (progress.stage !== AddStage.Aspirate && progress.stage !== AddStage.Dispense) return false;
   if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0";
-  return (transfer.stage === TransferStage.LiftAfter || transfer.stage === TransferStage.Done) && transfer.confirmed_steps === transfer.selected_steps;
+  return (transfer.stage === TransferStage.PostLift || transfer.stage === TransferStage.Done) && transfer.confirmed_steps === transfer.selected_steps;
 }
 
 export const prepareAddBoundaryControl = deviceBoundaryControl({ action: ActionType.Add, unit: addActiveBoundary, paused: addPausedBoundary });

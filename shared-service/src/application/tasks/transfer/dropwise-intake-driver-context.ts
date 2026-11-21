@@ -8,8 +8,7 @@ import { DropwiseSourcePositionContext } from "../../actions/dropwise-source-pos
 import { DropwiseIntakeLiftContext } from "../../actions/dropwise-intake-lift.js";
 import { TransferPositionError } from "../../actions/position-motion.js";
 import type { PositionMotionDecision } from "../../actions/position-motion.js";
-import { DropwiseSourcePositionQueryContext } from "./dropwise-source-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
+import { transferPositionQueryNeeded } from "../primitives/position-query-support.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { DropwiseTargetContext } from "./dropwise-target-context.js";
 import type { DispenseContext, DispenseExecutionRequest } from "../core/dispense-driver-scope.js";
@@ -36,7 +35,7 @@ class LiftReader extends StageReader {
 const source = new SourceReader(), lift = new LiftReader();
 const readers: Readonly<Record<TransferStage, StageReader>> = Object.freeze({
   [TransferStage.Lift]: source, [TransferStage.Move]: source, [TransferStage.Lower]: source, [TransferStage.Valve]: source,
-  [TransferStage.Pump]: new PumpReader(), [TransferStage.LiftAfter]: lift, [TransferStage.Done]: lift,
+  [TransferStage.Pump]: new PumpReader(), [TransferStage.PostLift]: lift, [TransferStage.Done]: lift,
 });
 export class DropwiseIntakeDriverContext implements DispenseContext {
   private constructor(private readonly current: DropwiseSourceContext, readonly now_ms: number) { Object.freeze(this); }
@@ -45,13 +44,13 @@ export class DropwiseIntakeDriverContext implements DispenseContext {
   get device() { return this.current.device; }
   get transfer() { return this.current.transfer; }
   static initial(options: WaterDispenseExecutorOptions, request: DropwiseIntakeExecutionRequest): DropwiseIntakeDriverContext {
-    const definition = ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
-    const context = DropwiseIntakeDriverContext.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id)); check(captured !== undefined);
+    const context = DropwiseIntakeDriverContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && context.current.progress.stage === DropwiseStage.Source && context.transfer.stage === TransferStage.Lift);
     return context;
   }
-  static read(options: WaterDispenseExecutorOptions, request: DropwiseIntakeExecutionRequest, fixed: ValidatedTaskDefinition): DropwiseIntakeDriverContext {
-    const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
+  static read(options: WaterDispenseExecutorOptions, request: DropwiseIntakeExecutionRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): DropwiseIntakeDriverContext {
+    const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
     const parent = task.value.progress;
     check(parent?.action === ActionType.Dropwise && !parent.completed && parent.transfer_progress !== null);
     let current: DropwiseSourceContext;
@@ -63,8 +62,7 @@ export class DropwiseIntakeDriverContext implements DispenseContext {
   }
   positionDecision(): PositionMotionDecision { return readers[this.transfer.stage].position(this.current); }
   canQueryPosition(): boolean {
-    try { DropwiseSourcePositionQueryContext.create(this); return true; }
-    catch (error) { if (error instanceof WaterPositionError || error instanceof TransferPositionError) return false; throw error; }
+    return transferPositionQueryNeeded(this.device, this.transfer.stage) && this.current.preconditionFailure() === null;
   }
   completedTask() {
     try { return DropwiseTargetContext.create(this).task; }

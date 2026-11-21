@@ -1,3 +1,5 @@
+import { versionIncrement } from "../../../domain/numeric.js";
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
@@ -5,7 +7,7 @@ import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema } from "../../../../../contracts/src/device-state-commit.js";
-import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { DeviceUnit } from "../../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -15,11 +17,10 @@ import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../../con
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import type { ActionContext, SavedActionFact } from "../../actions/action-command.js";
 import { ValveContextError, ValveContextErrorCode, requireValve } from "../../actions/valve-context-support.js";
@@ -31,9 +32,9 @@ export type ValveTransition = Readonly<{ phase: EffectCommitPhase; action_result
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>] }>;
 export type ValveDispatchBinding = Readonly<{ operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number }>;
 export type SavedValveObservation = Readonly<{ fact: SavedActionFact; receipt: DurableReceipt }>;
-const validId = createValidator(Uuid), validUnit = createValidator(DeviceUnitSchema), validTask = createValidator(SimulationTaskEntitySchema);
+const validId = createValidator(Uuid);
 const validDevice = createValidator(SimulationDeviceEntitySchema), validEvidence = createValidator(DeviceStateEvidenceSchema);
-export function nextValveVersion(value: number): number { requireValve(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+export const nextValveVersion = versionIncrement(requireValve);
 export function updatedValveTask<P extends ActionProgress>(task: SimulationTaskEntity, progress: P, inflight_unit: ValveUnit<P> | null, now_ms: number): SimulationTaskEntity {
   requireValve(Number.isSafeInteger(now_ms)); const date = new Date(now_ms); requireValve(Number.isFinite(date.getTime()));
   return { ...task, version: nextValveVersion(task.version), value: { ...task.value, task_version: nextValveVersion(task.value.task_version),
@@ -51,7 +52,6 @@ export function reserveValveDevice(device: SimulationDeviceEntity): SimulationDe
 }
 export function valveTransition(phase: EffectCommitPhase, unit: ValveUnit, before: Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>,
   task: SimulationTaskEntity, device: SimulationDeviceEntity, input_event_ids: readonly string[]): ValveTransition {
-  requireValve(validTask(task).valid && validDevice(device).valid);
   return immutableCopy({ phase, action_result: null, input_event_ids, settlement_keys: [singleMemberSettlementKey(unit.operation_id, phase)], changes: [
     { entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: task },
     { entity_kind: EntityKind.Device, entity_id: before.device.entity_id, expected_version: before.device.version, replacement: device },
@@ -90,7 +90,7 @@ type ValveBaseline = Readonly<{ device: SimulationDeviceEntity; dependencies(dev
 export function settleControlledValve({ reservation, unit }: ControlledValve, before: ValveBaseline, current: Pick<ValveInput, "task" | "device" | "now_ms">,
   binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): ValveTransition {
   const status = deviceBoundarySettlement(reservation.changes[0].replacement, current.task);
-  requireValve(status !== null && sameValue(current.device, reservation.changes[1].replacement));
+  requireValve(status !== null && matchesPublishedEntity(current.device, reservation.changes[1].replacement));
   const device = settleValveDevice(before, current.device, unit, binding, saved, commit_id);
   const progress = { ...unit.next_progress, dependency_versions: before.dependencies(device) };
   const updated = updatedValveTask(current.task, progress, null, current.now_ms);
@@ -104,5 +104,5 @@ export function createValveUnit<P extends ActionProgress>(context: Readonly<{ ta
     node_id: context.node_id, plan_revision: context.task.value.plan_revision, command: context.command, next_progress: context.next_progress, dependency_versions: context.dependency_versions,
     member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Valve, source_id: null, batch_id: null,
       calibration_id: null, calibration_version: null, requested_steps: "0", destination: { kind: EffectDestinationKind.None }, liquid_path_effect: LiquidPathEffect.Update }] });
-  requireValve(validUnit(unit).valid); return unit;
+  return unit;
 }

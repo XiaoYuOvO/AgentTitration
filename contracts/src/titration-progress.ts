@@ -44,7 +44,7 @@ export enum RefillStage {
   LowerSource = "lower_source",
   IntakeValve = "intake_valve",
   Aspirate = "aspirate",
-  LiftAfter = "lift_after",
+  PostLift = "lift_after",
   Target = "target",
   LowerTarget = "lower_target",
   DispenseValve = "dispense_valve",

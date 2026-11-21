@@ -38,28 +38,28 @@ export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
   }
   private async start(request: CleanDriverRequest<A>): Promise<CleanDriverResult> {
     if (this.continuation !== null && (request.task_id !== this.continuation.request.task_id || !sameValue(request.identity, this.continuation.request.identity))) return { status: Status.Rejected, code: Code.InvalidState };
-    if (this.continuation !== null) this.ready(this.continuation);
+    if (this.continuation !== null) this.assertReady(this.continuation);
     let context: CleanDriverContext<A>;
     try { context = this.scope.initial(this.options, request, this.continuation?.definition); }
     catch (error) { if (error instanceof CleanDriverError) return { status: Status.Rejected, code: Code.InvalidState }; throw error; }
     const gate = this.options.authorization(), generation = context.device.value.communication_generation;
     check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable); check(generation !== null, Code.CommunicationGenerationChanged);
     const session = this.continuation ?? { request, definition: context.definition, epoch: gate.storage_epoch, generation, anchor: null };
-    this.ready(session); this.deadline = null; return this.run(context, { ...session, request });
+    this.assertReady(session); this.deadline = null; return this.run(context, { ...session, request });
   }
-  private ready(session: Session<A>): void {
+  private assertReady(session: Session<A>): void {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
     check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
   }
   private read(context: CleanDriverContext<A>, session: Session<A>, task_delta: number, device_delta: number) {
-    this.ready(session); const next = this.scope.read(this.options, session.request, session.definition);
+    this.assertReady(session); const next = this.scope.read(this.options, session.request, session.definition);
     check(next.task.version === context.task.version + task_delta && next.task.value.task_version === context.task.value.task_version + task_delta
       && next.device.version === context.device.version + device_delta, Code.StateChanged); return next;
   }
   private async run(initial: CleanDriverContext<A>, session: Session<A>): Promise<CleanDriverResult> {
     let context = initial, anchor = session.anchor;
     for (;;) {
-      this.ready(session); this.stage = context.clean.stage;
+      this.assertReady(session); this.stage = context.clean.stage;
       const step: CleanDriverStep = await this.scope.stages[this.stage].run(context, { options: this.options, request: session.request, storage_epoch: session.epoch, anchor, ...this.executors });
       if (step.done) { const next = this.read(context, session, 0, 0); check(anchor !== null, Code.StateChanged); this.continuation = null;
         return { status: Status.Succeeded, task: structuredClone(next.task), position_anchor: structuredClone(anchor) }; }

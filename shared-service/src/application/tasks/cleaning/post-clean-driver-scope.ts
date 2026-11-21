@@ -19,7 +19,7 @@ export class PostCleanDriverScope extends CleanDriverScope {
   override executors(options: CleanDriverOptions) {
     const position = new PostCleanPositionExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
-      [CleanStage.LiftAfter]: new PostCleanLiftAfterExecutor(options) }), query: new PostCleanPositionQueryExecutor(options),
+      [CleanStage.PostLift]: new PostCleanLiftAfterExecutor(options) }), query: new PostCleanPositionQueryExecutor(options),
       intakeValve: new PostCleanIntakeValveExecutor(options), dispenseValve: new PostCleanDispenseValveExecutor(options),
       intake: new PostCleanIntakePumpExecutor(options), parallel: new PostCleanParallelPumpExecutor(options), wait: new PostCleanWaitExecutor(options) };
   }

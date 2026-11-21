@@ -88,7 +88,7 @@ describe("加水排液泵执行器", () => {
     expect(env.request).toEqual(before); expect(env.submitted).toHaveLength(1); expect(env.listeners.size).toBe(0);
     expect(env.writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ inflight_unit: null, progress_seq: 3,
       budgets: [{ budget_nl: "2500", used_steps: "100", reserved_steps: "0" }],
-      progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
+      progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100" } } });
     const path = env.writer.readDevice(env.input.device.entity_id)!.value.liquid_path;
     expect(path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
     expect(path.last_source).toEqual(env.input.device.value.liquid_path.last_source); expect(path.last_completed_action).toEqual(env.input.device.value.liquid_path.last_completed_action);
@@ -188,7 +188,7 @@ describe("加水排液泵执行器", () => {
       const before = env.current(), req = request(before.task);
       expect((await new WaterPumpExecutor(env.options).execute(req)).status).toBe(Status.Succeeded);
       expect(env.current().task.value).toMatchObject({ budgets: [{ used_steps: "100", reserved_steps: "0" }],
-        progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
+        progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100" } } });
       const path = env.current().device.value.liquid_path;
       expect(path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);

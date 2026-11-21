@@ -32,7 +32,7 @@ describe("默认单循环末次抬针", () => {
   it.each([false, true])("承接双泵成功并保留独立来源 %s 的原依赖", independent => {
     const input = fixture(independent), before = structuredClone(input), reservation = CleanPositionReservation.create(input), changes = reservation.reservation.changes;
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
-    expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
+    expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { clean_progress: { stage: CleanStage.PostLift, pending_unit_id: reservation.unit.unit_id } } });
     const result = reservation.settle({ ...input, task: changes[0].replacement, device: changes[1].replacement, now_ms: 8500 }, binding, saved(reservation), fixtureId(5801));
     const [task, device] = result.changes;
     expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
@@ -102,7 +102,7 @@ describe("默认单循环末次抬针", () => {
           return env.writer.commit(draft);
         } } });
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
-      expect(env.current().task.value).toMatchObject({ inflight_unit: expect.any(Object), progress: { clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } } });
+      expect(env.current().task.value).toMatchObject({ inflight_unit: expect.any(Object), progress: { clean_progress: { stage: CleanStage.PostLift, pending_unit_id: expect.any(String) } } });
       expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { await env.port.close(); }
   }, 30000);
@@ -113,7 +113,7 @@ describe("默认单循环末次抬针", () => {
       env.files.beforeSync = async () => { const last = JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!);
         if (last.payload.operation === SimulationEffectOperation.Position && last.payload.phase === EffectCommitPhase.Settle) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
-      expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } });
+      expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.PostLift, pending_unit_id: expect.any(String) } });
       expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });

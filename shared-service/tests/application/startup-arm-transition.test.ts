@@ -165,7 +165,7 @@ describe("启动ARM纯对象预留与成功结算候选", () => {
       { ...value, budgets: value.budgets.map(budget => ({ ...budget, used_steps: "1" })) },
       { ...value, budgets: value.budgets.map(budget => ({ ...budget, reserved_steps: "1" })) },
       { ...value, status: TaskStatus.Running, started_at: value.created_at,
-        progress: { ...progress, stage: StartupStage.Arm } },
+        progress: { ...progress, stage: StartupStage.Arm as const } },
       { ...value, created_at: new Date(input.now_ms + 1).toISOString() }]) {
       const run = () => StartupArmReservation.create({ ...input, task: { ...input.task, value: changed } });
       expect(run).toThrow(StartupInspectionError);

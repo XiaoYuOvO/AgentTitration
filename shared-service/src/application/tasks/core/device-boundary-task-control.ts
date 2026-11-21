@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
@@ -8,7 +9,7 @@ import type { LocalTaskOperation } from "../../../../../contracts/src/task-runti
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import type { TaskControlOperation } from "../../../../../contracts/src/task-control.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "../actions/local-task-context.js";
 import { nextPositionVersion } from "../primitives/position-transition-support.js";
 
@@ -34,12 +35,12 @@ function manualPause(pause_id: string, action_id: string): TaskPause {
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel], required_items: [] };
 }
 export function deviceBoundarySettlement(reserved: SimulationTaskEntity, current: SimulationTaskEntity): TaskStatus.Running | TaskStatus.Paused | TaskStatus.Cancelled | null {
-  if (sameValue(reserved, current)) return TaskStatus.Running;
+  if (matchesPublishedEntity(current, reserved)) return TaskStatus.Running;
   const { status, pause, updated_at } = current.value, now = Date.parse(updated_at);
   const action_id = reserved.value.action_ids[reserved.value.action_index];
   if (!validLocalTime(now) || now < Date.parse(reserved.value.updated_at) || !action_id) return null;
-  if (status === TaskStatus.Pausing && pause && sameValue(current, update(reserved, updated_at, status, manualPause(pause.pause_id, action_id)))) return TaskStatus.Paused;
-  if (status === TaskStatus.Cancelling && sameValue(current, update(reserved, updated_at, status, null))) return TaskStatus.Cancelled;
+  if (status === TaskStatus.Pausing && pause && matchesPublishedEntity(current, update(reserved, updated_at, status, manualPause(pause.pause_id, action_id)))) return TaskStatus.Paused;
+  if (status === TaskStatus.Cancelling && matchesPublishedEntity(current, update(reserved, updated_at, status, null))) return TaskStatus.Cancelled;
   return null;
 }
 type OperationOf<K extends TaskControlOperation> = Extract<Operation, { kind: K }>;

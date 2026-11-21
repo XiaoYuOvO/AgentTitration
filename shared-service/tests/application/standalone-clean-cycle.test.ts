@@ -58,7 +58,7 @@ describe("独立清洗循环交接", () => {
       expect((await new StandaloneCleanDispenseValveExecutor(env.options).execute(env.request())).status).toBe(WaterValveExecutionStatus.Succeeded);
       expect((await new StandaloneCleanParallelPumpExecutor(env.options).execute(env.request())).status).toBe(WaterPumpExecutionStatus.Succeeded);
       expect(submit).toHaveBeenCalledTimes(4); const after = views(env);
-      expect(after.task.value.progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, node_index: 15 });
+      expect(after.task.value.progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, node_index: 15 });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       const water = env.writer.readInventory(after.task.value.snapshot.bindings.water_pump), clean = env.writer.readInventory(after.task.value.snapshot.bindings.syringe_clean);
       expect(water?.value).toMatchObject({ remaining: { numerator: independent ? "99685000" : "97685000", denominator: "1" }, reserved: { numerator: "1", denominator: "3" } });

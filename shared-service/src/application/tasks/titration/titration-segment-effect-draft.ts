@@ -11,12 +11,16 @@ import type { PumpTransition } from "../primitives/pump-transition-support.js";
 export type TitrationSegmentDraftInput = Readonly<{ commit_id: string; window_commit_id: string; binding: VisionBinding; request: TitrationSegmentRequest;
   execution_identity: TitrationSegmentIdentity; communication_generation: string; pico_request_id?: number; now_ms: number }>;
 const validDraft = createValidator(SimulationTitrationSegmentDraftSchema);
-export function titrationSegmentEffectDraft(transition: PumpTransition, input: TitrationSegmentDraftInput): SimulationTitrationSegmentDraft {
-  const request = input.request, checked = validDraft({ event_type: JournalEventType.EffectCommitted, commit_id: input.commit_id,
-    correlation: { task_id: request.task_id, action_id: request.action_id, request_id: request.request_id, vision_session_id: request.vision_session_id,
+export function segmentCorrelation(input: TitrationSegmentDraftInput) {
+  const { request } = input;
+  return { task_id: request.task_id, action_id: request.action_id, request_id: request.request_id, vision_session_id: request.vision_session_id,
       logical_operation_id: request.logical_operation_id, unit_id: input.execution_identity.unit_id, operation_id: input.execution_identity.operation_id,
       member_index: 0, communication_generation: input.communication_generation,
-      ...(input.pico_request_id === undefined ? {} : { pico_request_id: input.pico_request_id }) },
+      ...(input.pico_request_id === undefined ? {} : { pico_request_id: input.pico_request_id }) };
+}
+export function titrationSegmentEffectDraft(transition: PumpTransition, input: TitrationSegmentDraftInput): SimulationTitrationSegmentDraft {
+  const request = input.request, checked = validDraft({ event_type: JournalEventType.EffectCommitted, commit_id: input.commit_id,
+    correlation: segmentCorrelation(input),
     changes: transition.changes, input_event_ids: transition.input_event_ids, settlement_keys: transition.settlement_keys,
     payload: { operation: SimulationEffectOperation.TitrationSegment, phase: transition.phase, action_result: null, request,
       binding: input.binding, window_commit_id: input.window_commit_id, now_ms: input.now_ms } });

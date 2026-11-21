@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { ActionResult } from "../../../../../contracts/src/action-decision.js";
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
@@ -13,9 +14,7 @@ export class WaterLifecycleError extends Error {
 export function requireWaterLifecycle(condition: boolean, code = WaterLifecycleErrorCode.InvalidState): asserts condition {
   if (!condition) throw new WaterLifecycleError(code);
 }
-export function nextWaterLifecycleVersion(value: number): number {
-  requireWaterLifecycle(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1;
-}
+export const nextWaterLifecycleVersion = versionIncrement(requireWaterLifecycle);
 export type WaterLifecycleInput = Pick<ActionContext, "task" | "device" | "now_ms">;
 type TaskChange = Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>;
 type DeviceChange = Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>;

@@ -197,7 +197,7 @@ describe("滴加批次收尾纯交接", () => {
     const early = createDropwiseDispenseLiftInput();
     expect(() => DropwiseBatchContext.create(early)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     const partial = fourth(); Reflect.set(parent(partial), "stage", DropwiseStage.Target); fail(partial, Code.InvalidState);
-    const notDone = fourth(); Reflect.set(parent(notDone).transfer_progress!, "stage", TransferStage.LiftAfter); fail(notDone, Code.InvalidState);
+    const notDone = fourth(); Reflect.set(parent(notDone).transfer_progress!, "stage", TransferStage.PostLift); fail(notDone, Code.InvalidState);
     const full = done(); Reflect.set(parent(full), "deadline_at", null); fail(full, Code.InvalidState);
     for (const input of [fourth(), final()]) { Reflect.set(parent(input), "deadline_at", new Date(30000).toISOString()); fail(input, Code.InvalidState); }
   });

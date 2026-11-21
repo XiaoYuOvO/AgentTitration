@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import type { TitrationProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -60,7 +61,7 @@ function stateFor(input: TitrationSegmentRequestInput, definition: ValidatedTask
 }
 function windowMatches(input: TitrationSegmentRequestInput): void {
   const { window, task, device } = input, binding = window.commit.payload.binding;
-  check(sameValue(task, window.commit.changes[0].replacement) && window.commit.changes[0].expected_version === task.version - 1);
+  check(matchesPublishedEntity(task, window.commit.changes[0].replacement) && window.commit.changes[0].expected_version === task.version - 1);
   check(binding.task_version === task.value.task_version - 1 && binding.progress_seq === task.value.progress_seq - 1 && binding.device_version === device.version);
   check(window.commit.correlation.task_id === binding.task_id && window.commit.correlation.action_id === binding.action_id
     && window.commit.correlation.vision_session_id === binding.vision_session_id);
@@ -123,15 +124,17 @@ export class TitrationSegmentRequestContext {
   get progress() { return this.state.parent; }
   get action() { return this.state.action; }
   static create(input: TitrationSegmentRequestInput): TitrationSegmentRequestContext {
-    validInput(input); const definition = ValidatedTaskDefinition.create(input.task);
-    check(definition !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task: input.task, device: input.device, window: input.window, request: input.request, now_ms: input.now_ms }), state = stateFor(copied, definition);
+    validInput(input); const captured = ValidatedTaskDefinition.capture(input.task);
+    check(captured !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const { task, definition } = captured;
+    const copied = Object.freeze({ task, ...immutableCopy({ device: input.device, window: input.window, request: input.request, now_ms: input.now_ms }) });
+    const state = stateFor(copied, definition);
     windowMatches(copied); check(copied.now_ms >= Date.parse(copied.task.value.updated_at));
     try { scopeMatches(copied, state, definition); } catch (error) { if (error instanceof TitrationInspectionError) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidState); throw error; }
     const budget = budgetFor(copied, definition, state.parent); sourceMatches(copied, definition, state);
-    const steps = requestedSteps(copied, definition), allowance = titrationSegmentAllowance(copied, definition, state.parent);
+    const steps = requestedSteps(copied, definition);
     if (steps > remainingBudgetSteps(BigInt(state.parent.budget_nl), BigInt(state.parent.used_steps), 0n, definition.snapshot.calibrations.SYRINGE))
-      throw new TitrationSegmentError(TitrationSegmentErrorCode.BudgetExceeded, allowance);
+      throw new TitrationSegmentError(TitrationSegmentErrorCode.BudgetExceeded, titrationSegmentAllowance(copied, definition, state.parent));
     const path = copied.device.value.liquid_path;
     check(path.knowledge === StateCertainty.Known && path.syringe_contents.value.source_id === state.transfer.source_id
       && path.syringe_contents.value.batch_id === state.transfer.batch_id, TitrationSegmentErrorCode.PreconditionFailed);
@@ -155,7 +158,7 @@ export class TitrationSegmentContext {
     check(validId(input.execution_identity.unit_id).valid && validId(input.execution_identity.operation_id).valid, TitrationSegmentErrorCode.InvalidInput);
     const context = TitrationSegmentRequestContext.create(input);
     if (context.remaining === null) throw new TitrationSegmentError(TitrationSegmentErrorCode.RefillRequired);
-    return new TitrationSegmentContext(immutableCopy(input), context.definition, context.progress, context.budget_index, context.steps,
+    return new TitrationSegmentContext(Object.freeze({ ...context.input, execution_identity: immutableCopy(input.execution_identity) }), context.definition, context.progress, context.budget_index, context.steps,
       context.dispenseCommand(), context.remaining, context.path);
   }
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }

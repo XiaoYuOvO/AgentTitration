@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { DropwiseInspectionDraftSchema, DropwiseLifecycleOperation } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DropwiseInspectionDraft } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
@@ -18,7 +19,7 @@ import type { DropwiseInspectionDecision } from "../../actions/dropwise-inspecti
 export type DropwiseInspectionCommitInput = DropwiseInspectionInput & Readonly<{ now_ms: number }>;
 export type DropwiseInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new DropwiseInspectionError(); }
-function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+const next = versionIncrement(check);
 const validCommit = createValidator(DropwiseInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);

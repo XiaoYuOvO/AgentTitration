@@ -86,8 +86,8 @@ function expectReplay(env: Runtime, prefix = capture(env)) {
 const refillStages: Readonly<Record<TransferStage, RefillStage>> = {
   [TransferStage.Lift]: RefillStage.Lift, [TransferStage.Move]: RefillStage.Source,
   [TransferStage.Lower]: RefillStage.LowerSource, [TransferStage.Valve]: RefillStage.IntakeValve,
-  [TransferStage.Pump]: RefillStage.Aspirate, [TransferStage.LiftAfter]: RefillStage.LiftAfter,
-  [TransferStage.Done]: RefillStage.LiftAfter,
+  [TransferStage.Pump]: RefillStage.Aspirate, [TransferStage.PostLift]: RefillStage.PostLift,
+  [TransferStage.Done]: RefillStage.PostLift,
 };
 function expectRefill(env: Runtime, stage: TransferStage, baseline: Views) {
   const current = visionObservationViews(env), initial = parent(baseline.task), progress = parent(current.task);
@@ -96,7 +96,7 @@ function expectRefill(env: Runtime, stage: TransferStage, baseline: Views) {
     dose_epoch: null, active_segment: null, final_review: null, endpoint: null, clean_progress: null, pending_unit_id: null,
     refill_request: { request_id: env.request.request_id, logical_operation_id: env.request.logical_operation_id,
       dose_epoch: env.request.dose_epoch, phase: RefillRequestPhase.Refilling },
-    transfer_progress: { stage, selected_steps: "199904", confirmed_steps: stage === TransferStage.LiftAfter || stage === TransferStage.Done ? "199904" : "0", pending_unit_id: null } });
+    transfer_progress: { stage, selected_steps: "199904", confirmed_steps: stage === TransferStage.PostLift || stage === TransferStage.Done ? "199904" : "0", pending_unit_id: null } });
   expect(current.task.value.inflight_unit).toBeNull();
   expect(current.task.value.budgets).toEqual(baseline.task.value.budgets);
   expect(current.task.value.acceptance_resources).toEqual(baseline.task.value.acceptance_resources);
@@ -195,7 +195,7 @@ describe("滴定补取来源机械链", () => {
       expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: 199904 } });
       expect(parent(env.current().task).node_index).toBe(parent(beforePump.current.task).node_index + 1);
-      expectRefill(env, TransferStage.LiftAfter, baseline);
+      expectRefill(env, TransferStage.PostLift, baseline);
       const pumped = capture(env), dependency = parent(pumped.current.task).dependency_versions.sources[0]!;
       const stockBefore = inventories(beforePump).find(value => value.entity_id === dependency.inventory_id)!;
       const stockAfter = inventories(pumped).find(value => value.entity_id === dependency.inventory_id)!;
@@ -233,7 +233,7 @@ describe("滴定补取来源机械链", () => {
       { stage: TransferStage.Lift, create: (value: ReturnType<typeof input>) => TitrationSourcePositionContext.create(value) },
       { stage: TransferStage.Valve, create: (value: ReturnType<typeof input>) => TitrationIntakeValveContext.create(value) },
       { stage: TransferStage.Pump, create: (value: ReturnType<typeof input>) => TitrationIntakePumpContext.create(value) },
-      { stage: TransferStage.LiftAfter, create: (value: ReturnType<typeof input>) => TitrationIntakeLiftContext.create(value) },
+      { stage: TransferStage.PostLift, create: (value: ReturnType<typeof input>) => TitrationIntakeLiftContext.create(value) },
     ];
     for (const entry of cases) {
       const prefix = saved(entry.stage), original = input(prefix), before = structuredClone(original);
@@ -254,7 +254,7 @@ describe("滴定补取来源机械链", () => {
     expect(BigInt(context.amount.numerator)).toBe(4997600n * BigInt(context.amount.denominator));
     expect(BigInt(context.contents_after.numerator) * 2n).toBe(9996001n * BigInt(context.contents_after.denominator));
     expect(titrationIntakePumpPolicy.createReservation(pump).unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: 199904 } });
-    expect(TitrationIntakeLiftContext.create(input(saved(TransferStage.LiftAfter))).preconditionFailure()).toBeNull();
+    expect(TitrationIntakeLiftContext.create(input(saved(TransferStage.PostLift))).preconditionFailure()).toBeNull();
     expect(TitrationIntakeLiftContext.createDone(input(saved(TransferStage.Done))).preconditionFailure()).toBeNull();
   });
 

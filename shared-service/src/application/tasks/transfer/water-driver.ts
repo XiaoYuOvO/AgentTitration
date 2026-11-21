@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
@@ -70,8 +71,8 @@ export class WaterDriver {
     this.ready(session); const result = await this.options.store.commit(draft);
     check(result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted, Code.LifecycleNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    check(sameValue(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
-      && sameValue(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
+    check(matchesPublishedEntity(this.options.store.readTask(context.task.entity_id), draft.changes[0].replacement)
+      && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
     if (inventory) check(sameValue(this.options.store.readInventory(inventory.entity_id), inventory), Code.StateChanged);
     return result.receipt;
   }

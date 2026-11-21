@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -26,7 +27,7 @@ const validValve = createValidator(SimulationValveEffectDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function readyParent(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
   check(validValve(valve.draft).valid && valve.draft.payload.phase === EffectCommitPhase.Settle);
-  check(sameValue(input.task, valve.draft.changes[0].replacement) && sameValue(input.device, valve.draft.changes[1].replacement));
+  check(matchesPublishedEntity(input.task, valve.draft.changes[0].replacement) && matchesPublishedEntity(input.device, valve.draft.changes[1].replacement));
   check(valve.receipt.storage_epoch === refill.receipt.storage_epoch && valve.receipt.record_seq > refill.receipt.record_seq);
   const parent = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
   check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Refill && parent.refill_stage === RefillStage.Done);

@@ -1,35 +1,19 @@
-import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
-import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
-import { settleControlledPosition } from "../core/controlled-position-settlement.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { DropwisePostCleanPositionContext } from "../../actions/dropwise-post-clean-position.js";
 import type { DropwisePostCleanPositionParent } from "../../actions/dropwise-post-clean-position.js";
-import { TransferPositionDecisionKind } from "../../actions/position-motion.js";
-import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
-import { createPositionUnit, positionIdentity, positionResources, positionTransition,
-  requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
+import { advancePositionFrom } from "../primitives/position-effect-draft.js";
+import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
-export class DropwisePostCleanPositionReservation {
-  private constructor(private readonly before: DropwisePostCleanPositionContext, readonly unit: PositionUnit<DropwisePostCleanPositionParent>, readonly reservation: PositionTransition) { Object.freeze(this); }
-  get resources() { return positionResources(this.unit.command); }
+export class DropwisePostCleanPositionReservation extends SubprogressPositionReservation<DropwisePostCleanPositionParent> {
   static create(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanPositionReservation {
-    const context = DropwisePostCleanPositionContext.create(input, fixed), identity = positionIdentity(input.execution_identity), decision = context.decide();
-    requirePosition(decision.kind === ExecutionUnitKind.Device, WaterPositionErrorCode.PreconditionFailed);
-    const unit = createPositionUnit(context.task, decision.next_progress, context.clean.node_id, decision.command, decision.dependency_versions, identity);
-    const pending: DropwisePostCleanPositionParent = { ...context.progress, pending_unit_id: unit.unit_id, dependency_versions: unit.dependency_versions,
-      clean_progress: { ...context.clean, pending_unit_id: unit.unit_id } };
-    return new DropwisePostCleanPositionReservation(context, unit, positionTransition(EffectCommitPhase.Reserve, unit, context,
-      updatedPositionTask(context.task, pending, unit, input.now_ms), reservePositionDevice(context.device, unit.command), []));
-  }
-  settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
-    return settleControlledPosition(this, this.before, current, binding, saved, commit_id);
+    const context = DropwisePostCleanPositionContext.create(input, fixed);
+    return new DropwisePostCleanPositionReservation(input, context, context.clean.node_id, unit => ({ ...context.progress, pending_unit_id: unit.unit_id, dependency_versions: unit.dependency_versions,
+      clean_progress: { ...context.clean, pending_unit_id: unit.unit_id } }));
   }
 }
 export function prepareDropwisePostCleanPositionAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
-  const context = DropwisePostCleanPositionContext.create(input), decision = context.decide();
-  requirePosition(decision.kind === TransferPositionDecisionKind.Advance, WaterPositionErrorCode.PreconditionFailed);
-  return positionAdvanceDraft({ ...input, task: context.task, device: context.device }, decision.next_progress, commit_id, correlation);
+  return advancePositionFrom(DropwisePostCleanPositionContext.create(input), input.now_ms, commit_id, correlation);
 }

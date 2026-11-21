@@ -235,7 +235,7 @@ const initialStandaloneClean = new StandaloneCleanPositionFactory();
 const refillSource = new TitrationSourcePositionFactory(), refillTarget = new TitrationTargetPositionFactory();
 const titrationRefillFactories: Readonly<Record<RefillStage, PositionReservationFactory>> = Object.freeze({
   [RefillStage.Inspect]: unsupported, [RefillStage.Lift]: refillSource, [RefillStage.Source]: refillSource, [RefillStage.LowerSource]: refillSource,
-  [RefillStage.IntakeValve]: unsupported, [RefillStage.Aspirate]: unsupported, [RefillStage.LiftAfter]: new TitrationIntakeLiftFactory(),
+  [RefillStage.IntakeValve]: unsupported, [RefillStage.Aspirate]: unsupported, [RefillStage.PostLift]: new TitrationIntakeLiftFactory(),
   [RefillStage.Target]: refillTarget, [RefillStage.LowerTarget]: refillTarget, [RefillStage.DispenseValve]: unsupported, [RefillStage.Done]: unsupported,
 });
 const titrationFactories: Readonly<Record<TitrationStage, PositionReservationFactory>> = Object.freeze({
@@ -253,17 +253,17 @@ const initialDropwisePostClean = new DropwisePostCleanPositionFactory();
 const dropwisePostCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: initialDropwisePostClean, [CleanStage.Lift]: initialDropwisePostClean, [CleanStage.Waste]: initialDropwisePostClean, [CleanStage.Lower]: initialDropwisePostClean,
   [CleanStage.IntakeValve]: unsupported, [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported, [CleanStage.DispenseValve]: unsupported,
-  [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: new DropwisePostCleanLiftFactory(), [CleanStage.Done]: unsupported,
+  [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: new DropwisePostCleanLiftFactory(), [CleanStage.Done]: unsupported,
 });
 const standaloneCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: initialStandaloneClean, [CleanStage.Lift]: initialStandaloneClean, [CleanStage.Waste]: initialStandaloneClean, [CleanStage.Lower]: initialStandaloneClean,
   [CleanStage.IntakeValve]: unsupported, [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported, [CleanStage.DispenseValve]: unsupported,
-  [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: new StandaloneCleanLiftFactory(), [CleanStage.Done]: unsupported,
+  [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: new StandaloneCleanLiftFactory(), [CleanStage.Done]: unsupported,
 });
 const postCleanFactories: Readonly<Record<CleanStage, PositionReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: initialPostClean, [CleanStage.Lift]: initialPostClean, [CleanStage.Waste]: initialPostClean, [CleanStage.Lower]: initialPostClean,
   [CleanStage.IntakeValve]: unsupported, [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported, [CleanStage.DispenseValve]: unsupported,
-  [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: new PostCleanLiftFactory(), [CleanStage.Done]: unsupported,
+  [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: new PostCleanLiftFactory(), [CleanStage.Done]: unsupported,
 });
 function isPostCleanStage(stage: string): stage is CleanStage { return Object.hasOwn(postCleanFactories, stage); }
 const addFactories: Readonly<Record<AddStage, PositionReservationFactory>> = Object.freeze({

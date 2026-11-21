@@ -17,7 +17,7 @@ export class PreCleanDriverScope extends CleanDriverScope {
   override read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition) { return PreCleanDriverContext.read(options, request, fixed); }
   override executors(options: CleanDriverOptions) {
     const position = new CleanPositionExecutor(options), valve = new CleanValveExecutor(options);
-    return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position, [CleanStage.LiftAfter]: position }),
+    return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position, [CleanStage.PostLift]: position }),
       query: new CleanPositionQueryExecutor(options), intakeValve: valve, dispenseValve: valve,
       intake: new CleanIntakePumpExecutor(options), parallel: new CleanParallelPumpExecutor(options), wait: new CleanWaitExecutor(options) };
   }

@@ -53,7 +53,7 @@ describe("添加首次排液批次收尾候选", () => {
     expect(task.value.budgets).toEqual(input.task.value.budgets); expect(task.value.progress?.dependency_versions).toEqual(parent(input).dependency_versions);
   });
   it("非 Done、已送量及预算失配拒绝，设备和内容不足拒绝", () => {
-    for (const mutate of [(input: Input) => Reflect.set(parent(input).transfer_progress!, "stage", TransferStage.LiftAfter),
+    for (const mutate of [(input: Input) => Reflect.set(parent(input).transfer_progress!, "stage", TransferStage.PostLift),
       (input: Input) => Reflect.set(parent(input), "delivered_steps", "99"), (input: Input) => Reflect.set(input.task.value.budgets[0]!, "used_steps", "99")]) {
       const input = structuredClone(fixture()); expect(mutate(input)).toBe(true); expect(() => prepareAddBatchFinish(input, fixtureId(7401))).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }

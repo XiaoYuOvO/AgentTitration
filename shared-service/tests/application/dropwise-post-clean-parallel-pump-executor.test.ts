@@ -112,7 +112,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
       expect(records(env).at(-1).payload.input_event_ids).toEqual(facts.map(record => record.event_id));
       const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.PostClean,
         portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: null,
-        clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
+        clean_progress: { stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
         value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });

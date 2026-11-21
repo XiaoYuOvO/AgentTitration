@@ -126,7 +126,7 @@ export class ServiceTitrationManagement {
     if (principal.purpose === ClientPurpose.Vision) return error(ApiErrorCode.PermissionDenied, "视觉用途无任务管理权限。");
     return this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal);
   }
-  private paused(input: TitrationResumeInput): SimulationTaskEntity {
+  private requirePausedTask(input: TitrationResumeInput): SimulationTaskEntity {
     const task = this.options.store.readTask(input.task_id);
     requireManagement(task !== null, ApiErrorCode.TaskNotFound, "任务不存在。");
     requireManagement(task.value.task_version === input.expected_task_version && task.value.plan_revision === input.expected_plan_revision,
@@ -142,7 +142,7 @@ export class ServiceTitrationManagement {
     return this.serial.run(() => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
       validateCurrentIdentity: principal => this.permission(principal),
       check: () => {
-        try { execute = prepare(this.paused(input)); return null; }
+        try { execute = prepare(this.requirePausedTask(input)); return null; }
         catch (failure) { return failure instanceof ManagementError ? failure.failure : error(ApiErrorCode.PreconditionFailed, "滴定预算管理条件未满足。"); }
       },
       execute: async () => {

@@ -45,7 +45,7 @@ const unsupported = new UnsupportedValveStage();
 const stages: Readonly<Record<CleanStage, CleanValveStage>> = Object.freeze({
   [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
   [CleanStage.IntakeValve]: new IntakeValveStage(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
-  [CleanStage.DispenseValve]: new DispenseValveStage(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+  [CleanStage.DispenseValve]: new DispenseValveStage(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: unsupported, [CleanStage.Done]: unsupported,
 });
 export class AddCleanValveContext {
   private constructor(readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity, readonly parent: PreCleanParent,

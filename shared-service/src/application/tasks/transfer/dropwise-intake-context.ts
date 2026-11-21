@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import type { DropwiseProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -29,9 +30,7 @@ export class DropwiseIntakeError extends Error {
   constructor(readonly code: DropwiseIntakeErrorCode) { super(code); this.name = "DropwiseIntakeError"; }
 }
 export function requireDropwiseIntake(condition: boolean, code = DropwiseIntakeErrorCode.InvalidState): asserts condition { if (!condition) throw new DropwiseIntakeError(code); }
-export function nextDropwiseIntakeVersion(value: number): number {
-  requireDropwiseIntake(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1;
-}
+export const nextDropwiseIntakeVersion = versionIncrement(requireDropwiseIntake);
 export type DropwiseIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 type Parent = Extract<DropwiseProgress, { completed: false }>;
 type Action = Readonly<ActionOf<ActionType.Dropwise>>;

@@ -23,7 +23,7 @@ export function sortRecoveryEntities<T extends { entity_id: string }>(entities: 
 }
 export class RecoveryContext {
   readonly activeTasks: RecoveryInput["tasks"];
-  private readonly stockOperations = new Map<string, Set<string>>();
+  private readonly inventoryUnresolvedOperationIds = new Map<string, Set<string>>();
   private readonly operations: Set<string>;
   private constructor(readonly source: RecoveryInput) {
     this.activeTasks = Object.freeze(sortRecoveryEntities(source.tasks.filter(task => active.has(task.value.status))));
@@ -37,8 +37,8 @@ export class RecoveryContext {
         if (!stockEffects.has(member.kind)) continue;
         if (member.source_id === null || !inventories.has(member.source_id)) throw new RecoveryPreparationError(
           RecoveryPreparationCode.MissingSource, "An unresolved source effect has no matching inventory.");
-        const operations = this.stockOperations.get(member.source_id) ?? new Set<string>();
-        operations.add(unit.operation_id); this.stockOperations.set(member.source_id, operations);
+        const operations = this.inventoryUnresolvedOperationIds.get(member.source_id) ?? new Set<string>();
+        operations.add(unit.operation_id); this.inventoryUnresolvedOperationIds.set(member.source_id, operations);
       }
     }
   }
@@ -54,6 +54,6 @@ export class RecoveryContext {
   }
   unresolvedOperations(): string[] { return [...this.operations].sort(); }
   inventoryOperations(inventory: SimulationInventoryEntity): string[] {
-    return [...new Set([...inventory.value.unresolved_effects, ...(this.stockOperations.get(inventory.entity_id) ?? [])])].sort();
+    return [...new Set([...inventory.value.unresolved_effects, ...(this.inventoryUnresolvedOperationIds.get(inventory.entity_id) ?? [])])].sort();
   }
 }
