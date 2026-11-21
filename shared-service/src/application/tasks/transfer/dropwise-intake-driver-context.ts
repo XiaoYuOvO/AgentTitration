@@ -51,10 +51,10 @@ export class DropwiseIntakeDriverContext implements DispenseContext {
   }
   static read(options: WaterDispenseExecutorOptions, request: DropwiseIntakeExecutionRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): DropwiseIntakeDriverContext {
     const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
-    const parent = task.value.progress;
-    check(parent?.action === ActionType.Dropwise && !parent.completed && parent.transfer_progress !== null);
+    const actionProgress = task.value.progress;
+    check(actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.transfer_progress !== null);
     let current: DropwiseSourceContext;
-    try { current = readers[parent.transfer_progress.stage].capture({ task, device }, fixed); }
+    try { current = readers[actionProgress.transfer_progress.stage].capture({ task, device }, fixed); }
     catch (error) { if (error instanceof TransferPositionError) throw new WaterDispenseError(Code.InvalidState); throw error; }
     check(current.progress.action_id === request.identity.action_id && current.progress.action_index === request.identity.action_index
       && current.transfer.node_id === request.identity.node_id);

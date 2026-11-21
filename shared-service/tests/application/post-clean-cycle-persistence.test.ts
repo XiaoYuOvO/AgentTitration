@@ -9,7 +9,7 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { PostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -44,7 +44,7 @@ describe("后置多循环连续执行与持久化", () => {
         await env.runCycle(); expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.PostLift, cycle_index: index } });
         expect(env.current().device.value.resources.Z.position).toEqual(z);
       }
-      const beforeLift = views(env); expect((await new PostCleanLiftAfterExecutor(env.options).execute(env.request())).status).toBe(Status.Succeeded);
+      const beforeLift = views(env); expect((await new PostCleanPostLiftExecutor(env.options).execute(env.request())).status).toBe(Status.Succeeded);
       const after = views(env); expect(after.task.value.progress).toMatchObject({ stage: AddStage.PostClean, completed: false, delivered_steps: "100", clean_progress: { stage: CleanStage.Done, cycle_index: cycles - 1 } });
       expect(after.task.value.budgets).toEqual(original.task.value.budgets); expect(after.inventories).toEqual(beforeLift.inventories); expect(after.device.value.resources.Z.position.value).toBe(0);
       const clean_id = after.task.value.snapshot.bindings.syringe_clean, water_id = after.task.value.snapshot.bindings.water_pump;
@@ -80,7 +80,7 @@ describe("后置多循环连续执行与持久化", () => {
       expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.IntakeValve, cycle_index: 1 } }); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("循环同步失败保留原 LiftAfter、库存和预算", async () => {
+  it("循环同步失败保留原 PostLift、库存和预算", async () => {
     const env = await setup();
     try { const before = views(env); env.files.syncFault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected cycle sync failure.", write_outcome: WriteOutcome.Uncertain };
       expect((await env.writer.commit(env.cycleCandidate())).status).not.toBe(WriteStatus.Durable); expect(env.writer.status().fault).not.toBeNull(); expect(views(env)).toEqual(before);

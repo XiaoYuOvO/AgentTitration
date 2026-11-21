@@ -1,3 +1,4 @@
+import type { ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { DropwiseProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
@@ -15,8 +16,7 @@ import type { PositionMotionDecision, PositionStage } from "./position-motion.js
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
-export type DropwisePostCleanPositionParent = DropwisePostCleanContext["progress"];
-type Decision = PositionMotionDecision & Readonly<{ next_progress: DropwisePostCleanPositionParent }>;
+type Decision = PositionMotionDecision & Readonly<{ next_progress: ActiveDropwiseProgress }>;
 const validProgress = createValidator(DropwiseProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class DropwisePostCleanPositionContext {

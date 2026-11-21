@@ -41,14 +41,14 @@ export type TitrationRunResult = Exclude<TitrationStartResult, Ready> | Titratio
   | Readonly<{ status: TitrationRunStatus.Blocked; code: TitrationRunCode }>;
 class RunError extends Error { constructor(readonly code: TitrationRunCode) { super(code); } }
 function readWindow(task: SimulationTaskEntity | null, binding: VisionBinding, dose_epoch: string): TitrationRunWindow {
-  const parent = task?.value.progress;
-  if (!task || parent?.action !== ActionType.Titrate || parent.completed || parent.stage !== TitrationStage.Vision
-    || parent.dose_epoch !== dose_epoch || parent.vision_session_id !== binding.vision_session_id
-    || parent.action_id !== binding.action_id || parent.plan_revision !== binding.plan_revision) {
+  const actionProgress = task?.value.progress;
+  if (!task || actionProgress?.action !== ActionType.Titrate || actionProgress.completed || actionProgress.stage !== TitrationStage.Vision
+    || actionProgress.dose_epoch !== dose_epoch || actionProgress.vision_session_id !== binding.vision_session_id
+    || actionProgress.action_id !== binding.action_id || actionProgress.plan_revision !== binding.plan_revision) {
     throw new RunError(TitrationRunCode.InvalidWindow);
   }
   return immutableCopy({ binding, dose_epoch, progress_seq: task.value.progress_seq,
-    budget_nl: parent.budget_nl, used_steps: parent.used_steps, reserved_steps: parent.reserved_steps });
+    budget_nl: actionProgress.budget_nl, used_steps: actionProgress.used_steps, reserved_steps: actionProgress.reserved_steps });
 }
 export class TitrationRunDriver {
   private readonly start: TitrationStartDriver;

@@ -1,5 +1,5 @@
+import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
-import type { DropwiseProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
@@ -28,24 +28,23 @@ import { intakeDependencyVersions } from "../../actions/water-transfer-dependenc
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
 
 export type DropwiseTargetInput = DropwiseSourceInput & Readonly<{ now_ms: number }>;
-type Parent = Extract<DropwiseProgress, { completed: false }>;
 type TargetPosition = ResolvedTransferPosition & Readonly<{ location: Extract<ResolvedTransferPosition["location"], { kind: TransferLocationKind.Target }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null && dropwisePreparationDeadlineMatches(parent));
+  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
+  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
   const requested = volumeMlToNl(action.volume_ml), calibration = definition.snapshot.calibrations.SYRINGE;
-  check(dropwisePortionMatches(parent, quantizeVolumeNl(requested, calibration), definition.snapshot.actions.dropwise_portions));
-  const budget = findUnique(value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
+  check(dropwisePortionMatches(actionProgress, quantizeVolumeNl(requested, calibration), definition.snapshot.actions.dropwise_portions));
+  const budget = findUnique(value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version
-    && budget.used_steps === parent.delivered_steps && value.budgets.every(entry => entry.reserved_steps === "0"));
-  return { parent, action, budget, budget_index: value.budgets.indexOf(budget) };
+    && budget.used_steps === actionProgress.delivered_steps && value.budgets.every(entry => entry.reserved_steps === "0"));
+  return { actionProgress, action, budget, budget_index: value.budgets.indexOf(budget) };
 }
-abstract class TargetEntry { abstract verify(input: DropwiseTargetInput, definition: ValidatedTaskDefinition, parent: Parent): void; }
+abstract class TargetEntry { abstract verify(input: DropwiseTargetInput, definition: ValidatedTaskDefinition, actionProgress: ActiveDropwiseProgress): void; }
 class ExistingTargetEntry extends TargetEntry {
-  override verify(_input: DropwiseTargetInput, _definition: ValidatedTaskDefinition, parent: Parent): void { check(parent.transfer_progress === null); }
+  override verify(_input: DropwiseTargetInput, _definition: ValidatedTaskDefinition, actionProgress: ActiveDropwiseProgress): void { check(actionProgress.transfer_progress === null); }
 }
 class CompletedIntakeEntry extends TargetEntry {
   override verify(input: DropwiseTargetInput, definition: ValidatedTaskDefinition): void {
@@ -84,28 +83,28 @@ function timestamp(task: SimulationTaskEntity, now_ms: number): string {
 }
 export class DropwiseTargetContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
+    readonly actionProgress: ActiveDropwiseProgress, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
     readonly budget_index: number, readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = { task, device: immutableCopy(input.device) }, state = currentParent(copied.task, definition), { parent, action, budget } = state;
-    check(isTargetStage(parent.stage)); entries[parent.stage].verify({ ...copied, now_ms: input.now_ms }, definition, parent);
+    const copied = { task, device: immutableCopy(input.device) }, state = currentActionProgress(copied.task, definition), { actionProgress, action, budget } = state;
+    check(isTargetStage(actionProgress.stage)); entries[actionProgress.stage].verify({ ...copied, now_ms: input.now_ms }, definition, actionProgress);
     const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
     check(source !== undefined, Code.PreconditionFailed); const position = readyPump(copied.device, definition), path = copied.device.value.liquid_path;
     check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
-    const contents = path.syringe_contents.value, captured = parent.dependency_versions;
+    const contents = path.syringe_contents.value, captured = actionProgress.dependency_versions;
     check(contents.source_id === source.source_id && contents.batch_id === source.batch_id
       && BigInt(contents.volume_nl.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator), Code.PreconditionFailed);
     check(sameValue(captured, intakeDependencyVersions(copied.device, captured.sources)) && captured.sources.length <= 1
       && captured.sources.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id && entry.source_version === source.version && entry.inventory_id === source.source_id), Code.PreconditionFailed);
     const calibration = definition.snapshot.calibrations.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
     const stroke = profile.direction === AxisDirection.Positive ? BigInt(position) - BigInt(profile.min_position) : BigInt(profile.max_position) - BigInt(position);
-    const selected = [BigInt(parent.portion_steps) - BigInt(parent.portion_delivered_steps), BigInt(parent.total_steps) - BigInt(parent.delivered_steps),
+    const selected = [BigInt(actionProgress.portion_steps) - BigInt(actionProgress.portion_delivered_steps), BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps),
       wholeStepsIn(contents.volume_nl, nominalVolumeNl(1n, calibration)), remainingBudgetSteps(BigInt(budget.budget_nl), BigInt(budget.used_steps), 0n, calibration),
       BigInt(profile.max_delta), stroke, profile.direction === AxisDirection.Positive ? 2147483648n : 2147483647n].reduce((left, right) => left < right ? left : right);
     check(selected > 0n, Code.PreconditionFailed);
-    return new DropwiseTargetContext(definition, copied.task, copied.device, parent, source, targetFor(definition, action.target_tube), state.budget_index, selected, input.now_ms, timestamp(task, input.now_ms));
+    return new DropwiseTargetContext(definition, copied.task, copied.device, actionProgress, source, targetFor(definition, action.target_tube), state.budget_index, selected, input.now_ms, timestamp(task, input.now_ms));
   }
-  dependencies() { return intakeDependencyVersions(this.device, this.parent.dependency_versions.sources); }
+  dependencies() { return intakeDependencyVersions(this.device, this.actionProgress.dependency_versions.sources); }
 }

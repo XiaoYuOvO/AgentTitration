@@ -1,4 +1,4 @@
-import type { DropwiseProgress } from "../../../../../contracts/src/action-progress.js";
+import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
@@ -18,7 +18,6 @@ import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
 
 export type DropwiseCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
-type Parent = Extract<DropwiseProgress, { completed: false }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function readyDevice(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water = DeviceResource.Syringe): void {
   const value = device.value, pump = value.resources[resource], capability = value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
@@ -29,10 +28,10 @@ function readyDevice(device: SimulationDeviceEntity, definition: ValidatedTaskDe
     && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
 }
-function sourceContents(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, { parent, action }: Pick<DropwiseDeliveredContext, "parent" | "action">) {
+function sourceContents(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, { actionProgress, action }: Pick<DropwiseDeliveredContext, "actionProgress" | "action">) {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
   check(source !== undefined, Code.PreconditionFailed);
-  const captured = parent.dependency_versions.sources;
+  const captured = actionProgress.dependency_versions.sources;
   check(captured.length <= 1 && captured.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id
     && entry.source_version === source.version && entry.inventory_id === source.source_id), Code.PreconditionFailed);
   const path = device.value.liquid_path;
@@ -43,16 +42,16 @@ function sourceContents(definition: ValidatedTaskDefinition, device: SimulationD
   return path;
 }
 function completedLocation(state: DropwiseDeliveredContext, device: SimulationDeviceEntity) {
-  const { definition, parent, action } = state, count = action.post_clean_count ?? 0;
+  const { definition, actionProgress, action } = state, count = action.post_clean_count ?? 0;
   if (count === 0) {
-    check(parent.clean_progress === null);
+    check(actionProgress.clean_progress === null);
     return { path: sourceContents(definition, device, state), request: { kind: TransferLocationKind.Target, tube_id: action.target_tube } as const };
   }
-  const clean = parent.clean_progress;
+  const clean = actionProgress.clean_progress;
   check(clean !== null && clean.strategy === CleanStrategy.Post && clean.stage === CleanStage.Done && clean.cycle_count === count
     && clean.cycle_index + 1 === count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id
-    && clean.pending_unit_id === null && clean.deadline_at === null && clean.node_id !== parent.node_id);
-  check(cleanLiftSourcesMatch({ definition, progress: parent }), Code.PreconditionFailed);
+    && clean.pending_unit_id === null && clean.deadline_at === null && clean.node_id !== actionProgress.node_id);
+  check(cleanLiftSourcesMatch({ definition, progress: actionProgress }), Code.PreconditionFailed);
   const path = device.value.liquid_path;
   check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null
     && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
@@ -61,7 +60,7 @@ function completedLocation(state: DropwiseDeliveredContext, device: SimulationDe
 }
 export class DropwiseCompletionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: DropwiseCompletionInput["task"], readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: StateCertainty.Known }>,
+    readonly actionProgress: ActiveDropwiseProgress, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: StateCertainty.Known }>,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseCompletionInput, fixed?: ValidatedTaskDefinition): DropwiseCompletionContext {
     const state = DropwiseDeliveredContext.create(input.task, fixed), { definition, task } = state;
@@ -75,11 +74,11 @@ export class DropwiseCompletionContext {
     const date = new Date(input.now_ms), value = copied.task.value;
     check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()) && value.started_at !== null);
     check(Date.parse(value.created_at) <= Date.parse(value.started_at) && Date.parse(value.started_at) <= Date.parse(value.updated_at) && Date.parse(value.updated_at) <= input.now_ms);
-    const context = new DropwiseCompletionContext(definition, copied.task, copied.device, state.parent, path, input.now_ms, date.toISOString());
-    check(sameValue(context.parent.dependency_versions, context.dependencies()), Code.PreconditionFailed); return context;
+    const context = new DropwiseCompletionContext(definition, copied.task, copied.device, state.actionProgress, path, input.now_ms, date.toISOString());
+    check(sameValue(context.actionProgress.dependency_versions, context.dependencies()), Code.PreconditionFailed); return context;
   }
   dependencies(device = this.device) {
-    const sources = this.parent.dependency_versions.sources;
-    return this.parent.clean_progress === null ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
+    const sources = this.actionProgress.dependency_versions.sources;
+    return this.actionProgress.clean_progress === null ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
   }
 }

@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
@@ -5,17 +6,16 @@ import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulat
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
-import type { AddTargetParent } from "../../actions/add-target-context.js";
 import { AddBatchContext } from "./add-batch-context.js";
 import type { AddBatchInput } from "./add-batch-context.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check, nextAddIntakeVersion as next } from "./add-intake-context.js";
 import type { AddTargetPreparation } from "./add-target-preparation.js";
 
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
-function postClean(context: AddBatchContext, clean_node_id: string | null): AddTargetParent["clean_progress"] {
+function postClean(context: AddBatchContext, clean_node_id: string | null): ActiveAddProgress["clean_progress"] {
   if (context.post_clean_count === 0) { check(clean_node_id === null, Code.InvalidIdentity); return null; }
-  const { completed: { progress: parent, transfer, definition } } = context;
-  check(clean_node_id !== null && validId(clean_node_id).valid && clean_node_id !== parent.node_id && clean_node_id !== transfer.node_id, Code.InvalidIdentity);
+  const { completed: { progress: actionProgress, transfer, definition } } = context;
+  check(clean_node_id !== null && validId(clean_node_id).valid && clean_node_id !== actionProgress.node_id && clean_node_id !== transfer.node_id, Code.InvalidIdentity);
   const waste_id = definition.snapshot.actions.post_clean.waste_id;
   try { definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id }); }
   catch (cause) { if (cause instanceof TransferLocationError) throw new AddIntakeError(Code.PreconditionFailed); throw cause; }
@@ -23,10 +23,10 @@ function postClean(context: AddBatchContext, clean_node_id: string | null): AddT
     waste_id, deadline_at: null, node_id: clean_node_id, pending_unit_id: null };
 }
 export function prepareAddBatchFinish(input: AddBatchInput, clean_node_id: string | null): AddTargetPreparation {
-  const context = AddBatchContext.create(input), { completed: { task, device, progress: parent }, remaining } = context;
+  const context = AddBatchContext.create(input), { completed: { task, device, progress: actionProgress }, remaining } = context;
   const clean_progress = postClean(context, clean_node_id);
-  const progress: AddTargetParent = { ...parent, stage: remaining > 0n ? AddStage.Source : AddStage.PostClean, node_index: next(parent.node_index),
-    batch_index: remaining > 0n ? next(parent.batch_index) : parent.batch_index, batch_steps: "0", transfer_progress: null, clean_progress,
+  const progress: ActiveAddProgress = { ...actionProgress, stage: remaining > 0n ? AddStage.Source : AddStage.PostClean, node_index: next(actionProgress.node_index),
+    batch_index: remaining > 0n ? next(actionProgress.batch_index) : actionProgress.batch_index, batch_steps: "0", transfer_progress: null, clean_progress,
     dependency_versions: context.completed.dependencies() };
   const updated = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),
     updated_at: context.timestamp, progress } };

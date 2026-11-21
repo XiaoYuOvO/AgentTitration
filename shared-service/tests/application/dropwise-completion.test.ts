@@ -144,7 +144,7 @@ describe("滴加父动作完成候选", () => {
     if (!fixed) throw new Error("Fixed definition required.");
     const context = DropwiseCompletionContext.create(input, fixed), identity = completionIdentity(input), draft = completeDropwiseTaskCommit(input, identity);
     expect(context.definition).toBe(fixed); expect(context.task).toEqual(input.task); expect(context.device).toEqual(input.device);
-    expect(context.parent).toEqual(parent(input)); expect(context.path).toEqual(input.device.value.liquid_path);
+    expect(context.actionProgress).toEqual(parent(input)); expect(context.path).toEqual(input.device.value.liquid_path);
     expect(context.now_ms).toBe(input.now_ms); expect(context.timestamp).toBe(new Date(input.now_ms).toISOString());
     expect(context.dependencies()).toEqual(parent(input).dependency_versions);
     expect(context.dependencies(draft.changes[1].replacement)).toEqual(draft.payload.action_result.progress.dependency_versions);

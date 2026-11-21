@@ -6,15 +6,15 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { preparePreCleanCycleCommit } from "../../src/application/tasks/cleaning/pre-clean-cycle.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { createCleanLiftAfterContext } from "../fixtures/clean-lift-after.js";
+import { createCleanPostLiftContext } from "../fixtures/clean-lift-after.js";
 
-function parent(input: ReturnType<typeof createCleanLiftAfterContext>) {
+function parent(input: ReturnType<typeof createCleanPostLiftContext>) {
   const progress = input.task.value.progress;
   if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required.");
   return progress;
 }
 function fixture(independent = false) {
-  const input = structuredClone(createCleanLiftAfterContext(independent)), { content_hash: _hash, ...snapshot } = input.task.value.snapshot;
+  const input = structuredClone(createCleanPostLiftContext(independent)), { content_hash: _hash, ...snapshot } = input.task.value.snapshot;
   const content = { ...snapshot, actions: { ...snapshot.actions, pre_clean: { ...snapshot.actions.pre_clean, cycles: 3 } } };
   Reflect.set(input.task.value, "snapshot", { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") });
   Reflect.set(parent(input).clean_progress!, "cycle_count", 3);
@@ -31,9 +31,9 @@ describe("前置多循环交接", () => {
     expect(input).toEqual(before); expect(Object.isFrozen(draft.changes[0].replacement.value.progress)).toBe(true);
   });
   it("末次、已用预算和非空内容拒绝中间交接", () => {
-    for (const mutate of [(input: ReturnType<typeof createCleanLiftAfterContext>) => Reflect.set(parent(input).clean_progress!, "cycle_index", 2),
-      (input: ReturnType<typeof createCleanLiftAfterContext>) => Reflect.set(input.task.value.budgets[0]!, "used_steps", "1"),
-      (input: ReturnType<typeof createCleanLiftAfterContext>) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" })]) {
+    for (const mutate of [(input: ReturnType<typeof createCleanPostLiftContext>) => Reflect.set(parent(input).clean_progress!, "cycle_index", 2),
+      (input: ReturnType<typeof createCleanPostLiftContext>) => Reflect.set(input.task.value.budgets[0]!, "used_steps", "1"),
+      (input: ReturnType<typeof createCleanPostLiftContext>) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" })]) {
       const { input, identity } = fixture(); mutate(input); expect(() => preparePreCleanCycleCommit(input, identity)).toThrow();
     }
   });

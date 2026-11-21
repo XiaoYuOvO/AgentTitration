@@ -1,6 +1,6 @@
+import type { ActiveStartupProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
-import type { StartupProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
 import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
@@ -36,8 +36,7 @@ export type StartupArmDispatchBinding = Readonly<{ operation_id: string; unit_id
 export type SavedStartupArmObservation = Readonly<{ fact: SavedDeviceFact; receipt: DurableReceipt }>;
 export type StartupArmTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string];
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>] }>;
-type Parent = Extract<StartupProgress, { completed: false }>;
-type ArmUnit = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.Arm>; next_progress: Parent }>;
+type ArmUnit = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.Arm>; next_progress: ActiveStartupProgress }>;
 const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);
 const validUnit = createValidator(DeviceUnitSchema), validEvidence = createValidator(DeviceStateEvidenceSchema);
 function readyDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
@@ -66,7 +65,7 @@ function unit(context: StartupTaskContext, device: SimulationDeviceEntity, input
       calibration_id: null, calibration_version: null, requested_steps: "0", destination: { kind: EffectDestinationKind.None }, liquid_path_effect: LiquidPathEffect.Preserve }] };
   check(validUnit(result).valid); return immutableCopy(result);
 }
-function updatedTask(task: SimulationTaskEntity, progress: Parent, inflight_unit: ArmUnit | null, now: string): SimulationTaskEntity {
+function updatedTask(task: SimulationTaskEntity, progress: ActiveStartupProgress, inflight_unit: ArmUnit | null, now: string): SimulationTaskEntity {
   return { ...task, version: next(task.version), value: { ...task.value, progress, inflight_unit, updated_at: now,
     task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq) } };
 }
@@ -85,7 +84,7 @@ export class StartupArmReservation {
   static create(input: StartupArmInput, fixed?: ValidatedTaskDefinition): StartupArmReservation {
     const context = StartupTaskContext.create(input, input.parent_node_id, fixed), device = readyDevice(input.device), execution = unit(context, device, input);
     const before = immutableCopy({ task: context.task, device });
-    const pending: Parent = { ...context.progress, stage: StartupStage.Arm, pending_unit_id: execution.unit_id, dependency_versions: execution.dependency_versions };
+    const pending: ActiveStartupProgress = { ...context.progress, stage: StartupStage.Arm, pending_unit_id: execution.unit_id, dependency_versions: execution.dependency_versions };
     return new StartupArmReservation(before, execution, transition(EffectCommitPhase.Reserve, execution, before,
       updatedTask(context.running, pending, execution, context.now), reservedDevice(device), []));
   }

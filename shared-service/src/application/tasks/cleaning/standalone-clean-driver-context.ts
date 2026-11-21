@@ -3,7 +3,7 @@ import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { StandaloneCleanContext, StandaloneCleanError } from "../../actions/standalone-clean-context.js";
 import { StandaloneCleanPositionContext } from "../../actions/standalone-clean-position.js";
-import { StandaloneCleanLiftAfterContext } from "../../actions/standalone-clean-lift-after.js";
+import { StandaloneCleanPostLiftContext } from "../../actions/standalone-clean-lift-after.js";
 import { TransferPositionError } from "../../actions/position-motion.js";
 import type { PositionMotionDecision } from "../../actions/position-motion.js";
 import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
@@ -20,7 +20,7 @@ class Reader {
   position(_context: Input): PositionMotionDecision { throw new CleanDriverError(Code.InvalidState); }
 }
 class PositionReader extends Reader { override position(context: Input) { return StandaloneCleanPositionContext.fromParent(context).decide(); } }
-class LiftReader extends Reader { override position(context: Input) { return StandaloneCleanLiftAfterContext.fromParent(context).decide(); } }
+class LiftReader extends Reader { override position(context: Input) { return StandaloneCleanPostLiftContext.fromParent(context).decide(); } }
 class DoneReader extends Reader { override validate(context: Input) { StandaloneCleanCompletionContext.create(context); } }
 const positioning = new PositionReader(), liquid = new Reader();
 const readers: Readonly<Record<CleanStage, Reader>> = Object.freeze({

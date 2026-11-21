@@ -7,15 +7,15 @@ import { requireValve as check } from "./valve-context-support.js";
 import { CleanValveContextBase } from "./clean-valve-context-base.js";
 
 export class DropwisePostCleanDispenseValveContext extends CleanValveContextBase<DropwisePostCleanContext> {
-  get parent() { return this.current.progress; }
+  get actionProgress() { return this.current.progress; }
   get clean() { return this.current.clean; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanDispenseValveContext {
-    const context = DropwisePostCleanContext.createDispenseValve(input, fixed), { progress: parent, definition, clean } = context;
+    const context = DropwisePostCleanContext.createDispenseValve(input, fixed), { progress: actionProgress, definition, clean } = context;
     const configuration = definition.snapshot.actions.post_clean;
     const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
     check(source !== undefined); requireCleanContents(context, source, configuration.aspirate.delta_steps);
     const valve = new DropwisePostCleanDispenseValveContext(context, clean.waste_id, configuration.dispense_us,
-      configuration.valve_settle_ms, parent.dependency_versions.sources);
+      configuration.valve_settle_ms, actionProgress.dependency_versions.sources);
     Object.freeze(valve);
     return valve;
   }

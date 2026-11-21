@@ -4,7 +4,7 @@ import { AddTargetContext } from "./add-target-context.js";
 import type { AddTargetInput, AddTargetPositionDecision } from "./add-target-context.js";
 import { TransferPositionError } from "./position-motion.js";
 
-export type { AddTargetParent, AddTargetPositionDecision } from "./add-target-context.js";
+export type { AddTargetPositionDecision } from "./add-target-context.js";
 export type AddTargetPositionInput = AddTargetInput;
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 export class AddTargetPositionContext extends AddTargetContext {

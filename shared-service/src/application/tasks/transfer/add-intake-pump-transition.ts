@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
@@ -15,7 +16,6 @@ import { deviceBoundarySettlement } from "../core/device-boundary-task-control.j
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { AddSourceParent } from "../../actions/add-source-context.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
 import { AddIntakePumpContext } from "./add-intake-pump-context.js";
 import { sourceIntakeVolume } from "../core/source-intake-pump-support.js";
@@ -24,7 +24,7 @@ import { intakePumpTransition as transition, nextPumpVersion as next, projectSyr
 import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
 
 const validId = createValidator(Uuid);
-function settledDevice(context: AddIntakePumpContext, current: SimulationDeviceEntity, unit: SyringePumpUnit<AddSourceParent>,
+function settledDevice(context: AddIntakePumpContext, current: SimulationDeviceEntity, unit: SyringePumpUnit<ActiveAddProgress>,
   binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SimulationDeviceEntity {
   const { before, path } = context, transfer = before.transfer, projected = projectSyringeSuccess(before.device, current, unit, binding, saved, commit_id);
   const version = projected.device.value.device_state_version, liquidVersion = projected.device.value.liquid_path.version, event_id = projected.evidence.event_id;
@@ -38,19 +38,19 @@ function settledDevice(context: AddIntakePumpContext, current: SimulationDeviceE
 const resources = Object.freeze([DeviceResource.Syringe] as const);
 
 export class AddIntakePumpReservation {
-  private constructor(private readonly before: AddIntakePumpContext, readonly unit: SyringePumpUnit<AddSourceParent>, readonly reservation: SyringeIntakeTransition) { Object.freeze(this); }
+  private constructor(private readonly before: AddIntakePumpContext, readonly unit: SyringePumpUnit<ActiveAddProgress>, readonly reservation: SyringeIntakeTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: IntakePumpInput, fixed?: ValidatedTaskDefinition): AddIntakePumpReservation {
-    const context = AddIntakePumpContext.create(input, fixed), { before: { task, device, progress: parent, transfer }, inventory, path } = context, identity = input.execution_identity;
+    const context = AddIntakePumpContext.create(input, fixed), { before: { task, device, progress: actionProgress, transfer }, inventory, path } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
-    const dependencies = context.dependencies(), success: AddSourceParent = { ...parent, node_index: next(parent.node_index), pending_unit_id: null,
+    const dependencies = context.dependencies(), success: ActiveAddProgress = { ...actionProgress, node_index: next(actionProgress.node_index), pending_unit_id: null,
       transfer_progress: { ...transfer, stage: TransferStage.PostLift, confirmed_steps: transfer.selected_steps }, dependency_versions: dependencies };
-    const unit: SyringePumpUnit<AddSourceParent> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
+    const unit: SyringePumpUnit<ActiveAddProgress> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: transfer.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: success, dependency_versions: dependencies,
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Aspirate, source_id: transfer.source_id, batch_id: transfer.batch_id,
         calibration_id: transfer.calibration_id, calibration_version: transfer.calibration_version, requested_steps: context.command.params.delta_steps.toString(),
         destination: { kind: EffectDestinationKind.Syringe }, liquid_path_effect: LiquidPathEffect.Update }] });
-    const pending: AddSourceParent = { ...parent, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
+    const pending: ActiveAddProgress = { ...actionProgress, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };
     return new AddIntakePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, { task, device, inventory }, {
       task: updatedSyringeTask(task, pending, unit, input.now_ms), device: reservedSyringeDevice(device, path), inventory: reservedInventory }, []));

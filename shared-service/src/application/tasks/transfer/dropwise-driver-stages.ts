@@ -43,8 +43,8 @@ class AspirateHandler extends Handler {
 }
 class TargetHandler extends Handler {
   override async run(context: DropwiseDriverContext, services: Services): Promise<DropwiseDriverStep> {
-    check(context.parent !== null);
-    const current = context.parent.transfer_progress === null ? await prepareTarget(context, services) : context;
+    check(context.actionProgress !== null);
+    const current = context.actionProgress.transfer_progress === null ? await prepareTarget(context, services) : context;
     const result = await services.runtime.child(current, services.session, services.runtime.dispense);
     if ("control" in result) return { continue: false, result: result.control };
     return result.waiting ? waiting(result) : next(result.context);
@@ -53,14 +53,14 @@ class TargetHandler extends Handler {
 class DispenseHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
     let current = context;
-    if (current.parent?.transfer_progress?.stage === TransferStage.Pump) {
+    if (current.actionProgress?.transfer_progress?.stage === TransferStage.Pump) {
       const result = await runtime.child(current, session, runtime.dispense); if ("control" in result) return { continue: false, result: result.control };
       if (result.waiting) return waiting(result);
       current = result.context;
     }
-    const transfer = current.parent?.transfer_progress; check(transfer !== null && transfer !== undefined && transfer.stage === TransferStage.Done);
-    const parent = current.parent; check(parent !== null);
-    const clean_node_id = current.postCleanCount > 0 && parent.delivered_steps === parent.total_steps ? runtime.options.next_id() : null;
+    const transfer = current.actionProgress?.transfer_progress; check(transfer !== null && transfer !== undefined && transfer.stage === TransferStage.Done);
+    const actionProgress = current.actionProgress; check(actionProgress !== null);
+    const clean_node_id = current.postCleanCount > 0 && actionProgress.delivered_steps === actionProgress.total_steps ? runtime.options.next_id() : null;
     const draft = prepareDropwiseBatchFinishCommit(runtime.input(current), { ...runtime.identity(session), transfer_node_id: transfer.node_id, clean_node_id });
     const published = await runtime.publish(current, session, draft);
     return published.task.value.status === TaskStatus.Paused
@@ -75,7 +75,7 @@ class IntervalHandler extends Handler {
 class PostCleanHandler extends Handler {
   override async run(context: DropwiseDriverContext, { runtime, session }: Services): Promise<DropwiseDriverStep> {
     let current = context;
-    if (current.postCleanCount > 0 && current.parent?.clean_progress?.stage !== CleanStage.Done) {
+    if (current.postCleanCount > 0 && current.actionProgress?.clean_progress?.stage !== CleanStage.Done) {
       const result = await runtime.child(current, session, runtime.postClean, current.cleanRequest(session.request));
       if ("control" in result) return { continue: false, result: result.control };
       if (result.waiting) return waiting(result);

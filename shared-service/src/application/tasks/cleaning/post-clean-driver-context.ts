@@ -3,7 +3,7 @@ import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { AddPostCleanContext, PostCleanPositionContext } from "../../actions/post-clean-position.js";
-import { PostCleanLiftAfterContext } from "../../actions/post-clean-lift-after.js";
+import { PostCleanPostLiftContext } from "../../actions/post-clean-lift-after.js";
 import { CleanPositionError } from "../../actions/pre-clean-context.js";
 import { TransferPositionError } from "../../actions/position-motion.js";
 import type { PositionMotionDecision } from "../../actions/position-motion.js";
@@ -31,14 +31,14 @@ class ParallelReader extends Reader { override capture(input: AddCompletionInput
 class LiftReader extends Reader {
   override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) {
     const clean = input.task.value.progress?.action === ActionType.Add ? input.task.value.progress.clean_progress : null; check(clean !== null);
-    return clean.cycle_index + 1 < clean.cycle_count ? AddPostCleanContext.createCycle(input, fixed) : AddPostCleanContext.createLiftAfter(input, fixed);
+    return clean.cycle_index + 1 < clean.cycle_count ? AddPostCleanContext.createCycle(input, fixed) : AddPostCleanContext.createPostLift(input, fixed);
   }
-  override position(context: Captured) { return PostCleanLiftAfterContext.fromParent(context).decide(); }
+  override position(context: Captured) { return PostCleanPostLiftContext.fromParent(context).decide(); }
 }
 class DoneReader extends Reader {
   override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition): Captured {
-    const context = AddCompletionContext.create(input, fixed), clean = context.parent.clean_progress; check(clean !== null);
-    return { definition: context.definition, task: context.task, device: context.device, progress: context.parent, clean };
+    const context = AddCompletionContext.create(input, fixed), clean = context.actionProgress.clean_progress; check(clean !== null);
+    return { definition: context.definition, task: context.task, device: context.device, progress: context.actionProgress, clean };
   }
 }
 const positioning = new PositionReader(), intake = new IntakeReader();
@@ -61,9 +61,9 @@ export class PostCleanDriverContext {
   }
   static read(options: PostCleanDriverOptions, request: PostCleanDriverRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): PostCleanDriverContext {
     const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
-    const parent = task.value.progress; check(parent?.action === ActionType.Add && !parent.completed && parent.clean_progress !== null);
+    const actionProgress = task.value.progress; check(actionProgress?.action === ActionType.Add && !actionProgress.completed && actionProgress.clean_progress !== null);
     let current: Captured;
-    try { current = readers[parent.clean_progress.stage].capture({ task, device, now_ms: options.now() }, fixed); }
+    try { current = readers[actionProgress.clean_progress.stage].capture({ task, device, now_ms: options.now() }, fixed); }
     catch (error) { if (error instanceof CleanPositionError || error instanceof AddIntakeError) throw new PostCleanDriverError(Code.InvalidState); throw error; }
     check(current.progress.action_id === request.identity.action_id && current.progress.action_index === request.identity.action_index && current.clean.node_id === request.identity.node_id);
     return new PostCleanDriverContext(current, options.now());

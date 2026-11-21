@@ -65,7 +65,7 @@ describe("添加后置清洗首次废液位定位候选", () => {
     const input = structuredClone(fixture(CleanStage.Waste)); expect(Reflect.set(input.device.value, "platform_version", null)).toBe(true);
     expect(Reflect.set(input.task.value.progress, "dependency_versions", intakeDependencyVersions(input.device, input.task.value.progress.dependency_versions.sources))).toBe(true);
     const query = CleanPositionQueryContext.createPost(input); expect(query.command).toMatchObject({ operation: NativeOperation.State });
-    expect(query.parent.dependency_versions.sources).toEqual(input.task.value.progress.dependency_versions.sources);
+    expect(query.actionProgress.dependency_versions.sources).toEqual(input.task.value.progress.dependency_versions.sources);
     expect(() => CleanPositionQueryContext.create(input)).toThrow(CleanPositionError);
   });
 });

@@ -41,13 +41,13 @@ function step(result: EffectResult, value: Step): StepResult { return "code" in 
 function context(options: WaterDispenseExecutorOptions, request: TitrationTransferRequest) {
   const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id);
   check(task !== null && device !== null && task.value.status === TaskStatus.Running && task.value.inflight_unit === null);
-  const parent = task.value.progress;
-  check(parent?.action === ActionType.Titrate && !parent.completed && parent.pending_unit_id === null);
-  check(parent.action_id === request.identity.action_id && parent.action_index === request.identity.action_index
-    && parent.vision_session_id === request.identity.vision_session_id);
-  const transfer = parent.transfer_progress;
+  const actionProgress = task.value.progress;
+  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.pending_unit_id === null);
+  check(actionProgress.action_id === request.identity.action_id && actionProgress.action_index === request.identity.action_index
+    && actionProgress.vision_session_id === request.identity.vision_session_id);
+  const transfer = actionProgress.transfer_progress;
   check(transfer !== null && transfer.direction === request.direction && transfer.node_id === request.identity.node_id && transfer.pending_unit_id === null);
-  return { task, device, parent, transfer, now_ms: options.now() };
+  return { task, device, actionProgress, transfer, now_ms: options.now() };
 }
 type Context = ReturnType<typeof context>;
 abstract class TransferExecutors {
@@ -89,9 +89,9 @@ class TargetExecutors extends TransferExecutors {
     this.valve = new TitrationDispenseValveExecutor(options);
   }
   override locate(input: PositionTransitionInput) { return TitrationTargetPositionContext.create(input).decide(); }
-  override atDone({ parent }: Context) {
-    return parent.stage === TitrationStage.Vision || (parent.stage === TitrationStage.Refill && parent.refill_stage === RefillStage.Done
-      && parent.refill_request?.phase === RefillRequestPhase.Ready);
+  override atDone({ actionProgress }: Context) {
+    return actionProgress.stage === TitrationStage.Vision || (actionProgress.stage === TitrationStage.Refill && actionProgress.refill_stage === RefillStage.Done
+      && actionProgress.refill_request?.phase === RefillRequestPhase.Ready);
   }
 }
 class TransferRun {

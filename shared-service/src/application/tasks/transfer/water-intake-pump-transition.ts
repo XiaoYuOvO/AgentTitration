@@ -42,16 +42,16 @@ export class WaterIntakePumpReservation {
   private constructor(private readonly before: WaterIntakePumpContext, readonly unit: WaterPumpUnit, readonly reservation: WaterIntakePumpTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: WaterIntakePumpInput, fixed?: ValidatedTaskDefinition): WaterIntakePumpReservation {
-    const context = WaterIntakePumpContext.create(input, fixed), { lifecycle: { task, device, parent, path }, inventory, transfer } = context, identity = input.execution_identity;
+    const context = WaterIntakePumpContext.create(input, fixed), { lifecycle: { task, device, actionProgress, path }, inventory, transfer } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
-    const dependencies = context.dependencies(), success = { ...parent, node_index: next(parent.node_index), pending_unit_id: null,
+    const dependencies = context.dependencies(), success = { ...actionProgress, node_index: next(actionProgress.node_index), pending_unit_id: null,
       transfer_progress: { ...transfer, stage: TransferStage.Done, confirmed_steps: transfer.selected_steps }, dependency_versions: dependencies };
     const unit: WaterPumpUnit = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: transfer.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: success, dependency_versions: dependencies,
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Aspirate, source_id: transfer.source_id, batch_id: transfer.batch_id,
         calibration_id: transfer.calibration_id, calibration_version: transfer.calibration_version, requested_steps: context.command.params.delta_steps.toString(),
         destination: { kind: EffectDestinationKind.Syringe }, liquid_path_effect: LiquidPathEffect.Update }] });
-    const pending = { ...parent, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
+    const pending = { ...actionProgress, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };
     return new WaterIntakePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, { task, device, inventory }, {
       task: updatedSyringeTask(task, pending, unit, input.now_ms), device: reservedSyringeDevice(device, path), inventory: reservedInventory }, []));

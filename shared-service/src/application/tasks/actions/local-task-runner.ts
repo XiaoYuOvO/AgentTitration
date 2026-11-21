@@ -62,11 +62,13 @@ export class LocalTaskRunner {
   constructor(options: LocalTaskRunnerOptions) {
     this.options = { ...options };
     this.limit = options.max_pending ?? 128;
-    const definition = Number.isSafeInteger(this.limit) && this.limit >= 1 ? ValidatedTaskDefinition.create(options.initial_task) : undefined;
-    if (definition === undefined) throw new Error("Invalid local task runner configuration.");
-    this.definition = definition;
-    this.task = definition.current(options.initial_task)!;
+    const captured = Number.isSafeInteger(this.limit) && this.limit >= 1 ? ValidatedTaskDefinition.capture(options.initial_task) : undefined;
+    if (captured === undefined) throw new Error("Invalid local task runner configuration.");
+    this.definition = captured.definition;
+    this.task = captured.task;
   }
+
+  get currentTask(): SimulationTaskEntity { return this.task; }
 
   status(): Readonly<{ task: SimulationTaskEntity; pending: number; blocked: boolean }> {
     return { task: structuredClone(this.task), pending: this.pending, blocked: this.blocked };

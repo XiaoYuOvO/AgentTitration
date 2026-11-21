@@ -43,11 +43,11 @@ export class TitrationVisionSession {
         return existing.promise;
       }
       const current = this.#options.read(request.task_id); requireVision(current !== null);
-      const context = TitrationVisionContext.forDelivery(current), parent = context.progress;
+      const context = TitrationVisionContext.forDelivery(current), actionProgress = context.progress;
       requireVision(validId(request.binding_id).valid && request.task_id === context.task.entity_id
-        && request.expected_task_version === context.task.value.task_version && request.identity.action_id === parent.action_id
-        && request.identity.action_index === parent.action_index && request.identity.node_id === parent.node_id
-        && request.identity.vision_session_id === parent.vision_session_id, Code.InvalidInput);
+        && request.expected_task_version === context.task.value.task_version && request.identity.action_id === actionProgress.action_id
+        && request.identity.action_index === actionProgress.action_index && request.identity.node_id === actionProgress.node_id
+        && request.identity.vision_session_id === actionProgress.vision_session_id, Code.InvalidInput);
       const session: Session = { request, context, controller: new AbortController(), deadline_ms: this.#options.clock.monotonicNow() + this.#options.vision_ready_timeout_ms,
         binding: null, phase: VisionSessionPhase.Loading, error: null, value: null, promise: Promise.resolve().then(() => this.#run(session)) };
       this.#session = session; return session.promise;

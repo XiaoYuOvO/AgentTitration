@@ -16,7 +16,7 @@ const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.fr
 });
 function queryStage(stage: CleanStage): stage is QueryStage { return Object.hasOwn(selectors, stage); }
 export class StandaloneCleanPositionQueryContext extends PositionQueryContext<Progress> {
-  private constructor(input: PositionTransitionInput, parent: Progress, selector: PositionQuerySelector) { super(input, parent, selector); }
+  private constructor(input: PositionTransitionInput, actionProgress: Progress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
   protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, []); }
   static create(input: PositionTransitionInput): StandaloneCleanPositionQueryContext {
     const context = StandaloneCleanPositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });

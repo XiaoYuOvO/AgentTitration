@@ -7,7 +7,7 @@ import { cleanParallelBinding, createCleanParallelFacts } from "./clean-parallel
 import { createPostCleanParallelContext, postCleanParallelPumpRuntime } from "./post-clean-parallel-pump.js";
 import { waterPositionExecution } from "./water-position.js";
 
-export function createPostCleanLiftAfterContext(independent = false, cycles = 1) {
+export function createPostCleanPostLiftContext(independent = false, cycles = 1) {
   const input = structuredClone(createPostCleanParallelContext(independent)), parent = input.task.value.progress;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Post-clean required.");
   Reflect.set(parent.clean_progress, "cycle_count", cycles);
@@ -18,7 +18,7 @@ export function createPostCleanLiftAfterContext(independent = false, cycles = 1)
   return { ...input, task: changes[0].replacement, device: changes[1].replacement, now_ms: 38000, execution_identity: waterPositionExecution,
     inventories: input.inventories.map(entry => entry.entity_id === changes[2].entity_id ? changes[2].replacement : entry) };
 }
-export async function postCleanLiftAfterRuntime(independent = false, at_lift = true, cycles = 1, zero_lift = false) {
+export async function postCleanPostLiftRuntime(independent = false, at_lift = true, cycles = 1, zero_lift = false) {
   const env = await postCleanParallelPumpRuntime({ independent, post_clean_count: cycles, zero_lift });
   async function toLift() { const result = await new PostCleanParallelPumpExecutor(env.options).execute(env.request());
     if (result.status !== WaterPumpExecutionStatus.Succeeded) throw new Error(`Post-clean parallel failed: ${result.code}`); }

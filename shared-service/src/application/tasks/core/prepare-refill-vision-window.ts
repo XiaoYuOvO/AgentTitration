@@ -25,44 +25,44 @@ export type SavedRefillValve = Readonly<{ draft: SimulationValveEffectDraft; rec
 const validCommit = createValidator(RefillVisionWindowDraftSchema);
 const validValve = createValidator(SimulationValveEffectDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
-function readyParent(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
+function readyActionProgress(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
   check(validValve(valve.draft).valid && valve.draft.payload.phase === EffectCommitPhase.Settle);
   check(matchesPublishedEntity(input.task, valve.draft.changes[0].replacement) && matchesPublishedEntity(input.device, valve.draft.changes[1].replacement));
   check(valve.receipt.storage_epoch === refill.receipt.storage_epoch && valve.receipt.record_seq > refill.receipt.record_seq);
-  const parent = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
-  check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Refill && parent.refill_stage === RefillStage.Done);
-  check(parent.transfer_progress?.stage === TransferStage.Done && parent.refill_request?.phase === RefillRequestPhase.Ready);
-  check(started?.action === parent.action && started.refill_request !== null && parent.node_id === started.node_id
-    && parent.used_steps === started.used_steps && parent.budget_nl === started.budget_nl);
-  check(sameValue(parent.refill_request, { ...started.refill_request, phase: RefillRequestPhase.Ready }));
-  return { parent, transfer: parent.transfer_progress, request: parent.refill_request };
+  const actionProgress = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
+  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.Refill && actionProgress.refill_stage === RefillStage.Done);
+  check(actionProgress.transfer_progress?.stage === TransferStage.Done && actionProgress.refill_request?.phase === RefillRequestPhase.Ready);
+  check(started?.action === actionProgress.action && started.refill_request !== null && actionProgress.node_id === started.node_id
+    && actionProgress.used_steps === started.used_steps && actionProgress.budget_nl === started.budget_nl);
+  check(sameValue(actionProgress.refill_request, { ...started.refill_request, phase: RefillRequestPhase.Ready }));
+  return { actionProgress, transfer: actionProgress.transfer_progress, request: actionProgress.refill_request };
 }
-function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: ReturnType<typeof readyParent>) {
-  const { parent, transfer, request } = ready;
+function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: ReturnType<typeof readyActionProgress>) {
+  const { actionProgress, transfer, request } = ready;
   const mechanical = TitrationDispenseValveContext.create({ ...input, task: { ...input.task, value: { ...input.task.value,
-    progress: { ...parent, refill_stage: RefillStage.DispenseValve, refill_request: { ...request, phase: RefillRequestPhase.Refilling },
+    progress: { ...actionProgress, refill_stage: RefillStage.DispenseValve, refill_request: { ...request, phase: RefillRequestPhase.Refilling },
       transfer_progress: { ...transfer, stage: TransferStage.Valve } } } } });
   const output = input.device.value.liquid_path.valve.output_us;
   check(output.knowledge === StateCertainty.Known && output.value === mechanical.command.params.pulse_width_us, Code.PreconditionFailed);
-  const { definition, target_tube } = mechanical.target, action = definition.plan.move_list[parent.action_index];
-  check(action?.action === parent.action);
+  const { definition, target_tube } = mechanical.target, action = definition.plan.move_list[actionProgress.action_index];
+  check(action?.action === actionProgress.action);
   const project = fixedTitrationProject(definition, action), original = refill.commit.payload.binding;
-  check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === parent.action_id
-    && original.action_index === parent.action_index && original.vision_session_id === parent.vision_session_id && original.plan_revision === parent.plan_revision);
+  check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === actionProgress.action_id
+    && original.action_index === actionProgress.action_index && original.vision_session_id === actionProgress.vision_session_id && original.plan_revision === actionProgress.plan_revision);
   check(original.target_tube === target_tube && original.vision_project_id === project.vision_project_id
     && original.vision_project_version === project.vision_project_version && original.project_hash === project.content_hash);
-  requireExecutableVisionWindow(input, parent, definition);
+  requireExecutableVisionWindow(input, actionProgress, definition);
   return original;
 }
 export function prepareRefillVisionWindowCommit(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve, identity: VisionWindowIdentity): RefillVisionWindowDraft {
-  const ready = readyParent(input, refill, valve), { parent, request } = ready;
+  const ready = readyActionProgress(input, refill, valve), { actionProgress, request } = ready;
   const original = checkMechanical(input, refill, ready);
   const { task, device } = input, binding = { ...original, task_version: task.value.task_version, device_version: device.version, progress_seq: task.value.progress_seq };
   const date = new Date(Math.max(identity.now_ms, Date.parse(task.value.updated_at)));
   check(Number.isFinite(date.getTime()), Code.InvalidInput);
   const replacement = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version),
-    progress_seq: next(task.value.progress_seq), updated_at: date.toISOString(), progress: { ...parent, stage: TitrationStage.Vision,
-      node_index: next(parent.node_index), refill_request: null, refill_stage: null, dose_epoch: identity.dose_epoch } } };
+    progress_seq: next(task.value.progress_seq), updated_at: date.toISOString(), progress: { ...actionProgress, stage: TitrationStage.Vision,
+      node_index: next(actionProgress.node_index), refill_request: null, refill_stage: null, dose_epoch: identity.dose_epoch } } };
   const checked = validCommit({ event_type: JournalEventType.VisionContextCommitted, commit_id: identity.commit_id,
     correlation: { task_id: task.entity_id, action_id: binding.action_id, vision_session_id: binding.vision_session_id, operation_id: identity.operation_id },
     payload: { operation: VisionContextOperation.RefillWindow, action_result: null, binding, refill_request_id: request.request_id,

@@ -8,14 +8,14 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import { prepareAddBatchFinish } from "../../src/application/tasks/transfer/add-batch-finish.js";
 import { prepareAddBatchFinishCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
 import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { PostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { AddDispenseLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { fixtureId } from "./action-context.js";
 import { createAddBatchFinishContext } from "./add-batch-finish.js";
-import { createPostCleanLiftAfterContext } from "./post-clean-lift-after.js";
+import { createPostCleanPostLiftContext } from "./post-clean-lift-after.js";
 import { createAddTargetPositionObservation } from "./add-target-position.js";
 import { waterPositionBinding } from "./water-position.js";
 import { createWaterValveContext } from "./water-valve.js";
@@ -33,7 +33,7 @@ export function createAddCompletionContext(clean = false) {
       plan: { ...base.task.value.plan, move_list: base.task.value.plan.move_list.map(action => action.action === ActionType.Add ? { ...action, post_clean_count: 0 } : action) } } };
     return { ...base, task: prepareAddBatchFinish({ ...base, task }, null).changes[0].replacement, now_ms: 40000 };
   }
-  const input = createPostCleanLiftAfterContext(true), reservation = CleanPositionReservation.createPostLift(input), [task, device] = reservation.reservation.changes;
+  const input = createPostCleanPostLiftContext(true), reservation = CleanPositionReservation.createPostLift(input), [task, device] = reservation.reservation.changes;
   const settled = reservation.settle({ ...input, task: task.replacement, device: device.replacement, now_ms: 39000 }, waterPositionBinding, createAddTargetPositionObservation(reservation), fixtureId(8200));
   return { ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, now_ms: 40000 };
 }
@@ -58,7 +58,7 @@ export async function addCompletionRuntime(cycles = 0, following_wait = false) {
       for (let index = 1; index < cycles; index += 1) {
         if ((await env.writer.commit(env.cycleCandidate())).status !== WriteStatus.Durable) throw new Error("Cycle required."); await env.runCycle();
       }
-      if ((await new PostCleanLiftAfterExecutor(env.options).execute(env.request())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Final lift required.");
+      if ((await new PostCleanPostLiftExecutor(env.options).execute(env.request())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Final lift required.");
       return env;
     } catch (error) { await env.port.close(); throw error; }
   }

@@ -4,7 +4,7 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { DropwisePostCleanContext } from "../../actions/dropwise-post-clean-context.js";
 import { DropwisePostCleanPositionContext } from "../../actions/dropwise-post-clean-position.js";
-import { DropwisePostCleanLiftAfterContext } from "../../actions/dropwise-post-clean-lift-after.js";
+import { DropwisePostCleanPostLiftContext } from "../../actions/dropwise-post-clean-lift-after.js";
 import { TransferPositionError } from "../../actions/position-motion.js";
 import type { PositionMotionDecision } from "../../actions/position-motion.js";
 import { DropwiseCompletionContext } from "../transfer/dropwise-completion-context.js";
@@ -31,14 +31,14 @@ class ParallelReader extends Reader { override capture(input: DropwiseCompletion
 class LiftReader extends Reader {
   override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition) {
     const clean = input.task.value.progress?.action === ActionType.Dropwise ? input.task.value.progress.clean_progress : null; check(clean !== null);
-    return clean.cycle_index + 1 < clean.cycle_count ? DropwisePostCleanContext.createCycle(input, fixed) : DropwisePostCleanContext.createLiftAfter(input, fixed);
+    return clean.cycle_index + 1 < clean.cycle_count ? DropwisePostCleanContext.createCycle(input, fixed) : DropwisePostCleanContext.createPostLift(input, fixed);
   }
-  override position(context: Captured) { return DropwisePostCleanLiftAfterContext.fromParent(context).decide(); }
+  override position(context: Captured) { return DropwisePostCleanPostLiftContext.fromParent(context).decide(); }
 }
 class DoneReader extends Reader {
   override capture(input: DropwiseCompletionInput, fixed: ValidatedTaskDefinition): Captured {
-    const context = DropwiseCompletionContext.create(input, fixed), clean = context.parent.clean_progress; check(clean !== null);
-    return { definition: context.definition, task: context.task, device: context.device, progress: context.parent, clean };
+    const context = DropwiseCompletionContext.create(input, fixed), clean = context.actionProgress.clean_progress; check(clean !== null);
+    return { definition: context.definition, task: context.task, device: context.device, progress: context.actionProgress, clean };
   }
 }
 const positioning = new PositionReader(), intake = new IntakeReader();
@@ -61,9 +61,9 @@ export class DropwisePostCleanDriverContext {
   }
   static read(options: DropwisePostCleanDriverOptions, request: DropwisePostCleanDriverRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): DropwisePostCleanDriverContext {
     const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
-    const parent = task.value.progress; check(parent?.action === ActionType.Dropwise && !parent.completed && parent.clean_progress !== null);
+    const actionProgress = task.value.progress; check(actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.clean_progress !== null);
     let current: Captured;
-    try { current = readers[parent.clean_progress.stage].capture({ task, device, now_ms: options.now() }, fixed); }
+    try { current = readers[actionProgress.clean_progress.stage].capture({ task, device, now_ms: options.now() }, fixed); }
     catch (error) { if (error instanceof DropwiseIntakeError) throw new CleanDriverError(Code.InvalidState); throw error; }
     check(current.progress.action_id === request.identity.action_id && current.progress.action_index === request.identity.action_index && current.clean.node_id === request.identity.node_id);
     return new DropwisePostCleanDriverContext(current, options.now());

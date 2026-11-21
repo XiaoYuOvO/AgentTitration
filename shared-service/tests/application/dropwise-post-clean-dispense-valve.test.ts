@@ -34,7 +34,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
     const source = input.task.value.snapshot.sources.find(entry => entry.source_id === input.task.value.snapshot.bindings.syringe_clean);
     const stock = input.inventories.find(entry => entry.entity_id === source?.source_id);
     if (!source || !stock) throw new Error("Clean source and inventory required.");
-    expect(common.progress).toEqual(context.parent); expect(common.clean).toEqual(context.clean); expect(common.task).toEqual(context.task); expect(common.device).toEqual(context.device);
+    expect(common.progress).toEqual(context.actionProgress); expect(common.clean).toEqual(context.clean); expect(common.task).toEqual(context.task); expect(common.device).toEqual(context.device);
     expect(sources).toEqual([{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version, inventory_id: stock.entity_id, inventory_version: stock.version }]);
     expect(context.dependencies()).toEqual(intakeDependencyVersions(input.device, sources)); expect(context.command).toEqual(reservation.unit.command);
     expect(dropwisePostCleanDispenseValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Valve]);

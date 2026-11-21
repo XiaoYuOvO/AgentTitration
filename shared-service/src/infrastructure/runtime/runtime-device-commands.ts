@@ -4,7 +4,7 @@ import type { NativeCommandDescription } from "../../../../contracts/src/device.
 import { TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { NativeResult } from "../../../../contracts/src/device-results.js";
 import { DeviceStateEvidenceSchema, DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
-import { SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
+import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { SendIntentPayload } from "../../../../contracts/src/journal.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { prepareDeviceStateOperation } from "../../application/device/prepare-device-state-operation.js";
@@ -62,6 +62,8 @@ export class RuntimeDeviceCommands {
     } finally { unsubscribe(); }
   }
   private async publish(saved: Saved, operation: DeviceStateOperation): Promise<boolean> {
+    const { kind } = saved.fact.observation;
+    if (kind !== ObservationKind.Terminal && kind !== ObservationKind.SystemState && kind !== ObservationKind.ResourceState) return false;
     const { event_id, ...fact } = saved.fact, evidence = validateEvidence({ event_id, fact });
     if (!evidence.valid) return false;
     const { writer, device_id } = this.options;

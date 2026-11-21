@@ -7,16 +7,16 @@ import { requireValve as check, ValveContextErrorCode as Code } from "./valve-co
 import { CleanValveContextBase } from "./clean-valve-context-base.js";
 
 export class DropwisePostCleanIntakeValveContext extends CleanValveContextBase<DropwisePostCleanContext> {
-  get parent() { return this.current.progress; }
+  get actionProgress() { return this.current.progress; }
   get clean() { return this.current.clean; }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanIntakeValveContext {
-    const context = DropwisePostCleanContext.createIntake(input, fixed), { device, progress: parent, definition, clean } = context;
+    const context = DropwisePostCleanContext.createIntake(input, fixed), { device, progress: actionProgress, definition, clean } = context;
     check(clean.stage === CleanStage.IntakeValve);
     const contents = device.value.liquid_path.syringe_contents;
     check(contents.knowledge === StateCertainty.Known && BigInt(contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
     const configuration = definition.snapshot.actions.post_clean;
     const valve = new DropwisePostCleanIntakeValveContext(context, clean.waste_id, configuration.intake_us,
-      configuration.valve_settle_ms, parent.dependency_versions.sources);
+      configuration.valve_settle_ms, actionProgress.dependency_versions.sources);
     Object.freeze(valve);
     return valve;
   }

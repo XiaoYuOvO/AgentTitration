@@ -18,15 +18,15 @@ const validCommit = createValidator(TitrationFinalReviewResolutionDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
 function unresolvedReview(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput) {
   check(matchesPublishedEntity(task, saved.commit.changes[0].replacement));
-  const value = task.value, parent = value.progress;
+  const value = task.value, actionProgress = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.FinalReview && parent.endpoint === null);
-  check(parent.final_review !== null && parent.final_review.conclusion === null && parent.final_review.final_review_id === input.final_review_id);
-  check(parent.dose_epoch === null && parent.pending_unit_id === null && parent.active_segment === null && parent.reserved_steps === "0");
-  const start = Date.parse(value.updated_at), deadline = Date.parse(parent.final_review.deadline_at);
+  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.FinalReview && actionProgress.endpoint === null);
+  check(actionProgress.final_review !== null && actionProgress.final_review.conclusion === null && actionProgress.final_review.final_review_id === input.final_review_id);
+  check(actionProgress.dose_epoch === null && actionProgress.pending_unit_id === null && actionProgress.active_segment === null && actionProgress.reserved_steps === "0");
+  const start = Date.parse(value.updated_at), deadline = Date.parse(actionProgress.final_review.deadline_at);
   check(Number.isSafeInteger(input.now_ms) && input.now_ms >= start);
   check(input.outcome === FinalReviewOutcome.Timeout ? input.now_ms >= deadline : input.now_ms < deadline);
-  return { parent, review: parent.final_review };
+  return { actionProgress, review: actionProgress.final_review };
 }
 type Review = ReturnType<typeof unresolvedReview>;
 type Transition = Pick<SimulationTaskEntity["value"], "progress" | "status" | "pause">;
@@ -35,21 +35,21 @@ abstract class Resolution {
 }
 class BudgetPause extends Resolution {
   constructor(private readonly conclusion: TitrationConclusion.NeedsMore | null) { super(); }
-  override transition({ parent, review }: Review, input: FinalReviewResolutionInput): Transition {
+  override transition({ actionProgress, review }: Review, input: FinalReviewResolutionInput): Transition {
     const pause_id = input.pause_id;
     check(pause_id !== null);
-    return { status: TaskStatus.Paused, progress: { ...parent, final_review: { ...review, conclusion: this.conclusion } },
-      pause: { pause_id, action_id: parent.action_id, reason: PauseReason.BudgetExhausted, locked: false, reconciliation_id: null,
+    return { status: TaskStatus.Paused, progress: { ...actionProgress, final_review: { ...review, conclusion: this.conclusion } },
+      pause: { pause_id, action_id: actionProgress.action_id, reason: PauseReason.BudgetExhausted, locked: false, reconciliation_id: null,
         allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.ReviseBudget],
-        required_items: [{ kind: TaskRequirementKind.BudgetRevision, action_id: parent.action_id, plan_revision: parent.plan_revision }] } };
+        required_items: [{ kind: TaskRequirementKind.BudgetRevision, action_id: actionProgress.action_id, plan_revision: actionProgress.plan_revision }] } };
   }
 }
 class CompletedReview extends Resolution {
-  override transition({ parent, review }: Review, input: FinalReviewResolutionInput, saved: SavedFinalReviewStart): Transition {
+  override transition({ actionProgress, review }: Review, input: FinalReviewResolutionInput, saved: SavedFinalReviewStart): Transition {
     check(input.pause_id === null);
-    return { status: TaskStatus.Running, pause: null, progress: { ...parent, stage: TitrationStage.Residue,
+    return { status: TaskStatus.Running, pause: null, progress: { ...actionProgress, stage: TitrationStage.Residue,
       final_review: { ...review, conclusion: TitrationConclusion.Completed }, endpoint: { conclusion: TitrationConclusion.Completed,
-        event_id: input.commit_id, vision_session_id: parent.vision_session_id, plan_revision: parent.plan_revision,
+        event_id: input.commit_id, vision_session_id: actionProgress.vision_session_id, plan_revision: actionProgress.plan_revision,
         binding_id: saved.commit.payload.binding.binding_id } } };
   }
 }

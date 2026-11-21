@@ -1,15 +1,14 @@
-import type { DropwiseProgress } from "../../../contracts/src/action-progress.js";
+import type { ActiveDropwiseProgress } from "./active-action-progress.js";
 import { portionSteps } from "./numeric.js";
 
-type Parent = Extract<DropwiseProgress, { completed: false }>;
-export function dropwisePreparationDeadlineMatches(parent: Parent): boolean {
-  const pending = parent.portion_index > 0 && parent.portion_delivered_steps === "0";
-  return pending ? parent.deadline_at !== null && Number.isSafeInteger(Date.parse(parent.deadline_at)) : parent.deadline_at === null;
+export function dropwisePreparationDeadlineMatches(actionProgress: ActiveDropwiseProgress): boolean {
+  const pending = actionProgress.portion_index > 0 && actionProgress.portion_delivered_steps === "0";
+  return pending ? actionProgress.deadline_at !== null && Number.isSafeInteger(Date.parse(actionProgress.deadline_at)) : actionProgress.deadline_at === null;
 }
-export function dropwisePortionMatches(parent: Parent, total: bigint, count: number): boolean {
-  if (!Number.isSafeInteger(count) || count <= 0 || parent.portion_index < 0 || !Number.isSafeInteger(parent.portion_index)
-    || parent.portion_index >= count || total < BigInt(count) || parent.total_steps !== total.toString()) return false;
-  const selected = portionSteps(total, count, parent.portion_index), delivered = BigInt(parent.portion_delivered_steps);
-  return parent.portion_steps === selected.toString() && delivered < selected
-    && BigInt(parent.delivered_steps) === BigInt(parent.portion_index) * total / BigInt(count) + delivered;
+export function dropwisePortionMatches(actionProgress: ActiveDropwiseProgress, total: bigint, count: number): boolean {
+  if (!Number.isSafeInteger(count) || count <= 0 || actionProgress.portion_index < 0 || !Number.isSafeInteger(actionProgress.portion_index)
+    || actionProgress.portion_index >= count || total < BigInt(count) || actionProgress.total_steps !== total.toString()) return false;
+  const selected = portionSteps(total, count, actionProgress.portion_index), delivered = BigInt(actionProgress.portion_delivered_steps);
+  return actionProgress.portion_steps === selected.toString() && delivered < selected
+    && BigInt(actionProgress.delivered_steps) === BigInt(actionProgress.portion_index) * total / BigInt(count) + delivered;
 }

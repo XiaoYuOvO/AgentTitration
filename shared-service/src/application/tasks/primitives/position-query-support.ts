@@ -60,7 +60,7 @@ export function requirePositionQueryReady(input: PositionTransitionInput): void 
   check(queryReady(input.device.value), WaterPositionErrorCode.PreconditionFailed);
 }
 export abstract class PositionQueryContext<P extends ActionProgress = ActionProgress> {
-  protected constructor(readonly input: PositionTransitionInput, readonly parent: P, private readonly selector: PositionQuerySelector) {
+  protected constructor(readonly input: PositionTransitionInput, readonly actionProgress: P, private readonly selector: PositionQuerySelector) {
     check(selector.missing(input), WaterPositionErrorCode.PreconditionFailed); Object.freeze(this);
   }
   protected abstract dependencies(device: SimulationDeviceEntity): DependencyVersions;
@@ -74,7 +74,7 @@ export abstract class PositionQueryContext<P extends ActionProgress = ActionProg
     check(deviceStateCommandMatches(this.command, evidence.value.fact.observation, this.input.device.value), WaterPositionErrorCode.InvalidFact);
     const deviceDraft = prepareDeviceStateCommit({ device: this.input.device, evidence: evidence.value, commit_id: identity.commit_id });
     const device = deviceDraft.changes[0].replacement, { task, now_ms } = this.input;
-    const progress = { ...this.parent, dependency_versions: this.dependencies(device) };
+    const progress = { ...this.actionProgress, dependency_versions: this.dependencies(device) };
     const checked = validDraft({ event_type: JournalEventType.TaskPositionRefreshed, commit_id: identity.commit_id,
       correlation: { ...trace, task_id: task.entity_id, action_id: progress.action_id, unit_id: identity.unit_id,
         operation_id: fact.operation_id, communication_generation: fact.originating_communication_generation, pico_request_id: fact.pico_request_id },

@@ -1,5 +1,5 @@
+import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import type { TitrationProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
@@ -27,30 +27,29 @@ import { intakeDependencyVersions } from "../../actions/water-transfer-dependenc
 import { TitrationIntakeError, TitrationIntakeErrorCode as Code, requireTitrationIntake as check } from "./titration-intake-context.js";
 
 export type TitrationTargetInput = TitrationSourceInput & Readonly<{ now_ms: number }>;
-type Parent = Extract<TitrationProgress, { completed: false }>;
 type TargetPosition = ResolvedTransferPosition & Readonly<{ location: Extract<ResolvedTransferPosition["location"], { kind: TransferLocationKind.Target }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
-function fixedParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent): void {
+function fixedActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, actionProgress: ActiveTitrationProgress): void {
   try {
-    if (parent.stage === TitrationStage.Refill) { requireTitrationRefillSourceState(task, definition, parent); return; }
-    const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
-      node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
-    check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
-      dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
-    requireInitialTitrationBudget(task, definition, parent);
+    if (actionProgress.stage === TitrationStage.Refill) { requireTitrationRefillSourceState(task, definition, actionProgress); return; }
+    const initial = initialTitrationProgress(definition, { action_id: actionProgress.action_id, action_index: actionProgress.action_index,
+      node_id: actionProgress.node_id, vision_session_id: actionProgress.vision_session_id }, task.value.plan_revision);
+    check(sameValue(actionProgress, { ...initial, stage: actionProgress.stage, node_index: actionProgress.node_index,
+      dependency_versions: actionProgress.dependency_versions, transfer_progress: actionProgress.transfer_progress }));
+    requireInitialTitrationBudget(task, definition, actionProgress);
   } catch (error) { if (error instanceof TitrationInspectionError || error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
-  fixedParent(task, definition, parent); return { parent, action };
+  check(action?.action === ActionType.Titrate && actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
+  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null);
+  fixedActionProgress(task, definition, actionProgress); return { actionProgress, action };
 }
-abstract class TargetEntry { abstract verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition, parent: Parent): void; }
+abstract class TargetEntry { abstract verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition, actionProgress: ActiveTitrationProgress): void; }
 class ExistingTargetEntry extends TargetEntry {
-  override verify(_input: TitrationTargetInput, _definition: ValidatedTaskDefinition, parent: Parent): void {
-    check(parent.node_index === 1 && parent.transfer_progress === null && parent.dependency_versions.sources.length === 0);
+  override verify(_input: TitrationTargetInput, _definition: ValidatedTaskDefinition, actionProgress: ActiveTitrationProgress): void {
+    check(actionProgress.node_index === 1 && actionProgress.transfer_progress === null && actionProgress.dependency_versions.sources.length === 0);
   }
 }
 class CompletedIntakeEntry extends TargetEntry {
@@ -94,23 +93,23 @@ function timestamp(task: SimulationTaskEntity, now_ms: number): string {
 }
 export class TitrationTargetContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
+    readonly actionProgress: ActiveTitrationProgress, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: TitrationTargetInput, fixed?: ValidatedTaskDefinition): TitrationTargetContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition);
-    check(isTargetStage(parent.stage)); entries[parent.stage].verify({ ...copied, now_ms: input.now_ms }, definition, parent);
+    const copied = { task, device: immutableCopy(input.device) }, { actionProgress, action } = currentActionProgress(copied.task, definition);
+    check(isTargetStage(actionProgress.stage)); entries[actionProgress.stage].verify({ ...copied, now_ms: input.now_ms }, definition, actionProgress);
     const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
     check(source !== undefined, Code.PreconditionFailed); readyDevice(copied.device); readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
-    const contents = path.syringe_contents.value, captured = parent.dependency_versions;
+    const contents = path.syringe_contents.value, captured = actionProgress.dependency_versions;
     check(contents.source_id === source.source_id && contents.batch_id === source.batch_id
       && BigInt(contents.volume_nl.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator)
       && wholeStepsIn(contents.volume_nl, nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE)) > 0n, Code.PreconditionFailed);
     check(sameValue(captured, intakeDependencyVersions(copied.device, captured.sources)) && captured.sources.length <= 1
       && captured.sources.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id && entry.source_version === source.version && entry.inventory_id === source.source_id), Code.PreconditionFailed);
-    return new TitrationTargetContext(definition, copied.task, copied.device, parent, source, targetFor(definition, action.target_tube), input.now_ms, timestamp(task, input.now_ms));
+    return new TitrationTargetContext(definition, copied.task, copied.device, actionProgress, source, targetFor(definition, action.target_tube), input.now_ms, timestamp(task, input.now_ms));
   }
-  dependencies() { return intakeDependencyVersions(this.device, this.parent.dependency_versions.sources); }
+  dependencies() { return intakeDependencyVersions(this.device, this.actionProgress.dependency_versions.sources); }
 }

@@ -18,34 +18,34 @@ const validCommit = createValidator(TitrationFinalReviewStartDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition {
   if (!condition) throw new TitrationSegmentError(code);
 }
-function requireExhaustedBudget(input: Input, parent: ReturnType<typeof settledVisionBasis>["parent"], definition: ValidatedTaskDefinition): void {
+function requireExhaustedBudget(input: Input, actionProgress: ReturnType<typeof settledVisionBasis>["actionProgress"], definition: ValidatedTaskDefinition): void {
   const calibration = definition.snapshot.calibrations.SYRINGE;
   const budgets = input.task.value.budgets;
-  const budget = budgets.find(entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
-  check(budget !== undefined && budget.budget_nl === parent.budget_nl && budget.used_steps === parent.used_steps);
+  const budget = budgets.find(entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
+  check(budget !== undefined && budget.budget_nl === actionProgress.budget_nl && budget.used_steps === actionProgress.used_steps);
   check(budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version);
   check(budgets.every(entry => entry.reserved_steps === "0"));
   const minimum = quantizeVolumeNl(minimumRequestNl(calibration), calibration);
-  const remaining = remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration);
+  const remaining = remainingBudgetSteps(BigInt(actionProgress.budget_nl), BigInt(actionProgress.used_steps), 0n, calibration);
   check(remaining < minimum);
 }
 export function prepareTitrationFinalReview(input: Input, saved: SavedTitrationSegment, identity: Identity): TitrationFinalReviewStartDraft {
-  const { settled, parent } = settledVisionBasis(input, saved);
+  const { settled, actionProgress } = settledVisionBasis(input, saved);
   const definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
-  check([parent.refill_request, parent.refill_stage, parent.final_review, parent.endpoint, parent.clean_progress].every(value => value === null));
-  requireExhaustedBudget(input, parent, definition);
+  check([actionProgress.refill_request, actionProgress.refill_stage, actionProgress.final_review, actionProgress.endpoint, actionProgress.clean_progress].every(value => value === null));
+  requireExhaustedBudget(input, actionProgress, definition);
   const { task } = input, binding = settled.commit.payload.binding;
   const start = new Date(Math.max(identity.now_ms, Date.parse(task.value.updated_at)));
   const deadline = new Date(start.getTime() + definition.snapshot.actions.vision_final_review_timeout_ms);
   check(Number.isFinite(deadline.getTime()), Code.InvalidInput);
   const replacement = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version),
-    progress_seq: next(task.value.progress_seq), updated_at: start.toISOString(), progress: { ...parent, stage: TitrationStage.FinalReview,
-      node_index: next(parent.node_index), final_review: { final_review_id: identity.final_review_id, progress_seq: task.value.progress_seq,
+    progress_seq: next(task.value.progress_seq), updated_at: start.toISOString(), progress: { ...actionProgress, stage: TitrationStage.FinalReview,
+      node_index: next(actionProgress.node_index), final_review: { final_review_id: identity.final_review_id, progress_seq: task.value.progress_seq,
         deadline_at: deadline.toISOString(), conclusion: null } } } };
   const event = settled.receipt.event_id;
   const checked = validCommit({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
-    correlation: { task_id: task.entity_id, action_id: parent.action_id, vision_session_id: parent.vision_session_id, operation_id: identity.operation_id },
+    correlation: { task_id: task.entity_id, action_id: actionProgress.action_id, vision_session_id: actionProgress.vision_session_id, operation_id: identity.operation_id },
     payload: { operation: TitrationLifecycleOperation.BeginFinalReview, action_result: null, binding,
       segment_request_id: settled.commit.payload.request.request_id, settlement_event_id: event, final_review_id: identity.final_review_id, now_ms: identity.now_ms },
     input_event_ids: [event], settlement_keys: [`vision/settlement/${event}/final_review`],

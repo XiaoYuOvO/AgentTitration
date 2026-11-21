@@ -16,12 +16,12 @@ import type { StandaloneCleanCompletionInput } from "./standalone-clean-completi
 export type StandaloneCleanCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; correlation: Correlation }>;
 const validId = createValidator(Uuid), validDraft = createValidator(SimulationCleanCompletionDraftSchema);
 export function completeStandaloneCleanTaskCommit(input: StandaloneCleanCompletionInput, identity: StandaloneCleanCompletionIdentity): SimulationCleanCompletionDraft {
-  const { before: { task, device, progress: parent, definition }, path, timestamp } = StandaloneCleanCompletionContext.create(input);
+  const { before: { task, device, progress: actionProgress, definition }, path, timestamp } = StandaloneCleanCompletionContext.create(input);
   check([identity.commit_id, identity.operation_id, identity.completion_event_id].every(value => validId(value).valid));
   const completedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
-    liquid_path: { ...path, invalidated_by: null, last_source: null, version: next(path.version), last_completed_action: { action: ActionType.Clean, action_id: parent.action_id, event_id: identity.completion_event_id },
+    liquid_path: { ...path, invalidated_by: null, last_source: null, version: next(path.version), last_completed_action: { action: ActionType.Clean, action_id: actionProgress.action_id, event_id: identity.completion_event_id },
       skip_basis: null, evidence_ids: [...new Set([...path.evidence_ids, identity.completion_event_id])] } } };
-  const progress = { ...parent, completed: true, node_index: next(parent.node_index), dependency_versions: parallelPumpDependencyVersions(completedDevice, parent.dependency_versions.sources) };
+  const progress = { ...actionProgress, completed: true, node_index: next(actionProgress.node_index), dependency_versions: parallelPumpDependencyVersions(completedDevice, actionProgress.dependency_versions.sources) };
   const action_result = { schema_version: 1, completed_at: timestamp, progress, evidence_ids: [identity.completion_event_id] };
   const last = task.value.action_index === definition.plan.move_list.length - 1;
   const completedTask = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),
@@ -29,7 +29,7 @@ export function completeStandaloneCleanTaskCommit(input: StandaloneCleanCompleti
     progress: last ? progress : null, finished_at: last ? timestamp : null } };
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validDraft({ event_type: JournalEventType.EffectCommitted, commit_id: identity.commit_id,
-    correlation: { ...trace, task_id: task.entity_id, action_id: parent.action_id, operation_id: identity.operation_id }, input_event_ids: [], settlement_keys: [],
+    correlation: { ...trace, task_id: task.entity_id, action_id: actionProgress.action_id, operation_id: identity.operation_id }, input_event_ids: [], settlement_keys: [],
     changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id, expected_version: task.version, replacement: completedTask },
       { entity_kind: device.entity_kind, entity_id: device.entity_id, expected_version: device.version, replacement: completedDevice }],
     payload: { operation: SimulationEffectOperation.CleanComplete, phase: null, action_result, device_id: device.entity_id, expected_device_version: device.version,

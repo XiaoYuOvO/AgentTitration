@@ -44,8 +44,8 @@ function residuePause(device: SimulationDeviceEntity["value"], action_id: string
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
 export function prepareTitrationResidue(input: Input, saved: SavedFinalReviewResolution, identity: TitrationResidueIdentity): TitrationResidueDraft {
-  const { task, device } = input, parent = confirmedEndpoint(input, saved);
-  const pause = residuePause(device.value, parent.action_id, identity.pause_id);
+  const { task, device } = input, actionProgress = confirmedEndpoint(input, saved);
+  const pause = residuePause(device.value, actionProgress.action_id, identity.pause_id);
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
   const endpoint = saved.receipt.event_id;
   const checked = validate({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
@@ -57,7 +57,7 @@ export function prepareTitrationResidue(input: Input, saved: SavedFinalReviewRes
       replacement: { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version),
         progress_seq: next(task.value.progress_seq), updated_at: new Date(identity.now_ms).toISOString(),
         status: pause === null ? TaskStatus.Running : TaskStatus.Paused, pause,
-        progress: { ...parent, stage: pause === null ? TitrationStage.PostClean : TitrationStage.Residue, node_index: next(parent.node_index) } } } }] });
+        progress: { ...actionProgress, stage: pause === null ? TitrationStage.PostClean : TitrationStage.Residue, node_index: next(actionProgress.node_index) } } } }] });
   check(checked.valid);
   return immutableCopy(checked.value);
 }

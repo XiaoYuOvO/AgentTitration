@@ -6,18 +6,18 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/cleaning/standalone-clean-completion.js";
-import { StandaloneCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
-import { standaloneCleanLiftAfterRuntime } from "../fixtures/standalone-clean-lift-after.js";
+import { standaloneCleanPostLiftRuntime } from "../fixtures/standalone-clean-lift-after.js";
 
 async function setup(independent = true, following = false, at_done = true) {
-  const env = await standaloneCleanLiftAfterRuntime(independent, true, false, following);
-  try { if (at_done && (await new StandaloneCleanLiftAfterExecutor(env.options).execute(env.request())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Final lift required."); return env; }
+  const env = await standaloneCleanPostLiftRuntime(independent, true, false, following);
+  try { if (at_done && (await new StandaloneCleanPostLiftExecutor(env.options).execute(env.request())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Final lift required."); return env; }
   catch (error) { await env.port.close(); throw error; }
 }
 type Runtime = Awaited<ReturnType<typeof setup>>;
@@ -57,7 +57,7 @@ describe("独立清洗父动作收尾", () => {
     const env = await setup(true, false, false);
     try {
       expect(() => draft(env)).toThrow();
-      expect((await new StandaloneCleanLiftAfterExecutor(env.options).execute(env.request())).status).toBe(WaterPositionExecutionStatus.Succeeded);
+      expect((await new StandaloneCleanPostLiftExecutor(env.options).execute(env.request())).status).toBe(WaterPositionExecutionStatus.Succeeded);
       for (const change of [0, 1, 2, 3, 4]) {
         const input = structuredClone(env.current());
         if (change === 0) Reflect.set(input.task.value.progress!, "cycle_index", 0);

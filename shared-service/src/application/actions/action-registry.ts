@@ -19,7 +19,8 @@ export function supportedServiceActions(options: ServiceApplicationOptions): rea
 }
 
 function canStartNextAction(task: SimulationTaskEntity | null, previous: SimulationTaskEntity): task is SimulationTaskEntity {
-  return task !== null && task.value.status === TaskStatus.Running && task.value.action_index > previous.value.action_index
+  return task !== null && task.entity_id === previous.entity_id && task.version > previous.version
+    && task.value.status === TaskStatus.Running && task.value.action_index === previous.value.action_index + 1
     && task.value.progress === null && task.value.inflight_unit === null;
 }
 
@@ -54,7 +55,7 @@ export class ActionRegistry {
       const failure = await step.drive(...runtime);
       if (failure !== null) return failure;
       const current = await this.afterAction(runtime[0], task.entity_id);
-      if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
+      if (current?.value.status === TaskStatus.Cancelled) return null;
       if (task.value.action_index + 1 === task.value.plan.move_list.length) return null;
       if (!canStartNextAction(current, task)) return ServiceSequenceCode.InvalidHandoff;
       task = current;

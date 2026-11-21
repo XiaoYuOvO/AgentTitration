@@ -15,10 +15,10 @@ export type WaterIntakePreparation = Readonly<{ operation: WaterIntakeOperation.
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>] }>;
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function prepareWaterIntake(input: WaterIntakeInput, node_id: string): WaterIntakePreparation {
-  const context = WaterIntakeContext.create(input), { lifecycle, inventory } = context, { task, parent, source, device, definition } = lifecycle;
-  check(validId(node_id).valid && node_id !== parent.node_id && node_id !== parent.transfer_progress?.node_id, Code.InvalidIdentity);
+  const context = WaterIntakeContext.create(input), { lifecycle, inventory } = context, { task, actionProgress, source, device, definition } = lifecycle;
+  check(validId(node_id).valid && node_id !== actionProgress.node_id && node_id !== actionProgress.transfer_progress?.node_id, Code.InvalidIdentity);
   const calibration = definition.snapshot.calibrations.SYRINGE, selected_steps = context.selected_steps.toString();
-  const progress = { ...parent, stage: WaterStage.Source, node_index: next(parent.node_index), batch_index: context.batch_index, batch_steps: selected_steps,
+  const progress = { ...actionProgress, stage: WaterStage.Source, node_index: next(actionProgress.node_index), batch_index: context.batch_index, batch_steps: selected_steps,
     dependency_versions: context.dependencies(), transfer_progress: { stage: TransferStage.Lift, direction: TransferDirection.Aspirate,
       location: { kind: TransferLocationKind.Source, source_id: source.source_id }, selected_steps, confirmed_steps: "0", source_id: source.source_id,
       batch_id: source.batch_id, calibration_id: calibration.calibration_id, calibration_version: calibration.version, node_id, pending_unit_id: null } };

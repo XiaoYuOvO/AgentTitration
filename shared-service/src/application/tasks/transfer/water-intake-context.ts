@@ -23,8 +23,8 @@ function inventoryFor(input: WaterIntakeInput, context: WaterLifecycleContext): 
 export class WaterIntakeContext {
   private constructor(readonly lifecycle: WaterLifecycleContext, readonly inventory: KnownInventory, readonly selected_steps: bigint, readonly batch_index: number) { Object.freeze(this); }
   static create(input: WaterIntakeInput): WaterIntakeContext {
-    const context = WaterLifecycleContext.create(input), batch_index = context.nextBatchIndex(), { parent, definition, device, path } = context;
-    const remaining = BigInt(parent.total_steps) - BigInt(parent.delivered_steps); check(remaining > 0n);
+    const context = WaterLifecycleContext.create(input), batch_index = context.nextBatchIndex(), { actionProgress, definition, device, path } = context;
+    const remaining = BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps); check(remaining > 0n);
     const one = nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE), volume = path.syringe_contents.value.volume_nl;
     check(wholeStepsIn(volume, one) === 0n, Code.PreconditionFailed);
     const inventory = inventoryFor(input, context), selected = selectIntakeSteps({ remaining_steps: remaining, contents: volume,

@@ -48,8 +48,8 @@ export class DropwiseDriver {
       if (step.continue) { context = step.context; continue; }
       const result = step.result;
       if (result.status === Status.Waiting) {
-        const parent = result.task.value.progress; check(parent?.action === ActionType.Dropwise && !parent.completed);
-        const stage = parent.stage;
+        const actionProgress = result.task.value.progress; check(actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
+        const stage = actionProgress.stage;
         this.continuation = session; this.deadline = result.deadline_at; this.stage = stage;
       }
       else if (result.status === Status.BoundaryPaused) this.continuation = session;

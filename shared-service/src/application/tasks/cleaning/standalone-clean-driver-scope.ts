@@ -7,7 +7,7 @@ import type { StandaloneCleanDriverRequest } from "./standalone-clean-driver-exe
 import { StandaloneCleanDriverContext } from "./standalone-clean-driver-context.js";
 import { standaloneCleanStages } from "./standalone-clean-driver-stages.js";
 import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../primitives/position-executors.js";
-import { StandaloneCleanLiftAfterExecutor } from "../primitives/position-executors.js";
+import { StandaloneCleanPostLiftExecutor } from "../primitives/position-executors.js";
 import { StandaloneCleanIntakeValveExecutor } from "../primitives/valve-executors.js";
 import { StandaloneCleanDispenseValveExecutor } from "../primitives/valve-executors.js";
 import { StandaloneCleanIntakePumpExecutor } from "../primitives/intake-pump-executors.js";
@@ -21,7 +21,7 @@ export class StandaloneCleanDriverScope extends CleanDriverScope<ActionType.Clea
   override executors(options: CleanDriverOptions) {
     const position = new StandaloneCleanPositionExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
-      [CleanStage.PostLift]: new StandaloneCleanLiftAfterExecutor(options) }), query: new StandaloneCleanPositionQueryExecutor(options),
+      [CleanStage.PostLift]: new StandaloneCleanPostLiftExecutor(options) }), query: new StandaloneCleanPositionQueryExecutor(options),
       intakeValve: new StandaloneCleanIntakeValveExecutor(options), dispenseValve: new StandaloneCleanDispenseValveExecutor(options),
       intake: new StandaloneCleanIntakePumpExecutor(options), parallel: new StandaloneCleanParallelPumpExecutor(options), wait: new StandaloneCleanWaitExecutor(options) };
   }

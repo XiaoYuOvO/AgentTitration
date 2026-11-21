@@ -28,16 +28,16 @@ function requireSafeTarget(context: WaterLifecycleContext): void {
   }), Code.PreconditionFailed);
 }
 export function completeWaterTask(input: WaterLifecycleInput, completion_event_id: string): WaterCompletionTransition {
-  const context = WaterLifecycleContext.create(input), { task, device, path, parent } = context;
+  const context = WaterLifecycleContext.create(input), { task, device, path, actionProgress } = context;
   check(validId(completion_event_id).valid, Code.InvalidIdentity);
-  requireSafeTarget(context); check(parent.delivered_steps === parent.total_steps);
+  requireSafeTarget(context); check(actionProgress.delivered_steps === actionProgress.total_steps);
   const liquidVersion = next(path.version), deviceVersion = next(device.value.device_state_version);
   const updatedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: deviceVersion,
-    liquid_path: { ...path, version: liquidVersion, last_completed_action: { action: ActionType.Water, action_id: parent.action_id, event_id: completion_event_id },
+    liquid_path: { ...path, version: liquidVersion, last_completed_action: { action: ActionType.Water, action_id: actionProgress.action_id, event_id: completion_event_id },
       skip_basis: { kind: CleanSkipBasisKind.WaterCompleted, liquid_path_version: liquidVersion, evidence_ids: [completion_event_id], source_id: null, batch_id: null, action: ActionType.Water },
       invalidated_by: null, evidence_ids: [...new Set([...path.evidence_ids, completion_event_id])] } } };
   const checkedDevice = validDevice(updatedDevice); check(checkedDevice.valid);
-  const progress = { ...parent, stage: WaterStage.Done, completed: true, node_index: next(parent.node_index), dependency_versions: positionDependencyVersions(checkedDevice.value) };
+  const progress = { ...actionProgress, stage: WaterStage.Done, completed: true, node_index: next(actionProgress.node_index), dependency_versions: positionDependencyVersions(checkedDevice.value) };
   const result = validResult({ schema_version: 1, completed_at: context.timestamp, progress, evidence_ids: [completion_event_id] }); check(result.valid);
   const last = task.value.action_index === context.definition.plan.move_list.length - 1;
   const updatedTask = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),

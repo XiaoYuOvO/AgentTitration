@@ -6,7 +6,7 @@ import type { DropwisePostCleanDriverOptions, DropwisePostCleanDriverRequest } f
 import { DropwisePostCleanDriverContext } from "./dropwise-post-clean-driver-context.js";
 import { dropwisePostCleanStages } from "./dropwise-post-clean-driver-stages.js";
 import { DropwisePostCleanPositionExecutor, DropwisePostCleanPositionQueryExecutor } from "../primitives/position-executors.js";
-import { DropwisePostCleanLiftAfterExecutor } from "../primitives/position-executors.js";
+import { DropwisePostCleanPostLiftExecutor } from "../primitives/position-executors.js";
 import { DropwisePostCleanIntakeValveExecutor } from "../primitives/valve-executors.js";
 import { DropwisePostCleanDispenseValveExecutor } from "../primitives/valve-executors.js";
 import { DropwisePostCleanIntakePumpExecutor } from "../primitives/intake-pump-executors.js";
@@ -20,7 +20,7 @@ export class DropwisePostCleanDriverScope extends CleanDriverScope<ActionType.Dr
   override executors(options: DropwisePostCleanDriverOptions) {
     const position = new DropwisePostCleanPositionExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
-      [CleanStage.PostLift]: new DropwisePostCleanLiftAfterExecutor(options) }), query: new DropwisePostCleanPositionQueryExecutor(options),
+      [CleanStage.PostLift]: new DropwisePostCleanPostLiftExecutor(options) }), query: new DropwisePostCleanPositionQueryExecutor(options),
       intakeValve: new DropwisePostCleanIntakeValveExecutor(options), dispenseValve: new DropwisePostCleanDispenseValveExecutor(options),
       intake: new DropwisePostCleanIntakePumpExecutor(options), parallel: new DropwisePostCleanParallelPumpExecutor(options), wait: new DropwisePostCleanWaitExecutor(options) };
   }

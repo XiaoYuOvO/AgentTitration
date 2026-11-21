@@ -42,9 +42,9 @@ function titrationActiveValve(task: SimulationTaskEntity) {
   const { progress, transfer } = current;
   if (transfer.stage !== TransferStage.Valve || transfer.pending_unit_id !== unit.unit_id || progress.pending_unit_id !== unit.unit_id) return null;
   const intake = transfer.direction === TransferDirection.Aspirate;
-  const parent = intake ? TitrationStage.Source : TitrationStage.Target;
+  const actionProgress = intake ? TitrationStage.Source : TitrationStage.Target;
   const refill = intake ? RefillStage.IntakeValve : RefillStage.DispenseValve;
-  return progress.stage === parent || (progress.stage === TitrationStage.Refill && progress.refill_stage === refill) ? unit : null;
+  return progress.stage === actionProgress || (progress.stage === TitrationStage.Refill && progress.refill_stage === refill) ? unit : null;
 }
 
 function titrationPausedValve(task: SimulationTaskEntity): boolean {

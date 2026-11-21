@@ -1,5 +1,5 @@
+import type { ActiveAddProgress } from "../../domain/active-action-progress.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
-import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
@@ -20,43 +20,42 @@ export class CleanPositionError extends Error {
   constructor() { super(CleanPositionErrorCode.InvalidInput); this.name = "CleanPositionError"; }
 }
 export function requirePreClean(condition: boolean): asserts condition { if (!condition) throw new CleanPositionError(); }
-export type PreCleanParent = Extract<AddProgress, { completed: false }>;
 export type PreCleanInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): PreCleanParent {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): ActiveAddProgress {
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   requirePreClean(value.status === TaskStatus.Running && value.pause === null && value.inflight_unit === null && !value.cancel_intent);
-  requirePreClean(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed);
-  requirePreClean(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
-  requirePreClean(parent.stage === AddStage.PreClean && parent.transfer_progress === null);
+  requirePreClean(action?.action === ActionType.Add && actionProgress?.action === ActionType.Add && !actionProgress.completed);
+  requirePreClean(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null);
+  requirePreClean(actionProgress.stage === AddStage.PreClean && actionProgress.transfer_progress === null);
   const total = quantizeVolumeNl(volumeMlToNl(action.volume_ml), definition.snapshot.calibrations.SYRINGE);
-  requirePreClean(total > 0n && parent.total_steps === total.toString());
-  requirePreClean(parent.delivered_steps === "0" && parent.batch_steps === "0" && parent.batch_index === 0 && parent.node_index < Number.MAX_SAFE_INTEGER);
-  const calibration = definition.snapshot.calibrations.SYRINGE, budget = findUnique(value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
+  requirePreClean(total > 0n && actionProgress.total_steps === total.toString());
+  requirePreClean(actionProgress.delivered_steps === "0" && actionProgress.batch_steps === "0" && actionProgress.batch_index === 0 && actionProgress.node_index < Number.MAX_SAFE_INTEGER);
+  const calibration = definition.snapshot.calibrations.SYRINGE, budget = findUnique(value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
   requirePreClean(budget !== undefined && budget.budget_nl === volumeMlToNl(action.volume_ml).toString() && budget.used_steps === "0" && budget.reserved_steps === "0"
     && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version);
-  return parent;
+  return actionProgress;
 }
-function currentClean(parent: PreCleanParent, definition: ValidatedTaskDefinition): CleanProgress {
-  const clean = parent.clean_progress, configuration = definition.snapshot.actions.pre_clean;
+function currentClean(actionProgress: ActiveAddProgress, definition: ValidatedTaskDefinition): CleanProgress {
+  const clean = actionProgress.clean_progress, configuration = definition.snapshot.actions.pre_clean;
   requirePreClean(clean !== null && clean.strategy === CleanStrategy.Pre && clean.cycle_index < clean.cycle_count);
   requirePreClean(clean.cycle_count === configuration.cycles && clean.waste_id === configuration.waste_id);
-  requirePreClean(clean.pending_unit_id === null && clean.node_id !== parent.node_id);
+  requirePreClean(clean.pending_unit_id === null && clean.node_id !== actionProgress.node_id);
   if (clean.cycle_index > 0 && (clean.stage === CleanStage.IntakeValve || clean.stage === CleanStage.Aspirate)) {
-    const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = parent.dependency_versions.sources[0];
-    requirePreClean(source !== undefined && source.active && parent.dependency_versions.sources.length === 1 && captured !== undefined
+    const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = actionProgress.dependency_versions.sources[0];
+    requirePreClean(source !== undefined && source.active && actionProgress.dependency_versions.sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
   }
   return clean;
 }
 export class AddPreCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: PreCleanParent, readonly clean: CleanProgress) { Object.freeze(this); }
+    readonly progress: ActiveAddProgress, readonly clean: CleanProgress) { Object.freeze(this); }
   static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): AddPreCleanContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); requirePreClean(capturedTask !== undefined);
     const { definition, task } = capturedTask; requirePreClean(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = { task, device: immutableCopy(input.device) }, parent = currentParent(copied.task, definition), clean = currentClean(parent, definition);
-    return new AddPreCleanContext(definition, copied.task, copied.device, parent, clean);
+    const copied = { task, device: immutableCopy(input.device) }, actionProgress = currentActionProgress(copied.task, definition), clean = currentClean(actionProgress, definition);
+    return new AddPreCleanContext(definition, copied.task, copied.device, actionProgress, clean);
   }
 }
 export function requirePreCleanContents(context: AddPreCleanContext, source: AddPreCleanContext["definition"]["snapshot"]["sources"][number]): void {

@@ -50,7 +50,7 @@ export class AddCleanValveContext extends CleanValveContextBase<CleanContext> {
     Object.freeze(this);
   }
   readonly next_stage: Prepared["next_stage"];
-  get parent() { return this.current.progress; }
+  get actionProgress() { return this.current.progress; }
   get clean() { return this.current.clean; }
   static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): AddCleanValveContext {
     const context = AddPreCleanContext.create(input, fixed);

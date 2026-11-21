@@ -1,3 +1,4 @@
+import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
@@ -8,17 +9,16 @@ import { immutableCopy } from "../../../domain/collections.js";
 import { wholeStepsIn } from "../../../domain/intake-volume.js";
 import { nominalVolumeNl, portionSteps } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
-import type { DropwiseTargetParent } from "../../actions/dropwise-target-context.js";
 import { DropwiseBatchContext } from "./dropwise-batch-context.js";
 import type { DropwiseBatchInput } from "./dropwise-batch-context.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 import type { DropwiseTargetPreparation } from "./dropwise-target-preparation.js";
 
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
-function postClean(context: DropwiseBatchContext, clean_node_id: string | null): DropwiseTargetParent["clean_progress"] {
+function postClean(context: DropwiseBatchContext, clean_node_id: string | null): ActiveDropwiseProgress["clean_progress"] {
   if (context.post_clean_count === 0) { check(clean_node_id === null, Code.InvalidIdentity); return null; }
-  const { completed: { progress: parent, transfer, definition, device } } = context;
-  check(clean_node_id !== null && validId(clean_node_id).valid && clean_node_id !== parent.node_id && clean_node_id !== transfer.node_id, Code.InvalidIdentity);
+  const { completed: { progress: actionProgress, transfer, definition, device } } = context;
+  check(clean_node_id !== null && validId(clean_node_id).valid && clean_node_id !== actionProgress.node_id && clean_node_id !== transfer.node_id, Code.InvalidIdentity);
   check(device.value.liquid_path.syringe_contents.value !== null, Code.PreconditionFailed);
   const waste_id = definition.snapshot.actions.post_clean.waste_id;
   try { definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id }); }
@@ -26,19 +26,19 @@ function postClean(context: DropwiseBatchContext, clean_node_id: string | null):
   return { strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: context.post_clean_count,
     waste_id, deadline_at: null, node_id: clean_node_id, pending_unit_id: null };
 }
-function nextProgress(context: DropwiseBatchContext, clean_node_id: string | null): DropwiseTargetParent {
-  const { completed: { progress: parent, device, definition }, remaining } = context, clean_progress = postClean(context, clean_node_id);
-  const base: DropwiseTargetParent = { ...parent, node_index: next(parent.node_index), transfer_progress: null, clean_progress, dependency_versions: context.completed.dependencies() };
+function nextProgress(context: DropwiseBatchContext, clean_node_id: string | null): ActiveDropwiseProgress {
+  const { completed: { progress: actionProgress, device, definition }, remaining } = context, clean_progress = postClean(context, clean_node_id);
+  const base: ActiveDropwiseProgress = { ...actionProgress, node_index: next(actionProgress.node_index), transfer_progress: null, clean_progress, dependency_versions: context.completed.dependencies() };
   if (remaining === 0n) return { ...base, stage: DropwiseStage.PostClean, deadline_at: null };
-  if (parent.portion_delivered_steps === parent.portion_steps) {
-    const portion_index = next(parent.portion_index);
+  if (actionProgress.portion_delivered_steps === actionProgress.portion_steps) {
+    const portion_index = next(actionProgress.portion_index);
     return { ...base, stage: DropwiseStage.Interval, portion_index,
-      portion_steps: portionSteps(BigInt(parent.total_steps), definition.snapshot.actions.dropwise_portions, portion_index).toString(), portion_delivered_steps: "0" };
+      portion_steps: portionSteps(BigInt(actionProgress.total_steps), definition.snapshot.actions.dropwise_portions, portion_index).toString(), portion_delivered_steps: "0" };
   }
   const contents = device.value.liquid_path.syringe_contents.value; check(contents !== null, Code.PreconditionFailed);
   const available = wholeStepsIn(contents.volume_nl, nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE));
   return { ...base, stage: available > 0n ? DropwiseStage.Target : DropwiseStage.Source, deadline_at: null,
-    batch_index: available > 0n ? parent.batch_index : next(parent.batch_index) };
+    batch_index: available > 0n ? actionProgress.batch_index : next(actionProgress.batch_index) };
 }
 export function prepareDropwiseBatchFinish(input: DropwiseBatchInput, clean_node_id: string | null): DropwiseTargetPreparation {
   const context = DropwiseBatchContext.create(input), { completed: { task, device } } = context, progress = nextProgress(context, clean_node_id);

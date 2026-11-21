@@ -12,14 +12,14 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { PostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { PostCleanPositionExecutor, PostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
-import { postCleanLiftAfterRuntime as setup } from "../fixtures/post-clean-lift-after.js";
+import { postCleanPostLiftRuntime as setup } from "../fixtures/post-clean-lift-after.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
 const validDraft = createValidator(SimulationPositionEffectDraftSchema, true);
@@ -41,7 +41,7 @@ function gate() { let release = () => {}; const promise = new Promise<void>(reso
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected post-clean lift failure.", write_outcome: WriteOutcome.Uncertain };
 describe("添加后置单循环末次抬针发送与恢复", () => {
   it.each([false, true])("完整后置单循环在来源独立 %s 时抬至 0 并重放", async independent => {
-    const env = await setup(independent), actor = new PostCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+    const env = await setup(independent), actor = new PostCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try {
       const before = views(env), request = env.request(); expect((await actor.execute(request)).status).toBe(Status.Succeeded);
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -before.device.value.resources.Z.position.value! } });
@@ -62,7 +62,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
     const env = await setup(true, true, 1, true), submit = vi.spyOn(env.port, "submit");
     try {
       const before = views(env); expect(before.device.value.resources.Z.position.value).toBe(0); expect(before.task.value.progress?.dependency_versions.sources).toHaveLength(2);
-      const actor = new PostCleanLiftAfterExecutor(env.options);
+      const actor = new PostCleanPostLiftExecutor(env.options);
       expect((await actor.advance(env.advanceRequest())).status).toBe(Status.Succeeded);
       const after = views(env); expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(after.task.value.progress).toMatchObject({ stage: AddStage.PostClean, completed: false, clean_progress: { stage: CleanStage.Done } });
@@ -71,7 +71,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
     } finally { await env.port.close(); }
   }, 90000);
   it("阶段和旧身份普通拒绝，同一实例可继续，预留同步前零发送", async () => {
-    const env = await setup(false, false), actor = new PostCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit"), entered = gate(), released = gate();
+    const env = await setup(false, false), actor = new PostCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit"), entered = gate(), released = gate();
     try {
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(actor.status().blocked).toBe(false);
       await env.toLift(); submit.mockClear(); const before = views(env), request = env.request();
@@ -86,13 +86,13 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
     } finally { released.release(); await env.port.close(); }
   }, 60000);
   it("多循环保持液路完成阶段并拒绝末次抬针", async () => {
-    const env = await setup(false, true, 2), actor = new PostCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+    const env = await setup(false, true, 2), actor = new PostCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try { const before = views(env); expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(actor.status().blocked).toBe(false); expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留原发布状态", async failedPhase => {
-    const env = await setup(), actor = new PostCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+    const env = await setup(), actor = new PostCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try { const before = views(env); env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: failedPhase === EffectCommitPhase.Reserve ? Code.ReserveNotDurable : Code.SettleNotDurable });
       if (failedPhase === EffectCommitPhase.Reserve) { expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); } else reserved(env, before);
@@ -100,7 +100,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
   }, 60000);
   it("UNKNOWN 原终态保留预留和未知 Z", async () => {
     const env = await setup();
-    try { const before = views(env), actor = new PostCleanLiftAfterExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
+    try { const before = views(env), actor = new PostCleanPostLiftExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
       recordObservation(evidence, correlation) { const observation = evidence.observation;
         if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.MoveZ && observation.result.result_code !== TerminalCode.Rejected)
           return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } }, correlation);
@@ -110,7 +110,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
   }, 60000);
   it("正式恢复保留库存和已用预算，拒绝旧抬针结算", async () => {
     const env = await setup(true), captured: SimulationPositionEffectDraft[] = [];
-    try { const before = views(env), request = env.request(), actor = new PostCleanLiftAfterExecutor({ ...env.options, store: {
+    try { const before = views(env), request = env.request(), actor = new PostCleanPostLiftExecutor({ ...env.options, store: {
       readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
       async commit(candidate) { const checked = validDraft(candidate); if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) { captured.push(checked.value);
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold post-clean lift settlement." }; } return env.writer.commit(candidate); } } });

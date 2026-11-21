@@ -56,7 +56,7 @@ describe("滴加后置清洗循环交接候选", () => {
     expect(input).toEqual(before); expect(Object.isFrozen(task.value.progress)).toBe(true);
   });
 
-  it.each([false, true])("同源/独立来源=%s 原阀、吸液、等待、排液阀、PAR 完成第二次，末次保持 LiftAfter", independent => {
+  it.each([false, true])("同源/独立来源=%s 原阀、吸液、等待、排液阀、PAR 完成第二次，末次保持 PostLift", independent => {
     const { input, candidate } = fixture(independent), next = { ...input, task: candidate.changes[0].replacement };
     const cleanId = input.task.value.snapshot.bindings.syringe_clean, waterId = input.task.value.snapshot.bindings.water_pump;
     const clean = stock(input, cleanId), water = stock(input, waterId), startPosition = input.device.value.resources.SYRINGE.position.value;

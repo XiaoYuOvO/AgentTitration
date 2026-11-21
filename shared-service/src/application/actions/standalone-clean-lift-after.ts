@@ -12,18 +12,18 @@ import type { StandaloneCleanInput } from "./standalone-clean-context.js";
 import type { StandaloneCleanPositionDecision } from "./standalone-clean-position.js";
 import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
 
-export class StandaloneCleanLiftAfterContext {
+export class StandaloneCleanPostLiftContext {
   private constructor(private readonly base: StandaloneCleanContext) { Object.freeze(this); }
   get task() { return this.base.task; }
   get device() { return this.base.device; }
   get progress() { return this.base.progress; }
-  static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanLiftAfterContext {
+  static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanPostLiftContext {
     return this.fromParent(StandaloneCleanContext.create(input, fixed));
   }
-  static fromParent(context: StandaloneCleanContext): StandaloneCleanLiftAfterContext {
+  static fromParent(context: StandaloneCleanContext): StandaloneCleanPostLiftContext {
     const progress = context.progress;
     check(progress.stage === CleanStage.PostLift && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
-    return new StandaloneCleanLiftAfterContext(context);
+    return new StandaloneCleanPostLiftContext(context);
   }
   dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
   private pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): StandaloneCleanPositionDecision {

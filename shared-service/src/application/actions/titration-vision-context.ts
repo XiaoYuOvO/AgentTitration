@@ -1,6 +1,6 @@
+import type { ActiveTitrationProgress } from "../../domain/active-action-progress.js";
 import { pausedForTitrationReadiness } from "../tasks/titration/titration-readiness-control.js";
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
-import type { TitrationProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -31,7 +31,6 @@ export class TitrationVisionError extends Error {
 }
 export function requireVision(condition: boolean, code = TitrationVisionErrorCode.InvalidState): asserts condition { if (!condition) throw new TitrationVisionError(code); }
 export type TitrationVisionInput = TitrationTargetInput;
-type Parent = Extract<TitrationProgress, { completed: false }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 const validBinding = createValidator(VisionBindingSchema);
 function mechanicalContext(input: TitrationVisionInput) {
@@ -49,34 +48,34 @@ function mechanicalContext(input: TitrationVisionInput) {
   }
 }
 export class TitrationVisionContext {
-  private constructor(readonly task: TitrationVisionInput["task"], readonly device: TitrationVisionInput["device"], readonly progress: Parent,
+  private constructor(readonly task: TitrationVisionInput["task"], readonly device: TitrationVisionInput["device"], readonly progress: ActiveTitrationProgress,
     readonly project: VisionProjectSnapshot, readonly models: readonly VisionModelSnapshot[]) { Object.freeze(this); }
   static forDelivery(input: TitrationVisionInput): TitrationVisionContext {
-    const parent = input.task.value.progress;
-    if (parent?.action !== ActionType.Titrate || parent.stage === TitrationStage.Vision) return this.create(input);
+    const actionProgress = input.task.value.progress;
+    if (actionProgress?.action !== ActionType.Titrate || actionProgress.stage === TitrationStage.Vision) return this.create(input);
     const captured = ValidatedTaskDefinition.capture(input.task), value = input.task.value;
     requireVision(captured !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     requireVision(((value.status === TaskStatus.Running && value.pause === null) || pausedForTitrationReadiness(input.task)) && !value.cancel_intent && value.inflight_unit === null
-      && !parent.completed && (parent.stage === TitrationStage.Source || parent.stage === TitrationStage.Target)
-      && parent.transfer_progress === null && parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index]
-      && parent.plan_revision === value.plan_revision && parent.dose_epoch === null && parent.pending_unit_id === null);
-    const { definition, task } = captured, action = definition.plan.move_list[parent.action_index];
+      && !actionProgress.completed && (actionProgress.stage === TitrationStage.Source || actionProgress.stage === TitrationStage.Target)
+      && actionProgress.transfer_progress === null && actionProgress.action_index === value.action_index && actionProgress.action_id === value.action_ids[value.action_index]
+      && actionProgress.plan_revision === value.plan_revision && actionProgress.dose_epoch === null && actionProgress.pending_unit_id === null);
+    const { definition, task } = captured, action = definition.plan.move_list[actionProgress.action_index];
     requireVision(action?.action === ActionType.Titrate);
     const project = definition.project(action.vision_project_id, action.vision_project_version);
     requireVision(project !== undefined);
-    return new TitrationVisionContext(task, immutableCopy(input.device), immutableCopy(parent), project, definition.models(project));
+    return new TitrationVisionContext(task, immutableCopy(input.device), immutableCopy(actionProgress), project, definition.models(project));
   }
   static create(input: TitrationVisionInput): TitrationVisionContext {
-    const parent = input.task.value.progress;
-    requireVision(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Vision && parent.transfer_progress?.stage === TransferStage.Done);
+    const actionProgress = input.task.value.progress;
+    requireVision(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.Vision && actionProgress.transfer_progress?.stage === TransferStage.Done);
     const mechanical = mechanicalContext(input);
-    const action = mechanical.definition.plan.move_list[parent.action_index];
+    const action = mechanical.definition.plan.move_list[actionProgress.action_index];
     requireVision(action?.action === ActionType.Titrate);
     const project = mechanical.definition.project(action.vision_project_id, action.vision_project_version);
     requireVision(project !== undefined);
     const task = mechanical.definition.current(input.task);
     requireVision(task !== undefined);
-    return new TitrationVisionContext(task, mechanical.device, immutableCopy(parent), project, mechanical.definition.models(project));
+    return new TitrationVisionContext(task, mechanical.device, immutableCopy(actionProgress), project, mechanical.definition.models(project));
   }
   binding(service_instance_id: string, binding_id: string, connection_id: string): VisionBinding {
     const action = this.task.value.plan.move_list[this.progress.action_index]; requireVision(action?.action === ActionType.Titrate);

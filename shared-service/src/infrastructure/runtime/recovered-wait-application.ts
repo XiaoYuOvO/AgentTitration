@@ -75,7 +75,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     }) : undefined;
     const visionPort = this.vision ? new SocketVisionPort(this.vision) : undefined;
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
-      store: { ...input.store, readTask: writer.peekTask.bind(writer), readDevice: writer.peekDevice.bind(writer), readInventory: writer.peekInventory.bind(writer), status: () => writer.status(),
+      store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
         resumeTitrationWindow: writer.resumeTitrationWindow.bind(writer), reviseAndResumeTitration: writer.reviseAndResumeTitration.bind(writer),
         readLatestVisionWindow: writer.readLatestVisionWindow.bind(writer), readTitrationSegment: writer.readTitrationSegment.bind(writer),

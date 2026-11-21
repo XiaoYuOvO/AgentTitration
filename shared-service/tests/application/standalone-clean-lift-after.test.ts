@@ -11,9 +11,9 @@ import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../..
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { StandaloneCleanLiftAfterContext } from "../../src/application/actions/standalone-clean-lift-after.js";
+import { StandaloneCleanPostLiftContext } from "../../src/application/actions/standalone-clean-lift-after.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { StandaloneCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -21,7 +21,7 @@ import { SimulationJournalReplay } from "../../src/infrastructure/persistence/si
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { standaloneCleanMz0Runtime } from "../fixtures/standalone-clean-mz0.js";
-import { standaloneCleanLiftAfterRuntime as setup } from "../fixtures/standalone-clean-lift-after.js";
+import { standaloneCleanPostLiftRuntime as setup } from "../fixtures/standalone-clean-lift-after.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
 const validate = createValidator(SimulationPositionEffectDraftSchema);
@@ -44,7 +44,7 @@ describe("独立清洗末次抬针", () => {
   it.each([false, true])("来源独立 %s 时两次实际液路后抬 Z 至 0，保留双泵来源并完整重放", async independent => {
     const env = await setup(independent);
     try {
-      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new StandaloneCleanLiftAfterExecutor(env.options);
+      const before = views(env), submit = vi.spyOn(env.port, "submit"), actor = new StandaloneCleanPostLiftExecutor(env.options);
       expect((await actor.execute(env.request())).status).toBe(Status.Succeeded); expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -before.device.value.resources.Z.position.value! } });
       const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: CleanStage.Done, completed: false,
@@ -62,8 +62,8 @@ describe("独立清洗末次抬针", () => {
     try {
       const before = views(env), submit = vi.spyOn(env.port, "submit"), input = structuredClone(env.current());
       Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);
-      expect(StandaloneCleanLiftAfterContext.create(input).decide()).toMatchObject({ command: { operation: NativeOperation.MoveZ, params: { dz: 0 } } });
-      expect((await new StandaloneCleanLiftAfterExecutor(env.options).advance(env.advanceRequest())).status).toBe(Status.Succeeded);
+      expect(StandaloneCleanPostLiftContext.create(input).decide()).toMatchObject({ command: { operation: NativeOperation.MoveZ, params: { dz: 0 } } });
+      expect((await new StandaloneCleanPostLiftExecutor(env.options).advance(env.advanceRequest())).status).toBe(Status.Succeeded);
       expect(submit).not.toHaveBeenCalled(); expect(views(env).device).toEqual(before.device); expect(views(env).inventories).toEqual(before.inventories);
       expect(env.current().task.value.progress).toMatchObject({ stage: CleanStage.Done, completed: false }); replay(env);
     } finally { await env.port.close(); }
@@ -73,7 +73,7 @@ describe("独立清洗末次抬针", () => {
     try {
       env = await standaloneCleanMz0Runtime({ ...original.input, ...original.current(), inventories: original.input.inventories.map(value => original.writer.readInventory(value.entity_id)!) });
       const current = env.current(); expect(current.device.value.resources.Z.stopped.knowledge).toBe(StateCertainty.Unknown);
-      const submit = vi.spyOn(env.port, "submit"), actor = new StandaloneCleanLiftAfterExecutor(env.options), bytes = Buffer.from(env.files.bytes);
+      const submit = vi.spyOn(env.port, "submit"), actor = new StandaloneCleanPostLiftExecutor(env.options), bytes = Buffer.from(env.files.bytes);
       expect(await actor.advance(env.advanceRequest())).toMatchObject({ status: Status.Rejected, code: WaterPositionErrorCode.PreconditionFailed }); expect(env.files.bytes).toEqual(bytes);
       expect((await actor.execute(env.request())).status).toBe(Status.Succeeded); expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: 0 } });
@@ -87,7 +87,7 @@ describe("独立清洗末次抬针", () => {
   it("未知内容或泵依据锁定暂停，非空或已知未停止拒绝且零发送", async () => {
     const env = await setup();
     try {
-      const before = views(env), request = env.request(), actor = new StandaloneCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit"), bytes = Buffer.from(env.files.bytes);
+      const before = views(env), request = env.request(), actor = new StandaloneCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit"), bytes = Buffer.from(env.files.bytes);
       const cases: { device: typeof before.device; unknown: boolean }[] = [];
       for (const pump of [DeviceResource.Syringe, DeviceResource.Water] as const) {
         for (const field of ["position", "stopped", "resource_version"] as const) {
@@ -100,7 +100,7 @@ describe("独立清洗末次抬针", () => {
       Reflect.set(unknown.value.liquid_path, "syringe_contents", createActionContext().device.value.liquid_path.syringe_contents); cases.push({ device: unknown, unknown: true });
       const filled = structuredClone(before.device); Reflect.set(filled.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" }); cases.push({ device: filled, unknown: false });
       for (const entry of cases) {
-        expect(StandaloneCleanLiftAfterContext.create({ ...env.current(), device: entry.device }).decide()).toMatchObject({ kind: ActionDecisionKind.Pause,
+        expect(StandaloneCleanPostLiftContext.create({ ...env.current(), device: entry.device }).decide()).toMatchObject({ kind: ActionDecisionKind.Pause,
           reason: entry.unknown ? PauseReason.DeviceUnknown : PauseReason.PreconditionFailed, locked: entry.unknown });
         const read = vi.spyOn(env.writer, "readDevice").mockReturnValueOnce(entry.device);
         expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: WaterPositionErrorCode.PreconditionFailed }); read.mockRestore();
@@ -111,7 +111,7 @@ describe("独立清洗末次抬针", () => {
   it("中间循环与旧请求普通拒绝，来源和 WATER 依赖失配阻止抬针", async () => {
     const env = await setup(true, false);
     try {
-      const actor = new StandaloneCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+      const actor = new StandaloneCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); expect(actor.status().blocked).toBe(false);
       await env.toLast(); submit.mockClear(); const request = env.request(), before = views(env), bytes = Buffer.from(env.files.bytes);
       for (const invalid of [{ ...request, expected_task_version: 1 }, { ...request, identity: { ...request.identity, node_id: fixtureId(899) } }])
@@ -128,10 +128,10 @@ describe("独立清洗末次抬针", () => {
       expect((await actor.execute(request)).status).toBe(Status.Succeeded); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("预留刷盘前零发送，结算刷盘前保留 LiftAfter 与未知 Z", async () => {
+  it("预留刷盘前零发送，结算刷盘前保留 PostLift 与未知 Z", async () => {
     const env = await setup(), reserveEntered = gate(), reserveReleased = gate(), settleEntered = gate(), settleReleased = gate();
     try {
-      const before = views(env), actor = new StandaloneCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+      const before = views(env), actor = new StandaloneCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { reserveEntered.release(); await reserveReleased.promise; }
         if (phase(env) === EffectCommitPhase.Settle) { settleEntered.release(); await settleReleased.promise; } };
       const pending = actor.execute(env.request()); await Promise.race([reserveEntered.promise, pending.then(() => { throw new Error("Reserve sync required."); })]);
@@ -143,7 +143,7 @@ describe("独立清洗末次抬针", () => {
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留原发布状态", async failed => {
     const env = await setup();
     try {
-      const before = views(env), actor = new StandaloneCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
+      const before = views(env), actor = new StandaloneCleanPostLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
       env.files.beforeSync = async () => { if (phase(env) === failed) env.files.syncFault = { operation: "sync", phase: "flush", code: "injected", platform_code: null,
         message: "Injected standalone lift failure.", write_outcome: WriteOutcome.Uncertain }; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: failed === EffectCommitPhase.Reserve ? Code.ReserveNotDurable : Code.SettleNotDurable });
@@ -153,7 +153,7 @@ describe("独立清洗末次抬针", () => {
   it("UNKNOWN 原事实保存后保留未知 Z 和原在途", async () => {
     const env = await setup();
     try {
-      const before = views(env), actor = new StandaloneCleanLiftAfterExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
+      const before = views(env), actor = new StandaloneCleanPostLiftExecutor({ ...env.options, recorder: { recordRegistered: env.policy.recordRegistered.bind(env.policy),
         recordObservation(evidence, correlation) { const observation = evidence.observation;
           return env.policy.recordObservation(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.MoveZ && observation.result.result_code !== TerminalCode.Rejected
             ? { ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } } : evidence, correlation); } } });
@@ -163,7 +163,7 @@ describe("独立清洗末次抬针", () => {
   it("恢复保留末次抬针预留及成功事实，旧结算拒绝", async () => {
     const env = await setup(), captured: SimulationPositionEffectDraft[] = [];
     try {
-      const before = views(env), request = env.request(), actor = new StandaloneCleanLiftAfterExecutor({ ...env.options, store: {
+      const before = views(env), request = env.request(), actor = new StandaloneCleanPostLiftExecutor({ ...env.options, store: {
         readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
         async commit(candidate) { const checked = validate(candidate); if (checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle) { captured.push(checked.value);
           return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold standalone lift settlement." }; } return env.writer.commit(candidate); },

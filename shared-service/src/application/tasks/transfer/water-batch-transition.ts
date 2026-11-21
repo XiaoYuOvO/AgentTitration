@@ -14,9 +14,9 @@ import type { WaterBatchDecision, WaterLifecycleInput } from "./water-lifecycle-
 
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function prepareWaterBatch(input: WaterLifecycleInput, node_id: string): WaterBatchDecision {
-  const context = WaterLifecycleContext.create(input), { task, parent, device, definition, path } = context;
-  check(validId(node_id).valid && node_id !== parent.node_id && node_id !== parent.transfer_progress?.node_id, Code.InvalidIdentity);
-  const batch_index = context.nextBatchIndex(), remaining = BigInt(parent.total_steps) - BigInt(parent.delivered_steps); check(remaining > 0n);
+  const context = WaterLifecycleContext.create(input), { task, actionProgress, device, definition, path } = context;
+  check(validId(node_id).valid && node_id !== actionProgress.node_id && node_id !== actionProgress.transfer_progress?.node_id, Code.InvalidIdentity);
+  const batch_index = context.nextBatchIndex(), remaining = BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps); check(remaining > 0n);
   const calibration = definition.snapshot.calibrations.SYRINGE, one = nominalVolumeNl(1n, calibration), volume = path.syringe_contents.value.volume_nl;
   const available = BigInt(volume.numerator) * BigInt(one.denominator) / (BigInt(volume.denominator) * BigInt(one.numerator));
   if (available === 0n) return Object.freeze({ kind: WaterBatchDecisionKind.IntakeRequired });
@@ -25,7 +25,7 @@ export function prepareWaterBatch(input: WaterLifecycleInput, node_id: string): 
   check(stroke > 0n, Code.PreconditionFailed);
   const selected = [remaining, available, BigInt(profile.max_delta), stroke, direction === AxisDirection.Positive ? 2147483648n : 2147483647n].reduce((left, right) => left < right ? left : right);
   check(selected > 0n, Code.PreconditionFailed);
-  const progress = { ...parent, stage: WaterStage.Target, node_index: next(parent.node_index), batch_index, batch_steps: selected.toString(),
+  const progress = { ...actionProgress, stage: WaterStage.Target, node_index: next(actionProgress.node_index), batch_index, batch_steps: selected.toString(),
     dependency_versions: positionDependencyVersions(device), transfer_progress: { stage: TransferStage.Lift, direction: TransferDirection.Dispense,
       location: { kind: TransferLocationKind.Target, tube_id: context.action.target_tube }, selected_steps: selected.toString(), confirmed_steps: "0",
       source_id: context.source.source_id, batch_id: context.source.batch_id, calibration_id: calibration.calibration_id,

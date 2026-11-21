@@ -1,5 +1,5 @@
+import type { ActiveStartupProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
-import type { StartupProgress } from "../../../../../contracts/src/action-progress.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
@@ -7,14 +7,13 @@ import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { initialStartupProgress, requireStartupInspection as check } from "../../actions/startup-inspection-context.js";
 import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
 
-type Parent = Extract<StartupProgress, { completed: false }>;
 export const nextStartupVersion = versionIncrement(check);
 export function startupTaskTimestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
   check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
   check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
 }
-function runningTask(task: SimulationTaskEntity, progress: Parent, now: string): SimulationTaskEntity {
+function runningTask(task: SimulationTaskEntity, progress: ActiveStartupProgress, now: string): SimulationTaskEntity {
   const value = task.value;
   check(value.action_index === 0 && (value.status === TaskStatus.Accepted || value.status === TaskStatus.Running));
   check(value.pause === null && value.inflight_unit === null && !value.cancel_intent && value.finished_at === null
@@ -25,7 +24,7 @@ function runningTask(task: SimulationTaskEntity, progress: Parent, now: string):
 }
 export class StartupTaskContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly running: SimulationTaskEntity,
-    readonly progress: Parent, readonly now: string) { Object.freeze(this); }
+    readonly progress: ActiveStartupProgress, readonly now: string) { Object.freeze(this); }
   static create(input: StartupInspectionInput, parent_node_id: string, fixed?: ValidatedTaskDefinition): StartupTaskContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); check(task !== undefined);

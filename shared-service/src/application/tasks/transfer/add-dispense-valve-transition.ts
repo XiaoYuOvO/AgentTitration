@@ -1,24 +1,24 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { AddDispenseValveContext } from "../../actions/add-dispense-valve-context.js";
-import type { AddTargetParent } from "../../actions/add-target-context.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 
 const resources = Object.freeze([DeviceResource.Valve] as const);
 
 export class AddDispenseValveReservation {
-  private constructor(private readonly before: AddDispenseValveContext, readonly unit: ValveUnit<AddTargetParent>, readonly reservation: ValveTransition) { Object.freeze(this); }
+  private constructor(private readonly before: AddDispenseValveContext, readonly unit: ValveUnit<ActiveAddProgress>, readonly reservation: ValveTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: ValveInput, fixed?: ValidatedTaskDefinition): AddDispenseValveReservation {
-    const context = AddDispenseValveContext.create(input, fixed), { task, device } = context, { progress: parent, transfer } = context.target, dependencies = context.dependencies();
-    const next: AddTargetParent = { ...parent, stage: AddStage.Dispense, node_index: nextValveVersion(parent.node_index), pending_unit_id: null,
+    const context = AddDispenseValveContext.create(input, fixed), { task, device } = context, { progress: actionProgress, transfer } = context.target, dependencies = context.dependencies();
+    const next: ActiveAddProgress = { ...actionProgress, stage: AddStage.Dispense, node_index: nextValveVersion(actionProgress.node_index), pending_unit_id: null,
       transfer_progress: { ...transfer, stage: TransferStage.Pump }, dependency_versions: dependencies };
     const unit = createValveUnit({ task, node_id: transfer.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, input.execution_identity);
-    const pending: AddTargetParent = { ...parent, pending_unit_id: unit.unit_id, dependency_versions: dependencies, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
+    const pending: ActiveAddProgress = { ...actionProgress, pending_unit_id: unit.unit_id, dependency_versions: dependencies, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
     return new AddDispenseValveReservation(context, unit, valveTransition(EffectCommitPhase.Reserve, unit, context,
       updatedValveTask(task, pending, unit, input.now_ms), reserveValveDevice(device), []));
   }

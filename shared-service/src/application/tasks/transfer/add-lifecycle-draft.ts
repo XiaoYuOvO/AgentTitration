@@ -31,8 +31,8 @@ export function prepareAddIntakeCommit(input: AddIntakeInput, identity: AddIntak
 }
 export function prepareAddBatchFinishCommit(input: AddBatchInput, identity: AddBatchCommitIdentity): AddBatchFinishDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
-  const parent = input.task.value.progress;
-  check(parent?.action === ActionType.Add && !parent.completed && parent.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
+  const actionProgress = input.task.value.progress;
+  check(actionProgress?.action === ActionType.Add && !actionProgress.completed && actionProgress.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
   const transition = prepareAddBatchFinish(input, identity.clean_node_id), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validBatch({ event_type: JournalEventType.AddLifecycleCommitted, commit_id: identity.commit_id,

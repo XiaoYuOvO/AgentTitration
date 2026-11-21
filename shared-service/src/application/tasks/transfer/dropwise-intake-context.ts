@@ -1,6 +1,6 @@
+import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
-import type { DropwiseProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
@@ -32,30 +32,29 @@ export class DropwiseIntakeError extends Error {
 export function requireDropwiseIntake(condition: boolean, code = DropwiseIntakeErrorCode.InvalidState): asserts condition { if (!condition) throw new DropwiseIntakeError(code); }
 export const nextDropwiseIntakeVersion = versionIncrement(requireDropwiseIntake);
 export type DropwiseIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
-type Parent = Extract<DropwiseProgress, { completed: false }>;
 type Action = Readonly<ActionOf<ActionType.Dropwise>>;
 type Source = Extract<SourceContainer, { kind: SourceContainerKind.Grid }>;
 type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
 const check: typeof requireDropwiseIntake = requireDropwiseIntake, Code = DropwiseIntakeErrorCode;
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && parent?.action === ActionType.Dropwise && !parent.completed);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
-  check(parent.stage === DropwiseStage.Source && parent.clean_progress === null && parent.transfer_progress === null && dropwisePreparationDeadlineMatches(parent));
-  return { parent, action };
+  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
+  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null);
+  check(actionProgress.stage === DropwiseStage.Source && actionProgress.clean_progress === null && actionProgress.transfer_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
+  return { actionProgress, action };
 }
-function currentPortion(parent: Parent, definition: ValidatedTaskDefinition, action: Action): void {
+function currentPortion(actionProgress: ActiveDropwiseProgress, definition: ValidatedTaskDefinition, action: Action): void {
   const total = quantizeVolumeNl(volumeMlToNl(action.volume_ml), definition.snapshot.calibrations.SYRINGE), count = definition.snapshot.actions.dropwise_portions;
-  check(dropwisePortionMatches(parent, total, count));
+  check(dropwisePortionMatches(actionProgress, total, count));
 }
-function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent, action: Action): Source {
+function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, actionProgress: ActiveDropwiseProgress, action: Action): Source {
   const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.active && value.grid.x === action.source.x && value.grid.y === action.source.y);
   check(source?.kind === SourceContainerKind.Grid, Code.PreconditionFailed);
-  const budget = findUnique(task.value.budgets, value => value.action_id === parent.action_id && value.action_index === parent.action_index), calibration = definition.snapshot.calibrations.SYRINGE;
+  const budget = findUnique(task.value.budgets, value => value.action_id === actionProgress.action_id && value.action_index === actionProgress.action_index), calibration = definition.snapshot.calibrations.SYRINGE;
   check(budget !== undefined && budget.budget_nl === volumeMlToNl(action.volume_ml).toString() && budget.calibration_id === calibration.calibration_id
-    && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && task.value.budgets.every(value => value.reserved_steps === "0"));
+    && budget.calibration_version === calibration.version && budget.used_steps === actionProgress.delivered_steps && task.value.budgets.every(value => value.reserved_steps === "0"));
   return source;
 }
 function readyDevice(device: SimulationDeviceEntity): void {
@@ -70,8 +69,8 @@ function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefi
     && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed); return pump.position.value;
 }
-function currentDependencies(parent: Parent, device: SimulationDeviceEntity, source: Source): void {
-  const captured = parent.dependency_versions;
+function currentDependencies(actionProgress: ActiveDropwiseProgress, device: SimulationDeviceEntity, source: Source): void {
+  const captured = actionProgress.dependency_versions;
   check(sameValue(captured, intakeDependencyVersions(device, captured.sources)), Code.PreconditionFailed);
   check(captured.sources.every(value => value.source_id === source.source_id && value.batch_id === source.batch_id
     && value.source_version === source.version && value.inventory_id === source.source_id), Code.PreconditionFailed);
@@ -95,23 +94,23 @@ function timestamp(task: SimulationTaskEntity, now_ms: number): string {
 }
 export class DropwiseIntakeContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
+    readonly actionProgress: ActiveDropwiseProgress, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
     readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseIntakeInput, fixed?: ValidatedTaskDefinition): DropwiseIntakeContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition); currentPortion(parent, definition, action);
-    const source = sourceBudget(copied.task, definition, parent, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
+    const copied = { task, device: immutableCopy(input.device) }, { actionProgress, action } = currentActionProgress(copied.task, definition); currentPortion(actionProgress, definition, action);
+    const source = sourceBudget(copied.task, definition, actionProgress, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, one_step = nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE);
     check(BigInt(contents.volume_nl.numerator) === 0n || (contents.source_id === source.source_id && contents.batch_id === source.batch_id), Code.PreconditionFailed);
     check(wholeStepsIn(contents.volume_nl, one_step) === 0n, Code.PreconditionFailed);
-    currentDependencies(parent, copied.device, source); const inventory = inventoryFor(input, source), target = sourceTarget(definition, source, action);
-    const selected = selectIntakeSteps({ remaining_steps: BigInt(parent.total_steps) - BigInt(parent.delivered_steps), contents: contents.volume_nl,
+    currentDependencies(actionProgress, copied.device, source); const inventory = inventoryFor(input, source), target = sourceTarget(definition, source, action);
+    const selected = selectIntakeSteps({ remaining_steps: BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps), contents: contents.volume_nl,
       capacity_nl: definition.snapshot.actions.syringe_capacity_nl, inventory_remaining: inventory.value.remaining, inventory_reserved: inventory.value.reserved,
       one_step, profile: definition.snapshot.resource_profiles.SYRINGE, position });
     check(selected !== null, Code.PreconditionFailed);
-    return new DropwiseIntakeContext(definition, copied.task, copied.device, parent, source, inventory, target, selected, input.now_ms, timestamp(task, input.now_ms));
+    return new DropwiseIntakeContext(definition, copied.task, copied.device, actionProgress, source, inventory, target, selected, input.now_ms, timestamp(task, input.now_ms));
   }
   dependencies() {
     return intakeDependencyVersions(this.device, [{ source_id: this.source.source_id, batch_id: this.source.batch_id, source_version: this.source.version,

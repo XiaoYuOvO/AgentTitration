@@ -78,13 +78,13 @@ describe("滴定首次来源准备", () => {
     const input = await fixture(), before = structuredClone(input), fixed = ValidatedTaskDefinition.create(input.task);
     if (!fixed) throw new Error("Fixed titration required.");
     const captured = TitrationIntakeContext.create(input, fixed), prepared = prepareTitrationIntake(input, child);
-    expect(captured.definition).toBe(fixed); expect(captured.parent).toEqual(parent(before)); expect(captured.task.value.progress).toEqual(parent(before));
+    expect(captured.definition).toBe(fixed); expect(captured.actionProgress).toEqual(parent(before)); expect(captured.task.value.progress).toEqual(parent(before));
     expect(captured.selected_steps).toBe(200000n); expect(captured.now_ms).toBe(input.now_ms); expect(captured.timestamp).toBe(new Date(input.now_ms).toISOString());
     expect(captured.source.source_id).toBe(fixtureId(41)); expect(captured.dependencies()).toEqual(prepared.changes[0].replacement.value.progress?.dependency_versions);
     Reflect.set(inventory(input).value, "remaining", { numerator: "0", denominator: "1" }); Reflect.set(input.device.value, "unresolved_effects", [fixtureId(6301)]);
     Reflect.set(parent(input), "vision_session_id", fixtureId(6302));
-    expect(captured.device).toEqual(before.device); expect(captured.inventory).toEqual(inventory(before)); expect(captured.parent).toEqual(parent(before));
-    for (const value of [captured, captured.task.value, captured.device.value, captured.inventory.value, captured.parent, captured.target,
+    expect(captured.device).toEqual(before.device); expect(captured.inventory).toEqual(inventory(before)); expect(captured.actionProgress).toEqual(parent(before));
+    for (const value of [captured, captured.task.value, captured.device.value, captured.inventory.value, captured.actionProgress, captured.target,
       prepared, prepared.changes[0].replacement.value.progress]) expect(Object.isFrozen(value)).toBe(true);
   });
 

@@ -112,11 +112,11 @@ export class TitrationFinishDriver {
     return { status: TitrationFinishStatus.Completed, task: this.task(task_id) };
   }
   private async raise(task: SimulationTaskEntity): Promise<TitrationFinishResult | null> {
-    const parent = task.value.progress, { store, device_id, next_id: id } = this.options, device = store.readDevice(device_id);
-    check(parent?.action === ActionType.Titrate && parent.stage === TitrationStage.PostClean && device !== null);
+    const actionProgress = task.value.progress, { store, device_id, next_id: id } = this.options, device = store.readDevice(device_id);
+    check(actionProgress?.action === ActionType.Titrate && actionProgress.stage === TitrationStage.PostClean && device !== null);
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id },
-      correlation: { vision_session_id: parent.vision_session_id } };
+      identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: actionProgress.node_id, vision_session_id: actionProgress.vision_session_id },
+      correlation: { vision_session_id: actionProgress.vision_session_id } };
     const needsMotion = !isAxisAtPosition(device, DeviceResource.Z, 0);
     const result = needsMotion
       ? await this.lift.execute({ ...request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() })

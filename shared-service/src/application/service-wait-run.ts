@@ -14,11 +14,13 @@ import { transitionLocalTask } from "./tasks/actions/local-task-transition.js";
 export class ServiceWaitRun {
   private readonly registry = new ActionDecisionRegistry();
   private readonly runner: LocalTaskRunner;
+  private readonly actionIndex: number;
   private wake = new AbortController();
   private failure: LocalTaskFailureCode | null = null;
 
   constructor(private readonly options: ServiceApplicationOptions, initial_task: SimulationTaskEntity,
     private readonly node_ids: readonly string[], private readonly correlation: Correlation) {
+    this.actionIndex = initial_task.value.action_index;
     this.runner = new LocalTaskRunner({ initial_task, registry: this.registry, storage: options.storage, commits: options.store,
       context: task => this.context(task) });
   }
@@ -26,13 +28,13 @@ export class ServiceWaitRun {
   private context(task: SimulationTaskEntity) { return { ...this.options.context(task), now_ms: this.options.clock.now() }; }
 
   manages(task: SimulationTaskEntity): boolean {
-    const current = this.runner.status().task;
-    return current.entity_id === task.entity_id && current.version === task.version
+    const current = this.runner.currentTask;
+    return current.entity_id === task.entity_id && current.version === task.version && task.value.action_index === this.actionIndex
       && task.value.plan.move_list[task.value.action_index]?.action === ActionType.Wait;
   }
 
   prepare(kind: TaskControlOperation, input: TaskControlInput, correlation: Correlation, next_id = this.options.uuid): LocalTaskRequest {
-    const task = this.runner.status().task;
+    const task = this.runner.currentTask;
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version: input.expected_task_version, pause_id: next_id() }
       : { kind, expected_task_version: input.expected_task_version };
     transitionLocalTask({ ...this.context(task), task }, operation, this.registry);
@@ -50,9 +52,9 @@ export class ServiceWaitRun {
     const shutdown = this.options.shutdown_signal;
     while (!shutdown?.aborted) {
       if (this.failure !== null) return this.failure;
-      const task = this.runner.status().task.value;
+      const task = this.runner.currentTask.value;
       if (task.status === TaskStatus.Succeeded || task.status === TaskStatus.Cancelled) return null;
-      if (task.plan.move_list[task.action_index]?.action !== ActionType.Wait) return null;
+      if (task.action_index !== this.actionIndex) return null;
       if (task.status === TaskStatus.Paused) { await this.wait(null); continue; }
       const remaining = task.progress?.action === ActionType.Wait && task.progress.deadline_at !== null
         ? Date.parse(task.progress.deadline_at) - this.options.clock.now() : 0;

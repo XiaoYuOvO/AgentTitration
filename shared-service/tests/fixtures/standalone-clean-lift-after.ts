@@ -12,7 +12,7 @@ import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { standaloneCleanParallelPumpRuntime } from "./standalone-clean-parallel-pump.js";
 
-export async function standaloneCleanLiftAfterRuntime(independent = true, at_last = true, zero_lift = false, following_wait = false) {
+export async function standaloneCleanPostLiftRuntime(independent = true, at_last = true, zero_lift = false, following_wait = false) {
   const env = await standaloneCleanParallelPumpRuntime(independent, true, zero_lift, following_wait);
   try {
     const parallel = new StandaloneCleanParallelPumpExecutor(env.options);

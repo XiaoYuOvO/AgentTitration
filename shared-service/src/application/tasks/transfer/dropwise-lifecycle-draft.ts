@@ -40,9 +40,9 @@ export function prepareDropwiseNextPortionCommit(input: DropwiseBatchInput, iden
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
 export function prepareDropwiseBatchFinishCommit(input: DropwiseBatchInput, identity: DropwiseBatchCommitIdentity): DropwiseBatchFinishDraft {
-  const parent = input.task.value.progress;
-  check(parent?.action === ActionType.Dropwise && !parent.completed && parent.node_id === identity.parent_node_id
-    && parent.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
+  const actionProgress = input.task.value.progress;
+  check(actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.node_id === identity.parent_node_id
+    && actionProgress.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
   const transition = prepareDropwiseBatchFinish(input, identity.clean_node_id), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validBatch({ event_type: JournalEventType.DropwiseLifecycleCommitted, commit_id: identity.commit_id,

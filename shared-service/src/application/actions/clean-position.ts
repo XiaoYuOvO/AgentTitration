@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../domain/active-action-progress.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { AddProgressSchema, AddStage } from "../../../../contracts/src/action-progress.js";
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
@@ -20,13 +21,12 @@ import { intakeDependencyVersions, parallelPumpDependencyVersions } from "./wate
 export { CleanPositionError, CleanPositionErrorCode } from "./pre-clean-context.js";
 export type CleanPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddProgress }>;
 export type CleanPositionInput = Pick<ActionContext, "task" | "device">;
-type Parent = Extract<AddProgress, { completed: false }>;
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.PostLift | CleanStage.Done;
 const validProgress = createValidator(AddProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class AddCleanPositionContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: Parent, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
+    readonly progress: ActiveAddProgress, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddCleanPositionContext {
     return this.fromParent(AddPreCleanContext.create(input, fixed));
   }
@@ -36,7 +36,7 @@ export class AddCleanPositionContext {
     return new AddCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
-  get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
+  get canPostLift(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
   dependencies(device: SimulationDeviceEntity = this.device): DependencyVersions { return handlers[this.stage].dependencies(this, device); }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): CleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
@@ -90,7 +90,7 @@ export function cleanLiftSourcesMatch(context: Pick<AddCleanPositionContext, "de
   });
 }
 function cleanPumps(context: AddCleanPositionContext) { return [context.device.value.resources.SYRINGE, context.device.value.resources.WATER] as const; }
-class LiftAfterHandler extends MotionHandler {
+class PostLiftHandler extends MotionHandler {
   protected override readonly motion_stage = TransferStage.PostLift;
   protected override readonly next_stage = CleanStage.Done;
   override dependencies(context: AddCleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
@@ -100,7 +100,7 @@ class LiftAfterHandler extends MotionHandler {
     return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown);
   }
   override next(context: AddCleanPositionContext): CleanPositionDecision {
-    if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
+    if (!context.canPostLift || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
       || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     return super.next(context);
   }
@@ -116,7 +116,7 @@ class DoneHandler extends CleanPositionHandler {
   }
   override next(context: AddCleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;
-    if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
+    if (!context.canPostLift || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
       clean_progress: null, dependency_versions: dependencies });
@@ -125,7 +125,7 @@ class DoneHandler extends CleanPositionHandler {
 }
 const handlers: Readonly<Record<Stage, CleanPositionHandler>> = Object.freeze({
   [CleanStage.Inspect]: new InspectHandler(), [CleanStage.Lift]: new LiftHandler(), [CleanStage.Waste]: new WasteHandler(), [CleanStage.Lower]: new LowerHandler(),
-  [CleanStage.PostLift]: new LiftAfterHandler(), [CleanStage.Done]: new DoneHandler(),
+  [CleanStage.PostLift]: new PostLiftHandler(), [CleanStage.Done]: new DoneHandler(),
 });
 export function nextPreCleanPosition(input: CleanPositionInput, definition?: ValidatedTaskDefinition): CleanPositionDecision {
   return AddCleanPositionContext.create(input, definition).decide();

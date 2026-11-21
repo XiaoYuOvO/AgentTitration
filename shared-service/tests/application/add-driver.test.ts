@@ -50,7 +50,7 @@ describe("首次完整添加驱动", () => {
       expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: "98882500", denominator: "1" }); replay(env);
     } finally { await env.close(); }
   }, 90000);
-  it("前置循环提交同步失败保留首轮LiftAfter并阻止下一次取液", async () => {
+  it("前置循环提交同步失败保留首轮PostLift并阻止下一次取液", async () => {
     const env = await setup({ skip: false, pre_count: 2 });
     try {
       env.files.beforeSync = async () => { if (records(env).at(-1)?.payload.operation === AddLifecycleOperation.ContinuePreClean) env.files.syncFault = fault; };

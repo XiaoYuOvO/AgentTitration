@@ -1,3 +1,4 @@
+import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
@@ -6,7 +7,6 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { DropwiseTargetParent } from "../../actions/dropwise-target-context.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/pump-context-support.js";
 import type { WaterPumpInput } from "../../actions/water-pump-context.js";
 import { DropwiseDispensePumpContext } from "./dropwise-dispense-pump-context.js";
@@ -19,16 +19,16 @@ const validId = createValidator(Uuid);
 const resources = Object.freeze([DeviceResource.Syringe] as const);
 
 export class DropwiseDispensePumpReservation {
-  private constructor(private readonly before: DropwiseDispensePumpContext, readonly unit: SyringePumpUnit<DropwiseTargetParent>, readonly reservation: PumpTransition) { Object.freeze(this); }
+  private constructor(private readonly before: DropwiseDispensePumpContext, readonly unit: SyringePumpUnit<ActiveDropwiseProgress>, readonly reservation: PumpTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: WaterPumpInput, fixed?: ValidatedTaskDefinition): DropwiseDispensePumpReservation {
-    const context = DropwiseDispensePumpContext.create(input, fixed), { before: { task, device, progress: parent, transfer }, path } = context, identity = input.execution_identity;
+    const context = DropwiseDispensePumpContext.create(input, fixed), { before: { task, device, progress: actionProgress, transfer }, path } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
-    const dependencies = context.dependencies(), success: DropwiseTargetParent = { ...parent, delivered_steps: (BigInt(parent.delivered_steps) + context.steps).toString(),
-      portion_delivered_steps: (BigInt(parent.portion_delivered_steps) + context.steps).toString(), node_index: next(parent.node_index), pending_unit_id: null, deadline_at: null,
+    const dependencies = context.dependencies(), success: ActiveDropwiseProgress = { ...actionProgress, delivered_steps: (BigInt(actionProgress.delivered_steps) + context.steps).toString(),
+      portion_delivered_steps: (BigInt(actionProgress.portion_delivered_steps) + context.steps).toString(), node_index: next(actionProgress.node_index), pending_unit_id: null, deadline_at: null,
       transfer_progress: { ...transfer, stage: TransferStage.PostLift, confirmed_steps: transfer.selected_steps }, dependency_versions: dependencies };
     const unit = dispensePumpUnit(task, transfer, context.command, success, dependencies, context.before.target_tube, identity);
-    const pending: DropwiseTargetParent = { ...parent, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
+    const pending: ActiveDropwiseProgress = { ...actionProgress, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id }, dependency_versions: dependencies };
     return new DropwiseDispensePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, context,
       updatedSyringeTask(task, pending, unit, input.now_ms), reservedSyringeDevice(device, path), []));
   }
@@ -42,7 +42,7 @@ export class DropwiseDispensePumpReservation {
       const deadline = current.now_ms + this.before.before.definition.snapshot.actions.dropwise_interval_ms, date = new Date(deadline);
       check(Number.isSafeInteger(deadline) && Number.isFinite(date.getTime())); deadline_at = date.toISOString();
     }
-    const progress: DropwiseTargetParent = { ...success, deadline_at, dependency_versions: this.before.dependencies(device) };
+    const progress: ActiveDropwiseProgress = { ...success, deadline_at, dependency_versions: this.before.dependencies(device) };
     const updated = settleDispenseBudget(updatedSyringeTask(current.task, progress, null, current.now_ms), this.before.budget_index, this.before.steps, status);
     return transition(EffectCommitPhase.Settle, this.unit, current, updated, device, [saved.fact.event_id]);
   }

@@ -122,7 +122,7 @@ export class WaterDriver {
       if ("code" in result) throw new WaterExecutionError(result.code);
       if (!("position_anchor" in result)) return result;
       context = this.read(context, session); check(sameValue(context.task, result.task), Code.StateChanged);
-      if (context.parent?.delivered_steps !== context.parent?.total_steps) continue;
+      if (context.actionProgress?.delivered_steps !== context.actionProgress?.total_steps) continue;
       const draft = completeWaterTaskCommit(context, { ...this.identity(session), ...result.position_anchor, completion_event_id: this.options.next_id() });
       const receipt = await this.publish(context, session, draft); this.stage = WaterStage.Done;
       return { status: Status.Succeeded, task: structuredClone(draft.changes[0].replacement), receipt: structuredClone(receipt) };

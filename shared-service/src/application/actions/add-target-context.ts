@@ -1,6 +1,6 @@
+import type { ActiveAddProgress } from "../../domain/active-action-progress.js";
 import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
-import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
@@ -20,40 +20,39 @@ import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
 
-export type AddTargetParent = Extract<AddProgress, { completed: false }>;
-export type AddTargetPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddTargetParent }>;
+export type AddTargetPositionDecision = PositionMotionDecision & Readonly<{ next_progress: ActiveAddProgress }>;
 export type AddTargetInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: AddStage.Target | AddStage.Dispense) {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === stage);
-  check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null && parent.clean_progress === null);
-  const transfer = parent.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
+  check(action?.action === ActionType.Add && actionProgress?.action === ActionType.Add && !actionProgress.completed && actionProgress.stage === stage);
+  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null);
+  const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
-  return { parent, transfer, action };
+  return { actionProgress, transfer, action };
 }
-function validateBatch(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
-  const selected = BigInt(transfer.selected_steps), prior = BigInt(parent.delivered_steps) - (confirmed ? selected : 0n);
-  check(addBatchMatches(parent.batch_index, prior) && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0")
-    && transfer.selected_steps === parent.batch_steps && selected > 0n && prior + selected <= BigInt(parent.total_steps));
+function validateBatch(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
+  const selected = BigInt(transfer.selected_steps), prior = BigInt(actionProgress.delivered_steps) - (confirmed ? selected : 0n);
+  check(addBatchMatches(actionProgress.batch_index, prior) && transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0")
+    && transfer.selected_steps === actionProgress.batch_steps && selected > 0n && prior + selected <= BigInt(actionProgress.total_steps));
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml);
-  const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
-  check(parent.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()
-    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === parent.delivered_steps && budget.reserved_steps === (confirmed ? "0" : parent.batch_steps));
+  const budget = findUnique(task.value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
+  check(actionProgress.total_steps === quantizeVolumeNl(requested, calibration).toString() && budget !== undefined && budget.budget_nl === requested.toString()
+    && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version && budget.used_steps === actionProgress.delivered_steps && budget.reserved_steps === (confirmed ? "0" : actionProgress.batch_steps));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
 }
-function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
+function validateSource(definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof stateFor>): void {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
   check(source !== undefined && source.active && source.source_id === transfer.source_id && source.batch_id === transfer.batch_id);
-  const captured = parent.dependency_versions.sources;
+  const captured = actionProgress.dependency_versions.sources;
   check(captured.length === 1 && captured[0]?.source_id === source.source_id && captured[0].batch_id === source.batch_id
     && captured[0].source_version === source.version && captured[0].inventory_id === source.source_id);
 }
-export class AddTargetContext extends TransferPositionContextBase<AddTargetParent> {
+export class AddTargetContext extends TransferPositionContextBase<ActiveAddProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
-    progress: AddTargetParent, transfer: TransferProgress, readonly target_tube: number) {
+    progress: ActiveAddProgress, transfer: TransferProgress, readonly target_tube: number) {
     super(definition, task, device, progress, transfer);
     Object.freeze(this);
   }
@@ -65,7 +64,7 @@ export class AddTargetContext extends TransferPositionContextBase<AddTargetParen
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition, stage);
     validateBatch(copied.task, definition, state, confirmed); validateSource(definition, state);
-    return new AddTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
+    return new AddTargetContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.target_tube);
   }
   override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
   override preconditionFailure(): AddTargetPositionDecision | null {

@@ -16,7 +16,7 @@ import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanDoneContext as fixture, cleanDoneRuntime as runtime } from "../fixtures/clean-done.js";
-import { createCleanLiftAfterContext } from "../fixtures/clean-lift-after.js";
+import { createCleanPostLiftContext } from "../fixtures/clean-lift-after.js";
 import { replayCleanPump as replay } from "../fixtures/clean-pump-runtime.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
@@ -46,7 +46,7 @@ describe("前置清洗完成后推进父添加", () => {
     expect(Object.isFrozen(draft.changes[0].replacement)).toBe(true); expect(input).toEqual(before);
   });
   it("未完成抬针、非安全高度、未停止及旧依赖均不推进", () => {
-    expect(() => preCleanPositionPolicy.prepareAdvance(createCleanLiftAfterContext(), fixtureId(5901), { operation_id: fixtureId(5902) }))
+    expect(() => preCleanPositionPolicy.prepareAdvance(createCleanPostLiftContext(), fixtureId(5901), { operation_id: fixtureId(5902) }))
       .toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.PreconditionFailed }));
     const edits = [(input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.Z.position, "value", 1),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.Z.stopped, "value", false),

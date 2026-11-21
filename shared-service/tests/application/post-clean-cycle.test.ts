@@ -5,14 +5,14 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
-import { PostCleanLiftAfterContext } from "../../src/application/actions/post-clean-lift-after.js";
+import { PostCleanPostLiftContext } from "../../src/application/actions/post-clean-lift-after.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { preparePostCleanCycleCommit } from "../../src/application/tasks/cleaning/post-clean-cycle.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { CleanIntakePumpContext } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanCycleCandidate as fixture, postCleanCycleIdentity } from "../fixtures/post-clean-cycle.js";
-import { createPostCleanLiftAfterContext } from "../fixtures/post-clean-lift-after.js";
+import { createPostCleanPostLiftContext } from "../fixtures/post-clean-lift-after.js";
 import { createWaterValveObservation, waterValveBinding } from "../fixtures/water-valve.js";
 
 type Input = ReturnType<typeof fixture>["input"];
@@ -40,10 +40,10 @@ describe("添加后置清洗循环交接候选", () => {
     Reflect.set(inventory, "version", inventory.version + 1); expect(() => CleanIntakePumpContext.createPost(stale)).toThrow();
   });
   it("最后一次交给末次抬针，中间循环不能提前抬针", () => {
-    const { input } = fixture(); expect(() => PostCleanLiftAfterContext.create(input)).toThrow();
+    const { input } = fixture(); expect(() => PostCleanPostLiftContext.create(input)).toThrow();
     const last = structuredClone(input); Reflect.set(parent(last).clean_progress!, "cycle_index", 1);
-    expect(() => preparePostCleanCycleCommit(last, postCleanCycleIdentity(last))).toThrow(); expect(PostCleanLiftAfterContext.create(last).canLiftAfter).toBe(true);
-    const single = createPostCleanLiftAfterContext(); expect(() => preparePostCleanCycleCommit(single, postCleanCycleIdentity(single))).toThrow();
+    expect(() => preparePostCleanCycleCommit(last, postCleanCycleIdentity(last))).toThrow(); expect(PostCleanPostLiftContext.create(last).canPostLift).toBe(true);
+    const single = createPostCleanPostLiftContext(); expect(() => preparePostCleanCycleCommit(single, postCleanCycleIdentity(single))).toThrow();
   });
   it("未知停止、非空、旧 WATER 依赖和清洗液库存失配均拒绝交接", () => {
     for (const mutate of [(input: Input) => Reflect.set(input.device.value.resources.WATER, "stopped", createActionContext().device.value.resources.WATER.stopped),

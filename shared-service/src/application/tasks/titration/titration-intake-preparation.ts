@@ -13,10 +13,10 @@ export type TitrationIntakePreparation = Readonly<{ operation: TitrationIntakeOp
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>] }>;
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function prepareTitrationIntake(input: TitrationIntakeInput, node_id: string): TitrationIntakePreparation {
-  const context = TitrationIntakeContext.create(input), { task, parent, source, device, inventory, definition } = context;
-  check(validId(node_id).valid && node_id !== parent.node_id, Code.InvalidIdentity);
+  const context = TitrationIntakeContext.create(input), { task, actionProgress, source, device, inventory, definition } = context;
+  check(validId(node_id).valid && node_id !== actionProgress.node_id, Code.InvalidIdentity);
   const calibration = definition.snapshot.calibrations.SYRINGE, selected_steps = context.selected_steps.toString();
-  const progress = { ...parent, node_index: next(parent.node_index), dependency_versions: context.dependencies(),
+  const progress = { ...actionProgress, node_index: next(actionProgress.node_index), dependency_versions: context.dependencies(),
     transfer_progress: { stage: TransferStage.Lift, direction: TransferDirection.Aspirate, location: { kind: TransferLocationKind.Source, source_id: source.source_id },
       selected_steps, confirmed_steps: "0", source_id: source.source_id, batch_id: source.batch_id,
       calibration_id: calibration.calibration_id, calibration_version: calibration.version, node_id, pending_unit_id: null } };

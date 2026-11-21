@@ -1,5 +1,5 @@
+import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import type { TitrationProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
@@ -20,8 +20,7 @@ import { createPositionUnit, nextPositionVersion, positionIdentity, positionReso
   requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode as Code } from "../primitives/position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
 
-type Parent = Extract<TitrationProgress, { completed: false }>;
-function parentFor(input: PositionTransitionInput) {
+function actionProgressFor(input: PositionTransitionInput) {
   const { status, progress, pause, inflight_unit, cancel_intent, action_index, plan_revision } = input.task.value;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
   check(progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.PostClean);
@@ -31,30 +30,30 @@ function parentFor(input: PositionTransitionInput) {
   check(progress.dose_epoch === null && progress.active_segment === null && progress.pending_unit_id === null && progress.reserved_steps === "0");
   check(progress.clean_progress === null && progress.transfer_progress?.stage === TransferStage.Done
     && progress.transfer_progress.direction === TransferDirection.Dispense && progress.transfer_progress.pending_unit_id === null);
-  return { parent: progress, transfer: progress.transfer_progress };
+  return { actionProgress: progress, transfer: progress.transfer_progress };
 }
 function liftContext(input: PositionTransitionInput) {
   const captured = immutableCopy(input);
-  const { task, device } = captured, { parent, transfer } = parentFor(captured);
+  const { task, device } = captured, { actionProgress, transfer } = actionProgressFor(captured);
   const definition = ValidatedTaskDefinition.create(task);
   check(definition !== undefined);
   const path = device.value.liquid_path, pump = device.value.resources.SYRINGE;
   check(path.knowledge === StateCertainty.Known && path.syringe_contents.value.volume_nl.numerator === "0"
     && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  const dependencies = intakeDependencyVersions(device, parent.dependency_versions.sources);
-  check(sameValue(dependencies, parent.dependency_versions) && input.now_ms >= Date.parse(task.value.updated_at), Code.PreconditionFailed);
+  const dependencies = intakeDependencyVersions(device, actionProgress.dependency_versions.sources);
+  check(sameValue(dependencies, actionProgress.dependency_versions) && input.now_ms >= Date.parse(task.value.updated_at), Code.PreconditionFailed);
   const decision = PositionMotionContext.create(definition, { device, stage: TransferStage.Lift, request: null, expected_dependencies: null }).decide();
-  const progress: Parent = { ...parent, transfer_progress: null, node_index: nextPositionVersion(parent.node_index) };
-  return { task, device, parent, transfer, progress, decision, dependencies };
+  const progress: ActiveTitrationProgress = { ...actionProgress, transfer_progress: null, node_index: nextPositionVersion(actionProgress.node_index) };
+  return { task, device, actionProgress, transfer, progress, decision, dependencies };
 }
 export class TitrationEndpointLiftReservation {
-  private constructor(private readonly before: ReturnType<typeof liftContext>, readonly unit: PositionUnit<Parent>, readonly reservation: PositionTransition) { Object.freeze(this); }
+  private constructor(private readonly before: ReturnType<typeof liftContext>, readonly unit: PositionUnit<ActiveTitrationProgress>, readonly reservation: PositionTransition) { Object.freeze(this); }
   get resources() { return positionResources(this.unit.command); }
   static create(input: PositionTransitionInput): TitrationEndpointLiftReservation {
-    const context = liftContext(input), { decision, parent, transfer, task, device } = context;
+    const context = liftContext(input), { decision, actionProgress, transfer, task, device } = context;
     check(decision.kind === ExecutionUnitKind.Device && decision.command.operation === NativeOperation.MoveZ, Code.PreconditionFailed);
-    const unit = createPositionUnit(task, context.progress, parent.node_id, decision.command, context.dependencies, positionIdentity(input.execution_identity));
-    const pending = { ...parent, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
+    const unit = createPositionUnit(task, context.progress, actionProgress.node_id, decision.command, context.dependencies, positionIdentity(input.execution_identity));
+    const pending = { ...actionProgress, pending_unit_id: unit.unit_id, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
     return new TitrationEndpointLiftReservation(context, unit, positionTransition(EffectCommitPhase.Reserve, unit, context,
       updatedPositionTask(task, pending, unit, input.now_ms), reservePositionDevice(device, unit.command), []));
   }

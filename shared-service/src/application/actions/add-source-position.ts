@@ -4,7 +4,7 @@ import { AddSourceContext } from "./add-source-context.js";
 import type { AddSourceInput, AddSourcePositionDecision } from "./add-source-context.js";
 import { TransferPositionError } from "./position-motion.js";
 
-export type { AddSourceParent, AddSourcePositionDecision } from "./add-source-context.js";
+export type { AddSourcePositionDecision } from "./add-source-context.js";
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 export class AddSourcePositionContext extends AddSourceContext {
   static override create(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourcePositionContext {

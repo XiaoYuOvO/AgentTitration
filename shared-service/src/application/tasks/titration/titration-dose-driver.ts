@@ -106,9 +106,9 @@ export class TitrationDoseDriver {
     const { store, next_id: id } = this.options, current = this.current(request.task_id), identity = this.identity();
     requireDose(sameVisionScope(session.connectedBinding(binding_id), saved.reserve.commit.payload.binding), TitrationDoseCode.VisionUnavailable);
     try {
-      const { parent } = settledVisionBasis(current, saved), definition = ValidatedTaskDefinition.create(current.task);
+      const { actionProgress } = settledVisionBasis(current, saved), definition = ValidatedTaskDefinition.create(current.task);
       requireDose(definition !== undefined);
-      requireExecutableVisionWindow(current, parent, definition);
+      requireExecutableVisionWindow(current, actionProgress, definition);
     }
     catch (error) {
       if (error instanceof TitrationSegmentError && error.code === TitrationSegmentErrorCode.RefillRequired) return { status: TitrationDoseStatus.RefillRequired, receipt };
@@ -123,11 +123,11 @@ export class TitrationDoseDriver {
     return { status: TitrationDoseStatus.Segment, receipt, window: this.window(request.task_id, opened) };
   }
   private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor, mayResume?: () => boolean) {
-    const { task } = this.current(task_id), parent = task.value.progress;
-    requireDose(parent?.action === ActionType.Titrate && parent.transfer_progress !== null);
+    const { task } = this.current(task_id), actionProgress = task.value.progress;
+    requireDose(actionProgress?.action === ActionType.Titrate && actionProgress.transfer_progress !== null);
     const result = await this.transfer.execute({ task_id, expected_task_version: task.value.task_version, direction, position_anchor: anchor,
-      identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.transfer_progress.node_id, vision_session_id: parent.vision_session_id },
-      correlation: { vision_session_id: parent.vision_session_id } }, mayResume);
+      identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: actionProgress.transfer_progress.node_id, vision_session_id: actionProgress.vision_session_id },
+      correlation: { vision_session_id: actionProgress.vision_session_id } }, mayResume);
     if ("code" in result) throw new DoseError(result.code);
     return result;
   }
@@ -146,10 +146,10 @@ export class TitrationDoseDriver {
       requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: intake.receipt };
     }
-    const current = this.current(request.task_id), parent = current.task.value.progress;
-    requireDose(parent?.action === ActionType.Titrate);
-    const target = prepareTitrationTargetCommit(current, { commit_id: id(), operation_id: id(), parent_node_id: parent.node_id, transfer_node_id: id(),
-      correlation: { vision_session_id: parent.vision_session_id } });
+    const current = this.current(request.task_id), actionProgress = current.task.value.progress;
+    requireDose(actionProgress?.action === ActionType.Titrate);
+    const target = prepareTitrationTargetCommit(current, { commit_id: id(), operation_id: id(), parent_node_id: actionProgress.node_id, transfer_node_id: id(),
+      correlation: { vision_session_id: actionProgress.vision_session_id } });
     durable(await store.commit(target));
     const transferred = await this.driveTransfer(request.task_id, TransferDirection.Dispense,
       { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id },

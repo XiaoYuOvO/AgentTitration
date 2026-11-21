@@ -99,7 +99,7 @@ describe("独立清洗循环交接", () => {
       }
     } finally { await env.port.close(); }
   }, 60000);
-  it("循环同步前保持 LiftAfter，刷盘后才发布新循环", async () => {
+  it("循环同步前保持 PostLift，刷盘后才发布新循环", async () => {
     const env = await setup(), entered = gate(), released = gate();
     try {
       const before = views(env), original = draft(env); env.files.beforeSync = async () => { entered.release(); await released.promise; };
@@ -107,7 +107,7 @@ describe("独立清洗循环交接", () => {
       expect(views(env)).toEqual(before); released.release(); expect((await pending).status).toBe(WriteStatus.Durable); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("同步失败保留 LiftAfter 和全部库存", async () => {
+  it("同步失败保留 PostLift 和全部库存", async () => {
     const env = await setup();
     try {
       const before = views(env), original = draft(env); env.files.syncFault = { operation: "sync", phase: "flush", code: "injected", platform_code: null,

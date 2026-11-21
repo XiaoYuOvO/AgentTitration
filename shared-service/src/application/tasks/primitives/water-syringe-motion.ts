@@ -1,3 +1,4 @@
+import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
@@ -19,11 +20,10 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { SavedActionFact } from "../../actions/action-command.js";
 import { requirePump, PumpContextError, PumpContextErrorCode } from "../../actions/water-pump-context.js";
-import type { WaterPumpParent } from "../../actions/water-pump-context.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../device/prepare-device-state.js";
 
 export type SyringePumpUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.PumpMove>; next_progress: P }>;
-export type WaterPumpUnit = SyringePumpUnit<WaterPumpParent>;
+export type WaterPumpUnit = SyringePumpUnit<ActiveWaterProgress>;
 export type SyringeIntakeCurrent = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity; inventory: SimulationInventoryEntity; now_ms: number }>;
 export type SyringeIntakeTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string];
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>,

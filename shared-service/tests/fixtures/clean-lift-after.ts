@@ -9,7 +9,7 @@ import { createCleanParallelContext, cleanParallelBinding, createCleanParallelFa
 import { cleanParallelRuntime } from "./clean-pump-runtime.js";
 import { waterPositionExecution } from "./water-position.js";
 
-export function createCleanLiftAfterContext(independent = false) {
+export function createCleanPostLiftContext(independent = false) {
   const seed = structuredClone(createCleanIntakePumpContext());
   if (independent) {
     Reflect.set(seed.task.value.snapshot.bindings, "water_pump", fixtureId(44)); const { content_hash: _hash, ...content } = seed.task.value.snapshot;
@@ -21,7 +21,7 @@ export function createCleanLiftAfterContext(independent = false) {
   return { ...input, task: changes[0].replacement, device: changes[1].replacement, now_ms: 8000, execution_identity: waterPositionExecution,
     inventories: input.inventories.map(entry => entry.entity_id === changes[2].entity_id ? changes[2].replacement : entry) };
 }
-export async function cleanLiftAfterRuntime() {
+export async function cleanPostLiftRuntime() {
   const env = await cleanParallelRuntime();
   try {
     const result = await new CleanParallelPumpExecutor(env.options).execute(env.request());

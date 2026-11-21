@@ -58,18 +58,18 @@ class TargetHandler extends Handler {
 }
 class DispenseHandler extends Handler {
   override async run(context: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
-    const parent = context.parent, action = context.definition.plan.move_list[session.request.identity.action_index];
-    check(parent?.transfer_progress !== null && parent?.transfer_progress !== undefined);
+    const actionProgress = context.actionProgress, action = context.definition.plan.move_list[session.request.identity.action_index];
+    check(actionProgress?.transfer_progress !== null && actionProgress?.transfer_progress !== undefined);
     check(action?.action === ActionType.Add);
-    const draft = prepareAddBatchFinishCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: parent.transfer_progress.node_id,
-      clean_node_id: parent.delivered_steps !== parent.total_steps || action.post_clean_count === 0 ? null : runtime.options.next_id() });
+    const draft = prepareAddBatchFinishCommit(runtime.input(context), { ...runtime.identity(session), transfer_node_id: actionProgress.transfer_progress.node_id,
+      clean_node_id: actionProgress.delivered_steps !== actionProgress.total_steps || action.post_clean_count === 0 ? null : runtime.options.next_id() });
     await runtime.publish(context, session, draft); return next(runtime.read(session));
   }
 }
 class PostCleanHandler extends Handler {
   override async run(initial: AddDriverContext, { runtime, session }: AddDriverServices): Promise<AddDriverStep> {
-    let context = initial; check(context.parent !== null);
-    if (context.parent.clean_progress !== null && context.parent.clean_progress.stage !== CleanStage.Done) {
+    let context = initial; check(context.actionProgress !== null);
+    if (context.actionProgress.clean_progress !== null && context.actionProgress.clean_progress.stage !== CleanStage.Done) {
       const result = await runtime.child(context, session, runtime.post);
       if ("control" in result) return { continue: false, result: result.control };
       if (result.waiting) return waiting(result);

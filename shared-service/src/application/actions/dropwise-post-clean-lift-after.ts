@@ -18,18 +18,18 @@ import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js
 
 type Decision = PositionMotionDecision & Readonly<{ next_progress: DropwisePostCleanContext["progress"] }>;
 const validProgress = createValidator(DropwiseProgressSchema);
-export class DropwisePostCleanLiftAfterContext {
+export class DropwisePostCleanPostLiftContext {
   private constructor(private readonly before: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">) { Object.freeze(this); }
   get task() { return this.before.task; }
   get device() { return this.before.device; }
   get progress() { return this.before.progress; }
   get clean() { return this.before.clean; }
-  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanLiftAfterContext {
-    return this.fromParent(DropwisePostCleanContext.createLiftAfter(input, fixed));
+  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DropwisePostCleanPostLiftContext {
+    return this.fromParent(DropwisePostCleanContext.createPostLift(input, fixed));
   }
-  static fromParent(context: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">): DropwisePostCleanLiftAfterContext {
+  static fromParent(context: Pick<DropwisePostCleanContext, "definition" | "task" | "device" | "progress" | "clean">): DropwisePostCleanPostLiftContext {
     check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count);
-    return new DropwisePostCleanLiftAfterContext(context);
+    return new DropwisePostCleanPostLiftContext(context);
   }
   dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
   private pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): Decision {

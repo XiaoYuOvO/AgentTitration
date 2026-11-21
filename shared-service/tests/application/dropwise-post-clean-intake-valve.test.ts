@@ -27,7 +27,7 @@ describe("滴加后置清洗首次取液阀候选", () => {
   it.each([false, true])("独立后置参数及两级预留成功进入 Aspirate，保持最终份与计量（已补取=%s）", completed => {
     const input = fixture(completed), before = structuredClone(input), common = DropwisePostCleanContext.create(input), context = DropwisePostCleanIntakeValveContext.create(input);
     const reservation = DropwisePostCleanIntakeValveReservation.create(input), pending = current(input, reservation), sources = dropwiseParent(input).dependency_versions.sources;
-    expect(sources).toHaveLength(completed ? 1 : 0); expect(common.progress).toEqual(context.parent); expect(common.clean).toEqual(context.clean);
+    expect(sources).toHaveLength(completed ? 1 : 0); expect(common.progress).toEqual(context.actionProgress); expect(common.clean).toEqual(context.clean);
     expect(common.task).toEqual(context.task); expect(common.device).toEqual(context.device); expect(common.definition.snapshot).toEqual(input.task.value.snapshot);
     expect(context.dependencies().sources).toEqual(sources); expect(dropwisePostCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.resources).toEqual([DeviceResource.Valve]); expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve,

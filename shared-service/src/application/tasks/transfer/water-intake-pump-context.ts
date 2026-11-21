@@ -30,12 +30,12 @@ function lifecycle(input: WaterIntakePumpInput, fixed?: ValidatedTaskDefinition)
   catch (cause) { if (!(cause instanceof WaterLifecycleError)) throw cause; throw new PumpContextError(lifecycleErrors[cause.code], { cause }); }
 }
 function transferFor(context: WaterLifecycleContext): TransferProgress {
-  const { parent, source, definition } = context, transfer = parent.transfer_progress, calibration = definition.snapshot.calibrations.SYRINGE;
-  check(parent.stage === WaterStage.Aspirate && transfer !== null && transfer.stage === TransferStage.Pump && transfer.pending_unit_id === null);
+  const { actionProgress, source, definition } = context, transfer = actionProgress.transfer_progress, calibration = definition.snapshot.calibrations.SYRINGE;
+  check(actionProgress.stage === WaterStage.Aspirate && transfer !== null && transfer.stage === TransferStage.Pump && transfer.pending_unit_id === null);
   check(transfer.direction === TransferDirection.Aspirate && transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === source.source_id);
   check(transfer.source_id === source.source_id && transfer.batch_id === source.batch_id && transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
-  check(transfer.confirmed_steps === "0" && transfer.selected_steps === parent.batch_steps && BigInt(transfer.selected_steps) > 0n
-    && BigInt(transfer.selected_steps) <= BigInt(parent.total_steps) - BigInt(parent.delivered_steps));
+  check(transfer.confirmed_steps === "0" && transfer.selected_steps === actionProgress.batch_steps && BigInt(transfer.selected_steps) > 0n
+    && BigInt(transfer.selected_steps) <= BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps));
   return transfer;
 }
 function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContext): KnownIntakeInventory {
@@ -70,7 +70,7 @@ export class WaterIntakePumpContext {
     check(BigInt(contents_after.numerator) <= BigInt(context.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents_after.denominator), Code.PreconditionFailed);
     const command = commandFor(context, BigInt(transfer.selected_steps)), copied = immutableCopy({ amount, contents_after, reserved_total, remaining_after });
     const result = new WaterIntakePumpContext(context, inventory, transfer, command, copied.amount, copied.contents_after, copied.reserved_total, copied.remaining_after);
-    check(sameValue(context.parent.dependency_versions, result.dependencies()), Code.PreconditionFailed); return result;
+    check(sameValue(context.actionProgress.dependency_versions, result.dependencies()), Code.PreconditionFailed); return result;
   }
   dependencies(device: SimulationDeviceEntity = this.lifecycle.device, inventory: SimulationInventoryEntity = this.inventory) {
     const source = this.lifecycle.source;

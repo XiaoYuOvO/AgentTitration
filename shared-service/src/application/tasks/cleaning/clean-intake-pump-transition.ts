@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
@@ -13,7 +14,6 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { PreCleanParent } from "../../actions/pre-clean-context.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
 import { CleanIntakePumpContext, cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanIntakePumpInput } from "./clean-intake-pump-context.js";
@@ -24,7 +24,7 @@ const validId = createValidator(Uuid);
 const resources = Object.freeze([DeviceResource.Syringe] as const);
 
 export class CleanIntakePumpReservation {
-  private constructor(private readonly before: CleanIntakePumpContext, readonly unit: SyringePumpUnit<PreCleanParent>, readonly reservation: SyringeIntakeTransition) { Object.freeze(this); }
+  private constructor(private readonly before: CleanIntakePumpContext, readonly unit: SyringePumpUnit<ActiveAddProgress>, readonly reservation: SyringeIntakeTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpReservation {
     return CleanIntakePumpReservation.capture(CleanIntakePumpContext.create(input, fixed), input);
@@ -33,17 +33,17 @@ export class CleanIntakePumpReservation {
     return CleanIntakePumpReservation.capture(CleanIntakePumpContext.createPost(input, fixed), input);
   }
   private static capture(context: CleanIntakePumpContext, input: CleanIntakePumpInput): CleanIntakePumpReservation {
-    const { before: { task, device, progress: parent, clean, definition }, inventory, source } = context, identity = input.execution_identity;
+    const { before: { task, device, progress: actionProgress, clean, definition }, inventory, source } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), calibration = definition.snapshot.calibrations.SYRINGE;
-    const success: PreCleanParent = { ...parent, node_index: next(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,
+    const success: ActiveAddProgress = { ...actionProgress, node_index: next(actionProgress.node_index), pending_unit_id: null, dependency_versions: dependencies,
       clean_progress: { ...clean, stage: CleanStage.Settle, deadline_at: null, pending_unit_id: null } };
-    const unit: SyringePumpUnit<PreCleanParent> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
+    const unit: SyringePumpUnit<ActiveAddProgress> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
       node_id: clean.node_id, plan_revision: task.value.plan_revision, command: context.command, next_progress: success, dependency_versions: dependencies,
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Aspirate, source_id: source.source_id, batch_id: source.batch_id,
         calibration_id: calibration.calibration_id, calibration_version: calibration.version, requested_steps: context.command.params.delta_steps.toString(),
         destination: { kind: EffectDestinationKind.Syringe }, liquid_path_effect: LiquidPathEffect.Update }] });
-    const pending: PreCleanParent = { ...parent, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
+    const pending: ActiveAddProgress = { ...actionProgress, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };
     return new CleanIntakePumpReservation(context, unit, transition(EffectCommitPhase.Reserve, unit, { task, device, inventory }, {
       task: updatedSyringeTask(task, pending, unit, input.now_ms), device: reservedSyringeDevice(device, context.path), inventory: reservedInventory }, []));
@@ -66,7 +66,7 @@ export class CleanIntakePumpReservation {
       evidence_ids: [...new Set([...context.inventory.value.evidence_ids, event_id])], device_state_version: version } };
     const deadline = current.now_ms + context.configuration.before_dispense_wait_ms, date = new Date(deadline);
     check(Number.isSafeInteger(deadline) && Number.isFinite(date.getTime()));
-    const progress: PreCleanParent = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory),
+    const progress: ActiveAddProgress = { ...this.unit.next_progress, dependency_versions: context.dependencies(device, inventory),
       clean_progress: { ...before.clean, stage: CleanStage.Settle, pending_unit_id: null, deadline_at: date.toISOString() } };
     const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
     const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };

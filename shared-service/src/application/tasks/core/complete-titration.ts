@@ -55,15 +55,15 @@ export function completeTitration({ task, device }: Current, endpoint: SavedFina
   identity: TitrationCompletionIdentity): TitrationCompletionDraft {
   check(sameValue(task, lift.task) && sameValue(device, lift.device));
   check(endpoint.commit.payload.binding.device_id === device.entity_id && endpoint.commit.correlation.task_id === task.entity_id);
-  const parent = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
+  const actionProgress = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
   const action = definition?.plan.move_list[task.value.action_index];
   check(action?.action === ActionType.Titrate && (action.post_clean_count ?? 0) === 0);
-  check(sameValue(parent.dependency_versions, intakeDependencyVersions(device, parent.dependency_versions.sources)));
+  check(sameValue(actionProgress.dependency_versions, intakeDependencyVersions(device, actionProgress.dependency_versions.sources)));
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
   const updated_at = new Date(identity.now_ms).toISOString(), last = task.value.action_index + 1 === task.value.plan.move_list.length;
-  const completedDevice = completeDevice(device, parent.action_id, identity.commit_id);
-  const progress = { ...parent, stage: TitrationStage.Done, completed: true, node_index: next(parent.node_index),
-    dependency_versions: intakeDependencyVersions(completedDevice, parent.dependency_versions.sources) };
+  const completedDevice = completeDevice(device, actionProgress.action_id, identity.commit_id);
+  const progress = { ...actionProgress, stage: TitrationStage.Done, completed: true, node_index: next(actionProgress.node_index),
+    dependency_versions: intakeDependencyVersions(completedDevice, actionProgress.dependency_versions.sources) };
   const endpoint_event_id = endpoint.receipt.event_id, lift_event_id = lift.receipt.event_id;
   const checked = validate({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { ...endpoint.commit.correlation, operation_id: identity.operation_id }, input_event_ids: [endpoint_event_id, lift_event_id], settlement_keys: [],

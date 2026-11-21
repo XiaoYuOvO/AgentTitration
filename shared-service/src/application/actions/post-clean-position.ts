@@ -17,31 +17,31 @@ import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 type Task = AddCleanPositionContext["task"];
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function currentState(task: Task, definition: ValidatedTaskDefinition) {
-  const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
+  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Add && parent?.action === ActionType.Add && !parent.completed && parent.stage === AddStage.PostClean);
-  check(parent.action_index === value.action_index && parent.action_id === value.action_ids[value.action_index] && parent.pending_unit_id === null && parent.transfer_progress === null);
-  check(BigInt(parent.batch_index) < BigInt(parent.total_steps) && parent.batch_steps === "0" && parent.node_index < Number.MAX_SAFE_INTEGER);
-  return { parent, action };
+  check(action?.action === ActionType.Add && actionProgress?.action === ActionType.Add && !actionProgress.completed && actionProgress.stage === AddStage.PostClean);
+  check(actionProgress.action_index === value.action_index && actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.pending_unit_id === null && actionProgress.transfer_progress === null);
+  check(BigInt(actionProgress.batch_index) < BigInt(actionProgress.total_steps) && actionProgress.batch_steps === "0" && actionProgress.node_index < Number.MAX_SAFE_INTEGER);
+  return { actionProgress, action };
 }
-function requireBudget(task: Task, definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+function requireBudget(task: Task, definition: ValidatedTaskDefinition, { actionProgress, action }: ReturnType<typeof currentState>): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration);
-  check(total > 0n && parent.total_steps === total.toString() && parent.delivered_steps === parent.total_steps);
-  const budget = findUnique(task.value.budgets, entry => entry.action_id === parent.action_id && entry.action_index === parent.action_index);
-  check(budget !== undefined && budget.budget_nl === requested.toString() && budget.used_steps === parent.delivered_steps && budget.reserved_steps === "0"
+  check(total > 0n && actionProgress.total_steps === total.toString() && actionProgress.delivered_steps === actionProgress.total_steps);
+  const budget = findUnique(task.value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
+  check(budget !== undefined && budget.budget_nl === requested.toString() && budget.used_steps === actionProgress.delivered_steps && budget.reserved_steps === "0"
     && budget.calibration_id === calibration.calibration_id && budget.calibration_version === calibration.version);
 }
-function requireSource(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>): void {
+function requireSource(definition: ValidatedTaskDefinition, { actionProgress, action }: ReturnType<typeof currentState>): void {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
-  const sources = parent.dependency_versions.sources, captured = sources[0];
+  const sources = actionProgress.dependency_versions.sources, captured = sources[0];
   check(source !== undefined && source.active && sources.length === 1 && captured !== undefined && captured.source_id === source.source_id
     && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
 }
-function currentClean(definition: ValidatedTaskDefinition, { parent, action }: ReturnType<typeof currentState>) {
-  const clean = parent.clean_progress;
+function currentClean(definition: ValidatedTaskDefinition, { actionProgress, action }: ReturnType<typeof currentState>) {
+  const clean = actionProgress.clean_progress;
   check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index < clean.cycle_count && action.post_clean_count > 0
     && clean.cycle_count === action.post_clean_count && clean.waste_id === definition.snapshot.actions.post_clean.waste_id
-    && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
+    && clean.pending_unit_id === null && clean.node_id !== actionProgress.node_id);
   return clean;
 }
 export class AddPostCleanContext {
@@ -70,7 +70,7 @@ export class AddPostCleanContext {
     const context = AddPostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
   }
-  static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+  static createPostLift(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
     const context = AddPostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
@@ -84,9 +84,9 @@ export class AddPostCleanContext {
     const context = AddPostCleanContext.capture(input, fixed); AddPostCleanContext.requireCleanSource(context); return context;
   }
   private static requireCleanSource(context: AddPostCleanContext): void {
-    const { definition, progress: parent } = context;
+    const { definition, progress: actionProgress } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);
-    const sources = parent.dependency_versions.sources, captured = sources[0];
+    const sources = actionProgress.dependency_versions.sources, captured = sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
   }
@@ -95,7 +95,7 @@ export class AddPostCleanContext {
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = currentState(copied.task, definition);
     requireBudget(copied.task, definition, state);
-    return new AddPostCleanContext(definition, copied.task, copied.device, state.parent, currentClean(definition, state));
+    return new AddPostCleanContext(definition, copied.task, copied.device, state.actionProgress, currentClean(definition, state));
   }
 }
 export class PostCleanPositionContext extends AddCleanPositionContext {

@@ -10,9 +10,9 @@ import type { DropwiseTargetPreparation } from "./dropwise-target-preparation.js
 
 const validTask = createValidator(SimulationTaskEntitySchema);
 export function prepareDropwiseNextPortion(input: DropwiseBatchInput): DropwiseTargetPreparation {
-  const context = DropwiseNextPortionContext.create(input), { task, device, progress: parent } = context;
-  const progress = { ...parent, stage: context.stage, node_index: next(parent.node_index),
-    batch_index: context.stage === DropwiseStage.Source ? next(parent.batch_index) : parent.batch_index, dependency_versions: context.dependencies() };
+  const context = DropwiseNextPortionContext.create(input), { task, device, progress: actionProgress } = context;
+  const progress = { ...actionProgress, stage: context.stage, node_index: next(actionProgress.node_index),
+    batch_index: context.stage === DropwiseStage.Source ? next(actionProgress.batch_index) : actionProgress.batch_index, dependency_versions: context.dependencies() };
   const updated = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq), updated_at: context.timestamp, progress } };
   const checked = validTask(updated); check(checked.valid);
   return immutableCopy({ device_id: device.entity_id, expected_device_version: device.version, now_ms: context.now_ms,

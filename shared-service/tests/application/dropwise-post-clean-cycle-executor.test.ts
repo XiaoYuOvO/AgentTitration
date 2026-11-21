@@ -83,7 +83,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
     } finally { await env.close(); }
   }, 90000);
 
-  it("循环提交 sync 前维持原 LiftAfter，sync 后零发送发布下一循环", async () => {
+  it("循环提交 sync 前维持原 PostLift，sync 后零发送发布下一循环", async () => {
     const env = await setup(), entered = gate(), released = gate();
     try {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env), submit = vi.spyOn(env.port, "submit"), candidate = env.cycleCandidate();
@@ -98,7 +98,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
     } finally { released.release(); await env.close(); }
   }, 90000);
 
-  it("循环 sync 失败保留原 LiftAfter、设备、库存和预算", async () => {
+  it("循环 sync 失败保留原 PostLift、设备、库存和预算", async () => {
     const env = await setup();
     try {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env), candidate = env.cycleCandidate(), submit = vi.spyOn(env.port, "submit");

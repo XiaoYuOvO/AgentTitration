@@ -44,13 +44,13 @@ function selection(input: TitrationRefillInput, context: TitrationSegmentRequest
   return { source, inventory, selected };
 }
 export function prepareTitrationRefill(input: TitrationRefillInput, transfer_node_id: string): TitrationRefillPreparation {
-  const context = TitrationSegmentRequestContext.create(input), { task, device, progress: parent, definition } = context;
+  const context = TitrationSegmentRequestContext.create(input), { task, device, progress: actionProgress, definition } = context;
   check(context.remaining === null);
-  check(validId(transfer_node_id).valid && transfer_node_id !== parent.node_id && transfer_node_id !== parent.transfer_progress?.node_id, Code.InvalidIdentity);
+  check(validId(transfer_node_id).valid && transfer_node_id !== actionProgress.node_id && transfer_node_id !== actionProgress.transfer_progress?.node_id, Code.InvalidIdentity);
   const { source, inventory, selected } = selection(input, context), calibration = definition.snapshot.calibrations.SYRINGE;
   const dependencies = intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
     inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
-  const request = context.input.request, progress = { ...parent, stage: TitrationStage.Refill, dose_epoch: null, node_index: next(parent.node_index),
+  const request = context.input.request, progress = { ...actionProgress, stage: TitrationStage.Refill, dose_epoch: null, node_index: next(actionProgress.node_index),
     refill_stage: RefillStage.Lift, refill_request: { request_id: request.request_id, logical_operation_id: request.logical_operation_id,
       dose_epoch: request.dose_epoch, phase: RefillRequestPhase.Refilling }, dependency_versions: dependencies,
     transfer_progress: { stage: TransferStage.Lift, direction: TransferDirection.Aspirate, location: { kind: TransferLocationKind.Source, source_id: source.source_id },

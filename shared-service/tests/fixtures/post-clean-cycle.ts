@@ -10,21 +10,21 @@ import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
 import { preparePostCleanCycleCommit } from "../../src/application/tasks/cleaning/post-clean-cycle.js";
-import { createPostCleanLiftAfterContext, postCleanLiftAfterRuntime } from "./post-clean-lift-after.js";
+import { createPostCleanPostLiftContext, postCleanPostLiftRuntime } from "./post-clean-lift-after.js";
 import { fixtureId } from "./action-context.js";
 
-export function postCleanCycleIdentity(input: Pick<ReturnType<typeof createPostCleanLiftAfterContext>, "task">) {
+export function postCleanCycleIdentity(input: Pick<ReturnType<typeof createPostCleanPostLiftContext>, "task">) {
   const parent = input.task.value.progress;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Post-clean required.");
   return { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, clean_node_id: parent.clean_progress.node_id, correlation: {} };
 }
-export function createPostCleanCycleContext(independent = false) { return createPostCleanLiftAfterContext(independent, 2); }
+export function createPostCleanCycleContext(independent = false) { return createPostCleanPostLiftContext(independent, 2); }
 export function createPostCleanCycleCandidate(independent = false) {
   const input = createPostCleanCycleContext(independent);
   return { input, candidate: preparePostCleanCycleCommit(input, { ...postCleanCycleIdentity(input), commit_id: fixtureId(8101), operation_id: fixtureId(8102) }) };
 }
 export async function postCleanCycleRuntime(independent = false, cycles = 2) {
-  const env = await postCleanLiftAfterRuntime(independent, true, cycles);
+  const env = await postCleanPostLiftRuntime(independent, true, cycles);
   const cycleInput = () => ({ ...env.current(), inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) });
   const cycleCandidate = () => preparePostCleanCycleCommit(cycleInput(), postCleanCycleIdentity(env.current()));
   async function runCycle() {

@@ -19,7 +19,7 @@ import { CleanPositionReservation } from "../../src/application/tasks/cleaning/c
 import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
-import { createCleanLiftAfterContext as fixture, cleanLiftAfterRuntime as runtime } from "../fixtures/clean-lift-after.js";
+import { createCleanPostLiftContext as fixture, cleanPostLiftRuntime as runtime } from "../fixtures/clean-lift-after.js";
 import { replayCleanPump as replay } from "../fixtures/clean-pump-runtime.js";
 import { createWaterPositionObservation as saved, waterPositionBinding as binding } from "../fixtures/water-position.js";
 

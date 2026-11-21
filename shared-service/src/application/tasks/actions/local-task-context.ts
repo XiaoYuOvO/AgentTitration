@@ -63,10 +63,9 @@ export class LocalTaskContext {
   ) { Object.freeze(this); }
 
   static create(input: ActionContext, operation: LocalTaskOperation, definition?: ValidatedTaskDefinition): LocalTaskContext {
-    const fixed = definition ?? ValidatedTaskDefinition.create(input.task);
-    checkLocal(fixed !== undefined, E.InvalidTask);
-    const entity = fixed.current(input.task);
-    checkLocal(entity !== undefined, E.InvalidTask);
+    const captured = ValidatedTaskDefinition.capture(input.task, definition);
+    checkLocal(captured !== undefined, E.InvalidTask);
+    const { task: entity, definition: fixed } = captured;
     const task = entity.value, action = task.plan.move_list[task.action_index], action_id = task.action_ids[task.action_index];
     checkLocal(action !== undefined && action_id !== undefined, E.InvalidTask);
     checkLocal(task.progress === null || (task.progress.action === action.action && task.progress.action_id === action_id

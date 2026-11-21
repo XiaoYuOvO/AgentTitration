@@ -47,11 +47,11 @@ export type TitrationStartResult = Readonly<{ status: TitrationStartStatus.Ready
   | Readonly<{ status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked; code: TitrationStartCode | TitrationVisionErrorCode }>;
 class StartError extends Error { constructor(readonly code: TitrationStartCode, options?: ErrorOptions) { super(code, options); } }
 function check(condition: boolean, code = TitrationStartCode.InvalidState): asserts condition { if (!condition) throw new StartError(code); }
-function activeParent(task: SimulationTaskEntity, request: TitrationStartRequest) {
-  const parent = task.value.progress;
-  check(parent?.action === ActionType.Titrate && !parent.completed && parent.action_id === request.action_id
-    && parent.action_index === request.action_index && parent.node_id === request.parent_node_id);
-  return parent;
+function activeActionProgress(task: SimulationTaskEntity, request: TitrationStartRequest) {
+  const actionProgress = task.value.progress;
+  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.action_id === request.action_id
+    && actionProgress.action_index === request.action_index && actionProgress.node_id === request.parent_node_id);
+  return actionProgress;
 }
 function readinessFailure(code: TitrationVisionErrorCode) {
   if (code === TitrationVisionErrorCode.Timeout) return PauseReason.VisionTimeout;
@@ -96,9 +96,9 @@ export class TitrationStartDriver {
     const id = options.next_id;
     await this.durable(prepareTitrationInspectionCommit(initial, { commit_id: id(), operation_id: id(), parent_node_id: request.parent_node_id,
       vision_session_id: id(), pause_id: id(), correlation: request.correlation }));
-    const checked = this.read(request.task_id), parent = activeParent(checked.task, request);
+    const checked = this.read(request.task_id), actionProgress = activeActionProgress(checked.task, request);
     if (checked.task.value.status === TaskStatus.Paused) return { status: TitrationStartStatus.Paused, task: checked.task };
-    try { return await this.firstWindow(request, checked.task, parent); }
+    try { return await this.firstWindow(request, checked.task, actionProgress); }
     catch (error) {
       if (!(error instanceof TitrationVisionError) || this.read(request.task_id).task.version !== checked.task.version) throw error;
       const reason = readinessFailure(error.code);
@@ -108,10 +108,10 @@ export class TitrationStartDriver {
       return { status: TitrationStartStatus.Paused, task: this.read(request.task_id).task };
     }
   }
-  private firstWindow(request: TitrationStartRequest, task: SimulationTaskEntity, parent: ReturnType<typeof activeParent>,
+  private firstWindow(request: TitrationStartRequest, task: SimulationTaskEntity, actionProgress: ReturnType<typeof activeActionProgress>,
     resume?: Readonly<{ signal: AbortSignal; authorize: () => boolean; identity: ResumeVisionWindowIdentity }>) {
     const { next_id: id, store, now } = this.options;
-    return this.openSession(task, parent, async (session, binding_id) => {
+    return this.openSession(task, actionProgress, async (session, binding_id) => {
       if (resume) {
         resume.signal.throwIfAborted();
         check(resume.authorize(), TitrationStartCode.StorageUnavailable);
@@ -124,10 +124,10 @@ export class TitrationStartDriver {
     }, resume ? { signal: resume.signal } : {});
   }
   private async positionForDosing(request: TitrationStartRequest, session: TitrationVisionSession, binding_id: string) {
-    const checked = this.read(request.task_id), parent = activeParent(checked.task, request);
+    const checked = this.read(request.task_id), actionProgress = activeActionProgress(checked.task, request);
     const connected = () => { if (!session.connectedBinding(binding_id)) throw new TitrationVisionError(TitrationVisionErrorCode.Unavailable); };
     connected();
-    if (parent.stage === TitrationStage.Source) {
+    if (actionProgress.stage === TitrationStage.Source) {
       const intake = await this.intake(request, checked);
       if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
         return { task: intake.task, status: intake.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused } as const;
@@ -160,26 +160,26 @@ export class TitrationStartDriver {
     return this.driveTransfer(request, identity, TransferDirection.Dispense);
   }
   private async driveTransfer(request: TitrationStartRequest, identity: ReturnType<TitrationStartDriver["transferIdentity"]>, direction: TransferDirection) {
-    const { task } = this.read(request.task_id), parent = activeParent(task, request);
+    const { task } = this.read(request.task_id), actionProgress = activeActionProgress(task, request);
     const result = await this.transfer.execute({ task_id: task.entity_id, expected_task_version: task.value.task_version, direction,
-      identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: identity.transfer_node_id, vision_session_id: parent.vision_session_id },
+      identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: identity.transfer_node_id, vision_session_id: actionProgress.vision_session_id },
       position_anchor: { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id }, correlation: request.correlation });
     if ("code" in result) throw new StartError(TitrationStartCode.TransferFailed, { cause: result.code });
     return result;
   }
   async resume(identity: ResumeVisionWindowIdentity, signal: AbortSignal, authorize: () => boolean): Promise<TitrationStartResult> {
-    const task = this.read(identity.input.task_id).task, parent = task.value.progress;
-    check(task.value.status === TaskStatus.Paused && parent?.action === ActionType.Titrate && !parent.completed);
+    const task = this.read(identity.input.task_id).task, actionProgress = task.value.progress;
+    check(task.value.status === TaskStatus.Paused && actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
     check(task.value.task_version === identity.input.expected_task_version && task.value.plan_revision === identity.input.expected_plan_revision
       && task.value.pause?.pause_id === identity.input.pause_id);
     check(this.options.authorization().mode === SendAuthorizationMode.Normal && authorize(), TitrationStartCode.StorageUnavailable);
     if (pausedForTitrationReadiness(task)) {
       const { operation_id, request_id, purpose, session_id } = identity;
       return this.firstWindow({ task_id: task.entity_id, expected_task_version: task.value.task_version,
-        action_id: parent.action_id, action_index: parent.action_index, parent_node_id: parent.node_id,
-        correlation: { operation_id, request_id, purpose, session_id } }, task, parent, { signal, authorize, identity });
+        action_id: actionProgress.action_id, action_index: actionProgress.action_index, parent_node_id: actionProgress.node_id,
+        correlation: { operation_id, request_id, purpose, session_id } }, task, actionProgress, { signal, authorize, identity });
     }
-    return this.openSession(task, parent, async (session, binding_id) => {
+    return this.openSession(task, actionProgress, async (session, binding_id) => {
       signal.throwIfAborted();
       check(authorize(), TitrationStartCode.StorageUnavailable);
       return this.options.store.resumeTitrationWindow(session, binding_id, { ...identity, now_ms: this.options.now() });
@@ -194,13 +194,13 @@ export class TitrationStartDriver {
     };
     const candidate = preview(input.task_id);
     check(candidate !== null);
-    const { task } = candidate, parent = task.value.progress;
-    check(parent?.action === ActionType.Titrate && !parent.completed);
-    return this.openSession(task, parent, (session, binding_id) => this.options.store.reviseAndResumeTitration(
+    const { task } = candidate, actionProgress = task.value.progress;
+    check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
+    return this.openSession(task, actionProgress, (session, binding_id) => this.options.store.reviseAndResumeTitration(
       session, binding_id, input, { ...identity, now_ms: this.options.now() }, () => !signal.aborted && authorize(),
     ), { signal, preview });
   }
-  private async openSession(task: SimulationTaskEntity, parent: ReturnType<typeof activeParent>,
+  private async openSession(task: SimulationTaskEntity, actionProgress: ReturnType<typeof activeActionProgress>,
     commit: (session: TitrationVisionSession, binding_id: string) => Promise<CommitResult | Extract<TitrationStartResult, { task: SimulationTaskEntity; status: TitrationStartStatus.Paused | TitrationStartStatus.Cancelled }>>,
     { signal, preview }: Readonly<{ signal?: AbortSignal; preview?: (task_id: string) => TitrationVisionInput | null }> = {},
   ): Promise<TitrationStartResult> {
@@ -212,7 +212,7 @@ export class TitrationStartDriver {
     signal?.addEventListener("abort", cancel, { once: true });
     try {
       await session.prepare({ task_id: task.entity_id, expected_task_version: task.value.task_version, binding_id,
-        identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id } });
+        identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: actionProgress.node_id, vision_session_id: actionProgress.vision_session_id } });
       if (preview === undefined) {
         const ready = await options.store.recordVisionReady(session, binding_id);
         check(ready.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);

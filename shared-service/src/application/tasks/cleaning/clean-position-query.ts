@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -11,14 +12,13 @@ import { requirePosition, WaterPositionErrorCode } from "../primitives/position-
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 type QueryStage = CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
-type Parent = AddCleanPositionContext["progress"];
 const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.freeze({
   [CleanStage.Lift]: new ZQuerySelector(), [CleanStage.Waste]: new PlatformQuerySelector(), [CleanStage.Lower]: new ZQuerySelector(),
 });
 function queryStage(stage: CleanStage): stage is QueryStage { return Object.hasOwn(selectors, stage); }
-export class CleanPositionQueryContext extends PositionQueryContext<Parent> {
-  private constructor(input: PositionTransitionInput, parent: Parent, selector: PositionQuerySelector) { super(input, parent, selector); }
-  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.parent.dependency_versions.sources); }
+export class CleanPositionQueryContext extends PositionQueryContext<ActiveAddProgress> {
+  private constructor(input: PositionTransitionInput, actionProgress: ActiveAddProgress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
+  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.actionProgress.dependency_versions.sources); }
   static create(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, AddCleanPositionContext.create(input)); }
   static createPost(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, PostCleanPositionContext.create(input)); }
   private static capture(input: PositionTransitionInput, context: AddCleanPositionContext): CleanPositionQueryContext {

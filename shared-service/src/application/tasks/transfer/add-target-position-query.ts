@@ -1,7 +1,7 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { AddTargetPositionContext } from "../../actions/add-target-position.js";
-import type { AddTargetParent } from "../../actions/add-target-position.js";
 import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
 import type { PositionQuerySelector } from "../primitives/position-query-support.js";
@@ -13,9 +13,9 @@ const selectors: Readonly<Record<Stage, PositionQuerySelector>> = Object.freeze(
   [TransferStage.Lift]: new ZQuerySelector(), [TransferStage.Move]: new PlatformQuerySelector(), [TransferStage.Lower]: new ZQuerySelector(),
 });
 function queryStage(stage: TransferStage): stage is Stage { return Object.hasOwn(selectors, stage); }
-export class AddTargetPositionQueryContext extends PositionQueryContext<AddTargetParent> {
-  private constructor(input: PositionTransitionInput, parent: AddTargetParent, selector: PositionQuerySelector) { super(input, parent, selector); }
-  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.parent.dependency_versions.sources); }
+export class AddTargetPositionQueryContext extends PositionQueryContext<ActiveAddProgress> {
+  private constructor(input: PositionTransitionInput, actionProgress: ActiveAddProgress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
+  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.actionProgress.dependency_versions.sources); }
   static create(input: PositionTransitionInput): AddTargetPositionQueryContext {
     const context = AddTargetPositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });
     requirePositionQueryReady(copied); requirePosition(context.preconditionFailure() === null, WaterPositionErrorCode.PreconditionFailed);

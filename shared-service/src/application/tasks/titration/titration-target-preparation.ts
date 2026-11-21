@@ -14,12 +14,12 @@ export type TitrationTargetPreparation = Readonly<{ device_id: string; expected_
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>] }>;
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function prepareTitrationTarget(input: TitrationTargetInput, node_id: string): TitrationTargetPreparation {
-  const context = TitrationTargetContext.create(input), { task, device, parent, source, target, definition } = context;
-  check(validId(node_id).valid && node_id !== parent.node_id && node_id !== parent.transfer_progress?.node_id, Code.InvalidIdentity);
+  const context = TitrationTargetContext.create(input), { task, device, actionProgress, source, target, definition } = context;
+  check(validId(node_id).valid && node_id !== actionProgress.node_id && node_id !== actionProgress.transfer_progress?.node_id, Code.InvalidIdentity);
   const calibration = definition.snapshot.calibrations.SYRINGE;
-  const progress = { ...parent, stage: parent.stage === TitrationStage.Refill ? TitrationStage.Refill : TitrationStage.Target,
-    refill_stage: parent.stage === TitrationStage.Refill ? RefillStage.Target : parent.refill_stage,
-    node_index: next(parent.node_index), dependency_versions: context.dependencies(),
+  const progress = { ...actionProgress, stage: actionProgress.stage === TitrationStage.Refill ? TitrationStage.Refill : TitrationStage.Target,
+    refill_stage: actionProgress.stage === TitrationStage.Refill ? RefillStage.Target : actionProgress.refill_stage,
+    node_index: next(actionProgress.node_index), dependency_versions: context.dependencies(),
     transfer_progress: { stage: TransferStage.Lift, direction: TransferDirection.Dispense, location: target.location,
       selected_steps: "0", confirmed_steps: "0", source_id: source.source_id, batch_id: source.batch_id, calibration_id: calibration.calibration_id,
       calibration_version: calibration.version, node_id, pending_unit_id: null } };

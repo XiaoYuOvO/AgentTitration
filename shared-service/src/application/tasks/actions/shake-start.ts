@@ -1,5 +1,5 @@
+import type { ActiveShakeProgress } from "../../../domain/active-action-progress.js";
 import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
-import type { ShakeProgress } from "../../../../../contracts/src/action-progress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
@@ -17,7 +17,7 @@ export function initialShakeTask(task: SimulationTaskEntity, parent_node_id: str
   check(value.pause === null && !value.cancel_intent && value.inflight_unit === null && (value.status === TaskStatus.Accepted ? value.action_index === 0 && value.started_at === null : value.started_at !== null) && value.finished_at === null);
   check(node.valid, WaterPositionErrorCode.InvalidIdentity);
   const date = new Date(now_ms); check(Number.isSafeInteger(now_ms) && Number.isFinite(date.getTime()));
-  const progress: Extract<ShakeProgress, { completed: false }> = { schema_version: 1, action: ActionType.Shake,
+  const progress: ActiveShakeProgress = { schema_version: 1, action: ActionType.Shake,
     action_id: value.action_ids[value.action_index]!, action_index: value.action_index, node_id: node.value, node_index: 0,
     completed: false, stage: ShakeStage.Inspect, pending_unit_id: null, cycle_index: 0, cycle_count: action.cycles,
     deadline_at: null, origin_steps: null, dependency_versions: { device_state_version: null, resource_versions: {},

@@ -79,8 +79,8 @@ describe("滴加后置清洗首次废液位定位候选", () => {
     else Reflect.set(input.device.value.resources.Z, "resource_version", null);
     Reflect.set(parent, "dependency_versions", intakeDependencyVersions(input.device, parent.dependency_versions.sources));
     const query = DropwisePostCleanPositionQueryContext.create(input);
-    expect(query.command).toMatchObject({ operation: NativeOperation.State }); expect(query.parent).toEqual(parent);
-    expect(query.parent.dependency_versions.sources).toHaveLength(1);
+    expect(query.command).toMatchObject({ operation: NativeOperation.State }); expect(query.actionProgress).toEqual(parent);
+    expect(query.actionProgress.dependency_versions.sources).toHaveLength(1);
     expect(() => DropwisePostCleanPositionQueryContext.create(fixture(CleanStage.Inspect))).toThrow();
   });
 });
