@@ -79,6 +79,12 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 原段未知量继续显示为未知，并通过 resolved_by 指向核对单。人工声明供新任务使用，不重算旧任务预算或伪造旧段结果。
 
+## 已知滴定余液
+
+已确认终点且仅因可信余液普通暂停时，管理用途或 MCP 用途可在取得用户明确授权后，通过 `POST /v1/tasks/{task_id}/resume` 声明现场已处置余液并继续收尾。请求使用当前服务实例、请求 ID、`expected_task_version`、`expected_plan_revision` 和 `pause_id`，附 `residue_disposition`。其中 `endpoint_event_id` 指向本动作已保存终点，`expected_device_state_version` 匹配当前设备状态，`syringe_volume_ml=0` 声明针筒已空，`syringe_position_steps` 确认注射泵位置，`note` 记录现场处置。调用方从任务进度和设备状态取得这些依据。
+
+服务在提交时复核暂停身份、终点、设备版本、可信停止位置与已知余液，要求任务无在途单元、无预留待结算量，设备无未决影响。版本过期、位置失配、液量未知及锁定暂停拒绝该声明。成功时同次保存人工依据、空针筒状态和收尾进度，保留来源库存、滴定预算及已确认交付量。该恢复不再开启加液窗口。未知执行量按故障核对单处理。
+
 ## 重启与损坏
 
 正常服务重启后也需重新核对现场。本次设备证据或明确人工确认满足条件后，才开放依赖该状态的运动。服务不自动回零或排液。
