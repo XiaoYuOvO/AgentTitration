@@ -12,7 +12,7 @@ node dist/dsh/src/mcp/stdio.js --runtime "<已初始化且正在运行的服务�
 
 [stdio 入口](<../../src/mcp/stdio.ts>)只传 MCP 消息。启动参数错误写入 stderr。适配器读取运行目录中的 mcp 用途凭据，通过认证 HTTP 客户端访问原服务。[独立模拟服务](<../../../shared-service/docs/impl/runtime-service.md#持锁恢复与应用装配>)提供正式 CLI 启动入口，[MCP 独立服务验收](<mcp-runtime-acceptance.md>)覆盖多动作计划、客户端切换及服务重启。服务状态通过 `capabilities.supported_actions` 列出本次会话装配的动作。
 
-[服务器](<../../src/mcp/server.ts>)静态注册 13 个工具，覆盖模拟任务、任务管理、诊断、布局、视觉资源与人工核对。已接入的行为及 HTTP 路由见[工具契约](<../spec/mcp-tools.md#m1-首批装配>)。工具名称、参数 Schema 和默认值在[定义模块](<../../src/mcp/schemas.ts>)维护。终点因已知余液暂停时，`resume_execution` 将本次现场清空声明 `residue_disposition` 连同计划修订、任务版本和暂停标识转交共享服务。[余液处置与清洗](<../../../shared-service/docs/impl/titration-execution.md#最终判断与余液处置>)
+[服务器](<../../src/mcp/server.ts>)静态注册 13 个工具，覆盖模拟任务、任务管理、诊断、布局、视觉资源与人工核对。已接入的行为及 HTTP 路由见[工具契约](<../spec/mcp-tools.md#m1-首批装配>)。工具名称、参数 Schema 和默认值在[定义模块](<../../src/mcp/schemas.ts>)维护。终点因已知余液暂停时，`resume_execution` 将本次现场清空声明 `residue_disposition` 连同计划修订、任务版本和暂停标识转交共享服务。[余液处置与清洗](<../../../shared-service/docs/impl/titration-execution.md#终点确认与余液处置>)
 
 [等待逻辑](<../../src/mcp/task-wait.ts>)使用单调截止点。总期限耗尽返回 wait_timeout，提前连接失败返回 connection_lost。后续 HTTP 错误保留最后任务快照，并标记 fresh=false。已知任务和请求标识继续返回，适配器不重投运动。
 
