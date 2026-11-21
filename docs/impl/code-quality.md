@@ -16,6 +16,8 @@ npm ci --prefix tooling/lint --ignore-scripts
 | `npm run lint` | 检查类型用法、枚举、依赖和圈复杂度 |
 | `npm run test:lint` | 验证阈值、豁免匹配和 TypeScript parser |
 | `npm run typecheck` | 检查项目源码与测试的 TypeScript 类型 |
+| [`node scripts/check-doc-links.mjs`](../../scripts/check-doc-links.mjs) | 核对四个文档根目录中的本地行内链接、标题锚点和行号引用，错误返回非零退出码 |
+| [`node scripts/build-type-dependencies.mjs`](../../scripts/build-type-dependencies.mjs) | 将工作树中的类型声明及静态依赖导出为 `artifacts/full-type-dependencies.json`，按实际源码目录分组 |
 
 ## 规则配置
 
