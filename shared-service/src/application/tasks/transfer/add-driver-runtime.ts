@@ -88,6 +88,7 @@ export class AddDriverRuntime {
     this.ready(session); const result = await this.position.advance({ ...context.childRequest(session.request), operation_id: this.options.next_id(), commit_id: this.options.next_id() });
     if ("code" in result) throw new AddExecutionError(result.code);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged); const current = this.read(session);
-    check(current.task.version === context.task.version + 1 && current.task.value.task_version === context.task.value.task_version + 1 && sameValue(current.device, context.device), Code.StateChanged); return current;
+    check(current.task.version === context.task.version + 1 && current.task.value.task_version === context.task.value.task_version + 1 && current.device.version === context.device.version + 1
+      && current.device.value.liquid_path.invalidated_by === null, Code.StateChanged); return current;
   }
 }
