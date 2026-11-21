@@ -183,13 +183,20 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 | vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash；应用初始就绪时步骤字段省略 |
 | titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml |
 | brake_segment | vision_session_id、plan_revision、dose_epoch、target_request_id |
+| stop_titration_run | vision_session_id、plan_revision、logical_operation_id、dose_epoch、target_request_id；当前逻辑泵运行无在途段时，后两项为 null |
 | vision_completed | vision_session_id、plan_revision、reason=all_endpoints_completed。答复最终判断时附 final_review_id |
 | vision_needs_more | vision_session_id、plan_revision、final_review_id |
 | vision_unavailable | vision_session_id、plan_revision、reason、可选 details |
 | vision_result | 当前绑定、项目版本、终点下标与有界结构化结果 |
 | vision_artifact | 当前绑定、项目版本、产物索引与录制状态 |
 
-vision_needs_more 只响应当前最终判断请求。vision_unavailable 的 reason 使用 camera_error、inference_error、controller_error 或 operator_stop。details 提供诊断说明。
+`brake_segment` 结束原段。`stop_titration_run` 还封闭本次逻辑泵运行的 ID，当前绑定拒绝该 ID 的后续加液请求。分段停止需匹配原轮次、原请求和逻辑运行。结束逻辑泵运行不改变管理端的任务暂停或取消状态。停止确认沿用 `brake_completed`，包含原段已确认执行脉冲与持久化事件 ID。无在途段的逻辑停止返回本次停止已登记，原动力状态与已结算计量保持有效。
+
+`vision_needs_more` 只响应当前最终判断请求。`vision_completed` 缺少 `final_review_id` 时表示提前自然终点。该结论针对当前视觉运行，内部终点切换由 C# 处理，服务始终使用同一动作预算。接受自然终点后禁止新段和补取，在途排液采用受控急刹。已可靠结算后保存终点并进入剩余液量检查。
+
+`vision_unavailable` 的 reason 使用 `camera_error`、`inference_error`、`controller_error` 或 `operator_stop`。可选 `details` 最多 4096 字符。接受后关闭新段入口，已开始的有限段继续至已确认边界，再写入普通暂停。不具备确认结算依据时按设备故障处理。连接失联由服务独立检测。
+
+提前自然终点与主动不可用保存后发送 `vision_control_recorded`，回显 `request_id`、`event_id` 和 `progress_seq`。该回执确认本次结论或暂停已保存。它与后置清洗或任务完成分别表达。
 
 application heartbeat 属于连接维护，不登记实验写请求。连接维护仍关联当前实例与事件流。
 
