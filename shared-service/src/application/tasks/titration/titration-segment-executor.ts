@@ -10,7 +10,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
-import { DeviceTicketStatus, SendAuthorizationMode } from "../../../ports/device.js";
+import { DeviceTicketStatus, SendAuthorizationMode, WithdrawStatus } from "../../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../../ports/device.js";
 import { PumpContextError, PumpContextErrorCode } from "../../actions/pump-context-support.js";
 import { watchRegisteredTitrationBrake } from "./titration-brake-dispatch.js";
@@ -112,9 +112,12 @@ export class TitrationSegmentExecutor {
       if (!this.isReservationCurrent(stage)) return this.block(Code.ReservationInvalidated);
       if (!this.connected(session, binding_id, stage.binding)) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
       if (!this.authorized(stage.epoch)) return this.block(Code.StorageEpochChanged);
-      return brake?.signal.aborted ? this.settleNotSent(session, binding_id, stage, receipt) : null;
+      return brake?.signal.aborted || brake?.stopBeforeSend?.aborted ? this.settleNotSent(session, binding_id, stage, receipt) : null;
     }, new TerminalObservations(stage.transaction.unit.operation_id),
-    observations => this.dispatch(stage, observations.values, session.connectionLoss(binding_id), brake));
+    async (observations, reserve) => {
+      const dispatched = await this.dispatch(stage, observations.values, session.connectionLoss(binding_id), brake);
+      return dispatched ?? this.settleNotSent(session, binding_id, stage, reserve);
+    });
   }
   private async settleNotSent(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, reserve: DurableReceipt): Promise<TitrationSegmentExecutionResult> {
     const current = this.current(stage.input);
@@ -160,7 +163,18 @@ export class TitrationSegmentExecutor {
     const finishWatching = loss && next_id ? watchTitrationVisionLoss({ device, recorder, snapshot_refs, next_id }, {
       ticket, generation: stage.generation, correlation: stage.correlation, hasTerminal: () => observations.length > 0,
     }, loss) : undefined;
-    const registration = await awaitAndRecordRegistration(ticket, { operation_id: stage.transaction.unit.operation_id, correlation: stage.correlation, epoch: stage.epoch, generation: stage.generation }, this.options.recorder, epoch => this.storageHealthy(epoch));
+    const stopQueued = brake?.stopBeforeSend ? AbortSignal.any([brake.signal, brake.stopBeforeSend]) : brake?.signal;
+    let withdrawn = false;
+    const withdraw = () => { withdrawn = device.withdraw(ticket.ticket_id) === WithdrawStatus.Withdrawn; };
+    if (stopQueued?.aborted) withdraw();
+    else stopQueued?.addEventListener("abort", withdraw, { once: true });
+    const registration = await awaitAndRecordRegistration(ticket, { operation_id: stage.transaction.unit.operation_id, correlation: stage.correlation,
+      epoch: stage.epoch, generation: stage.generation }, this.options.recorder, epoch => this.storageHealthy(epoch))
+      .finally(() => stopQueued?.removeEventListener("abort", withdraw));
+    if (withdrawn) {
+      await finishWatching?.();
+      return null;
+    }
     const finishBrake = registration?.durable ? this.watchBrake(stage, registration.registered, observations, brake, loss) : undefined;
     const terminal = await ticket.terminal;
     const abort = await finishBrake?.();
@@ -170,9 +184,11 @@ export class TitrationSegmentExecutor {
     const control = abort && await recorder.recordObservation(abort.evidence, abort.correlation);
     return { registration, terminal, evidence, saved, control };
   }
-  private async dispatch(stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
+  private async dispatch(stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult | null> {
     if (loss?.aborted) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
-    const { registration, terminal, evidence, saved, control } = await this.observeDispatch(stage, observations, loss, brake);
+    const dispatched = await this.observeDispatch(stage, observations, loss, brake);
+    if (!dispatched) return null;
+    const { registration, terminal, evidence, saved, control } = dispatched;
     if (!registration) return this.block(Code.DeviceNotRegistered);
     if (!registration.durable) return this.block(Code.RegistrationNotDurable);
     if (!evidence || !this.terminalMatches(stage, terminal, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);

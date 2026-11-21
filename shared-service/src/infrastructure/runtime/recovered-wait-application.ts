@@ -16,6 +16,7 @@ import { StartupDriver } from "../../application/tasks/actions/startup-driver.js
 import { TitrationRunDriver } from "../../application/tasks/titration/titration-run-driver.js";
 import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
+import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
 import { RequestAdmission } from "../../service/request-admission.js";
 import { PublicationReadCode, PublicationReadPhase } from "../persistence/publication-types.js";
@@ -73,7 +74,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
-    const visionPort = this.vision ? new SocketVisionPort(this.vision) : undefined;
+    const visionPort = this.vision ? new SocketVisionPort(this.vision, new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path)) : undefined;
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
@@ -90,6 +91,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(), service_instance_id: context.service_instance_id,
       device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
       clock: this.clock, vision: visionPort, client: visionPort, stopIdle: () => device.stopIdle(),
+      saveVisionControl: (...args) => input.serial.run(() => writer.saveTitrationVisionControl(...args)),
       ...(input.control_signal ? { control_signal: input.control_signal } : {}),
       ...(input.wait_for_control ? { wait_for_control: input.wait_for_control } : {}),
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,

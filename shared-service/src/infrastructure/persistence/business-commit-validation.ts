@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { VisionWindowDraftSchema } from "../../../../contracts/src/vision-window-commit.js";
 import { TitrationBudgetRevisionDraftSchema } from "../../../../contracts/src/titration-budget-revision.js";
-import { TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTargetDraftSchema, TitrationRefillDraftSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewResolutionDraftSchema, TitrationResidueDraftSchema, TitrationCompletionDraftSchema, TitrationUnknownDoseDraftSchema, TitrationVisionWindowPauseDraftSchema, TitrationDispositionDraftSchema, TitrationCleanCycleDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTargetDraftSchema, TitrationRefillDraftSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewResolutionDraftSchema, TitrationResidueDraftSchema, TitrationCompletionDraftSchema, TitrationUnknownDoseDraftSchema, TitrationVisionWindowPauseDraftSchema, TitrationDispositionDraftSchema, TitrationCleanCycleDraftSchema, TitrationVisionControlDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
@@ -101,7 +101,7 @@ class StartupLifecycleValidator extends CommitValidator<JournalEventType.Startup
 }
 class TitrationLifecycleValidator extends CommitValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTargetDraftSchema, TitrationRefillDraftSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewResolutionDraftSchema, TitrationResidueDraftSchema, TitrationCompletionDraftSchema, TitrationUnknownDoseDraftSchema, TitrationVisionWindowPauseDraftSchema, TitrationDispositionDraftSchema, TitrationCleanCycleDraftSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTargetDraftSchema, TitrationRefillDraftSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewResolutionDraftSchema, TitrationResidueDraftSchema, TitrationCompletionDraftSchema, TitrationUnknownDoseDraftSchema, TitrationVisionWindowPauseDraftSchema, TitrationDispositionDraftSchema, TitrationCleanCycleDraftSchema, TitrationVisionControlDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class BudgetRevisionValidator extends CommitValidator<JournalEventType.BudgetRevisionCommitted> {

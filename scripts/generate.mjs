@@ -2,7 +2,7 @@ import { mkdir, open } from "node:fs/promises";
 import { writeSchemaIndex } from "./write-schema-index.mjs";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
 import { StartupInspectionDraftSchema, StartupInspectionRecordSchema, StartupArmReserveDraftSchema, StartupArmReserveRecordSchema, StartupArmSettleDraftSchema, StartupArmSettleRecordSchema, StartupLifecycleDraftSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
-import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema, TitrationIntakeDraftSchema, TitrationIntakeRecordSchema, TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationRefillDraftSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionDraftSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueDraftSchema, TitrationResidueRecordSchema, TitrationDispositionDraftSchema, TitrationDispositionRecordSchema, TitrationCleanCycleDraftSchema, TitrationCleanCycleRecordSchema, TitrationCompletionDraftSchema, TitrationCompletionRecordSchema, TitrationLifecycleDraftSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema, TitrationIntakeDraftSchema, TitrationIntakeRecordSchema, TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationRefillDraftSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionDraftSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueDraftSchema, TitrationResidueRecordSchema, TitrationDispositionDraftSchema, TitrationDispositionRecordSchema, TitrationCleanCycleDraftSchema, TitrationCleanCycleRecordSchema, TitrationCompletionDraftSchema, TitrationCompletionRecordSchema, TitrationVisionControlDraftSchema, TitrationVisionControlRecordSchema, TitrationLifecycleDraftSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
@@ -81,6 +81,8 @@ const schemas = {
   TitrationDispositionDraft: TitrationDispositionDraftSchema,
   TitrationDispositionRecord: TitrationDispositionRecordSchema,
   TitrationCleanCycleDraft: TitrationCleanCycleDraftSchema,
+  TitrationVisionControlDraft: TitrationVisionControlDraftSchema,
+  TitrationVisionControlRecord: TitrationVisionControlRecordSchema,
   TitrationCleanCycleRecord: TitrationCleanCycleRecordSchema,
   TitrationCompletionDraft: TitrationCompletionDraftSchema,
   TitrationCompletionRecord: TitrationCompletionRecordSchema,

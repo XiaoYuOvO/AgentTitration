@@ -10,6 +10,7 @@ import { prepareTitrationIntakeCommit } from "../../application/tasks/titration/
 import { prepareTitrationTargetCommit } from "../../application/tasks/titration/titration-target-commit.js";
 import { prepareTitrationFinalReview } from "../../application/tasks/titration/prepare-titration-final-review.js";
 import { prepareFinalReviewResolution } from "../../application/tasks/core/resolve-titration-final-review.js";
+import { recordTitrationVisionControl } from "../../application/tasks/titration/record-titration-vision-control.js";
 import { prepareTitrationResidue } from "../../application/tasks/titration/prepare-titration-residue.js";
 import { completeTitration } from "../../application/tasks/core/complete-titration.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -96,6 +97,18 @@ class ResidueMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperati
     }));
   }
 }
+class VisionControlMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.RecordVisionControl> {
+  override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.RecordVisionControl]): boolean {
+    const { binding, control, expected_device_version, pause_id, now_ms } = draft.payload;
+    const ready = state.windows.readLatest(binding.task_id), window = state.windows.readLatestWindow(binding.task_id);
+    const task = state.entities.get(`task/${binding.task_id}`), device = state.entities.get(`device/${binding.device_id}`);
+    if (!ready || !window || !sameVisionScope(ready.ready.binding, binding) || task?.entity_kind !== EntityKind.Task
+      || device?.entity_kind !== EntityKind.Device || device.version !== expected_device_version) return false;
+    return sameValue(draft, recordTitrationVisionControl(task, device, window, {
+      commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, pause_id, now_ms, control,
+    }));
+  }
+}
 class DispositionMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.DisposeResidue> {
   override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.DisposeResidue]): boolean {
     const { payload, correlation } = draft, endpoint = state.windows.readEndpoint(payload.disposition.endpoint_event_id);
@@ -168,6 +181,7 @@ const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycl
   [TitrationLifecycleOperation.Inspect]: new InspectMatcher(), [TitrationLifecycleOperation.PrepareIntake]: new IntakeMatcher(), [TitrationLifecycleOperation.PrepareTarget]: new TargetMatcher(), [TitrationLifecycleOperation.PrepareRefill]: new RefillMatcher(),
   [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartMatcher(),
   [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionMatcher(),
+  [TitrationLifecycleOperation.RecordVisionControl]: new VisionControlMatcher(),
   [TitrationLifecycleOperation.CheckResidue]: new ResidueMatcher(),
   [TitrationLifecycleOperation.Complete]: new CompleteMatcher(),
   [TitrationLifecycleOperation.DisposeResidue]: new DispositionMatcher(), [TitrationLifecycleOperation.ContinuePostClean]: new CleanCycleMatcher(),

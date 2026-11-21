@@ -8,8 +8,8 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
-import { FinalReviewOutcome, TitrationLifecycleOperation, TitrationResidueDraftSchema } from "../../../../../contracts/src/titration-lifecycle-commit.js";
-import type { SavedFinalReviewResolution, TitrationResidueDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
+import { isConfirmedTitrationEndpoint, TitrationLifecycleOperation, TitrationResidueDraftSchema } from "../../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedTitrationEndpoint, TitrationResidueDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
@@ -20,8 +20,8 @@ type Input = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEnti
 export type TitrationResidueIdentity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
 const validate = createValidator(TitrationResidueDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
-function confirmedEndpoint({ task, device }: Input, saved: SavedFinalReviewResolution) {
-  check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && matchesPublishedEntity(task, saved.commit.changes[0].replacement));
+function confirmedEndpoint({ task, device }: Input, saved: SavedTitrationEndpoint) {
+  check(isConfirmedTitrationEndpoint(saved.commit) && matchesPublishedEntity(task, saved.commit.changes[0].replacement));
   check(saved.commit.payload.binding.device_id === device.entity_id);
   const { progress, status, pause, inflight_unit, cancel_intent } = task.value;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
@@ -43,7 +43,7 @@ function residuePause(device: SimulationDeviceEntity["value"], action_id: string
   return { ...fields, reason: PauseReason.ResidueRemaining, locked: false,
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareTitrationResidue(input: Input, saved: SavedFinalReviewResolution, identity: TitrationResidueIdentity): TitrationResidueDraft {
+export function prepareTitrationResidue(input: Input, saved: SavedTitrationEndpoint, identity: TitrationResidueIdentity): TitrationResidueDraft {
   const { task, device } = input, actionProgress = confirmedEndpoint(input, saved);
   const pause = residuePause(device.value, actionProgress.action_id, identity.pause_id);
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));

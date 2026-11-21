@@ -41,13 +41,13 @@ export function resolveDurableReceipt<F>(result: CommitResult | null, epoch: num
 
 export async function executeDurableTransaction<R extends Result, O extends { capture(value: DeviceEvidence): void }>(
   device: DevicePort, reserve: () => Promise<DurableReceipt | R>, confirm: (receipt: DurableReceipt) => R | Promise<R> | null,
-  observations: O, dispatch: (observations: O) => Promise<R>): Promise<R> {
+  observations: O, dispatch: (observations: O, receipt: DurableReceipt) => Promise<R>): Promise<R> {
   const receipt = await reserve();
   if ("status" in receipt) return receipt;
   const stopped = confirm(receipt);
   if (stopped !== null) return stopped;
   const unsubscribe = device.observe(value => observations.capture(value));
-  try { return await dispatch(observations); } finally { unsubscribe(); }
+  try { return await dispatch(observations, receipt); } finally { unsubscribe(); }
 }
 
 export async function awaitAndRecordRegistration(ticket: DeviceTicket, identity: EffectIdentity, recorder: DeviceFactRecorder,

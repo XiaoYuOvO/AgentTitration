@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
 import { CredentialStatus, StartupStatus } from "../../../contracts/src/runtime.js";
@@ -12,6 +15,7 @@ import { CredentialAuthority } from "../../src/service/credentials.js";
 import { createHttpService } from "../../src/service/http-service.js";
 import { VisionSocket } from "../../src/service/vision-socket.js";
 import { SocketVisionPort } from "../../src/service/socket-vision-port.js";
+import { ExternalVisionProcess } from "../../src/service/external-vision-process.js";
 import { TitrationVisionContext } from "../../src/application/actions/titration-vision-context.js";
 import { VisionConnectionState } from "../../src/ports/vision.js";
 import { createTitrationVisionInput } from "../fixtures/titration-vision.js";
@@ -116,7 +120,7 @@ describe("模拟视觉 WebSocket", () => {
     const env = await serverFor(5000);
     try {
       const port = new SocketVisionPort(env.vision), signal = AbortSignal.timeout(4000);
-      const connected = port.waitForConnection(signal);
+      const connected = port.waitForConnection(signal, true);
       const { socket, snapshot } = await env.connect();
       expect(await connected).toBe(snapshot.stream_id);
       const binding = context.binding(env.service_instance_id, randomUUID(), snapshot.stream_id);
@@ -146,4 +150,58 @@ describe("模拟视觉 WebSocket", () => {
       expect((await env.connect()).snapshot).toMatchObject({ event_seq: 0 });
     } finally { await env.server.close(); }
   });
+
+  it("按配置启动外部进程，复用空闲连接并报告已占用", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "at-vision-config-")), env = await serverFor(10000);
+    const controller = new AbortController();
+    try {
+      const listener = env.server.addresses()[0];
+      if (!listener) throw new Error("Vision test server unavailable.");
+      const cwd = join(directory, "vision");
+      await mkdir(cwd);
+      const executable = process.execPath;
+      const program = "require('node:fs').appendFileSync('started', process.env.AGENT_TITRATION_RUNTIME_DIRECTORY); "
+        + "new WebSocket(process.argv[1], {headers:{Authorization: 'Bearer ' + 'v'.repeat(43)}});";
+      const port = new SocketVisionPort(env.vision, new ExternalVisionProcess({
+        executable, working_directory: "vision", model_directory: null, args: ["-e", program, `ws://${listener.address}:${listener.port}${path}`],
+      }, directory));
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+      const connection = await port.waitForConnection(signal, false);
+      expect(await port.waitForConnection(signal, false)).toBe(connection);
+      const context = TitrationVisionContext.create(await createTitrationVisionInput());
+      const binding = context.binding(env.service_instance_id, randomUUID(), connection);
+      const delivery = port.deliver(context.delivery(binding), signal);
+      const finished = expect(delivery).rejects.toThrow();
+      await expect(port.waitForConnection(signal, false)).rejects.toThrow("Vision connection occupied.");
+      controller.abort(new Error("Test finished."));
+      await finished;
+      expect(await readFile(join(cwd, "started"), "utf8")).toBe(directory);
+    } finally {
+      controller.abort();
+      await env.server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 15000);
+
+  it("模拟连接等待保留启动配置，真实连接超时期间只启动一次", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "at-vision-wait-")), env = await serverFor(5000);
+    const started = join(directory, "started");
+    try {
+      const program = "const fs = require('node:fs'); fs.appendFileSync(process.argv[1], 'start'); "
+        + "setTimeout(() => fs.appendFileSync(process.argv[1], 'exit'), 1500)";
+      const port = new SocketVisionPort(env.vision, new ExternalVisionProcess({
+        executable: process.execPath, working_directory: null, model_directory: null, args: ["-e", program, started],
+      }, directory));
+      await expect(port.waitForConnection(AbortSignal.timeout(80), true)).rejects.toHaveProperty("name", "TimeoutError");
+      await expect(readFile(started)).rejects.toMatchObject({ code: "ENOENT" });
+      const first = expect(port.waitForConnection(AbortSignal.timeout(500), false)).rejects.toHaveProperty("name", "TimeoutError");
+      await expect.poll(() => readFile(started, "utf8"), { timeout: 1000 }).toBe("start");
+      await first;
+      await expect(port.waitForConnection(AbortSignal.timeout(100), false)).rejects.toHaveProperty("name", "TimeoutError");
+      await expect.poll(() => readFile(started, "utf8"), { timeout: 4000 }).toBe("startexit");
+    } finally {
+      await env.server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 10000);
 });

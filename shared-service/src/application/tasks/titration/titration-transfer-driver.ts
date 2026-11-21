@@ -36,6 +36,7 @@ type Step = Readonly<{ task_delta: number; device_delta: number; anchor: WaterDi
 type Failure = Readonly<{ code: WaterDispenseFailureCode }>;
 type StepResult = Step | Failure;
 type EffectResult = Readonly<{ status: string }> | Failure;
+export class TitrationTransferInterrupted extends Error {}
 function check(condition: boolean): asserts condition { if (!condition) throw new WaterDispenseError(Code.InvalidState); }
 function step(result: EffectResult, value: Step): StepResult { return "code" in result ? { code: result.code } : value; }
 function context(options: WaterDispenseExecutorOptions, request: TitrationTransferRequest) {
@@ -168,7 +169,7 @@ export class TitrationTransferDriver {
   constructor(private readonly options: TitrationTransferOptions) {
     this.actors = Object.freeze({ [TransferDirection.Aspirate]: new IntakeExecutors(options), [TransferDirection.Dispense]: new TargetExecutors(options) });
   }
-  async execute(input: TitrationTransferRequest, mayResume?: () => boolean): Promise<TitrationTransferResult> {
+  async execute(input: TitrationTransferRequest, mayResume?: () => boolean, stopped?: () => boolean): Promise<TitrationTransferResult> {
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input);
     this.active = true;
@@ -176,15 +177,17 @@ export class TitrationTransferDriver {
       const current = context(this.options, request);
       const actors = this.actors[request.direction];
       check(current.transfer.stage === TransferStage.Lift && current.task.value.task_version === request.expected_task_version && actors !== undefined);
-      return await this.run(new TransferRun(this.options, request, actors), current, mayResume);
+      return await this.run(new TransferRun(this.options, request, actors), current, mayResume, stopped);
     } catch (error) {
+      if (error instanceof TitrationTransferInterrupted) throw error;
       return error instanceof WaterDispenseError || error instanceof TransferPositionError ? { status: Status.Rejected, code: Code.InvalidState }
         : { status: Status.Blocked, code: Code.ExecutionFailed };
     } finally { this.active = false; }
   }
-  private async run(driver: TransferRun, initial: Context, mayResume?: () => boolean): Promise<TitrationTransferResult> {
+  private async run(driver: TransferRun, initial: Context, mayResume?: () => boolean, stopped?: () => boolean): Promise<TitrationTransferResult> {
     let current = initial, anchor: WaterDispensePositionAnchor | null = driver.request.position_anchor, valve_operation_id: string | undefined;
     while (current.transfer.stage !== TransferStage.Done) {
+      if (stopped?.()) throw new TitrationTransferInterrupted();
       const result = await handlers[current.transfer.stage].run(driver, current, anchor);
       if ("code" in result) return { status: Status.Blocked, code: result.code };
       const control = result.control_receipt && this.options.wait_for_control

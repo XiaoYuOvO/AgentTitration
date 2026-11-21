@@ -101,9 +101,9 @@ export class TitrationFinishDriver {
       : await store.resolveTitrationFinalReview(session, binding_id, review.start_event_id, { ...input, outcome });
     const endpoint = written(resolved).event_id;
     if (outcome !== FinalReviewOutcome.Completed) return { status: TitrationFinishStatus.Paused, task: this.task(task_id) };
-    return this.finish(task_id, endpoint, signal);
+    return this.finishEndpoint(task_id, endpoint, signal);
   }
-  private async finish(task_id: string, endpoint: string, signal?: AbortSignal): Promise<TitrationFinishResult> {
+  async finishEndpoint(task_id: string, endpoint: string, signal?: AbortSignal): Promise<TitrationFinishResult> {
     const { next_id: id, store, now } = this.options;
     written(await store.checkTitrationResidue(endpoint, { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: now() }));
     const task = this.task(task_id);

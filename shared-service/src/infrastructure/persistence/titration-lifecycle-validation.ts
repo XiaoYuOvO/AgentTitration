@@ -17,6 +17,7 @@ class FinalReviewStartValidator<S extends TSchema> extends TitrationOperationVal
 class FinalReviewResolutionValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.ResolveFinalReview; }
 class ResidueValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.CheckResidue; }
 class CompleteValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.Complete; }
+class VisionControlValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.RecordVisionControl; }
 class UnknownDoseValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PauseUnknownDose; }
 class VisionWindowPauseValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.PauseVisionWindow; }
 class DispositionValidator<S extends TSchema> extends TitrationOperationValidator<S> { override readonly operation = TitrationLifecycleOperation.DisposeResidue; }
@@ -28,7 +29,7 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema, R extends TSchema, F extends TSchema, V extends TSchema, S extends TSchema, U extends TSchema, C extends TSchema, P extends TSchema, W extends TSchema, D extends TSchema, Q extends TSchema>(inspect: I, intake: T, target: R, refill: F, review: V, resolution: S, residue: U, complete: C, unknownDose: P, windowPause: W, disposition: D, cleanCycle: Q) {
+export function createTitrationLifecycleValidator<I extends TSchema, T extends TSchema, R extends TSchema, F extends TSchema, V extends TSchema, S extends TSchema, U extends TSchema, C extends TSchema, P extends TSchema, W extends TSchema, D extends TSchema, Q extends TSchema, N extends TSchema>(inspect: I, intake: T, target: R, refill: F, review: V, resolution: S, residue: U, complete: C, unknownDose: P, windowPause: W, disposition: D, cleanCycle: Q, visionControl: N) {
   const branches = Object.freeze({
     [TitrationLifecycleOperation.Inspect]: new InspectValidator(inspect),
     [TitrationLifecycleOperation.PrepareIntake]: new IntakeValidator(intake),
@@ -36,6 +37,7 @@ export function createTitrationLifecycleValidator<I extends TSchema, T extends T
     [TitrationLifecycleOperation.PrepareRefill]: new RefillValidator(refill),
     [TitrationLifecycleOperation.BeginFinalReview]: new FinalReviewStartValidator(review),
     [TitrationLifecycleOperation.ResolveFinalReview]: new FinalReviewResolutionValidator(resolution),
+    [TitrationLifecycleOperation.RecordVisionControl]: new VisionControlValidator(visionControl),
     [TitrationLifecycleOperation.CheckResidue]: new ResidueValidator(residue),
     [TitrationLifecycleOperation.DisposeResidue]: new DispositionValidator(disposition),
     [TitrationLifecycleOperation.ContinuePostClean]: new CleanCycleValidator(cleanCycle),
@@ -44,7 +46,7 @@ export function createTitrationLifecycleValidator<I extends TSchema, T extends T
     [TitrationLifecycleOperation.PauseVisionWindow]: new VisionWindowPauseValidator(windowPause),
   } satisfies Record<TitrationLifecycleOperation, TitrationOperationValidator<TSchema>>);
   const validators = new Map<string, (typeof branches)[TitrationLifecycleOperation]>(Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<R> | Static<F> | Static<V> | Static<S> | Static<U> | Static<C> | Static<P> | Static<W> | Static<D> | Static<Q>> => {
+  return (input: unknown): ValidationResult<Static<I> | Static<T> | Static<R> | Static<F> | Static<V> | Static<S> | Static<U> | Static<C> | Static<P> | Static<W> | Static<D> | Static<Q> | Static<N>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: TitrationValidationIssue.UnsupportedOperation, message: "Unsupported titration lifecycle operation." }] };

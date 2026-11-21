@@ -45,8 +45,8 @@ import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconc
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
-import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationFinalReviewResolutionDraft, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { isConfirmedTitrationEndpoint, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedTitrationEndpoint, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -108,7 +108,8 @@ export function snapshotVerifiedCommit(draft: SimulationBusinessDraft, text = ca
       ? { event_id: draft.payload.completion_event_id, previous: null }
       : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null }
        : draft.event_type === JournalEventType.TitrationLifecycleCommitted
-          && (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || draft.payload.operation === TitrationLifecycleOperation.Complete)
+          && (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || draft.payload.operation === TitrationLifecycleOperation.RecordVisionControl
+            || draft.payload.operation === TitrationLifecycleOperation.Complete)
          ? { event_id: draft.commit_id, previous: null } : null;
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
@@ -119,9 +120,10 @@ function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: s
 function isFinalReviewStart(draft: SimulationBusinessDraft): draft is TitrationFinalReviewStartDraft {
   return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview;
 }
-function isCompletedFinalReview(draft: SimulationBusinessDraft): draft is TitrationFinalReviewResolutionDraft {
-  return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
-    && draft.payload.outcome === FinalReviewOutcome.Completed;
+function isTitrationEndpoint(draft: SimulationBusinessDraft): draft is SavedTitrationEndpoint["commit"] {
+  return draft.event_type === JournalEventType.TitrationLifecycleCommitted
+    && (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || draft.payload.operation === TitrationLifecycleOperation.RecordVisionControl)
+    && isConfirmedTitrationEndpoint(draft as SavedTitrationEndpoint["commit"]);
 }
 function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === TaskCommitOperation.Advance
@@ -543,7 +545,7 @@ export class BusinessCommitState {
       this.visionLedger.rememberAtomicWindow(projectAtomicBudgetWindow(draft), draft.payload.resume.ready, receipt);
     }
     if (isFinalReviewStart(draft)) this.visionLedger.rememberFinalReview(draft, receipt);
-    if (isCompletedFinalReview(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
+    if (isTitrationEndpoint(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
   }
 
   private publishReconciliationBasis(draft: SimulationBusinessDraft, entities: ReadonlyMap<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {

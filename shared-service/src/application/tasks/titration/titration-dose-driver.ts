@@ -16,7 +16,7 @@ import { TitrationSegmentExecutionStatus } from "./titration-segment-execution.j
 import type { TitrationBrakeControl, TitrationSegmentCode, TitrationSegmentStore } from "./titration-segment-execution.js";
 import { TitrationSegmentExecutor } from "./titration-segment-executor.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
-import { TitrationTransferDriver } from "./titration-transfer-driver.js";
+import { TitrationTransferDriver, TitrationTransferInterrupted } from "./titration-transfer-driver.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
 import { WaterDispenseExecutionStatus } from "../transfer/water-dispense-execution.js";
 import type { WaterDispenseFailureCode, WaterDispensePositionAnchor } from "../transfer/water-dispense-execution.js";
@@ -29,16 +29,19 @@ export interface TitrationDoseStore extends TitrationSegmentStore {
   openRefillVisionWindow(session: TitrationVisionSession, binding_id: string, request_id: string, valve_operation_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
 }
 export type TitrationDoseOptions = TitrationTransferOptions & Readonly<{ store: TitrationDoseStore }>;
-export enum TitrationDoseStatus { Segment = "segment", Refill = "refill", Controlled = "controlled", FinalReview = "final_review", RefillRequired = "refill_required", Historical = "historical", Rejected = "rejected", Blocked = "blocked" }
+export enum TitrationDoseStatus { Segment = "segment", Refill = "refill", Controlled = "controlled", Boundary = "boundary", FinalReview = "final_review", RefillRequired = "refill_required", Historical = "historical", Rejected = "rejected", Blocked = "blocked" }
 export enum TitrationDoseCode { Busy = "busy", InvalidState = "invalid_state", VisionUnavailable = "vision_unavailable", StorageUnavailable = "storage_unavailable", ExecutionFailed = "execution_failed" }
 export type TitrationDoseResult =
   | Readonly<{ status: TitrationDoseStatus.Segment | TitrationDoseStatus.Refill; receipt: DurableReceipt; window: SavedVisionWindow }>
   | Readonly<{ status: TitrationDoseStatus.Controlled; task_status: TaskStatus.Paused | TaskStatus.Cancelled; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationDoseStatus.FinalReview; receipt: DurableReceipt; final_review_id: string; start_event_id: string; deadline_at: string }>
   | Readonly<{ status: TitrationDoseStatus.Historical; receipt: DurableReceipt; segment_accepted: boolean }>
+  | Readonly<{ status: TitrationDoseStatus.Boundary }>
   | Readonly<{ status: TitrationDoseStatus.RefillRequired; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked; code: TitrationDoseCode | TitrationSegmentCode | WaterDispenseFailureCode }>;
 type Binding = Readonly<{ session: TitrationVisionSession; binding_id: string }>;
+type Boundary = Readonly<{ received(): boolean; completed(): boolean }>;
+const boundary = { status: TitrationDoseStatus.Boundary } as const;
 class DoseError extends Error {
   constructor(readonly code: TitrationDoseCode | WaterDispenseFailureCode) { super(code); }
 }
@@ -57,22 +60,26 @@ export class TitrationDoseDriver {
     this.segment = new TitrationSegmentExecutor(options);
     this.transfer = new TitrationTransferDriver(options);
   }
-  async execute(binding: Binding, input: TitrationSegmentRequest, brake?: TitrationBrakeControl): Promise<TitrationDoseResult> {
+  async execute(binding: Binding, input: TitrationSegmentRequest, brake?: TitrationBrakeControl, control?: Boundary): Promise<TitrationDoseResult> {
     if (this.active) return { status: TitrationDoseStatus.Rejected, code: TitrationDoseCode.Busy };
     this.active = true;
-    try { return await this.run(binding, immutableCopy(input), brake); }
-    catch (error) { return { status: TitrationDoseStatus.Blocked, code: error instanceof DoseError || error instanceof TitrationSegmentError ? error.code : TitrationDoseCode.ExecutionFailed }; }
+    try { return await this.run(binding, immutableCopy(input), brake, control); }
+    catch (error) {
+      if (error instanceof TitrationTransferInterrupted) return boundary;
+      return { status: TitrationDoseStatus.Blocked, code: error instanceof DoseError || error instanceof TitrationSegmentError ? error.code : TitrationDoseCode.ExecutionFailed };
+    }
     finally { this.active = false; }
   }
-  private async run({ session, binding_id }: Binding, request: TitrationSegmentRequest, brake?: TitrationBrakeControl): Promise<TitrationDoseResult> {
+  private async run({ session, binding_id }: Binding, request: TitrationSegmentRequest, brake?: TitrationBrakeControl, control?: Boundary): Promise<TitrationDoseResult> {
     const { store, next_id: id } = this.options, binding = { session, binding_id };
-    if (store.readTitrationRefill(request.request_id) !== null) return this.refill(binding, request);
+    if (control?.received()) return boundary;
+    if (store.readTitrationRefill(request.request_id) !== null) return this.refill(binding, request, control);
     const reserve_commit_id = id();
     const result = await this.segment.execute(session, binding_id, {
       request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id, settle_commit_id: id(),
     }, brake);
     if (result.status === TitrationSegmentExecutionStatus.Rejected) {
-      if (result.code === TitrationSegmentErrorCode.RefillRequired) return this.refill(binding, request);
+      if (result.code === TitrationSegmentErrorCode.RefillRequired) return control?.received() ? boundary : this.refill(binding, request, control);
       return { status: TitrationDoseStatus.Rejected, code: result.code };
     }
     if (result.status === TitrationSegmentExecutionStatus.Blocked) return { status: TitrationDoseStatus.Blocked, code: result.code };
@@ -86,6 +93,7 @@ export class TitrationDoseDriver {
     if (task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled) {
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: result.receipt };
     }
+    if (control?.received()) return boundary;
     return this.afterSegment(binding, request, saved, result.receipt);
   }
   private identity(): VisionWindowIdentity {
@@ -122,16 +130,16 @@ export class TitrationDoseDriver {
     const opened = await store.openNextVisionWindow(session, binding_id, request.request_id, identity);
     return { status: TitrationDoseStatus.Segment, receipt, window: this.window(request.task_id, opened) };
   }
-  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor, mayResume?: () => boolean) {
+  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor, mayResume: () => boolean, control?: Boundary) {
     const { task } = this.current(task_id), actionProgress = task.value.progress;
     requireDose(actionProgress?.action === ActionType.Titrate && actionProgress.transfer_progress !== null);
     const result = await this.transfer.execute({ task_id, expected_task_version: task.value.task_version, direction, position_anchor: anchor,
       identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: actionProgress.transfer_progress.node_id, vision_session_id: actionProgress.vision_session_id },
-      correlation: { vision_session_id: actionProgress.vision_session_id } }, mayResume);
+      correlation: { vision_session_id: actionProgress.vision_session_id } }, mayResume, () => control?.completed() ?? false);
     if ("code" in result) throw new DoseError(result.code);
     return result;
   }
-  private async refill({ session, binding_id }: Binding, request: TitrationSegmentRequest): Promise<TitrationDoseResult> {
+  private async refill({ session, binding_id }: Binding, request: TitrationSegmentRequest, control?: Boundary): Promise<TitrationDoseResult> {
     const { store, next_id: id } = this.options;
     const identity = { commit_id: id(), operation_id: id(), transfer_node_id: id(), now_ms: this.options.now() };
     const started = await store.startTitrationRefill(session, binding_id, { ...identity, request });
@@ -140,12 +148,13 @@ export class TitrationDoseDriver {
     const receipt = durable(started);
     const intake = await this.driveTransfer(request.task_id, TransferDirection.Aspirate,
       { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id },
-      () => session.connectedBinding(binding_id) !== null);
+      () => session.connectedBinding(binding_id) !== null, control);
     if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
       const task_status = intake.task.value.status;
       requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: intake.receipt };
     }
+    if (control?.completed()) return boundary;
     const current = this.current(request.task_id), actionProgress = current.task.value.progress;
     requireDose(actionProgress?.action === ActionType.Titrate);
     const target = prepareTitrationTargetCommit(current, { commit_id: id(), operation_id: id(), parent_node_id: actionProgress.node_id, transfer_node_id: id(),
@@ -153,12 +162,13 @@ export class TitrationDoseDriver {
     durable(await store.commit(target));
     const transferred = await this.driveTransfer(request.task_id, TransferDirection.Dispense,
       { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id },
-      () => session.connectedBinding(binding_id) !== null);
+      () => session.connectedBinding(binding_id) !== null, control);
     if (transferred.status !== WaterDispenseExecutionStatus.Succeeded) {
       const task_status = transferred.task.value.status;
       requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: transferred.receipt };
     }
+    if (control?.completed()) return boundary;
     const opened = await store.openRefillVisionWindow(session, binding_id, request.request_id, transferred.valve_operation_id, this.identity());
     return { status: TitrationDoseStatus.Refill, receipt, window: this.window(request.task_id, opened) };
   }

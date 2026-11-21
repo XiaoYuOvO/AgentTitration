@@ -7,17 +7,21 @@ import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../../../contracts/src/titration-segment.js";
 import type { TitrationBrakeControl } from "./titration-segment-execution.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
+import { VisionRunControlKind } from "../../../../../contracts/src/vision-run-control.js";
+import type { VisionRunNotice } from "../../../../../contracts/src/vision-run-control.js";
 import type { ResumeVisionWindowIdentity } from "../../../../../contracts/src/vision-window-commit.js";
 import type { TitrationBudgetRevisionInput } from "../../../../../contracts/src/titration-budget-revision.js";
 import type { AtomicBudgetRevisionIdentity } from "../core/prepare-atomic-budget-revision.js";
-import { immutableCopy } from "../../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
 import { TitrationDoseDriver, TitrationDoseStatus } from "./titration-dose-driver.js";
 import type { TitrationDoseOptions, TitrationDoseResult } from "./titration-dose-driver.js";
-import { TitrationFinishDriver } from "./titration-finish-driver.js";
+import { TitrationFinishDriver, TitrationFinishStatus } from "./titration-finish-driver.js";
 import type { TitrationFinishOptions, TitrationFinishResult, TitrationReviewPort } from "./titration-finish-driver.js";
 import { TitrationStartDriver, TitrationStartStatus } from "./titration-start-driver.js";
 import type { TitrationStartOptions, TitrationStartRequest, TitrationStartResult } from "./titration-start-driver.js";
+import type { SavedVisionControl, TitrationVisionControlInput } from "./record-titration-vision-control.js";
+import type { TitrationVisionSession } from "./titration-vision-session.js";
 
 export type TitrationRunWindow = Readonly<{ binding: VisionBinding; dose_epoch: string; progress_seq: number;
   budget_nl: string; used_steps: string; reserved_steps: string }>;
@@ -26,8 +30,13 @@ export type TitrationRunDose = Pick<TitrationSegmentRequest, "request_id" | "log
   & Readonly<{ brake?: TitrationRunBrake }>;
 export interface TitrationRunVision extends TitrationReviewPort {
   nextDose(window: TitrationRunWindow, signal: AbortSignal): Promise<TitrationRunDose>;
+  watchControl?(binding: VisionBinding, accept: (notice: VisionRunNotice, respond: ControlReply) => boolean): () => void;
 }
-export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{ client: TitrationRunVision; stopIdle?: () => Promise<void>; control_signal?: AbortSignal }>;
+type ControlReply = (result: SavedVisionControl | null) => void;
+export type TitrationRunOptions = TitrationStartOptions & TitrationDoseOptions & Omit<TitrationFinishOptions, "reviewer"> & Readonly<{
+  client: TitrationRunVision; stopIdle?: () => Promise<void>; control_signal?: AbortSignal;
+  saveVisionControl?: (session: TitrationVisionSession, binding_id: string, input: TitrationVisionControlInput) => Promise<SavedVisionControl | null>;
+}>;
 export enum TitrationRunStatus { Blocked = "blocked", ControlInterrupted = "control_interrupted" }
 export enum TitrationRunCode {
   Busy = "busy", Cancelled = "cancelled", InvalidWindow = "invalid_window", VisionUnavailable = "vision_unavailable",
@@ -40,6 +49,33 @@ export type TitrationRunResult = Exclude<TitrationStartResult, Ready> | Titratio
   | Readonly<{ status: TitrationRunStatus.ControlInterrupted; task_status: TaskStatus.Paused | TaskStatus.Cancelled }>
   | Readonly<{ status: TitrationRunStatus.Blocked; code: TitrationRunCode }>;
 class RunError extends Error { constructor(readonly code: TitrationRunCode) { super(code); } }
+class RunVisionControl {
+  private readonly waiting = new AbortController();
+  private readonly braking = new AbortController();
+  private current: Readonly<{ notice: VisionRunNotice; respond: ControlReply }> | undefined;
+  private answered = false;
+
+  accept(notice: VisionRunNotice, respond: ControlReply): boolean {
+    if (this.current) return !this.answered && sameValue(this.current.notice, notice);
+    this.current = { notice, respond };
+    this.waiting.abort();
+    if (notice.kind === VisionRunControlKind.Completed) this.braking.abort();
+    return true;
+  }
+  get notice(): VisionRunNotice | undefined { return this.current?.notice; }
+  received(): boolean { return this.current !== undefined; }
+  completed(): boolean { return this.current?.notice.kind === VisionRunControlKind.Completed; }
+  wait(signal: AbortSignal): AbortSignal { return AbortSignal.any([signal, this.waiting.signal]); }
+  brake(active?: TitrationBrakeControl): TitrationBrakeControl {
+    return { ...active, signal: active ? AbortSignal.any([active.signal, this.braking.signal]) : this.braking.signal,
+      stopBeforeSend: this.waiting.signal };
+  }
+  reply(result: Parameters<ControlReply>[0]): void {
+    if (this.answered || !this.current) return;
+    this.answered = true;
+    this.current.respond(result);
+  }
+}
 function readWindow(task: SimulationTaskEntity | null, binding: VisionBinding, dose_epoch: string): TitrationRunWindow {
   const actionProgress = task?.value.progress;
   if (!task || actionProgress?.action !== ActionType.Titrate || actionProgress.completed || actionProgress.stage !== TitrationStage.Vision
@@ -79,13 +115,21 @@ export class TitrationRunDriver {
     if (this.active) return { status: TitrationRunStatus.Blocked, code: TitrationRunCode.Busy };
     this.active = true;
     let ready: Ready | undefined;
+    let unwatch: (() => void) | undefined;
+    const visionControl = new RunVisionControl();
     try {
       const started = await prepare();
       if (started.status !== TitrationStartStatus.Ready) return started;
       ready = started;
       const { control_signal } = this.options;
       const waitSignal = control_signal ? AbortSignal.any([signal, control_signal]) : signal;
-      const outcome = await this.run(ready, waitSignal);
+      if (this.options.saveVisionControl && this.options.client.watchControl) {
+        const binding = ready.session.connectedBinding(ready.binding_id);
+        if (!binding) throw new RunError(TitrationRunCode.VisionUnavailable);
+        unwatch = this.options.client.watchControl(binding, (notice, respond) =>
+          !waitSignal.aborted && this.visionControlAllowed(binding.task_id) && visionControl.accept(notice, respond));
+      }
+      const outcome = await this.run(ready, waitSignal, visionControl);
       return this.windowControlOutcome(ready.task.entity_id) ?? outcome;
     } catch (error) {
       const controlled = ready && this.windowControlOutcome(ready.task.entity_id);
@@ -94,9 +138,16 @@ export class TitrationRunDriver {
         : error instanceof RunError ? error.code : TitrationRunCode.VisionUnavailable;
       return { status: TitrationRunStatus.Blocked, code };
     } finally {
+      visionControl.reply(null);
+      unwatch?.();
       ready?.session.release(ready.binding_id);
       this.active = false;
     }
+  }
+  private visionControlAllowed(task_id: string): boolean {
+    const task = this.options.store.readTask(task_id)?.value, progress = task?.progress;
+    return task?.status === TaskStatus.Running && progress?.action === ActionType.Titrate
+      && (progress.stage === TitrationStage.Vision || progress.stage === TitrationStage.Refill || progress.stage === TitrationStage.FinalReview);
   }
   private windowControlOutcome(task_id: string): Extract<TitrationRunResult, { status: TitrationRunStatus.ControlInterrupted }> | null {
     if (!this.options.control_signal?.aborted) return null;
@@ -104,28 +155,44 @@ export class TitrationRunDriver {
     return task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled
       ? { status: TitrationRunStatus.ControlInterrupted, task_status } : null;
   }
-  private async run(ready: Ready, signal: AbortSignal): Promise<TitrationRunResult> {
+  private async run(ready: Ready, signal: AbortSignal, control: RunVisionControl): Promise<TitrationRunResult> {
     for (;;) {
       signal.throwIfAborted();
+      if (control.received()) return this.applyVisionControl(ready, control, signal);
       let next: Awaited<ReturnType<TitrationRunDriver["nextRequest"]>>;
-      try { next = await this.nextRequest(ready, signal); }
+      try { next = await this.nextRequest(ready, control.wait(signal)); }
       catch (error) {
+        if (control.received() && !signal.aborted) return this.applyVisionControl(ready, control, signal);
         if (!signal.aborted && ready.session.connectedBinding(ready.binding_id) === null) await this.pauseWindow(ready.task.entity_id);
         throw error;
       }
-      signal.throwIfAborted();
-      const step = await this.executeDose(ready, next.request, next.brake);
-      if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill) continue;
+      const step = await this.executeDose(ready, next.request, signal, control, next.brake);
+      if (step.status === TitrationDoseStatus.Segment || step.status === TitrationDoseStatus.Refill || step.status === TitrationDoseStatus.Boundary) continue;
       if (step.status === TitrationDoseStatus.Controlled) return { status: TitrationRunStatus.ControlInterrupted, task_status: step.task_status };
-      if (step.status === TitrationDoseStatus.FinalReview) return this.finish.execute(ready.session, ready.binding_id, step, signal);
+      if (step.status === TitrationDoseStatus.FinalReview) {
+        const reviewed = await this.finish.execute(ready.session, ready.binding_id, step, control.wait(signal));
+        return control.received() && !signal.aborted ? this.applyVisionControl(ready, control, signal) : reviewed;
+      }
       if ("code" in step) return step;
       const code = step.status === TitrationDoseStatus.Historical ? TitrationRunCode.HistoricalRequest : TitrationRunCode.RefillRequired;
       return { status: TitrationRunStatus.Blocked, code };
     }
   }
-  private async executeDose(ready: Ready, request: TitrationSegmentRequest, brake?: TitrationRunBrake): Promise<TitrationDoseResult> {
+  private async applyVisionControl(ready: Ready, control: RunVisionControl, signal: AbortSignal): Promise<TitrationRunResult> {
+    const { saveVisionControl, store, next_id, now } = this.options, notice = control.notice, task_id = ready.task.entity_id;
+    if (!saveVisionControl || !notice) throw new RunError(TitrationRunCode.VisionUnavailable);
+    const result = await saveVisionControl(ready.session, ready.binding_id, { control: notice, commit_id: next_id(), operation_id: next_id(),
+      pause_id: control.completed() ? null : next_id(), now_ms: now() });
+    const task = store.readTask(task_id);
+    if (!result || !task) throw new RunError(TitrationRunCode.PauseNotDurable);
+    control.reply(result);
+    if (task.value.status === TaskStatus.Paused) return { status: TitrationFinishStatus.Paused, task };
+    return this.finish.finishEndpoint(task_id, result.event_id, signal);
+  }
+  private async executeDose(ready: Ready, request: TitrationSegmentRequest, signal: AbortSignal, control: RunVisionControl, brake?: TitrationRunBrake): Promise<TitrationDoseResult> {
     try {
-      return await this.dose.execute(ready, request, brake?.control);
+      signal.throwIfAborted();
+      return await this.dose.execute(ready, request, control.brake(brake?.control), control);
     } finally {
       if (brake) brake.finish(this.options.store.readTitrationSegment(request.request_id));
     }

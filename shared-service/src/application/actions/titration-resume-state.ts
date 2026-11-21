@@ -20,7 +20,7 @@ function requireState(ok: boolean): asserts ok {
 }
 function pausedProgress({ task }: TitrationTargetInput) {
   const { status, pause, progress, cancel_intent, inflight_unit, plan_revision, action_index, action_ids } = task.value;
-  requireState(status === TaskStatus.Paused && pause?.reason === PauseReason.ManualPause && !pause.locked);
+  requireState(status === TaskStatus.Paused && (pause?.reason === PauseReason.ManualPause || pause?.reason === PauseReason.VisionUnavailable) && !pause.locked);
   requireState(!cancel_intent && inflight_unit === null);
   requireState(progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Vision);
   requireState(progress.plan_revision === plan_revision && progress.action_index === action_index && progress.action_id === action_ids[action_index]);

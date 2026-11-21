@@ -26,7 +26,9 @@ function check(condition: boolean, code = Code.InvalidState): asserts condition 
 function requireBudgetPause({ task, device }: Current, input: TitrationBudgetRevisionInput, identity: Identity) {
   const { status, pause, task_version, plan_revision, cancel_intent, inflight_unit, updated_at } = task.value;
   check(task.entity_id === input.task_id && task_version === input.expected_task_version && plan_revision === input.expected_plan_revision);
-  check(status === TaskStatus.Paused && pause?.reason === PauseReason.BudgetExhausted && !pause.locked && pause.pause_id === input.pause_id);
+  check(status === TaskStatus.Paused && pause !== null && !pause.locked && pause.pause_id === input.pause_id
+    && (pause.reason === PauseReason.BudgetExhausted
+      || (pause.reason === PauseReason.VisionUnavailable && pause.allowed_operations.includes(TaskAllowedOperation.ReviseBudget))));
   check(!cancel_intent && inflight_unit === null && device.value.unresolved_effects.length === 0);
   check(identity.new_pause_id !== pause.pause_id && identity.now_ms >= Date.parse(updated_at), Code.InvalidInput);
   check(identity.purpose === ClientPurpose.Management || identity.purpose === ClientPurpose.Mcp, Code.InvalidInput);

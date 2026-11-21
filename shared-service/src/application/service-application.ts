@@ -6,7 +6,7 @@ import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../con
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { residueDispositionAvailable } from "./tasks/titration/dispose-titration-residue.js";
 import { titrationResumeState } from "./actions/titration-resume-state.js";
 import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
@@ -681,7 +681,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       || !pause || pause.locked || cancel_intent || inflight_unit !== null) return null;
     try {
       const device = this.options.context(task).device;
-      if (pause.reason === PauseReason.BudgetExhausted && device.value.unresolved_effects.length === 0) return TaskAllowedOperation.ReviseBudget;
+      if (pause.allowed_operations.includes(TaskAllowedOperation.ReviseBudget) && device.value.unresolved_effects.length === 0) return TaskAllowedOperation.ReviseBudget;
       if (this.options.titration_factory) {
         if (residueDispositionAvailable(task, device)) return TaskAllowedOperation.Resume;
         if (!pausedForTitrationReadiness(task)) titrationResumeState({ task, device });

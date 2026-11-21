@@ -18,7 +18,9 @@ import { Effect, EnableStatus, EvidenceBasis, MotionMode, StopState, TerminalCod
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
-import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TitrationVisionControlRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { VisionRunControlKind } from "../../../contracts/src/vision-run-control.js";
 import type { TaskView } from "../../../contracts/src/service-requests.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
@@ -167,8 +169,9 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const clean_records = records.flatMap(record => { const checked = createValidator(SimulationCleanCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    const vision_controls = records.flatMap(record => { const checked = createValidator(TitrationVisionControlRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, inventories: source_ids.map(id => reader.readInventory(id)),
-      task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records };
+      task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records, vision_controls };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
     expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
@@ -1073,7 +1076,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
   }, 180000);
-  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch,
+  it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch, SimulatedVisionScenario.StopAndContinue,
     SimulatedVisionScenario.ReviseBudgetAndResume])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan: staged, resources, source } = await stageTitrationRuntime(runtime);
@@ -1087,7 +1090,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const plan = join(runtime, "titration-plan.json");
     await writeFile(plan, JSON.stringify(staged));
 
-    const brake = scenario === SimulatedVisionScenario.BrakeAndContinue;
+    const brake = scenario === SimulatedVisionScenario.BrakeAndContinue || scenario === SimulatedVisionScenario.StopAndContinue;
     const preload = brake ? new URL("../fixtures/service-run-titration-halt.mjs", import.meta.url).href : undefined;
     const running = cli(["service", "run", "--runtime", runtime], true, preload);
     const found = await discovery(runtime, running);
@@ -1133,6 +1136,94 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 0 } }, Z: { position: { value: 0 } } },
       liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, last_completed_action: { action: ActionType.Titrate } } });
   }, 120000);
+  it.each([SimulatedVisionScenario.MultipleEndpoints, SimulatedVisionScenario.NaturalDuringSegment, SimulatedVisionScenario.UnavailableAndResume])
+  ("滴定视觉运行控制在有限段边界保存并重放（%s）", async scenario => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const multiple = scenario === SimulatedVisionScenario.MultipleEndpoints;
+    const unavailable = scenario === SimulatedVisionScenario.UnavailableAndResume;
+    const { plan, source, resources } = await stageTitrationRuntime(runtime, multiple);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    const token = credentials.value.entries.management.token!;
+    const planFile = join(runtime, "vision-control.json"), marker = join(runtime, "unexpected-vision-launch");
+    await writeFile(planFile, JSON.stringify(plan));
+    await writeFile(join(runtime, "config/service.json"), JSON.stringify({ ...config.value, vision: { ...config.value.vision,
+      executable: process.execPath, working_directory: runtime,
+      args: ["-e", "require('node:fs').writeFileSync(process.argv[1], 'started')", marker] } }));
+    const preload = multiple ? undefined : new URL("../fixtures/service-run-titration-halt.mjs", import.meta.url).href;
+    const running = cli(["service", "run", "--runtime", runtime], true, preload);
+    const found = await discovery(runtime, running);
+    await ready(found, token);
+    const vision = launchSimulatedVision(runtime, 5, scenario);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", planFile, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
+    const settled = () => task(found, token, task_id, TaskStatus.Paused, 60000);
+    await expect.poll(settled, { timeout: 60000 }).toMatchObject({ execution_blocked: "task_paused" });
+    const paused = await settled();
+    expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ budget_nl: "5000000", reserved_steps: "0" }],
+      pause: { locked: false, reason: unavailable ? PauseReason.VisionUnavailable : PauseReason.ResidueRemaining },
+      progress: { dose_epoch: null, active_segment: null } });
+    const used = Number(paused.budgets[0]?.used_steps);
+    if (unavailable || multiple) expect(used).toBe(multiple ? 80000 : 40000);
+    else expect(used).toBeLessThan(200000);
+    if (unavailable) {
+      const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}/resume`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(),
+          expected_task_version: paused.task_version, expected_plan_revision: paused.plan_revision, pause_id: paused.pause?.pause_id }),
+      });
+      expect(await response.json()).toMatchObject({ data: { result: { status: TaskStatus.Running, plan_revision: 1 } } });
+      expect(await task(found, token, task_id, TaskStatus.Succeeded, 30000)).toMatchObject({ budgets: [{ used_steps: "200000", reserved_steps: "0" }] });
+    }
+    await stopped(running);
+    expect((await vision.exited)[0]).toBe(0);
+    await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    const [control] = saved.vision_controls;
+    expect(saved.vision_controls).toHaveLength(1);
+    expect(control?.payload.control.kind).toBe(unavailable ? VisionRunControlKind.Unavailable : VisionRunControlKind.Completed);
+    expect(control?.payload.changes[0].replacement.value.budgets[0]).toMatchObject({ used_steps: String(used), reserved_steps: "0" });
+    expect(saved.task?.value).toMatchObject({ acceptance_resources: resources, status: unavailable ? TaskStatus.Succeeded : TaskStatus.Paused });
+    const aborts = saved.intents.filter(intent => intent.payload.command.operation === NativeOperation.Abort);
+    expect(aborts).toHaveLength(multiple || unavailable ? 0 : 1);
+    if (unavailable) expect(saved.intents.filter(intent => intent.correlation.task_id === task_id
+      && intent.payload.command.operation === NativeOperation.Halt)).toHaveLength(0);
+    else {
+      expect(saved.task?.value.progress).toMatchObject({ stage: TitrationStage.Residue, endpoint: { event_id: control?.event_id } });
+      expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: String(5000000 - used * 25), denominator: "1" });
+    }
+  }, 120000);
+  it("模拟预览与无连接的模拟滴定不启动配置的视觉程序", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const { plan } = await stageTitrationRuntime(runtime);
+    const configFile = join(runtime, "config/service.json"), planFile = join(runtime, "mock-vision-plan.json");
+    const marker = join(runtime, "unexpected-vision-launch");
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(configFile, "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
+    await writeFile(configFile, JSON.stringify({ ...config.value, timeouts: { ...config.value.timeouts, vision_ready_timeout_ms: 300 },
+      vision: { ...config.value.vision, executable: process.execPath,
+        args: ["-e", "require('node:fs').writeFileSync(process.argv[1], 'started')", marker] } }));
+    await writeFile(planFile, JSON.stringify(plan));
+    const token = credentials.value.entries.management.token!, running = cli(["service", "run", "--runtime", runtime], true);
+    const found = await discovery(runtime, running);
+    await ready(found, token);
+    const preview = await fetch(`http://127.0.0.1:${found.port}/v1/plans/preview`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(plan),
+    });
+    expect(preview.status).toBe(200);
+    const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", planFile, "--confirm",
+      "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
+    expect(await task(found, token, task_id, TaskStatus.Paused, 15000)).toMatchObject({
+      mock: true, pause: { reason: PauseReason.VisionTimeout, locked: false }, budgets: [{ used_steps: "0", reserved_steps: "0" }],
+    });
+    await stopped(running);
+    await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
+  }, 45000);
   it.each([
     { operation: "pause", idle: false }, { operation: "cancel", idle: false },
     { operation: "pause", idle: true }, { operation: "cancel", idle: true },

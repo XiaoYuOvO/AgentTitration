@@ -8,7 +8,7 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
+import { RefillRequestPhase, TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { PositionMotionContext, TransferPositionDecisionKind } from "../../actions/position-motion.js";
@@ -28,9 +28,10 @@ function actionProgressFor(input: PositionTransitionInput) {
   check(progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.endpoint.plan_revision === plan_revision
     && progress.endpoint.vision_session_id === progress.vision_session_id);
   check(progress.dose_epoch === null && progress.active_segment === null && progress.pending_unit_id === null && progress.reserved_steps === "0");
-  check(progress.clean_progress === null && progress.transfer_progress?.stage === TransferStage.Done
-    && progress.transfer_progress.direction === TransferDirection.Dispense && progress.transfer_progress.pending_unit_id === null);
-  return { actionProgress: progress, transfer: progress.transfer_progress };
+  const transfer = progress.transfer_progress;
+  check(progress.clean_progress === null && transfer?.pending_unit_id === null);
+  check(progress.refill_request?.phase === RefillRequestPhase.Cancelled || (transfer.stage === TransferStage.Done && transfer.direction === TransferDirection.Dispense));
+  return { actionProgress: progress, transfer };
 }
 function liftContext(input: PositionTransitionInput, cleanNodeId: string) {
   const captured = immutableCopy(input);

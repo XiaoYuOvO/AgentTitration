@@ -34,6 +34,8 @@ import { prepareNextVisionWindowCommit } from "../../application/tasks/core/prep
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/core/prepare-refill-vision-window.js";
 import { prepareFinalReviewResolution } from "../../application/tasks/core/resolve-titration-final-review.js";
 import type { FinalReviewResolutionInput } from "../../application/tasks/core/resolve-titration-final-review.js";
+import { recordTitrationVisionControl } from "../../application/tasks/titration/record-titration-vision-control.js";
+import type { SavedVisionControl, TitrationVisionControlInput } from "../../application/tasks/titration/record-titration-vision-control.js";
 import { prepareTitrationResidue } from "../../application/tasks/titration/prepare-titration-residue.js";
 import { completeTitration } from "../../application/tasks/core/complete-titration.js";
 import type { TitrationCompletionIdentity } from "../../application/tasks/core/complete-titration.js";
@@ -117,8 +119,8 @@ function requiresVisionGuard(snapshot: CommitSnapshot): boolean {
   return draft.event_type === JournalEventType.VisionContextCommitted
     || (draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft))
     || isTitrationSegmentReserve(draft) || isTitrationSegmentNotSent(draft) || isTitrationRefill(draft)
-    || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
-      && draft.payload.outcome !== FinalReviewOutcome.Timeout);
+    || (draft.event_type === JournalEventType.TitrationLifecycleCommitted && (draft.payload.operation === TitrationLifecycleOperation.RecordVisionControl
+      || (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview && draft.payload.outcome !== FinalReviewOutcome.Timeout)));
 }
 function ownedVisionBinding(session: TitrationVisionSession, binding_id: string): VisionBinding | null {
   if (!(session instanceof TitrationVisionSession)) return null;
@@ -418,6 +420,25 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     if (task === null) return Promise.resolve(this.rejected("Final review task is unavailable."));
     try { return this.commit(prepareFinalReviewResolution(task, saved, { ...input, outcome: FinalReviewOutcome.Timeout })); }
     catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review timeout.")); }
+  }
+
+  async saveTitrationVisionControl(session: TitrationVisionSession, binding_id: string, input: TitrationVisionControlInput): Promise<SavedVisionControl | null> {
+    if (this.admissionError()) return null;
+    const binding = connectedVisionBinding(session, binding_id);
+    if (!binding || this.options.enable_simulation_commits !== true || this.recoveryPending) return null;
+    const window = this.business.readLatestVisionWindow(binding.task_id);
+    const task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
+    if (!task || !device || !window || window.receipt.storage_epoch !== this.epoch || !sameVisionScope(binding, window.commit.payload.binding)) {
+      return null;
+    }
+    const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+    try {
+      const draft = recordTitrationVisionControl(task, device, window, input);
+      if (!draft) return null;
+      const committed = await this.#commitSnapshot(snapshotBusinessCommit(draft, true), connected);
+      return committed.status === WriteStatus.Durable
+        ? { event_id: committed.receipt.event_id, progress_seq: draft.changes[0].replacement.value.progress_seq } : null;
+    } catch { return null; }
   }
 
   checkTitrationResidue(endpoint_event_id: string, identity: TitrationResidueIdentity): Promise<CommitResult> {

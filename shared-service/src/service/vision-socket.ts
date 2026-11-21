@@ -13,7 +13,7 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 export enum VisionFrameType { Snapshot = "snapshot", Heartbeat = "heartbeat", Event = "event", Request = "request", Error = "error" }
 export enum VisionSocketEvent {
   Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required",
-  SegmentRegistered = "segment_registered", BrakeCompleted = "brake_completed",
+  SegmentRegistered = "segment_registered", BrakeCompleted = "brake_completed", VisionControlRecorded = "vision_control_recorded",
 }
 export type VisionSocketLimits = Readonly<{ message_bytes: number; ws_frames: number; ws_bytes: number; heartbeat_timeout_ms: number }>;
 const heartbeat = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Heartbeat), service_instance_id: Uuid, stream_id: Uuid }, { additionalProperties: false }));
@@ -46,7 +46,11 @@ export class VisionSocket {
       signal.throwIfAborted();
       const peer = this.peer();
       if (peer !== null) return peer;
-      await once(this.events, "connected", { signal });
+      try { await once(this.events, "connected", { signal }); }
+      catch (error) {
+        signal.throwIfAborted();
+        throw error;
+      }
     }
   }
 
@@ -73,7 +77,7 @@ class VisionSocketConnection implements VisionSocketPeer {
   private readonly disconnected = new AbortController();
   readonly connection_loss = this.disconnected.signal;
   private pending: ((request: VisionSocketRequest) => boolean) | null = null;
-  private watched: ((request: VisionSocketRequest) => boolean) | null = null;
+  private readonly watched = new Set<(request: VisionSocketRequest) => boolean>();
   private event_seq = 0;
   private frames = 0;
   private bytes = 0;
@@ -120,9 +124,9 @@ class VisionSocketConnection implements VisionSocketPeer {
   }
 
   watch(match: (request: VisionSocketRequest) => boolean): () => void {
-    if (!this.ensureActive() || this.watched) throw new Error("Vision request handler unavailable.");
-    this.watched = match;
-    return () => { if (this.watched === match) this.watched = null; };
+    if (!this.ensureActive()) throw new Error("Vision request handler unavailable.");
+    this.watched.add(match);
+    return () => { this.watched.delete(match); };
   }
 
   publish(event: VisionSocketEvent, payload: object): void {
@@ -138,7 +142,7 @@ class VisionSocketConnection implements VisionSocketPeer {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
-    this.watched = null;
+    this.watched.clear();
     this.disconnected.abort(new Error("Vision connection closed."));
     this.onClosed();
   }
@@ -180,7 +184,8 @@ class VisionSocketConnection implements VisionSocketPeer {
       return;
     }
     const request = { ...parsed.value, request_id: parsed.value.request_id.toLowerCase() };
-    if (this.watched?.(request) || this.pending?.(request)) return;
+    for (const watch of this.watched) if (watch(request)) return;
+    if (this.pending?.(request)) return;
     this.fail(request.request_id, false);
   }
 

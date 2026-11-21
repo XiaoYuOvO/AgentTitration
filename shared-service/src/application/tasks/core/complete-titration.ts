@@ -11,8 +11,8 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { FinalReviewOutcome, TitrationCompletionDraftSchema, TitrationLifecycleOperation } from "../../../../../contracts/src/titration-lifecycle-commit.js";
-import type { SavedFinalReviewResolution, TitrationCompletionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
+import { isConfirmedTitrationEndpoint, TitrationCompletionDraftSchema, TitrationLifecycleOperation } from "../../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedTitrationEndpoint, TitrationCompletionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
@@ -25,7 +25,7 @@ export type TitrationCompletionIdentity = Readonly<{ commit_id: string; operatio
 type LiftBasis = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity; receipt: DurableReceipt }>;
 type Current = Pick<LiftBasis, "task" | "device">;
 const validate = createValidator(TitrationCompletionDraftSchema);
-function endpointProgress(task: SimulationTaskEntity, saved: SavedFinalReviewResolution) {
+function endpointProgress(task: SimulationTaskEntity, saved: SavedTitrationEndpoint) {
   const { progress, status, pause, inflight_unit, cancel_intent } = task.value;
   const prior = saved.commit.changes[0].replacement.value.progress;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
@@ -33,7 +33,7 @@ function endpointProgress(task: SimulationTaskEntity, saved: SavedFinalReviewRes
   check(progress.transfer_progress === null && progress.pending_unit_id === null);
   check(progress.dose_epoch === null && progress.active_segment === null && progress.reserved_steps === "0");
   check(task.value.budgets.every(budget => budget.reserved_steps === "0"));
-  check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && prior?.action === ActionType.Titrate);
+  check(isConfirmedTitrationEndpoint(saved.commit) && prior?.action === ActionType.Titrate);
   check(progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.endpoint.event_id === saved.receipt.event_id
     && sameValue(progress.endpoint, prior.endpoint) && progress.used_steps === prior.used_steps);
   return progress;
@@ -53,7 +53,7 @@ function completeDevice(device: SimulationDeviceEntity, action_id: string, event
     liquid_path: { ...path, ...(cleaned && { last_source: null, invalidated_by: null }), version, skip_basis, last_completed_action: { action: ActionType.Titrate, action_id, event_id },
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } };
 }
-export function completeTitration({ task, device }: Current, endpoint: SavedFinalReviewResolution, lift: LiftBasis,
+export function completeTitration({ task, device }: Current, endpoint: SavedTitrationEndpoint, lift: LiftBasis,
   identity: TitrationCompletionIdentity): TitrationCompletionDraft {
   check(matchesPublishedEntity(task, lift.task) && matchesPublishedEntity(device, lift.device));
   check(endpoint.commit.payload.binding.device_id === device.entity_id && endpoint.commit.correlation.task_id === task.entity_id);

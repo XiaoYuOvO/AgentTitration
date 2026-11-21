@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "brake-and-continue", "brake-before-dispatch", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose", "wait-for-window-control"].includes(scenario)) throw new Error("Invalid simulator scenario.");
+if (!["complete", "brake-and-continue", "brake-before-dispatch", "stop-and-continue", "multiple-endpoints", "natural-during-segment",
+  "unavailable-and-resume", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose", "wait-for-window-control"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
 const { timeouts } = JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"));
@@ -12,6 +13,7 @@ const { service_instance_id, port } = discovery;
 const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/events`, { headers: { Authorization: `Bearer ${entries.vision.token}` } });
 let stream_id, heartbeat, seq = 0, completed = false, brakeTarget, brakeComplete = false;
 let firstWindow, staleRequest;
+let stoppedOperation, controlRequest, endpointStrategies, confirmedStrategies = 0, staleRejected = false;
 if (scenario === "wait-for-window-control") process.once("message", message => {
   if (message !== "send_stale_dose" || !firstWindow) throw new Error("Expected a closed dose window.");
   const { binding, dose_epoch } = firstWindow;
@@ -33,9 +35,13 @@ const events = Object.freeze({
   context({ binding, project }) {
     const { vision_project_id, vision_project_version, project_hash } = binding;
     if (project.content_hash !== project_hash) throw new Error("Fixed project hash mismatch.");
+    if (scenario === "multiple-endpoints") {
+      endpointStrategies = project.content.end_points;
+      if (endpointStrategies.length !== 2 || endpointStrategies[0].name === endpointStrategies[1].name) throw new Error("Two distinct strategies required.");
+    }
     request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
   },
-  mechanical_ready({ binding, dose_epoch, used_steps }) {
+  mechanical_ready({ binding, dose_epoch, used_steps, budget_nl, reserved_steps }) {
     if (scenario === "disconnect-before-dose") {
       completed = true;
       socket.close();
@@ -50,8 +56,32 @@ const events = Object.freeze({
       if (dose_epoch === firstWindow.dose_epoch || binding.binding_id === firstWindow.binding.binding_id) throw new Error("Expected a fresh dose window and binding.");
     }
     if (brakeTarget && !brakeComplete) throw new Error("Next window preceded brake completion.");
+    if (controlRequest && !completed && scenario === "unavailable-and-resume") {
+      if (used_steps !== "40000" || binding.binding_id === firstWindow.binding.binding_id || dose_epoch === firstWindow.dose_epoch) {
+        throw new Error("Expected confirmed segment and renewed vision binding.");
+      }
+    }
     let volume_ml = Number(volume);
-    if (scenario === "brake-and-continue") volume_ml = (volume_ml * 1e6 - Number(used_steps) * 25) / 1e6;
+    if (scenario === "multiple-endpoints") {
+      if (used_steps !== String(40000 * confirmedStrategies) || budget_nl !== "5000000" || reserved_steps !== "0") {
+        throw new Error("Expected both endpoint strategies to use one action budget.");
+      }
+      if (confirmedStrategies === endpointStrategies.length) {
+        controlRequest = request("vision_completed", binding, { reason: "all_endpoints_completed" });
+        staleRequest = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml: 1 });
+        return;
+      }
+      confirmedStrategies++;
+      volume_ml = 1;
+    }
+    if (scenario === "brake-and-continue" || scenario === "stop-and-continue") volume_ml = (volume_ml * 1e6 - Number(used_steps) * 25) / 1e6;
+    if (scenario === "stop-and-continue" && stoppedOperation) {
+      staleRequest = request("titration_segment", binding, { dose_epoch, logical_operation_id: stoppedOperation, volume_ml });
+    }
+    if (scenario === "unavailable-and-resume") {
+      if (!firstWindow) firstWindow = { binding, dose_epoch };
+      volume_ml = controlRequest ? Number(volume) - 1 : 1;
+    }
     if (scenario === "revise-budget-and-resume" && binding.plan_revision > 1) volume_ml = 0.5;
     const request_id = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
     if (scenario === "brake-before-dispatch" && !brakeTarget) {
@@ -59,10 +89,30 @@ const events = Object.freeze({
       request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
     }
   },
-  segment_registered({ binding, dose_epoch, request_id }) {
+  segment_registered({ binding, dose_epoch, request_id, logical_operation_id }) {
+    if (scenario === "natural-during-segment" && !controlRequest) {
+      controlRequest = request("vision_completed", binding, { reason: "all_endpoints_completed" });
+      return;
+    }
+    if (scenario === "unavailable-and-resume" && !controlRequest) {
+      controlRequest = request("vision_unavailable", binding, { reason: "camera_error", details: "模拟相机故障" });
+      staleRequest = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml: 1 });
+      return;
+    }
+    if (scenario === "stop-and-continue" && !brakeTarget) {
+      brakeTarget = request_id;
+      stoppedOperation = logical_operation_id;
+      request("stop_titration_run", binding, { dose_epoch, target_request_id: request_id, logical_operation_id });
+      return;
+    }
     if (scenario !== "brake-and-continue" || brakeTarget) return;
     brakeTarget = request_id;
     request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
+  },
+  vision_control_recorded({ request_id, progress_seq, event_id }) {
+    if (request_id !== controlRequest || !event_id || !Number.isInteger(progress_seq)) throw new Error("Invalid vision control acknowledgment.");
+    process.send?.({ vision_control_recorded: event_id });
+    completed = scenario !== "unavailable-and-resume";
   },
   brake_completed({ target_request_id, confirmed_steps, event_id }) {
     const countMatches = scenario === "brake-before-dispatch" ? confirmed_steps === 0 : confirmed_steps <= 0 && confirmed_steps > -200000;
@@ -72,6 +122,7 @@ const events = Object.freeze({
     brakeComplete = true;
   },
   final_review_required({ binding, final_review_id }) {
+    if (scenario === "multiple-endpoints" || scenario === "natural-during-segment" || (staleRequest && !staleRejected)) throw new Error("Expected vision boundary control.");
     if (scenario === "revise-budget-and-resume" && binding.plan_revision === 1) {
       request("vision_needs_more", binding, { final_review_id });
       return;
@@ -93,6 +144,7 @@ socket.addEventListener("message", ({ data }) => {
     events[frame.data.event](frame.data.payload);
   } else if (frame.type === "error") {
     if (staleRequest && frame.data.request_id === staleRequest && !frame.data.request_registered && frame.data.error.code === "PRECONDITION_FAILED") {
+      staleRejected = true;
       process.send?.("stale_dose_rejected");
       return;
     }
@@ -100,4 +152,4 @@ socket.addEventListener("message", ({ data }) => {
   }
 });
 socket.addEventListener("error", () => { throw new Error("Vision connection failed."); });
-socket.addEventListener("close", () => { clearInterval(heartbeat); process.exitCode = completed ? 0 : 1; });
+socket.addEventListener("close", () => { clearInterval(heartbeat); process.exitCode = completed && (!staleRequest || staleRejected) ? 0 : 1; });

@@ -16,7 +16,7 @@ import { prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../a
 import { prepareNextVisionWindowCommit } from "../../application/tasks/core/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/core/prepare-refill-vision-window.js";
 import type { SavedRefillValve } from "../../application/tasks/core/prepare-refill-vision-window.js";
-import type { SavedFinalReviewResolution, SavedFinalReviewStart, TitrationFinalReviewResolutionDraft, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedTitrationEndpoint, SavedFinalReviewStart, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import type { InitialVisionWindowDraft, NextVisionWindowDraft, RefillVisionWindowDraft, ResumeVisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -74,11 +74,11 @@ export class TitrationVisionState {
   private epochs = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
   private finalReviews = new Map<string, SavedFinalReviewStart>();
-  private endpoints = new Map<string, SavedFinalReviewResolution>();
-  rememberEndpoint(draft: TitrationFinalReviewResolutionDraft, receipt: DurableReceipt): void {
+  private endpoints = new Map<string, SavedTitrationEndpoint>();
+  rememberEndpoint(draft: SavedTitrationEndpoint["commit"], receipt: DurableReceipt): void {
     this.endpoints.set(receipt.event_id, immutableCopy({ commit: draft, receipt }));
   }
-  readEndpoint(event_id: string): SavedFinalReviewResolution | null {
+  readEndpoint(event_id: string): SavedTitrationEndpoint | null {
     const saved = this.endpoints.get(event_id);
     return saved ? structuredClone(saved) : null;
   }

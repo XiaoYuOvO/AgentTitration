@@ -16,7 +16,7 @@ export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "rea
   readLatestVisionWindow(task_id: string): SavedVisionWindow | null;
 }
 export type TitrationSegmentExecutorOptions = Omit<WaterPumpExecutorOptions, "store"> & Readonly<{ store: TitrationSegmentStore; next_id?: () => string }>;
-export type TitrationBrakeControl = Readonly<{ signal: AbortSignal; registered?: () => void }>;
+export type TitrationBrakeControl = Readonly<{ signal: AbortSignal; stopBeforeSend?: AbortSignal; registered?: () => void }>;
 export type TitrationSegmentExecutionRequest = Readonly<{ request: TitrationSegmentRequest; execution_identity: TitrationSegmentIdentity;
   reserve_commit_id: string; settle_commit_id: string }>;
 export enum TitrationSegmentExecutionStatus { Succeeded = "succeeded", Pending = "pending", Rejected = "rejected", Blocked = "blocked" }

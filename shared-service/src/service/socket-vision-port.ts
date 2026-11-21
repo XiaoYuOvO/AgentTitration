@@ -7,24 +7,34 @@ import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../contracts/src/titration-segment.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { VisionCompletionReason, VisionCompletedNoticeSchema, VisionRunControlKind, VisionRunNoticeSchema, VisionUnavailableNoticeSchema } from "../../../contracts/src/vision-run-control.js";
+import type { VisionRunNotice } from "../../../contracts/src/vision-run-control.js";
 import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration/titration-run-driver.js";
 import { sameVisionScope } from "../domain/vision-binding.js";
 import { VisionConnectionState } from "../ports/vision.js";
 import type { VisionConnection, VisionPort, VisionProjectDelivery } from "../ports/vision.js";
 import { VisionSocketEvent } from "./vision-socket.js";
 import type { VisionSocket, VisionSocketPeer, VisionSocketRequest } from "./vision-socket.js";
+import type { ExternalVisionProcess } from "./external-vision-process.js";
 
-export enum VisionSocketOperation { Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Completed = "vision_completed", NeedsMore = "vision_needs_more" }
-export enum VisionCompletionReason { AllEndpointsCompleted = "all_endpoints_completed" }
+export enum VisionSocketOperation { Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Stop = "stop_titration_run", NeedsMore = "vision_needs_more" }
 const { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = VisionBindingSchema.properties;
 const readyPayload = createValidator(Type.Object({ vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash,
   camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
 const { dose_epoch, logical_operation_id, volume_ml } = TitrationSegmentRequestSchema.properties;
 const segmentPayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, logical_operation_id, volume_ml }, { additionalProperties: false }));
 const brakePayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, target_request_id: Uuid }, { additionalProperties: false }));
+const stopPayload = createValidator(Type.Object({ vision_session_id, plan_revision, logical_operation_id,
+  dose_epoch: Type.Union([dose_epoch, Type.Null()]), target_request_id: Type.Union([Uuid, Type.Null()]) }, { additionalProperties: false }));
+const notices = Object.freeze({
+  [VisionRunControlKind.Completed]: createValidator(Type.Omit(VisionCompletedNoticeSchema, ["request_id", "kind"])),
+  [VisionRunControlKind.Unavailable]: createValidator(Type.Omit(VisionUnavailableNoticeSchema, ["request_id", "kind"])),
+});
+const noticeScope = createValidator(Type.Object({ vision_session_id, plan_revision }, { additionalProperties: true }));
+const validateNotice = createValidator(VisionRunNoticeSchema);
 const reviewFields = { vision_session_id, plan_revision, final_review_id: Uuid };
 const reviewHandlers = Object.freeze({
-  [VisionSocketOperation.Completed]: { outcome: FinalReviewOutcome.Completed,
+  [VisionRunControlKind.Completed]: { outcome: FinalReviewOutcome.Completed,
     validate: createValidator(Type.Object({ ...reviewFields, reason: Type.Literal(VisionCompletionReason.AllEndpointsCompleted) }, { additionalProperties: false })) },
   [VisionSocketOperation.NeedsMore]: { outcome: FinalReviewOutcome.NeedsMore,
     validate: createValidator(Type.Object(reviewFields, { additionalProperties: false })) },
@@ -53,12 +63,23 @@ function matchDose(window: TitrationRunWindow, request: VisionSocketRequest) {
 
 function matchReview(binding: VisionBinding, review: ReviewInput, request: VisionSocketRequest) {
   const operation = request.operation;
-  if (operation !== VisionSocketOperation.Completed && operation !== VisionSocketOperation.NeedsMore) return undefined;
+  if (operation !== VisionRunControlKind.Completed && operation !== VisionSocketOperation.NeedsMore) return undefined;
   const handler = reviewHandlers[operation], parsed = handler.validate(request.payload);
   if (!parsed.valid) return undefined;
   const input = parsed.value;
   if (input.vision_session_id !== binding.vision_session_id || input.plan_revision !== binding.plan_revision || input.final_review_id !== review.final_review_id) return undefined;
   return { final_review_id: review.final_review_id, outcome: handler.outcome };
+}
+
+function matchNotice(binding: VisionBinding, request: VisionSocketRequest): VisionRunNotice | undefined {
+  const kind = request.operation;
+  if (kind !== VisionRunControlKind.Completed && kind !== VisionRunControlKind.Unavailable) return;
+  const scoped = noticeScope(request.payload);
+  if (!scoped.valid || scoped.value.vision_session_id !== binding.vision_session_id || scoped.value.plan_revision !== binding.plan_revision) return;
+  const { vision_session_id: _session, plan_revision: _revision, ...data } = scoped.value;
+  if (!notices[kind](data).valid) return;
+  const result = validateNotice({ ...data, kind, request_id: request.request_id });
+  if (result.valid) return result.value;
 }
 
 function brakeSteps(segment: SavedTitrationSegment) {
@@ -76,11 +97,11 @@ function brakeSteps(segment: SavedTitrationSegment) {
 class VisionBrakeWatch implements TitrationRunBrake {
   private readonly abort = new AbortController();
   private readonly unwatch: () => void;
-  private request_id: string | undefined;
+  private readonly requests = new Map<VisionSocketOperation.Brake | VisionSocketOperation.Stop, string>();
   readonly control = { signal: this.abort.signal, registered: () => this.publishSegmentRegistered() };
 
   constructor(private readonly peer: VisionSocketPeer, private readonly binding: VisionBinding,
-    private readonly target: TitrationSegmentRequest, release: AbortSignal) {
+    private readonly target: TitrationSegmentRequest, release: AbortSignal, private readonly owner: Occupant) {
     const unsubscribe = peer.watch(request => this.tryHandleBrakeRequest(request));
     this.unwatch = () => {
       unsubscribe();
@@ -95,34 +116,46 @@ class VisionBrakeWatch implements TitrationRunBrake {
   }
 
   private tryHandleBrakeRequest(request: VisionSocketRequest): boolean {
-    if (request.operation !== VisionSocketOperation.Brake || request.request_id === this.target.request_id) return false;
-    const parsed = brakePayload(request.payload);
+    if ((request.operation !== VisionSocketOperation.Brake && request.operation !== VisionSocketOperation.Stop) || request.request_id === this.target.request_id) return false;
+    const stopped = request.operation === VisionSocketOperation.Stop;
+    const parsed = stopped ? stopPayload(request.payload) : brakePayload(request.payload);
     if (!parsed.valid) return false;
     const scope = parsed.value;
     if (scope.vision_session_id !== this.target.vision_session_id || scope.plan_revision !== this.target.plan_revision
-      || scope.dose_epoch !== this.target.dose_epoch || scope.target_request_id.toLowerCase() !== this.target.request_id) return false;
-    if (this.request_id !== undefined) return this.request_id === request.request_id;
-    this.request_id = request.request_id;
+      || scope.dose_epoch !== this.target.dose_epoch || scope.target_request_id?.toLowerCase() !== this.target.request_id) return false;
+    if (stopped && (!("logical_operation_id" in scope) || scope.logical_operation_id !== this.target.logical_operation_id)) return false;
+    const existing = this.requests.get(request.operation);
+    if (existing !== undefined) return existing === request.request_id;
+    if ([...this.requests.values()].includes(request.request_id)) return false;
+    this.requests.set(request.operation, request.request_id);
+    if (stopped) this.owner.closedOperations.add(this.target.logical_operation_id);
     this.abort.abort();
     return true;
   }
 
   finish(segment: SavedTitrationSegment | null): void {
     this.unwatch();
-    const request_id = this.request_id;
-    if (!request_id) return;
+    if (this.owner.active === this) this.owner.active = null;
+    if (!this.requests.size) return;
     const { request_id: target_request_id, dose_epoch, logical_operation_id } = this.target;
     const steps = segment?.settle && brakeSteps(segment);
-    if (!steps || !segment?.settle) { this.peer.fail(request_id, true); return; }
-    this.peer.publish(VisionSocketEvent.BrakeCompleted, { request_id, target_request_id, dose_epoch, logical_operation_id,
-      event_id: segment.settle.receipt.event_id, ...steps });
+    for (const request_id of this.requests.values()) {
+      if (!steps || !segment?.settle) this.peer.fail(request_id, true);
+      else this.peer.publish(VisionSocketEvent.BrakeCompleted, { request_id, target_request_id, dose_epoch, logical_operation_id,
+        event_id: segment.settle.receipt.event_id, ...steps });
+    }
   }
 }
 
-export class SocketVisionPort implements VisionPort, TitrationRunVision {
-  private occupant: Readonly<{ binding: VisionBinding; control: AbortController; connection_loss: AbortSignal }> | null = null;
+type Occupant = {
+  binding: VisionBinding; control: AbortController; connection_loss: AbortSignal;
+  closedOperations: Set<string>; active: VisionBrakeWatch | null;
+};
 
-  constructor(private readonly socket: VisionSocket) {}
+export class SocketVisionPort implements VisionPort, TitrationRunVision {
+  private occupant: Occupant | null = null;
+
+  constructor(private readonly socket: VisionSocket, private readonly process?: ExternalVisionProcess) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;
@@ -132,14 +165,29 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       : [{ connection_id, state: VisionConnectionState.Available, binding_id: null }];
   }
 
-  async waitForConnection(signal: AbortSignal): Promise<string> { return (await this.socket.waitForPeer(signal)).stream_id; }
+  async waitForConnection(signal: AbortSignal, mock: boolean): Promise<string> {
+    signal.throwIfAborted();
+    const existing = this.socket.peer();
+    if (existing) {
+      if (this.connections().some(connection => connection.state === VisionConnectionState.Occupied)) throw new Error("Vision connection occupied.");
+      return existing.stream_id;
+    }
+    const launch = mock ? undefined : this.process?.start();
+    const waiting = new AbortController();
+    try {
+      const peer = this.socket.waitForPeer(AbortSignal.any([signal, waiting.signal]));
+      return (await (launch ? Promise.race([peer, launch]) : peer)).stream_id;
+    } finally {
+      waiting.abort();
+    }
+  }
 
   async deliver(delivery: VisionProjectDelivery, signal: AbortSignal): Promise<VisionReady> {
     signal.throwIfAborted();
     const peer = this.socket.peer(), { binding } = delivery;
     if (peer === null || peer.stream_id !== binding.connection_id || this.occupant !== null) throw new Error("Vision binding unavailable.");
     const control = new AbortController();
-    this.occupant = { binding, control, connection_loss: peer.connection_loss };
+    this.occupant = { binding, control, connection_loss: peer.connection_loss, closedOperations: new Set(), active: null };
     try {
       return await peer.exchange(VisionSocketEvent.Context, delivery, request => matchReady(binding, request), AbortSignal.any([signal, control.signal]));
     } catch (cause) {
@@ -155,11 +203,36 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     }
     return peer.exchange(VisionSocketEvent.MechanicalReady, window, incoming => {
       const dose = matchDose(window, incoming);
-      if (!dose) return;
+      if (!dose || occupant.closedOperations.has(dose.logical_operation_id)) return;
       const { service_instance_id, task_id, action_id, vision_session_id, plan_revision } = binding;
       const target = { ...dose, service_instance_id, task_id, action_id, vision_session_id, plan_revision, dose_epoch };
-      return { ...dose, brake: new VisionBrakeWatch(peer, binding, target, occupant.control.signal) };
+      const brake = new VisionBrakeWatch(peer, binding, target, occupant.control.signal, occupant);
+      occupant.active = brake;
+      return { ...dose, brake };
     }, AbortSignal.any([signal, occupant.control.signal]));
+  }
+
+  watchControl(binding: VisionBinding, accept: Parameters<NonNullable<TitrationRunVision["watchControl"]>>[1]): () => void {
+    const peer = this.socket.peer(), occupant = this.occupant;
+    if (!peer || !occupant || peer.stream_id !== binding.connection_id || !sameVisionScope(occupant.binding, binding)) {
+      throw new Error("Vision binding unavailable.");
+    }
+    return peer.watch(request => {
+      const notice = matchNotice(binding, request);
+      if (notice) return accept(notice, receipt => {
+        if (receipt) peer.publish(VisionSocketEvent.VisionControlRecorded, { request_id: request.request_id, ...receipt });
+        else peer.fail(request.request_id, true);
+      });
+      if (request.operation !== VisionSocketOperation.Stop || occupant.active !== null) return false;
+      const stopped = stopPayload(request.payload);
+      if (!stopped.valid || stopped.value.vision_session_id !== binding.vision_session_id || stopped.value.plan_revision !== binding.plan_revision
+        || stopped.value.dose_epoch !== null || stopped.value.target_request_id !== null) return false;
+      const { logical_operation_id } = stopped.value;
+      occupant.closedOperations.add(logical_operation_id);
+      peer.publish(VisionSocketEvent.BrakeCompleted, { request_id: request.request_id, target_request_id: null, dose_epoch: null, logical_operation_id,
+        event_id: null, confirmed_steps: 0 });
+      return true;
+    });
   }
 
   review(input: ReviewInput, signal: AbortSignal): ReturnType<TitrationRunVision["review"]> {

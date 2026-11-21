@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
-import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema, TitrationVisionControlRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionProjectEventValidator } from "./vision-project-journal.js";
@@ -172,7 +172,7 @@ enum TitrationRefillRecordIssueCode { BindingMismatch = "titration_refill_servic
 enum TitrationReviewRecordIssueCode { BindingMismatch = "titration_review_service_instance_mismatch", EventMismatch = "titration_review_resolution_event_mismatch" }
 class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEventType.TitrationLifecycleCommitted> {
   override readonly event_type = JournalEventType.TitrationLifecycleCommitted;
-  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema);
+  private readonly validator = createTitrationLifecycleValidator(TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema, TitrationVisionControlRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;
@@ -181,16 +181,18 @@ class TitrationLifecycleEventValidator extends JournalEventValidator<JournalEven
       return { valid: false as const, issues: [{ path: "/payload", code: TitrationRefillRecordIssueCode.BindingMismatch,
         message: "Titration refill request or binding belongs to another service instance." }] };
     }
-    if (record.payload.operation === TitrationLifecycleOperation.BeginFinalReview || record.payload.operation === TitrationLifecycleOperation.ResolveFinalReview) {
+    if (record.payload.operation === TitrationLifecycleOperation.BeginFinalReview || record.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
+      || record.payload.operation === TitrationLifecycleOperation.RecordVisionControl) {
       if (record.service_instance_id !== record.payload.binding.service_instance_id) {
         return { valid: false as const, issues: [{ path: "/payload/binding", code: TitrationReviewRecordIssueCode.BindingMismatch,
-          message: "Final review binding belongs to another service instance." }] };
+          message: "Vision control or final review binding belongs to another service instance." }] };
       }
     }
-    if ((record.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || record.payload.operation === TitrationLifecycleOperation.Complete)
+    if ((record.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || record.payload.operation === TitrationLifecycleOperation.RecordVisionControl
+      || record.payload.operation === TitrationLifecycleOperation.Complete)
       && record.event_id !== record.payload.commit_id) {
       return { valid: false as const, issues: [{ path: "/event_id", code: TitrationReviewRecordIssueCode.EventMismatch,
-        message: "Titration completion and review resolution must use their commit ID as the journal event ID." }] };
+        message: "Titration completion, vision control and review resolution must use their commit ID as the journal event ID." }] };
     }
     return checked;
   }
