@@ -2,7 +2,7 @@ import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { PostCleanContext, PostCleanPositionContext } from "../actions/post-clean-position.js";
+import { AddPostCleanContext, PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { PostCleanLiftAfterContext } from "../actions/post-clean-lift-after.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
@@ -15,23 +15,23 @@ import { WaterPositionError } from "./position-transition-support.js";
 import { PostCleanDriverError, requirePostCleanDriver as check, PostCleanDriverCode as Code } from "./post-clean-driver-execution.js";
 import type { PostCleanDriverRequest, PostCleanDriverOptions } from "./post-clean-driver-execution.js";
 
-type Captured = Pick<PostCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
+type Captured = Pick<AddPostCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
 abstract class Reader {
   abstract capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition): Captured;
   position(_context: Captured): PositionMotionDecision { throw new PostCleanDriverError(Code.InvalidState); }
 }
 class PositionReader extends Reader {
-  override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return PostCleanContext.create(input, fixed); }
+  override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.create(input, fixed); }
   override position(context: Captured) { return PostCleanPositionContext.create(context, context.definition).decide(); }
 }
-class IntakeReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return PostCleanContext.createIntake(input, fixed); } }
-class FilledReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return PostCleanContext.createFilled(input, fixed); } }
-class DispenseReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return PostCleanContext.createDispenseValve(input, fixed); } }
-class ParallelReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return PostCleanContext.createParallel(input, fixed); } }
+class IntakeReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createIntake(input, fixed); } }
+class FilledReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createFilled(input, fixed); } }
+class DispenseReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createDispenseValve(input, fixed); } }
+class ParallelReader extends Reader { override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) { return AddPostCleanContext.createParallel(input, fixed); } }
 class LiftReader extends Reader {
   override capture(input: AddCompletionInput, fixed: ValidatedTaskDefinition) {
     const clean = input.task.value.progress?.action === ActionType.Add ? input.task.value.progress.clean_progress : null; check(clean !== null);
-    return clean.cycle_index + 1 < clean.cycle_count ? PostCleanContext.createCycle(input, fixed) : PostCleanContext.createLiftAfter(input, fixed);
+    return clean.cycle_index + 1 < clean.cycle_count ? AddPostCleanContext.createCycle(input, fixed) : AddPostCleanContext.createLiftAfter(input, fixed);
   }
   override position(context: Captured) { return PostCleanLiftAfterContext.create(context, context.definition).decide(); }
 }

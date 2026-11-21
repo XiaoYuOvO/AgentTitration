@@ -12,7 +12,7 @@ import { EffectCommitPhase, SimulationCleanParallelDraftSchema, SimulationEffect
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/clean-parallel-pump-executor.js";
 import { DropwisePostCleanIntakePumpExecutor } from "../../src/application/tasks/dropwise-post-clean-intake-pump-executor.js";
 import { DropwisePostCleanParallelPumpExecutor } from "../../src/application/tasks/dropwise-post-clean-parallel-pump-executor.js";
@@ -221,7 +221,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
           return env.policy.recordObservation(evidence, correlation);
         },
       } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
     } finally { await env.close(); }
   }, 90000);
 

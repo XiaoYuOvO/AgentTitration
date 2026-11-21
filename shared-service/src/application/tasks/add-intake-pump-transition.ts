@@ -15,7 +15,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { AddSourceParent } from "../actions/add-source-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { AddIntakePumpContext } from "./add-intake-pump-context.js";
 import { sourceIntakeVolume } from "./source-intake-pump-support.js";
 import type { IntakePumpInput } from "./intake-pump-reservation.js";

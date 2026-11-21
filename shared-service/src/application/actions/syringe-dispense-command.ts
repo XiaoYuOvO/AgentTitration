@@ -6,7 +6,7 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { immutableCopy } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { requirePump, WaterPumpErrorCode } from "./pump-context-support.js";
+import { requirePump, PumpContextErrorCode } from "./pump-context-support.js";
 
 function readyDevice(device: SimulationDeviceEntity): boolean {
   const value = device.value, capability = value.capabilities.SYRINGE;
@@ -24,21 +24,21 @@ export function atDispenseTarget(device: SimulationDeviceEntity, target: ReturnT
 }
 function motionParameters(profile: SimulationSnapshot["resource_profiles"][DeviceResource.Syringe], position: number, steps: bigint) {
   const delta = -steps * BigInt(profile.direction), current = BigInt(position), target = current + delta;
-  requirePump(delta >= -2147483648n && delta <= 2147483647n && steps <= BigInt(profile.max_delta), WaterPumpErrorCode.PreconditionFailed);
-  requirePump(current >= BigInt(profile.min_position) && current <= BigInt(profile.max_position) && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), WaterPumpErrorCode.PreconditionFailed);
+  requirePump(delta >= -2147483648n && delta <= 2147483647n && steps <= BigInt(profile.max_delta), PumpContextErrorCode.PreconditionFailed);
+  requirePump(current >= BigInt(profile.min_position) && current <= BigInt(profile.max_position) && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), PumpContextErrorCode.PreconditionFailed);
   requirePump(profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, WaterPumpErrorCode.PreconditionFailed);
+    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, PumpContextErrorCode.PreconditionFailed);
   return { delta_steps: Number(delta), speed_raw: profile.speed_raw, timeout_ms: profile.operation_timeout_ms };
 }
 export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
   const pump = device.value.resources.SYRINGE, path = device.value.liquid_path, profile = fixed.snapshot.resource_profiles.SYRINGE, valve = fixed.snapshot.actions.transfer_valve;
   requirePump(pump.resource_version !== null && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, WaterPumpErrorCode.PreconditionFailed);
-  requirePump(profile.capabilities.motion && readyDevice(device), WaterPumpErrorCode.PreconditionFailed);
+    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, PumpContextErrorCode.PreconditionFailed);
+  requirePump(profile.capabilities.motion && readyDevice(device), PumpContextErrorCode.PreconditionFailed);
   requirePump(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
-    && path.valve.output_us.value === valve.dispense_us, WaterPumpErrorCode.PreconditionFailed);
+    && path.valve.output_us.value === valve.dispense_us, PumpContextErrorCode.PreconditionFailed);
   const position = pump.position.value;
-  requirePump(position >= profile.min_position && position <= profile.max_position, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(position >= profile.min_position && position <= profile.max_position, PumpContextErrorCode.PreconditionFailed);
   return { profile, position, pump_version: pump.resource_version, valve_version: path.valve.valve_version };
 }
 export function syringeDispenseCommand(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {

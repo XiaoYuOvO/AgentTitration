@@ -9,13 +9,13 @@ import { findUnique, immutableCopy, sameValue } from "../../domain/collections.j
 import type { ActionContext } from "../actions/action-command.js";
 import type { StandaloneCleanContext } from "../actions/standalone-clean-context.js";
 import type { DropwisePostCleanContext } from "../actions/dropwise-post-clean-context.js";
-import type { CleanPositionContext } from "../actions/clean-position.js";
+import type { AddCleanPositionContext } from "../actions/clean-position.js";
 import { requirePreClean as check } from "../actions/pre-clean-context.js";
-import { valveAt, valveReady } from "../actions/valve-context-support.js";
+import { isAxisAtPosition, valveReady } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 
 export type CleanCycleInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
-export type CleanCycleState = Pick<CleanPositionContext, "definition" | "task" | "device" | "clean"> & Readonly<{ progress: CleanPositionContext["progress"] | StandaloneCleanContext["progress"] | DropwisePostCleanContext["progress"] }>;
+export type CleanCycleState = Pick<AddCleanPositionContext, "definition" | "task" | "device" | "clean"> & Readonly<{ progress: AddCleanPositionContext["progress"] | StandaloneCleanContext["progress"] | DropwisePostCleanContext["progress"] }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export abstract class CleanCycleContext<C extends CleanCycleState> {
   readonly inventory: SimulationInventoryEntity;
@@ -30,7 +30,7 @@ export abstract class CleanCycleContext<C extends CleanCycleState> {
       check(state.resource_version !== null && state.position.knowledge === StateCertainty.Known && state.stopped.knowledge === StateCertainty.Known && state.stopped.value);
     }
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
-    check(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps) && valveAt(device, DeviceResource.Z, target.z_steps));
+    check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, target.z_steps));
     const id = definition.snapshot.bindings.syringe_clean, source = findUnique(definition.snapshot.sources, entry => entry.source_id === id);
     const captured = findUnique(progress.dependency_versions.sources, entry => entry.source_id === id);
     const inventory = findUnique(input.inventories, entry => entry.entity_id === captured?.inventory_id);

@@ -93,9 +93,9 @@ export class WaterLifecycleContext {
     return { ...transfer, location: transfer.location };
   }
   static create(input: WaterLifecycleInput, fixed?: ValidatedTaskDefinition): WaterLifecycleContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = parentState(copied.task, definition);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = parentState(copied.task, definition);
     const selected = sourceBudget(copied.task, parent, volumeMlToNl(action.volume_ml)), position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, numerator = BigInt(contents.volume_nl.numerator), denominator = BigInt(contents.volume_nl.denominator);

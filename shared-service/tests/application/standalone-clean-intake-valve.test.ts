@@ -12,7 +12,7 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/standalone-clean-intake-valve-transition.js";
 import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/standalone-clean-intake-valve-executor.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import { WaterValveErrorCode } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
@@ -136,7 +136,7 @@ describe("独立清洗首次取液阀", () => {
           ? { ...evidence, observation: { ...evidence.observation, result: unknownValve(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.valveRequest())).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact });
+      expect(await actor.execute(env.valveRequest())).toMatchObject({ status: Status.Blocked, code: ValveContextErrorCode.InvalidFact });
       expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { await env.port.close(); }
   }, 60000);

@@ -3,7 +3,7 @@ import type { SimulationInventoryEntity } from "../../../../contracts/src/invent
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { sameValue } from "../../domain/collections.js";
 import { DropwisePostCleanContext } from "../actions/dropwise-post-clean-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { prepareCleanIntake } from "./clean-intake-preparation.js";
 import type { CleanIntakePrepared } from "./clean-intake-preparation.js";

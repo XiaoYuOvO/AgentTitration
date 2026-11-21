@@ -26,5 +26,5 @@ export function requireTitrationRefillState(task: SimulationTaskEntity, definiti
   const used = nominalVolumeNl(BigInt(parent.used_steps), calibration);
   check(BigInt(used.numerator) <= BigInt(parent.budget_nl) * BigInt(used.denominator));
   const action = definition.plan.move_list[parent.action_index];
-  check(action?.action === parent.action); fixedTitrationProject(task, definition, action);
+  check(action?.action === parent.action); fixedTitrationProject(definition, action);
 }

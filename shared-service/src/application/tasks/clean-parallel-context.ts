@@ -10,20 +10,20 @@ import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { nominalVolumeNl } from "../../domain/numeric.js";
-import { PreCleanContext, requireCleanContents } from "../actions/pre-clean-context.js";
-import { PostCleanContext } from "../actions/post-clean-position.js";
+import { AddPreCleanContext, requireCleanContents } from "../actions/pre-clean-context.js";
+import { AddPostCleanContext } from "../actions/post-clean-position.js";
 import { DropwisePostCleanContext } from "../actions/dropwise-post-clean-context.js";
 import { StandaloneCleanParallelContext } from "../actions/standalone-clean-parallel-context.js";
 import type { CleanStrategyConfiguration } from "../../../../contracts/src/simulation-snapshot.js";
-import { valveAt, valveReady } from "../actions/valve-context-support.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { isAxisAtPosition, valveReady } from "../actions/valve-context-support.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
 
-type AddCleanContext = PreCleanContext | PostCleanContext;
+type AddCleanContext = AddPreCleanContext | AddPostCleanContext;
 type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DropwisePostCleanContext;
-type Source = PreCleanContext["definition"]["snapshot"]["sources"][number];
+type Source = AddPreCleanContext["definition"]["snapshot"]["sources"][number];
 type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 function sourceFor(context: CleanContext, inventories: CleanParallelInput["inventories"], source_id: string) {
@@ -56,8 +56,8 @@ function commandFor<P extends CleanPump>(context: CleanContext, pump: P, step: R
 }
 function atWaste(context: CleanContext, output_us: number) {
   const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.clean.waste_id }), path = context.device.value.liquid_path;
-  check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
-    && valveAt(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
+  check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
+    && isAxisAtPosition(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
   check(path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === output_us, Code.PreconditionFailed);
 }
@@ -66,11 +66,11 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
     readonly inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
     readonly reserved_total: ReturnType<typeof cleanIntakeVolume>, readonly remaining_after: ReturnType<typeof cleanIntakeVolume>) { Object.freeze(this); }
   static create(input: CleanParallelInput): CleanParallelContext {
-    const context = PreCleanContext.create(input);
+    const context = AddPreCleanContext.create(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.pre_clean);
   }
   static createPost(input: CleanParallelInput): CleanParallelContext {
-    const context = PostCleanContext.createParallel(input);
+    const context = AddPostCleanContext.createParallel(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.post_clean);
   }
   static createStandalone(input: CleanParallelInput): CleanParallelContext<StandaloneCleanParallelContext> {

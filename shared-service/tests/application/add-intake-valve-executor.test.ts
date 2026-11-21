@@ -15,7 +15,7 @@ import { AddIntakeValveExecutor } from "../../src/application/tasks/add-intake-v
 import { CleanValveExecutor } from "../../src/application/tasks/clean-valve-executor.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
 import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
-import { WaterValveErrorCode } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -152,7 +152,7 @@ describe("添加首次来源取液阀发送及持久化", () => {
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket,
           terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } }), before = env.current(), request = env.request();
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact });
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: ValveContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { stage: AddStage.Source,
         pending_unit_id: request.execution_identity.unit_id, transfer_progress: { stage: TransferStage.Valve, pending_unit_id: request.execution_identity.unit_id } } });
       expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);

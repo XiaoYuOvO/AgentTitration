@@ -60,9 +60,9 @@ export class DropwiseSourceContext {
   static createAspirate(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Aspirate, fixed); }
   static createIntakeLift(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseSourceContext { return DropwiseSourceContext.capture(input, DropwiseStage.Aspirate, fixed, true); }
   private static capture(input: DropwiseSourceInput, stage: DropwiseStage.Source | DropwiseStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): DropwiseSourceContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
     validatePortion(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new DropwiseSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }

@@ -42,7 +42,7 @@ export class StandaloneCleanContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); requireStandaloneClean(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task);
     requireStandaloneClean(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device });
+    const copied = { task, device: immutableCopy(input.device) };
     return new StandaloneCleanContext(definition, copied.task, copied.device, currentProgress(copied.task, definition));
   }
 }

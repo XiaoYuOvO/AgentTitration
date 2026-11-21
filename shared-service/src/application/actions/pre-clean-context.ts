@@ -49,20 +49,20 @@ function currentClean(parent: PreCleanParent, definition: ValidatedTaskDefinitio
   }
   return clean;
 }
-export class PreCleanContext {
+export class AddPreCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: PreCleanParent, readonly clean: CleanProgress) { Object.freeze(this); }
-  static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): PreCleanContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); requirePreClean(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); requirePreClean(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), parent = currentParent(copied.task, definition), clean = currentClean(parent, definition);
-    return new PreCleanContext(definition, copied.task, copied.device, parent, clean);
+  static create(input: PreCleanInput, fixed?: ValidatedTaskDefinition): AddPreCleanContext {
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); requirePreClean(capturedTask !== undefined);
+    const { definition, task } = capturedTask; requirePreClean(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, parent = currentParent(copied.task, definition), clean = currentClean(parent, definition);
+    return new AddPreCleanContext(definition, copied.task, copied.device, parent, clean);
   }
 }
-export function requirePreCleanContents(context: PreCleanContext, source: PreCleanContext["definition"]["snapshot"]["sources"][number]): void {
+export function requirePreCleanContents(context: AddPreCleanContext, source: AddPreCleanContext["definition"]["snapshot"]["sources"][number]): void {
   requireCleanContents(context, source, context.definition.snapshot.actions.pre_clean.aspirate.delta_steps);
 }
-export function requireCleanContents(context: Pick<PreCleanContext, "device" | "definition">, source: PreCleanContext["definition"]["snapshot"]["sources"][number], steps: number): void {
+export function requireCleanContents(context: Pick<AddPreCleanContext, "device" | "definition">, source: AddPreCleanContext["definition"]["snapshot"]["sources"][number], steps: number): void {
   const path = context.device.value.liquid_path, amount = nominalVolumeNl(BigInt(steps), context.definition.snapshot.calibrations.SYRINGE);
   requirePreClean(path.knowledge === StateCertainty.Known && path.syringe_contents.value.source_id === source.source_id && path.syringe_contents.value.batch_id === source.batch_id);
   const volume = path.syringe_contents.value.volume_nl;

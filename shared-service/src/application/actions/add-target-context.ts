@@ -59,9 +59,9 @@ export class AddTargetContext {
   static createDispense(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed); }
   static createDispenseLift(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext { return AddTargetContext.capture(input, AddStage.Dispense, fixed, true); }
   private static capture(input: AddTargetInput, stage: AddStage.Target | AddStage.Dispense, fixed?: ValidatedTaskDefinition, confirmed = false): AddTargetContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition, stage);
     validateBatch(copied.task, definition, state, confirmed); validateSource(definition, state);
     return new AddTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }

@@ -9,7 +9,7 @@ import type { TaskPause } from "../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
-import { requirePump, WaterPumpErrorCode } from "../actions/pump-context-support.js";
+import { requirePump, PumpContextErrorCode } from "../actions/pump-context-support.js";
 import { pumpTransition, settledDispenseDevice } from "./pump-transition-support.js";
 import type { PumpTransition } from "./pump-transition-support.js";
 import { projectTitrationAbort } from "./titration-abort-settlement.js";
@@ -57,7 +57,7 @@ export class TitrationSegmentReservation {
   settleNotSent(current: SegmentCurrent, reserve_event_id: string, commit_id: string): PumpTransition {
     const status = this.requireReserved(current, commit_id);
     requirePump(status === TaskStatus.Running);
-    requirePump(validId(reserve_event_id).valid, WaterPumpErrorCode.InvalidFact);
+    requirePump(validId(reserve_event_id).valid, PumpContextErrorCode.InvalidFact);
     const before = this.before.device.value, previous = before.liquid_path;
     const pathVersion = nextPumpVersion(current.device.value.liquid_path.version);
     const skip_basis = previous.skip_basis?.liquid_path_version === previous.version && previous.invalidated_by === null
@@ -71,7 +71,7 @@ export class TitrationSegmentReservation {
   private requireReserved(current: SegmentCurrent, commit_id: string) {
     const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
     requirePump(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
-    requirePump(validId(commit_id).valid, WaterPumpErrorCode.InvalidIdentity);
+    requirePump(validId(commit_id).valid, PumpContextErrorCode.InvalidIdentity);
     requirePump(validTime(current.now_ms).valid && current.now_ms >= Date.parse(current.task.value.updated_at));
     return status;
   }
@@ -79,7 +79,7 @@ export class TitrationSegmentReservation {
     const status = this.requireReserved(current, commit_id);
     requirePump(binding.service_instance_id === this.before.input.window.commit.payload.binding.service_instance_id
       && binding.unit_id === this.unit.unit_id && binding.operation_id === this.unit.operation_id
-      && binding.communication_generation === current.device.value.communication_generation, WaterPumpErrorCode.InvalidIdentity);
+      && binding.communication_generation === current.device.value.communication_generation, PumpContextErrorCode.InvalidIdentity);
     return status;
   }
   private settled(current: SegmentCurrent, device: SegmentCurrent["device"], steps: bigint, eventIds: readonly string[], status: TaskStatus): PumpTransition {

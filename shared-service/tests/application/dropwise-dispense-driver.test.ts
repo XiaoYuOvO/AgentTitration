@@ -10,7 +10,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { DropwiseDispenseDriver } from "../../src/application/tasks/dropwise-dispense-driver.js";
 import { DropwiseDispenseExecutionCode as Code, DropwiseDispenseExecutionStatus as Status } from "../../src/application/tasks/dropwise-dispense-execution.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
@@ -290,7 +290,7 @@ describe("滴加目标排液连续驱动", () => {
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket,
           terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } });
-      expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expectReserved(env, before); replay(env);
       expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked });
     } finally { await env.close(); }

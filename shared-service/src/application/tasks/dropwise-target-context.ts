@@ -23,7 +23,7 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwiseIntakeLiftContext } from "../actions/dropwise-intake-lift.js";
 import type { DropwiseSourceInput } from "../actions/dropwise-source-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
 
@@ -51,7 +51,7 @@ class CompletedIntakeEntry extends TargetEntry {
   override verify(input: DropwiseTargetInput, definition: ValidatedTaskDefinition): void {
     try {
       const intake = DropwiseIntakeLiftContext.createDone(input, definition);
-      check(intake.preconditionFailure() === null && valveAt(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(intake.preconditionFailure() === null && isAxisAtPosition(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
     } catch (error) { if (error instanceof TransferPositionError) throw new DropwiseIntakeError(Code.InvalidState); throw error; }
   }
 }
@@ -87,9 +87,9 @@ export class DropwiseTargetContext {
     readonly parent: Parent, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
     readonly budget_index: number, readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = currentParent(copied.task, definition), { parent, action, budget } = state;
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = currentParent(copied.task, definition), { parent, action, budget } = state;
     check(isTargetStage(parent.stage)); entries[parent.stage].verify({ ...copied, now_ms: input.now_ms }, definition, parent);
     const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
     check(source !== undefined, Code.PreconditionFailed); const position = readyPump(copied.device, definition), path = copied.device.value.liquid_path;

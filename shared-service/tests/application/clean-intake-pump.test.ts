@@ -7,7 +7,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { WaterPumpError } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextError } from "../../src/application/actions/water-pump-context.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
 import type { SyringeIntakeCurrent } from "../../src/application/tasks/water-syringe-motion.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -89,14 +89,14 @@ describe("前置清洗针筒取液候选", () => {
     for (const altered of [{ ...result, payload: { ...result.payload, sent_steps: 199999 } }, { ...result, payload: { ...result.payload, board_delta: 199999 } },
       { ...result, payload: { ...result.payload, resource_version: reservation.unit.command.params.pump_version } },
       { ...result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } as const])
-      expect(() => reservation.settle(state, binding, { ...good, fact: { ...good.fact, observation: { kind: ObservationKind.Terminal, result: altered } } }, fixtureId(3010))).toThrow(WaterPumpError);
+      expect(() => reservation.settle(state, binding, { ...good, fact: { ...good.fact, observation: { kind: ObservationKind.Terminal, result: altered } } }, fixtureId(3010))).toThrow(PumpContextError);
     expect(state).toEqual(current(reservation));
   });
   it("错误身份及任一当前实体变化拒绝结算，原输入修改不改变基值", () => {
     const input = structuredClone(fixture()), reservation = CleanIntakePumpReservation.create(input), state = current(reservation), fact = saved(reservation);
-    expect(() => reservation.settle(state, { ...binding, operation_id: fixtureId(3099) }, fact, fixtureId(3010))).toThrow(WaterPumpError);
+    expect(() => reservation.settle(state, { ...binding, operation_id: fixtureId(3099) }, fact, fixtureId(3010))).toThrow(PumpContextError);
     for (const changed of [{ ...state, task: { ...state.task, version: state.task.version + 1 } }, { ...state, device: { ...state.device, version: state.device.version + 1 } },
-      { ...state, inventory: { ...state.inventory, version: state.inventory.version + 1 } }]) expect(() => reservation.settle(changed, binding, fact, fixtureId(3010))).toThrow(WaterPumpError);
+      { ...state, inventory: { ...state.inventory, version: state.inventory.version + 1 } }]) expect(() => reservation.settle(changed, binding, fact, fixtureId(3010))).toThrow(PumpContextError);
     Reflect.set(inventory(input).value, "remaining", { numerator: "0", denominator: "1" });
     expect(settle(reservation).changes[2].replacement.value.remaining).toEqual({ numerator: "95000000", denominator: "1" });
   });

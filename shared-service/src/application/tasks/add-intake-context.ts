@@ -103,9 +103,9 @@ export class AddIntakeContext {
     readonly parent: Parent, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
     readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: AddIntakeInput, fixed?: ValidatedTaskDefinition): AddIntakeContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition); readyBatch(parent);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition); readyBatch(parent);
     const source = sourceBudget(copied.task, definition, parent, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     check(BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n && path.valve.valve_version !== null, Code.PreconditionFailed);

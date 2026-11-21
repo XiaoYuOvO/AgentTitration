@@ -9,7 +9,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwiseTargetContext } from "../actions/dropwise-target-context.js";
 import type { DropwiseTargetInput } from "../actions/dropwise-target-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { requirePump as check, WaterPumpError, WaterPumpErrorCode as Code } from "../actions/pump-context-support.js";
+import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../actions/pump-context-support.js";
 import { atDispenseTarget, syringeDispenseCommand } from "../actions/syringe-dispense-command.js";
 
 export type DropwiseDispensePumpInput = DropwiseTargetInput & Readonly<{ now_ms: number }>;
@@ -18,7 +18,7 @@ export type DropwiseIntervalDecision = Readonly<{ kind: DropwiseIntervalDecision
   | Readonly<{ kind: DropwiseIntervalDecisionKind.Ready }>;
 function targetContext(input: DropwiseTargetInput, fixed?: ValidatedTaskDefinition): DropwiseTargetContext {
   try { return DropwiseTargetContext.createDispense(input, fixed); }
-  catch (cause) { if (cause instanceof TransferPositionError) throw new WaterPumpError(Code.InvalidState, { cause }); throw cause; }
+  catch (cause) { if (cause instanceof TransferPositionError) throw new PumpContextError(Code.InvalidState, { cause }); throw cause; }
 }
 export class DropwiseDispensePumpContext {
   private constructor(readonly before: DropwiseTargetContext, readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly steps: bigint,

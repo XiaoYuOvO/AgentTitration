@@ -11,7 +11,7 @@ import type { ResolvedTransferPosition } from "../../domain/transfer-location.js
 import { AddIntakeLiftContext } from "../actions/add-intake-lift.js";
 import type { AddSourceInput } from "../actions/add-source-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
 export type AddTargetInput = AddSourceInput & Readonly<{ now_ms: number }>;
@@ -32,7 +32,7 @@ function ready(context: AddIntakeLiftContext): number {
   const device = context.device.value, pump = device.resources.SYRINGE, capability = device.capabilities.SYRINGE;
   check(context.preconditionFailure() === null, Code.PreconditionFailed);
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === StateCertainty.Known && device.armed.value && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value && isAxisAtPosition(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
   check(pump.position.knowledge === StateCertainty.Known && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
     && capability.knowledge === StateCertainty.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
   return pump.position.value;

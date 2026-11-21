@@ -6,7 +6,7 @@ import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physica
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
-import { requirePump, WaterPumpErrorCode } from "../actions/pump-context-support.js";
+import { requirePump, PumpContextErrorCode } from "../actions/pump-context-support.js";
 import type { TitrationSegmentContext } from "./titration-segment-context.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 import type { PumpDispatchBinding, SavedPumpObservation } from "./water-syringe-motion.js";
@@ -18,7 +18,7 @@ function terminal(saved: SavedPumpObservation, binding: PumpDispatchBinding) {
   requirePump(fact.event_id === receipt.event_id && fact.originating_service_instance_id === binding.service_instance_id
     && fact.originating_communication_generation === binding.communication_generation
     && fact.observed_communication_generation === binding.communication_generation && fact.observation.kind === ObservationKind.Terminal,
-  WaterPumpErrorCode.InvalidFact);
+  PumpContextErrorCode.InvalidFact);
   return fact.observation.result;
 }
 
@@ -27,10 +27,10 @@ function linkedResults(binding: PumpDispatchBinding, { original, control }: Titr
   requirePump(original.fact.operation_id === binding.operation_id && original.fact.pico_request_id === binding.pico_request_id
     && control.fact.operation_id !== binding.operation_id && control.fact.pico_request_id > binding.pico_request_id
     && original.receipt.storage_epoch === control.receipt.storage_epoch && original.receipt.record_seq < control.receipt.record_seq,
-  WaterPumpErrorCode.InvalidFact);
+  PumpContextErrorCode.InvalidFact);
   requirePump(target.operation === NativeOperation.PumpMove && target.result_code === TerminalCode.Aborted
     && stop.operation === NativeOperation.Abort && stop.result_code === TerminalCode.Ok && stop.effect === Effect.Full && stop.basis === EvidenceBasis.Board,
-  WaterPumpErrorCode.InvalidFact);
+  PumpContextErrorCode.InvalidFact);
   return { target, payload: stop.payload };
 }
 
@@ -39,7 +39,7 @@ function validateStop(before: TitrationSegmentContext, payload: AbortPayload): v
   const stopped = profile.board === Board.B1 ? payload.b1_stop_state : payload.b2_stop_state;
   requirePump(profile.capabilities.abort && profile.capabilities.stop_feedback && profile.capabilities.counter && stopped === StopState.Confirmed
     && (payload.mode === MotionMode.Idle || payload.mode === MotionMode.Hold) && payload.state_version >= (before.device.value.protocol_state_version ?? 0),
-  WaterPumpErrorCode.InvalidFact);
+  PumpContextErrorCode.InvalidFact);
 }
 
 function confirmedCount(before: TitrationSegmentContext, binding: PumpDispatchBinding, facts: TitrationAbortFacts) {
@@ -50,10 +50,10 @@ function confirmedCount(before: TitrationSegmentContext, binding: PumpDispatchBi
   requirePump(payload.target_id === binding.pico_request_id && payload.pump === DeviceResource.Syringe && payload.requested_steps === requested
     && payload.target_result_code === result_code && sameValue(payload.target_data, targetData)
     && payload.resource_version === target.payload.resource_version && payload.resource_version > before.command.params.pump_version,
-  WaterPumpErrorCode.InvalidFact);
+  PumpContextErrorCode.InvalidFact);
   requirePump(delta !== null && Number.isInteger(delta) && Math.abs(delta) < Math.abs(requested) && (delta === 0 || Math.sign(delta) === Math.sign(requested))
     && target.basis === EvidenceBasis.Board && target.effect === (delta === 0 ? Effect.None : Effect.Partial)
-    && target.payload.requested_steps === requested && target.payload.board_delta === delta, WaterPumpErrorCode.InvalidFact);
+    && target.payload.requested_steps === requested && target.payload.board_delta === delta, PumpContextErrorCode.InvalidFact);
   return { delta, payload };
 }
 
@@ -61,7 +61,7 @@ export function projectTitrationAbort(before: TitrationSegmentContext, current: 
   const { delta, payload } = confirmedCount(before, binding, facts), steps = BigInt(Math.abs(delta));
   const path = before.path, previous = before.device.value.resources.SYRINGE;
   const remaining = adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, before.definition.snapshot.calibrations.SYRINGE), -1);
-  requirePump(remaining !== null && previous.position.knowledge === StateCertainty.Known, WaterPumpErrorCode.InvalidFact);
+  requirePump(remaining !== null && previous.position.knowledge === StateCertainty.Known, PumpContextErrorCode.InvalidFact);
   const version = next(current.value.device_state_version), liquidVersion = next(current.value.liquid_path.version);
   const eventIds = [facts.original.fact.event_id, facts.control.fact.event_id] as const;
   const known = <T>(value: T, basis: PhysicalBasis, evidence_ids: readonly string[] = eventIds) => ({

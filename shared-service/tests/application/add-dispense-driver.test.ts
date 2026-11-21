@@ -15,7 +15,7 @@ import { prepareAddBatchFinishCommit } from "../../src/application/tasks/add-lif
 import { WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "../../src/application/tasks/water-dispense-execution.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/water-position-execution.js";
 import { WaterValveExecutionCode } from "../../src/application/tasks/water-valve-execution.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addTargetPositionRuntime } from "../fixtures/add-target-position.js";
@@ -130,7 +130,7 @@ describe("添加目标排液连续驱动", () => {
           ? { ...evidence, observation: { ...evidence.observation, result: unknownPump(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } });
-      expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
       expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(inventories(env)).toEqual(stock);
       expect(intents(env).at(-1).payload.command.operation).toBe(NativeOperation.PumpMove); expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked }); replay(env);

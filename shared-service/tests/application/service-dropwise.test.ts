@@ -13,7 +13,7 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceDropwiseTaskCode } from "../../src/application/service-task-drivers.js";
 import { DropwiseDriver } from "../../src/application/tasks/dropwise-driver.js";
@@ -211,7 +211,7 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
       const request = env.request(), submitted = plan(operation === NativeOperation.Parallel ? 2 : 0), accepted = await app.submit(ServiceOperation.TaskSubmit, request, submitted), id = taskId(accepted);
       await app.drain(); await env.pauseHeartbeat();
       expect(await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running,
-        execution_blocked: WaterPumpErrorCode.InvalidFact, inflight_unit: { operation_id: expect.any(String) } } });
+        execution_blocked: PumpContextErrorCode.InvalidFact, inflight_unit: { operation_id: expect.any(String) } } });
       const task = env.writer.readTask(id)!, device = env.writer.readDevice(env.input.device.entity_id)!;
       if (operation === NativeOperation.PumpMove) {
         expect(task.value).toMatchObject({ budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { stage: DropwiseStage.Aspirate, delivered_steps: "0",

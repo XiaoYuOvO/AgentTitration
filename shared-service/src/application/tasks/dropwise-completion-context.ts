@@ -12,7 +12,7 @@ import { DropwiseDeliveredContext } from "./dropwise-delivered-context.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { cleanLiftSourcesMatch } from "../actions/clean-position.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
@@ -70,7 +70,7 @@ export class DropwiseCompletionContext {
     readyDevice(copied.device, definition); const { path, request } = completedLocation(state, copied.device);
     try {
       const target = definition.resolvePosition(request);
-      check(valveAt(copied.device, DeviceResource.X, target.x_steps) && valveAt(copied.device, DeviceResource.Y, target.y_steps) && valveAt(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(isAxisAtPosition(copied.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(copied.device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
     } catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
     const date = new Date(input.now_ms), value = copied.task.value;
     check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()) && value.started_at !== null);

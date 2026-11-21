@@ -14,7 +14,7 @@ import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulatio
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { TitrationIntakePumpExecutor } from "../../src/application/tasks/titration-intake-pump-executor.js";
 import { AddIntakePumpExecutor } from "../../src/application/tasks/add-intake-pump-executor.js";
@@ -169,7 +169,7 @@ describe("滴定来源取液发送及持久化", () => {
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket,
           terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }
   }, 60000);

@@ -10,7 +10,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { AddTargetParent } from "../actions/add-target-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/pump-context-support.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/pump-context-support.js";
 import type { WaterPumpInput } from "../actions/water-pump-context.js";
 import { AddDispensePumpContext } from "./add-dispense-pump-context.js";
 import { pumpTransition as transition, settledDispenseDevice } from "./pump-transition-support.js";

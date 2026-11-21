@@ -11,7 +11,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
 import { AddIntakeErrorCode } from "../../src/application/tasks/add-intake-context.js";
 import { AddExecutionCode as Code, AddExecutionStatus as Status } from "../../src/application/tasks/add-execution.js";
@@ -147,7 +147,7 @@ describe("首次完整添加驱动", () => {
         if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.PumpMove && observation.result.result_code === TerminalCode.Ok && ++pumps === 3)
           return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
         return env.policy.recordObservation(evidence, correlation); } } });
-      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, budgets: [{ used_steps: "50000", reserved_steps: "0" }],
         progress: { stage: AddStage.Aspirate, batch_index: 1, delivered_steps: "50000" } });
       expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "8750000", denominator: "1" }, reserved: { numerator: "1250000", denominator: "1" } });
@@ -183,7 +183,7 @@ describe("首次完整添加驱动", () => {
         if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.PumpMove && observation.result.result_code === TerminalCode.Ok)
           return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
         return env.policy.recordObservation(evidence, correlation); } } });
-      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { stage: AddStage.Aspirate } });
       expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "10000000", denominator: "1" }, reserved: { numerator: "2500", denominator: "1" } });
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.PumpMove)).toHaveLength(1);

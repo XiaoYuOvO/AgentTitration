@@ -7,7 +7,7 @@ import { CleanParallelPumpExecutor } from "./clean-parallel-pump-executor.js";
 import type { CleanParallelPumpExecutionRequest } from "./clean-parallel-pump-executor.js";
 import { DropwisePostCleanParallelReservation } from "./dropwise-post-clean-parallel-transition.js";
 import type { CleanParallelInput } from "./clean-parallel-support.js";
-import { WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../actions/water-pump-context.js";
 
 export type DropwisePostCleanParallelPumpExecutionRequest = CleanParallelPumpExecutionRequest<ActionType.Dropwise>;
 export class DropwisePostCleanParallelPumpExecutor extends CleanParallelPumpExecutor<ActionType.Dropwise> {
@@ -19,5 +19,5 @@ export class DropwisePostCleanParallelPumpExecutor extends CleanParallelPumpExec
       && progress.clean_progress?.stage === CleanStage.ParallelDispense;
   }
   protected override createReservation(input: CleanParallelInput): DropwisePostCleanParallelReservation { return DropwisePostCleanParallelReservation.create(input); }
-  protected override preparationCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPumpErrorCode.InvalidState : super.preparationCode(error); }
+  protected override preparationCode(error: unknown) { return error instanceof DropwiseIntakeError ? PumpContextErrorCode.InvalidState : super.preparationCode(error); }
 }

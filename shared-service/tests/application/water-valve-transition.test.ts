@@ -16,7 +16,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
-import { WaterValveContext, WaterValveErrorCode as Code, valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
+import { WaterValveContext, ValveContextErrorCode as Code, valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/water-position-advance.js";
 import { WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
 import { WaterValveReservation } from "../../src/application/tasks/water-valve-transition.js";

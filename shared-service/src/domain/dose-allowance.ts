@@ -4,7 +4,7 @@ import type { ExactRational } from "./numeric.js";
 import { nominalVolumeNl } from "./numeric.js";
 import { NumericError, calibrationRatio, ceilDivideNonNegative } from "./numeric-primitives.js";
 
-export type DoseAllowance = Readonly<{
+export type ExecutableDoseLimit = Readonly<{
   available_steps: bigint;
   nominal_volume_nl: ExactRational;
   suggested_volume_nl: bigint | null;
@@ -19,7 +19,7 @@ export function remainingBudgetSteps(
   return budgetNl * referenceSteps / referenceNl - usedSteps - reservedSteps;
 }
 
-export function executableAllowance(stepLimit: bigint, calibration: Readonly<Calibration>): DoseAllowance {
+export function executableAllowance(stepLimit: bigint, calibration: Readonly<Calibration>): ExecutableDoseLimit {
   if (stepLimit < 0n) throw new NumericError(NumericErrorCode.InvalidSteps, "可执行脉冲上限必须非负。");
   const [referenceNl, referenceSteps] = calibrationRatio(calibration);
   const upperNl = ceilDivideNonNegative((stepLimit + 1n) * referenceNl, referenceSteps) - 1n;

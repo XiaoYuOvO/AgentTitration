@@ -12,7 +12,7 @@ import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { AddDispensePumpReservation } from "../../src/application/tasks/add-dispense-pump-transition.js";
 import { AddDispensePumpContext } from "../../src/application/tasks/add-dispense-pump-context.js";
 import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";
-import { WaterPumpErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";

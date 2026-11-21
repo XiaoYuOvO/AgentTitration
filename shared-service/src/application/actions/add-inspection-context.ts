@@ -50,10 +50,10 @@ export class AddInspectionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Parent, readonly action: Readonly<ActionOf<ActionType.Add>>, readonly clean_node_id: string) { Object.freeze(this); }
   static create(input: AddInspectionInput, clean_node_id: string, fixed?: ValidatedTaskDefinition): AddInspectionContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid);
     check(input.device.entity_id === input.device.value.device_id && validId(clean_node_id).valid);
-    const copied = immutableCopy({ task, device: input.device }), { action, parent } = currentParent(copied.task, definition);
+    const copied = { task, device: immutableCopy(input.device) }, { action, parent } = currentParent(copied.task, definition);
     check(clean_node_id !== parent.node_id);
     return new AddInspectionContext(definition, copied.task, copied.device, parent, action, clean_node_id);
   }

@@ -18,7 +18,7 @@ import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.j
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 import type { PumpDispatchBinding, SavedPumpObservation, SyringeIntakeCurrent } from "./water-syringe-motion.js";
 

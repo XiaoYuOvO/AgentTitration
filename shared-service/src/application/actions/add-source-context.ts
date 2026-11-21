@@ -57,9 +57,9 @@ export class AddSourceContext {
   static createAspirate(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed); }
   static createIntakeLift(input: AddSourceInput, fixed?: ValidatedTaskDefinition): AddSourceContext { return AddSourceContext.capture(input, AddStage.Aspirate, fixed, true); }
   private static capture(input: AddSourceInput, stage: AddStage.Source | AddStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): AddSourceContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
     validateBatch(state, confirmed); validateSource(copied.task, definition, state);
     return new AddSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }

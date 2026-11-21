@@ -5,7 +5,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { DropwiseDispenseLiftContext } from "../actions/dropwise-dispense-lift.js";
 import type { DropwiseTargetInput } from "../actions/dropwise-target-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
 
 export type DropwiseBatchInput = DropwiseTargetInput & Readonly<{ now_ms: number }>;
@@ -19,8 +19,8 @@ function ready(context: DropwiseDispenseLiftContext): void {
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
     && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
   const target = context.definition.resolvePosition(context.request);
-  check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
-    && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
+    && isAxisAtPosition(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
   check(pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && capability.knowledge === StateCertainty.Known
     && capability.value && profile.capabilities.motion && pump.position.knowledge === StateCertainty.Known
     && pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);

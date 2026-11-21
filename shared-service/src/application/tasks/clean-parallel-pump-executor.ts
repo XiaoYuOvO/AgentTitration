@@ -9,7 +9,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterPumpError } from "../actions/water-pump-context.js";
+import { PumpContextError } from "../actions/water-pump-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { CleanParallelReservationLike } from "./clean-parallel-reservation.js";
 import { cleanParallelEffectDraft } from "./clean-parallel-effect-draft.js";
@@ -125,7 +125,7 @@ export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Cle
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
       if (error instanceof ParallelGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
-      if (error instanceof WaterPumpError) return this.block(error.code);
+      if (error instanceof PumpContextError) return this.block(error.code);
       throw error;
     }
   }

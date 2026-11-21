@@ -11,9 +11,9 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
-import { PositionMotionContext, positionDependencyVersions, TransferPositionError } from "./position-motion.js";
+import { PositionMotionContext, TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { valveAt } from "./valve-context-support.js";
+import { isAxisAtPosition } from "./valve-context-support.js";
 import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
 
 type Decision = PositionMotionDecision & Readonly<{ next_progress: DropwisePostCleanContext["progress"] }>;
@@ -40,9 +40,9 @@ export class DropwisePostCleanLiftAfterContext {
       || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     let motion: PositionMotionContext;
     try { motion = PositionMotionContext.create(this.before.definition, { device: this.device, stage: TransferStage.LiftAfter,
-      request: { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id }, expected_dependencies: positionDependencyVersions(this.device) }); }
+      request: { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id }, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
-    if (!valveAt(this.device, DeviceResource.X, motion.target.x_steps) || !valveAt(this.device, DeviceResource.Y, motion.target.y_steps)) return this.pause(PauseReason.PreconditionFailed);
+    if (!isAxisAtPosition(this.device, DeviceResource.X, motion.target.x_steps) || !isAxisAtPosition(this.device, DeviceResource.Y, motion.target.y_steps)) return this.pause(PauseReason.PreconditionFailed);
     const decision = motion.decide();
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);
     const dependencies = this.dependencies(), checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1,

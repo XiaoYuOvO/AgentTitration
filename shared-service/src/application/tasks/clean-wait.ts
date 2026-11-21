@@ -8,8 +8,8 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import type { SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
-import { PreCleanContext, requireCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
-import { PostCleanContext } from "../actions/post-clean-position.js";
+import { AddPreCleanContext, requireCleanContents, requirePreClean as check } from "../actions/pre-clean-context.js";
+import { AddPostCleanContext } from "../actions/post-clean-position.js";
 import { DropwisePostCleanContext } from "../actions/dropwise-post-clean-context.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
@@ -20,7 +20,7 @@ export type CleanWaitInput = Pick<ActionContext, "task" | "device" | "inventorie
 export type CleanWaitDecision = Readonly<{ kind: CleanWaitDecisionKind.Waiting; deadline_at: string; remaining_ms: number }>
   | Readonly<{ kind: CleanWaitDecisionKind.Advance; draft: SimulationCleanWaitDraft }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
-type CleanContext = PreCleanContext | PostCleanContext | DropwisePostCleanContext;
+type CleanContext = AddPreCleanContext | AddPostCleanContext | DropwisePostCleanContext;
 function sourceFor(context: CleanContext, inventories: CleanWaitInput["inventories"]) {
   const { definition } = context;
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
@@ -42,11 +42,11 @@ function contextFor(input: CleanWaitInput, context: CleanContext, steps: number)
   return { task: context.task, device, progress, clean, inventory, deadline, deadline_at: clean.deadline_at };
 }
 export function prepareCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
-  const context = PreCleanContext.create(input);
+  const context = AddPreCleanContext.create(input);
   return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.pre_clean.aspirate.delta_steps), commit_id, correlation);
 }
 export function preparePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {
-  const context = PostCleanContext.createFilled(input);
+  const context = AddPostCleanContext.createFilled(input);
   return prepareWait(input, contextFor(input, context, context.definition.snapshot.actions.post_clean.aspirate.delta_steps), commit_id, correlation);
 }
 export function prepareDropwisePostCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {

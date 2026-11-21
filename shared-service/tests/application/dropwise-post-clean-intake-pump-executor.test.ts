@@ -13,7 +13,7 @@ import { EffectCommitPhase, SimulationIntakePumpDraftSchema, SimulationCleanWait
 import type { SimulationIntakePumpDraft, SimulationCleanWaitDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/clean-intake-pump-context.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/clean-intake-pump-executor.js";
 import { CleanWaitExecutor, CleanWaitCode as WaitCode, CleanWaitStatus as WaitStatus } from "../../src/application/tasks/clean-wait-executor.js";
@@ -193,7 +193,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownPump(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
     } finally { await env.close(); }
   }, 90000);
   it("恢复保留真实预留、成功事实和清洗液占用，拒绝旧结算", async () => {

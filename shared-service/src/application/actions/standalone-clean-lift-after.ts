@@ -6,7 +6,7 @@ import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { cleanLiftSourcesMatch } from "./clean-position.js";
-import { PositionMotionContext, positionDependencyVersions, TransferPositionError } from "./position-motion.js";
+import { PositionMotionContext, TransferPositionError } from "./position-motion.js";
 import { StandaloneCleanContext, requireStandaloneClean as check } from "./standalone-clean-context.js";
 import type { StandaloneCleanInput } from "./standalone-clean-context.js";
 import type { StandaloneCleanPositionDecision } from "./standalone-clean-position.js";
@@ -35,7 +35,7 @@ export class StandaloneCleanLiftAfterContext {
       || !cleanLiftSourcesMatch(this.base) || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     let motion: PositionMotionContext;
     try { motion = PositionMotionContext.create(this.base.definition, { device: this.device, stage: TransferStage.LiftAfter,
-      request: { kind: TransferLocationKind.Waste, waste_id: this.progress.waste_id }, expected_dependencies: positionDependencyVersions(this.device) }); }
+      request: { kind: TransferLocationKind.Waste, waste_id: this.progress.waste_id }, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
     const decision = motion.decide();
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);

@@ -16,7 +16,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { refillSourceStage } from "../actions/titration-refill-source-state.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { TitrationSourceParent } from "../actions/titration-source-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { TitrationIntakePumpContext } from "./titration-intake-pump-context.js";
 import { sourceIntakeVolume } from "./source-intake-pump-support.js";
 import type { IntakePumpInput } from "./intake-pump-reservation.js";

@@ -9,7 +9,7 @@ import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { WaterPumpError } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextError } from "../../src/application/actions/water-pump-context.js";
 import { WaterIntakePumpReservation } from "../../src/application/tasks/water-intake-pump-transition.js";
 import type { WaterIntakePumpCurrent } from "../../src/application/tasks/water-intake-pump-transition.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
@@ -95,7 +95,7 @@ describe("固定水源针筒取液候选", () => {
       (copy: typeof input) => Reflect.set(copy.inventories.find(value => value.entity_id === fixtureId(43))!.value, "batch_id", fixtureId(4098)),
       (copy: typeof input) => Reflect.set(copy.device.value.liquid_path.valve.output_us, "value", 1500),
       (copy: typeof input) => Reflect.set(copy.device.value.resources.Z.position, "value", 100)];
-    for (const edit of edits) { const copy = structuredClone(input); edit(copy); expect(() => WaterIntakePumpReservation.create(copy)).toThrow(WaterPumpError); }
+    for (const edit of edits) { const copy = structuredClone(input); edit(copy); expect(() => WaterIntakePumpReservation.create(copy)).toThrow(PumpContextError); }
     expect(input).toEqual(before);
   });
   it("本批超过单段上限或运动终点越界时拒绝生成命令", () => {
@@ -103,30 +103,30 @@ describe("固定水源针筒取液候选", () => {
       const input = structuredClone(fixture()), snapshot = input.task.value.snapshot;
       for (const [key, value] of Object.entries(change)) Reflect.set(snapshot.resource_profiles.SYRINGE, key, value);
       const { content_hash: _hash, ...content } = snapshot; Reflect.set(snapshot, "content_hash", createHash("sha256").update(canonicalJson(content)).digest("hex"));
-      expect(() => WaterIntakePumpReservation.create(input)).toThrow(WaterPumpError);
+      expect(() => WaterIntakePumpReservation.create(input)).toThrow(PumpContextError);
     }
   });
   it("部分结果、UNKNOWN及错误身份拒绝结算，三实体预留保持原值", () => {
     const reservation = WaterIntakePumpReservation.create(fixture()), state = current(reservation), good = saved(reservation), observation = good.fact.observation;
     if (observation.kind !== ObservationKind.Terminal || observation.result.operation !== NativeOperation.PumpMove || observation.result.result_code !== TerminalCode.Ok) throw new Error("Pump fixture required.");
     const result = observation.result;
-    expect(() => reservation.settle(state, { ...binding, operation_id: fixtureId(4099) }, good, fixtureId(4020))).toThrow(WaterPumpError);
+    expect(() => reservation.settle(state, { ...binding, operation_id: fixtureId(4099) }, good, fixtureId(4020))).toThrow(PumpContextError);
     for (const altered of [{ ...result, payload: { ...result.payload, requested_steps: 99 } }, { ...result, payload: { ...result.payload, sent_steps: 99 } },
       { ...result, payload: { ...result.payload, board_delta: 99 } }, { ...result, payload: { ...result.payload, resource_version: reservation.unit.command.params.pump_version } },
       { ...result, effect: Effect.None }, { ...result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } as const]) {
-      expect(() => reservation.settle(state, binding, { ...good, fact: { ...good.fact, observation: { kind: ObservationKind.Terminal, result: altered } } }, fixtureId(4020))).toThrow(WaterPumpError);
+      expect(() => reservation.settle(state, binding, { ...good, fact: { ...good.fact, observation: { kind: ObservationKind.Terminal, result: altered } } }, fixtureId(4020))).toThrow(PumpContextError);
     }
     expect(state).toEqual(current(reservation));
   });
   it("任一当前实体变化均拒绝结算，外部输入修改不改变原基值", () => {
     const input = structuredClone(fixture()), reservation = WaterIntakePumpReservation.create(input), state = current(reservation), good = saved(reservation);
     for (const changed of [{ ...state, task: { ...state.task, version: state.task.version + 1 } }, { ...state, device: { ...state.device, version: state.device.version + 1 } },
-      { ...state, inventory: { ...state.inventory, version: state.inventory.version + 1 } }]) expect(() => reservation.settle(changed, binding, good, fixtureId(4020))).toThrow(WaterPumpError);
+      { ...state, inventory: { ...state.inventory, version: state.inventory.version + 1 } }]) expect(() => reservation.settle(changed, binding, good, fixtureId(4020))).toThrow(PumpContextError);
     for (const change of [(copy: typeof state) => Reflect.set(copy.task.value.budgets[0]!, "used_steps", "1"),
       (copy: typeof state) => Reflect.set(copy.device.value.liquid_path.valve, "valve_version", 99),
       (copy: typeof state) => Reflect.set(copy.inventory.value.reserved, "numerator", "1")]) {
       const changed = structuredClone(state); change(changed);
-      expect(() => reservation.settle(changed, binding, good, fixtureId(4020))).toThrow(WaterPumpError);
+      expect(() => reservation.settle(changed, binding, good, fixtureId(4020))).toThrow(PumpContextError);
     }
     Reflect.set(input.inventories.find(value => value.entity_id === fixtureId(43))!.value, "remaining", { numerator: "0", denominator: "1" });
     expect(settle(reservation).changes[1].replacement.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "2500", denominator: "1" });

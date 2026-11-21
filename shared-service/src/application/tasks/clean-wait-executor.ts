@@ -7,7 +7,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { immutableCopy } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
-import { WaterPumpError } from "../actions/water-pump-context.js";
+import { PumpContextError } from "../actions/water-pump-context.js";
 import type { ActionIdentity } from "../actions/action-command.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "./clean-wait.js";
 import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
@@ -45,7 +45,7 @@ export class CleanWaitExecutor<A extends CleanWaitAction = ActionType.Add> {
     return progress?.action === ActionType.Add && !progress.completed && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
   }
-  protected preparationRejected(error: unknown): boolean { return error instanceof CleanPositionError || error instanceof WaterPumpError; }
+  protected preparationRejected(error: unknown): boolean { return error instanceof CleanPositionError || error instanceof PumpContextError; }
   protected decide(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision { return prepareCleanWait(input, commit_id, correlation); }
   private prepare(request: CleanWaitRequest<A>) {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);

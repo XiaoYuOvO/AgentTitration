@@ -1,24 +1,24 @@
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { CleanValveContext } from "../actions/clean-valve-context.js";
+import { AddCleanValveContext } from "../actions/clean-valve-context.js";
 import type { PreCleanParent } from "../actions/pre-clean-context.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "./valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "./valve-transition-support.js";
 
 export class CleanValveReservation {
-  private constructor(private readonly before: CleanValveContext, readonly unit: ValveUnit<PreCleanParent>, readonly reservation: ValveTransition) { Object.freeze(this); }
+  private constructor(private readonly before: AddCleanValveContext, readonly unit: ValveUnit<PreCleanParent>, readonly reservation: ValveTransition) { Object.freeze(this); }
   get resources(): readonly [DeviceResource.Valve] { return Object.freeze([DeviceResource.Valve] as const); }
   static create(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
-    return CleanValveReservation.capture(CleanValveContext.create(input, fixed), input);
+    return CleanValveReservation.capture(AddCleanValveContext.create(input, fixed), input);
   }
   static createPost(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
-    return CleanValveReservation.capture(CleanValveContext.createPost(input, fixed), input);
+    return CleanValveReservation.capture(AddCleanValveContext.createPost(input, fixed), input);
   }
   static createPostDispense(input: ValveInput, fixed?: ValidatedTaskDefinition): CleanValveReservation {
-    return CleanValveReservation.capture(CleanValveContext.createPostDispense(input, fixed), input);
+    return CleanValveReservation.capture(AddCleanValveContext.createPostDispense(input, fixed), input);
   }
-  private static capture(context: CleanValveContext, input: ValveInput): CleanValveReservation {
+  private static capture(context: AddCleanValveContext, input: ValveInput): CleanValveReservation {
     const { task, device, parent, clean } = context, dependencies = context.dependencies();
     const next: PreCleanParent = { ...parent, node_index: nextValveVersion(parent.node_index), pending_unit_id: null, dependency_versions: dependencies,
       clean_progress: { ...clean, stage: context.next_stage, pending_unit_id: null } };

@@ -8,7 +8,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationDispenseValveContext } from "../../src/application/actions/titration-dispense-valve-context.js";
-import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
 import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration-dispense-valve-transition.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

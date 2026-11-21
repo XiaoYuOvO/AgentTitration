@@ -4,7 +4,7 @@ import { TransferDirection, TransferLocationKind, TransferStage } from "../../..
 import type { DependencyVersions, TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { WaterValveError, WaterValveErrorCode, requireValve, valveReady, valveAt } from "./valve-context-support.js";
+import { ValveContextError, ValveContextErrorCode, requireValve, valveReady, isAxisAtPosition } from "./valve-context-support.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -21,7 +21,7 @@ import { WaterLifecycleContext } from "../tasks/water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/water-lifecycle-types.js";
 export { valveDependencyVersions } from "./water-transfer-dependencies.js";
 
-export { WaterValveError, WaterValveErrorCode, requireValve } from "./valve-context-support.js";
+export { ValveContextError, ValveContextErrorCode, requireValve } from "./valve-context-support.js";
 export type WaterValveParent = Extract<WaterProgress, { completed: false }>;
 export type WaterValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
@@ -51,19 +51,19 @@ export class WaterValveContext {
     requireValve(validateDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const before = immutableCopy({ task, device: input.device, now_ms: input.now_ms }), state = parentState(before.task, definition), configuration = definition.snapshot.actions.transfer_valve;
     const { parent, transfer } = state, handler = directions[transfer.direction]; handler.validate(before, definition, state);
-    requireValve(configuration !== undefined && configuration.intake_us !== configuration.dispense_us, WaterValveErrorCode.PreconditionFailed);
-    requireValve(sameValue(parent.dependency_versions, handler.expected(before.device, parent)), WaterValveErrorCode.PreconditionFailed);
+    requireValve(configuration !== undefined && configuration.intake_us !== configuration.dispense_us, ValveContextErrorCode.PreconditionFailed);
+    requireValve(sameValue(parent.dependency_versions, handler.expected(before.device, parent)), ValveContextErrorCode.PreconditionFailed);
     const version = before.device.value.liquid_path.valve.valve_version;
-    requireValve(version !== null, WaterValveErrorCode.PreconditionFailed);
+    requireValve(version !== null, ValveContextErrorCode.PreconditionFailed);
     const context = new WaterValveContext(before.task, before.device, parent, transfer,
       immutableCopy({ operation: NativeOperation.Valve, params: { pulse_width_us: handler.output(configuration), settle_ms: configuration.settle_ms, valve_version: version } }));
-    requireValve(context.ready() && handler.positionReady(context, definition), WaterValveErrorCode.PreconditionFailed);
+    requireValve(context.ready() && handler.positionReady(context, definition), ValveContextErrorCode.PreconditionFailed);
     return context;
   }
   get nextStage() { return directions[this.transfer.direction].nextStage; }
   dependencies(device = this.device): DependencyVersions { return directions[this.transfer.direction].dependencies(device, this.parent); }
   private ready(): boolean { return valveReady(this.device); }
-  at(resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean { return valveAt(this.device, resource, position); }
+  at(resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean { return isAxisAtPosition(this.device, resource, position); }
 }
 type ValveState = ReturnType<typeof parentState>;
 type ValveConfiguration = NonNullable<ValidatedTaskDefinition["snapshot"]["actions"]["transfer_valve"]>;
@@ -102,20 +102,20 @@ class IntakeValveHandler extends ValveDirectionHandler {
     try { WaterLifecycleContext.create(input, definition); }
     catch (cause) {
       if (!(cause instanceof WaterLifecycleError)) throw cause;
-      throw new WaterValveError(lifecycleErrors[cause.code], { cause });
+      throw new ValveContextError(lifecycleErrors[cause.code], { cause });
     }
   }
   override output(configuration: ValveConfiguration): number { return configuration.intake_us; }
   override expected(device: SimulationDeviceEntity, parent: WaterValveParent): DependencyVersions { return this.dependencies(device, parent); }
   override dependencies(device: SimulationDeviceEntity, parent: WaterValveParent): DependencyVersions {
-    requireValve(device.value.resources.SYRINGE.resource_version !== null, WaterValveErrorCode.PreconditionFailed);
+    requireValve(device.value.resources.SYRINGE.resource_version !== null, ValveContextErrorCode.PreconditionFailed);
     return intakeDependencyVersions(device, parent.dependency_versions.sources);
   }
   override positionReady(context: WaterValveContext): boolean { return context.at(DeviceResource.Z, 0); }
 }
-const lifecycleErrors: Readonly<Record<WaterLifecycleErrorCode, WaterValveErrorCode>> = Object.freeze({
-  [WaterLifecycleErrorCode.InvalidState]: WaterValveErrorCode.InvalidState, [WaterLifecycleErrorCode.InvalidIdentity]: WaterValveErrorCode.InvalidIdentity,
-  [WaterLifecycleErrorCode.PreconditionFailed]: WaterValveErrorCode.PreconditionFailed,
+const lifecycleErrors: Readonly<Record<WaterLifecycleErrorCode, ValveContextErrorCode>> = Object.freeze({
+  [WaterLifecycleErrorCode.InvalidState]: ValveContextErrorCode.InvalidState, [WaterLifecycleErrorCode.InvalidIdentity]: ValveContextErrorCode.InvalidIdentity,
+  [WaterLifecycleErrorCode.PreconditionFailed]: ValveContextErrorCode.PreconditionFailed,
 });
 const directions: Readonly<Record<TransferDirection, ValveDirectionHandler>> = Object.freeze({
   [TransferDirection.Aspirate]: new IntakeValveHandler(), [TransferDirection.Dispense]: new DispenseValveHandler(),

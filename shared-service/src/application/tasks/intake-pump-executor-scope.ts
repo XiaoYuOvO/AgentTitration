@@ -5,14 +5,14 @@ import { matchesTitrationSourcePhase } from "../actions/titration-refill-source-
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode } from "../actions/water-pump-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import type { IntakePumpAction, IntakePumpIdentityRequest } from "./intake-pump-execution.js";
 
 export abstract class IntakePumpExecutorScope<A extends IntakePumpAction> {
   abstract matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<A>): boolean;
   abstract inventoryId(task: SimulationTaskEntity): string;
-  errorCode(error: unknown) { return error instanceof WaterPumpError ? error.code : null; }
+  errorCode(error: unknown) { return error instanceof PumpContextError ? error.code : null; }
 }
 class WaterIntakePumpScope extends IntakePumpExecutorScope<ActionType.Water> {
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Water>): boolean {
@@ -31,7 +31,7 @@ class StandaloneCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.
       && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
-  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPumpErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? PumpContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class PreCleanIntakePumpScope extends IntakePumpExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Add>): boolean {
@@ -78,7 +78,7 @@ class DropwisePostCleanIntakePumpScope extends IntakePumpExecutorScope<ActionTyp
       && progress.clean_progress?.stage === CleanStage.Aspirate;
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
-  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPumpErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? PumpContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class TitrationIntakePumpScope extends IntakePumpExecutorScope<ActionType.Titrate> {
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Titrate>): boolean {

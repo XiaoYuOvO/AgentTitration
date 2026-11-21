@@ -8,7 +8,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
-import { WaterValveError } from "../../src/application/actions/water-valve-context.js";
+import { ValveContextError } from "../../src/application/actions/water-valve-context.js";
 import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
@@ -94,7 +94,7 @@ describe("固定水源取液阀切换", () => {
           if (progress?.action !== ActionType.Water || progress.completed || progress.transfer_progress === null) throw new Error("Water fixture required.");
           Reflect.set(progress.transfer_progress, "location", { kind: TransferLocationKind.Source, source_id: fixtureId(44) });
         }];
-      for (const edit of edits) { const copy = structuredClone(input); edit(copy); expect(() => WaterValveReservation.create(copy)).toThrow(WaterValveError); }
+      for (const edit of edits) { const copy = structuredClone(input); edit(copy); expect(() => WaterValveReservation.create(copy)).toThrow(ValveContextError); }
       expect(views(env)).toEqual(before);
     } finally { await env.port.close(); }
   });

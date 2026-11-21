@@ -9,11 +9,11 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionModelSnapshot, VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { VisionBindingSchema } from "../../../../contracts/src/vision-session.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
-import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { VisionProjectDelivery } from "../../ports/vision.js";
 import type { TitrationTargetInput } from "./titration-target-context.js";
 import { TitrationDispenseValveContext } from "./titration-dispense-valve-context.js";
-import { WaterValveError } from "./valve-context-support.js";
+import { ValveContextError } from "./valve-context-support.js";
 
 export enum TitrationVisionErrorCode {
   InvalidInput = "invalid_input", InvalidState = "invalid_state", Busy = "busy", ConnectionOccupied = "connection_occupied",
@@ -30,7 +30,7 @@ function mechanicalContext(input: TitrationVisionInput, progress: Parent): Titra
   try {
     return TitrationDispenseValveContext.create({ ...input, task: { ...input.task, value: { ...input.task.value,
       progress: { ...progress, stage: TitrationStage.Target, transfer_progress: { ...progress.transfer_progress!, stage: TransferStage.Valve } } } } });
-  } catch (error) { if (error instanceof WaterValveError) throw new TitrationVisionError(TitrationVisionErrorCode.InvalidState); throw error; }
+  } catch (error) { if (error instanceof ValveContextError) throw new TitrationVisionError(TitrationVisionErrorCode.InvalidState); throw error; }
 }
 function initialVisionState(input: TitrationVisionInput, parent: Parent) {
   const mechanical = mechanicalContext(input, parent), output = mechanical.device.value.liquid_path.valve.output_us;
@@ -44,13 +44,13 @@ export class TitrationVisionContext {
     const parent = input.task.value.progress;
     requireVision(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Vision && parent.transfer_progress?.stage === TransferStage.Done);
     const mechanical = input.task.value.status === TaskStatus.Paused ? titrationResumeState(input) : initialVisionState(input, parent);
-    const resources = mechanical.task.value.acceptance_resources, action = mechanical.definition.plan.move_list[parent.action_index];
-    requireVision(resources !== undefined && action?.action === ActionType.Titrate);
-    const project = findUnique(resources.projects, value => value.vision_project_id === action.vision_project_id && value.vision_project_version === action.vision_project_version);
+    const action = mechanical.definition.plan.move_list[parent.action_index];
+    requireVision(action?.action === ActionType.Titrate);
+    const project = mechanical.definition.project(action.vision_project_id, action.vision_project_version);
     requireVision(project !== undefined);
-    const modelIds = new Set(project.content.end_points.map(point => point.model_id));
-    const captured = immutableCopy({ task: input.task, progress: parent, project, models: resources.models.filter(model => modelIds.has(model.model_id)) });
-    return new TitrationVisionContext(captured.task, mechanical.device, captured.progress, captured.project, captured.models);
+    const task = mechanical.definition.current(input.task);
+    requireVision(task !== undefined);
+    return new TitrationVisionContext(task, mechanical.device, immutableCopy(parent), project, mechanical.definition.models(project));
   }
   binding(service_instance_id: string, binding_id: string, connection_id: string): VisionBinding {
     const transfer = this.progress.transfer_progress!; requireVision(transfer.location.kind === TransferLocationKind.Target);

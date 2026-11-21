@@ -47,9 +47,9 @@ export class DropwiseInspectionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Parent, readonly action: Readonly<ActionOf<ActionType.Dropwise>>) { Object.freeze(this); }
   static create(input: DropwiseInspectionInput, fixed?: ValidatedTaskDefinition): DropwiseInspectionContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { action, parent } = currentParent(copied.task, definition);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { action, parent } = currentParent(copied.task, definition);
     return new DropwiseInspectionContext(definition, copied.task, copied.device, parent, action);
   }
 }

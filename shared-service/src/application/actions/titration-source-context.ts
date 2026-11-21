@@ -20,7 +20,7 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "./titration-inspection-context.js";
+import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "./titration-inspection-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 import { matchesTitrationSourcePhase, requireTitrationRefillSourceState } from "./titration-refill-source-state.js";
 
@@ -38,14 +38,14 @@ function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefini
   check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
   return { parent, transfer, action };
 }
-function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: TitrationSourceParent): void {
+function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: TitrationSourceParent): void {
   try {
     if (parent.stage === TitrationStage.Refill) { requireTitrationRefillSourceState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id,
       vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
-    TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
+    requireInitialTitrationBudget(task, definition, parent);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
 }
 function validateSource(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof sourceState>, confirmed: boolean): void {
@@ -66,10 +66,10 @@ export class TitrationSourceContext {
   static createAspirate(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Aspirate, fixed); }
   static createIntakeLift(input: TitrationSourceInput, fixed?: ValidatedTaskDefinition): TitrationSourceContext { return TitrationSourceContext.capture(input, TitrationStage.Aspirate, fixed, true); }
   private static capture(input: TitrationSourceInput, stage: TitrationStage.Source | TitrationStage.Aspirate, fixed?: ValidatedTaskDefinition, confirmed = false): TitrationSourceContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = sourceState(copied.task, definition, stage);
-    fixedState(copied.task, definition, copied.device, state.parent); validateSource(definition, state, confirmed);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
+    fixedState(copied.task, definition, state.parent); validateSource(definition, state, confirmed);
     return new TitrationSourceContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.source.depth_z);
   }
   get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }

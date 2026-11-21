@@ -10,7 +10,7 @@ import { SimulationPumpEffectDraftSchema } from "../../../contracts/src/simulati
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
 import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/dropwise-dispense-pump-executor.js";
 import { DropwiseNextPortionContext } from "../../src/application/tasks/dropwise-next-portion-context.js";
@@ -70,7 +70,7 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
       await env.ping(); env.setNow(deadline - 1);
       const actor = new DropwiseDispensePumpExecutor(env.options), submit = vi.spyOn(env.port, "submit"), commit = vi.spyOn(env.writer, "commit"), bytes = Buffer.from(env.files.bytes);
       expect(DropwiseDispensePumpContext.inspectInterval(env.current())).toEqual({ kind: DropwiseIntervalDecisionKind.Waiting, deadline_at, remaining_ms: 1 });
-      expect(await actor.execute(env.request())).toMatchObject({ status: WaterPumpExecutionStatus.Rejected, code: WaterPumpErrorCode.PreconditionFailed });
+      expect(await actor.execute(env.request())).toMatchObject({ status: WaterPumpExecutionStatus.Rejected, code: PumpContextErrorCode.PreconditionFailed });
       expect(actor.status().blocked).toBe(false); expect(commit).not.toHaveBeenCalled(); expect(submit).not.toHaveBeenCalled();
       expect(env.files.bytes).toEqual(bytes); expect(views(env)).toEqual(before);
       env.setNow(deadline);

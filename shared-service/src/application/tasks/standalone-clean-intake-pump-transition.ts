@@ -12,7 +12,7 @@ import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.j
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { StandaloneCleanIntakePumpContext } from "./standalone-clean-intake-pump-context.js";
 import { cleanIntakeVolume } from "./clean-intake-preparation.js";
 import type { IntakePumpInput } from "./intake-pump-reservation.js";

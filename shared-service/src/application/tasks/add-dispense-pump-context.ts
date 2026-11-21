@@ -9,12 +9,12 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { AddTargetContext } from "../actions/add-target-context.js";
 import type { AddTargetInput } from "../actions/add-target-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { requirePump as check, WaterPumpError, WaterPumpErrorCode as Code } from "../actions/pump-context-support.js";
+import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../actions/pump-context-support.js";
 import { atDispenseTarget, syringeDispenseCommand } from "../actions/syringe-dispense-command.js";
 
 function targetContext(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext {
   try { return AddTargetContext.createDispense(input, fixed); }
-  catch (cause) { if (cause instanceof TransferPositionError) throw new WaterPumpError(Code.InvalidState, { cause }); throw cause; }
+  catch (cause) { if (cause instanceof TransferPositionError) throw new PumpContextError(Code.InvalidState, { cause }); throw cause; }
 }
 export class AddDispensePumpContext {
   private constructor(readonly before: AddTargetContext, readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly steps: bigint,

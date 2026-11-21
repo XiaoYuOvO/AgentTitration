@@ -3,7 +3,7 @@ import { SimulationEffectOperation, SimulationPumpEffectDraftSchema } from "../.
 import type { SimulationPumpEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
-import { WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode } from "../actions/water-pump-context.js";
 import type { WaterPumpTransition } from "./water-pump-transition.js";
 
 const validate = createValidator(SimulationPumpEffectDraftSchema);
@@ -12,6 +12,6 @@ export function pumpEffectDraft(transition: WaterPumpTransition, commit_id: stri
   const checked = validate({ event_type: JournalEventType.EffectCommitted, commit_id, correlation,
     changes: transition.changes, settlement_keys: transition.settlement_keys, input_event_ids: [...transition.input_event_ids],
     payload: { operation: SimulationEffectOperation.Pump, phase: transition.phase, action_result: null, now_ms } });
-  if (!checked.valid) throw new WaterPumpError(WaterPumpErrorCode.InvalidState);
+  if (!checked.valid) throw new PumpContextError(PumpContextErrorCode.InvalidState);
   return immutableCopy(checked.value);
 }

@@ -3,7 +3,7 @@ import type { ActionType } from "../../../../contracts/src/plan.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
-import { WaterPumpError } from "../actions/pump-context-support.js";
+import { PumpContextError } from "../actions/pump-context-support.js";
 import type { DispenseExecutors } from "./dispense-driver-scope.js";
 import type { PumpControlOutcome, SettledPumpControl } from "./dispense-driver.js";
 import { DropwiseDispenseContext } from "./dropwise-dispense-context.js";
@@ -41,7 +41,7 @@ export class DropwiseDispenseDriver {
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
     try { return await this.start(request, afterPump); }
-    catch (error) { return this.block(error instanceof DropwiseDispenseError || error instanceof WaterDispenseError || error instanceof WaterPumpError ? error.code : Code.ExecutionFailed); }
+    catch (error) { return this.block(error instanceof DropwiseDispenseError || error instanceof WaterDispenseError || error instanceof PumpContextError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
   private async start(request: DropwiseDispenseExecutionRequest, afterPump?: SettledPumpControl): Promise<DropwiseDispenseExecutionResult | PumpControlOutcome> {

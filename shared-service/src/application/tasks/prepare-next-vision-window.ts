@@ -14,7 +14,7 @@ import { remainingBudgetSteps } from "../../domain/dose-allowance.js";
 import { adjustVolumeNl, minimumRequestNl, nominalVolumeNl, quantizeVolumeNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
-import { WaterPumpError } from "../actions/pump-context-support.js";
+import { PumpContextError } from "../actions/pump-context-support.js";
 import { atDispenseTarget, syringeDispenseCommand } from "../actions/syringe-dispense-command.js";
 import { fixedTitrationProject } from "../actions/titration-inspection-context.js";
 import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
@@ -40,20 +40,19 @@ export function requireExecutableVisionWindow(input: Input, parent: ReturnType<t
   const calibration = definition.snapshot.calibrations.SYRINGE, steps = quantizeVolumeNl(minimumRequestNl(calibration), calibration);
   const budget = findUnique(input.task.value.budgets, value => value.action_id === parent.action_id && value.action_index === parent.action_index);
   check(budget !== undefined && budget.budget_nl === parent.budget_nl && budget.used_steps === parent.used_steps && budget.reserved_steps === "0");
-  const allowance = titrationSegmentAllowance(input, definition, parent);
-  if (remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration) < steps) throw new TitrationSegmentError(Code.BudgetExceeded, allowance);
+  if (remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration) < steps) throw new TitrationSegmentError(Code.BudgetExceeded, titrationSegmentAllowance(input, definition, parent));
   const path = input.device.value.liquid_path, transfer = parent.transfer_progress;
   check(path.knowledge === StateCertainty.Known && transfer !== null && transfer.location.kind === TransferLocationKind.Target, Code.PreconditionFailed);
   check(path.syringe_contents.value.source_id === transfer.source_id && path.syringe_contents.value.batch_id === transfer.batch_id, Code.PreconditionFailed);
   if (adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, calibration), -1) === null) throw new TitrationSegmentError(Code.RefillRequired);
   try { check(atDispenseTarget(input.device, definition.resolvePosition(transfer.location)), Code.PreconditionFailed); syringeDispenseCommand(definition, input.device, steps); }
-  catch (error) { if (error instanceof WaterPumpError || error instanceof TransferLocationError) throw new TitrationSegmentError(Code.PreconditionFailed); throw error; }
+  catch (error) { if (error instanceof PumpContextError || error instanceof TransferLocationError) throw new TitrationSegmentError(Code.PreconditionFailed); throw error; }
 }
 export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitrationSegment, identity: VisionWindowIdentity): NextVisionWindowDraft {
   const { settled, parent } = settledVisionBasis(input, saved), definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
   const action = definition.plan.move_list[parent.action_index]; check(action?.action === ActionType.Titrate);
-  const original = settled.commit.payload.binding, project = fixedTitrationProject(input.task, definition, action);
+  const original = settled.commit.payload.binding, project = fixedTitrationProject(definition, action);
   check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === parent.action_id
     && original.vision_session_id === parent.vision_session_id && original.plan_revision === input.task.value.plan_revision);
   check(original.target_tube === action.target_tube && original.vision_project_id === project.vision_project_id

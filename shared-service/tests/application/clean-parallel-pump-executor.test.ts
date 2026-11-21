@@ -6,7 +6,7 @@ import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/clean-parallel-pump-executor.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
@@ -185,7 +185,7 @@ describe("清洗双泵发送", () => {
             return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } }, correlation);
           return env.policy.recordObservation(evidence, correlation);
         } } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); expectReserved(env); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); expectReserved(env); replay(env);
     } finally { await env.port.close(); }
   }, 30000);
   it("结算同步失败保留三实体预留并阻塞后续发送", async () => {

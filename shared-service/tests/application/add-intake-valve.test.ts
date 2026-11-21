@@ -9,7 +9,7 @@ import { LiquidPathEffect, MemberEffectKind } from "../../../contracts/src/journ
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddIntakeValveContext } from "../../src/application/actions/add-intake-valve-context.js";
-import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
 import { AddIntakeValveReservation } from "../../src/application/tasks/add-intake-valve-transition.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

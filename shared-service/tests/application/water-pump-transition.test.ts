@@ -15,7 +15,7 @@ import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { WaterPumpContext, WaterPumpError } from "../../src/application/actions/water-pump-context.js";
+import { WaterPumpContext, PumpContextError } from "../../src/application/actions/water-pump-context.js";
 import { WaterPositionReservation } from "../../src/application/tasks/water-position-transition.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterPumpReservation } from "../../src/application/tasks/water-pump-transition.js";
@@ -115,12 +115,12 @@ describe("加水排液泵纯预留与成功结算", () => {
     { name: "行程不足", mutate: (input: ActionContext) => Reflect.set(input.device.value.resources.SYRINGE.position, "value", 0) },
     { name: "位置离开目标", mutate: (input: ActionContext) => Reflect.set(input.device.value.resources.Z.position, "value", 0) },
     { name: "旧液路依赖", mutate: (input: ActionContext) => Reflect.set(parent(input).dependency_versions, "liquid_path_version", 1) },
-  ])("$name 拒绝准备", ({ mutate }) => { const input = structuredClone(fixture()); mutate(input); expect(() => WaterPumpReservation.create(input)).toThrow(WaterPumpError); });
+  ])("$name 拒绝准备", ({ mutate }) => { const input = structuredClone(fixture()); mutate(input); expect(() => WaterPumpReservation.create(input)).toThrow(PumpContextError); });
   it("错误来源与不足余量拒绝准备", () => {
     for (const update of [{ source_id: fixtureId(44) }, { volume_nl: { numerator: "2499", denominator: "1" } }]) {
       const input = structuredClone(fixture()), contents = input.device.value.liquid_path.syringe_contents;
       if (contents.knowledge !== StateCertainty.Known) throw new Error("Known contents unavailable.");
-      Object.assign(contents.value, update); expect(() => WaterPumpContext.create(input)).toThrow(WaterPumpError);
+      Object.assign(contents.value, update); expect(() => WaterPumpContext.create(input)).toThrow(PumpContextError);
     }
   });
   it.each([
@@ -130,7 +130,7 @@ describe("加水排液泵纯预留与成功结算", () => {
     { name: "回执事件失配", mutate: (value: SavedPumpObservation) => Reflect.set(value.receipt, "event_id", fixtureId(1450)) },
   ])("$name 拒绝结算并保留原预留", ({ mutate }) => {
     const input = fixture(), reservation = WaterPumpReservation.create(input), state = current(input, reservation), evidence = structuredClone(saved(reservation)), before = structuredClone(state);
-    mutate(evidence); expect(() => reservation.settle(state, binding, evidence, fixtureId(1412))).toThrow(WaterPumpError); expect(state).toEqual(before);
+    mutate(evidence); expect(() => reservation.settle(state, binding, evidence, fixtureId(1412))).toThrow(PumpContextError); expect(state).toEqual(before);
   });
   it.each([TerminalCode.Unknown, TerminalCode.Rejected])("%s 拒绝成功结算", code => {
     const input = fixture(), reservation = WaterPumpReservation.create(input), evidence = structuredClone(saved(reservation));
@@ -139,14 +139,14 @@ describe("加水排液泵纯预留与成功结算", () => {
     Reflect.set(evidence.fact.observation.result, "effect", code === TerminalCode.Unknown ? Effect.Unknown : Effect.None);
     Reflect.set(evidence.fact.observation.result, "basis", code === TerminalCode.Unknown ? EvidenceBasis.Unknown : EvidenceBasis.Software);
     if (code === TerminalCode.Rejected) Reflect.deleteProperty(evidence.fact.observation.result, "payload");
-    expect(() => reservation.settle(current(input, reservation), binding, evidence, fixtureId(1412))).toThrow(WaterPumpError);
+    expect(() => reservation.settle(current(input, reservation), binding, evidence, fixtureId(1412))).toThrow(PumpContextError);
   });
   it("部分脉冲与篡改当前实体拒绝结算", () => {
     const input = fixture(), reservation = WaterPumpReservation.create(input), evidence = structuredClone(saved(reservation)), state = current(input, reservation);
     if (evidence.fact.observation.kind !== ObservationKind.Terminal || !("payload" in evidence.fact.observation.result)) throw new Error("Payload unavailable.");
     Reflect.set(evidence.fact.observation.result.payload, "sent_steps", -99);
-    expect(() => reservation.settle(state, binding, evidence, fixtureId(1412))).toThrow(WaterPumpError);
-    expect(() => reservation.settle({ ...state, device: { ...state.device, version: state.device.version + 1 } }, binding, saved(reservation), fixtureId(1412))).toThrow(WaterPumpError);
+    expect(() => reservation.settle(state, binding, evidence, fixtureId(1412))).toThrow(PumpContextError);
+    expect(() => reservation.settle({ ...state, device: { ...state.device, version: state.device.version + 1 } }, binding, saved(reservation), fixtureId(1412))).toThrow(PumpContextError);
   });
   it("独立模拟 Pico 连续下针、切阀和排液，原事实支持精确结算及抬针候选", async () => {
     const env = await waterPositionRuntime(true, { prepare_valve: true, syringe_position: 100 });

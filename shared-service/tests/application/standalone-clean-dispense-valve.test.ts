@@ -12,7 +12,7 @@ import type { SimulationValveEffectDraft } from "../../../contracts/src/simulati
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { WaterValveErrorCode } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { StandaloneCleanDispenseValveExecutor } from "../../src/application/tasks/standalone-clean-dispense-valve-executor.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -77,10 +77,10 @@ describe("独立清洗首次排液阀", () => {
       expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState }); readTask.mockRestore();
       const missing = structuredClone(before.task); Reflect.set(missing.value.progress!.dependency_versions, "sources", []);
       const missingTask = vi.spyOn(env.writer, "readTask").mockReturnValueOnce(missing);
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: WaterValveErrorCode.PreconditionFailed }); missingTask.mockRestore();
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: ValveContextErrorCode.PreconditionFailed }); missingTask.mockRestore();
       const displaced = structuredClone(before.device); Reflect.set(displaced.value.resources.Z.position, "value", 0);
       const position = vi.spyOn(env.writer, "readDevice").mockReturnValueOnce(displaced);
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: WaterValveErrorCode.PreconditionFailed }); position.mockRestore();
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: ValveContextErrorCode.PreconditionFailed }); position.mockRestore();
       expect(actor.status().blocked).toBe(false); expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes); expect(views(env)).toEqual(before);
       expect((await actor.execute(request)).status).toBe(Status.Succeeded); replay(env);
     } finally { await env.port.close(); }
@@ -149,7 +149,7 @@ describe("独立清洗首次排液阀", () => {
           ? { ...evidence, observation: { ...evidence.observation, result: unknownValve(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact }); reserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: ValveContextErrorCode.InvalidFact }); reserved(env, before); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("恢复保留独立单层在途、未知阀路及成功事实，旧结算拒绝", async () => {

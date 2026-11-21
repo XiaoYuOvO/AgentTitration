@@ -22,7 +22,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import type { ActionContext, SavedActionFact } from "../actions/action-command.js";
-import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
+import { ValveContextError, ValveContextErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
 
 export type ValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
@@ -59,27 +59,27 @@ export function valveTransition(phase: EffectCommitPhase, unit: ValveUnit, befor
 }
 function checkedEvidence(unit: ValveUnit, baseline: SimulationDeviceEntity, binding: ValveDispatchBinding, saved: SavedValveObservation) {
   const { event_id, ...fact } = saved.fact, checked = validEvidence({ event_id, fact });
-  requireValve(checked.valid && event_id === saved.receipt.event_id, WaterValveErrorCode.InvalidFact);
+  requireValve(checked.valid && event_id === saved.receipt.event_id, ValveContextErrorCode.InvalidFact);
   requireValve(binding.operation_id === unit.operation_id && binding.unit_id === unit.unit_id
-    && binding.communication_generation === baseline.value.communication_generation, WaterValveErrorCode.InvalidIdentity);
+    && binding.communication_generation === baseline.value.communication_generation, ValveContextErrorCode.InvalidIdentity);
   requireValve(fact.operation_id === unit.operation_id && fact.originating_service_instance_id === binding.service_instance_id
     && fact.originating_communication_generation === binding.communication_generation && fact.observed_communication_generation === binding.communication_generation
-    && fact.pico_request_id === binding.pico_request_id, WaterValveErrorCode.InvalidFact);
+    && fact.pico_request_id === binding.pico_request_id, ValveContextErrorCode.InvalidFact);
   const observation = checked.value.fact.observation;
   requireValve(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.Valve
-    && observation.result.result_code === TerminalCode.Ok, WaterValveErrorCode.InvalidFact);
-  requireValve(deviceStateCommandMatches(unit.command, observation, baseline.value), WaterValveErrorCode.InvalidFact); return checked.value;
+    && observation.result.result_code === TerminalCode.Ok, ValveContextErrorCode.InvalidFact);
+  requireValve(deviceStateCommandMatches(unit.command, observation, baseline.value), ValveContextErrorCode.InvalidFact); return checked.value;
 }
 export function settleValveDevice(context: Readonly<{ device: SimulationDeviceEntity }>, current: SimulationDeviceEntity, unit: ValveUnit,
   binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): SimulationDeviceEntity {
-  requireValve(validId(commit_id).valid, WaterValveErrorCode.InvalidIdentity);
+  requireValve(validId(commit_id).valid, ValveContextErrorCode.InvalidIdentity);
   const previous = context.device.value.liquid_path;
   const baseline = { ...context.device, version: current.version, value: { ...context.device.value,
     device_state_version: current.value.device_state_version, liquid_path: { ...previous, version: current.value.liquid_path.version } } };
   const evidence = checkedEvidence(unit, baseline, binding, saved);
   let device: SimulationDeviceEntity;
   try { device = prepareDeviceStateCommit({ device: baseline, evidence, commit_id }).changes[0].replacement; }
-  catch (cause) { throw new WaterValveError(WaterValveErrorCode.InvalidFact, { cause }); }
+  catch (cause) { throw new ValveContextError(ValveContextErrorCode.InvalidFact, { cause }); }
   const path = device.value.liquid_path, skip = previous.skip_basis;
   return { ...device, value: { ...device.value, liquid_path: { ...path, invalidated_by: previous.invalidated_by,
     skip_basis: skip !== null && skip.liquid_path_version === previous.version && previous.invalidated_by === null
@@ -99,7 +99,7 @@ export function settleControlledValve({ reservation, unit }: ControlledValve, be
 }
 export function createValveUnit<P extends ActionProgress>(context: Readonly<{ task: SimulationTaskEntity; node_id: string; command: NativeCommandOf<NativeOperation.Valve>;
   next_progress: P; dependency_versions: DependencyVersions }>, identity: Readonly<{ unit_id: string; operation_id: string }> | undefined): ValveUnit<P> {
-  requireValve(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterValveErrorCode.InvalidIdentity);
+  requireValve(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), ValveContextErrorCode.InvalidIdentity);
   const unit: ValveUnit<P> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device, unit_id: identity.unit_id, operation_id: identity.operation_id,
     node_id: context.node_id, plan_revision: context.task.value.plan_revision, command: context.command, next_progress: context.next_progress, dependency_versions: context.dependency_versions,
     member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Valve, source_id: null, batch_id: null,

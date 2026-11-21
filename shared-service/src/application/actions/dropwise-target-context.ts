@@ -69,9 +69,9 @@ export class DropwiseTargetContext {
     return this.capture(input, DropwiseStage.Dispense, fixed, true);
   }
   private static capture(input: DropwiseTargetInput, stage: DropwiseStage.Target | DropwiseStage.Dispense, fixed?: ValidatedTaskDefinition, confirmed = false): DropwiseTargetContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition, stage);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition, stage);
     validatePortion(copied.task, definition, state, confirmed); validateDeadline(state.parent, confirmed); validateSource(definition, state);
     return new DropwiseTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }

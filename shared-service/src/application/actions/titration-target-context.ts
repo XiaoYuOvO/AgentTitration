@@ -20,7 +20,7 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
-import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "./titration-inspection-context.js";
+import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "./titration-inspection-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 import { matchesTitrationTargetPhase, requireTitrationRefillTargetState } from "./titration-refill-target-state.js";
 
@@ -38,14 +38,14 @@ function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinitio
   check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
   return { parent, transfer, action };
 }
-function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: TitrationTargetParent): void {
+function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: TitrationTargetParent): void {
   try {
     if (parent.stage === TitrationStage.Refill) { requireTitrationRefillTargetState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: TitrationStage.Target, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
-    TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
+    requireInitialTitrationBudget(task, definition, parent);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
 }
 function validateTransfer(definition: ValidatedTaskDefinition, { parent, transfer, action }: ReturnType<typeof stateFor>): void {
@@ -62,10 +62,10 @@ export class TitrationTargetContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: TitrationTargetParent, readonly transfer: TransferProgress, readonly target_tube: number) { Object.freeze(this); }
   static create(input: TitrationTargetInput, fixed?: ValidatedTaskDefinition): TitrationTargetContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = stateFor(copied.task, definition);
-    fixedState(copied.task, definition, copied.device, state.parent); validateTransfer(definition, state);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition);
+    fixedState(copied.task, definition, state.parent); validateTransfer(definition, state);
     return new TitrationTargetContext(definition, copied.task, copied.device, state.parent, state.transfer, state.action.target_tube);
   }
   get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }

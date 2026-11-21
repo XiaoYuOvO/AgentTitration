@@ -13,7 +13,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { PreCleanParent } from "../actions/pre-clean-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { CleanIntakePumpContext, cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import type { CleanIntakePumpInput } from "./clean-intake-pump-context.js";
 import { intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "./water-syringe-motion.js";

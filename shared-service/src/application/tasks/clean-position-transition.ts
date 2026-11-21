@@ -3,7 +3,7 @@ import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { settleControlledPosition } from "./controlled-position-settlement.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { CleanPositionContext } from "../actions/clean-position.js";
+import { AddCleanPositionContext } from "../actions/clean-position.js";
 import { PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { PostCleanLiftAfterContext } from "../actions/post-clean-lift-after.js";
 import { createPositionUnit, positionIdentity, positionResources, positionTransition,
@@ -12,10 +12,10 @@ import type { PositionDispatchBinding, PositionTransition, PositionTransitionInp
 
 type Parent = Extract<AddProgress, { completed: false }>;
 export class CleanPositionReservation {
-  private constructor(private readonly before: CleanPositionContext, readonly unit: PositionUnit<Parent>, readonly reservation: PositionTransition) { Object.freeze(this); }
+  private constructor(private readonly before: AddCleanPositionContext, readonly unit: PositionUnit<Parent>, readonly reservation: PositionTransition) { Object.freeze(this); }
   get resources() { return positionResources(this.unit.command); }
   static create(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
-    return CleanPositionReservation.capture(CleanPositionContext.create(input, fixed), input);
+    return CleanPositionReservation.capture(AddCleanPositionContext.create(input, fixed), input);
   }
   static createPost(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
     return CleanPositionReservation.capture(PostCleanPositionContext.create(input, fixed), input);
@@ -23,7 +23,7 @@ export class CleanPositionReservation {
   static createPostLift(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
     return CleanPositionReservation.capture(PostCleanLiftAfterContext.create(input, fixed), input);
   }
-  private static capture(context: CleanPositionContext, input: PositionTransitionInput): CleanPositionReservation {
+  private static capture(context: AddCleanPositionContext, input: PositionTransitionInput): CleanPositionReservation {
     const identity = positionIdentity(input.execution_identity), decision = context.decide();
     requirePosition(decision.kind === ExecutionUnitKind.Device, WaterPositionErrorCode.PreconditionFailed);
     const next = decision.next_progress; requirePosition(!next.completed && next.clean_progress !== null);

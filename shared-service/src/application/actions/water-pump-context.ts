@@ -21,8 +21,8 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { valveDependencyVersions } from "./water-valve-context.js";
 
-export { WaterPumpError, WaterPumpErrorCode, requirePump } from "./pump-context-support.js";
-import { WaterPumpErrorCode, requirePump } from "./pump-context-support.js";
+export { PumpContextError, PumpContextErrorCode, requirePump } from "./pump-context-support.js";
+import { PumpContextErrorCode, requirePump } from "./pump-context-support.js";
 import { atDispenseTarget, syringeDispenseCommand } from "./syringe-dispense-command.js";
 export type WaterPumpParent = Extract<WaterProgress, { completed: false }>;
 export type WaterPumpInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
@@ -53,13 +53,13 @@ function remainingContents(task: SimulationTaskEntity, device: SimulationDeviceE
 }> {
   const snapshot = task.value.snapshot, source = findUnique(snapshot.sources, item => item.source_id === snapshot.bindings.valve_water), path = device.value.liquid_path;
   requirePump(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && transfer.source_id === source.source_id && transfer.batch_id === source.batch_id);
-  requirePump(path.knowledge === StateCertainty.Known, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(path.knowledge === StateCertainty.Known, PumpContextErrorCode.PreconditionFailed);
   const contents = path.syringe_contents.value;
-  requirePump(contents.source_id === source.source_id && contents.batch_id === source.batch_id, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(contents.source_id === source.source_id && contents.batch_id === source.batch_id, PumpContextErrorCode.PreconditionFailed);
   const denominator = BigInt(contents.volume_nl.denominator), amountDenominator = BigInt(amount.denominator), volume = BigInt(contents.volume_nl.numerator);
-  requirePump(volume <= BigInt(snapshot.actions.syringe_capacity_nl) * denominator, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(volume <= BigInt(snapshot.actions.syringe_capacity_nl) * denominator, PumpContextErrorCode.PreconditionFailed);
   const numerator = volume * amountDenominator - BigInt(amount.numerator) * denominator, resultDenominator = denominator * amountDenominator;
-  requirePump(numerator >= 0n, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(numerator >= 0n, PumpContextErrorCode.PreconditionFailed);
   let divisor = numerator, remainder = resultDenominator;
   while (remainder !== 0n) [divisor, remainder] = [remainder, divisor % remainder];
   return { remaining: Object.freeze({ numerator: (numerator / divisor).toString(), denominator: (resultDenominator / divisor).toString() }), path };
@@ -72,9 +72,9 @@ export class WaterPumpContext {
     const fixed = definition ?? ValidatedTaskDefinition.create(input.task); requirePump(fixed instanceof ValidatedTaskDefinition);
     const task = fixed.current(input.task); requirePump(task !== undefined);
     requirePump(validateDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const before = immutableCopy({ task, device: input.device }), { parent, transfer, action } = parentState(before.task, fixed);
-    requirePump(sameValue(parent.dependency_versions, valveDependencyVersions(before.device)), WaterPumpErrorCode.PreconditionFailed);
-    requirePump(atDispenseTarget(before.device, fixed.resolvePosition(transfer.location)), WaterPumpErrorCode.PreconditionFailed);
+    const before = { task, device: immutableCopy(input.device) }, { parent, transfer, action } = parentState(before.task, fixed);
+    requirePump(sameValue(parent.dependency_versions, valveDependencyVersions(before.device)), PumpContextErrorCode.PreconditionFailed);
+    requirePump(atDispenseTarget(before.device, fixed.resolvePosition(transfer.location)), PumpContextErrorCode.PreconditionFailed);
     const selected = selectedAmount(before.task, parent, transfer, volumeMlToNl(action.volume_ml));
     const contents = remainingContents(before.task, before.device, transfer, selected.amount), command = syringeDispenseCommand(fixed, before.device, selected.steps);
     return new WaterPumpContext(before.task, before.device, parent, transfer, command, selected.steps, selected.budget_index, contents.remaining, contents.path);
