@@ -9,4 +9,4 @@
 | [日志 HTTP](<../../shared-service/tests/service/task-log-http.test.ts>) | 读取固定边界内的任务日志，检查分页、任务关联及旧游标失效。 |
 | [离线安装包](<../../scripts/test-package.mjs>) | 在独立目录安装 tarball，检查随包运行依赖和两个命令入口。 |
 
-日志读取与恢复实现见[任务日志](<../../shared-service/docs/impl/task-log-query.md>)。
+日志读取与恢复实现见[任务日志](<../../shared-service/docs/impl/journal-storage.md#任务日志分页>)。

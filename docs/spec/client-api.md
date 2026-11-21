@@ -33,7 +33,7 @@ HTTP 与 WebSocket 握手均通过 `Authorization: Bearer <token>` 认证。令�
 | stream_id | 本次 WS 连接，重连后更新 |
 | event_seq | 当前事件流内的连续序号，快照为 0 |
 
-整数版本与序号必须保持精确。开始执行、生命周期转换、预算修订和待处置条件变化增加 task_version。普通节点与成员进度提交增加 progress_seq；普通进度不单独增加管理版本。一次提交同时改变两类信息时分别更新。
+整数版本与序号必须保持精确。开始执行、生命周期转换、预算修订和待处理条件变化增加 task_version。普通节点与成员进度提交增加 progress_seq；普通进度不单独增加管理版本。一次提交同时改变两类信息时分别更新。
 
 预算修订增加 plan_revision，同时增加 task_version。暂停、取消与恢复保持原计划修订。版本检查与状态提交由同一次串行判定完成。
 
@@ -124,7 +124,7 @@ POST /service/shutdown 只允许 management 用途，输入包含公共业务写
 
 任务状态至少包含 task_id、mock、status、task_version、plan_revision、progress_seq、动作位置、当前阶段、暂停原因、预算摘要、在途单元和本用途允许的操作。原计划、完整单元与日志通过明确详情入口查询。
 
-`allowed_operations` 披露当前用途可发起的 `pause`、`resume`、`cancel`、`revise_budget` 或 `reconcile`。服务在快照上检查现有控制边界、任务管理权限与写入条件。滴定恢复或预算修订仍需要相应请求字段与前置条件。核对单关联任务按核对写入权限返回 `reconcile`。查询只读，受理时仍按请求提供的版本、参数和最新状态检查。当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
+`allowed_operations` 披露当前用途可发起的 `pause`、`resume`、`cancel`、`revise_budget` 或 `reconcile`。服务在快照上检查现有控制边界、任务管理权限与写入条件。滴定恢复或预算修订仍需要相应请求字段与前置条件。核对单关联任务按核对写入权限返回 `reconcile`。查询只读，受理时仍按请求提供的版本、参数和最新状态检查。当前待处理事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
 
 请求状态区分 accepted、running、succeeded、failed 和 unknown。accepted 表示受理，running 表示处理尚未结束，其他三项为已确定成功、已确定失败和结果未知。返回关联任务或设备操作及当前可查询结果。
 
@@ -169,7 +169,7 @@ C# 适配器把流速与时长转换为有限体积请求，服务按标定转�
 | 409 | INSTANCE_MISMATCH | 写请求关联旧实例 |
 | 409 | REQUEST_CONFLICT | 同用途和请求标识对应不同业务内容 |
 | 409 | TASK_VERSION_CONFLICT、PLAN_REVISION_CONFLICT | 预期版本不匹配 |
-| 409 | EXPERIMENT_BUSY、TASK_STATE_CONFLICT | 实验名额或任务状态不允许 |
+| 409 | EXPERIMENT_BUSY、TASK_STATE_CONFLICT | 实验执行槽位或任务状态不允许 |
 | 409 | PRECONDITION_FAILED、UNKNOWN_STATE_LOCKED | 当前依赖或已知性不满足 |
 | 422 | VALIDATION_FAILED | 动作、数值、布局、容量或字段校验失败 |
 | 429 | RESOURCE_LIMIT | 去重、队列或消息资源达到上限 |

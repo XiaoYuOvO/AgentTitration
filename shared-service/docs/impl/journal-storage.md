@@ -1,0 +1,27 @@
+# 权威日志写入与任务日志查询
+
+权威日志把设备事实和业务变更排入同一序列。设备端口以已刷盘的发送意图作为发送依据，动作执行器以已刷盘的结算作为下一步的依据。磁盘记录格式见[持久化与恢复规格](<../spec/persistence-and-recovery.md#权威记录格式>)。
+
+## 写入队列与刷盘边界
+
+`AuthoritativeJournalStore` 持有活动段句柄、预期文件偏移、末条刷盘回执与存储世代。入口先检查故障状态和待处理数量，捕获本次输入；串行队列在执行时使用当时的实体与日志边界。业务变更经 `BusinessCommitState.prepare` 生成待编码记录和发布函数。发送意图、协议登记、设备观测按各自事件类型写入，同样经过追加和同步。[写入器](<../../src/infrastructure/persistence/journal-writer.ts>)、[设备事实入口](<../../src/infrastructure/device/journal-device-policy.ts>)
+
+写入器为记录分配全局序号，填入段、实例、事件身份和前一条哈希。第一条记录从序号 1 起，前驱哈希为 64 个零。`JournalCodec.encodeTrusted` 按事件类型验证记录，对去掉 `record_hash` 的规范 JSON 取 SHA-256，再编码完整的 UTF-8 行并加 LF。段切换仍接续原序号与哈希。[编码器](<../../src/infrastructure/persistence/journal-codec.ts>)、[规范 JSON](<../../src/infrastructure/persistence/canonical-json.ts>)
+
+`appendFull` 以预期偏移写入整行。返回的起止偏移都吻合后才执行 `sync`。同步成功更新偏移和刷盘回执，随后发布内存变更。业务拒绝返回对应原因；追加失败、偏移异常或同步失败会锁存存储故障，增加存储世代并触发故障信号。回执保留最后确认的边界、尝试写入的事件及写入结果；同步失败时磁盘结果标为不确定。设备停止后尚待落盘的事实由设备策略有界保留。[写入器](<../../src/infrastructure/persistence/journal-writer.ts>)、[设备日志策略](<../../src/infrastructure/device/journal-device-policy.ts>)
+
+## 提交身份与索引
+
+`commit_id` 与草稿的规范内容哈希组成幂等依据。排在队列中的重试先查已发布提交。内容相同返回原刷盘回执，已有 ID 对应其他内容则返回身份冲突。新提交检查结算键、实体身份、事件依赖、具体业务条件及存储版本。创建要求实体缺失且版本从 0 变为 1，更新从当前版本增加 1。同一实体在一次提交中只能替换一次。任务的固定定义另按[固定定义与发布视图](<validated-domain.md#固定定义与发布视图>)核对。[提交准备与发布](<../../src/infrastructure/persistence/business-commit-state.ts>)
+
+发布函数同时更新按种类和 ID 寻址的实体、在途任务集合、提交摘要及结算键。设备事实按事件 ID 保存，同时按操作 ID 分组。定位依据、启动依据、视觉窗口、滴定有限段和补取分别保存自己的关联索引。进程重启时，[重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从记录恢复这些实体和依据；后续写入继承同一组已验证状态。[实体与索引](<../../src/infrastructure/persistence/business-commit-state.ts>)
+
+## 预留与原始证据
+
+定位、阀和泵的预留记录保存本次在途单元、操作、成员描述及涉及的资源。结算从预留与 `input_event_ids` 找回原始观测，按任务、动作、单元、操作、来源实例、通信纪元和 Pico 请求号匹配。对已登记的原生操作，证据顺序为预留、发送意图、协议登记、设备观测。意图中的命令、资源、配置与布局和标定摘要须与预留相符；清洗并行组还要核对成员身份及终态。领域策略计算数量和下一步，存储层核对当前版本、结算身份与原始依据后发布实体替换。设备管理观测使用[设备事实与投影](<state-projections.md#设备事实与投影>)的专用核对入口。[预留事实匹配](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)、[原生影响提交](<../../src/infrastructure/persistence/native-effect-commit.ts>)
+
+## 任务日志分页
+
+首个请求固定末次序号、哈希、活动段 ID 与刷盘偏移。运行层把各闭段和捕获时的活动段范围交给 `TaskLogReader`。读取器从游标的段下标、字节偏移和前驱继续，逐行校验后按 `correlation.task_id` 或任务实体变更筛选。返回记录标识、类型、时间、实例、段、关联和哈希等元数据。扫描达到记录数或字节数限制时可以返回空页，调用方按继续游标翻页。[运行时查询](<../../src/infrastructure/runtime/runtime-task-logs.ts>)、[分页读取器](<../../src/infrastructure/persistence/task-log-reader.ts>)
+
+默认每页 50 条，上限 200 条。返回数据为 1 MiB 上限预留响应开销，每次最多扫描 1000 条或 4 MiB。游标用本实例密钥计算 HMAC-SHA256，绑定任务、用途、凭据版本及固定范围。恢复、服务实例切换或查询身份变化后，调用方可从首页取得本实例的新范围。[读取限制](<../../src/infrastructure/persistence/task-log-types.ts>)、[签名游标](<../../src/infrastructure/persistence/task-log-cursor.ts>)

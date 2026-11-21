@@ -10,7 +10,7 @@ MCP通过正式CLI启动的共享服务完成等待、单UV、单加水、单添
 
 MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具读取 mcp 用途凭据并经过认证 HTTP。测试通过工具提交和查询任务。执行阶段不直接取得应用、写入器或设备对象。
 
-既有测试加载钩子只把模拟传输的运动时长固定为5000ms。新增单滴加和单启动用例通过夹具delayed_motion=false跳过该钩子，使用正式默认100ms，其余装配均由正式入口完成。客户端退出前，工具必须读到 running 和非空在途单元，避免把退出前已完成的 UV 当成在途验收。
+既有测试加载钩子只把模拟传输的运动时长固定为5000ms。新增单滴加和单启动用例通过测试选项 `delayed_motion=false` 跳过该钩子，使用正式默认100ms，其余装配均由正式入口完成。客户端退出前，工具必须读到 running 和非空在途单元，避免把退出前已完成的 UV 当成在途验收。
 
 服务退出使用现有测试子进程入口转交 SIGINT 或 SIGTERM。客户端和服务退出均等待进程关闭。测试完成后核对临时目录绝对路径，再删除测试目录。
 
@@ -43,7 +43,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 ## 验证与范围
 
-代码位于 dsh/tests，进程夹具位于 dsh/tests/fixtures。使用公共响应 Schema 核对工具结果，发布链使用现有只读验证器。既有 MCP stdio、输入和等待回归保留。
+代码位于 dsh/tests，进程测试工具位于 dsh/tests/fixtures。使用公共响应 Schema 核对工具结果，发布链使用现有只读验证器。既有 MCP stdio、输入和等待回归保留。
 
 先执行 npm run typecheck、npm run lint 和 npm run generate。关键验证命令为：
 

@@ -50,7 +50,7 @@ DSH 入口使用 Host 的 `process.execPath`，启动前检查 Node.js 24。通�
 
 原生 `.node` 文件作为磁盘文件随包发布。安装测试需确认依赖来自安装包，测试环境独立于源码目录和全局依赖。
 
-[前期迁移报告](<H:/PythonProject/llw_mcp/verification/ts-migration/README.md>)覆盖 Windows x64、Node.js v24.19.0 下的串口模块加载和依赖随包运行。正式 bundle 仍需在本分支单独验收。
+Windows x64 安装验收须从离线包加载串口模块及其原生依赖。正式 bundle 另需验证 DSH 安装与启用流程。参见[交付与验收](build-delivery.md)。
 
 ## 验证与待定内容
 

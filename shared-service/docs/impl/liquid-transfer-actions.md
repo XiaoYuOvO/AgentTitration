@@ -1,0 +1,25 @@
+# 加水、添加与滴加
+
+## 来源与批量
+
+任务定义保存来源、批次、库存绑定和泵标定。准备上下文根据针筒已有内容、目标剩余量、库存、容量、行程和单段上限选择整数脉冲。小于一步的分数余量仍占容量。吸入确认量从来源库存扣除。向目标排出的确认量才增加动作预算的已用脉冲。批次进度保存本批选定量、已交付量与来源依赖，下一批继续使用固定标定。[加水生命周期](../../src/application/tasks/transfer/water-lifecycle-context.ts) · [取液换算](../../src/domain/intake-volume.ts) · [移液规格](../spec/transfer-and-position.md)
+
+## 加水
+
+`WaterDriver` 先读取当前针筒内容。存在同来源同批次的可信水余量且足以排出整脉冲时，直接准备目标位置。余量不足时准备取水。取水使用固定管路：抬针至安全高度，切取液阀，再由注射泵取液。取液结算保存库存与针筒状态。随后定位目标管、切排液阀、排液、抬针。交付量不足时继续分批。收尾提交更新最近完成动作为加水的液路依据。[加水驱动](../../src/application/tasks/transfer/water-driver.ts) · [取液准备](../../src/application/tasks/transfer/water-intake-preparation.ts) · [加水规格](../spec/action-water.md)
+
+## 添加
+
+检查阶段验证针筒已知为空，按最近实验动作与来源批次选择是否执行前置清洗。已知非空进入普通暂停，液路未知或存在未决影响时进入锁定。药品取液先定位固定来源格位，使用动作给出的深度下针。取液阀和泵成功结算后抬针，再定位目标管。来源库存按确认吸入量扣减，目标预算按确认排出量结算。[添加检查](../../src/application/actions/add-inspection-context.ts) · [取液驱动](../../src/application/tasks/transfer/add-intake-driver.ts) · [添加规格](../spec/action-add.md)
+
+`prepareAddBatchFinish` 在本批排液、抬针后比较总交付量。未达目标时返回来源准备下一批。达到目标时按计划建立后置清洗进度或直接收尾。提交添加结果时一并更新液路依据。下一个动作由任务注册表接手。[批次收尾](../../src/application/tasks/transfer/add-batch-finish.ts) · [添加完成](../../src/application/tasks/transfer/add-completion.ts)
+
+## 滴加
+
+滴加分别记录批次和份额。同来源同批次的可信药品余量可以用于首份。总量一次量化为总脉冲，按固定份数分配。每份可能用多批取液完成。每次排液只采用该份剩余量与针筒可供整脉冲中的可用量。当前份尚未送完时，若余量足够，继续目标阶段。否则返回来源补取。非末份的最后一次排液结算保存下一份的最早排液时间。此次抬针和批次收尾结束后，驱动推进份下标。准备和定位可在等待期间进行。[份额计算](../../src/domain/dropwise-portion.ts) · [下一份准备](../../src/application/tasks/transfer/dropwise-next-portion.ts) · [滴加规格](../spec/action-dropwise.md)
+
+总量交付完毕后，零次后置清洗允许保留可信余量。要求清洗且余液已知非空时，批次提交写入普通暂停及余液原因，停止发送本次清洗命令。处置后驱动重查清洗前提。已完成的清洗须有末次抬针和空针筒依据，之后才提交滴加结果。[批次收尾与暂停](../../src/application/tasks/transfer/dropwise-batch-finish.ts) · [完成条件](../../src/application/tasks/transfer/dropwise-completion-context.ts)
+
+## 共用排液驱动
+
+`DispenseDriver` 通过动作专用上下文、阶段表和执行器推进目标侧操作。各动作负责目标、进度、预算及完成条件。定位、阀和泵执行器负责设备事实。每次推进都检查提交后的任务和设备。设备结算边界已发布暂停或取消时，驱动先处理控制结果，再决定是否进入下一阶段。[共用驱动](../../src/application/tasks/core/dispense-driver.ts) · [动作接口](../../src/application/tasks/core/dispense-driver-scope.ts) · [定位与阀泵](position-valve-pump.md)

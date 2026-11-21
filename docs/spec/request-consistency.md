@@ -22,7 +22,7 @@
 
 服务每次启动生成新的实例标识，即使继续使用同一个运行目录也不能沿用旧标识。任务标识与任务记录可跨进程保留。
 
-task_version、plan_revision 初始为 1，progress_seq 初始为 0。开始执行、生命周期转换、预算修订及待处置条件变化增加 task_version。普通节点与成员结果提交增加 progress_seq，不单独增加管理版本。
+task_version、plan_revision 初始为 1，progress_seq 初始为 0。开始执行、生命周期转换、预算修订及待处理条件变化增加 task_version。普通节点与成员结果提交增加 progress_seq，不单独增加管理版本。
 
 一次提交同时改变管理状态和普通进度时，分别更新两者。预算修订另增加 plan_revision；暂停、取消与恢复保持原计划修订。这样可保留并发检查，避免快速分段使管理请求持续过期。
 

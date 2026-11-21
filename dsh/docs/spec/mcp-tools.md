@@ -34,7 +34,7 @@ M1 工具复用共享服务的 HTTP 路由。
 
 工具文本保存 HTTP 客户端的 kind、status、value 或 code、correlation 及 write_outcome。execute_moves 另在顶层保存本次 request_id，等待查询不会覆盖该值。同步结果保留 acceptance 受理记录和已知 task_id。等待结果附 return_reason 与 fresh；无法取得新快照时保留最后任务快照，fresh=false，并另存 connection_error。等待上限为 wait_timeout，连接失败为 connection_lost。HTTP 非成功、传输失败及参数错误设置 isError；成功查询的任务结论不影响 isError。
 
-首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico。验证默认预览零业务写入、500 步结算、原请求查询、错实例拒绝，以及客户端退出后任务继续。[独立服务验收](<mcp-runtime-acceptance.md>)进一步覆盖正式 CLI 启动、服务重启和恢复名额门禁。每项新增功能分别计验证轮次。
+首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico。验证默认预览零业务写入、500 步结算、原请求查询、错实例拒绝，以及客户端退出后任务继续。[独立服务验收](<mcp-runtime-acceptance.md>)进一步覆盖正式 CLI 启动、服务重启和恢复后的实验占用检查。每项新增功能分别计验证轮次。
 
 ## 输出格式
 
@@ -106,11 +106,11 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | true | true | 受理模拟任务，使用独立模拟硬件适配器 |
 | true | false | 受理真实任务，调用方已取得用户授权 |
 
-预览与执行共用计划和容量校验。模拟不向真实串口发命令。第二个执行任务被拒绝，不排队等待实验名额。
+预览与执行共用计划和容量校验。模拟不向真实串口发命令。第二个执行任务被拒绝，不排队等待实验执行槽位。
 
 同步等待在以下边界返回：任务进入 paused、任务终态、等待上限、连接中断。返回原因用 return_reason 表达，分别为 paused、terminal、wait_timeout、connection_lost。异步受理为 accepted，预览为 preview。
 
-暂停后返回暂停原因、待处置事项和允许操作。超时只结束等待，不能取消任务或改变单元状态。断线返回已知 task_id、request_id 和最后已知状态，明确标记其不是新鲜快照。
+暂停后返回暂停原因、待处理事项和允许操作。超时只结束等待，不能取消任务或改变单元状态。断线返回已知 task_id、request_id 和最后已知状态，明确标记其不是最新快照。
 
 ## get_execution_status
 

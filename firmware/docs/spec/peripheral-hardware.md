@@ -6,7 +6,7 @@
 
 本文为重写 MicroPython 固件提供硬件依据。接口定义描述现有代码的引脚、帧和调用方式。新固件的类结构、主机协议与调度方式需要另行定义。
 
-依据是[固件导出目录](<H:/PythonProject/pico_export/>)中的源码。主程序标题标注 `元素工作站 MLabs版_v2.3.2`。[主程序](<H:/PythonProject/pico_export/main.py>)的 SHA-256 为：
+依据是固件导出目录 `pico_export`中的源码。主程序标题标注 `元素工作站 MLabs版_v2.3.2`。主程序（`main.py`）的 SHA-256 为：
 
 ```text
 F66523FB1AE87AD0AD529887341A7171E5A0AD2236131F8A05A08B28F4EC2107
@@ -35,7 +35,7 @@ flowchart LR
     B2 --> DEV[注射泵、水泵、相机滑台、试管架、UV 泵]
 ```
 
-连接依据：[`ServoController.__init__`](<H:/PythonProject/pico_export/main.py#L119>)和[电机通道说明](<H:/PythonProject/pico_export/main.py#L21>)。电机脉冲由控制板生成，Python 通过串口提交运动参数。主程序未配置直接输出电机 STEP/DIR 的 GPIO。
+连接依据：`ServoController.__init__`（`main.py` 第 119 行）和电机通道说明（`main.py` 第 21 行）。电机脉冲由控制板生成，Python 通过串口提交运动参数。主程序未配置直接输出电机 STEP/DIR 的 GPIO。
 
 ### 主程序引脚表
 
@@ -70,7 +70,7 @@ UART 初始化只显式设置编号、波特率和 TX/RX。数据位、校验位
 | 电机板 2 | UART1 | 3 | 试管架 | 7 | 倾倒及振荡 |
 | 电机板 2 | UART1 | 4 | UV 蠕动泵 | 8 | 独立定量运动 |
 
-依据：[通道说明](<H:/PythonProject/pico_export/main.py#L21>)、[`move`](<H:/PythonProject/pico_export/main.py#L213>)、[`status`](<H:/PythonProject/pico_export/main.py#L446>)。9 个电机通道包含两台 X 电机，不能解释为 9 个独立坐标轴。
+依据：通道说明（`main.py` 第 21 行）、`move`（`main.py` 第 213 行）、`status`（`main.py` 第 446 行）。9 个电机通道包含两台 X 电机，不能解释为 9 个独立坐标轴。
 
 相机滑台资源负责移动相机。UV 资源对应独立的蠕动泵通道。
 
@@ -100,7 +100,7 @@ frame = body + f"{checksum:02X}"
 #RUN,1,0,40000,4000*0B
 ```
 
-依据：[`check_sum`](<H:/PythonProject/pico_export/main.py#L135>)。帧中固定字段 `1` 的正式协议含义待确认。ENABLE、STOP、ALLRUN 等帧中的固定字段 `0` 也需核对。两块板都使用这些值，不能据此把 `1` 解释为电机板编号。
+依据：`check_sum`（`main.py` 第 135 行）。帧中固定字段 `1` 的正式协议含义待确认。ENABLE、STOP、ALLRUN 等帧中的固定字段 `0` 也需核对。两块板都使用这些值，不能据此把 `1` 解释为电机板编号。
 
 ### 代码已使用的命令
 
@@ -108,15 +108,15 @@ frame = body + f"{checksum:02X}"
 
 | 操作 | 帧体 | 当前使用范围 | 源码依据 |
 |---|---|---|---|
-| 使能 | `#ENABLE,1,0,M*` | 板 1 使用 `1111`；板 2 使用 `11111` | [`Enable`](<H:/PythonProject/pico_export/main.py#L195>) |
-| 停止 | `#STOP,1,0,M*` | 与使能使用相同选择字符串 | [`Stop`](<H:/PythonProject/pico_export/main.py#L204>) |
-| 单通道相对运动 | `#RUN,1,c,p,s*` | Z、注射泵、水泵、相机、试管架、UV 泵 | [`Z_Control`](<H:/PythonProject/pico_export/main.py#L241>)、[`tube_Control`](<H:/PythonProject/pico_export/main.py#L265>) |
-| 多通道相对运动 | `#ALLRUN,1,0,p0,s0,p1,s1,...*` | 板 1 为 4 组；板 2 为 5 组 | [`move`](<H:/PythonProject/pico_export/main.py#L213>)、[clear](<H:/PythonProject/pico_export/main.py#L324>) |
-| 单通道原点复位 | `#ORGRST,1,c,p,0,s*` | 板 1 的 Z 通道 | [`re_zero`](<H:/PythonProject/pico_export/main.py#L395>) |
-| 多通道原点复位 | `#ALLORGRST,1,0,p0,0,s0,p1,0,s1,...*` | 板 1 的平台通道 | [`re_zero`](<H:/PythonProject/pico_export/main.py#L395>) |
-| 读取累计脉冲 | `#ALLPulse,1,0*` | 两块板分别查询 | [`POS`](<H:/PythonProject/pico_export/main.py#L383>) |
-| 清除累计脉冲 | `#PULSEZero,1,0,M*` | 板 1 为 `1111`；板 2 为 `11111` | [`pulse_zero`](<H:/PythonProject/pico_export/main.py#L435>) |
-| 读取运动状态 | `#ALLRunStatus,1,0*` | 两块板分别查询 | [`status`](<H:/PythonProject/pico_export/main.py#L446>) |
+| 使能 | `#ENABLE,1,0,M*` | 板 1 使用 `1111`；板 2 使用 `11111` | `Enable`（`main.py` 第 195 行） |
+| 停止 | `#STOP,1,0,M*` | 与使能使用相同选择字符串 | `Stop`（`main.py` 第 204 行） |
+| 单通道相对运动 | `#RUN,1,c,p,s*` | Z、注射泵、水泵、相机、试管架、UV 泵 | `Z_Control`（`main.py` 第 241 行）、`tube_Control`（`main.py` 第 265 行） |
+| 多通道相对运动 | `#ALLRUN,1,0,p0,s0,p1,s1,...*` | 板 1 为 4 组；板 2 为 5 组 | `move`（`main.py` 第 213 行）、clear（`main.py` 第 324 行） |
+| 单通道原点复位 | `#ORGRST,1,c,p,0,s*` | 板 1 的 Z 通道 | `re_zero`（`main.py` 第 395 行） |
+| 多通道原点复位 | `#ALLORGRST,1,0,p0,0,s0,p1,0,s1,...*` | 板 1 的平台通道 | `re_zero`（`main.py` 第 395 行） |
+| 读取累计脉冲 | `#ALLPulse,1,0*` | 两块板分别查询 | `POS`（`main.py` 第 383 行） |
+| 清除累计脉冲 | `#PULSEZero,1,0,M*` | 板 1 为 `1111`；板 2 为 `11111` | `pulse_zero`（`main.py` 第 435 行） |
+| 读取运动状态 | `#ALLRunStatus,1,0*` | 两块板分别查询 | `status`（`main.py` 第 446 行） |
 
 命令名称保留原大小写。原点复位中的脉冲参数是现有程序发送值，实际含义仍需控制板文档确认。选择字符串的单通道位序也待确认；现有代码只使用全选值。
 
@@ -132,7 +132,7 @@ frame = body + f"{checksum:02X}"
 | ALLRunStatus | 取 `split(b'*')[1]`，解码 ASCII | 板 1 为 4 个字符；板 2 为 5 个字符 | 每位的完整枚举和故障编码 |
 | 运动、停止、使能 | 读取数据但通常不检查内容 | 应答字节或空字符串 | 受理、拒绝、完成、停止确认的格式 |
 
-解析依据：[`extract_and_convert`](<H:/PythonProject/pico_export/main.py#L97>)、[`POS`](<H:/PythonProject/pico_export/main.py#L383>)和 [`status`](<H:/PythonProject/pico_export/main.py#L446>)。
+解析依据：`extract_and_convert`（`main.py` 第 97 行）、`POS`（`main.py` 第 383 行）和 `status`（`main.py` 第 446 行）。
 
 代码以状态字符 `1` 判断完成，以 `111111111` 判断两块板全部完成。该解释尚无控制板协议佐证。累计脉冲是否来自指令计数或编码器，源码未说明，不能当作实际位置测量。
 
@@ -154,7 +154,7 @@ POS 将脉冲数转为浮点数后，RE 会直接将负值插入回移帧。帧�
 | Y | `int(-ΔY × K × 0.96)` | `500` | 只拒绝目标 Y 大于 9 |
 | Z | 范围内为 `int(ΔZ × K × 10) × 2` | `3000` | 累计逻辑 Z 小于 0 则原点复位；大于 6 则拒绝位移 |
 
-依据：[`Pulse_per_interval`](<H:/PythonProject/pico_export/main.py#L93>)、[`move`](<H:/PythonProject/pico_export/main.py#L213>)和 [`Z_Control`](<H:/PythonProject/pico_export/main.py#L241>)。
+依据：`Pulse_per_interval`（`main.py` 第 93 行）、`move`（`main.py` 第 213 行）和 `Z_Control`（`main.py` 第 241 行）。
 
 X 和 Y 的名义比例分别为每坐标单位 `4966.125` 和 `5018.4` 脉冲。Z 的名义比例为每坐标单位 `104550` 脉冲，实际公式先截断再乘 2。`int()` 向零截断，不能改变运算顺序后假定结果完全相同。
 
@@ -188,7 +188,7 @@ pulses = int(200000 / 5 × volume_ml)
 
 内部余量范围判断为 `-0.1 ml` 至 `5.1 ml`。该范围含容差，不能用作针筒实体容量。正值增加记录余量、负值减少记录余量；实际吸排方向取决于电机及液路。
 
-依据：[`tube_Control`](<H:/PythonProject/pico_export/main.py#L265>)。
+依据：`tube_Control`（`main.py` 第 265 行）。
 
 ### 水泵与 UV 泵
 
@@ -201,7 +201,7 @@ speed  = 1200
 
 按当前代码标度，名义 `3.5 ml` 对应 `200000` 脉冲。实际流量受泵、管径和液体影响，尚未标定。两个泵分别下发 RUN，并轮询各自状态位。
 
-依据：[`water`](<H:/PythonProject/pico_export/main.py#L468>)和 [`UV_sport`](<H:/PythonProject/pico_export/main.py#L479>)。两条控制路径均只驱动各自的泵通道。
+依据：`water`（`main.py` 第 468 行）和 `UV_sport`（`main.py` 第 479 行）。两条控制路径均只驱动各自的泵通道。
 
 ### 相机滑台
 
@@ -215,7 +215,7 @@ speed  = 600
 
 当前间距为 `0.55`，代码只拒绝编号大于 14。负编号仍可能下发，不能作为机械许可。滑台原点在 RE 中按累计脉冲反向移动，未见独立原点传感器调用。
 
-依据：[`camera_ctrl`](<H:/PythonProject/pico_export/main.py#L363>)和 [`re_zero`](<H:/PythonProject/pico_export/main.py#L418>)。
+依据：`camera_ctrl`（`main.py` 第 363 行）和 `re_zero`（`main.py` 第 418 行）。
 
 ### 试管架倾倒与振荡
 
@@ -226,7 +226,7 @@ speed  = 600
 | `huangdang` | `+100/-100`，速度 `4000` | 往返 10 次，每个半周期读取应答后等 `0.01 s` |
 | `fall` | 倾倒 `+3000`，复位 `-3000`，速度 `400` | 倾倒后等 `2 s`，再振荡 10 次，等 `2 s` 后复位 |
 
-依据：[试管架控制分支](<H:/PythonProject/pico_export/main.py#L298>)。脉冲对应的角度、倾倒方向和机械极限待确认。源码中的 `TC_Direction_flag` 未用于这些帧，不能作为有效方向配置。
+依据：试管架控制分支（`main.py` 第 298 行）。脉冲对应的角度、倾倒方向和机械极限待确认。源码中的 `TC_Direction_flag` 未用于这些帧，不能作为有效方向配置。
 
 ## 舵机阀门 PWM 接口
 
@@ -243,7 +243,7 @@ duty_u16       = int(pulse_width_us / 20000 × 65535)
 | 90° | `1500.94 µs` | `4918` | 初始化、clear 的排液阶段及旧添加流程使用 |
 | 180° | `2502.82 µs` | `8201` | 公式推导值，主流程未使用该阀位 |
 
-依据：[`angle_to_duty_u16`](<H:/PythonProject/pico_export/main.py#L174>)。当前接口接受整数角度，但代码未检查有效角度范围。PWM 写入后持续保持，机械到位反馈接口缺失。
+依据：`angle_to_duty_u16`（`main.py` 第 174 行）。当前接口接受整数角度，但代码未检查有效角度范围。PWM 写入后持续保持，机械到位反馈接口缺失。
 
 源码和调用关系支持以下液路假设：0°可能连接水源或清洗液，90°可能连接针端。实际阀型、端口编号和通断关系仍待确认。新固件的逻辑阀位需要根据实体接管定义。
 
@@ -262,7 +262,7 @@ duty_u16       = int(pulse_width_us / 20000 × 65535)
 | `STOP` | 两块电机板全部通道 | 依次发送 STOP；舵机 PWM 保持 |
 | 旧主机“加水” | 阀门、注射泵 | 阀角 0°下发送正数 TC，再于阀角 90°下发送负数 TC |
 
-依据：[clear](<H:/PythonProject/pico_export/main.py#L324>)、[RE](<H:/PythonProject/pico_export/main.py#L395>)、[PZ](<H:/PythonProject/pico_export/main.py#L435>)、[旧主机加水](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L472>)。
+依据：clear（`main.py` 第 324 行）、RE（`main.py` 第 395 行）、PZ（`main.py` 第 435 行）、旧主机加水（`llw_mcp/devices/LLM_2.py` 第 472 行）。
 
 clear 第二阶段只轮询注射泵，水泵结束状态未确认。RE 会移动注射泵，带液状态下可能改变液体分布。STOP 需要等待当前 Python 命令返回后才能被读取。以上限制影响重写时的完成判定和停止策略。
 
@@ -285,13 +285,13 @@ clear 第二阶段只轮询注射泵，水泵结束状态未确认。RE 会移�
 | `status()` | 返回拼接状态字符串 | 两路 UART 查询 |
 | `re_zero()`、`pulse_zero()` | 无参数；隐式返回 `None` | 多资源回零或控制板计数清零 |
 
-方法集中在[控制器类](<H:/PythonProject/pico_export/main.py#L119>)。CCS 依次保存 X、Y、Z、相机逻辑坐标；`now_volume` 保存针筒名义余量。两者都是软件状态，真实位置和液量仍需独立依据。
+方法集中在控制器类（`main.py` 第 119 行）。CCS 依次保存 X、Y、Z、相机逻辑坐标；`now_volume` 保存针筒名义余量。两者都是软件状态，真实位置和液量仍需独立依据。
 
 `TCvolume` 只修改软件余量，`SAVE_*` 只保存坐标配置。GRIP、END 和实验动作名称属于主机协议层。重写硬件层时，需要与控制板原始接口分别定义。
 
 ## 坐标配置与物理位置
 
-[坐标配置](<H:/PythonProject/pico_export/config.json#L1>)包含 6 个参数。实际位置换算见[位置函数](<H:/PythonProject/pico_export/main.py#L490>)。
+坐标配置（`config.json` 第 1 行）包含 6 个参数。实际位置换算见位置函数（`main.py` 第 490 行）。
 
 | 参数 | 当前值 | 用途 |
 |---|---|---|

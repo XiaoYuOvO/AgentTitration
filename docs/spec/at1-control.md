@@ -40,7 +40,7 @@ stateDiagram-v2
     state "RUNNING：普通执行单元执行中" as RUNNING
     state "ABORTING：单泵受控急刹" as ABORTING
     state "HALTING：设备停止中" as HALTING
-    state "HOLD：运动许可关闭，等待处置" as HOLD
+    state "HOLD：运动许可关闭，等待人工处理" as HOLD
     state "FAULT：执行故障或结果未知" as FAULT
 
     UNARMED --> IDLE: ARM / 版本及配置匹配，无未解决执行故障
@@ -70,7 +70,7 @@ stateDiagram-v2
 - RUNNING、ABORTING、HALTING 中发生 SYNC 或通信失效时，先撤销运动许可，当前执行或停止流程继续。完成后按运动许可与故障状态进入 HOLD 或 FAULT。
 - STATE、RESULT、CAPS、PING 和业务拒绝保持运动模式。REF 与 ENABLE 不授予运动许可，也不解除 HOLD 或 FAULT。
 - ABORT 回到 IDLE 只表示板端条件满足。共享服务仍需提交确认量、预算和进度，才可派发新段。
-- Pico 复位会清空 RAM 记录，控制板仍可能运行。服务重新同步后，按新鲜状态选择指定目标或无活动目标的 HALT。
+- Pico 复位会清空 RAM 记录，控制板仍可能运行。服务重新同步后，按最新状态选择指定目标或无活动目标的 HALT。
 
 ## 操作允许矩阵
 
@@ -123,7 +123,7 @@ HALT 的固定参数为 target_id,state_version，使用优先控制分派。参
 | 目标 | 参数 | 执行条件 |
 |---|---|---|
 | 指定活动单元 | target_id 为普通请求正编号，state_version=0 | 普通执行槽中的活动编号必须匹配；0 表示按目标编号校验，不比较全局版本 |
-| 无活动单元的设备停止 | target_id=0，state_version 为新鲜状态版本 | 普通执行槽必须为空，状态版本必须与当前值一致 |
+| 无活动单元的设备停止 | target_id=0，state_version 为当前状态版本 | 普通执行槽必须为空，状态版本必须与当前值一致 |
 
 无活动目标的 state_version 必须为正整数，从本次同步后的最新快照取得。其他参数组合返回 BAD_ARGUMENT。已有停止事务时按下文竞争规则处理。
 

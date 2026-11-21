@@ -6,24 +6,24 @@ F01–F12 的源码研究已回填。当前固件存在握手错误、成功与�
 
 已选择重写 Pico MicroPython 固件。新方案采用设备原语、紧凑文本协议和独立中断通路，见[固件重写目标](<../intent/002-pico-firmware-rewrite.md>)与[Pico 固件架构](<pico-firmware.md>)。
 
-本报告保留原固件的缺陷证据，用于验证重写范围。新方案的普通执行单元保持 FIFO，显式并行组内可重叠执行。ABORT 受控终结单泵段，HALT 停止设备并撤销许可；无活动单元时也可按新鲜状态版本停止控制板。取消不自动回零、排液或清洗。
+本报告保留原固件的缺陷证据，用于验证重写范围。新方案的普通执行单元保持 FIFO，显式并行组内可重叠执行。ABORT 受控终结单泵段，HALT 停止设备并撤销许可；无活动单元时也可按当前状态版本停止控制板。取消不自动回零、排液或清洗。
 
 ## 证据与版本边界
 
-研究日期为 `2026-10-18`。研究对象是[固件导出目录](<H:/PythonProject/pico_export/>)中的 8 个文件。本轮只读源码，未连接 Pico，也未向设备发送命令。
+研究日期为 `2026-10-18`。研究对象是固件导出目录 `pico_export`中的 8 个文件。本轮只读源码，未连接 Pico，也未向设备发送命令。
 
-源码标题标注 `元素工作站 MLabs版_v2.3.2`。该标注来自[主程序头部](<H:/PythonProject/pico_export/main.py#L1>)，不能证明板上部署版本。以下 F01–F12 均适用于本节文件摘要对应的导出版本。
+源码标题标注 `元素工作站 MLabs版_v2.3.2`。该标注来自主程序头部（`main.py` 第 1 行），不能证明板上部署版本。以下 F01–F12 均适用于本节文件摘要对应的导出版本。
 
 | 文件 | SHA-256 |
 |---|---|
-| [主程序](<H:/PythonProject/pico_export/main.py>) | `F66523FB1AE87AD0AD529887341A7171E5A0AD2236131F8A05A08B28F4EC2107` |
-| [坐标配置](<H:/PythonProject/pico_export/config.json>) | `A489C17ACABB99E7A84FFC6C101A0D2A2C95FFB54A9A2CC9ABDCD0BAE3FD15E6` |
-| [状态文件](<H:/PythonProject/pico_export/volume.txt>) | `A90D007C2FC57DF6E0F2928DF79A54A9677F79AFCBD89399D8A7DA5010264237` |
-| [PCF8591 驱动](<H:/PythonProject/pico_export/pcf8591.py>) | `6DFA21CF1D98545702D28117C9F2D0B90E5F26CB899A9C5156C2B867F3E00858` |
-| [旧回零脚本](<H:/PythonProject/pico_export/rezero.py>) | `C815100608B4CD9D547F024EA6ED2D92B61E6014FE1F1348940EE62B097EC16A` |
-| [舵机示例](<H:/PythonProject/pico_export/servo_180_1.py>) | `A90C9EDB6F780505BC0EC193212B58E27320065F48AF91D154DF006D5B3F2ACF` |
-| [电压采集示例](<H:/PythonProject/pico_export/adda.py>) | `0459FE0E6A02F14F55D5DC05C7C381693CD519D5F6989BD1ECE7994110277A2B` |
-| [I2C 扫描脚本](<H:/PythonProject/pico_export/i2c.py>) | `45AFB674EE7DD6B979AC72A6C1DFF8EB9623B16C0198CB36E569CD245AF213D1` |
+| 主程序（`main.py`） | `F66523FB1AE87AD0AD529887341A7171E5A0AD2236131F8A05A08B28F4EC2107` |
+| 坐标配置（`config.json`） | `A489C17ACABB99E7A84FFC6C101A0D2A2C95FFB54A9A2CC9ABDCD0BAE3FD15E6` |
+| 状态文件（`volume.txt`） | `A90D007C2FC57DF6E0F2928DF79A54A9677F79AFCBD89399D8A7DA5010264237` |
+| PCF8591 驱动（`pcf8591.py`） | `6DFA21CF1D98545702D28117C9F2D0B90E5F26CB899A9C5156C2B867F3E00858` |
+| 旧回零脚本（`rezero.py`） | `C815100608B4CD9D547F024EA6ED2D92B61E6014FE1F1348940EE62B097EC16A` |
+| 舵机示例（`servo_180_1.py`） | `A90C9EDB6F780505BC0EC193212B58E27320065F48AF91D154DF006D5B3F2ACF` |
+| 电压采集示例（`adda.py`） | `0459FE0E6A02F14F55D5DC05C7C381693CD519D5F6989BD1ECE7994110277A2B` |
+| I2C 扫描脚本（`i2c.py`） | `45AFB674EE7DD6B979AC72A6C1DFF8EB9623B16C0198CB36E569CD245AF213D1` |
 
 证据分为 3 类：
 
@@ -31,7 +31,7 @@ F01–F12 的源码研究已回填。当前固件存在握手错误、成功与�
 - **源码推导**：根据代码得到的行为或液路假设，尚无实机测量。
 - **待实机验证**：物理效果、接管、控制板语义与运行时行为。
 
-[旧版上位机驱动](<H:/PythonProject/llw_mcp/devices/LLM_2.py>)只用于核对发送方式。旧驱动与固件出现差异时，分别记录。模拟串口结果不证明设备能力。
+旧版上位机驱动（`llw_mcp/devices/LLM_2.py`）只用于核对发送方式。旧驱动与固件出现差异时，分别记录。模拟串口结果不证明设备能力。
 
 已在内存中核对命令分支，替换了串口、等待和文件写入。核对覆盖握手、TC 特殊参数、量化、坐标拒绝及查询输出。内存核对不能证明控制板执行或物理完成。
 
@@ -59,16 +59,16 @@ F01–F12 的源码研究已回填。当前固件存在握手错误、成功与�
 
 主机协议是按行读取的文本协议。握手当前带错误，不能作为完整的就绪证明。
 
-[主循环 `run`](<H:/PythonProject/pico_export/main.py#L676>)调用 `sys.stdin.readline().strip()`。非空行再按 `|` 分割，交给 [`process_command`](<H:/PythonProject/pico_export/main.py#L537>)。命令名称区分大小写。参数按命令使用逗号分割。
+主循环 `run`（`main.py` 第 676 行）调用 `sys.stdin.readline().strip()`。非空行再按 `|` 分割，交给 `process_command`（`main.py` 第 537 行）。命令名称区分大小写。参数按命令使用逗号分割。
 
 - 主机发送 ASCII 命令即可。输出含中文，接收端需要支持 UTF-8。Pico 标准流的实际编码仍需运行时核对。
 - 以 LF 结束的输入符合读取方式。CRLF 的末尾会被 `strip()` 去掉。无换行输入可能停在 `readline()`。
 - 源码未限制帧长。实际可接收长度受运行时内存和串口缓冲区限制。
 - 数字通过 `int()` 或 `float()` 解析。源码没有有限数检查，也没有统一格式规范。额外字段可能被忽略，缺失字段通常进入通用异常路径。
 - 主机帧没有校验和、转义、请求序号或应答关联字段。
-- [`check_sum`](<H:/PythonProject/pico_export/main.py#L135>)只用于 Pico 到电机控制板的帧。校验值为 UTF-8 字节和的低 8 位，以 2 位十六进制表示。主机协议不能套用该校验格式。
+- `check_sum`（`main.py` 第 135 行）只用于 Pico 到电机控制板的帧。校验值为 UTF-8 字节和的低 8 位，以 2 位十六进制表示。主机协议不能套用该校验格式。
 
-[`GRIP` 分支](<H:/PythonProject/pico_export/main.py#L541>)先输出身份，再访问不存在的 `self.uart`。初始化仅创建了 `uart_1` 和 `uart_2`。因此正常构造的实例会进入通用异常路径。按源码生成的输出如下：
+`GRIP` 分支（`main.py` 第 541 行）先输出身份，再访问不存在的 `self.uart`。初始化仅创建了 `uart_1` 和 `uart_2`。因此正常构造的实例会进入通用异常路径。按源码生成的输出如下：
 
 ```text
 GRIP
@@ -79,7 +79,7 @@ END
 
 失败发生在使能调用之前。该分支也保留了与当前函数签名不符的 `Enable()` 和 `read_command()` 调用。当前 `GRIP` 不能证明电机已使能。
 
-[旧握手探测](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L171>)只检查返回文本是否包含 `Mlabs`。因此旧客户端仍可能把上述失败握手识别为连接成功。
+旧握手探测（`llw_mcp/devices/LLM_2.py` 第 171 行）只检查返回文本是否包含 `Mlabs`。因此旧客户端仍可能把上述失败握手识别为连接成功。
 
 源码没有版本、板型或能力查询命令。标题版本不会通过握手返回。命令回显、调试文本和协议应答共用标准输出，均无消息类型。主入口未输出启动横幅，运行时启动文本仍可能进入同一串口。
 
@@ -87,7 +87,7 @@ END
 
 待实机验证：记录上电到握手结束的原始字节流。核对 LF、CRLF、UTF-8 和分片读取行为。使用脱离运动的测试环境确认长帧和无换行输入的边界。
 
-原固件不满足可靠发现和版本兼容判断。新接口采用带新鲜校验值的主动 SYNC、严格连续请求编号与独立通信门禁，见[Pico 主机协议](<../../../docs/spec/pico-protocol.md>)。能力查询与运动准备在同步后分别执行。
+原固件不满足可靠发现和版本兼容判断。新接口采用带本次生成的校验值的主动 SYNC、严格连续请求编号与独立通信准入检查，见[Pico 主机协议](<../../../docs/spec/pico-protocol.md>)。能力查询与运动准备在同步后分别执行。
 
 ## F02：受理、完成与错误应答
 
@@ -97,22 +97,22 @@ END
 
 | 命令类别 | 当前结束条件 | 证据 |
 |---|---|---|
-| MOVE、MOVE_REL、VIAL、WA、CU | 发控制板命令、读取一次数据、按公式等待；位置函数另等 `0.2 s` | [`move`](<H:/PythonProject/pico_export/main.py#L213>)、[位置函数](<H:/PythonProject/pico_export/main.py#L490>) |
-| Z | 发控制板命令、读取一次数据、按请求位移等待 | [`Z_Control`](<H:/PythonProject/pico_export/main.py#L241>) |
-| 数值 TC、WATER、UV、CC | 尝试轮询控制板状态，目标位为 `1` 后返回 | [`tube_Control`](<H:/PythonProject/pico_export/main.py#L265>)、[水泵与 UV 泵](<H:/PythonProject/pico_export/main.py#L468>)、[相机](<H:/PythonProject/pico_export/main.py#L363>) |
-| TC 特殊参数 | 每个分支不同；有延时、轮询、异常或无动作 | [`tube_Control`](<H:/PythonProject/pico_export/main.py#L283>) |
-| SERVO、裸数字命令 | 只写 PWM，无到位反馈或稳定等待 | [`set_servo_angle`](<H:/PythonProject/pico_export/main.py#L179>)、[分派末尾](<H:/PythonProject/pico_export/main.py#L633>) |
-| ENABLE、STOP、PZ | 写控制板命令并读取一次数据，不校验应答内容 | [使能与停止分支](<H:/PythonProject/pico_export/main.py#L547>)、[`pulse_zero`](<H:/PythonProject/pico_export/main.py#L435>) |
-| RE | 分阶段轮询状态，随后 STOP 和 ENABLE；不校验最后 4 次应答 | [`re_zero`](<H:/PythonProject/pico_export/main.py#L395>) |
-| TCvolume | 只赋值内存中的针筒余量 | [分支](<H:/PythonProject/pico_export/main.py#L663>) |
-| SAVE_VIAL0、SAVE_CU0、SAVE_WA0 | 保存坐标配置后仅输出 `OK\n`；成功路径的 `END` 标记缺失 | [保存分支](<H:/PythonProject/pico_export/main.py#L650>) |
-| POS | 打印两块板的脉冲数组；成功路径的 `END` 标记缺失 | [`POS`](<H:/PythonProject/pico_export/main.py#L383>) |
-| STATUS | 调用状态函数后丢弃返回值，只有命令回显 | [分支](<H:/PythonProject/pico_export/main.py#L640>) |
-| 通用异常 | 输出“未知指令”和 `END\n` | [异常处理](<H:/PythonProject/pico_export/main.py#L671>) |
+| MOVE、MOVE_REL、VIAL、WA、CU | 发控制板命令、读取一次数据、按公式等待；位置函数另等 `0.2 s` | `move`（`main.py` 第 213 行）、位置函数（`main.py` 第 490 行） |
+| Z | 发控制板命令、读取一次数据、按请求位移等待 | `Z_Control`（`main.py` 第 241 行） |
+| 数值 TC、WATER、UV、CC | 尝试轮询控制板状态，目标位为 `1` 后返回 | `tube_Control`（`main.py` 第 265 行）、水泵与 UV 泵（`main.py` 第 468 行）、相机（`main.py` 第 363 行） |
+| TC 特殊参数 | 每个分支不同；有延时、轮询、异常或无动作 | `tube_Control`（`main.py` 第 283 行） |
+| SERVO、裸数字命令 | 只写 PWM，无到位反馈或稳定等待 | `set_servo_angle`（`main.py` 第 179 行）、分派末尾（`main.py` 第 633 行） |
+| ENABLE、STOP、PZ | 写控制板命令并读取一次数据，不校验应答内容 | 使能与停止分支（`main.py` 第 547 行）、`pulse_zero`（`main.py` 第 435 行） |
+| RE | 分阶段轮询状态，随后 STOP 和 ENABLE；不校验最后 4 次应答 | `re_zero`（`main.py` 第 395 行） |
+| TCvolume | 只赋值内存中的针筒余量 | 分支（`main.py` 第 663 行） |
+| SAVE_VIAL0、SAVE_CU0、SAVE_WA0 | 保存坐标配置后仅输出 `OK\n`；成功路径的 `END` 标记缺失 | 保存分支（`main.py` 第 650 行） |
+| POS | 打印两块板的脉冲数组；成功路径的 `END` 标记缺失 | `POS`（`main.py` 第 383 行） |
+| STATUS | 调用状态函数后丢弃返回值，只有命令回显 | 分支（`main.py` 第 640 行） |
+| 通用异常 | 输出“未知指令”和 `END\n` | 异常处理（`main.py` 第 671 行） |
 
-每次 [`read_command`](<H:/PythonProject/pico_export/main.py#L161>)先等 `0.1 s`。随后最多轮询约 `2 s`，收到任意数据即返回。函数不拼接完整帧，也不验证校验和或命令类型。超时返回空字符串，正常收到数据时返回字节串。
+每次 `read_command`（`main.py` 第 161 行）先等 `0.1 s`。随后最多轮询约 `2 s`，收到任意数据即返回。函数不拼接完整帧，也不验证校验和或命令类型。超时返回空字符串，正常收到数据时返回字节串。
 
-[`status`](<H:/PythonProject/pico_export/main.py#L446>)取两块板返回数据中星号之间的文本，再直接拼接。状态长度、来源和有效性均未校验。代码把 `1` 当作完成条件；控制板对该状态的定义仍待板级协议确认。
+`status`（`main.py` 第 446 行）取两块板返回数据中星号之间的文本，再直接拼接。状态长度、来源和有效性均未校验。代码把 `1` 当作完成条件；控制板对该状态的定义仍待板级协议确认。
 
 失败路径有 3 种表现：
 
@@ -122,9 +122,9 @@ END
 
 固件会输出命令回显、数值、数组和底层应答字节。当前主程序的显式结束标记均带 LF。任意命令名也会原样回显，回显可能含 `END` 子串。仅搜索子串会误判。
 
-[旧滴定入口](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L418>)直接发送 SERVO 后，不读取该命令的结束标记就发送 CC。后续等待可能消费前一条命令的 `END`。这属于上位机应答管理错误，不能靠固件执行顺序消除。
+旧滴定入口（`llw_mcp/devices/LLM_2.py` 第 418 行）直接发送 SERVO 后，不读取该命令的结束标记就发送 CC。后续等待可能消费前一条命令的 `END`。这属于上位机应答管理错误，不能靠固件执行顺序消除。
 
-[`process_command` 末尾](<H:/PythonProject/pico_export/main.py#L674>)在输出 `END` 或 `OK` 后才保存状态文件。保存失败会逃出分派函数；此时主机可能已收到结束标记。固件没有受理消息、结果记录、去重或上一命令结果查询。
+`process_command` 末尾（`main.py` 第 674 行）在输出 `END` 或 `OK` 后才保存状态文件。保存失败会逃出分派函数；此时主机可能已收到结束标记。固件没有受理消息、结果记录、去重或上一命令结果查询。
 
 ### 实机验证与服务端影响
 
@@ -138,14 +138,14 @@ END
 
 固件只在当前处理函数返回后读取下一行。STOP 无法中断正在阻塞的函数。
 
-[`run`](<H:/PythonProject/pico_export/main.py#L676>)同步调用 `process_command`。固件没有任务队列、线程或异步调度。动作中的 `sleep()` 和状态循环均不读取主机标准输入。运行时输入缓冲区可能暂存后续命令，但这不等于固件已受理或排队。
+`run`（`main.py` 第 676 行）同步调用 `process_command`。固件没有任务队列、线程或异步调度。动作中的 `sleep()` 和状态循环均不读取主机标准输入。运行时输入缓冲区可能暂存后续命令，但这不等于固件已受理或排队。
 
-[`STOP` 分支](<H:/PythonProject/pico_export/main.py#L554>)依次向两块板发送 [`Stop`](<H:/PythonProject/pico_export/main.py#L204>)生成的帧：
+`STOP` 分支（`main.py` 第 554 行）依次向两块板发送 `Stop`（`main.py` 第 204 行）生成的帧：
 
 - 板 1：`#STOP,1,0,1111*`，选择 4 个电机通道。
 - 板 2：`#STOP,1,0,11111*`，选择 5 个电机通道。
 
-通道对应关系见[电机连接说明](<H:/PythonProject/pico_export/main.py#L21>)。停止范围包含平台、注射泵、水泵、相机、试管架和 UV 泵。帧是否使电机减速、失能或保持位置，需要控制板协议及实测确认。STOP 不改舵机 PWM。
+通道对应关系见电机连接说明（`main.py` 第 21 行）。停止范围包含平台、注射泵、水泵、相机、试管架和 UV 泵。帧是否使电机减速、失能或保持位置，需要控制板协议及实测确认。STOP 不改舵机 PWM。
 
 STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源码未清空主机输入缓冲区，也未另发控制板队列清除命令。控制板是否存在队列、STOP 是否顺带清队列均待确认。STOP 之后已缓冲的运动命令仍可能被主循环读取。
 
@@ -163,7 +163,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 
 数值 TC 表示名义毫升增量。正值增加针筒记录余量，负值减少余量。实际吸排方向需要实机核对。
 
-有效路径见 [`tube_Control`](<H:/PythonProject/pico_export/main.py#L265>)：
+有效路径见 `tube_Control`（`main.py` 第 265 行）：
 
 ```text
 候选余量 = now_volume + float(参数)
@@ -172,7 +172,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 板 2 命令 = #RUN,1,0,脉冲数,4000*
 ```
 
-[旧上位机添加流程](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L394>)使用正体积取液、负体积排液。该约定支持方向推导，但不证明当前电机接线方向。
+旧上位机添加流程（`llw_mcp/devices/LLM_2.py` 第 394 行）使用正体积取液、负体积排液。该约定支持方向推导，但不证明当前电机接线方向。
 
 量化由 `int()` 向零截断。名义 `1` 脉冲对应 `0.000025 ml`，即 `0.025 µl`。绝对值小于该值时，可能发送零脉冲；浮点边界也会影响实际截断结果。此数值是计算分辨率，不能作为液体输出精度。
 
@@ -187,7 +187,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 | `huangdang` | 试管架通道往返 `+100/-100`，共 10 次 | 每次读取一次应答并等 `0.01 s`，无最终完成轮询 |
 | 其他字符串 | 无匹配动作 | 与 `push` 一样可能静默返回 `END` |
 
-依据：[特殊参数分支](<H:/PythonProject/pico_export/main.py#L283>)。未被主流程调用的 [`Pulse_Count`](<H:/PythonProject/pico_export/main.py#L87>)和 [`calculate_pulse_count`](<H:/PythonProject/pico_export/main.py#L184>)使用不同公式，不能作为有效 TC 的标定依据。
+依据：特殊参数分支（`main.py` 第 283 行）。未被主流程调用的 `Pulse_Count`（`main.py` 第 87 行）和 `calculate_pulse_count`（`main.py` 第 184 行）使用不同公式，不能作为有效 TC 的标定依据。
 
 数值路径只限制累计记录余量，没有独立的单次体积限制。允许从 `-0.1 ml` 变到 `5.1 ml`，不代表硬件能安全执行 `5.2 ml` 行程。`TCvolume` 可把余量改成任意浮点值，也没有范围和有限数检查。
 
@@ -207,7 +207,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 
 源码能证明阀角和驱动通道，不能证明实际接管。`WATER` 与旧版“加水”使用不同执行路径。
 
-[`SERVO`](<H:/PythonProject/pico_export/main.py#L633>)把参数转为整数角度。未识别命令会尝试把命令名转为整数角度，所以裸命令 `0` 等效于 `SERVO|0`。舵机 PWM 位于 GPIO2，频率为 `50 Hz`。角度没有范围检查，也没有到位检测。
+`SERVO`（`main.py` 第 633 行）把参数转为整数角度。未识别命令会尝试把命令名转为整数角度，所以裸命令 `0` 等效于 `SERVO|0`。舵机 PWM 位于 GPIO2，频率为 `50 Hz`。角度没有范围检查，也没有到位检测。
 
 | 操作 | 源码事实 | 液路解释边界 |
 |---|---|---|
@@ -216,7 +216,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 | `WATER\|v` | 板 2 通道 1，`int(200000 / 3.5 * v)` 脉冲，速度字段 `1200` | 独立水泵；源码未定义管出口，也不切换阀位 |
 | 旧版“加水” | 阀角 0°取液，再阀角 90°排液 | 使用注射泵，不调用 WATER |
 
-依据：[`water`](<H:/PythonProject/pico_export/main.py#L468>)、[旧版加水](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L472>)。旧驱动中的 [`Control(..., 'water')`](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L264>)固定发送 `WATER|1`，与“加水”动作也不相同。
+依据：`water`（`main.py` 第 468 行）、旧版加水（`llw_mcp/devices/LLM_2.py` 第 472 行）。旧驱动中的 `Control(..., 'water')`（`llw_mcp/devices/LLM_2.py` 第 264 行）固定发送 `WATER|1`，与“加水”动作也不相同。
 
 阀位命令自身没有稳定等待。旧上位机常在阀角设置后等 `0.5 s`；`TC|clear` 内也有两次 `0.5 s` 等待，但最后切到 90°后立即发泵命令。等待是否足够需要测量。
 
@@ -243,7 +243,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 
 `TC|clear` 是一次固定的阀泵组合流程。WA 在源码中是废液位置；clear 所取液体的来源不能仅由 WA 判断。
 
-[`clear` 分支](<H:/PythonProject/pico_export/main.py#L324>)只执行 1 轮，顺序为：
+`clear` 分支（`main.py` 第 324 行）只执行 1 轮，顺序为：
 
 1. 设置阀角为 0°。
 2. 等待 `0.5 s`。
@@ -260,9 +260,9 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 
 第二次 ALLRUN 后没有先读取命令应答。下一次 `status()` 可能读到运动应答或其他残留数据。clear 也没有确认水泵通道已完成。因此即使返回 `END`，也不能证明所有清洗执行通道均已结束。
 
-[`move_to_waste`](<H:/PythonProject/pico_export/main.py#L497>)把 WA 定义为废液槽。前置流程 `WA → Z → TC|clear → Z` 由[旧驱动 `Control`](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L228>)组织。位置命令不取液；clear 自己切阀并驱动泵。阀角 0°连接的液源仍待实机确认。
+`move_to_waste`（`main.py` 第 497 行）把 WA 定义为废液槽。前置流程 `WA → Z → TC|clear → Z` 由旧驱动 `Control`（`llw_mcp/devices/LLM_2.py` 第 228 行）组织。位置命令不取液；clear 自己切阀并驱动泵。阀角 0°连接的液源仍待实机确认。
 
-[旧独立清洗](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L458>)每轮发送：
+旧独立清洗（`llw_mcp/devices/LLM_2.py` 第 458 行）每轮发送：
 
 ```text
 SERVO|0
@@ -288,7 +288,7 @@ VIAL|0,0 → TC|fall
 
 平台坐标使用项目自定义单位。源码未说明坐标与毫米的对应关系，也未自动抬针。
 
-[`config.json`](<H:/PythonProject/pico_export/config.json#L1>)与[坐标函数](<H:/PythonProject/pico_export/main.py#L490>)定义以下映射：
+`config.json` 第 1 行与坐标函数（`main.py` 第 490 行）定义以下映射：
 
 | 命令 | 解析与目标坐标 | 源码限制 |
 |---|---|---|
@@ -302,9 +302,9 @@ VIAL|0,0 → TC|fall
 
 上述坐标是当前导出配置值，板上配置可能不同。注释中的编号说明不能替代实际条件。例如 CC 代码接受 14，虽然头部修改记录写法不同。
 
-[`move`](<H:/PythonProject/pico_export/main.py#L213>)使用 `Pulse_per_interval() = 4250 × 1.23`。X、Y 再分别乘 `0.95` 和 `0.96`。两路 X 电机使用相同脉冲。函数在确认物理完成前更新 CCS，并按最大脉冲值等待。
+`move`（`main.py` 第 213 行）使用 `Pulse_per_interval() = 4250 × 1.23`。X、Y 再分别乘 `0.95` 和 `0.96`。两路 X 电机使用相同脉冲。函数在确认物理完成前更新 CCS，并按最大脉冲值等待。
 
-[`Z_Control`](<H:/PythonProject/pico_export/main.py#L241>)在范围内发送 `int(z × 5227.5 × 10) × 2` 脉冲。源码回零注释和旧驱动支持“正值下降、负值上升”的推导，方向仍需实机确认。
+`Z_Control`（`main.py` 第 241 行）在范围内发送 `int(z × 5227.5 × 10) × 2` 脉冲。源码回零注释和旧驱动支持“正值下降、负值上升”的推导，方向仍需实机确认。
 
 - 累计 Z 小于 0 时，将逻辑 Z 设为 0，并发送原点复位帧。
 - 累计 Z 大于 6 时，回退逻辑增量，打印范围错误并发送零脉冲帧。
@@ -312,7 +312,7 @@ VIAL|0,0 → TC|fall
 
 平台移动不隐式抬针，不切阀。重复定位也会生成零位移运动帧和等待。若 CCS 与实物已失配，重复定位不修复偏差。
 
-[`POS`](<H:/PythonProject/pico_export/main.py#L383>)读取两块板的累计脉冲并打印数组。输出没有轴标签、坐标转换、可信状态或结束标记，也不更新 CCS。源码没有限位、堵转或位置未知的主机报告。
+`POS`（`main.py` 第 383 行）读取两块板的累计脉冲并打印数组。输出没有轴标签、坐标转换、可信状态或结束标记，也不更新 CCS。源码没有限位、堵转或位置未知的主机报告。
 
 ### 实机验证与服务端影响
 
@@ -326,11 +326,11 @@ VIAL|0,0 → TC|fall
 
 RE 会移动针筒和试管架。PZ 只向控制板清零脉冲，不能代替物理回零。
 
-[`__init__`](<H:/PythonProject/pico_export/main.py#L119>)启动时依次使能两块板。随后把 CCS 和 `now_volume` 设为零，并将阀角设为 90°。初始化不回零、不读取实际位置，也不调用余量加载函数。上电后的逻辑零点不能作为实物零点。
+`__init__`（`main.py` 第 119 行）启动时依次使能两块板。随后把 CCS 和 `now_volume` 设为零，并将阀角设为 90°。初始化不回零、不读取实际位置，也不调用余量加载函数。上电后的逻辑零点不能作为实物零点。
 
-[`ENABLE`](<H:/PythonProject/pico_export/main.py#L547>)再次使能两块板，不重置 CCS、针筒余量或阀位。底层应答内容未检查。
+`ENABLE`（`main.py` 第 547 行）再次使能两块板，不重置 CCS、针筒余量或阀位。底层应答内容未检查。
 
-[`re_zero`](<H:/PythonProject/pico_export/main.py#L395>)依次执行：
+`re_zero`（`main.py` 第 395 行）依次执行：
 
 1. 读取两块板的累计脉冲。
 2. 以 `-2000000` 脉冲的原点复位帧抬升 Z，等待 Z 状态为 `1`。
@@ -342,9 +342,9 @@ RE 会移动针筒和试管架。PZ 只向控制板清零脉冲，不能代替�
 
 注射泵使用反向累计脉冲移动。源码未给出独立传感器回零的依据。RE 不切换阀位、不执行 clear，也不更新 `now_volume`。带液 RE 可能从当前液路排液或取液，具体方向取决于计数与阀位。脉冲基准错误时，RE 不能保证恢复机械原点。
 
-[`pulse_zero`](<H:/PythonProject/pico_export/main.py#L435>)向两块板发送 PULSEZero，覆盖 4 个和 5 个通道。不更新 CCS 或 `now_volume`，也不验证控制板是否已经停止。中途调用 PZ 会改变后续 RE 使用的脉冲基准。
+`pulse_zero`（`main.py` 第 435 行）向两块板发送 PULSEZero，覆盖 4 个和 5 个通道。不更新 CCS 或 `now_volume`，也不验证控制板是否已经停止。中途调用 PZ 会改变后续 RE 使用的脉冲基准。
 
-[旧上位机 `re_zero`](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L217>)实际组合 RE 和 PZ。[任务入口](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L350>)先回零，“启动”动作又回零，`finally` 再回零。固件没有要求这些重复调用，也没有实验结束会话协议。
+旧上位机 `re_zero`（`llw_mcp/devices/LLM_2.py` 第 217 行）实际组合 RE 和 PZ。任务入口（`llw_mcp/devices/LLM_2.py` 第 350 行）先回零，“启动”动作又回零，`finally` 再回零。固件没有要求这些重复调用，也没有实验结束会话协议。
 
 ### 实机验证与服务端影响
 
@@ -358,15 +358,15 @@ RE 会移动针筒和试管架。PZ 只向控制板清零脉冲，不能代替�
 
 UV 是有限脉冲的蠕动泵运动。源码没有 UV 灯控制或持续运行模式。
 
-[`UV_sport`](<H:/PythonProject/pico_export/main.py#L479>)对板 2 通道 4 发送 `int(200000 / 3.5 × 参数)` 脉冲，速度字段为 `1200`。代码把参数作为名义体积处理，未单独声明单位。按与 WATER 共用的公式，可推导为名义 ml。命令轮询状态下标 8，不含平台或注射泵运动。
+`UV_sport`（`main.py` 第 479 行）对板 2 通道 4 发送 `int(200000 / 3.5 × 参数)` 脉冲，速度字段为 `1200`。代码把参数作为名义体积处理，未单独声明单位。按与 WATER 共用的公式，可推导为名义 ml。命令轮询状态下标 8，不含平台或注射泵运动。
 
 UV 参数没有符号、范围或有限数检查。负参数会生成反向脉冲。UV 泵实际连接的模块、流量标定及反向许可仍待核对。
 
-[`TC|huangdang`](<H:/PythonProject/pico_export/main.py#L348>)驱动试管架往返 10 次。每个半周期为 100 脉冲，速度字段 `4000`，随后读取一次底层数据并等 `0.01 s`。幅度对应的角度或位移没有定义。20 次底层读取各含固定等待，不能把振荡时长当成 `0.2 s`。
+`TC|huangdang`（`main.py` 第 348 行）驱动试管架往返 10 次。每个半周期为 100 脉冲，速度字段 `4000`，随后读取一次底层数据并等 `0.01 s`。幅度对应的角度或位移没有定义。20 次底层读取各含固定等待，不能把振荡时长当成 `0.2 s`。
 
 `huangdang` 无末尾状态检查，最后运动可能在 `END` 后仍未完成。舵机 PWM 会保持输出。灯、泵或振荡的持续状态查询接口缺失。
 
-[旧等待动作](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L390>)调用 `Control([0,0,秒数,'wait'])`。`Control` 会先发送 `VIAL|0,0`，再在主机 `sleep()`。固件没有 WAIT 命令，也没有要求反应等待前必须移动到该位置。该移位是旧上位机流程，必要性尚无设备依据。
+旧等待动作（`llw_mcp/devices/LLM_2.py` 第 390 行）调用 `Control([0,0,秒数,'wait'])`。`Control` 会先发送 `VIAL|0,0`，再在主机 `sleep()`。固件没有 WAIT 命令，也没有要求反应等待前必须移动到该位置。该移位是旧上位机流程，必要性尚无设备依据。
 
 ### 实机验证与服务端影响
 
@@ -380,13 +380,13 @@ UV 参数没有符号、范围或有限数检查。负参数会生成反向脉�
 
 固件只提供单次体积驱动。滴定终点、预算和分段会话需要上位机维护。旧滴定的余液排放还存在坐标解析错误。
 
-[旧滴加](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L433>)把总量分成 10 次负 TC。每次分别截断脉冲，因此分段结果可能小于总量一次换算的结果。小于一个脉冲的段不会自动累计到下一段，但内部余量仍会改变，详见 F04。
+旧滴加（`llw_mcp/devices/LLM_2.py` 第 433 行）把总量分成 10 次负 TC。每次分别截断脉冲，因此分段结果可能小于总量一次换算的结果。小于一个脉冲的段不会自动累计到下一段，但内部余量仍会改变，详见 F04。
 
-[旧滴定](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L525>)先按计划量取液，再以 `-0.05 ml` 分段排液。每段后有软件等待与振荡。固件不知道视觉终点。旧循环至少先执行一段再检查余量，因此对非 `0.05 ml` 整数倍预算可能超出末段预算。余量变量还可能变成负数，使后续 `-余量` 编码为正向取液。新服务不能复用该循环作为预算边界。
+旧滴定（`llw_mcp/devices/LLM_2.py` 第 525 行）先按计划量取液，再以 `-0.05 ml` 分段排液。每段后有软件等待与振荡。固件不知道视觉终点。旧循环至少先执行一段再检查余量，因此对非 `0.05 ml` 整数倍预算可能超出末段预算。余量变量还可能变成负数，使后续 `-余量` 编码为正向取液。新服务不能复用该循环作为预算边界。
 
-[旧停止按钮](<H:/PythonProject/llw_mcp/devices/LLM_2.py#L636>)只设置停止标志并提交另一条控制流程，本身未发送 STOP。旧按钮不能作为固件停止能力的证据。
+旧停止按钮（`llw_mcp/devices/LLM_2.py` 第 636 行）只设置停止标志并提交另一条控制流程，本身未发送 STOP。旧按钮不能作为固件停止能力的证据。
 
-终点后旧代码调用 `Control([7.9, 目标编号, 2, -余量])`。该调用先编码为 `VIAL|7.9,目标编号`，不是 MOVE 或 CU。固件在 [`VIAL` 分支](<H:/PythonProject/pico_export/main.py#L574>)执行 `int('7.9')` 时失败，返回“未知指令”和 `END`。
+终点后旧代码调用 `Control([7.9, 目标编号, 2, -余量])`。该调用先编码为 `VIAL|7.9,目标编号`，不是 MOVE 或 CU。固件在 `VIAL` 分支（`main.py` 第 574 行）执行 `int('7.9')` 时失败，返回“未知指令”和 `END`。
 
 旧驱动只等待 `END`，所以随后仍可能发送 Z 和 TC。排液会发生在此前位置，不能认定已移到废液位。旧滴定后置 clear 也使用 `7.9`，有同样问题。即使改发 MOVE，配置中的 `7.9` 也是比色皿 X，废液 X 为 `7.3`，两者不能互换。
 
@@ -419,16 +419,16 @@ UV 参数没有符号、范围或有限数检查。负参数会生成反向脉�
 
 状态持久化存在明确错误：
 
-- [`save_now_volume`](<H:/PythonProject/pico_export/main.py#L155>)保存的是 CCS 四项坐标，不是针筒余量。
-- [`load_now_volume`](<H:/PythonProject/pico_export/main.py#L143>)把文件读成列表并赋给 `now_volume`。主程序从未调用该函数。
-- 当前[状态文件](<H:/PythonProject/pico_export/volume.txt#L1>)为 `[0, 0, 0, 0]`。文件不能证明针筒为空。
+- `save_now_volume`（`main.py` 第 155 行）保存的是 CCS 四项坐标，不是针筒余量。
+- `load_now_volume`（`main.py` 第 143 行）把文件读成列表并赋给 `now_volume`。主程序从未调用该函数。
+- 当前状态文件（`volume.txt` 第 1 行）为 `[0, 0, 0, 0]`。文件不能证明针筒为空。
 - 每条非空命令处理后都会写状态文件，包括握手、查询和失败命令。保存错误不在通用异常保护内。
 
 POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动，但均会触发上述文件写入。TCvolume 仅写内存状态，不能作为查询或实测校正。
 
 主程序没有堵转、限位、超量、阀故障或传感器故障的结构化报告。范围错误只有文本。底层运动应答内容未校验；通用异常统一写成“未知指令”。已发出运动后的失败也可能呈现相同文本。
 
-[`adda`](<H:/PythonProject/pico_export/main.py#L690>)引用未初始化的 `self.pcf`，并且没有主机命令入口。独立电压采集脚本不能算主固件已提供传感器状态。析构函数还调用不存在的 `Stop_Control`，不能依赖析构自动停机。
+`adda`（`main.py` 第 690 行）引用未初始化的 `self.pcf`，并且没有主机命令入口。独立电压采集脚本不能算主固件已提供传感器状态。析构函数还调用不存在的 `Stop_Control`，不能依赖析构自动停机。
 
 ### 实机验证与服务端影响
 
@@ -442,19 +442,19 @@ POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动
 
 源码足以定位局部修复范围，但无法确认板上版本和升级路径。当前没有协议协商或发布清单。
 
-[主程序入口](<H:/PythonProject/pico_export/main.py#L702>)构造控制器并进入主循环。若板上按 MicroPython 默认方式运行该文件，启动即使能两块电机板并设置阀角。导出目录未包含 `boot.py`、运行时镜像、部署工具或回退说明。
+主程序入口（`main.py` 第 702 行）构造控制器并进入主循环。若板上按 MicroPython 默认方式运行该文件，启动即使能两块电机板并设置阀角。导出目录未包含 `boot.py`、运行时镜像、部署工具或回退说明。
 
 | 文件或依赖 | 当前角色与核对结果 |
 |---|---|
-| [主程序](<H:/PythonProject/pico_export/main.py>) | 当前命令入口；依赖 MicroPython 内置的 machine、time、utime、sys、select、json |
-| [PCF8591 驱动](<H:/PythonProject/pico_export/pcf8591.py>) | 主程序导入但未实例化；不能据此宣称具备在线电压采集 |
-| [旧回零脚本](<H:/PythonProject/pico_export/rezero.py#L243>) | 使用不同接线和二进制电机协议；直接执行会构造控制器并发清零命令；还存在未导入 machine 的引用 |
-| [舵机示例](<H:/PythonProject/pico_export/servo_180_1.py#L53>) | 独立运行会驱动多个 GPIO 舵机输出；主程序不导入 |
-| [电压采集示例](<H:/PythonProject/pico_export/adda.py#L7>) | 顶层初始化 I2C 并无限采样；主程序不导入 |
-| [I2C 扫描脚本](<H:/PythonProject/pico_export/i2c.py#L5>) | 使用未导入的 machine 名称；主程序不导入 |
+| 主程序（`main.py`） | 当前命令入口；依赖 MicroPython 内置的 machine、time、utime、sys、select、json |
+| PCF8591 驱动（`pcf8591.py`） | 主程序导入但未实例化；不能据此宣称具备在线电压采集 |
+| 旧回零脚本（`rezero.py` 第 243 行） | 使用不同接线和二进制电机协议；直接执行会构造控制器并发清零命令；还存在未导入 machine 的引用 |
+| 舵机示例（`servo_180_1.py` 第 53 行） | 独立运行会驱动多个 GPIO 舵机输出；主程序不导入 |
+| 电压采集示例（`adda.py` 第 7 行） | 顶层初始化 I2C 并无限采样；主程序不导入 |
+| I2C 扫描脚本（`i2c.py` 第 5 行） | 使用未导入的 machine 名称；主程序不导入 |
 | 两块电机控制板 | 通过 GPIO0/1 和 GPIO4/5 连接，UART 波特率均为 `115200`；控制板固件不在导出目录 |
 
-当前已知旧协议客户端只有本轮读取的[旧版上位机驱动](<H:/PythonProject/llw_mcp/devices/LLM_2.py>)。其他客户端及 C# 软件实际依赖尚待盘点。旧驱动依赖身份字符串包含 `Mlabs`，并以 `END` 子串结束等待。直接改变应答可能影响兼容。
+当前已知旧协议客户端只有本轮读取的旧版上位机驱动（`llw_mcp/devices/LLM_2.py`）。其他客户端及 C# 软件实际依赖尚待盘点。旧驱动依赖身份字符串包含 `Mlabs`，并以 `END` 子串结束等待。直接改变应答可能影响兼容。
 
 ### 上位机适配与固件修改边界
 
@@ -472,7 +472,7 @@ POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动
 
 已确认的重写范围覆盖以下缺口：
 
-1. 使用主动同步屏障、严格连续请求编号与未同步门禁；共享服务与 Pico 一对一连接。
+1. 使用主动同步屏障、严格连续请求编号与同步前的命令准入检查；共享服务与 Pico 一对一连接。
 2. 区分请求受理、完成、拒绝、失败和结果未知。
 3. 为控制板读写定义完整帧校验与总截止时间。
 4. 使用整数脉冲原语，物理量换算留在共享服务。
