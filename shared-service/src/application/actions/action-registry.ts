@@ -18,6 +18,11 @@ export function supportedServiceActions(options: ServiceApplicationOptions): rea
   return Object.freeze(Object.values(ActionType).filter(action => actionDrivers[action].available(options)));
 }
 
+function canStartNextAction(task: SimulationTaskEntity | null, previous: SimulationTaskEntity): task is SimulationTaskEntity {
+  return task !== null && task.value.status === TaskStatus.Running && task.value.action_index > previous.value.action_index
+    && task.value.progress === null && task.value.inflight_unit === null;
+}
+
 export class ActionRegistry {
   readonly supportedActions: readonly ActionType[];
   constructor(private readonly options: ServiceApplicationOptions) { this.supportedActions = supportedServiceActions(options); }
@@ -51,8 +56,7 @@ export class ActionRegistry {
       const current = await this.afterAction(runtime[0], task.entity_id);
       if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
       if (task.value.action_index + 1 === task.value.plan.move_list.length) return null;
-      if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
-        || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;
+      if (!canStartNextAction(current, task)) return ServiceSequenceCode.InvalidHandoff;
       task = current;
       try { step = this.forTask(prepared, task); }
       catch (error) {

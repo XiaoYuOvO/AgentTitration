@@ -49,6 +49,7 @@ import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.j
 import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { FileStatus } from "../../ports/platform.js";
 import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
@@ -563,6 +564,10 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     let snapshot: CommitSnapshot;
     try {
       snapshot = snapshotBusinessCommit(draft, simulation);
+      if (snapshot.draft.event_type === JournalEventType.TaskAccepted) {
+        const fixed = ValidatedTaskDefinition.fromPublishedView(draft.changes[0]!.replacement);
+        if (fixed) snapshot = { ...snapshot, accepted_definition: fixed };
+      }
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
     }

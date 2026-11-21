@@ -58,6 +58,8 @@ describe("原始等待计划到权威任务日志", () => {
     if (initial === null) throw new Error("受理同步后缺少任务。");
     expect(initial).toEqual(draft.changes[0].replacement);
     expect(initial).not.toBe(draft.changes[0].replacement);
+    const accepted = draft.changes[0].replacement.value;
+    expect(h.writer.peekTask(initial.entity_id)?.value.snapshot).toBe(accepted.snapshot);
     const registry = new ActionDecisionRegistry();
     const runner = new LocalTaskRunner({ initial_task: initial, registry, commits: h.writer, context: () => createActionContext(h.clock.now_ms),
       storage: () => { const status = h.writer.status(); return { writable: status.fault === null, storage_epoch: status.storage_epoch }; } });
@@ -66,6 +68,9 @@ describe("原始等待计划到权威任务日志", () => {
       const response = await runner.execute({ operation: { kind: TaskCommitOperation.Advance, node_id: fixtureId(4100 + index) }, commit_id: fixtureId(3100 + index),
         correlation: { task_id: fixtureId(203), operation_id: fixtureId(2100 + index) } });
       expect(response.status).toBe("published");
+      const published = h.writer.peekTask(initial.entity_id);
+      expect(published?.value.plan).toBe(accepted.plan);
+      expect(published?.value.acceptance_resources).toBe(accepted.acceptance_resources);
     }
     expect(h.writer.readTask(fixtureId(203))).toMatchObject({ version: 6, value: { status: "succeeded", task_version: 3, progress_seq: 4 } });
     const lines = Buffer.from(h.files.bytes).toString("utf8").trimEnd().split("\n");

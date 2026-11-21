@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft } from "../../../../contracts/src/device-state-commit.js";
-import { NativeOperation } from "../../../../contracts/src/device.js";
+import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
+import type { TaskPositionQueryResource, TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
+import { PlatformQuerySelector, ZQuerySelector, type PositionQuerySelector } from "../../application/tasks/primitives/position-query-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -14,6 +15,9 @@ import { deviceStateMatches } from "./business-device-state-matching.js";
 import { canonicalJson } from "./canonical-json.js";
 
 type State = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>; facts: ReadonlyMap<string, DurableFact>; anchors: ReadonlyMap<string, PositionAnchor> }>;
+const observations = Object.freeze({
+  [DeviceResource.Platform]: new PlatformQuerySelector(), [DeviceResource.Z]: new ZQuerySelector(),
+} satisfies Record<TaskPositionQueryResource, PositionQuerySelector>);
 const hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 function owner(fact: DurableFact, draft: TaskPositionRefreshDraft): boolean {
   const source = fact.draft.correlation, identity = draft.correlation;
@@ -31,7 +35,8 @@ function terminalMatches(state: State, draft: TaskPositionRefreshDraft, observed
     return fact.operation_id === target.operation_id && fact.originating_service_instance_id === target.originating_service_instance_id
       && fact.originating_communication_generation === target.originating_communication_generation && fact.observed_communication_generation === target.observed_communication_generation
       && fact.pico_request_id === target.pico_request_id && candidate.receipt.record_seq > registered.receipt.record_seq
-      && candidate.receipt.record_seq <= observed.receipt.record_seq && observation.result.operation === NativeOperation.State;
+      && candidate.receipt.record_seq <= observed.receipt.record_seq && observation.result.operation === NativeOperation.State
+      && observations[draft.payload.resource].matches(target.observation, observation.result);
   });
 }
 export function positionQueryMatches(state: State, draft: TaskPositionRefreshDraft): boolean {

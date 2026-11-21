@@ -36,6 +36,7 @@ import { prepareTitrationBudgetRevision } from "../../application/tasks/titratio
 import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/core/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionDraft } from "../../../../contracts/src/titration-budget-revision.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { TitrationVisionState } from "./vision-ready-ledger.js";
 import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
@@ -67,7 +68,8 @@ export const validateSimulationFact = createValidator(FactDraftSchema);
 export type DurableFactDraft = DeepReadonly<Static<typeof FactDraftSchema>>;
 export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
 export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> | null }>;
-export type CommitSnapshot = Readonly<{ draft: SimulationBusinessDraft; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
+export type CommitSnapshot = Readonly<{ draft: SimulationBusinessDraft; content_hash: string; record_identity: BusinessRecordIdentity | null;
+  accepted_definition?: ValidatedTaskDefinition }>;
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
 export type EffectBefore = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
@@ -274,6 +276,19 @@ export class BusinessCommitState {
     else this.inflightTasks.delete(entity.entity_id);
   }
 
+  private prepareReplacements(snapshot: CommitSnapshot): SimulationBusinessEntity[] | null {
+    const replacements: SimulationBusinessEntity[] = [];
+    for (const { replacement } of snapshot.draft.changes) {
+      if (replacement.entity_kind !== EntityKind.Task) { replacements.push(replacement); continue; }
+      const prior = this.tasks.get(replacement.entity_id);
+      const fixed = prior ? ValidatedTaskDefinition.fromPublishedView(prior) : snapshot.accepted_definition;
+      const captured = ValidatedTaskDefinition.capturePublished(replacement, fixed);
+      if (!captured) return null;
+      replacements.push(captured.task);
+    }
+    return replacements;
+  }
+
   prepare(snapshot: CommitSnapshot): PreparedBusinessCommit | CommitRejection | AlreadyCommitted {
     const prior = this.lookupPriorCommit(snapshot);
     if (prior) return prior;
@@ -281,13 +296,15 @@ export class BusinessCommitState {
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
       ?? this.dependencyConflict(draft) ?? this.conflicts[draft.event_type](draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
+    const replacements = this.prepareReplacements(snapshot);
+    if (!replacements) return reject(WriteRejectionCode.Validation, "Task replacement conflicts with its fixed definition.");
     const before = isNativeEffect(draft)
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
     const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = draft;
     return {
       status: BusinessCommitPreparationStatus.Ready, record_identity: snapshot.record_identity,
       record_draft: { event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } },
-      publish: (receipt) => this.applyCommit(snapshot, receipt, before),
+      publish: (receipt) => this.applyCommit(snapshot, receipt, before, replacements),
     };
   }
 
@@ -499,7 +516,8 @@ export class BusinessCommitState {
     const task = this.tasks.get(draft.changes[0].entity_id), device = this.devices.get(draft.changes[1].entity_id);
     return task && device ? { task, device } : null;
   }
-  private applyCommit({ draft, content_hash }: CommitSnapshot, receipt: DurableReceipt, before: EffectBefore | null): void {
+  private applyCommit({ draft, content_hash }: CommitSnapshot, receipt: DurableReceipt, before: EffectBefore | null,
+    replacements: readonly SimulationBusinessEntity[]): void {
     this.commits.set(draft.commit_id, { content_hash, receipt });
     if (isNativeEffect(draft) || isDeviceEffect(draft)) {
       const settlement = isNativeEffect(draft) ? { draft, receipt, before } : { draft, receipt };
@@ -508,9 +526,7 @@ export class BusinessCommitState {
     const resumed = resumedPositionAnchor(draft, this.entities, this.positionAnchors);
     this.startupLedger.remember(this.entities, draft, receipt);
     this.publishVisionIndexes(draft, receipt);
-    for (const change of draft.changes) {
-      this.indexEntity(change.replacement);
-    }
+    for (const entity of replacements) this.indexEntity(entity);
     const anchor = publishedPositionAnchor(draft, this.entities, receipt) ?? resumed;
     if (anchor) this.positionAnchors.set(anchor.task.entity_id, anchor);
     this.publishReconciliationBasis(draft, this.entities, receipt);

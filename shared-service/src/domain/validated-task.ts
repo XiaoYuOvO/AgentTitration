@@ -33,6 +33,10 @@ export class ValidatedTaskDefinition {
     return this.capture(entity)?.definition;
   }
 
+  static fromPublishedView(entity: object): ValidatedTaskDefinition | undefined {
+    return this.#views.get(entity)?.definition;
+  }
+
   static capture(entity: unknown, fixed?: ValidatedTaskDefinition): CapturedTask | undefined {
     const known = entity && typeof entity === "object" ? this.#views.get(entity) : undefined;
     if (known && (!fixed || known.definition === fixed)) return known;
