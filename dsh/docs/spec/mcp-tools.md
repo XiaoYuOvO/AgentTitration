@@ -22,7 +22,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
 
-其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
+输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
 任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/persistence-and-recovery.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果为单个 JSON 文本，沿用认证客户端及实例变化处理。
 

@@ -18,7 +18,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 正常路径依次验证：
 
-1. 服务诊断披露all_wait、single_uv、single_water、single_add、single_shake、single_clean、single_dropwise、single_start和hardware_verified=false。
+1. 服务诊断通过 supported_actions 披露已装配动作，并返回 hardware_verified=false。
 2. 默认预览只返回预览结果。
 3. 同步等待计划成功，再异步提交 500 步 UV。
 4. 同一 request_id 再次提交返回同一 task_id。
@@ -39,7 +39,7 @@ MCP SDK 客户端启动构建后的 stdio 入口，仅提供 --runtime。工具�
 
 单启动复用正式双板使能及当前准备基线。工具提交单Start，核对固定Accepted、空预算、Start Done、同请求去重及单次Inspect权威日志；不新增任务运动或液路变化。重启读取相同旧任务与日志并再次启动，来源库存、初始化文件及凭据保持原值，使用正式默认运动时长。
 
-恢复路径使用 3600 秒等待任务。工具确认任务已运行后退出服务，再启动新实例。新 MCP 会话必须读到 interrupted、RECOVERY_REQUIRED 和原进度。诊断显示 all_wait，新的等待提交仍由实验名额门禁拒绝。原请求登记只属于旧实例，任务恢复不重建旧请求登记。
+恢复路径使用 3600 秒等待任务。工具确认任务已运行后退出服务，再启动新实例。新 MCP 会话必须读到 interrupted、RECOVERY_REQUIRED 和原进度。诊断报告已装配动作。中断任务仍占用实验位置时，新的等待提交返回占用冲突。原请求登记只属于旧实例，任务恢复不重建旧请求登记。
 
 ## 验证与范围
 

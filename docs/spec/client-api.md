@@ -14,7 +14,7 @@ HTTP 与 WebSocket 握手均通过 `Authorization: Bearer <token>` 认证。令�
 
 客户端可在 X-AT-Session-Id 中提供本次接入的 UUID，用于关联 HTTP 和事件连接。缺省时服务为本次连接分配会话标识。会话标识仅用于关联，不授予权限，不参与去重。
 
-认证后的服务查询、快照和操作结果提供 service_instance_id。设备可用性单独表达，服务能够响应不代表运动条件已满足。
+认证后的查询、快照和操作结果提供 service_instance_id。`GET /service` 的 capabilities.supported_actions 列出本实例已装配的动作类型，值取自计划的 action 枚举，数组元素唯一。可写实例按动作顺序受理其支持的合法组合，涉及设备或视觉的动作还要满足当次准备条件。只读实例返回空动作列表并将 task_submit 置为 false。
 
 ## 标识与版本
 
