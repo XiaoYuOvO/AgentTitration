@@ -1,6 +1,6 @@
 # 单振荡服务受理与原期限继续
 
-[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[单振荡受理规格](<../spec/service-shake.md>)装配具体 ShakeServiceTaskDriver。装配方显式提供 SingleShake 与 shake_factory 后，服务执行仅含 1 条 Shake 的计划，复用[完整振荡驱动](<shake-driver.md>)。
+[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[单振荡受理规格](<../spec/action-uv-and-shake.md>)装配具体 ShakeServiceTaskDriver。装配方显式提供 SingleShake 与 shake_factory 后，服务执行仅含 1 条 Shake 的计划，复用[完整振荡驱动](<shake-driver.md>)。
 
 ## 纯预检与后台执行
 

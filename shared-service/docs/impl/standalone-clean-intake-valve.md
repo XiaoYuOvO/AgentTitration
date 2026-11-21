@@ -1,6 +1,6 @@
 # 独立清洗首次取液阀
 
-[专用上下文](<../../src/application/actions/standalone-clean-intake-valve-context.ts>)、[阀预留](<../../src/application/tasks/standalone-clean-intake-valve-transition.ts>)和[发送执行器](<../../src/application/tasks/standalone-clean-intake-valve-executor.ts>)按[首次取液阀规格](<../spec/standalone-clean-intake-valve.md>)装配原阀核心，成功后将独立父进度推进到 Aspirate。
+[专用上下文](<../../src/application/actions/standalone-clean-intake-valve-context.ts>)、[阀预留](<../../src/application/tasks/standalone-clean-intake-valve-transition.ts>)和[发送执行器](<../../src/application/tasks/standalone-clean-intake-valve-executor.ts>)按[首次取液阀规格](<../spec/liquid-path-and-cleaning.md>)装配原阀核心，成功后将独立父进度推进到 Aspirate。
 
 ## 上下文、预留与派发
 

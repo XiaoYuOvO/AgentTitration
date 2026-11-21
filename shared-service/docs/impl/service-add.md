@@ -1,6 +1,6 @@
 # 单添加服务受理与后台继续
 
-[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[受理规格](<../spec/service-add.md>)接入单添加。装配方显式提供 SingleAdd 和 add_factory 后，服务通过原[添加驱动](<add-driver.md>)执行当前任务。
+[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[受理规格](<../spec/action-add.md>)接入单添加。装配方显式提供 SingleAdd 和 add_factory 后，服务通过原[添加驱动](<add-driver.md>)执行当前任务。
 
 ## 纯检查及受理
 

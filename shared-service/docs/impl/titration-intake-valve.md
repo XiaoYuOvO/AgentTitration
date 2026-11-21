@@ -1,6 +1,6 @@
 # 滴定来源取液阀实现
 
-按[取液阀规格](<../spec/titration-intake-valve.md>)接通Source/Valve至Aspirate/Pump。切阀保留固定选量、视觉会话、项目资源、来源库存、针筒内容和目标预算；实际吸液及视觉窗口由后续入口承接。
+按[取液阀规格](<../spec/action-titrate.md>)接通Source/Valve至Aspirate/Pump。切阀保留固定选量、视觉会话、项目资源、来源库存、针筒内容和目标预算；实际吸液及视觉窗口由后续入口承接。
 
 ## 代码入口
 

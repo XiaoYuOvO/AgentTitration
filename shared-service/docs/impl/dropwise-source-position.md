@@ -1,6 +1,6 @@
 # 滴加来源定位
 
-[来源上下文](<../../src/application/actions/dropwise-source-context.ts>)与[定位候选](<../../src/application/actions/dropwise-source-position.ts>)按[来源定位规格](<../spec/dropwise-source-position.md>)复用抬针、平移和下针核心，将 Source/lift 推进到 Source/valve。定位保留补取量、份进度、预算、库存和液路。
+[来源上下文](<../../src/application/actions/dropwise-source-context.ts>)与[定位候选](<../../src/application/actions/dropwise-source-position.ts>)按[来源定位规格](<../spec/action-dropwise.md>)复用抬针、平移和下针核心，将 Source/lift 推进到 Source/valve。定位保留补取量、份进度、预算、库存和液路。
 
 ## 固定份量与来源
 

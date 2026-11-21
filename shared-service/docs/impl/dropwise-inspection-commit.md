@@ -1,6 +1,6 @@
 # 滴加启动检查持久化
 
-[滴加检查提交](<../../src/application/tasks/dropwise-inspection-commit.ts>)按[启动检查规格](<../spec/dropwise-inspection-commit.md>)将开始时间、首次阶段选择或暂停保存为一次单任务替换。设备、库存与预算保持原值，后续定位和取排液继续使用固定份量。
+[滴加检查提交](<../../src/application/tasks/dropwise-inspection-commit.ts>)按[启动检查规格](<../spec/state-projection-commits.md>)将开始时间、首次阶段选择或暂停保存为一次单任务替换。设备、库存与预算保持原值，后续定位和取排液继续使用固定份量。
 
 ## 候选与发布
 

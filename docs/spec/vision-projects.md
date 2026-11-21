@@ -116,7 +116,7 @@ MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前
 
 创建请求接收 `project`、`reason` 和 `authorization_source`。创建时复用预览校验、分配项目 UUID、固定版本 1，并按规范 JSON 的 SHA-256 固定展开后的内容。受理返回公共请求记录，完成结果包含 `vision_project_id`、`vision_project_version`、`content_hash` 和 `path`。创建只保存项目资源。
 
-版本更新检查当前最新项目版本，防止两个编辑者覆盖彼此意图。被任务引用的版本持续受保护。分页和消息上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+版本更新检查当前最新项目版本，防止两个编辑者覆盖彼此意图。被任务引用的版本持续受保护。分页和消息上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 ## 加载与启动
 

@@ -1,6 +1,6 @@
 # 启动ARM业务提交及原预留重放
 
-[ARM业务规格](<../spec/startup-arm-commit.md>)已将纯候选接入原子发布和重放。本模块使用内存日志验证持久化语义；[端口执行器](<startup-arm-executor.md>)接入实际派发，正式Start服务按后续增量接入。
+[ARM业务规格](<../spec/state-projection-commits.md>)已将纯候选接入原子发布和重放。本模块使用内存日志验证持久化语义；[端口执行器](<startup-arm-executor.md>)接入实际派发，正式Start服务按后续增量接入。
 
 ## 闭合草稿与验证
 

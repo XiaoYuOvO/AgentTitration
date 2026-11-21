@@ -1,6 +1,6 @@
 # 模拟恢复状态候选实现
 
-[prepareSimulationRecovery](<../../src/application/recovery/prepare-recovery.ts>)将重放后的实体转换为恢复候选。输出包含完整替换值及待关联的操作 ID。状态规则见[恢复候选规格](<../spec/recovery-state.md>)。
+[prepareSimulationRecovery](<../../src/application/recovery/prepare-recovery.ts>)将重放后的实体转换为恢复候选。输出包含完整替换值及待关联的操作 ID。状态规则见[恢复候选规格](<../spec/state-projection-commits.md>)。
 
 ## 输入与转换
 

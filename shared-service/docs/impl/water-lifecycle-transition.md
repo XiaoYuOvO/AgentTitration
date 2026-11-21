@@ -1,6 +1,6 @@
 # 加水余液批次与父完成候选
 
-[批次准备](<../../src/application/tasks/water-batch-transition.ts>)和[父完成](<../../src/application/tasks/water-completion-transition.ts>)已提供纯候选，遵守[生命周期候选规格](<../spec/water-lifecycle-transition.md>)。候选衔接[目标管排液驱动](<water-dispense-driver.md>)，[生命周期提交](<water-lifecycle-commit.md>)负责私存重算与刷盘发布。服务准入保持全等待和单 UV。
+[批次准备](<../../src/application/tasks/water-batch-transition.ts>)和[父完成](<../../src/application/tasks/water-completion-transition.ts>)已提供纯候选，遵守[生命周期候选规格](<../spec/action-water.md>)。候选衔接[目标管排液驱动](<water-dispense-driver.md>)，[生命周期提交](<water-lifecycle-commit.md>)负责私存重算与刷盘发布。服务准入保持全等待和单 UV。
 
 ## 固定任务与实时前提
 

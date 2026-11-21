@@ -1,6 +1,6 @@
 # 独立清洗末次抬针
 
-[专用上下文](<../../src/application/actions/standalone-clean-lift-after.ts>)、[定位预留与结算](<../../src/application/tasks/standalone-clean-lift-after-transition.ts>)、[纯推进](<../../src/application/tasks/standalone-clean-lift-after-advance.ts>)及[执行器](<../../src/application/tasks/standalone-clean-lift-after-executor.ts>)落实[末次抬针规格](<../spec/standalone-clean-lift-after.md>)。全部循环结束后，Z 回到安全高度 0，独立父进度进入 Done，completed 保持 false。[进度契约](<../../../contracts/src/action-progress.ts>)将 Done 纳入 Clean 的活动阶段，以保存抬针结果；原 Done/completed=true 仍表示父动作已完成。
+[专用上下文](<../../src/application/actions/standalone-clean-lift-after.ts>)、[定位预留与结算](<../../src/application/tasks/standalone-clean-lift-after-transition.ts>)、[纯推进](<../../src/application/tasks/standalone-clean-lift-after-advance.ts>)及[执行器](<../../src/application/tasks/standalone-clean-lift-after-executor.ts>)落实[末次抬针规格](<../spec/liquid-path-and-cleaning.md>)。全部循环结束后，Z 回到安全高度 0，独立父进度进入 Done，completed 保持 false。[进度契约](<../../../contracts/src/action-progress.ts>)将 Done 纳入 Clean 的活动阶段，以保存抬针结果；原 Done/completed=true 仍表示父动作已完成。
 
 ## 当前前提与定位提交
 

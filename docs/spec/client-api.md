@@ -99,7 +99,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 单任务查询必须提供 task_id。wait_timeout_ms 缺省 0，表示立即返回；大于 0 时等待至任务暂停、终态或指定上限。已处于暂停或终态时立即返回。服务只结束本次等待，任务生命周期保持原规则。
 
-分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。任务日志从已刷盘边界分页读取关联事件元数据，具体规则见[任务日志查询](<../../shared-service/docs/spec/task-log-query.md>)。
+分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。任务日志从已刷盘边界分页读取关联事件元数据，具体规则见[任务日志查询](<../../shared-service/docs/spec/persistence-and-recovery.md>)。
 
 `GET /layout` 向 MCP 和管理用途开放。省略 `task_id` 时读取当前有效快照，提供 `task_id` 时读取已发布任务的固定快照。每页返回布局版本、坐标单位、来源网格和固定来源绑定，以及按快照顺序分页的来源、目标管、相机位和废液位。`limit` 限制四类条目的合计数量，缺省值和上限取运行配置。`next_cursor` 为 `null` 表示读完。游标绑定服务实例、用途及凭据版本、查询范围和快照哈希。
 
@@ -107,7 +107,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理传输协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
 
-令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据的初始化与保存见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据的初始化与保存见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 POST /service/shutdown 只允许 management 用途，输入包含公共业务写字段与退出原因 reason。受理要求以下对象均不存在：
 
@@ -118,7 +118,7 @@ POST /service/shutdown 只允许 management 用途，输入包含公共业务写
 
 检查通过后，服务在同一协调边界关闭新业务受理，再返回退出已受理。检查失败时返回冲突与阻塞对象。退出请求不取消或中断任务。
 
-退出受理和进程已结束分别表达。调用方等待本实例关闭并释放独占权，超时后查询或报告结果，不强制终止持锁进程。退出流程见[运行目录](<../../shared-service/docs/spec/runtime-directory.md#正常退出>)。
+退出受理和进程已结束分别表达。调用方等待本实例关闭并释放独占权，超时后查询或报告结果，不强制终止持锁进程。退出流程见[运行目录](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 ## 任务与请求的查询内容
 
@@ -182,7 +182,7 @@ WS 使用相同业务错误代码，错误附原 request_id；请求标识本身
 
 ## 后续规格与验收
 
-视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。受控急刹和硬件期限的 AT1 字段继续细化。
+视觉会话、业务 payload 和预算修订使用[视觉契约](<vision-collaboration.md>)。人工核对见[核对契约](<reconciliation.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。受控急刹和硬件期限的 AT1 字段继续细化。
 
 客户端验收覆盖：
 

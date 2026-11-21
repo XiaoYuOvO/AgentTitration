@@ -1,6 +1,6 @@
 # 定位后的任务所属查询
 
-[查询执行器](<../../src/application/tasks/water-position-query-executor.ts>)连接定位提交后的新鲜查询与两实体依赖刷新，遵守[查询规格](<../spec/water-position-query.md>)。查询支持平台汇总和 Z 明细，正式加水装配见[运行会话](<runtime-water-service.md>)。
+[查询执行器](<../../src/application/tasks/water-position-query-executor.ts>)连接定位提交后的新鲜查询与两实体依赖刷新，遵守[查询规格](<../spec/action-water.md>)。查询支持平台汇总和 Z 明细，正式加水装配见[运行会话](<runtime-water-service.md>)。
 
 ## 候选与执行
 

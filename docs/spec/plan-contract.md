@@ -2,7 +2,7 @@
 
 ## 范围
 
-本规格定义首版动作对象、初始液量、容量预算和人工预算修订。需求见[共享服务目标](<../../shared-service/docs/intent/001-shared-device-service.md>)。数值使用[数值与量化契约](<numeric-contract.md>)，执行阶段见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。
+本规格定义首版动作对象、初始液量、容量预算和人工预算修订。需求见[共享服务目标](<../../shared-service/docs/intent/001-shared-device-service.md>)。数值使用[数值与量化契约](<numeric-contract.md>)，执行阶段见[动作行为](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
 ## 计划与动作对象
 
@@ -142,6 +142,6 @@ initial_volumes_ml 与 move_list 同级，缺省值为 {}。显式 null、数组
 
 ## 清洗液路与后续规格
 
-三类清洗、废液定位及默认旧 clear 液路见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。固定 5 ml 抽排不进入目标管，不增加或扣减目标管预算。水泵辅助运动属于同一清洗单元的成员结果。
+三类清洗、废液定位及默认旧 clear 液路见[动作行为](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。固定 5 ml 抽排不进入目标管，不增加或扣减目标管预算。水泵辅助运动属于同一清洗单元的成员结果。
 
-客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。

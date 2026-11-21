@@ -1,6 +1,6 @@
 # 添加首次来源取液准备持久化
 
-[prepareAddIntakeCommit](<../../src/application/tasks/add-lifecycle-draft.ts>)按[准备提交规格](<../spec/add-intake-commit.md>)装配单任务草稿。add_lifecycle_committed 的取液操作为 prepare_intake，原首次选量和来源门禁由 prepareAddIntake 复核。[来源定位](<add-source-position.md>)承接准备后的 lift。[来源取液](<add-intake-pump.md>)及抬针完成后，通过[目标批次准备](<add-target-preparation.md>)预留目标预算。
+[prepareAddIntakeCommit](<../../src/application/tasks/add-lifecycle-draft.ts>)按[准备提交规格](<../spec/state-projection-commits.md>)装配单任务草稿。add_lifecycle_committed 的取液操作为 prepare_intake，原首次选量和来源门禁由 prepareAddIntake 复核。[来源定位](<add-source-position.md>)承接准备后的 lift。[来源取液](<add-intake-pump.md>)及抬针完成后，通过[目标批次准备](<add-target-preparation.md>)预留目标预算。
 
 ## 契约与原候选
 

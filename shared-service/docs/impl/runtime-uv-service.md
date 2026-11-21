@@ -1,6 +1,6 @@
 # 恢复后的独立模拟 UV 服务
 
-CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV、[单加水驱动](<runtime-water-service.md>)、[单添加驱动](<runtime-add-service.md>)和[单振荡驱动](<runtime-shake-service.md>)。行为见[独立模拟服务规格](<../spec/runtime-uv-service.md>)。
+CLI 的 service run 在恢复成功后准备新模拟 Pico，并装配单 UV、[单加水驱动](<runtime-water-service.md>)、[单添加驱动](<runtime-add-service.md>)和[单振荡驱动](<runtime-shake-service.md>)。行为见[独立模拟服务规格](<../spec/runtime-and-discovery.md>)。
 
 ## 本次连接与设备依据
 

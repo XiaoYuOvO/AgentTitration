@@ -1,6 +1,6 @@
 # 添加目标排液阶段驱动
 
-[AddDispenseDriver](<../../src/application/tasks/add-dispense-driver.ts>)按[连续排液规格](<../spec/add-dispense-driver.md>)串联目标批次定位、查询、切阀、排液和抬针。入口为 Target/Lift，返回时为 Dispense/Done，父添加保持未完成。调用方随后提交[批次收尾](<add-batch-finish.md>)。
+[AddDispenseDriver](<../../src/application/tasks/add-dispense-driver.ts>)按[连续排液规格](<../spec/action-add.md>)串联目标批次定位、查询、切阀、排液和抬针。入口为 Target/Lift，返回时为 Dispense/Done，父添加保持未完成。调用方随后提交[批次收尾](<add-batch-finish.md>)。
 
 ## 固定上下文与阶段
 

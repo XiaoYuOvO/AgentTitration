@@ -1,6 +1,6 @@
 # 滴加目标排液阀
 
-[排液阀上下文](<../../src/application/actions/dropwise-dispense-valve-context.ts>)按[目标排液阀规格](<../spec/dropwise-dispense-valve.md>)承接Target/valve。完整成功后进入Dispense/pump，针筒内容、固定份进度、预算预留和来源库存保持原值。
+[排液阀上下文](<../../src/application/actions/dropwise-dispense-valve-context.ts>)按[目标排液阀规格](<../spec/action-dropwise.md>)承接Target/valve。完整成功后进入Dispense/pump，针筒内容、固定份进度、预算预留和来源库存保持原值。
 
 ## 位置与内容
 

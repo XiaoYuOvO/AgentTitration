@@ -1,6 +1,6 @@
 # 滴加后置清洗定位实现
 
-[后置清洗定位上下文](<../../src/application/actions/dropwise-post-clean-position.ts>)按[规格](<../spec/dropwise-post-clean-position.md>)承接最终份及批次收尾，从PostClean/Inspect定位到固定后置废液位并下针，停在IntakeValve。[后置连续驱动](<dropwise-post-clean-driver.md>)串联液路、循环及末次抬针，父驱动再提交完成；正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
+[后置清洗定位上下文](<../../src/application/actions/dropwise-post-clean-position.ts>)按[规格](<../spec/liquid-path-and-cleaning.md>)承接最终份及批次收尾，从PostClean/Inspect定位到固定后置废液位并下针，停在IntakeValve。[后置连续驱动](<dropwise-post-clean-driver.md>)串联液路、循环及末次抬针，父驱动再提交完成；正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
 
 ## 已送量与实时门禁
 

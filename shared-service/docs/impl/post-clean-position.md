@@ -1,6 +1,6 @@
 # 添加后置清洗首次废液位定位
 
-[后置定位上下文](<../../src/application/actions/post-clean-position.ts>)按[首次后置定位规格](<../spec/post-clean-position.md>)承接已送满批次的 PostClean/inspect。检查、抬针、废液位平移和下针成功后，进度进入 PostClean/intake_valve。
+[后置定位上下文](<../../src/application/actions/post-clean-position.ts>)按[首次后置定位规格](<../spec/liquid-path-and-cleaning.md>)承接已送满批次的 PostClean/inspect。检查、抬针、废液位平移和下针成功后，进度进入 PostClean/intake_valve。
 
 ## 已送量和独立配置
 

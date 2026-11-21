@@ -1,6 +1,6 @@
 # 滴加来源取液泵
 
-[取液上下文](<../../src/application/tasks/dropwise-intake-pump-context.ts>)按[来源取液规格](<../spec/dropwise-intake-pump.md>)承接 Aspirate/pump，将来源补取保存为三实体预留，完整成功后进入 Aspirate/lift_after。固定份量、份内和累计已送量、批次及预算保持原值。
+[取液上下文](<../../src/application/tasks/dropwise-intake-pump-context.ts>)按[来源取液规格](<../spec/action-dropwise.md>)承接 Aspirate/pump，将来源补取保存为三实体预留，完整成功后进入 Aspirate/lift_after。固定份量、份内和累计已送量、批次及预算保持原值。
 
 ## 来源和体积
 

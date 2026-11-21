@@ -1,6 +1,6 @@
 # 添加后置清洗首次取液与原期限等待
 
-[后置取液发送器](<../../src/application/tasks/post-clean-intake-pump-executor.ts>)按[后置取液与等待规格](<../spec/post-clean-intake-pump.md>)承接 PostClean/aspirate。完整取液后确认清洗液内容和库存，进入 Settle 并保存期限。原期限到期后，等待入口只发布任务至 DispenseValve。
+[后置取液发送器](<../../src/application/tasks/post-clean-intake-pump-executor.ts>)按[后置取液与等待规格](<../spec/liquid-path-and-cleaning.md>)承接 PostClean/aspirate。完整取液后确认清洗液内容和库存，进入 Settle 并保存期限。原期限到期后，等待入口只发布任务至 DispenseValve。
 
 ## 取液前后上下文
 

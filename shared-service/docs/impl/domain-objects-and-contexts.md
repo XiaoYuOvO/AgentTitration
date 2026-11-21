@@ -36,7 +36,7 @@ parseCoordinate 返回 bigint 微逻辑坐标或精度错误。validatePosition 
 
 [ValidatedTaskDefinition.create](<../../src/domain/validated-task.ts>)校验完整任务，复制并冻结固定计划、快照和动作身份。本地 Runner 在构造时保存该定义，UV Executor 在本次执行入口创建该定义。预留与结算复用同一定义。
 
-current 按[持久化任务结构](<../../../contracts/src/simulation-task.ts>)校验实体，核对任务身份、计划、快照与动作编号，再返回包含固定数据的只读视图。恢复时重建固定数据的要求见[固定任务规格](<../spec/domain-objects-and-contexts.md#固定任务保证>)。
+current 按[持久化任务结构](<../../../contracts/src/simulation-task.ts>)校验实体，核对任务身份、计划、快照与动作编号，再返回包含固定数据的只读视图。恢复时重建固定数据的要求见[固定任务规格](<../spec/domain-objects-and-contexts.md#固定输入>)。
 
 [本地任务上下文](<../../src/application/tasks/local-task-context.ts>)由私有构造器和工厂建立。本地转换按推进、暂停、恢复和取消操作分派。不可推进时保留空候选，管理版本冲突保持原优先级。等待恢复沿用原截止点。
 

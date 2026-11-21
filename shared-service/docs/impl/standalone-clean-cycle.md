@@ -1,6 +1,6 @@
 # 独立清洗循环交接
 
-[循环上下文](<../../src/application/tasks/standalone-clean-cycle-context.ts>)和[单任务候选](<../../src/application/tasks/standalone-clean-cycle.ts>)落实[循环规格](<../spec/standalone-clean-cycle.md>)。独立双泵成功后，非末次 LiftAfter 零发送推进到下一次 IntakeValve，末次保留 LiftAfter。
+[循环上下文](<../../src/application/tasks/standalone-clean-cycle-context.ts>)和[单任务候选](<../../src/application/tasks/standalone-clean-cycle.ts>)落实[循环规格](<../spec/liquid-path-and-cleaning.md>)。独立双泵成功后，非末次 LiftAfter 零发送推进到下一次 IntakeValve，末次保留 LiftAfter。
 
 ## 循环与后续取液
 

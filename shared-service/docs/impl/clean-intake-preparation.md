@@ -1,6 +1,6 @@
 # 清洗取液机械与库存共用准备
 
-[共用准备函数](<../../src/application/tasks/clean-intake-preparation.ts>)按[提取规格](<../spec/clean-intake-preparation.md>)保存清洗取液的机械、精确计量与库存实现。[原上下文](<../../src/application/tasks/clean-intake-pump-context.ts>)继续负责前、后置添加父进度、阶段及循环身份。
+[共用准备函数](<../../src/application/tasks/clean-intake-preparation.ts>)按[提取规格](<../spec/liquid-path-and-cleaning.md>)保存清洗取液的机械、精确计量与库存实现。[原上下文](<../../src/application/tasks/clean-intake-pump-context.ts>)继续负责前、后置添加父进度、阶段及循环身份。
 
 ## 实现边界
 

@@ -1,6 +1,6 @@
 # 添加父动作收尾
 
-[完成入口](<../../src/application/tasks/add-completion.ts>)按[收尾规格](<../spec/add-completion.md>)承接零次后置清洗的空进度和末次清洗 Done。入口一次提交任务、设备和添加动作结果。末动作结束后任务成功；计划尚有下一动作时，任务保持运行并交接动作下标。
+[完成入口](<../../src/application/tasks/add-completion.ts>)按[收尾规格](<../spec/action-add.md>)承接零次后置清洗的空进度和末次清洗 Done。入口一次提交任务、设备和添加动作结果。末动作结束后任务成功；计划尚有下一动作时，任务保持运行并交接动作下标。
 
 ## 当前状态与计量
 

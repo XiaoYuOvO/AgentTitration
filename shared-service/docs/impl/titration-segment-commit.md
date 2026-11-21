@@ -1,6 +1,6 @@
 # 滴定有限段持久化与实际派发实现
 
-按[提交与派发规格](<../spec/titration-segment-commit.md>)把原[有限段候选](<titration-segment.md>)接入预留刷盘、真实模拟Pico、登记与终态保存、完整成功两实体结算。重复请求返回原记录，段完成后保持窗口关闭。
+按[提交与派发规格](<../spec/state-projection-commits.md>)把原[有限段候选](<titration-segment.md>)接入预留刷盘、真实模拟Pico、登记与终态保存、完整成功两实体结算。重复请求返回原记录，段完成后保持窗口关闭。
 
 ## 契约与私存
 

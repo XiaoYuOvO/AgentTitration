@@ -1,6 +1,6 @@
 # 独立清洗首次排液阀
 
-[专用上下文](<../../src/application/actions/standalone-clean-dispense-valve-context.ts>)、[预留与结算](<../../src/application/tasks/standalone-clean-dispense-valve-transition.ts>)及[执行器](<../../src/application/tasks/standalone-clean-dispense-valve-executor.ts>)落实[排液阀规格](<../spec/standalone-clean-dispense-valve.md>)。当前循环的原期限等待到期后，独立清洗实际切阀，完整成功进入 ParallelDispense。
+[专用上下文](<../../src/application/actions/standalone-clean-dispense-valve-context.ts>)、[预留与结算](<../../src/application/tasks/standalone-clean-dispense-valve-transition.ts>)及[执行器](<../../src/application/tasks/standalone-clean-dispense-valve-executor.ts>)落实[排液阀规格](<../spec/liquid-path-and-cleaning.md>)。当前循环的原期限等待到期后，独立清洗实际切阀，完整成功进入 ParallelDispense。
 
 ## 当前前提与提交
 

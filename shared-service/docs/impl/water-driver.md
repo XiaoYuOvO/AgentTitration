@@ -1,6 +1,6 @@
 # 完整加水动作驱动
 
-[WaterDriver](<../../src/application/tasks/water-driver.ts>)串联取液和目标排液，遵守[完整加水驱动规格](<../spec/water-driver.md>)。驱动从当前加水动作的空进度或 inspect 开始，成功时提交父完成。[单加水服务受理](<service-water.md>)通过显式工厂接入本入口。正式运行会话仍准入全等待和单 UV。
+[WaterDriver](<../../src/application/tasks/water-driver.ts>)串联取液和目标排液，遵守[完整加水驱动规格](<../spec/action-water.md>)。驱动从当前加水动作的空进度或 inspect 开始，成功时提交父完成。[单加水服务受理](<service-water.md>)通过显式工厂接入本入口。正式运行会话仍准入全等待和单 UV。
 
 ## 身份和批次
 

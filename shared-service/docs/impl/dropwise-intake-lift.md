@@ -1,6 +1,6 @@
 # 滴加取液后的安全抬针
 
-[抬针上下文](<../../src/application/actions/dropwise-intake-lift.ts>)按[安全抬针规格](<../spec/dropwise-intake-lift.md>)承接 Aspirate/lift_after。Z 抬至安全高度 0 后，来源传输进入 Done；份进度、预算、针筒内容和来源库存保持原值。
+[抬针上下文](<../../src/application/actions/dropwise-intake-lift.ts>)按[安全抬针规格](<../spec/action-dropwise.md>)承接 Aspirate/lift_after。Z 抬至安全高度 0 后，来源传输进入 Done；份进度、预算、针筒内容和来源库存保持原值。
 
 ## 已确认取液与内容
 

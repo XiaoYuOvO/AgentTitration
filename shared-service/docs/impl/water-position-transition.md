@@ -1,6 +1,6 @@
 # 加水定位单元候选
 
-[加水定位构造器](<../../src/application/tasks/water-position-transition.ts>)提供 WaterPositionReservation。入口遵守[预留与成功结算规格](<../spec/water-position-transition.md>)，生成任务与设备的两实体候选。候选通过[定位日志提交](<position-effect-commit.md>)写入与重放，完整编排见[加水驱动](<water-driver.md>)。
+[加水定位构造器](<../../src/application/tasks/water-position-transition.ts>)提供 WaterPositionReservation。入口遵守[预留与成功结算规格](<../spec/action-water.md>)，生成任务与设备的两实体候选。候选通过[定位日志提交](<position-effect-commit.md>)写入与重放，完整编排见[加水驱动](<water-driver.md>)。
 
 ## 父进度与单元
 

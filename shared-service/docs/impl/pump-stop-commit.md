@@ -1,6 +1,6 @@
 # 三泵停止确认实现
 
-[操作构造](<../../src/application/device/prepare-device-state-operation.ts>)按 DeviceStateOperation 的固定表选择具体类。observe 调用原状态构造，confirm_pump_stop 校验专用输入后扩展三泵停止。行为遵守[停止确认规格](<../spec/pump-stop-commit.md>)。
+[操作构造](<../../src/application/device/prepare-device-state-operation.ts>)按 DeviceStateOperation 的固定表选择具体类。observe 调用原状态构造，confirm_pump_stop 校验专用输入后扩展三泵停止。行为遵守[停止确认规格](<../spec/state-projection-commits.md>)。
 
 ## 构造与持久化
 

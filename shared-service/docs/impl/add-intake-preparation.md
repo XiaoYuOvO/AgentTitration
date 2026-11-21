@@ -1,6 +1,6 @@
 # 添加首次网格来源批次准备
 
-[prepareAddIntake](<../../src/application/tasks/add-intake-preparation.ts>)按[来源准备规格](<../spec/add-intake-preparation.md>)生成首次 Source/lift 任务候选。入口承接检查跳过清洗或清洗完成交接。[准备提交](<add-intake-commit.md>)已接入私存重算与重放。[来源定位](<add-source-position.md>)承接准备后的 lift，实际取液另行接入。
+[prepareAddIntake](<../../src/application/tasks/add-intake-preparation.ts>)按[来源准备规格](<../spec/action-add.md>)生成首次 Source/lift 任务候选。入口承接检查跳过清洗或清洗完成交接。[准备提交](<add-intake-commit.md>)已接入私存重算与重放。[来源定位](<add-source-position.md>)承接准备后的 lift，实际取液另行接入。
 
 ## 当前任务与来源
 

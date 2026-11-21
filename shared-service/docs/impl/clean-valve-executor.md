@@ -1,6 +1,6 @@
 # 前置清洗阀发送链
 
-[CleanValveExecutor](<../../src/application/tasks/clean-valve-executor.ts>)通过[清洗阀持久化](<clean-valve-commit.md>)完成取液阀和[排液阀](<clean-dispense-valve.md>)派发及成功结算，遵守[清洗阀执行规格](<../spec/clean-valve-executor.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。清洗双泵及完整添加驱动仍待接入。
+[CleanValveExecutor](<../../src/application/tasks/clean-valve-executor.ts>)通过[清洗阀持久化](<clean-valve-commit.md>)完成取液阀和[排液阀](<clean-dispense-valve.md>)派发及成功结算，遵守[清洗阀执行规格](<../spec/liquid-path-and-cleaning.md>)。取液阀成功进入 aspirate，排液阀成功进入 parallel_dispense。清洗双泵及完整添加驱动仍待接入。
 
 ## 固定范围与共同核心
 

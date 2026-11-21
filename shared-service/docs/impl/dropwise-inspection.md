@@ -1,6 +1,6 @@
 # 滴加初始进度与首次检查
 
-[初始进度与上下文](<../../src/application/actions/dropwise-inspection-context.ts>)按[首次检查规格](<../spec/dropwise-inspection.md>)固定滴加总量、首份和预算前提。[纯检查](<../../src/application/actions/dropwise-inspection.ts>)只选择来源或目标准备入口，后续阶段负责实际取排量、库存和机械前提。
+[初始进度与上下文](<../../src/application/actions/dropwise-inspection-context.ts>)按[首次检查规格](<../spec/action-dropwise.md>)固定滴加总量、首份和预算前提。[纯检查](<../../src/application/actions/dropwise-inspection.ts>)只选择来源或目标准备入口，后续阶段负责实际取排量、库存和机械前提。
 
 ## 固定分份与上下文
 

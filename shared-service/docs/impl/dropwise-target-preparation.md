@@ -1,6 +1,6 @@
 # 滴加目标份内排液准备
 
-[目标准备上下文](<../../src/application/tasks/dropwise-target-context.ts>)按[份内排液准备规格](<../spec/dropwise-target-preparation.md>)选择本次目标排液脉冲。[准备候选](<../../src/application/tasks/dropwise-target-preparation.ts>)只替换任务，预留选量对应的目标预算，设备和来源库存保持原值。
+[目标准备上下文](<../../src/application/tasks/dropwise-target-context.ts>)按[份内排液准备规格](<../spec/action-dropwise.md>)选择本次目标排液脉冲。[准备候选](<../../src/application/tasks/dropwise-target-preparation.ts>)只替换任务，预留选量对应的目标预算，设备和来源库存保持原值。
 
 ## 两条入口
 

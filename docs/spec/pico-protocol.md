@@ -57,7 +57,7 @@ R 按登记顺序的输出约束排在本请求 A 之后。共享服务以匹配
 
 ## 发送提交点
 
-共享服务使用唯一发送器。等待提交的请求描述尚未编号。发送器选定请求后固定编号、内容与待确认槽，直到收到匹配的 A 或进入同步。A 未知时保留该请求作为待核对对象。ABORT 与 HALT 优先使用下一个连续编号。共享服务的发送意图和持久化边界见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。
+共享服务使用唯一发送器。等待提交的请求描述尚未编号。发送器选定请求后固定编号、内容与待确认槽，直到收到匹配的 A 或进入同步。A 未知时保留该请求作为待核对对象。ABORT 与 HALT 优先使用下一个连续编号。共享服务的发送意图和持久化边界见[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。
 
 ## SYNC：主动同步与通信准入
 
@@ -151,7 +151,7 @@ ABORT 的 target_id 与 RESULT 的查询目标均为正请求编号；0 只在 H
 | MXY 与 PMOVE WATER | 两块板分别提交完整运动帧 |
 | PMOVE SYRINGE 与 PMOVE WATER | 合成为板 2 的一条 ALLRUN，保留两个成员的独立结果 |
 
-Pico 先校验全部成员并预留资源，再下发设备帧。组合的开放需通过对应板级验证，液路依据见[固件目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)与[清洗动作](<../../shared-service/docs/spec/action-behavior.md>)。
+Pico 先校验全部成员并预留资源，再下发设备帧。组合的开放需通过对应板级验证，液路依据见[固件目标](<../../firmware/docs/intent/002-pico-firmware-rewrite.md>)与[清洗动作](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
 登记 PAR 后先发送 A。业务校验失败则返回整组 REJECTED，该编号已消耗。跨板组合分别提交，启动不是原子操作。同板双泵组合只提交一条 ALLRUN，不依赖同板动态追加 RUN；完成与停止仍按两个成员分别核对。其他通道的零运动字段按板协议编码，其资源影响需在驱动验证中确认。
 

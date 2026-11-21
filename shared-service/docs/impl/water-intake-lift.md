@@ -1,6 +1,6 @@
 # 固定水源取液安全抬针
 
-[定位状态](<../../src/application/tasks/water-position-state.ts>)接入[取液安全抬针规格](<../spec/water-intake-lift.md>)。取液准备提交后的 source/lift 通过原定位执行器进入 source/valve。安全抬针保留预算、库存和液路。
+[定位状态](<../../src/application/tasks/water-position-state.ts>)接入[取液安全抬针规格](<../spec/action-water.md>)。取液准备提交后的 source/lift 通过原定位执行器进入 source/valve。安全抬针保留预算、库存和液路。
 
 ## 决策与依赖
 

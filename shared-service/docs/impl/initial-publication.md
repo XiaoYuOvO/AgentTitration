@@ -1,6 +1,6 @@
 # 首次模拟日志初始化
 
-[initializeSimulationPublication](<../../src/infrastructure/persistence/initial-publication.ts>)保存设备与库存的初始化记录，并发布权威日志入口。调用遵守[首次初始化规格](<../spec/persistence.md#首次模拟日志初始化>)。运行目录装配负责新目录判定、目录持有及父目录创建。
+[initializeSimulationPublication](<../../src/infrastructure/persistence/initial-publication.ts>)保存设备与库存的初始化记录，并发布权威日志入口。调用遵守[首次初始化规格](<../spec/persistence-and-recovery.md>)。运行目录装配负责新目录判定、目录持有及父目录创建。
 
 ## 输入与提交
 

@@ -1,6 +1,6 @@
 # 模拟 RACK 运动与事实保存
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)按[RACK 规格](<../spec/simulated-rack.md>)接入 RackMoveHandler 与 RackStateHandler。RACK 保持独立位置状态，REF 与 STATE 通过固定资源表使用同一对象。它的参考和运动不推进平台版本。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)按[RACK 规格](<../spec/simulated-device.md>)接入 RackMoveHandler 与 RackStateHandler。RACK 保持独立位置状态，REF 与 STATE 通过固定资源表使用同一对象。它的参考和运动不推进平台版本。
 
 [能力定义](<../../src/infrastructure/simulation/simulated-capabilities.ts>)第 8 页报告 RACK 的 STEP 能力；REF、RMOVE 和 CAPS 共用有限轴范围。RACK 与 XY 使用同一位置检查函数，各自持有原生参数及资源版本。
 

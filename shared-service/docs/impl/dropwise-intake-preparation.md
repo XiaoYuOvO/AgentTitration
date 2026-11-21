@@ -1,6 +1,6 @@
 # 滴加来源补取准备
 
-[来源上下文](<../../src/application/tasks/dropwise-intake-context.ts>)与[准备候选](<../../src/application/tasks/dropwise-intake-preparation.ts>)按[来源准备规格](<../spec/dropwise-intake-preparation.md>)选择整动作剩余用量的补取批次。容量批次保留固定份下标、当前份量和份内已送量。
+[来源上下文](<../../src/application/tasks/dropwise-intake-context.ts>)与[准备候选](<../../src/application/tasks/dropwise-intake-preparation.ts>)按[来源准备规格](<../spec/action-dropwise.md>)选择整动作剩余用量的补取批次。容量批次保留固定份下标、当前份量和份内已送量。
 
 ## 固定份量与当前前提
 

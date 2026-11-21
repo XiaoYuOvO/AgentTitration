@@ -1,6 +1,6 @@
 # 清洗取液泵三实体持久化
 
-[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/clean-intake-pump-commit.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。前置清洗已接入[取液发送链](<clean-intake-pump-executor.md>)、[原期限等待](<clean-wait.md>)及[双泵持久化](<clean-parallel-pump-commit.md>)。[后置清洗](<post-clean-intake-pump.md>)已接入首次取液和原期限等待。
+[取液匹配器](<../../src/infrastructure/persistence/business-intake-pump-matching.ts>)按[清洗取液提交规格](<../spec/state-projection-commits.md>)重算任务、设备和入口库存。成功后保存清洗量及原等待截止时间。前置清洗已接入[取液发送链](<clean-intake-pump-executor.md>)、[原期限等待](<clean-wait.md>)及[双泵持久化](<clean-parallel-pump-commit.md>)。[后置清洗](<post-clean-intake-pump.md>)已接入首次取液和原期限等待。
 
 ## 工厂及重算
 
@@ -8,7 +8,7 @@
 
 [草稿装配](<../../src/application/tasks/intake-pump-effect-draft.ts>)使用共同 SyringeIntakeTransition，沿用原取液日志契约。
 
-预留从当前私存实体及全部库存重建专用候选。清洗取液在此捕获 syringe_clean 来源和库存版本。前置取液前依赖为空来源，后置取液前保留原药品来源。预留及成功后均捕获本次清洗液来源，分别遵守[前置候选](<../spec/clean-intake-pump.md>)和[后置候选](<../spec/post-clean-intake-pump.md>)规则。
+预留从当前私存实体及全部库存重建专用候选。清洗取液在此捕获 syringe_clean 来源和库存版本。前置取液前依赖为空来源，后置取液前保留原药品来源。预留及成功后均捕获本次清洗液来源，分别遵守[前置候选](<../spec/liquid-path-and-cleaning.md>)和[后置候选](<../spec/liquid-path-and-cleaning.md>)规则。
 
 结算从私存保存的原三实体基值恢复预留，并核对[原单成员事实](<../../src/infrastructure/persistence/reserved-effect-facts.ts>)。完整替换值须与重算相同，库存、清洗量及期限的篡改均被拒绝。
 

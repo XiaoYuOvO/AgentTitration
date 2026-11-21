@@ -1,6 +1,6 @@
 # 完整滴加驱动
 
-[DropwiseDriver](<../../src/application/tasks/dropwise-driver.ts>)按[完整驱动规格](<../spec/dropwise-driver.md>)串联首次检查、来源补取、固定分份排液、等待续接、可选[后置清洗](<dropwise-post-clean-driver.md>)及父完成。调用方只绑定当前滴加父身份，Waiting时按原期限和当前任务版本继续；驱动不执行后续计划动作。
+[DropwiseDriver](<../../src/application/tasks/dropwise-driver.ts>)按[完整驱动规格](<../spec/action-dropwise.md>)串联首次检查、来源补取、固定分份排液、等待续接、可选[后置清洗](<dropwise-post-clean-driver.md>)及父完成。调用方只绑定当前滴加父身份，Waiting时按原期限和当前任务版本继续；驱动不执行后续计划动作。
 
 ## 当前捕获与会话
 

@@ -2,7 +2,7 @@
 
 ## 范围
 
-本契约补齐[AT1 传输协议](<pico-protocol.md>)的操作前置校验、控制结果与存储故障停止。术语名称与定义见[AT1 词汇表](<at1-glossary.md>)。共享服务和 Pico 共同遵守；任务是否继续仍由[视觉契约](<vision-collaboration.md>)与[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)决定。
+本契约补齐[AT1 传输协议](<pico-protocol.md>)的操作前置校验、控制结果与存储故障停止。术语名称与定义见[AT1 词汇表](<at1-glossary.md>)。共享服务和 Pico 共同遵守；任务是否继续仍由[视觉契约](<vision-collaboration.md>)与[任务生命周期](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)决定。
 
 通信状态与运动模式分别判断。UNSYNCED 仅处理有效 SYNC，其余请求不登记。SYNCED 下，完整有效协议帧头且编号匹配的请求先登记并回复 A，再检查下表业务条件。
 
@@ -187,7 +187,7 @@ RESULT 可以查询保留的普通请求或停止控制请求。查询已覆盖�
 
 故障停止优先选择 HALT，有活动单元时使用目标编号，否则使用当前状态版本。目标或上一条 A 不明时先有界同步，再查询目标和版本。发生目标或版本冲突时重新查询，使用新的停止请求编号。
 
-受限停止无需等待日志恢复。存储故障、发送意图、证据及后续恢复由[执行记录](<../../shared-service/docs/spec/execution-records.md#故障与降级>)维护。
+受限停止无需等待日志恢复。存储故障、发送意图、证据及后续恢复由[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)维护。
 
 ## 期限、编号与开放条件
 

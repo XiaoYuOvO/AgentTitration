@@ -1,6 +1,6 @@
 # 添加取液后安全抬针
 
-[抬针上下文](<../../src/application/actions/add-intake-lift.ts>)按[安全抬针规格](<../spec/add-intake-lift.md>)承接 Aspirate/lift_after。完整成功后 Z 为安全高度 0，传输进入 Done。父添加保持 Aspirate，[首次目标批次准备](<add-target-preparation.md>)随后生成目标传输和预算预留。[连续取液驱动](<add-intake-driver.md>)已串联来源定位至抬针，并交给目标排液。
+[抬针上下文](<../../src/application/actions/add-intake-lift.ts>)按[安全抬针规格](<../spec/action-add.md>)承接 Aspirate/lift_after。完整成功后 Z 为安全高度 0，传输进入 Done。父添加保持 Aspirate，[首次目标批次准备](<add-target-preparation.md>)随后生成目标传输和预算预留。[连续取液驱动](<add-intake-driver.md>)已串联来源定位至抬针，并交给目标排液。
 
 ## 内容与当前依据
 

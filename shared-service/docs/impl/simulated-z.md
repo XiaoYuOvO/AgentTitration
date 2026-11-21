@@ -1,6 +1,6 @@
 # 模拟 Z 有限运动与原始事实
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过 MoveZHandler 接入 MZ，遵守[Z 运动规格](<../spec/simulated-z.md>)。ZStateHandler 负责资源查询，参考处理器从固定位置表取得 Z 状态。三泵仍引用原状态对象，资源查询沿用同一字段编码。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过 MoveZHandler 接入 MZ，遵守[Z 运动规格](<../spec/simulated-device.md>)。ZStateHandler 负责资源查询，参考处理器从固定位置表取得 Z 状态。三泵仍引用原状态对象，资源查询沿用同一字段编码。
 
 [能力定义](<../../src/infrastructure/simulation/simulated-capabilities.ts>)为 Z 提供独立行程。CAPS、REF 和 MZ 共用数值边界。第 3 页报告已验证的软件运动，停止与回零能力保持原值。
 

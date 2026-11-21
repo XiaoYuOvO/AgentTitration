@@ -1,6 +1,6 @@
 # 滴定视觉会话实现
 
-按[视觉会话规格](<../spec/titration-vision-session.md>)承接Vision/Done，将固定项目交付给独占视觉连接并取得匹配就绪。协调器结果由[可信就绪记录](<vision-ready-observation.md>)专用入口复核并刷盘，任务和设备保持原值，dose_epoch保持null。[首次窗口提交](<vision-window-commit.md>)引用原事实并复核当前绑定后发布可加液上下文。
+按[视觉会话规格](<../spec/vision-execution.md>)承接Vision/Done，将固定项目交付给独占视觉连接并取得匹配就绪。协调器结果由[可信就绪记录](<vision-ready-observation.md>)专用入口复核并刷盘，任务和设备保持原值，dose_epoch保持null。[首次窗口提交](<vision-window-commit.md>)引用原事实并复核当前绑定后发布可加液上下文。
 
 ## 代码入口
 

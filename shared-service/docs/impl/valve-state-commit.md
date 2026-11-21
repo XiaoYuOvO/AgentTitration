@@ -1,6 +1,6 @@
 # 管理阀输出状态提交
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)把成功 VALVE 终态转为液路输出依据。行为遵守[阀输出提交规格](<../spec/valve-state-commit.md>)，原始命令仍使用[模拟阀控制](<simulated-valve.md>)。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)把成功 VALVE 终态转为液路输出依据。行为遵守[阀输出提交规格](<../spec/state-projection-commits.md>)，原始命令仍使用[模拟阀控制](<simulated-valve.md>)。
 
 ## 构造与匹配
 

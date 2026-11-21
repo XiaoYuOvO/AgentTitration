@@ -2,7 +2,7 @@
 
 ## 入口与依据
 
-[规格](<../spec/next-vision-window.md>)由prepareNextVisionWindowCommit、VisionReadyLedger和JournalWriter.openNextVisionWindow实现。完成段仍先关闭原窗口；后续窗口单独刷盘后，TitrationSegmentExecutor可在原加载连接上执行新请求。正式滴定驱动、补取与最终判断继续接入。
+[规格](<../spec/vision-execution.md>)由prepareNextVisionWindowCommit、VisionReadyLedger和JournalWriter.openNextVisionWindow实现。完成段仍先关闭原窗口；后续窗口单独刷盘后，TitrationSegmentExecutor可在原加载连接上执行新请求。正式滴定驱动、补取与最终判断继续接入。
 
 prepare-next-vision-window.ts读取已完整结算段，要求实际当前任务、设备逐值等于原Settle替换；复核任务/视觉阶段、空窗口/在途、固定项目、预算与可信余液，并复用原额度及普通机械命令检查。候选只推进任务版本、进度和新nonce，保留预算累计、设备与库存。预算不足或余液不足返回原BudgetExceeded/RefillRequired，由后续驱动衔接处置。
 

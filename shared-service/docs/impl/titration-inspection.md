@@ -1,6 +1,6 @@
 # 滴定首次检查实现
 
-[初始构造与受控上下文](<../../src/application/actions/titration-inspection-context.ts>)按[首次检查规格](<../spec/titration-inspection.md>)复用原TitrationProgress及ValidatedTaskDefinition。ActionIdentity显式携带视觉会话；初值保存本次计划修订和请求纳升，已用、预留及全部窗口和子阶段保持初值。
+[初始构造与受控上下文](<../../src/application/actions/titration-inspection-context.ts>)按[首次检查规格](<../spec/action-titrate.md>)复用原TitrationProgress及ValidatedTaskDefinition。ActionIdentity显式携带视觉会话；初值保存本次计划修订和请求纳升，已用、预留及全部窗口和子阶段保持初值。
 
 ## 固定资源与当前任务
 

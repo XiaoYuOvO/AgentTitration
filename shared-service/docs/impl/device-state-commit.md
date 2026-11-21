@@ -1,6 +1,6 @@
 # 新鲜设备状态的持久化
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)把本次查询及管理终态转为设备更新。查询覆盖 SYSTEM、三泵、三轴、RACK 和平台。管理终态接入[ARM成功许可](<arm-state-commit.md>)、成功 VALVE、针筒、XY/Z 及 RACK 运动结果。契约见[新鲜设备状态提交](<../spec/device-state-commit.md>)。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)把本次查询及管理终态转为设备更新。查询覆盖 SYSTEM、三泵、三轴、RACK 和平台。管理终态接入[ARM成功许可](<arm-state-commit.md>)、成功 VALVE、针筒、XY/Z 及 RACK 运动结果。契约见[新鲜设备状态提交](<../spec/state-projection-commits.md>)。
 
 ## 构造与事实绑定
 

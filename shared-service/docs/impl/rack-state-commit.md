@@ -1,6 +1,6 @@
 # RACK 查询与管理运动的设备投影
 
-[公共契约](<../../../contracts/src/device-state-commit.ts>)把 RACK 加入位置、能力和 observe 资源子集，并接收固定 RackMove 操作的 OK/UNKNOWN 终态。行为遵守[RACK 投影规格](<../spec/rack-state-commit.md>)。
+[公共契约](<../../../contracts/src/device-state-commit.ts>)把 RACK 加入位置、能力和 observe 资源子集，并接收固定 RackMove 操作的 OK/UNKNOWN 终态。行为遵守[RACK 投影规格](<../spec/state-projection-commits.md>)。
 
 [状态构造](<../../src/application/device/prepare-device-state.ts>)通过 RackResourceProjector、RackCapabilityProjector 和 RackMotionProjector 接入既有静态完整表。查询复用资源物理值和 STEP 能力规则；管理运动复用单轴位移、候选和未知影响规则。平台版本保持原值，库存、任务及完整液路保持原值。
 

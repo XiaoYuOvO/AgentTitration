@@ -1,6 +1,6 @@
 # 独立模拟服务的单添加装配
 
-正式 service run 在恢复宿主装配 AddDriver。行为遵守[单添加运行规格](<../spec/runtime-add-service.md>)，受理及后台继续使用原[服务添加驱动](<service-add.md>)。
+正式 service run 在恢复宿主装配 AddDriver。行为遵守[单添加运行规格](<../spec/runtime-and-discovery.md>)，受理及后台继续使用原[服务添加驱动](<service-add.md>)。
 
 ## 准备与能力投影
 

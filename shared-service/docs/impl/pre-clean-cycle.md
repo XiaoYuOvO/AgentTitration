@@ -1,6 +1,6 @@
 # 添加前置清洗的多循环交接
 
-[前置循环候选](<../../src/application/tasks/pre-clean-cycle.ts>)按[前置规格](<../spec/pre-clean-cycle.md>)执行固定全部循环。每次双泵成功后，非末次只发布下一轮 IntakeValve；最后一次才抬针并推进父添加到 Source。
+[前置循环候选](<../../src/application/tasks/pre-clean-cycle.ts>)按[前置规格](<../spec/liquid-path-and-cleaning.md>)执行固定全部循环。每次双泵成功后，非末次只发布下一轮 IntakeValve；最后一次才抬针并推进父添加到 Source。
 
 ## 上下文和来源
 

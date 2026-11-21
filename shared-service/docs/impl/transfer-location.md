@@ -1,6 +1,6 @@
 # 固定任务的取排液位置解析
 
-[固定任务定义](<../../src/domain/validated-task.ts>)通过 resolvePosition 解析来源、目标管及废液位。规则见[位置解析规格](<../spec/transfer-location.md>)。位置解析只计算轴目标，[定位阶段决策](<transfer-position.md>)生成 MXY/MZ 候选。任务提交继续由后续执行路径接入。
+[固定任务定义](<../../src/domain/validated-task.ts>)通过 resolvePosition 解析来源、目标管及废液位。规则见[位置解析规格](<../spec/transfer-and-position.md>)。位置解析只计算轴目标，[定位阶段决策](<transfer-position.md>)生成 MXY/MZ 候选。任务提交继续由后续执行路径接入。
 
 ## 请求与解析
 

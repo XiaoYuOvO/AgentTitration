@@ -1,6 +1,6 @@
 # 独立清洗定位推进、查询与派发
 
-[独立清洗定位执行器](<../../src/application/tasks/standalone-clean-position-executor.ts>)按[执行器规格](<../spec/standalone-clean-position-executor.md>)装配原定位和查询核心，将检查、抬针、平台查询、废液位平移、Z 查询及下针衔接到 intake_valve。
+[独立清洗定位执行器](<../../src/application/tasks/standalone-clean-position-executor.ts>)按[执行器规格](<../spec/liquid-path-and-cleaning.md>)装配原定位和查询核心，将检查、抬针、平台查询、废液位平移、Z 查询及下针衔接到 intake_valve。
 
 ## 装配与提交
 

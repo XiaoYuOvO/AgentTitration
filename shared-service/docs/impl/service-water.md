@@ -1,6 +1,6 @@
 # 单加水服务受理
 
-[服务动作驱动](<../../src/application/service-task-drivers.ts>)已接入单加水计划，遵守[单加水受理规格](<../spec/service-water.md>)。装配方显式提供 single_water 和 water_factory 后，服务复用完整加水驱动。[正式运行会话](<runtime-water-service.md>)已显式装配 single_water。
+[服务动作驱动](<../../src/application/service-task-drivers.ts>)已接入单加水计划，遵守[单加水受理规格](<../spec/action-water.md>)。装配方显式提供 single_water 和 water_factory 后，服务复用完整加水驱动。[正式运行会话](<runtime-water-service.md>)已显式装配 single_water。
 
 ## 纯前提检查
 

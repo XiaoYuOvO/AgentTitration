@@ -1,6 +1,6 @@
 # 固定水源取液批次准备
 
-[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/water-intake-preparation.md>)生成 source/lift 进度。候选只替换任务，[生命周期提交](<water-lifecycle-commit.md>)从私存重算后发布。[取液安全抬针](<water-intake-lift.md>)已接入定位执行器。[取液阀切换](<water-intake-valve.md>)和[取液执行器](<water-intake-pump-executor.md>)已接入针筒运动及库存结算。
+[取液准备候选](<../../src/application/tasks/water-intake-preparation.ts>)按[取液准备规格](<../spec/action-water.md>)生成 source/lift 进度。候选只替换任务，[生命周期提交](<water-lifecycle-commit.md>)从私存重算后发布。[取液安全抬针](<water-intake-lift.md>)已接入定位执行器。[取液阀切换](<water-intake-valve.md>)和[取液执行器](<water-intake-pump-executor.md>)已接入针筒运动及库存结算。
 
 ## 受控输入与选量
 

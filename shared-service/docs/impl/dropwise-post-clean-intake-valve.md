@@ -1,6 +1,6 @@
 # 滴加后置清洗首次取液阀实现
 
-[取液阀上下文](<../../src/application/actions/dropwise-post-clean-intake-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-intake-valve.md>)承接后置IntakeValve，在固定废液位切换后置取液输出，成功停在清洗Aspirate。固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，[后置连续驱动](<dropwise-post-clean-driver.md>)负责末次抬针和父装配，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
+[取液阀上下文](<../../src/application/actions/dropwise-post-clean-intake-valve-context.ts>)按[规格](<../spec/liquid-path-and-cleaning.md>)承接后置IntakeValve，在固定废液位切换后置取液输出，成功停在清洗Aspirate。固定次数内的重复液路由[循环交接](<../spec/liquid-path-and-cleaning.md>)组织，[后置连续驱动](<dropwise-post-clean-driver.md>)负责末次抬针和父装配，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
 
 ## 首循环与实时捕获
 

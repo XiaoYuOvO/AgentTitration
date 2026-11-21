@@ -1,6 +1,6 @@
 # 三泵状态与能力投影
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)接入 SYRINGE、WATER 和 UV 的 STATE 与 CAPS。行为遵守[三泵投影规格](<../spec/pump-state-commit.md>)。原有 UV 及 HALT 记录保持原替换规则。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)接入 SYRINGE、WATER 和 UV 的 STATE 与 CAPS。行为遵守[三泵投影规格](<../spec/state-projection-commits.md>)。原有 UV 及 HALT 记录保持原替换规则。
 
 ## 分派与替换
 

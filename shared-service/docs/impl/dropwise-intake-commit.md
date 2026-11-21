@@ -1,6 +1,6 @@
 # 滴加来源准备持久化
 
-[准备提交入口](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)按[来源提交规格](<../spec/dropwise-intake-commit.md>)调用原补取准备，保存 Source/lift、所选量及设备和来源库存版本。预算、设备与库存保持原值。
+[准备提交入口](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)按[来源提交规格](<../spec/state-projection-commits.md>)调用原补取准备，保存 Source/lift、所选量及设备和来源库存版本。预算、设备与库存保持原值。
 
 ## 具体变体与静态分派
 

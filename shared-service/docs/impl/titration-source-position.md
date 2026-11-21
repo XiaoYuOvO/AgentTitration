@@ -1,6 +1,6 @@
 # 滴定来源定位实现
 
-[来源上下文](<../../src/application/actions/titration-source-context.ts>)与[定位决策](<../../src/application/actions/titration-source-position.ts>)按[来源定位规格](<../spec/titration-source-position.md>)承接首个来源传输，复用原安全抬针、来源平移及下针核心。固定项目、视觉会话和零预算占用经原检查上下文复核，来源库存依赖与选量全程保留。
+[来源上下文](<../../src/application/actions/titration-source-context.ts>)与[定位决策](<../../src/application/actions/titration-source-position.ts>)按[来源定位规格](<../spec/action-titrate.md>)承接首个来源传输，复用原安全抬针、来源平移及下针核心。固定项目、视觉会话和零预算占用经原检查上下文复核，来源库存依赖与选量全程保留。
 
 ## 候选与端口链
 

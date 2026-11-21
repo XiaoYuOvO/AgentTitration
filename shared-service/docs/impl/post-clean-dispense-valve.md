@@ -1,6 +1,6 @@
 # 添加后置清洗首次排液阀
 
-[后置排液阀发送器](<../../src/application/tasks/post-clean-dispense-valve-executor.ts>)按[后置排液阀规格](<../spec/post-clean-dispense-valve.md>)承接原期限等待。完整成功后进入 PostClean/parallel_dispense，保留清洗液内容、来源及已用添加预算。
+[后置排液阀发送器](<../../src/application/tasks/post-clean-dispense-valve-executor.ts>)按[后置排液阀规格](<../spec/liquid-path-and-cleaning.md>)承接原期限等待。完整成功后进入 PostClean/parallel_dispense，保留清洗液内容、来源及已用添加预算。
 
 ## 已填充上下文与精确量
 

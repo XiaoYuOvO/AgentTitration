@@ -1,6 +1,6 @@
 # 加水排液泵单元执行器
 
-[WaterPumpExecutor](<../../src/application/tasks/water-pump-executor.ts>)浅继承[共用泵执行器](<../../src/application/tasks/pump-executor.ts>)，遵守[泵执行器规格](<../spec/water-pump-executor.md>)。原预留、派发、事实保存及成功结算使用同一核心。成功后确认本批预算和余量，再进入抬针阶段。[完整加水驱动](<water-driver.md>)组织后续批次。服务准入见[单加水受理](<service-water.md>)。
+[WaterPumpExecutor](<../../src/application/tasks/water-pump-executor.ts>)浅继承[共用泵执行器](<../../src/application/tasks/pump-executor.ts>)，遵守[泵执行器规格](<../spec/action-water.md>)。原预留、派发、事实保存及成功结算使用同一核心。成功后确认本批预算和余量，再进入抬针阶段。[完整加水驱动](<water-driver.md>)组织后续批次。服务准入见[单加水受理](<service-water.md>)。
 
 ## 执行顺序
 

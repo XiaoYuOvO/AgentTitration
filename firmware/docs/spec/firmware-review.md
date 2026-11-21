@@ -229,7 +229,7 @@ STOP 分支读取两次底层数据后输出 `END`，停止状态未核验。源
 
 `fall` 和 `huangdang` 操作试管架。运动可能改变容器液体分布，不能按普通平台平移处理。未分类命令仍使跳过依据失效。
 
-“上一个动作是加水则可跳过前置清洗”来自[既有兼容策略](<../../../shared-service/docs/spec/liquid-path-state.md#L3>)。固件不维护上一个实验动作或取液来源。源码无法证明加水后针筒无残留。
+“上一个动作是加水则可跳过前置清洗”来自[既有兼容策略](<../../../shared-service/docs/spec/liquid-path-and-cleaning.md>)。固件不维护上一个实验动作或取液来源。源码无法证明加水后针筒无残留。
 
 ### 实机验证与服务端影响
 
@@ -434,7 +434,7 @@ POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动
 
 待实机验证：记录不同开关串口及控制线组合下的复位迹象、启动 PWM 和电机轨迹。分别测试主机断开、Pico 断电和电机板断电。故障注入需要覆盖状态缺失、堵转、限位和状态文件不可写。
 
-当前不满足可靠恢复和故障诊断。建议新增带可信标识的忙闲、位置、余量和故障查询，修复持久化模型及失败处理。重连只恢复通信，不能自动回零、重发或解除未知状态。[任务生命周期](<../../../shared-service/docs/spec/task-lifecycle.md#在途中断与固件锁定>)中的人工核对及原任务不原位续跑规则仍然必要。
+当前不满足可靠恢复和故障诊断。建议新增带可信标识的忙闲、位置、余量和故障查询，修复持久化模型及失败处理。重连只恢复通信，不能自动回零、重发或解除未知状态。[任务生命周期](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)中的人工核对及原任务不原位续跑规则仍然必要。
 
 ## F12：修改范围、版本与升级
 
@@ -508,7 +508,7 @@ POS 只打印原始脉冲数组。STATUS 丢弃返回值。两者不触发运动
 | 主机协议 | AT1 紧凑文本，不兼容旧协议语义 | 分片、错误、中断和结果查询 |
 | 电机控制板 | 保留已探明发送协议，独立驱动适配 | 完整返回帧、计数、完成与停止语义 |
 
-9 类动作的准备、清洗、余液及正常收尾规则见[共享服务动作规格](<../../../shared-service/docs/spec/action-behavior.md>)。默认清洗液路沿用旧 clear，同板双泵以一条 ALLRUN 下发；完整结果核对采用新规则。实验流程仍由共享服务组合原语。数值与视觉使用[数值契约](<../../../docs/spec/numeric-contract.md>)和[视觉契约](<../../../docs/spec/vision-collaboration.md>)，日志使用[执行记录](<../../../shared-service/docs/spec/execution-records.md>)。
+9 类动作的准备、清洗、余液及正常收尾规则见[共享服务动作规格](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。默认清洗液路沿用旧 clear，同板双泵以一条 ALLRUN 下发；完整结果核对采用新规则。实验流程仍由共享服务组合原语。数值与视觉使用[数值契约](<../../../docs/spec/numeric-contract.md>)和[视觉契约](<../../../docs/spec/vision-collaboration.md>)，日志使用[执行记录](<../../../shared-service/docs/spec/persistence-and-recovery.md>)。
 
 ## 不受本轮固件分析阻塞的议题
 

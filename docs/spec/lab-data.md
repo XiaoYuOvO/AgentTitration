@@ -40,7 +40,7 @@ XLSX 用于明确发起的导入、导出及 CLI 编辑往返，不作为任务�
 
 无法确定吸出量时保留占用，锁定该来源，并建立人工核对项。不得把未知量当作 0 或直接扣原请求量。
 
-库存变化与设备结果、针筒余量和任务进度使用同一[业务提交](<../../shared-service/docs/spec/execution-records.md#统一业务提交>)。JSON 当前状态由权威记录重建，文件保存不能绕过日志提交。
+库存变化与设备结果、针筒余量和任务进度使用同一[业务提交](<../../shared-service/docs/spec/persistence-and-recovery.md>)。JSON 当前状态由权威记录重建，文件保存不能绕过日志提交。
 
 ## 库存不足
 
@@ -99,7 +99,7 @@ capacity_ml 可为 null；非 null 值以 ml 表达，必须大于 0 且能精�
 
 浓度为 {value,unit} 或 null。value 为非负有限 JSON 数字。首版单位为 mol/L、mmol/L、mol/mL、g/L、mg/mL、percent_mass、percent_volume、percent_mass_volume。百分比值范围为 0 至 100。日期 prepared_on 使用 YYYY-MM-DD 或 null，CAS、日期和说明可省略为 null。
 
-inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/execution-records.md#精确量与已知性>)中的精确比例。查询另提供名义 ml 展示值。人工量输入仍使用 1 nl 步长，不把显示近似值写回精确余额。
+inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/persistence-and-recovery.md>)中的精确比例。查询另提供名义 ml 展示值。人工量输入仍使用 1 nl 步长，不把显示近似值写回精确余额。
 
 coordinate_unit 为 legacy_logic。source_grid 保存 origin、x_vector、y_vector。每项都是包含 x、y 数字的严格对象，分别表达原点和两个格位方向向量。
 
@@ -168,11 +168,11 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 无基线导入通过当前预览建立新提交依据，只允许明确的创建和更新。
 
-XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比较规范化变更，不以 ZIP 压缩字节判断业务是否相同。文件大小、行数与输出上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比较规范化变更，不以 ZIP 压缩字节判断业务是否相同。文件大小、行数与输出上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 ## 持久化与恢复
 
-服务提供当前有效的 JSON 数据视图。未解决库存影响、针筒来源和当前任务保留关联。日志恢复、数据保留及重新核对见[持久化规格](<../../shared-service/docs/spec/persistence.md>)。
+服务提供当前有效的 JSON 数据视图。未解决库存影响、针筒来源和当前任务保留关联。日志恢复、数据保留及重新核对见[持久化规格](<../../shared-service/docs/spec/persistence-and-recovery.md>)。
 
 ## 验收
 

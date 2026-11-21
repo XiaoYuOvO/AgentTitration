@@ -1,6 +1,6 @@
 # 添加后置清洗末次抬针
 
-[后置抬针执行器](<../../src/application/tasks/post-clean-lift-after-executor.ts>)按[末次抬针规格](<../spec/post-clean-lift-after.md>)承接后置双泵完整成功。Z 回到安全高度 0 后，清洗进入 Done，父添加保持 PostClean 和未完成。已送量、已用预算及库存保持原值。
+[后置抬针执行器](<../../src/application/tasks/post-clean-lift-after-executor.ts>)按[末次抬针规格](<../spec/liquid-path-and-cleaning.md>)承接后置双泵完整成功。Z 回到安全高度 0 后，清洗进入 Done，父添加保持 PostClean 和未完成。已送量、已用预算及库存保持原值。
 
 ## 上下文和完整依赖
 

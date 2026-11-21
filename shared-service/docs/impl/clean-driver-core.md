@@ -1,6 +1,6 @@
 # 清洗连续驱动共用核心
 
-[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/clean-driver-core.md>)组织前、后置及独立清洗。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)、[独立驱动](<standalone-clean-driver.md>)与[滴加后置驱动](<dropwise-post-clean-driver.md>)分别装配所属领域上下文与执行器。
+[CleanDriver](<../../src/application/tasks/clean-driver.ts>)按[共用规格](<../spec/liquid-path-and-cleaning.md>)组织前、后置及独立清洗。[前置驱动](<pre-clean-driver.md>)、[后置驱动](<post-clean-driver.md>)、[独立驱动](<standalone-clean-driver.md>)与[滴加后置驱动](<dropwise-post-clean-driver.md>)分别装配所属领域上下文与执行器。
 
 ## 固定范围和处理器
 

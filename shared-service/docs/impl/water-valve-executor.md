@@ -1,6 +1,6 @@
 # 加水取排液阀单元执行器
 
-[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/water-valve-executor.md>)。取液成功进入 aspirate/pump，排液成功进入 dispense/pump。[完整加水驱动](<water-driver.md>)已组织阀及双泵执行。服务准入见[单加水受理](<service-water.md>)。
+[WaterValveExecutor](<../../src/application/tasks/water-valve-executor.ts>)已接入单次 VALVE 的预留、派发与成功结算。执行顺序遵守[阀执行器规格](<../spec/action-water.md>)。取液成功进入 aspirate/pump，排液成功进入 dispense/pump。[完整加水驱动](<water-driver.md>)已组织阀及双泵执行。服务准入见[单加水受理](<service-water.md>)。
 
 ## 执行与发布
 

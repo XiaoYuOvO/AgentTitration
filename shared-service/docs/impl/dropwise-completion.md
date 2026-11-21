@@ -1,6 +1,6 @@
 # 滴加父动作完成
 
-[完成提交](<../../src/application/tasks/dropwise-completion.ts>)按[父完成规格](<../spec/dropwise-completion.md>)结束已送满全部固定份的Dropwise/PostClean。零次后置清洗允许保留已知空内容或同来源同批的可信余液；正次数须经过[全部清洗及末次抬针](<../spec/dropwise-post-clean-lift-after.md>)确认精确空内容和安全Z0。完成只发布任务和设备，不再取排液。
+[完成提交](<../../src/application/tasks/dropwise-completion.ts>)按[父完成规格](<../spec/action-dropwise.md>)结束已送满全部固定份的Dropwise/PostClean。零次后置清洗允许保留已知空内容或同来源同批的可信余液；正次数须经过[全部清洗及末次抬针](<../spec/liquid-path-and-cleaning.md>)确认精确空内容和安全Z0。完成只发布任务和设备，不再取排液。
 
 ## 当前捕获与计量
 

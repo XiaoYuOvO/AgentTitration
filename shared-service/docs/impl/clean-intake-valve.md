@@ -1,6 +1,6 @@
 # 前置清洗取液阀候选
 
-[CleanValveReservation](<../../src/application/tasks/clean-valve-transition.ts>)构造首次前置清洗的取液阀预留与成功结算候选，遵守[取液阀规格](<../spec/clean-intake-valve.md>)。下针后可准备 VALVE 单元，完整成功后进入 aspirate。[清洗阀持久化](<clean-valve-commit.md>)已接入私存工厂、重放及恢复，[清洗阀执行器](<clean-valve-executor.md>)已接入派发及事实结算。
+[CleanValveReservation](<../../src/application/tasks/clean-valve-transition.ts>)构造首次前置清洗的取液阀预留与成功结算候选，遵守[取液阀规格](<../spec/liquid-path-and-cleaning.md>)。下针后可准备 VALVE 单元，完整成功后进入 aspirate。[清洗阀持久化](<clean-valve-commit.md>)已接入私存工厂、重放及恢复，[清洗阀执行器](<clean-valve-executor.md>)已接入派发及事实结算。
 
 ## 当前前提与命令
 

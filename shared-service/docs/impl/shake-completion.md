@@ -1,6 +1,6 @@
 # 振荡父完成与任务交接
 
-[纯完成入口](<../../src/application/tasks/shake-completion.ts>)实现[父完成规格](<../spec/shake-completion.md>)，把末次回程后的 Done/Running 转为父动作结果及任务进度，并由[完整振荡驱动](<shake-driver.md>)自动调用。最后动作进入 Succeeded；存在后续动作时保持 Running，增加动作下标并清空进度。
+[纯完成入口](<../../src/application/tasks/shake-completion.ts>)实现[父完成规格](<../spec/action-uv-and-shake.md>)，把末次回程后的 Done/Running 转为父动作结果及任务进度，并由[完整振荡驱动](<shake-driver.md>)自动调用。最后动作进入 Succeeded；存在后续动作时保持 Running，增加动作下标并清空进度。
 
 ## 契约与构造
 

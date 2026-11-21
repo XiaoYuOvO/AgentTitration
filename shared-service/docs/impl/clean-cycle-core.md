@@ -1,6 +1,6 @@
 # 清洗循环交接的共用检查
 
-[CleanCycleContext](<../../src/application/tasks/clean-cycle-context.ts>)按[提取规格](<../spec/clean-cycle-core.md>)保存循环交接现场。共用输入包含当前任务、设备、库存及时间，状态只包含固定定义、当前两实体和父子进度。
+[CleanCycleContext](<../../src/application/tasks/clean-cycle-context.ts>)按[提取规格](<../spec/liquid-path-and-cleaning.md>)保存循环交接现场。共用输入包含当前任务、设备、库存及时间，状态只包含固定定义、当前两实体和父子进度。
 
 共用类的构造函数受保护。具体策略先捕获有效阶段，再调用基类。泛型保留具体 before 类型，库存副本和整个上下文继续冻结。
 

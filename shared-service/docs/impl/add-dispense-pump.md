@@ -1,6 +1,6 @@
 # 添加首次目标排液泵
 
-[添加排液上下文](<../../src/application/tasks/add-dispense-pump-context.ts>)按[排液泵规格](<../spec/add-dispense-pump.md>)承接 Dispense/pump。完整成功后确认本批目标用量，精确排空针筒，进入 Dispense/lift_after。父动作仍未完成，[安全抬针](<add-dispense-lift.md>)及[批次收尾](<add-batch-finish.md>)承接后续进度。[连续排液驱动](<add-dispense-driver.md>)串联目标定位至抬针。
+[添加排液上下文](<../../src/application/tasks/add-dispense-pump-context.ts>)按[排液泵规格](<../spec/action-add.md>)承接 Dispense/pump。完整成功后确认本批目标用量，精确排空针筒，进入 Dispense/lift_after。父动作仍未完成，[安全抬针](<add-dispense-lift.md>)及[批次收尾](<add-batch-finish.md>)承接后续进度。[连续排液驱动](<add-dispense-driver.md>)串联目标定位至抬针。
 
 ## 本批药品与命令
 

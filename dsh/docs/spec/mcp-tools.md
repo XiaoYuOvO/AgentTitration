@@ -24,7 +24,7 @@ M1 工具复用共享服务的 HTTP 路由。
 
 其余工具随服务接口接入后注册。输入 Schema 保留完整动作集合，服务依据 `supported_plans` 判定计划是否可受理。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
-任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/task-log-query.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果为单个 JSON 文本，沿用认证客户端及实例变化处理。
+任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/persistence-and-recovery.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果为单个 JSON 文本，沿用认证客户端及实例变化处理。
 
 入口为编译后的 dsh/src/mcp/stdio.js，参数为 --runtime 与运行目录。适配器读取该目录凭据中的 mcp 用途令牌；CLI 继续读取 management 用途。每个适配器进程固定目录身份和服务实例。实例变化时返回错误，写请求不自动重投。stdio 只传 MCP 消息，启动错误写 stderr。
 
@@ -130,7 +130,7 @@ scope 默认为 active，只列 accepted、running、pausing、paused、cancelli
 
 pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。恢复预算已修订的滴定时，resume_execution 同时要求 expected_plan_revision 与 pause_id。request_id 可省略并由适配器生成。
 
-暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
+暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
 
 revise_titration_budget 另需 pause_id、expected_plan_revision、declared_current_volume_ml、additional_budget_ml、reason 和 authorization_source。resume_after_revision 默认 false，保持暂停；true 时先检查追加与恢复的全部条件，再一并提交。具体规则见[预算修订](<../../../docs/spec/vision-collaboration.md#人工预算修订>)。
 
@@ -186,7 +186,7 @@ C# 分段适配器提交有限体积，服务统一量化。常规速度更新�
 
 ## 后续规格与验收
 
-预算修订与视觉业务使用[视觉契约](<../../../docs/spec/vision-collaboration.md>)，核对使用[核对契约](<../../../docs/spec/reconciliation.md>)。配置上限见[服务配置](<../../../shared-service/docs/spec/configuration.md>)，正式工具 schema 随工程生成。开发时统计首轮工具上下文，字段规则只在参数 schema 定义一次。
+预算修订与视觉业务使用[视觉契约](<../../../docs/spec/vision-collaboration.md>)，核对使用[核对契约](<../../../docs/spec/reconciliation.md>)。配置上限见[服务配置](<../../../shared-service/docs/spec/runtime-and-discovery.md>)，正式工具 schema 随工程生成。开发时统计首轮工具上下文，字段规则只在参数 schema 定义一次。
 
 MCP 验收覆盖：
 

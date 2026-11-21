@@ -1,6 +1,6 @@
 # 添加多批次实现
 
-[完整添加驱动](<../../src/application/tasks/add-driver.ts>)按[多批次规格](<../spec/add-multiple-batches.md>)重复取排液。原日志格式、私存匹配器和执行器保持原值。
+[完整添加驱动](<../../src/application/tasks/add-driver.ts>)按[多批次规格](<../spec/action-add.md>)重复取排液。原日志格式、私存匹配器和执行器保持原值。
 
 ## 累计预算与阶段
 

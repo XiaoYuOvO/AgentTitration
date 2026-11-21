@@ -1,6 +1,6 @@
 # 滴加后置清洗首次排液阀实现
 
-[排液阀上下文](<../../src/application/actions/dropwise-post-clean-dispense-valve-context.ts>)按[规格](<../spec/dropwise-post-clean-dispense-valve.md>)承接原等待后的DispenseValve，切换固定后置排液输出并进入ParallelDispense。固定次数内的重复液路由[循环交接](<../spec/dropwise-post-clean-cycle.md>)组织，[后置连续驱动](<dropwise-post-clean-driver.md>)负责末次抬针和父装配，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
+[排液阀上下文](<../../src/application/actions/dropwise-post-clean-dispense-valve-context.ts>)按[规格](<../spec/liquid-path-and-cleaning.md>)承接原等待后的DispenseValve，切换固定后置排液输出并进入ParallelDispense。固定次数内的重复液路由[循环交接](<../spec/liquid-path-and-cleaning.md>)组织，[后置连续驱动](<dropwise-post-clean-driver.md>)负责末次抬针和父装配，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
 
 ## 已填充捕获与当前设备
 

@@ -1,6 +1,6 @@
 # 添加后置清洗的循环交接
 
-[循环交接候选](<../../src/application/tasks/post-clean-cycle.ts>)按[循环交接规格](<../spec/post-clean-cycle.md>)承接双泵后的 LiftAfter。尚有下一次循环时，仅更新任务至 IntakeValve，保留废液位和下针深度。全部循环完成后，原抬针入口返回安全高度并进入清洗 Done。父添加保持 PostClean 和未完成。
+[循环交接候选](<../../src/application/tasks/post-clean-cycle.ts>)按[循环交接规格](<../spec/liquid-path-and-cleaning.md>)承接双泵后的 LiftAfter。尚有下一次循环时，仅更新任务至 IntakeValve，保留废液位和下针深度。全部循环完成后，原抬针入口返回安全高度并进入清洗 Done。父添加保持 PostClean 和未完成。
 
 ## 当前上下文与来源
 

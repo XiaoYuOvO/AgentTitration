@@ -1,6 +1,6 @@
 # 独立清洗连续驱动
 
-[StandaloneCleanDriver](<../../src/application/tasks/standalone-clean-driver.ts>)按[连续驱动规格](<../spec/standalone-clean-driver.md>)装配独立清洗范围，复用[清洗共用驱动](<clean-driver-core.md>)，从 Inspect 连续执行全部液路循环，末次抬针后返回未完成 Done。
+[StandaloneCleanDriver](<../../src/application/tasks/standalone-clean-driver.ts>)按[连续驱动规格](<../spec/liquid-path-and-cleaning.md>)装配独立清洗范围，复用[清洗共用驱动](<clean-driver-core.md>)，从 Inspect 连续执行全部液路循环，末次抬针后返回未完成 Done。
 
 ## 类型与上下文
 

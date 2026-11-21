@@ -1,6 +1,6 @@
 # 完整振荡驱动与原期限续跑
 
-[ShakeDriver](<../../src/application/tasks/shake-driver.ts>)按[驱动规格](<../spec/shake-driver.md>)串联原[半程执行器](<shake-position-executor.md>)及[父完成提交](<shake-completion.md>)，完成固定次数往返并发布动作结果。末动作结束任务，后续动作交接当前下标与空进度；成功结果包含完成回执。
+[ShakeDriver](<../../src/application/tasks/shake-driver.ts>)按[驱动规格](<../spec/action-uv-and-shake.md>)串联原[半程执行器](<shake-position-executor.md>)及[父完成提交](<shake-completion.md>)，完成固定次数往返并发布动作结果。末动作结束任务，后续动作交接当前下标与空进度；成功结果包含完成回执。
 
 ## 上下文与阶段
 

@@ -1,6 +1,6 @@
 # 滴定来源取液泵实现
 
-按[来源取液规格](<../spec/titration-intake-pump.md>)接通Aspirate/Pump至Aspirate/LiftAfter。三实体预留和完整PMOVE结算只占用、扣减新取体积，针筒内容另外保留原分数余液；固定视觉会话、项目资源和目标预算保持原值。
+按[来源取液规格](<../spec/action-titrate.md>)接通Aspirate/Pump至Aspirate/LiftAfter。三实体预留和完整PMOVE结算只占用、扣减新取体积，针筒内容另外保留原分数余液；固定视觉会话、项目资源和目标预算保持原值。
 
 ## 代码入口
 

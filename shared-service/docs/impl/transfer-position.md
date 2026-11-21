@@ -1,6 +1,6 @@
 # 取排液定位阶段候选
 
-[定位决策](<../../src/application/actions/transfer-position.ts>)提供 nextTransferPosition。入口遵守[定位阶段规格](<../spec/transfer-position.md>)，为后续动作执行器生成命令、进度或暂停候选。
+[定位决策](<../../src/application/actions/transfer-position.ts>)提供 nextTransferPosition。入口遵守[定位阶段规格](<../spec/transfer-and-position.md>)，为后续动作执行器生成命令、进度或暂停候选。
 
 ## 上下文与处理器
 

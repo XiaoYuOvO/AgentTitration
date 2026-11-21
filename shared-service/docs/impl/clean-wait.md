@@ -1,6 +1,6 @@
 # 清洗原期限等待
 
-[清洗等待判定](<../../src/application/tasks/clean-wait.ts>)按[清洗等待规格](<../spec/clean-wait.md>)读取保存的原截止时间。到期前返回剩余毫秒数，到期后构造进入 dispense_valve 的单任务候选。
+[清洗等待判定](<../../src/application/tasks/clean-wait.ts>)按[清洗等待规格](<../spec/liquid-path-and-cleaning.md>)读取保存的原截止时间。到期前返回剩余毫秒数，到期后构造进入 dispense_valve 的单任务候选。
 
 ## 受控判定及提交
 

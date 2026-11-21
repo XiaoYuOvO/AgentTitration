@@ -1,6 +1,6 @@
 # 模拟 XY 定位与平台查询
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过 MoveXyHandler 接入 MXY。受理与版本规则遵守[XY 定位规格](<../spec/simulated-xy.md>)。两轴先分别检查，再统一推进版本并创建执行单元。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过 MoveXyHandler 接入 MXY。受理与版本规则遵守[XY 定位规格](<../spec/simulated-device.md>)。两轴先分别检查，再统一推进版本并创建执行单元。
 
 PicoContext 持有平台版本及 X、Y 状态。固定位置表把两轴与原有 Z、三泵状态关联，参考处理器复用同一范围。advancePlatform 只处理平台资源；platformAvailable 检查版本余量。Z 的参考、开始和结束同样推进平台版本。
 

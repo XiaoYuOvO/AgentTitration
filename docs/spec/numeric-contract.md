@@ -2,13 +2,13 @@
 
 ## 范围
 
-本契约由 MCP、计划提交客户端与共享服务共同遵守。动作对象见[计划输入](<plan-contract.md>)，动作执行见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。Pico 接口继续使用[AT1 整数原语](<pico-protocol.md>)。
+本契约由 MCP、计划提交客户端与共享服务共同遵守。动作对象见[计划输入](<plan-contract.md>)，动作执行见[动作行为](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。Pico 接口继续使用[AT1 整数原语](<pico-protocol.md>)。
 
 ## 输入类型
 
 数值字段只接受 JSON 数字，拒绝数字字符串和布尔值。全部数值必须有限。整数项必须是安全整数，不把小数截为整数。
 
-来源 x、y 与目标管编号使用非负整数，必须能解析到任务布局快照中的有效位置。次数使用整数。数量与时长上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
+来源 x、y 与目标管编号使用非负整数，必须能解析到任务布局快照中的有效位置。次数使用整数。数量与时长上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 动作主体量必须大于 0，包括加液体积、独立清洗次数、振荡次数和等待时长。后置清洗次数可为 0。来源下针深度可为 0。
 
@@ -45,7 +45,7 @@
 
 名义量化体积可能不是整数纳升。记录整数脉冲、标定比例与版本，保留可重建的精确依据。不得把显示用的近似值当作已证明的实测液量。预算预留与确认使用[视觉协作契约](<vision-collaboration.md>)。
 
-旧代码的注射泵 5 ml 对应 200000 脉冲、水泵与 UV 泵 3.5 ml 对应 200000 脉冲属于默认依据候选。具体配置及验证能力由硬件与标定规格决定。清洗默认原始脉冲见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。
+旧代码的注射泵 5 ml 对应 200000 脉冲、水泵与 UV 泵 3.5 ml 对应 200000 脉冲属于默认依据候选。具体配置及验证能力由硬件与标定规格决定。清洗默认原始脉冲见[动作行为](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
 ## 滴加分段与容量分批
 
@@ -103,7 +103,7 @@ Q_available 为 0 时，预算没有可执行额度。存在可执行额度时�
 
 外部以秒表示的时长最多 3 位小数，转换为整数毫秒。已有 `_ms` 字段直接使用整数毫秒。输入分辨率为 1 ms，不承诺主机或设备达到该响应精度。
 
-等待动作时长必须大于 0。动作间隔、清洗等待及软件期限与上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，硬件期限由 AT1 定义。Pico 的期限还需满足目标单调时钟的回绕比较约束。
+等待动作时长必须大于 0。动作间隔、清洗等待及软件期限与上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)，硬件期限由 AT1 定义。Pico 的期限还需满足目标单调时钟的回绕比较约束。
 
 滴加间隔表示上一逻辑份完成到下一份开始的最短时间。第一份前与最后一份后不额外等待。补取、排队和暂停耗时可计入该间隔，开始下一份前仍需通过状态与任务检查。
 
@@ -127,4 +127,4 @@ Q_available 为 0 时，预算没有可执行额度。存在可执行额度时�
 - 轴正负方向、半脉冲边界、行程和安全高度恢复。
 - 秒数转换、间隔到期、补取和暂停的自然时间规则。
 
-配置与上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，精确量记录见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。查询提供近似 ml 值与可重建比例，预算和库存使用精确量。
+配置与上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)，精确量记录见[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。查询提供近似 ml 值与可重建比例，预算和库存使用精确量。

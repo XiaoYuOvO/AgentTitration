@@ -1,6 +1,6 @@
 # 独立清洗初始定位
 
-[专用上下文](<../../src/application/actions/standalone-clean-context.ts>)和[定位决策](<../../src/application/actions/standalone-clean-position.ts>)实现[独立清洗定位规格](<../spec/standalone-clean-position.md>)。当前入口生成检查、抬针、废液位定位和下针候选，成功衔接 intake_valve。
+[专用上下文](<../../src/application/actions/standalone-clean-context.ts>)和[定位决策](<../../src/application/actions/standalone-clean-position.ts>)实现[独立清洗定位规格](<../spec/liquid-path-and-cleaning.md>)。当前入口生成检查、抬针、废液位定位和下针候选，成功衔接 intake_valve。
 
 ## 上下文与候选
 

@@ -1,6 +1,6 @@
 # 滴加来源取液连续驱动
 
-[DropwiseIntakeDriver](<../../src/application/tasks/dropwise-intake-driver.ts>)按[来源取液驱动规格](<../spec/dropwise-intake-driver.md>)复用原传输阶段循环，将已准备的Source/Lift推进到Aspirate/Done。驱动返回当前任务和末次抬针关联，父滴加尚未完成。
+[DropwiseIntakeDriver](<../../src/application/tasks/dropwise-intake-driver.ts>)按[来源取液驱动规格](<../spec/action-dropwise.md>)复用原传输阶段循环，将已准备的Source/Lift推进到Aspirate/Done。驱动返回当前任务和末次抬针关联，父滴加尚未完成。
 
 ## 上下文与装配
 

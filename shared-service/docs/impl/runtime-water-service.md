@@ -1,6 +1,6 @@
 # 独立模拟服务的单加水装配
 
-正式 service run 已装配单加水，行为遵守[运行会话规格](<../spec/runtime-water-service.md>)。CLI、HTTP 和 MCP 使用同一服务应用，hardware_verified 保持 false。
+正式 service run 已装配单加水，行为遵守[运行会话规格](<../spec/runtime-and-discovery.md>)。CLI、HTTP 和 MCP 使用同一服务应用，hardware_verified 保持 false。
 
 ## 本次参考与液路依据
 

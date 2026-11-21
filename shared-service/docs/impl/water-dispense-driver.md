@@ -1,6 +1,6 @@
 # 加水目标管排液阶段驱动
 
-[WaterDispenseDriver](<../../src/application/tasks/water-dispense-driver.ts>)通过[共用核心](<dispense-driver-core.md>)连续接入目标定位、版本查询、切阀、排液和抬针，遵守[排液驱动规格](<../spec/water-dispense-driver.md>)。入口使用已准备批次的 target/lift，返回时子阶段为 done，父动作保持未完成。成功结果返回末次安全抬针的操作和提交 UUID，[完整加水驱动](<water-driver.md>)使用该关联提交父完成。
+[WaterDispenseDriver](<../../src/application/tasks/water-dispense-driver.ts>)通过[共用核心](<dispense-driver-core.md>)连续接入目标定位、版本查询、切阀、排液和抬针，遵守[排液驱动规格](<../spec/action-water.md>)。入口使用已准备批次的 target/lift，返回时子阶段为 done，父动作保持未完成。成功结果返回末次安全抬针的操作和提交 UUID，[完整加水驱动](<water-driver.md>)使用该关联提交父完成。
 
 ## 固定入口与阶段分派
 

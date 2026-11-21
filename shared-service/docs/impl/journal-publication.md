@@ -1,6 +1,6 @@
 # 已发布日志的只读装配
 
-[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)通过[连续发布链读取](<publication-chain.md>)选择当前代次。全部元数据通过后，装配只从链尾基线和连续日志段重建任务、设备与库存。接口遵守[发布入口规格](<../spec/persistence.md#发布入口只读装配>)。
+[PublishedJournalReader](<../../src/infrastructure/persistence/published-journal-reader.ts>)通过[连续发布链读取](<publication-chain.md>)选择当前代次。全部元数据通过后，装配只从链尾基线和连续日志段重建任务、设备与库存。接口遵守[发布入口规格](<../spec/persistence-and-recovery.md>)。
 
 ## 文件读取顺序
 
@@ -22,7 +22,7 @@
 
 [证据读取](<../../src/infrastructure/persistence/source-evidence-reader.ts>)按声明长度读取原文件和尾证据。单次请求最多 65536 字节，证据文件使用流式哈希。原文件同时计算完整文件、有效前缀和尾片段的哈希。前缀以 LF 结束，尾片段保持非空且不含 LF。
 
-证据验证发生在日志段读取前。失败结果保存 source_evidence 阶段、文件路径和错误。读错误与关闭错误分别保存。全部证据通过后，发布读取器配置[维护证据副本](<tail-isolation.md#维护记录与恢复门禁>)。段读取器再验证替代段的完整记录与末边界。装配层显式投影段字段，证据关联留在代次描述中。完整约束见[尾隔离规格](<../spec/persistence.md#已发布尾隔离证据验证>)。
+证据验证发生在日志段读取前。失败结果保存 source_evidence 阶段、文件路径和错误。读错误与关闭错误分别保存。全部证据通过后，发布读取器配置[维护证据副本](<tail-isolation.md#维护记录与恢复门禁>)。段读取器再验证替代段的完整记录与末边界。装配层显式投影段字段，证据关联留在代次描述中。完整约束见[尾隔离规格](<../spec/persistence-and-recovery.md>)。
 
 ## 查询与失败结果
 

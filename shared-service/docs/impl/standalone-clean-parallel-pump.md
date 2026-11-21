@@ -1,6 +1,6 @@
 # 独立清洗首次双泵
 
-[独立上下文](<../../src/application/actions/standalone-clean-parallel-context.ts>)、[三实体预留与结算](<../../src/application/tasks/standalone-clean-parallel-transition.ts>)及[执行器](<../../src/application/tasks/standalone-clean-parallel-pump-executor.ts>)落实[首次双泵规格](<../spec/standalone-clean-parallel-pump.md>)。独立排液阀成功后发送同板 PAR，完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。
+[独立上下文](<../../src/application/actions/standalone-clean-parallel-context.ts>)、[三实体预留与结算](<../../src/application/tasks/standalone-clean-parallel-transition.ts>)及[执行器](<../../src/application/tasks/standalone-clean-parallel-pump-executor.ts>)落实[首次双泵规格](<../spec/liquid-path-and-cleaning.md>)。独立排液阀成功后发送同板 PAR，完整成功确认空针筒、结算 WATER 库存并进入 LiftAfter。
 
 ## 共用准备与独立父进度
 

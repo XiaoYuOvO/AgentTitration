@@ -1,6 +1,6 @@
 # 针筒取液三实体日志提交
 
-[取液草稿装配](<../../src/application/tasks/intake-pump-effect-draft.ts>)将[加水取液候选](<water-intake-pump.md>)和[清洗取液候选](<clean-intake-pump.md>)接入日志队列，遵守[三实体提交规格](<../spec/intake-pump-effect-commit.md>)。刷盘成功后一起发布任务、设备和来源库存。[加水取液执行器](<water-intake-pump-executor.md>)负责预留、派发和原终态结算。
+[取液草稿装配](<../../src/application/tasks/intake-pump-effect-draft.ts>)将[加水取液候选](<water-intake-pump.md>)和[清洗取液候选](<clean-intake-pump.md>)接入日志队列，遵守[三实体提交规格](<../spec/state-projection-commits.md>)。刷盘成功后一起发布任务、设备和来源库存。[加水取液执行器](<water-intake-pump-executor.md>)负责预留、派发和原终态结算。
 
 ## 契约及校验
 

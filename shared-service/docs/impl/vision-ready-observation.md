@@ -1,6 +1,6 @@
 # 可信视觉就绪记录实现
 
-按[就绪记录规格](<../spec/vision-ready-observation.md>)把当前有效的会话结果刷盘为vision_ready_observed，保持任务、设备、预算及空窗口。历史记录为后续窗口提交提供原event_id，实时绑定仍须在提交前复核。
+按[就绪记录规格](<../spec/vision-execution.md>)把当前有效的会话结果刷盘为vision_ready_observed，保持任务、设备、预算及空窗口。历史记录为后续窗口提交提供原event_id，实时绑定仍须在提交前复核。
 
 ## 写入与校验
 

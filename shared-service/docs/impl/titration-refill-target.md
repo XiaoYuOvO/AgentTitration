@@ -1,6 +1,6 @@
 # 滴定补取返回目标实现
 
-按[返回目标规格](<../spec/titration-refill-target.md>)复用原目标准备、目标定位/新鲜查询和排液阀，将补取来源Done推进到固定目标Refill/Done、refill_request.Ready。累计目标预算、同来源内容及库存保持，剂量窗口仍关闭。
+按[返回目标规格](<../spec/action-titrate.md>)复用原目标准备、目标定位/新鲜查询和排液阀，将补取来源Done推进到固定目标Refill/Done、refill_request.Ready。累计目标预算、同来源内容及库存保持，剂量窗口仍关闭。
 
 ## 代码入口
 

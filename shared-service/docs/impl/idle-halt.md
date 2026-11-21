@@ -1,6 +1,6 @@
 # 模拟无活动 HALT 与停止依据
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)接入无活动 HALT 和显式 RECOVER。行为见[无活动 HALT 规格](<../spec/idle-halt.md>)。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)接入无活动 HALT 和显式 RECOVER。行为见[无活动 HALT 规格](<../spec/simulated-device.md>)。
 
 ## 停止事务与结果
 

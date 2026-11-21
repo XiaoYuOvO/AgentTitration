@@ -32,7 +32,7 @@ MCP 适配器通过 stdio 面向 DSH 或通用 MCP 客户端，通过 HTTP、Web
 
 execute_moves 把动作对象数组和初始液量参数转换为服务请求。输入与预算使用[计划契约](<../../../docs/spec/plan-contract.md>)，数值和量化使用[数值契约](<../../../docs/spec/numeric-contract.md>)。计划校验与编排调用服务能力。
 
-同步模式等待至暂停、终态或上限，异步模式立即返回受理信息。两种模式都依赖服务端任务，取消、暂停和恢复使用明确管理请求。任务限制见[生命周期规格](<../../../shared-service/docs/spec/task-lifecycle.md>)。
+同步模式等待至暂停、终态或上限，异步模式立即返回受理信息。两种模式都依赖服务端任务，取消、暂停和恢复使用明确管理请求。任务限制见[生命周期规格](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
 ## 布局与药品编辑面板
 

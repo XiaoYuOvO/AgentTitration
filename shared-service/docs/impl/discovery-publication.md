@@ -1,6 +1,6 @@
 # 发现文件发布与原实例撤销
 
-[DiscoveryPublication](<../../src/infrastructure/runtime/discovery-publication.ts>)保存单次服务实例的发现入口，并在正常退出时撤销原实例入口。行为遵守[发现文件生命周期](<../spec/runtime-directory.md#发现信息发布>)。调用方负责目录独占权与实际端口监听。
+[DiscoveryPublication](<../../src/infrastructure/runtime/discovery-publication.ts>)保存单次服务实例的发现入口，并在正常退出时撤销原实例入口。行为遵守[发现文件生命周期](<../spec/runtime-and-discovery.md>)。调用方负责目录独占权与实际端口监听。
 
 ## 源内容与句柄
 

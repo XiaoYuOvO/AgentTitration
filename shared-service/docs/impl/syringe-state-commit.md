@@ -1,6 +1,6 @@
 # 管理针筒运动结果投影
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)通过 SyringeMotionProjector 接入管理针筒结果。行为遵守[针筒结果规格](<../spec/syringe-state-commit.md>)。原生命令继续使用[模拟针筒控制](<simulated-syringe.md>)。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)通过 SyringeMotionProjector 接入管理针筒结果。行为遵守[针筒结果规格](<../spec/state-projection-commits.md>)。原生命令继续使用[模拟针筒控制](<simulated-syringe.md>)。
 
 ## 构造与发布
 

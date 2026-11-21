@@ -1,6 +1,6 @@
 # 模拟针筒运动与阀依赖
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)接入有限 PMOVE SYRINGE，遵守[针筒运动规格](<../spec/simulated-syringe.md>)。针筒复用[泵执行单元](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)，保留原超时与计数行为。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)接入有限 PMOVE SYRINGE，遵守[针筒运动规格](<../spec/simulated-device.md>)。针筒复用[泵执行单元](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)，保留原超时与计数行为。
 
 ## 门禁与范围
 

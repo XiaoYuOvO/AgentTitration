@@ -1,6 +1,6 @@
 # 滴定有限加液段候选实现
 
-按[有限段规格](<../spec/titration-segment.md>)将已开放窗口中的规范体积请求转换为单个PMOVE SYRINGE预留，完整成功后精确确认目标管交付。本模块提供纯候选，由[专用持久化与实际派发](<titration-segment-commit.md>)复核实时连接、刷盘原事实并执行有限泵。
+按[有限段规格](<../spec/action-titrate.md>)将已开放窗口中的规范体积请求转换为单个PMOVE SYRINGE预留，完整成功后精确确认目标管交付。本模块提供纯候选，由[专用持久化与实际派发](<titration-segment-commit.md>)复核实时连接、刷盘原事实并执行有限泵。
 
 ## 入口与上下文
 

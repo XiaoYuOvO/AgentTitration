@@ -27,7 +27,7 @@ MCP stdio 连接关闭后，已受理任务继续由共享服务执行。同步�
 
 MCP 提供任务查询、暂停、取消、恢复及预算修订入口。用途权限与用户授权分别检查，具体约束见[客户端身份与权限](<../../../docs/spec/client-access.md>)。
 
-新 MCP 会话可管理已有任务。请求恢复规则见[请求一致性与连接恢复](<../../../docs/spec/request-consistency.md>)，任务约束见[任务生命周期](<../../../shared-service/docs/spec/task-lifecycle.md>)。
+新 MCP 会话可管理已有任务。请求恢复规则见[请求一致性与连接恢复](<../../../docs/spec/request-consistency.md>)，任务约束见[任务生命周期](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
 ## 安装验收
 

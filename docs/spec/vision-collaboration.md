@@ -227,4 +227,4 @@ resume_after_revision=false 时只提交修订并保持暂停。预算问题已�
 - 视觉主动异常、心跳失联与设备通信故障的不同处置。
 - 修订保持暂停、显式合并继续与并发版本冲突。
 
-启动及软件期限见[服务配置](<../../shared-service/docs/spec/configuration.md>)，项目加载与结果见[项目契约](<vision-projects.md>)。记录采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。ABORT 编码见[停止契约](<at1-control.md>)，硬件能力按实测结果开放。
+启动及软件期限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)，项目加载与结果见[项目契约](<vision-projects.md>)。记录采用[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。ABORT 编码见[停止契约](<at1-control.md>)，硬件能力按实测结果开放。

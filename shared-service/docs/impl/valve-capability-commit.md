@@ -1,6 +1,6 @@
 # 阀能力状态投影
 
-[设备状态构造器](<../../src/application/device/prepare-device-state.ts>)已接入 CAPS 阀页，遵守[阀能力投影规格](<../spec/valve-capability-commit.md>)。正式运行会话可通过事实提交取得 capabilities.VALVE，供加水切阀前复核。
+[设备状态构造器](<../../src/application/device/prepare-device-state.ts>)已接入 CAPS 阀页，遵守[阀能力投影规格](<../spec/state-projection-commits.md>)。正式运行会话可通过事实提交取得 capabilities.VALVE，供加水切阀前复核。
 
 ## 契约与分派
 

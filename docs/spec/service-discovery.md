@@ -2,7 +2,7 @@
 
 ## 范围
 
-本契约由 MCP 适配器、C# 视觉软件、管理客户端和共享服务共同遵守。服务内部目录布局与锁后端见[运行目录规格](<../../shared-service/docs/spec/runtime-directory.md>)。
+本契约由 MCP 适配器、C# 视觉软件、管理客户端和共享服务共同遵守。服务内部目录布局与锁后端见[运行目录规格](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 ## 运行目录与地址
 
@@ -24,7 +24,7 @@ HTTP 与 WebSocket 共用系统分配的空闲端口。客户端通过运行目�
 
 ## 发现信息
 
-持锁实例发布发现信息。切换实例时，发现文件可能暂时缺失；客户端沿用本次连接截止时间等待并校验新实例。写请求按[请求一致性](<request-consistency.md>)处理。发布和归档过期文件见[运行目录](<../../shared-service/docs/spec/runtime-directory.md#持锁启动的旧发现退役>)。发现信息至少包含：
+持锁实例发布发现信息。切换实例时，发现文件可能暂时缺失；客户端沿用本次连接截止时间等待并校验新实例。写请求按[请求一致性](<request-consistency.md>)处理。发布和归档过期文件见[运行目录](<../../shared-service/docs/spec/runtime-and-discovery.md>)。发现信息至少包含：
 
 - 格式版本和当前服务实例标识。
 - 当前环回地址及实际端口。
@@ -52,4 +52,4 @@ HTTP 与 WebSocket 共用系统分配的空闲端口。客户端通过运行目�
 - 临时不可达的持锁服务不被自动终止或抢占。
 - 目录别名、动态端口和实例变化按契约处理。
 
-初始化与软件等待见[服务配置](<../../shared-service/docs/spec/configuration.md>)。Windows 路径身份、目录独占、设备实例 ID 与文件发布见[平台适配](<../../shared-service/docs/spec/windows-platform.md>)，验收范围见[工程交付](<engineering-delivery.md>)。
+初始化与软件等待见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。Windows 路径身份、目录独占、设备实例 ID 与文件发布见[平台适配](<../../shared-service/docs/spec/windows-platform.md>)，验收范围见[工程交付](<engineering-delivery.md>)。

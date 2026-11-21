@@ -1,6 +1,6 @@
 # 清洗定位两实体候选
 
-[清洗定位预留](<../../src/application/tasks/clean-position-transition.ts>)提供 CleanPositionReservation，遵守[预留与成功结算规格](<../spec/clean-position-transition.md>)。构造器生成任务、设备的两实体候选，已由[定位提交](<position-effect-commit.md>)接入写入器。
+[清洗定位预留](<../../src/application/tasks/clean-position-transition.ts>)提供 CleanPositionReservation，遵守[预留与成功结算规格](<../spec/liquid-path-and-cleaning.md>)。构造器生成任务、设备的两实体候选，已由[定位提交](<position-effect-commit.md>)接入写入器。
 
 ## 预留与成功结果
 

@@ -1,6 +1,6 @@
 # 模拟阀控制与原始事实
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过固定处理器表接入 VALVE 和 STATE VALVE。行为遵守[阀控制规格](<../spec/simulated-valve.md>)。阀输出供后续针筒液路执行使用，独立服务当前仍开放等待与单 UV。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)通过固定处理器表接入 VALVE 和 STATE VALVE。行为遵守[阀控制规格](<../spec/simulated-device.md>)。阀输出供后续针筒液路执行使用，独立服务当前仍开放等待与单 UV。
 
 ## 执行与状态
 
@@ -12,7 +12,7 @@ STATE VALVE 在稳定等待期间报告新输出和 busy=true。完成后报告 
 
 SYNC 或心跳失效会撤销运动许可。在途阀单元继续原稳定等待，完成后进入 HOLD。重复请求从原编号缓存重放 A 和 R，输出与版本保持原值。
 
-[能力表](<../../src/infrastructure/simulation/simulated-capabilities.ts>)的阀页报告 US、已验证控制支持与 500 至 2500 µs 输出范围。其余字段遵守[能力规格](<../spec/simulated-capabilities.md>)。
+[能力表](<../../src/infrastructure/simulation/simulated-capabilities.ts>)的阀页报告 US、已验证控制支持与 500 至 2500 µs 输出范围。其余字段遵守[能力规格](<../spec/simulated-device.md>)。
 
 ## 保存与重读
 

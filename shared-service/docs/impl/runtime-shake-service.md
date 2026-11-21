@@ -1,6 +1,6 @@
 # 独立模拟服务的单振荡装配
 
-正式 service run 按[振荡运行规格](<../spec/runtime-shake-service.md>)装配[单振荡服务](<service-shake.md>)。设备准备成功后，恢复宿主显式发布 single_shake，CLI/MCP 复用同一后台驱动、权威日志和恢复门禁。
+正式 service run 按[振荡运行规格](<../spec/runtime-and-discovery.md>)装配[单振荡服务](<service-shake.md>)。设备准备成功后，恢复宿主显式发布 single_shake，CLI/MCP 复用同一后台驱动、权威日志和恢复门禁。
 
 ## RACK 参考与停止
 

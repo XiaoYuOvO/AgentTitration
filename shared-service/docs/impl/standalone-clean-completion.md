@@ -1,6 +1,6 @@
 # 独立清洗父动作收尾
 
-[受控上下文](<../../src/application/tasks/standalone-clean-completion-context.ts>)和[完成候选](<../../src/application/tasks/standalone-clean-completion.ts>)落实[收尾规格](<../spec/standalone-clean-completion.md>)。末次抬针后的 Done/completed=false 经零发送的任务、设备两实体提交变为完整完成结果；末动作使任务成功，尚有下一动作则保持 Running 并清空进度交接。
+[受控上下文](<../../src/application/tasks/standalone-clean-completion-context.ts>)和[完成候选](<../../src/application/tasks/standalone-clean-completion.ts>)落实[收尾规格](<../spec/liquid-path-and-cleaning.md>)。末次抬针后的 Done/completed=false 经零发送的任务、设备两实体提交变为完整完成结果；末动作使任务成功，尚有下一动作则保持 Running 并清空进度交接。
 
 ## 前提及完成结果
 

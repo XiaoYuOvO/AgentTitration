@@ -1,6 +1,6 @@
 # 定位两实体日志提交
 
-加水、前置清洗、[独立清洗](<standalone-clean-position-transition.md>)、[添加来源定位](<add-source-position.md>)和[振荡半程](<shake-transition.md>)的预留与成功结算已接入模拟写入器及重放，遵守[定位提交规格](<../spec/position-effect-commit.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
+加水、前置清洗、[独立清洗](<standalone-clean-position-transition.md>)、[添加来源定位](<add-source-position.md>)和[振荡半程](<shake-transition.md>)的预留与成功结算已接入模拟写入器及重放，遵守[定位提交规格](<../spec/state-projection-commits.md>)。提交更新任务和设备，库存及液路保持原值。服务准入遵守[显式装配](<service-water.md>)。
 
 ## 草稿与运行校验
 

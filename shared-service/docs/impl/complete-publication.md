@@ -1,6 +1,6 @@
 # 完整前缀换代与恢复发布
 
-[prepareCompletePublication](<../../src/infrastructure/persistence/tail-publication.ts>)从真实日志读取器准备新活动段及代次，发布由统一的 publishRecoveryPublication 完成。接口与行为见[完整前缀换代规格](<../spec/publication-chain.md#完整前缀换代>)。
+[prepareCompletePublication](<../../src/infrastructure/persistence/tail-publication.ts>)从真实日志读取器准备新活动段及代次，发布由统一的 publishRecoveryPublication 完成。接口与行为见[完整前缀换代规格](<../spec/persistence-and-recovery.md>)。
 
 ## 来源与准备
 

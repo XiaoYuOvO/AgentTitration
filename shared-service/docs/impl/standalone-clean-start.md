@@ -1,6 +1,6 @@
 # 独立清洗 Accepted 原子启动
 
-[纯启动函数](<../../src/application/tasks/standalone-clean-start.ts>)按[启动规格](<../spec/standalone-clean-start.md>)为首动作 Accepted 空进度建立内存 Running/Inspect 候选。[原首次位置推进](<../../src/application/tasks/standalone-clean-position-advance.ts>)随后复用 Inspect 决策，在同一次单任务提交保存 Running、开始时间和 Lift，设备、库存与预算保持原值。
+[纯启动函数](<../../src/application/tasks/standalone-clean-start.ts>)按[启动规格](<../spec/liquid-path-and-cleaning.md>)为首动作 Accepted 空进度建立内存 Running/Inspect 候选。[原首次位置推进](<../../src/application/tasks/standalone-clean-position-advance.ts>)随后复用 Inspect 决策，在同一次单任务提交保存 Running、开始时间和 Lift，设备、库存与预算保持原值。
 
 ## 候选和发布
 

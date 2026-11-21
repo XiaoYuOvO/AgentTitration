@@ -1,6 +1,6 @@
 # 模拟运行会话的双板使能
 
-[RuntimeBoardPreparation](<../../src/infrastructure/runtime/runtime-board-preparation.ts>)按[双板规格](<../spec/runtime-board-enable.md>)接管原HALT、RECOVER及SYSTEM准备，并在ARM前建立本次B1、B2使能基线。当前仅用于固定模拟Worker；hardware_verified保持false。
+[RuntimeBoardPreparation](<../../src/infrastructure/runtime/runtime-board-preparation.ts>)按[双板规格](<../spec/runtime-and-discovery.md>)接管原HALT、RECOVER及SYSTEM准备，并在ARM前建立本次B1、B2使能基线。当前仅用于固定模拟Worker；hardware_verified保持false。
 
 ## 顺序与发布依据
 

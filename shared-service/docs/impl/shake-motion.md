@@ -1,6 +1,6 @@
 # 振荡有限运动核心
 
-[nextShakeMotion](<../../src/application/actions/shake-motion.ts>)实现[振荡运动规格](<../spec/shake-motion.md>)。核心生成往程或回程的有限运动候选，[正式运行会话](<runtime-shake-service.md>)通过完整驱动执行。
+[nextShakeMotion](<../../src/application/actions/shake-motion.ts>)实现[振荡运动规格](<../spec/action-uv-and-shake.md>)。核心生成往程或回程的有限运动候选，[正式运行会话](<runtime-shake-service.md>)通过完整驱动执行。
 
 ## 固定起点与本次前提
 

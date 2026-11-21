@@ -4,7 +4,7 @@
 
 所有写操作使用唯一请求标识去重。去重记录只保存在当前服务进程内。WebSocket 每次重连都重新取得快照，不补发断线期间的事件。
 
-身份权限见[本机客户端身份与权限](<client-access.md>)。任务状态约束见[任务生命周期](<../../shared-service/docs/spec/task-lifecycle.md>)。JSONL 任务记录继续持久化，不承担跨进程请求去重职责。
+身份权限见[本机客户端身份与权限](<client-access.md>)。任务状态约束见[任务生命周期](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。JSONL 任务记录继续持久化，不承担跨进程请求去重职责。
 
 ## 标识与版本
 
@@ -123,4 +123,4 @@ vision_session_id、dose_epoch、logical_operation_id 和 pump_run_id 属于业�
 
 ## 配置与关联记录
 
-内存与队列上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。日志关联采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。
+内存与队列上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。日志关联采用[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。

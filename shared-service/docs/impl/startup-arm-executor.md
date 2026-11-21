@@ -1,6 +1,6 @@
 # 启动ARM端口执行器
 
-[StartupArmExecutor](<../../src/application/tasks/startup-arm-executor.ts>)按[端口规格](<../spec/startup-arm-executor.md>)串联原预留、AT1端口、事实记录及结算；[执行类型](<../../src/application/tasks/startup-arm-execution.ts>)定义独立有限状态、错误码和请求/结果联合。[单Start服务](<service-start.md>)通过父驱动复用本执行器；任务级使能及可靠回零仍待接入。
+[StartupArmExecutor](<../../src/application/tasks/startup-arm-executor.ts>)按[端口规格](<../spec/action-start-and-wait.md>)串联原预留、AT1端口、事实记录及结算；[执行类型](<../../src/application/tasks/startup-arm-execution.ts>)定义独立有限状态、错误码和请求/结果联合。[单Start服务](<service-start.md>)通过父驱动复用本执行器；任务级使能及可靠回零仍待接入。
 
 ## 刷盘与原事实
 

@@ -1,6 +1,6 @@
 # 存量复杂度治理实现
 
-本实现对应[治理规格](<../spec/complexity-reduction.md>)。13 个原硬超限函数与新增辅助函数均不超过 10，测量见[代码质量工具](<../../../docs/impl/code-quality.md#存量治理结果>)。原许可表已清空。
+本实现对应[治理规格](<../spec/command-and-task-lifecycle.md>)。13 个原硬超限函数与新增辅助函数均不超过 10，测量见[代码质量工具](<../../../docs/impl/code-quality.md#存量治理结果>)。原许可表已清空。
 
 ## UV
 

@@ -1,6 +1,6 @@
 # 模拟业务日志重放
 
-[SimulationJournalReplay](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从序号 0 重建已确认的业务状态，遵守[重放规格](<../spec/persistence.md#已验证日志重放>)。对象校验完整行并提供实体查询。[状态交接](<recovery-handoff.md>)封存已验证前缀，再为新写入器复制完整状态。
+[SimulationJournalReplay](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从序号 0 重建已确认的业务状态，遵守[重放规格](<../spec/persistence-and-recovery.md>)。对象校验完整行并提供实体查询。[状态交接](<recovery-handoff.md>)封存已验证前缀，再为新写入器复制完整状态。
 
 ## 数据流
 

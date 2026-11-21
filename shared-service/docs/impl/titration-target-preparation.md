@@ -1,6 +1,6 @@
 # 滴定首次目标准备实现
 
-按[目标准备规格](<../spec/titration-target-preparation.md>)把可信余液直接复用、完整取液抬针后的两条入口统一为Target/Lift。该传输仅准备机械位置，selected_steps=confirmed_steps=0；预算保持零预留，后续视觉段受理才决定加液量。
+按[目标准备规格](<../spec/action-titrate.md>)把可信余液直接复用、完整取液抬针后的两条入口统一为Target/Lift。该传输仅准备机械位置，selected_steps=confirmed_steps=0；预算保持零预留，后续视觉段受理才决定加液量。
 
 ## 代码入口
 

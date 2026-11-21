@@ -1,6 +1,6 @@
 # 振荡 Accepted 首次预留原子启动
 
-[initialShakeTask](<../../src/application/tasks/shake-start.ts>)按[原子启动规格](<../spec/shake-start.md>)为 Accepted 空进度构造内存中的 Running/Inspect 候选。实际开始状态随首个 RACK reserve 同步发布，之后沿用[完整振荡驱动](<shake-driver.md>)完成固定往返与父完成。
+[initialShakeTask](<../../src/application/tasks/shake-start.ts>)按[原子启动规格](<../spec/action-uv-and-shake.md>)为 Accepted 空进度构造内存中的 Running/Inspect 候选。实际开始状态随首个 RACK reserve 同步发布，之后沿用[完整振荡驱动](<shake-driver.md>)完成固定往返与父完成。
 
 ## 候选与执行
 

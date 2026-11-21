@@ -1,6 +1,6 @@
 # 加水取排液阀候选
 
-[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水取排液阀的预留与成功结算。候选遵守[取排液阀规格](<../spec/water-valve-transition.md>)。[阀两实体提交](<valve-effect-commit.md>)负责私存重算与重放，[阀执行器](<water-valve-executor.md>)负责命令派发和事实结算。服务准入见[单加水运行会话](<runtime-water-service.md>)。
+[WaterValveReservation](<../../src/application/tasks/water-valve-transition.ts>)已接入加水取排液阀的预留与成功结算。候选遵守[取排液阀规格](<../spec/action-water.md>)。[阀两实体提交](<valve-effect-commit.md>)负责私存重算与重放，[阀执行器](<water-valve-executor.md>)负责命令派发和事实结算。服务准入见[单加水运行会话](<runtime-water-service.md>)。
 
 ## 固定参数与受控前提
 

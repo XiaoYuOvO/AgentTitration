@@ -1,6 +1,6 @@
 # 任务日志分页读取与 HTTP 查询
 
-[TaskLogReader](<../../src/infrastructure/persistence/task-log-reader.ts>)按[任务日志查询规格](<../spec/task-log-query.md>)提供已捕获文件范围内的只读分页。[运行日志服务](<../../src/infrastructure/runtime/runtime-task-logs.ts>)已接入应用、HTTP 和正式恢复宿主；CLI 与 MCP 通过同一认证 HTTP 接口读取当前页。
+[TaskLogReader](<../../src/infrastructure/persistence/task-log-reader.ts>)按[任务日志查询规格](<../spec/persistence-and-recovery.md>)提供已捕获文件范围内的只读分页。[运行日志服务](<../../src/infrastructure/runtime/runtime-task-logs.ts>)已接入应用、HTTP 和正式恢复宿主；CLI 与 MCP 通过同一认证 HTTP 接口读取当前页。
 
 ## 固定范围与分页
 

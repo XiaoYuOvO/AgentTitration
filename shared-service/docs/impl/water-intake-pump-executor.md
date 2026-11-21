@@ -1,6 +1,6 @@
 # 针筒取液执行器
 
-[WaterIntakePumpExecutor](<../../src/application/tasks/water-intake-pump-executor.ts>)遵守[取液执行器规格](<../spec/water-intake-pump-executor.md>)，串联三实体预留、原生派发和成功结算。成功后进入 aspirate/done，[完整加水驱动](<water-driver.md>)继续准备目标排液并结算父动作。
+[WaterIntakePumpExecutor](<../../src/application/tasks/water-intake-pump-executor.ts>)遵守[取液执行器规格](<../spec/action-water.md>)，串联三实体预留、原生派发和成功结算。成功后进入 aspirate/done，[完整加水驱动](<water-driver.md>)继续准备目标排液并结算父动作。
 
 ## 请求与派发门禁
 

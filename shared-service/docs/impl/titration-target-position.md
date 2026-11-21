@@ -1,6 +1,6 @@
 # 滴定目标定位实现
 
-按[目标定位规格](<../spec/titration-target-position.md>)承接Target/Lift，通过原三阶段定位及新鲜查询进入Target/Valve。定位保留零选量、零预算预留、固定会话与项目资源、针筒内容和来源库存。
+按[目标定位规格](<../spec/action-titrate.md>)承接Target/Lift，通过原三阶段定位及新鲜查询进入Target/Valve。定位保留零选量、零预算预留、固定会话与项目资源、针筒内容和来源库存。
 
 ## 代码入口
 

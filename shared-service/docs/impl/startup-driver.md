@@ -1,6 +1,6 @@
 # 启动ARM与Inspect父推进
 
-[StartupDriver](<../../src/application/tasks/startup-driver.ts>)按[父驱动规格](<../spec/startup-driver.md>)复用原ARM执行器和检查提交。当前范围为已有准备复用及Unarmed建立运动许可，[单Start正式服务](<service-start.md>)显式复用该入口。任务级使能、可靠回零和混合计划仍待接入。
+[StartupDriver](<../../src/application/tasks/startup-driver.ts>)按[父驱动规格](<../spec/action-start-and-wait.md>)复用原ARM执行器和检查提交。当前范围为已有准备复用及Unarmed建立运动许可，[单Start正式服务](<service-start.md>)显式复用该入口。任务级使能、可靠回零和混合计划仍待接入。
 
 ## 捕获与推进
 

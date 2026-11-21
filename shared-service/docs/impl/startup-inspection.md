@@ -1,6 +1,6 @@
 # 启动依赖规划与就绪纯检查
 
-[资源策略](<../../src/domain/startup-resources.ts>)按[规格](<../spec/startup-inspection.md>)使用完整 ActionType 静态表和具体浅继承类，保留具体参数关联。策略只读取固定后续动作，按稳定顺序合并参考资源：液路覆盖三轴及SYRINGE，前置或正次数后置清洗覆盖WATER，滴定增加CAMERA，UV及振荡分别增加对应资源。
+[资源策略](<../../src/domain/startup-resources.ts>)按[规格](<../spec/action-start-and-wait.md>)使用完整 ActionType 静态表和具体浅继承类，保留具体参数关联。策略只读取固定后续动作，按稳定顺序合并参考资源：液路覆盖三轴及SYRINGE，前置或正次数后置清洗覆盖WATER，滴定增加CAMERA，UV及振荡分别增加对应资源。
 
 ## 受控捕获与规范进度
 

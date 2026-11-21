@@ -1,6 +1,6 @@
 # 添加后置清洗首次双泵
 
-[后置双泵发送器](<../../src/application/tasks/post-clean-parallel-pump-executor.ts>)按[后置双泵规格](<../spec/post-clean-parallel-pump.md>)承接排液阀。完整成功后确认空针筒，结算 WATER 库存并进入 PostClean/lift_after。已送量和已用添加预算保持原值。
+[后置双泵发送器](<../../src/application/tasks/post-clean-parallel-pump-executor.ts>)按[后置双泵规格](<../spec/liquid-path-and-cleaning.md>)承接排液阀。完整成功后确认空针筒，结算 WATER 库存并进入 PostClean/lift_after。已送量和已用添加预算保持原值。
 
 ## 独立后置上下文
 

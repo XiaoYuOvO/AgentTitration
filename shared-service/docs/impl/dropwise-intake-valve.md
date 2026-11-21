@@ -1,6 +1,6 @@
 # 滴加来源取液阀
 
-[取液阀上下文](<../../src/application/actions/dropwise-intake-valve-context.ts>)和[两实体预留及结算](<../../src/application/tasks/dropwise-intake-valve-transition.ts>)按[来源阀规格](<../spec/dropwise-intake-valve.md>)将 Source/valve 推进为 Aspirate/pump。切阀保留补取量、固定份状态、预算、库存及原针筒内容。
+[取液阀上下文](<../../src/application/actions/dropwise-intake-valve-context.ts>)和[两实体预留及结算](<../../src/application/tasks/dropwise-intake-valve-transition.ts>)按[来源阀规格](<../spec/action-dropwise.md>)将 Source/valve 推进为 Aspirate/pump。切阀保留补取量、固定份状态、预算、库存及原针筒内容。
 
 ## 当前前提
 

@@ -1,6 +1,6 @@
 # 完整添加驱动
 
-[AddDriver](<../../src/application/tasks/add-driver.ts>)按[添加驱动规格](<../spec/add-driver.md>)串联完整添加。原检查、清洗和取排液驱动负责各自领域阶段，父驱动组织交接及父完成。
+[AddDriver](<../../src/application/tasks/add-driver.ts>)按[添加驱动规格](<../spec/action-add.md>)串联完整添加。原检查、清洗和取排液驱动负责各自领域阶段，父驱动组织交接及父完成。
 
 ## 请求、上下文和阶段
 

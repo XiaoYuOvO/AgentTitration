@@ -1,6 +1,6 @@
 # 取排液阶段驱动共用核心
 
-[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/dispense-driver-core.md>)组织取排液传输阶段。加水和[添加目标排液](<add-dispense-driver.md>)使用固定范围装配。[添加来源取液](<add-intake-driver.md>)复用同一循环，装配原来源定位和三实体取液入口。
+[DispenseDriver](<../../src/application/tasks/dispense-driver.ts>)按[共用核心规格](<../spec/transfer-and-position.md>)组织取排液传输阶段。加水和[添加目标排液](<add-dispense-driver.md>)使用固定范围装配。[添加来源取液](<add-intake-driver.md>)复用同一循环，装配原来源定位和三实体取液入口。
 
 ## 固定装配与受控上下文
 

@@ -1,6 +1,6 @@
 # 独立清洗定位预留与结算
 
-[独立清洗预留](<../../src/application/tasks/standalone-clean-position-transition.ts>)将[定位候选](<standalone-clean-position.md>)接入任务、设备两实体提交，遵守[预留与结算规格](<../spec/standalone-clean-position-transition.md>)。初始抬针、废液位平移和下针分别复用原 MZ/MXY 单元及成功事实投影。
+[独立清洗预留](<../../src/application/tasks/standalone-clean-position-transition.ts>)将[定位候选](<standalone-clean-position.md>)接入任务、设备两实体提交，遵守[预留与结算规格](<../spec/liquid-path-and-cleaning.md>)。初始抬针、废液位平移和下针分别复用原 MZ/MXY 单元及成功事实投影。
 
 ## 候选与私存重算
 

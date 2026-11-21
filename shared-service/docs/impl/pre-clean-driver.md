@@ -1,6 +1,6 @@
 # 添加前置清洗连续驱动
 
-[PreCleanDriver](<../../src/application/tasks/pre-clean-driver.ts>)按[前置规格](<../spec/pre-clean-driver.md>)完成固定全部清洗循环。驱动从 PreClean/Inspect 执行至清洗 Done，再由原父推进交给来源取液。
+[PreCleanDriver](<../../src/application/tasks/pre-clean-driver.ts>)按[前置规格](<../spec/liquid-path-and-cleaning.md>)完成固定全部清洗循环。驱动从 PreClean/Inspect 执行至清洗 Done，再由原父推进交给来源取液。
 
 ## 上下文和执行器
 

@@ -67,7 +67,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 仍有缺失项时返回 remaining_items。全部完成时返回 resolved、设备状态版本、原任务终态及允许的新操作。写接口遵守公共受理与结果分离规则。
 
-分步登记和结案采用同一请求边界。`historical_effect` 的人工声明使用空 `evidence_ids`；`stopped` 使用一个当前有效的 HALT 终态事件标识。双板停止须在本服务实例与通信纪元内确认，并晚于影响该核对范围的设备操作。设备依据变化后，关联核对项须重新提交。模拟服务的[核对与结案规则](<../../shared-service/docs/spec/recovery-state.md#模拟设备核对与结案>)另行规定。
+分步登记和结案采用同一请求边界。`historical_effect` 的人工声明使用空 `evidence_ids`；`stopped` 使用一个当前有效的 HALT 终态事件标识。双板停止须在本服务实例与通信纪元内确认，并晚于影响该核对范围的设备操作。设备依据变化后，关联核对项须重新提交。模拟服务的[核对与结案规则](<../../shared-service/docs/spec/state-projection-commits.md>)另行规定。
 
 ## 当前状态与历史量
 
@@ -83,7 +83,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 正常服务重启后也需重新核对现场。新鲜设备证据或明确人工确认满足条件后，才开放依赖该状态的运动。服务不自动回零或排液。
 
-记录损坏、必要段缺失或格式不兼容属于存储恢复问题。人工现场声明不能替代日志完整性验证，不能据此跳过损坏区域。格式迁移使用[持久化规则](<../../shared-service/docs/spec/persistence.md>)。
+记录损坏、必要段缺失或格式不兼容属于存储恢复问题。人工现场声明不能替代日志完整性验证，不能据此跳过损坏区域。格式迁移使用[持久化规则](<../../shared-service/docs/spec/persistence-and-recovery.md>)。
 
 ## 验收
 

@@ -1,6 +1,6 @@
 # 添加后置清洗连续驱动
 
-[PostCleanDriver](<../../src/application/tasks/post-clean-driver.ts>)按[驱动规格](<../spec/post-clean-driver.md>)串联正次数后置清洗。驱动从 PostClean/Inspect 执行至清洗 Done。父添加由[父动作收尾](<add-completion.md>)单独提交。
+[PostCleanDriver](<../../src/application/tasks/post-clean-driver.ts>)按[驱动规格](<../spec/liquid-path-and-cleaning.md>)串联正次数后置清洗。驱动从 PostClean/Inspect 执行至清洗 Done。父添加由[父动作收尾](<add-completion.md>)单独提交。
 
 ## 固定上下文与阶段
 

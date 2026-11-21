@@ -1,6 +1,6 @@
 # 添加首次排液批次收尾
 
-[批次收尾入口](<../../src/application/tasks/add-batch-finish.ts>)按[收尾规格](<../spec/add-batch-finish.md>)承接 Dispense/done。已送量不足总量时进入下一批次的 Source，已送满时进入 PostClean。父动作保持未完成。
+[批次收尾入口](<../../src/application/tasks/add-batch-finish.ts>)按[收尾规格](<../spec/action-add.md>)承接 Dispense/done。已送量不足总量时进入下一批次的 Source，已送满时进入 PostClean。父动作保持未完成。
 
 ## 当前批次与设备
 

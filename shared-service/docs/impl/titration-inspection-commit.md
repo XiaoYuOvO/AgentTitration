@@ -1,6 +1,6 @@
 # 滴定原子启动与检查持久化
 
-[应用候选](<../../src/application/tasks/titration-inspection-commit.ts>)按[提交规格](<../spec/titration-inspection-commit.md>)复用原[纯检查](<titration-inspection.md>)，将启动、固定视觉会话及Source/Target或暂停结果合为一次单任务替换。
+[应用候选](<../../src/application/tasks/titration-inspection-commit.ts>)按[提交规格](<../spec/state-projection-commits.md>)复用原[纯检查](<titration-inspection.md>)，将启动、固定视觉会话及Source/Target或暂停结果合为一次单任务替换。
 
 ## 候选与身份
 

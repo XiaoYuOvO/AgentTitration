@@ -1,6 +1,6 @@
 # 加水排液泵候选与精确结算
 
-[WaterPumpReservation](<../../src/application/tasks/water-pump-transition.ts>)已接入排液阀成功后的针筒预留与成功结算候选，遵守[排液泵规格](<../spec/water-pump-transition.md>)。候选包含任务和设备两实体，成功后进入抬针阶段。[泵两实体提交](<pump-effect-commit.md>)负责私存重算和重放，[泵执行器](<water-pump-executor.md>)负责派发和事实结算。服务准入保持全等待和单 UV。
+[WaterPumpReservation](<../../src/application/tasks/water-pump-transition.ts>)已接入排液阀成功后的针筒预留与成功结算候选，遵守[排液泵规格](<../spec/action-water.md>)。候选包含任务和设备两实体，成功后进入抬针阶段。[泵两实体提交](<pump-effect-commit.md>)负责私存重算和重放，[泵执行器](<water-pump-executor.md>)负责派发和事实结算。服务准入保持全等待和单 UV。
 
 ## 固定任务与本次前提
 

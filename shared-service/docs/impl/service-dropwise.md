@@ -1,6 +1,6 @@
 # 单滴加服务受理与后台继续
 
-[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[受理规格](<../spec/service-dropwise.md>)装配单滴加。提供 SingleDropwise 及 dropwise_factory 后，服务使用[完整滴加驱动](<dropwise-driver.md>)，复用真实来源补取、固定分份、原期限和可选后置清洗。
+[服务动作驱动](<../../src/application/service-task-drivers.ts>)按[受理规格](<../spec/action-dropwise.md>)装配单滴加。提供 SingleDropwise 及 dropwise_factory 后，服务使用[完整滴加驱动](<dropwise-driver.md>)，复用真实来源补取、固定分份、原期限和可选后置清洗。
 
 ## 受理与纯检查
 

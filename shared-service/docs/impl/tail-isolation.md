@@ -1,6 +1,6 @@
 # 尾隔离准备与维护记录
 
-[prepareTailQuarantine](<../../src/infrastructure/persistence/tail-quarantine.ts>)从已验证的尾片段来源生成替代段和独立尾证据。准备入口遵守[候选准备规格](<../spec/persistence.md#尾隔离候选准备>)，返回候选引用。代次发布由维护协调器接入。
+[prepareTailQuarantine](<../../src/infrastructure/persistence/tail-quarantine.ts>)从已验证的尾片段来源生成替代段和独立尾证据。准备入口遵守[候选准备规格](<../spec/persistence-and-recovery.md>)，返回候选引用。代次发布由维护协调器接入。
 
 ## 来源认领
 
@@ -20,7 +20,7 @@
 
 ## 新代次与发布候选
 
-[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)从已认定的[发布链来源](<publication-chain.md>)准备新活动段、代次描述和下一发布记录候选。目标与结果遵守[发布候选规格](<../spec/persistence.md#隔离后发布候选准备>)。
+[prepareTailPublication](<../../src/infrastructure/persistence/tail-publication.ts>)从已认定的[发布链来源](<publication-chain.md>)准备新活动段、代次描述和下一发布记录候选。目标与结果遵守[发布候选规格](<../spec/persistence-and-recovery.md>)。
 
 发布读取器私存链尾、历史代次与累计预算。尾隔离准备器用私有 WeakMap 保存完整结果副本。snapshotPreparedTail 提供校验副本。claimPreparedTail 在复制成功后标记已认领。公开副本的修改不影响私存来源。
 

@@ -1,6 +1,6 @@
 # 模拟日志段读取
 
-[SimulationJournalReader](<../../src/infrastructure/persistence/simulation-journal-reader.ts>)从只读文件端口取得原始字节，再交给[日志重放](<journal-replay.md>)恢复实体和索引。段引用及失败行为遵守[有界段读取规格](<../spec/persistence.md#有界日志段读取>)。
+[SimulationJournalReader](<../../src/infrastructure/persistence/simulation-journal-reader.ts>)从只读文件端口取得原始字节，再交给[日志重放](<journal-replay.md>)恢复实体和索引。段引用及失败行为遵守[有界段读取规格](<../spec/persistence-and-recovery.md>)。
 
 ## 读取流程
 

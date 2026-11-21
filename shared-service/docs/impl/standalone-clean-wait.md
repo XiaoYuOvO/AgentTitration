@@ -1,6 +1,6 @@
 # 独立清洗原期限等待
 
-[等待决策](<../../src/application/tasks/standalone-clean-wait.ts>)和[专用执行器](<../../src/application/tasks/standalone-clean-wait-executor.ts>)落实[原期限等待规格](<../spec/standalone-clean-wait.md>)。本次取液进入 Settle 后，入口读取本次保存的 deadline_at，未到期返回剩余时间，到期只更新任务至 DispenseValve。
+[等待决策](<../../src/application/tasks/standalone-clean-wait.ts>)和[专用执行器](<../../src/application/tasks/standalone-clean-wait-executor.ts>)落实[原期限等待规格](<../spec/liquid-path-and-cleaning.md>)。本次取液进入 Settle 后，入口读取本次保存的 deadline_at，未到期返回剩余时间，到期只更新任务至 DispenseValve。
 
 ## 前提、提交与装配
 

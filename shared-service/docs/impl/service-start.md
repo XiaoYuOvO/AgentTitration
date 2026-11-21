@@ -1,6 +1,6 @@
 # 单Start正式服务受理
 
-[服务驱动表](<../../src/application/service-task-drivers.ts>)按[单启动规格](<../spec/service-start.md>)装配具体StartServiceTaskDriver。[ServiceApplication](<../../src/application/service-application.ts>)增加显式start_factory及有限公开错误映射，默认支持集合保持原值。
+[服务驱动表](<../../src/application/service-task-drivers.ts>)按[单启动规格](<../spec/action-start-and-wait.md>)装配具体StartServiceTaskDriver。[ServiceApplication](<../../src/application/service-application.ts>)增加显式start_factory及有限公开错误映射，默认支持集合保持原值。
 
 ## 登记与后台边界
 

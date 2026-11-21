@@ -1,6 +1,6 @@
 # 模拟恢复记录提交与重放
 
-恢复候选通过统一业务写入器保存为 recovery_committed。记录绑定实际事件身份和前驱，刷盘后发布全部实体。契约见[恢复提交规格](<../spec/recovery-state.md#恢复记录与业务提交>)。
+恢复候选通过统一业务写入器保存为 recovery_committed。记录绑定实际事件身份和前驱，刷盘后发布全部实体。契约见[恢复提交规格](<../spec/state-projection-commits.md>)。
 
 ## 契约与身份
 

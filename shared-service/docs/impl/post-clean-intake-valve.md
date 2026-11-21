@@ -1,6 +1,6 @@
 # 添加后置清洗首次取液阀
 
-[后置取液阀发送器](<../../src/application/tasks/post-clean-intake-valve-executor.ts>)按[后置取液阀规格](<../spec/post-clean-intake-valve.md>)承接废液位下针。完整成功后进入 PostClean/aspirate，已送量、已用预算、空针筒及药品库存保持原值。
+[后置取液阀发送器](<../../src/application/tasks/post-clean-intake-valve-executor.ts>)按[后置取液阀规格](<../spec/liquid-path-and-cleaning.md>)承接废液位下针。完整成功后进入 PostClean/aspirate，已送量、已用预算、空针筒及药品库存保持原值。
 
 ## 独立参数与完整依赖
 

@@ -1,6 +1,6 @@
 # 添加首次来源取液阀
 
-[添加取液阀上下文](<../../src/application/actions/add-intake-valve-context.ts>)按[取液阀规格](<../spec/add-intake-valve.md>)承接来源下针后的 valve。成功后父添加进入 Aspirate，传输进入 pump。[添加取液泵](<add-intake-pump.md>)承接实际取液。
+[添加取液阀上下文](<../../src/application/actions/add-intake-valve-context.ts>)按[取液阀规格](<../spec/action-add.md>)承接来源下针后的 valve。成功后父添加进入 Aspirate，传输进入 pump。[添加取液泵](<add-intake-pump.md>)承接实际取液。
 
 ## 当前来源与位置
 

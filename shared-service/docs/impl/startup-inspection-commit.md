@@ -1,6 +1,6 @@
 # 启动检查原子发布与重放
 
-[启动检查提交规格](<../spec/startup-inspection-commit.md>)已接入模拟日志。当前入口只完成可信设备复用、准备不足暂停及其持久化；[ARM端口执行](<startup-arm-executor.md>)准备运动许可后再调用本提交。使能、可靠回零及正式Start服务按后续增量接入。
+[启动检查提交规格](<../spec/state-projection-commits.md>)已接入模拟日志。当前入口只完成可信设备复用、准备不足暂停及其持久化；[ARM端口执行](<startup-arm-executor.md>)准备运动许可后再调用本提交。使能、可靠回零及正式Start服务按后续增量接入。
 
 ## 候选与闭合类型
 

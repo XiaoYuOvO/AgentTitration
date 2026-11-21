@@ -1,6 +1,6 @@
 # 振荡固定起点与持久化往返
 
-[振荡预留](<../../src/application/tasks/shake-position-transition.ts>)按[振荡半程规格](<../spec/shake-transition.md>)把 RACK 往返接入既有定位提交，保存固定起点、停留和循环进度。[进度契约](<../../../contracts/src/action-progress.ts>)的可选 origin_steps 保留旧记录读取能力；Inspect 可建立起点，其他活动阶段缺少起点时拒绝派发。
+[振荡预留](<../../src/application/tasks/shake-position-transition.ts>)按[振荡半程规格](<../spec/action-uv-and-shake.md>)把 RACK 往返接入既有定位提交，保存固定起点、停留和循环进度。[进度契约](<../../../contracts/src/action-progress.ts>)的可选 origin_steps 保留旧记录读取能力；Inspect 可建立起点，其他活动阶段缺少起点时拒绝派发。
 
 ## 构造与阶段
 

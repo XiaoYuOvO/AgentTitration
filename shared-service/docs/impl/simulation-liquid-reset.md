@@ -1,6 +1,6 @@
 # 模拟会话液路重置声明
 
-[声明构造器](<../../src/application/device/prepare-simulation-liquid-reset.ts>)已接入显式空针筒声明，遵守[液路重置规格](<../spec/simulation-liquid-reset.md>)。声明使用 simulation_declared 依据，hardware_verified 保持 false。
+[声明构造器](<../../src/application/device/prepare-simulation-liquid-reset.ts>)已接入显式空针筒声明，遵守[液路重置规格](<../spec/state-projection-commits.md>)。声明使用 simulation_declared 依据，hardware_verified 保持 false。
 
 ## 候选与证据
 
@@ -16,7 +16,7 @@
 
 写入器出队时重新检查私存。同步成功后，设备替换和代次索引一起发布。同步失败沿用存储冻结规则，设备和库存保留旧值。
 
-[记录校验器](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)核对声明事件、服务实例及通信代次。新提交须通过每代次一次的门禁。同内容 commit_id 的重试与重放沿用[持久化幂等规则](<../spec/persistence.md#已验证日志重放>)，保留原索引。
+[记录校验器](<../../src/infrastructure/persistence/simulation-journal-codec.ts>)核对声明事件、服务实例及通信代次。新提交须通过每代次一次的门禁。同内容 commit_id 的重试与重放沿用[持久化幂等规则](<../spec/persistence-and-recovery.md>)，保留原索引。
 
 ## 重放与恢复
 

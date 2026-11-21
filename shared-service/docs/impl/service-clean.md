@@ -1,6 +1,6 @@
 # 单独立清洗服务受理
 
-[应用服务](<../../src/application/service-application.ts>)按[单 Clean 规格](<../spec/service-clean.md>)提供显式 single_clean 能力。装配方同时提供 supported_plans 和 clean_factory；默认能力及正式运行时保持已有装配。
+[应用服务](<../../src/application/service-application.ts>)按[单 Clean 规格](<../spec/liquid-path-and-cleaning.md>)提供显式 single_clean 能力。装配方同时提供 supported_plans 和 clean_factory；默认能力及正式运行时保持已有装配。
 
 ## 受理和执行
 

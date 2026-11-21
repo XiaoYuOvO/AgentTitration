@@ -81,4 +81,4 @@ PLATFORM 的估计步数、单资源的 estimated_steps 和 board_steps 为可�
 
 ## 模拟配置
 
-软件模拟资源、响应时间和故障场景见[共享服务模拟配置](<../../shared-service/docs/spec/configuration.md#at1-软件模拟>)。
+软件模拟资源、响应时间和故障场景见[共享服务模拟配置](<../../shared-service/docs/spec/runtime-and-discovery.md#at1-软件模拟>)。

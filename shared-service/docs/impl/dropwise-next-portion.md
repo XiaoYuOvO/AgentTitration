@@ -1,6 +1,6 @@
 # 滴加下一份准备与排液期限
 
-[下一份候选](<../../src/application/tasks/dropwise-next-portion.ts>)在Interval立即选择Target或Source，沿准备链保留前份截止点。[排液泵上下文](<../../src/application/tasks/dropwise-dispense-pump-context.ts>)在实际排液预留前检查期限，使补取、定位和排队耗时计入间隔。行为按[门控规格](<../spec/dropwise-next-portion.md>)执行。
+[下一份候选](<../../src/application/tasks/dropwise-next-portion.ts>)在Interval立即选择Target或Source，沿准备链保留前份截止点。[排液泵上下文](<../../src/application/tasks/dropwise-dispense-pump-context.ts>)在实际排液预留前检查期限，使补取、定位和排队耗时计入间隔。行为按[门控规格](<../spec/action-dropwise.md>)执行。
 
 ## 下一份捕获与选择
 

@@ -1,6 +1,6 @@
 # 滴加目标准备提交
 
-[提交入口](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)按[目标提交规格](<../spec/dropwise-target-commit.md>)将原份内选量候选保存为单任务提交。直接复用可信内容和补取抬针Done两条入口使用同一准备函数，设备和库存保持原值。
+[提交入口](<../../src/application/tasks/dropwise-lifecycle-draft.ts>)按[目标提交规格](<../spec/state-projection-commits.md>)将原份内选量候选保存为单任务提交。直接复用可信内容和补取抬针Done两条入口使用同一准备函数，设备和库存保持原值。
 
 ## 契约与校验
 

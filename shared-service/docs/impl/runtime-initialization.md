@@ -1,6 +1,6 @@
 # CLI 运行目录初始化
 
-[CLI](<../../src/cli.ts>)的 init 生成真实候选配置、独立模拟快照和用途凭据，再发布首次权威日志。入口遵守[初始化规格](<../spec/configuration.md#m1-初始化文件>)。
+[CLI](<../../src/cli.ts>)的 init 生成真实候选配置、独立模拟快照和用途凭据，再发布首次权威日志。入口遵守[初始化规格](<../spec/runtime-and-discovery.md>)。
 
 ```powershell
 node dist/shared-service/src/cli.js init --runtime "<运行目录>"

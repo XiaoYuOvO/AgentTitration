@@ -1,6 +1,6 @@
 # 清洗定位纯进度提交
 
-[清洗推进入口](<../../src/application/tasks/clean-position-advance.ts>)已将检查、零位移定位和[清洗完成后的父添加推进](<clean-parent-advance.md>)接入写入器。候选遵守[纯进度规格](<../spec/clean-position-advance.md>)。完成后的父进度进入 Source，来源取液驱动另行接入。
+[清洗推进入口](<../../src/application/tasks/clean-position-advance.ts>)已将检查、零位移定位和[清洗完成后的父添加推进](<clean-parent-advance.md>)接入写入器。候选遵守[纯进度规格](<../spec/liquid-path-and-cleaning.md>)。完成后的父进度进入 Source，来源取液驱动另行接入。
 
 ## 决策与装配
 

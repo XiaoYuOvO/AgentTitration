@@ -1,6 +1,6 @@
 # 启动ARM纯预留与成功结算
 
-[启动ARM规格](<../spec/startup-arm-transition.md>)已实现任务、设备双实体候选。当前接口保持纯候选职责，[ARM业务提交](<startup-arm-commit.md>)负责闭合草稿、私存重算及刷盘发布，[端口执行器](<startup-arm-executor.md>)负责实际派发。正式Start服务按后续增量接入。
+[启动ARM规格](<../spec/action-start-and-wait.md>)已实现任务、设备双实体候选。当前接口保持纯候选职责，[ARM业务提交](<startup-arm-commit.md>)负责闭合草稿、私存重算及刷盘发布，[端口执行器](<startup-arm-executor.md>)负责实际派发。正式Start服务按后续增量接入。
 
 ## 共享捕获与预留
 

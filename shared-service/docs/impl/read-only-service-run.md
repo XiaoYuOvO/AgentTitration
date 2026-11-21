@@ -1,6 +1,6 @@
 # 显式只读服务 API
 
-runReadOnlyService 提供显式只读诊断。CLI 的 service run 使用[恢复后的等待服务](<wait-service-run.md>)。两个入口共用[公共生命周期](<../../src/infrastructure/runtime/run-read-only-service.ts>)，遵守[独立启动规格](<../spec/runtime-directory.md#m1-独立启动>)。
+runReadOnlyService 提供显式只读诊断。CLI 的 service run 使用[恢复后的等待服务](<wait-service-run.md>)。两个入口共用[公共生命周期](<../../src/infrastructure/runtime/run-read-only-service.ts>)，遵守[独立启动规格](<../spec/runtime-and-discovery.md>)。
 
 ## 校验与状态
 

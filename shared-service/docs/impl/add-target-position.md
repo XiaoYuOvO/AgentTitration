@@ -1,6 +1,6 @@
 # 添加首次目标管定位
 
-[目标定位上下文](<../../src/application/actions/add-target-position.ts>)按[目标定位规格](<../spec/add-target-position.md>)承接 Target/lift。定位依次推进 move、lower 和 valve，父阶段保持 Target。[目标排液阀](<add-dispense-valve.md>)及[目标排液泵](<add-dispense-pump.md>)承接实际排液。[连续排液驱动](<add-dispense-driver.md>)串联定位至安全抬针。
+[目标定位上下文](<../../src/application/actions/add-target-position.ts>)按[目标定位规格](<../spec/action-add.md>)承接 Target/lift。定位依次推进 move、lower 和 valve，父阶段保持 Target。[目标排液阀](<add-dispense-valve.md>)及[目标排液泵](<add-dispense-pump.md>)承接实际排液。[连续排液驱动](<add-dispense-driver.md>)串联定位至安全抬针。
 
 ## 本批内容与预算
 

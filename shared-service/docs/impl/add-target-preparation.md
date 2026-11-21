@@ -1,6 +1,6 @@
 # 添加首次目标批次准备
 
-[目标准备上下文](<../../src/application/tasks/add-target-context.ts>)按[目标准备规格](<../spec/add-target-preparation.md>)承接 Aspirate/done。准备只替换任务，生成 Target/lift，并预留已吸入本批脉冲的目标预算。[目标管定位](<add-target-position.md>)承接 Target/lift，实际排液随后接入。
+[目标准备上下文](<../../src/application/tasks/add-target-context.ts>)按[目标准备规格](<../spec/action-add.md>)承接 Aspirate/done。准备只替换任务，生成 Target/lift，并预留已吸入本批脉冲的目标预算。[目标管定位](<add-target-position.md>)承接 Target/lift，实际排液随后接入。
 
 ## 当前前提与候选
 

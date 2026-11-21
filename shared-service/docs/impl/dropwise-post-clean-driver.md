@@ -1,6 +1,6 @@
 # 滴加后置连续驱动与父装配实现
 
-本实现遵守[连续驱动规格](<../spec/dropwise-post-clean-driver.md>)及[完整滴加规格](<../spec/dropwise-driver.md>)。后置子驱动复用原清洗核心，父驱动在正次数液路Done后才提交Complete，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
+本实现遵守[连续驱动规格](<../spec/liquid-path-and-cleaning.md>)及[完整滴加规格](<../spec/action-dropwise.md>)。后置子驱动复用原清洗核心，父驱动在正次数液路Done后才提交Complete，正式装配见[滴加运行会话](<runtime-dropwise-service.md>)。
 
 ## 具体范围与核心复用
 

@@ -1,6 +1,6 @@
 # 添加检查与阶段选择
 
-[添加检查](<../../src/application/actions/add-inspection.ts>)通过空针筒门禁选择前置清洗或来源定位。接口遵守[添加检查规格](<../spec/add-inspection.md>)。完整添加驱动仍待接入，正式服务保持当前计划子集。
+[添加检查](<../../src/application/actions/add-inspection.ts>)通过空针筒门禁选择前置清洗或来源定位。接口遵守[添加检查规格](<../spec/action-add.md>)。完整添加驱动仍待接入，正式服务保持当前计划子集。
 
 ## 上下文与决策
 

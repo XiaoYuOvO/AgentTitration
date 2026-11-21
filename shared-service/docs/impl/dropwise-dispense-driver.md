@@ -1,6 +1,6 @@
 # 滴加目标连续排液与等待续接
 
-[DropwiseDispenseDriver](<../../src/application/tasks/dropwise-dispense-driver.ts>)按[连续排液规格](<../spec/dropwise-dispense-driver.md>)将已准备目标传输从Target/Lift推进到Dispense/Done。泵阶段未到原期限时返回Waiting，到期继续实际排液和安全抬针。父动作和批次交接仍由原收尾提交负责。
+[DropwiseDispenseDriver](<../../src/application/tasks/dropwise-dispense-driver.ts>)按[连续排液规格](<../spec/action-dropwise.md>)将已准备目标传输从Target/Lift推进到Dispense/Done。泵阶段未到原期限时返回Waiting，到期继续实际排液和安全抬针。父动作和批次交接仍由原收尾提交负责。
 
 ## 受控上下文
 

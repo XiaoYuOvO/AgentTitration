@@ -1,6 +1,6 @@
 # 加水定位单元执行器
 
-[WaterPositionExecutor](<../../src/application/tasks/water-position-executor.ts>)已接入单次 MXY/MZ 的预留、派发与成功结算。执行顺序遵守[定位执行器规格](<../spec/water-position-executor.md>)。[完整加水驱动](<water-driver.md>)已串联定位、阀和取排液，正式受理见[运行会话](<runtime-water-service.md>)。
+[WaterPositionExecutor](<../../src/application/tasks/water-position-executor.ts>)已接入单次 MXY/MZ 的预留、派发与成功结算。执行顺序遵守[定位执行器规格](<../spec/action-water.md>)。[完整加水驱动](<water-driver.md>)已串联定位、阀和取排液，正式受理见[运行会话](<runtime-water-service.md>)。
 
 ## 执行与发布
 

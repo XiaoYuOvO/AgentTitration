@@ -1,6 +1,6 @@
 # 添加来源取液连续驱动
 
-[AddIntakeDriver](<../../src/application/tasks/add-intake-driver.ts>)按[来源取液规格](<../spec/add-intake-driver.md>)串联定位、查询、切阀、取液和安全抬针。入口承接已准备的 Source/Lift，返回未完成父添加及 Aspirate/Done。
+[AddIntakeDriver](<../../src/application/tasks/add-intake-driver.ts>)按[来源取液规格](<../spec/action-add.md>)串联定位、查询、切阀、取液和安全抬针。入口承接已准备的 Source/Lift，返回未完成父添加及 Aspirate/Done。
 
 ## 上下文与装配
 

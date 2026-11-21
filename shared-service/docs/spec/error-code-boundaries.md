@@ -4,7 +4,7 @@
 
 本规格落实[内部错误码要求](<../intent/005-error-code-boundaries.md>)，遵守[领域模型](<../../../docs/spec/typescript-domain-model.md>)的领域划分与单向依赖。
 
-本轮保持错误对象结构、现有技术值和 HTTP 状态。内部精确类型可以赋给开放载体；开放载体不得反向证明任意字符串属于某个枚举。
+内部产生的错误使用枚举或有限联合。外部错误保留协议值、HTTP 状态及原始诊断。
 
 ## 类型归属
 
@@ -19,9 +19,9 @@
 | API 工厂 | 通常接 ApiErrorCode；服务应用工厂另接 ServicePreparationErrorCode |
 | 客户端与 CLI | 本地客户端异常接客户端码或发现码；CLI 使用自身错误类型和 CliErrorCode，输出格式保持原样 |
 | 视觉校验 | 固定业务问题的辅助参数使用已有 VisionResourceCode；通用问题列表保持开放汇总 |
-| 文件会话 | readSessionFault.code 接 ReadSessionErrorCode；路径错误在进入会话域前显式映射 |
-| 原生文件操作 | Win32 调用名、本地检查名、NT 故障操作与写入兜底码使用平台实现可共享的有限类型 |
-| 候选文件 | 本地错误使用 CandidateErrorCode；阶段包括基础阶段及发布前后验证阶段 |
+| 文件会话 | 文件会话错误使用平台错误枚举；路径错误在接收边界映射 |
+| 原生文件操作 | Win32 调用名与平台本地检查码分别建模；Node.js 文件系统错误保留原始系统码 |
+| 临时发布文件 | 本地错误使用持久化模块的错误枚举；创建、写入、同步、发布及读取失败可分别诊断 |
 | 日志写入器 | 本地错误使用所属枚举；本地故障阶段只包含 sequence、append、sync |
 
 枚举放在拥有该概念的层。平台实现共享类型可放在平台内部公共模块；ports 和 contracts 继续接收开放汇总，不导入基础设施或任务实现枚举。保持 VERSION_CONFLICT 与 version_conflict 的领域和值差异。
@@ -40,30 +40,14 @@ CLI 与基础设施分别拥有错误类。最终格式化同时识别本地客�
 
 ## 平台与持久化
 
-原生操作名由项目调用点选定，可以闭合。Win32CallError.code 来自 GetLastError，继续使用 number。NTSTATUS、DOS 码和平台原始诊断继续开放。
+Win32 调用名和平台自身产生的校验错误按所属枚举保存。GetLastError 返回的系统码保留数值，Node.js 文件异常保留系统提供的错误码。文件会话回执区分具体操作、故障阶段和写入结果，见[Windows 平台适配](<windows-platform.md#故障与退出>)。
 
-文件会话的故障 operation 来自请求操作、会话技术操作、后端方法及 NT 故障操作。故障 phase 与会话生命周期 ReadSessionPhase、证据阶段 ReadEvidencePhase 分开建模。
-
-readSessionFault 返回精确的会话故障类型。原生写入故障可以绕过该工厂进入 Worker 响应，故共享 FaultSchema 的 code、operation、phase 继续承接开放 PlatformFault。不能把该 Schema 仅收窄为 ReadSessionErrorCode。
-
-CandidateError.code、StorageFault.code 和 PlatformFault.code 继续承接原有平台透传值。本地构造入口使用枚举；处理本地码与平台透传码的混合工厂保留开放参数。不得以 Enum | string 声称已经收紧。
-
-候选文件的基础阶段为 prepare、create、append、sync、publish、open、read、verify、close。验证失败只产生 open、read、verify、close。发布前后阶段通过静态映射转换，覆盖 pre_publish_ 和 post_publish_ 对应结果。组合过程仍使用有限类型。
-
-候选关闭异常合成的平台故障沿用现有 file_port_threw 值。该码由平台故障构造职责提供，避免平台依赖持久化枚举。
-
-NT backend_invalidated.reason 继续保存诊断文本，不增加无实际分派需求的失效类别。ProcessPort.code 本轮保持开放；稳定分类在实现启动器时再确定。
+临时发布文件与权威日志均可能传递平台错误。内部产生点使用所属模块的错误类型，公共 PlatformFault、StorageFault 及进程诊断保留外部来源。存储写入故障区分序号分配、追加和同步；文件关闭失败单独记录。
 
 ## 自动检查
 
-npm run lint 增加错误边界检查。检查覆盖 code、error_code 及错误模型的机器原因、操作和阶段声明。内部失败返回、阻塞记录和构造辅助函数也必须保留精确类型。
+工程检查核对错误类型的开放边界。检查覆盖 code、error_code 及错误模型的机器原因、操作和阶段声明。内部失败返回、阻塞记录和构造辅助函数也必须保留精确类型。
 
 检查用声明位置及类型事实区分内部产生点与开放边界。允许范围明确记录公共载体、协议接收字段、系统原始码、诊断文本和混合透传工厂的原因。新增开放声明必须经过语义审阅；未知声明不能自动获得豁免。
 
 规则必须拒绝已确认内部参数或字段放宽为 string，以及相应闭合集合中的裸字面量。已有枚举检查继续覆盖成员引用。规则不把任意出现字符串的 message、JSON 或第三方 keyword 当成内部错误枚举。
-
-## 验证与交付
-
-按设备与模拟、平台与持久化、任务与客户端分组验证。每组先完成类型检查，再运行受影响关键测试。自动检查另覆盖内部放宽、合法开放边界与独立格式断言。
-
-最终执行 lint、构建及 Schema 生成，并核对公开错误接收、平台透传和 UV HTTP 状态。每项关键功能最多验证 3 轮。完成后同步实现说明并提交代码，等待人工复审。

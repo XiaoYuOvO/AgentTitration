@@ -1,6 +1,6 @@
 # 模拟双泵 PAR
 
-[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)使用 ParallelPumpHandler 接入针筒与水泵组合。行为遵守[双泵规格](<../spec/simulated-pump-parallel.md>)，成员顺序由原命令 Schema 保证。
+[模拟 Pico](<../../src/infrastructure/simulation/simulated-pico.ts>)使用 ParallelPumpHandler 接入针筒与水泵组合。行为遵守[双泵规格](<../spec/simulated-device.md>)，成员顺序由原命令 Schema 保证。
 
 ## 受理与执行
 

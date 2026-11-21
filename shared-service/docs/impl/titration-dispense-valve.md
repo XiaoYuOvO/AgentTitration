@@ -1,6 +1,6 @@
 # 滴定目标排液阀实现
 
-按[目标排液阀规格](<../spec/titration-dispense-valve.md>)承接Target/Valve，完整成功后发布Vision/Done。切阀保持零选量和零预算占用、固定视觉会话和项目资源、针筒内容和来源库存，空窗口由后续视觉绑定及就绪流程接续。
+按[目标排液阀规格](<../spec/action-titrate.md>)承接Target/Valve，完整成功后发布Vision/Done。切阀保持零选量和零预算占用、固定视觉会话和项目资源、针筒内容和来源库存，空窗口由后续视觉绑定及就绪流程接续。
 
 ## 代码入口
 

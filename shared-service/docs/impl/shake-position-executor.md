@@ -1,6 +1,6 @@
 # 振荡正式单元派发
 
-[ShakePositionExecutor](<../../src/application/tasks/shake-position-executor.ts>)通过固定的振荡身份范围复用[PositionExecutor](<../../src/application/tasks/position-executor.ts>)，遵守[振荡执行器规格](<../spec/shake-position-executor.md>)。往程、回程和停留推进沿用[持久化往返](<shake-transition.md>)的固定起点及私存结算。
+[ShakePositionExecutor](<../../src/application/tasks/shake-position-executor.ts>)通过固定的振荡身份范围复用[PositionExecutor](<../../src/application/tasks/position-executor.ts>)，遵守[振荡执行器规格](<../spec/action-uv-and-shake.md>)。往程、回程和停留推进沿用[持久化往返](<shake-transition.md>)的固定起点及私存结算。
 
 ## 身份与发送
 

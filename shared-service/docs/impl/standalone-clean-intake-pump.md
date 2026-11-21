@@ -1,6 +1,6 @@
 # 独立清洗首次取液与原期限
 
-[专用上下文](<../../src/application/tasks/standalone-clean-intake-pump-context.ts>)、[三实体预留与结算](<../../src/application/tasks/standalone-clean-intake-pump-transition.ts>)和[执行器](<../../src/application/tasks/standalone-clean-intake-pump-executor.ts>)落实[首次取液规格](<../spec/standalone-clean-intake-pump.md>)，首次 Aspirate 完整成功后进入 Settle，保存原截止时间。
+[专用上下文](<../../src/application/tasks/standalone-clean-intake-pump-context.ts>)、[三实体预留与结算](<../../src/application/tasks/standalone-clean-intake-pump-transition.ts>)和[执行器](<../../src/application/tasks/standalone-clean-intake-pump-executor.ts>)落实[首次取液规格](<../spec/liquid-path-and-cleaning.md>)，首次 Aspirate 完整成功后进入 Settle，保存原截止时间。
 
 ## 上下文与发布
 

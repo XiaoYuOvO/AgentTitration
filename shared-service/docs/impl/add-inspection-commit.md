@@ -1,6 +1,6 @@
 # 添加启动与检查持久化
 
-[检查提交入口](<../../src/application/tasks/add-inspection-commit.ts>)按[提交规格](<../spec/add-inspection-commit.md>)原子保存添加启动和检查结果。入口只生成任务替换候选，设备发送仍由后续阶段执行器负责。
+[检查提交入口](<../../src/application/tasks/add-inspection-commit.ts>)按[提交规格](<../spec/state-projection-commits.md>)原子保存添加启动和检查结果。入口只生成任务替换候选，设备发送仍由后续阶段执行器负责。
 
 ## 任务启动与决策
 

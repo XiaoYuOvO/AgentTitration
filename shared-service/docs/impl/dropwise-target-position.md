@@ -1,6 +1,6 @@
 # 滴加目标定位
 
-[目标上下文](<../../src/application/actions/dropwise-target-context.ts>)和[定位决策](<../../src/application/actions/dropwise-target-position.ts>)按[目标定位规格](<../spec/dropwise-target-position.md>)承接 Target/lift，依次完成抬针、目标平移和下针，进入 Target/valve。预算预留、份进度、可信针筒内容和来源库存保持原值。
+[目标上下文](<../../src/application/actions/dropwise-target-context.ts>)和[定位决策](<../../src/application/actions/dropwise-target-position.ts>)按[目标定位规格](<../spec/action-dropwise.md>)承接 Target/lift，依次完成抬针、目标平移和下针，进入 Target/valve。预算预留、份进度、可信针筒内容和来源库存保持原值。
 
 ## 份量、预算及内容
 

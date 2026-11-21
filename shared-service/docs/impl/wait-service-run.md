@@ -1,6 +1,6 @@
 # 恢复后的独立软件等待服务
 
-CLI 的 service run 调用[runService](<../../src/infrastructure/runtime/run-read-only-service.ts>)。服务先恢复日志，再提供软件等待和已提交状态查询。行为遵守[等待服务规格](<../spec/runtime-wait-service.md>)。
+CLI 的 service run 调用[runService](<../../src/infrastructure/runtime/run-read-only-service.ts>)。服务先恢复日志，再提供软件等待和已提交状态查询。行为遵守[等待服务规格](<../spec/runtime-and-discovery.md>)。
 
 ## 应用装配与能力
 

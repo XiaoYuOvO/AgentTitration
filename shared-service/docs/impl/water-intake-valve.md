@@ -1,6 +1,6 @@
 # 固定水源取液阀切换
 
-[取排液阀上下文](<../../src/application/actions/water-valve-context.ts>)接入[取液阀规格](<../spec/water-intake-valve.md>)。已发布的 source/valve 通过原阀执行器进入 aspirate/pump。预算、库存和针筒内容保持原值。
+[取排液阀上下文](<../../src/application/actions/water-valve-context.ts>)接入[取液阀规格](<../spec/action-water.md>)。已发布的 source/valve 通过原阀执行器进入 aspirate/pump。预算、库存和针筒内容保持原值。
 
 ## 方向与前提
 

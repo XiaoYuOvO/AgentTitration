@@ -1,6 +1,6 @@
 # 滴定补取来源机械链实现
 
-按[补取来源规格](<../spec/titration-refill-source.md>)将Refill/Lift接入原来源定位、新鲜查询、取液阀、针筒取液与取液后抬针。成功后父保持Refill，来源传输进入Done，等待返回目标准备。
+按[补取来源规格](<../spec/action-titrate.md>)将Refill/Lift接入原来源定位、新鲜查询、取液阀、针筒取液与取液后抬针。成功后父保持Refill，来源传输进入Done，等待返回目标准备。
 
 ## 代码入口
 

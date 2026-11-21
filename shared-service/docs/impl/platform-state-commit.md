@@ -1,6 +1,6 @@
 # 平台与三轴状态的持久化
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)把本次平台汇总、三轴明细及能力观测转为设备更新。行为遵守[平台投影规格](<../spec/platform-state-commit.md>)。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)把本次平台汇总、三轴明细及能力观测转为设备更新。行为遵守[平台投影规格](<../spec/state-projection-commits.md>)。
 
 ## 契约与分派
 

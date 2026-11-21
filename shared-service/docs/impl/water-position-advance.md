@@ -1,6 +1,6 @@
 # 加水定位零位移推进
 
-[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标且参与轴停止已确认时，任务继续下一子阶段。候选遵守[零位移规格](<../spec/water-position-advance.md>)，服务装配见[单加水运行会话](<runtime-water-service.md>)。
+[候选准备函数](<../../src/application/tasks/water-position-advance.ts>)将零位移定位决策接入任务提交。当前位置满足目标且参与轴停止已确认时，任务继续下一子阶段。候选遵守[零位移规格](<../spec/action-water.md>)，服务装配见[单加水运行会话](<runtime-water-service.md>)。
 
 ## 候选与执行入口
 

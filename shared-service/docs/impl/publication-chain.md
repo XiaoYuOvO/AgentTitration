@@ -1,6 +1,6 @@
 # 连续发布链读取
 
-[文件链解析器](<../../src/infrastructure/persistence/read-publication-chain.ts>)验证初始入口、连续发布记录和全部代次描述，再将链尾交给日志装配。格式、预算与保留规则见[连续不可变发布记录规格](<../spec/publication-chain.md>)。
+[文件链解析器](<../../src/infrastructure/persistence/read-publication-chain.ts>)验证初始入口、连续发布记录和全部代次描述，再将链尾交给日志装配。格式、预算与保留规则见[连续不可变发布记录规格](<../spec/persistence-and-recovery.md>)。
 
 ## 编码与游标
 

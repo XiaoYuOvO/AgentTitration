@@ -1,6 +1,6 @@
 # 滴定首次来源准备实现
 
-[受控上下文](<../../src/application/tasks/titration-intake-context.ts>)与[纯候选](<../../src/application/tasks/titration-intake-preparation.ts>)按[来源准备规格](<../spec/titration-intake-preparation.md>)承接原检查发布的首Source。初值与资源门禁复用原TitrationInspectionContext；临时Inspect投影只作纯校验，原Source、固定会话及预算保持原值。
+[受控上下文](<../../src/application/tasks/titration-intake-context.ts>)与[纯候选](<../../src/application/tasks/titration-intake-preparation.ts>)按[来源准备规格](<../spec/action-titrate.md>)承接原检查发布的首Source。初值与资源门禁复用原TitrationInspectionContext；临时Inspect投影只作纯校验，原Source、固定会话及预算保持原值。
 
 ## 选量与进度
 

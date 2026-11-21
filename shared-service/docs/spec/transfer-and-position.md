@@ -6,6 +6,12 @@
 
 十进制坐标先转为定点整数，网格合成后按各轴方向和标定一次量化。半步远离零取整，目标须在行程内；正下针深度须至少为一步。零深度保持零。单位与量化见[数值契约](<../../../docs/spec/numeric-contract.md>)。
 
+## Axis
+
+每份固定快照按 X、Y、Z、CAMERA 装配四个具体 Axis 对象。轴对象绑定只读的换算比例、方向及包含端点的行程。parseCoordinate 把最多六位小数的坐标转为 bigint；validatePosition 接收该定点整数并产生目标脉冲。ZAxis.validateDepth 另检查下针深度，正深度不足一步报告 ZERO_STEPS。
+
+成功结果携带量化值。失败结果包含 INVALID_PRECISION、ZERO_STEPS 或 OUT_OF_RANGE，可附 requested_scaled_coordinate、target_steps 和行程边界。布局与计划按原输入字段补充问题路径。引用有歧义时仍可核对独立坐标的精度。
+
 ## 设备阶段
 
 | 位置阶段 | 条件与推进 |

@@ -1,6 +1,6 @@
 # 固定水源针筒取液候选
 
-[WaterIntakePumpReservation](<../../src/application/tasks/water-intake-pump-transition.ts>)按[针筒取液规格](<../spec/water-intake-pump.md>)构造三实体候选。预留增加来源库存占用，完整成功后扣库存并增加针筒余量。目标管预算与累计已送量保持原值。
+[WaterIntakePumpReservation](<../../src/application/tasks/water-intake-pump-transition.ts>)按[针筒取液规格](<../spec/action-water.md>)构造三实体候选。预留增加来源库存占用，完整成功后扣库存并增加针筒余量。目标管预算与累计已送量保持原值。
 
 ## 本次受控前提
 

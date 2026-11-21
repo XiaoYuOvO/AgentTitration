@@ -1,6 +1,6 @@
 # 管理 XY/Z 运动结果的持久化
 
-[状态构造](<../../src/application/device/prepare-device-state.ts>)接入 XyMotionProjector 与 ZMotionProjector。两类终态遵守[运动投影规格](<../spec/platform-motion-commit.md>)，继续使用 observe 提交及原队列。
+[状态构造](<../../src/application/device/prepare-device-state.ts>)接入 XyMotionProjector 与 ZMotionProjector。两类终态遵守[运动投影规格](<../spec/state-projection-commits.md>)，继续使用 observe 提交及原队列。
 
 ## 构造与版本
 

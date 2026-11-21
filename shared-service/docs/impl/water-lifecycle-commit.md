@@ -1,6 +1,6 @@
 # 加水生命周期提交与重放
 
-[生命周期草稿](<../../src/application/tasks/water-lifecycle-draft.ts>)已接入余液批次、取液准备及父完成提交，遵守[生命周期提交规格](<../spec/water-lifecycle-commit.md>)。私存重算后，准备只发布任务，完成同时发布任务和设备。服务受理和正式会话已接入，见[单加水装配](<runtime-water-service.md>)。
+[生命周期草稿](<../../src/application/tasks/water-lifecycle-draft.ts>)已接入余液批次、取液准备及父完成提交，遵守[生命周期提交规格](<../spec/state-projection-commits.md>)。私存重算后，准备只发布任务，完成同时发布任务和设备。服务受理和正式会话已接入，见[单加水装配](<runtime-water-service.md>)。
 
 ## 闭合契约与应用入口
 
