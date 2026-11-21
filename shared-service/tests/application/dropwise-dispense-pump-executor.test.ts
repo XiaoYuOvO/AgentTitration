@@ -17,7 +17,7 @@ import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/primit
 import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { WaterPumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { dropwiseDispensePumpRuntime as setup } from "../fixtures/dropwise-dispense-pump.js";
@@ -143,8 +143,8 @@ describe("滴加份内实际排液发送与持久化", () => {
           return { status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict, message: "Hold dropwise pump settlement." }; } return env.writer.commit(candidate); },
       } });
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable }); expect(captured).toHaveLength(1); expectReserved(env, before);
-      const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
-        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "2" }], inflight_unit: { operation_id: request.execution_identity.operation_id } });

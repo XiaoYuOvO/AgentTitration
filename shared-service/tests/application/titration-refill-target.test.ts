@@ -28,7 +28,7 @@ import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor }
 import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { captureRefillTarget as capture, refillTargetCursor as cursor, refillTargetExecutionRequest as executionRequest,
   refillTargetInput as input, refillTargetInventories as inventories, refillTargetParent as parent,
@@ -370,9 +370,9 @@ describe("滴定补取返回目标与机械就绪", () => {
       refill_request: { phase: RefillRequestPhase.Ready }, transfer_progress: { stage: TransferStage.Done } } });
     expectReplay(env, prefix);
     const replay = replayVisionObservation(env, prefix.bytes, 2), files = new MemoryJournalFiles(), segment = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
       last_durable_boundary: replay.status().last_verified_boundary, service_instance_id: randomUUID(), segment_id: segment,
-      enable_simulation_commits: true, recovery_source: replay.sealForRecovery() });
+      enable_simulation_commits: true, recovery_source: replay.finalizeForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(),
       now_ms: Math.max(Date.now(), Date.parse(prefix.current.task.value.updated_at)) + 10000 })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(prefix.current.task.entity_id)!, device = writer.readDevice(prefix.current.device.entity_id)!, bytes = Buffer.from(files.bytes);

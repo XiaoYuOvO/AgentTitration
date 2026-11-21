@@ -19,7 +19,7 @@ import { prepareTitrationTargetCommit } from "../../src/application/tasks/titrat
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { publishedPositionAnchor } from "../../src/infrastructure/persistence/business-position-anchor.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -191,7 +191,7 @@ describe("滴定首次目标准备提交", () => {
       }
       expect(() => prepareTitrationTargetCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: randomUUID(), transfer_node_id: randomUUID(), correlation: {} }))
         .toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));
-      const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+      const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0);
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
@@ -203,8 +203,8 @@ describe("滴定首次目标准备提交", () => {
     try {
       const stale = draft(env); if (prepared) expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
       const before = views(env), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!;
       expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, progress: before.task.value.progress, budgets: [{ used_steps: "0", reserved_steps: "0" }] });

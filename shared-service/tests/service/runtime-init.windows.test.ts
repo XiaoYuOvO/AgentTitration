@@ -14,7 +14,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import { CandidatePreparations, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
+import { AtomicFilePublisher, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { validateSimulationSnapshotInput } from "../../src/infrastructure/simulation/snapshot-validation.js";
 
@@ -88,7 +88,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
       expect(reader.readDevice(config.value.data.simulation_device_id)?.value).toMatchObject({ comm_state: "UNSYNCED", armed: { knowledge: "unknown" } });
       for (const source of simulation.value.sources) expect(reader.readInventory(source.source_id)?.value.knowledge).toBe("known");
       const candidate = `journal/publications/.candidate-${randomUUID()}.json`, bytes = Buffer.from("{}\n");
-      const prepared = await new CandidatePreparations(started.value).prepare(candidate, bytes);
+      const prepared = await new AtomicFilePublisher(started.value).prepare(candidate, bytes);
       expect(prepared.status).toBe(CandidatePreparationStatus.Prepared);
       expect(await readFile(join(runtime, candidate))).toEqual(bytes);
     } finally {

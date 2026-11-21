@@ -15,7 +15,7 @@ import type { SimulationValveEffectDraft } from "../../../contracts/src/simulati
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { WaterIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
@@ -149,7 +149,7 @@ describe("清洗排液阀", () => {
       const contents = structuredClone(original), path = contents.changes[1].replacement.value.liquid_path;
       if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required."); Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "1", denominator: "1" });
       for (const draft of [next, contents]) expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes);
-      const source = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+      const source = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(4191), segment_id: fixtureId(4192), enable_simulation_commits: true, recovery_source: source });
       expect((await writer.commitRecovery({ recovery_event_id: fixtureId(4193), commit_id: fixtureId(4194), operation_id: fixtureId(4195), now_ms: env.deadline })).status).toBe(WriteStatus.Durable);
       const recovered = Buffer.from(files.bytes); expect((await writer.commit(original)).status).toBe(WriteStatus.Rejected); expect(files.bytes).toEqual(recovered);
@@ -263,7 +263,7 @@ describe("清洗原期限等待", () => {
     try {
       const request = env.waitRequest(), decision = prepareCleanWait(env.waitInput(env.deadline), request.commit_id, { operation_id: request.operation_id });
       if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait required.");
-      const source = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+      const source = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(4092), segment_id: fixtureId(4093),
         enable_simulation_commits: true, recovery_source: source });
       expect((await writer.commitRecovery({ recovery_event_id: fixtureId(4094), commit_id: fixtureId(4095), operation_id: fixtureId(4096), now_ms: env.deadline })).status).toBe(WriteStatus.Durable);

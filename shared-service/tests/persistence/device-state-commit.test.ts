@@ -19,7 +19,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { prepareDeviceStateOperation } from "../../src/application/device/prepare-device-state-operation.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -52,7 +52,7 @@ const idleStop: Extract<DeviceStateObservation, { kind: ObservationKind.Terminal
     target_operation: ResultPresence.None, target_phase: ResultPresence.None, target_result_code: ResultPresence.None, target_data: null } } };
 async function setup(initialDevice?: ReturnType<typeof createActionContext>["device"], recover = true) {
   const base = createActionContext(), files = new MemoryJournalFiles();
-  const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(), service_instance_id: instance,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(), service_instance_id: instance,
     segment_id: segment, storage_epoch: 1, initial_offset: 0, last_durable_boundary: null, enable_simulation_commits: true });
   expect((await writer.commit({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(903), correlation: { operation_id: fixtureId(904) },
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: true,

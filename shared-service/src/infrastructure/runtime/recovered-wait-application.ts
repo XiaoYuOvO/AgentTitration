@@ -25,7 +25,7 @@ import { RuntimeRecoveryCode, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from
 import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 import { ReadOnlyApplicationHost, RuntimeApplicationHost, RuntimeApplicationStartup, RuntimeApplicationStartupError } from "./runtime-service-application.js";
 import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime-service-application.js";
-import { RuntimeWaitClock } from "./runtime-wait-clock.js";
+import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeLayoutCursor } from "./runtime-layout-cursor.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
@@ -58,10 +58,10 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
     clean_factory: ({ store }) => new StandaloneCleanDriver({ ...options, store }),
   };
 }
-class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
+class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
   override readonly application: ServiceApplication;
-  private readonly clock = new RuntimeWaitClock();
+  private readonly clock = new RuntimeClock();
   private readonly shutdown = new AbortController();
   private enabled = false;
   private readonly supportedPlans: readonly SupportedPlan[];
@@ -79,7 +79,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       SupportedPlan.SingleWater, SupportedPlan.SingleAdd, SupportedPlan.SingleShake, SupportedPlan.SingleClean,
       SupportedPlan.SingleDropwise, SupportedPlan.SingleStart, SupportedPlan.WaitWaterSequence, ...(visionPort ? [SupportedPlan.SingleTitrate] : [])]);
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
-      store: { ...input.store, status: () => writer.status(),
+      store: { ...input.store, readTask: writer.peekTask.bind(writer), readDevice: writer.peekDevice.bind(writer), readInventory: writer.peekInventory.bind(writer), status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
         resumeTitrationWindow: writer.resumeTitrationWindow.bind(writer), reviseAndResumeTitration: writer.reviseAndResumeTitration.bind(writer),
         readLatestVisionWindow: writer.readLatestVisionWindow.bind(writer), readTitrationSegment: writer.readTitrationSegment.bind(writer),
@@ -125,8 +125,8 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
               through_record_hash: last_durable_boundary?.record_hash ?? GENESIS_HASH } };
         } }),
       ...factories,
-      context: () => ({ device: writer.readDevice(config.data.simulation_device_id)!,
-        inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!), facts: [] }) });
+      context: () => ({ device: writer.peekDevice(config.data.simulation_device_id)!,
+        inventories: snapshot.sources.map(source => writer.peekInventory(source.source_id)!), facts: [] }) });
   }
   private checkShutdown(): ApiError | null {
     const { writer, configuration } = this.recovery;
@@ -140,9 +140,9 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
         device_id, active_id: system.active_id, active_count: system.active_count, active_control_id: system.active_control_id,
       } };
     }
-    const device = writer.readDevice(device_id);
+    const device = writer.peekDevice(device_id);
     const sources = configuration.snapshot.sources.filter(({ source_id }) => {
-      const inventory = writer.readInventory(source_id);
+      const inventory = writer.peekInventory(source_id);
       return !inventory || inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0;
     }).map(({ source_id }) => source_id);
     if (!device || device.value.unresolved_effects.length > 0 || sources.length > 0) {
@@ -176,16 +176,16 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
       capabilities: { plan_preview: true, task_submit: this.writable(), task_read: true, request_read: true, supported_plans: [...this.supportedPlans] } };
   }
 }
-export class RecoveredWaitApplicationStartup extends RuntimeApplicationStartup {
+export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
-    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1 });
+    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority });
     if (recovered.status === RuntimeRecoveryStatus.Ready) {
       const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
-      const blocked = writer.unfinishedTaskIds().length > 0 || writer.readDevice(device_id)!.value.unresolved_effects.length > 0
-        || configuration.snapshot.sources.some(source => { const inventory = writer.readInventory(source.source_id)!;
+      const blocked = writer.unfinishedTaskIds().length > 0 || writer.peekDevice(device_id)!.value.unresolved_effects.length > 0
+        || configuration.snapshot.sources.some(source => { const inventory = writer.peekInventory(source.source_id)!;
           return inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0; });
       const device = blocked ? null : await RuntimeSimulatedDevice.start({ writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot });
-      try { return new RecoveredWaitApplicationHost(context, recovered, device); }
+      try { return new RecoveredServiceApplicationHost(context, recovered, device); }
       catch (cause) { await device?.close(); throw cause; }
     }
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);

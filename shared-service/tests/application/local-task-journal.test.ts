@@ -18,7 +18,7 @@ import type { LocalTaskOperation } from "../../src/application/tasks/actions/loc
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createActionContext, fixtureId, waitAction } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
@@ -40,7 +40,7 @@ async function setup() {
     [JournalEventType.ProtocolRegistered, createValidator(RegisteredRecordSchema)],
   ]));
   let event = 0;
-  const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_local_task_commits: true,
     event_id: () => fixtureId(6000 + ++event), recorded_at: () => new Date(clock.now_ms).toISOString() });
   const base = createActionContext().task;
@@ -96,7 +96,7 @@ describe("真实日志写入器与等待任务调用路径", () => {
     expect(log.map((record) => record.record_seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(log.map((record) => record.event_type)).toEqual([JournalEventType.TaskAccepted, "task_control_committed", "effect_committed",
       "protocol_registered", "task_control_committed", "task_control_committed", "task_control_committed"]);
-    for (const record of log) if (record.event_type !== "protocol_registered") expect(validateBusiness(record).valid).toBe(true);
+    for (const record of log) if (record.event_type !== JournalEventType.ProtocolRegistered) expect(validateBusiness(record).valid).toBe(true);
     expect(log[2]?.payload).toMatchObject({ phase: "progress", operation: "advance" });
     const last = validateBusiness(log.at(-1));
     if (!last.valid) throw new Error("缺少合格业务记录。");

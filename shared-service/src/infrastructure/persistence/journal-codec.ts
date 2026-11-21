@@ -6,7 +6,7 @@ import { canonicalJson, DEFAULT_JSON_LIMITS } from "./canonical-json.js";
 import type { JsonLimits } from "./canonical-json.js";
 
 export const GENESIS_HASH = "0".repeat(64);
-export type RecordData = JournalRecord<{ event_type: string; correlation: Correlation; payload: object }>;
+export type RecordData = JournalRecord<{ event_type: JournalEventType; correlation: Correlation; payload: object }>;
 export abstract class JournalEventValidator<E extends JournalEventType = JournalEventType> {
   abstract readonly event_type: E;
   abstract validate(input: unknown): ValidationResult<RecordData & Readonly<{ event_type: E }>>;
@@ -80,6 +80,10 @@ export class JournalCodec {
 
   encode(draft: unknown, metadata: RecordMetadata): EncodedRecord {
     const copy = this.snapshotDraft(draft);
+    return this.encodeTrusted(copy, metadata);
+  }
+
+  encodeTrusted(copy: unknown, metadata: RecordMetadata): EncodedRecord {
     if (!object(copy)) throw new Error("Invalid journal draft.");
     const candidate = { ...copy, ...metadata, schema_version: 1, record_hash: GENESIS_HASH };
     const validated = this.validate(candidate);
@@ -98,7 +102,6 @@ export class JournalCodec {
     if (text.includes("\n")) throw new Error("Expected one complete journal line.");
     rejectDuplicateKeys(text);
     const parsed: unknown = JSON.parse(text);
-    canonicalJson(parsed, this.limits);
     const record = this.validate(parsed);
     if (previous.record_seq === Number.MAX_SAFE_INTEGER || record.record_seq !== previous.record_seq + 1) {
       throw new Error("Journal sequence discontinuity.");

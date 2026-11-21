@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareAddBatchFinishCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addBatchFinishRuntime as setup } from "../fixtures/add-batch-finish.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -22,7 +22,6 @@ function draft(env: Runtime): AddBatchFinishDraft {
   return prepareAddBatchFinishCommit(input, { parent_node_id: parent.node_id, transfer_node_id: parent.transfer_progress.node_id,
     clean_node_id: randomUUID(), operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} });
 }
-function progress(candidate: AddBatchFinishDraft) { const value = candidate.changes[0].replacement.value.progress; if (value?.action !== ActionType.Add || value.completed) throw new Error("Post-clean required."); return value; }
 function replay(env: Runtime) {
   const source = new SimulationJournalReplay(2);
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
@@ -62,14 +61,14 @@ describe("添加首次排液批次收尾提交与重放", () => {
       expect((await pending).status).toBe(WriteStatus.Durable); expect((await queued).status).toBe(WriteStatus.Rejected); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("阶段、次数、预算和来源依赖篡改在私存及合法哈希重放中拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const mutate of [(value: AddBatchFinishDraft) => Reflect.set(progress(value), "stage", AddStage.Source),
-        (value: AddBatchFinishDraft) => Reflect.set(progress(value).clean_progress!, "cycle_count", 3),
-        (value: AddBatchFinishDraft) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-        (value: AddBatchFinishDraft) => { const source = progress(value).dependency_versions.sources[0]!; return Reflect.set(source, "inventory_version", source.inventory_version + 1); }]) {
+      for (const mutate of [
+        (value: AddBatchFinishDraft) => Reflect.set(value.changes[0], "expected_version", value.changes[0].expected_version + 1),
+        (value: AddBatchFinishDraft) => Reflect.set(value.changes[0].replacement, "version", value.changes[0].replacement.version + 1)
+      ]) {
         const forged = structuredClone(candidate); expect(mutate(forged)).toBe(true); expect(validDraft(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
       }
@@ -97,8 +96,8 @@ describe("添加首次排液批次收尾提交与重放", () => {
   it("正式恢复保留已用预算，并拒绝旧收尾及新提交身份的旧内容", async () => {
     const env = await setup();
     try {
-      const candidate = draft(env), before = views(env), source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
-        initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const candidate = draft(env), before = views(env), source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
+        initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);

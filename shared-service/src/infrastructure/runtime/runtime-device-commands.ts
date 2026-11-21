@@ -12,7 +12,7 @@ import { DeviceTicketStatus } from "../../ports/device.js";
 import type { DeviceEvidence, DevicePort } from "../../ports/device.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import type { SavedObservationResult } from "../device/journal-device-policy.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 
 export enum RuntimeDeviceCode {
   SynchronizationFailed = "synchronization_failed",
@@ -33,7 +33,7 @@ export function requireRuntimeDevice(condition: boolean, code: RuntimeDeviceCode
 }
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
 type Saved = Extract<SavedObservationResult, { status: SavedObservationStatus.Saved }>;
-export type RuntimeDeviceCommandsOptions = Readonly<{ device: DevicePort; policy: JournalDevicePolicy; writer: JournalWriter;
+export type RuntimeDeviceCommandsOptions = Readonly<{ device: DevicePort; policy: JournalDevicePolicy; writer: AuthoritativeJournalStore;
   device_id: string; snapshot_refs: SendIntentPayload["snapshot_refs"] }>;
 export class RuntimeDeviceCommands {
   private readonly options: RuntimeDeviceCommandsOptions;
@@ -65,7 +65,7 @@ export class RuntimeDeviceCommands {
     const { event_id, ...fact } = saved.fact, evidence = validateEvidence({ event_id, fact });
     if (!evidence.valid) return false;
     const { writer, device_id } = this.options;
-    const draft = prepareDeviceStateOperation(operation, { device: writer.readDevice(device_id)!, evidence: evidence.value, commit_id: randomUUID() });
+    const draft = prepareDeviceStateOperation(operation, { device: writer.peekDevice(device_id)!, evidence: evidence.value, commit_id: randomUUID() });
     requireRuntimeDevice((await writer.commit(draft)).status === WriteStatus.Durable, RuntimeDeviceCode.StateNotDurable);
     return true;
   }

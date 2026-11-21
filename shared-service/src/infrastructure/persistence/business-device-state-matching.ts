@@ -1,3 +1,4 @@
+import { DeviceStatePreparationError } from "../../application/device/prepare-device-state.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft, DeviceStateObservation } from "../../../../contracts/src/device-state-commit.js";
@@ -41,5 +42,8 @@ export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusin
   if (!evidence.valid || evidence.value.fact.originating_service_instance_id !== draft.payload.service_instance_id
     || !queryMatches(facts, fact, draft, evidence.value.fact.observation, device.value)) return false;
   try { return sameValue(draft, prepareDeviceStateOperation(draft.payload.operation, { device, evidence: evidence.value, commit_id: draft.commit_id })); }
-  catch { return false; }
+  catch (error) {
+    if (error instanceof DeviceStatePreparationError) return false;
+    throw error;
+  }
 }

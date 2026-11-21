@@ -17,7 +17,7 @@ import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../..
 import { prepareDropwiseBatchFinishCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { dropwiseDispenseDriverRuntime as setup, dropwiseNextDispenseDriverRuntime as setupNext } from "../fixtures/dropwise-dispense-driver.js";
@@ -318,8 +318,8 @@ describe("滴加目标排液连续驱动", () => {
     const env = await waiting();
     try {
       await env.pauseHeartbeat(); const before = views(env), candidate = env.request(), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       env.setNow(env.deadline);
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, bytes = Buffer.from(files.bytes), submit = vi.spyOn(env.port, "submit");

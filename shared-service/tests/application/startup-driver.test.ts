@@ -12,7 +12,7 @@ import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contract
 import { StartupDriverCode as Code, StartupDriverStatus as Status } from "../../src/application/tasks/actions/startup-driver-execution.js";
 import { StartupDriver } from "../../src/application/tasks/actions/startup-driver.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
-import type { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
@@ -27,7 +27,7 @@ import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
 function records(env: Readonly<{ files: MemoryJournalFiles }>) {
   return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
 }
-function replay(env: Readonly<{ files: MemoryJournalFiles; writer: JournalWriter; segment: string }>, task_id: string,
+function replay(env: Readonly<{ files: MemoryJournalFiles; writer: AuthoritativeJournalStore; segment: string }>, task_id: string,
   device_id: string, inventories: readonly string[], bytes = env.files.bytes) {
   const source = new SimulationJournalReplay(2);
   for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);

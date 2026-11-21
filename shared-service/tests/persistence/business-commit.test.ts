@@ -17,7 +17,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createActionContext, fixtureId, waitAction } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
@@ -59,7 +59,7 @@ function setup(options: { enabled?: boolean; max_pending?: number; missing_schem
   ]);
   if (options.missing_schema) validators.delete(JournalEventType.TaskAccepted);
   const codec = createFixtureJournalCodec(validators);
-  const writer = new JournalWriter({ files, handle: files.handle, codec,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec,
     service_instance_id: fixtureId(801), segment_id: fixtureId(802), initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, enable_local_task_commits: options.enabled ?? true,
     ...(options.max_pending === undefined ? {} : { max_pending: options.max_pending }),
@@ -318,8 +318,8 @@ describe("shared authoritative task business journal", () => {
     const codec = setup().codec;
     const options = { files, codec, handle: files.handle, service_instance_id: fixtureId(801), segment_id: fixtureId(802), storage_epoch: 1,
       initial_offset: 0, last_durable_boundary: null, enable_local_task_commits: true };
-    expect(() => new JournalWriter({ ...options, initial_offset: 1 })).toThrow("fresh journal");
-    expect(() => new JournalWriter({ ...options, last_durable_boundary: { event_id: fixtureId(999), record_seq: 1,
+    expect(() => new AuthoritativeJournalStore({ ...options, initial_offset: 1 })).toThrow("fresh journal");
+    expect(() => new AuthoritativeJournalStore({ ...options, last_durable_boundary: { event_id: fixtureId(999), record_seq: 1,
       record_hash: "a".repeat(64), segment_id: fixtureId(802), storage_epoch: 1 } })).toThrow("fresh journal");
   });
 

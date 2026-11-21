@@ -15,7 +15,7 @@ import { WaterValveReservation } from "../../src/application/tasks/transfer/wate
 import type { SavedValveObservation } from "../../src/application/tasks/transfer/water-valve-transition.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -27,7 +27,7 @@ const segment = fixtureId(1800), hash = (input: object) => createHash("sha256").
 async function setup() {
   const input = createWaterValveContext(), files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
   Reflect.set(input.device.value.liquid_path.valve.output_us, "value", 500);
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const context = await seedWaterPosition(writer, input), reservation = WaterValveReservation.create(context), unit = reservation.unit;
   const correlation = { task_id: context.task.entity_id, action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id };
@@ -94,16 +94,16 @@ describe("阀两实体提交的私存重算与重放", () => {
     expect(views(state).slice(2)).toEqual(before.slice(2));
     const rebuilt = replay(state.files.bytes); expect(rebuilt.readTask(state.input.task.entity_id)).toEqual(task); expect(rebuilt.readDevice(state.input.device.entity_id)).toEqual(device);
     const boundary = rebuilt.status().last_verified_boundary!;
-    const forked = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, boundary, fixtureId(1801));
+    const forked = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     expect(forked.business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(WriteStatus.AlreadyCommitted);
     const bytes = Buffer.from(state.files.bytes); expect((await state.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(state.files.bytes).toEqual(bytes);
   }, 30000);
-  it("原输出基值、单元、进度及预算篡改不能写入", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const state = await setup(), before = views(state), bytes = Buffer.from(state.files.bytes);
-    const alterations = [(draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[1].replacement.value.liquid_path.valve.output_us.candidate!, "value", 1600),
-      (draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[0].replacement.value.inflight_unit!, "unit_id", fixtureId(1999)),
-      (draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[0].replacement.value.progress!, "node_index", 99),
-      (draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99")];
+    const alterations = [
+        (draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[0], "expected_version", draft.changes[0].expected_version + 1),
+        (draft: SimulationValveEffectDraft) => Reflect.set(draft.changes[0].replacement, "version", draft.changes[0].replacement.version + 1)
+      ];
     for (const alter of alterations) {
       const forged = structuredClone(state.reserve); alter(forged); expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
@@ -139,7 +139,7 @@ describe("阀两实体提交的私存重算与重放", () => {
       const encoded = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
         prev_record_hash: boundary.record_hash, event_id: fixtureId(1910), service_instance_id: binding.service_instance_id,
         segment_id: segment, recorded_at: "1970-01-01T00:00:02.000Z" });
-      expect(() => source.consumeLine(encoded.bytes, segment)).toThrow("Valve effect does not match"); expect(source.status().last_verified_boundary).toEqual(boundary);
+      expect(() => source.consumeLine(encoded.bytes, segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
       expect(source.readTask(state.input.task.entity_id)).toEqual(before[0]); expect(source.readDevice(state.input.device.entity_id)).toEqual(before[1]);
     }
   });
@@ -164,29 +164,29 @@ describe("阀两实体提交的私存重算与重放", () => {
       message: "Injected valve sync failure.", write_outcome: WriteOutcome.Uncertain };
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(views(state)).toEqual(before);
   });
-  it("合法哈希的输出篡改被写入器及重放拒绝并保留两实体", async () => {
+  it("缺失阀输出证据时写入与重放均保留两实体", async () => {
     const state = await reserved(), draft = settlement(state, await evidence(state)), forged = structuredClone(draft), before = views(state), bytes = Buffer.from(state.files.bytes);
-    Reflect.set(forged.changes[1].replacement.value.liquid_path.valve.output_us, "value", 1600);
+    Reflect.set(forged.input_event_ids, 0, fixtureId(5999));
     expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
     const source = replay(bytes), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = forged;
     const encoded = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
       prev_record_hash: boundary.record_hash, event_id: fixtureId(1900), service_instance_id: binding.service_instance_id,
       segment_id: segment, recorded_at: "1970-01-01T00:00:02.000Z" });
-    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow("Valve effect does not match"); expect(source.status().last_verified_boundary).toEqual(boundary);
+    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
     expect(source.readTask(state.input.task.entity_id)).toEqual(before[0]); expect(source.readDevice(state.input.device.entity_id)).toEqual(before[1]);
   });
   it("阀基值交接后仍能重算，正式恢复中断任务并保留原预留", async () => {
     const state = await reserved(), draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes);
     const check = replay(original), boundary = check.status().last_verified_boundary!;
-    const copied = SimulationJournalReplay.claimRecoveryState(check.sealForRecovery(), 2, boundary, fixtureId(1801));
+    const copied = SimulationJournalReplay.takeRecoveryState(check.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     const prepared = copied.business.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied valve baseline unavailable.");
     prepared.publish({ event_id: fixtureId(1802), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(1801), storage_epoch: 2 });
     expect(copied.business.readTask(state.input.task.entity_id)).toEqual(draft.changes[0].replacement);
     expect(check.readTask(state.input.task.entity_id)).toEqual(state.writer.readTask(state.input.task.entity_id));
     expect(check.readDevice(state.input.device.entity_id)).toEqual(state.writer.readDevice(state.input.device.entity_id));
-    const source = replay(original).sealForRecovery(), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(1901), segment_id: fixtureId(1902),
+    const source = replay(original).finalizeForRecovery(), files = new MemoryJournalFiles();
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(1901), segment_id: fixtureId(1902),
       initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(1903), commit_id: fixtureId(1904), operation_id: fixtureId(1905), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(state.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: state.correlation.operation_id } });

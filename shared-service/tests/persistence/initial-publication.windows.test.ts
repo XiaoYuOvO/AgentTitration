@@ -9,14 +9,14 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { prepareCompletePublication, publishRecoveryPublication } from "../../src/infrastructure/persistence/tail-publication.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import type { FileResult, PlatformFault, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import { CandidatePreparations, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
+import { AtomicFilePublisher, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { InitializationStatus, initializeSimulationPublication } from "../../src/infrastructure/persistence/initial-publication.js";
 import type { InitialPublicationFiles } from "../../src/infrastructure/persistence/initial-publication.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
@@ -85,7 +85,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     if (result.status !== PublicationStatus.Published) throw new Error(JSON.stringify(result));
     const previous = result.reader.status().last_verified_boundary!, handle = value(await session.openExisting("journal/recovered.jsonl", FileOpenMode.Append));
     try {
-      const writer = new JournalWriter({ files: session, handle, codec: createSimulationJournalCodec(), service_instance_id: randomUUID(),
+      const writer = new AuthoritativeJournalStore({ files: session, handle, codec: createSimulationJournalCodec(), service_instance_id: randomUUID(),
         segment_id: prepared.publication.generation.active_segment.segment_id, initial_offset: 0, last_durable_boundary: previous,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: result.reader.recoverySource() });
       expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 0 });
@@ -136,8 +136,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const bytes = jsonLine(generation), manifest = { schema_version: 1 as const, generation_id,
       generation_path: `journal/generations/${generation_id}.json`, generation_hash: fileHash(bytes) };
     const record = encodePublicationRecord({ schema_version: 1, publication_seq: 1, previous_publication_hash: fileHash(rootBytes),
-      previous_generation_id: initial.generation_id, manifest });
-    const preparations = new CandidatePreparations(session);
+      previous_generation_id: initial.generation_id, manifest }).bytes;
+    const preparations = new AtomicFilePublisher(session);
     for (const [path, content] of [[generation.active_segment.path, new Uint8Array()], [manifest.generation_path, bytes],
       [publicationRecordPath(1), record]] as const) {
       const prepared = await preparations.prepare(path, content);
@@ -188,7 +188,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect((await session.open(PUBLICATION_MANIFEST_PATH)).status).toBe(FileStatus.Fault);
   });
   it("真实不覆盖发布保留已有入口和候选", async () => {
-    const old = Buffer.from("existing manifest\n"), prepared = await new CandidatePreparations(session).prepare(PUBLICATION_MANIFEST_PATH, old);
+    const old = Buffer.from("existing manifest\n"), prepared = await new AtomicFilePublisher(session).prepare(PUBLICATION_MANIFEST_PATH, old);
     expect(prepared.status).toBe(CandidatePreparationStatus.Prepared);
     const failed = await initializeSimulationPublication(session, randomUUID(), initialization().draft);
     expect(failed).toMatchObject({ status: InitializationStatus.Failed, phase: "publish", code: "publication_failed",

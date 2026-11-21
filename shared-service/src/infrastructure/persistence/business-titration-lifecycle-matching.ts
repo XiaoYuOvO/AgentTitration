@@ -1,3 +1,6 @@
+import { TitrationIntakeError } from "../../application/tasks/titration/titration-intake-context.js";
+import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
+import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationLifecycleDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
@@ -14,12 +17,12 @@ import { pauseTitrationVisionWindow } from "../../application/tasks/core/pause-t
 import type { DurableFact } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
-import type { VisionReadyLedger } from "./vision-ready-ledger.js";
+import type { TitrationVisionState } from "./vision-ready-ledger.js";
 import { sameValue } from "../../domain/collections.js";
 import { titrationInspectionMatches } from "./business-titration-inspection-matching.js";
 import type { TitrationRefillLedger, TitrationRefillState } from "./titration-refill-ledger.js";
 
-type State = TitrationRefillState & Readonly<{ facts: ReadonlyMap<string, DurableFact>; refills: TitrationRefillLedger; anchors: ReadonlyMap<string, PositionAnchor>; windows: Pick<VisionReadyLedger, "readLatest" | "readFinalReview" | "readEndpoint"> }>;
+type State = TitrationRefillState & Readonly<{ facts: ReadonlyMap<string, DurableFact>; refills: TitrationRefillLedger; anchors: ReadonlyMap<string, PositionAnchor>; windows: Pick<TitrationVisionState, "readLatest" | "readFinalReview" | "readEndpoint"> }>;
 type CommitMap = { [O in TitrationLifecycleOperation]: Extract<TitrationLifecycleDraft, { payload: { operation: O } }> };
 abstract class TitrationLifecycleMatcher<O extends TitrationLifecycleOperation> { abstract matches(state: State, draft: CommitMap[O]): boolean; }
 class InspectMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.Inspect> {
@@ -136,5 +139,8 @@ const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycl
 });
 function matches<O extends TitrationLifecycleOperation>(operation: O, state: State, draft: CommitMap[O]): boolean { return matchers[operation].matches(state, draft); }
 export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleDraft): boolean {
-  try { return matches(draft.payload.operation, state, draft); } catch { return false; }
+  try { return matches(draft.payload.operation, state, draft); } catch (error) {
+      if (error instanceof TitrationIntakeError || error instanceof TitrationSegmentError || error instanceof TitrationVisionError) return false;
+      throw error;
+    }
 }

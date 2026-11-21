@@ -11,7 +11,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { dropwisePostCleanCycleRuntime as setup } from "../fixtures/dropwise-post-clean-cycle.js";
@@ -151,9 +151,9 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       await env.ping(); await env.pauseHeartbeat(); const before = views(env), candidate = env.cycleCandidate();
       env.resumeHeartbeat(); let source: SimulationJournalReplay;
       try { await env.ping(); source = replay(env); } finally { await env.pauseHeartbeat(); }
-      const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+      const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(),
-        enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+        enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), inventories = before.inventories.map(entry => writer.readInventory(entry.entity_id));
       const bytes = Buffer.from(files.bytes);

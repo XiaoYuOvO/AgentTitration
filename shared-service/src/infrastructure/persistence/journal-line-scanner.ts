@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import type { SimulationJournalReplay } from "./simulation-journal-replay.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+
+type LineConsumer = { consumeLine(line: Uint8Array, segment_id: string): DurableReceipt; status(): { last_verified_boundary: DurableReceipt | null } };
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalSegmentReference, JournalSegmentSummary } from "./journal-segment-types.js";
 
@@ -11,7 +13,7 @@ export class JournalLineScanner {
   private prefix = 0;
   private eof = false;
 
-  constructor(private readonly replay: SimulationJournalReplay, private readonly reference: JournalSegmentReference, max_line_bytes: number) {
+  constructor(private readonly replay: LineConsumer, private readonly reference: JournalSegmentReference, max_line_bytes: number) {
     this.line = Buffer.allocUnsafe(max_line_bytes);
   }
   get observedBytes(): number { return this.observed; }

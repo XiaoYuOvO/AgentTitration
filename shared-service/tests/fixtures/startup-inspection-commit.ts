@@ -7,7 +7,7 @@ import { SimulationOperation } from "../../../contracts/src/simulation-commit.js
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import type { StartupInspectionInput } from "../../src/application/actions/startup-inspection-context.js";
 import { buildResourceTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 import { MemoryJournalFiles } from "./journal-files.js";
@@ -29,7 +29,7 @@ export function createStartupInspectionCommitInput(following?: readonly Action[]
 }
 export async function createStartupInspectionStore(input = createStartupInspectionCommitInput()) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), instance = randomUUID();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
   const declaration = fixtureId(802), accepted = acceptance(input);
   const initial = { ...input, task: accepted.changes[0].replacement };

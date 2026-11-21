@@ -15,6 +15,7 @@ import { checkTailQuarantineTargets } from "./tail-isolation-targets.js";
 import { rejectTailQuarantine } from "./tail-isolation-types.js";
 import type { TailQuarantineContext } from "./tail-isolation-types.js";
 import type { PublicationChainProvenance } from "./publication-chain.js";
+import type { PreparedRecoveryPublication } from "./tail-publication-types.js";
 import type { CompletePublicationSource } from "./complete-publication-types.js";
 
 function closedReference(segment: PublicationGeneration["closed_segments"][number]) {
@@ -61,7 +62,7 @@ export class PublishedJournalReader {
     if (this.reading || !this.finished || !this.complete || this.failure) throw new Error("Publication is not complete for recovery.");
     return this.journal.recoverySource();
   }
-  static claimTailQuarantine(source: PublishedJournalReader, files: JournalReadPort, input: unknown): TailQuarantineContext {
+  static takeTailQuarantine(source: PublishedJournalReader, files: JournalReadPort, input: unknown): TailQuarantineContext {
     if (!(#tailSource in source)) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     const stored = source.#tailSource;
     if (source.reading || !source.finished || !stored || source.#tailClaimed || stored.files !== files) {
@@ -81,7 +82,7 @@ export class PublishedJournalReader {
     source.#tailClaimed = true;
     return context;
   }
-  static claimCompletePublication(source: PublishedJournalReader, files: JournalReadPort): CompletePublicationSource {
+  static takeCompletePublication(source: PublishedJournalReader, files: JournalReadPort): CompletePublicationSource {
     if (!(#completeSource in source)) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     const stored = source.#completeSource;
     if (source.reading || !source.finished || !source.complete || source.failure || !stored || source.#completeClaimed || stored.files !== files) {
@@ -90,6 +91,32 @@ export class PublishedJournalReader {
     const value = structuredClone(stored.value);
     source.#completeClaimed = true;
     return value;
+  }
+  updateActiveSummary(generation_id: string, summary: JournalSegmentSummary): void {
+    const source = this.#completeSource;
+    if (!source || source.value.publication.generation.generation_id !== generation_id
+      || source.value.publication.generation.active_segment.segment_id !== summary.segment_id) throw new Error("Active generation changed.");
+    this.#completeSource = { files: this.files, value: { ...source.value, summary } };
+    this.#completeClaimed = false;
+  }
+  advancePublication(prepared: PreparedRecoveryPublication): void {
+    const boundary = this.#tailSource?.summary.last_verified_boundary ?? this.#completeSource?.value.summary.last_verified_boundary ?? null;
+    const previous = this.#tailSource?.provenance ?? this.#completeSource?.value.provenance;
+    if (!previous) throw new Error("Missing verified publication prefix.");
+    const { publication, next_chain, generation_file, publication_candidate } = prepared;
+    const generation = publication.generation, active = generation.active_segment;
+    const evidence = this.#tailSource ? generation.source_evidence.at(-1) : undefined;
+    this.journal.acceptPublishedPrefix(evidence && tailIsolationEvidence(evidence));
+    this.#tailSource = null;
+    this.#completeSource = { files: this.files, value: { publication, storage_epoch: this.storage_epoch,
+      provenance: { tip: next_chain, generation_ids: [...previous.generation_ids, generation.generation_id.toLowerCase()],
+        generation_paths: [...previous.generation_paths, generation_file.path.toLowerCase()],
+        publication_bytes: previous.publication_bytes + publication_candidate.byte_length,
+        generation_bytes: previous.generation_bytes + generation_file.byte_length },
+      summary: { path: active.path, segment_id: active.segment_id, observed_bytes: 0, valid_prefix_bytes: 0,
+        file_sha256: prepared.active_segment_file.sha256, tail: null, last_verified_boundary: boundary } } };
+    this.#completeClaimed = false;
+    this.complete = true;
   }
   readTask(task_id: string) { return this.journal.readTask(task_id); }
   readDevice(device_id: string) { return this.journal.readDevice(device_id); }

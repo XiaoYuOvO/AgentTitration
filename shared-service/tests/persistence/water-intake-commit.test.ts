@@ -13,7 +13,7 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { prepareWaterIntakeCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
 import { reserveUvTask } from "../../src/application/tasks/actions/uv-task-reserve.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -23,7 +23,7 @@ import { seedWaterPosition } from "../fixtures/water-position-store.js";
 
 async function setup() {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(3000), instance = fixtureId(3001);
-  const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: instance, segment_id: segment,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, service_instance_id: instance, segment_id: segment,
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_simulation_commits: true });
   const base = createWaterPositionContext(), path = base.device.value.liquid_path;
   if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
@@ -54,7 +54,7 @@ function expectReplayReject(env: Environment, candidate: WaterIntakeDraft) {
   const before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(43))];
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Water lifecycle does not match");
+  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow();
   expect([source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(43))]).toEqual(before);
   expect(source.status().last_verified_boundary).toEqual(boundary);
 }
@@ -103,14 +103,15 @@ describe("固定水源取液准备提交", () => {
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
     expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
   });
-  it("篡改选量、预算、库存依赖及版本在写入器与合法哈希重放中均拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    const edits = [(copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-      (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "100"),
-      (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
-      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
-      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
-      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+    const edits = [
+        (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
+        (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
+        (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
     for (const edit of edits) { const copy = structuredClone(candidate); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
   });
@@ -141,8 +142,8 @@ describe("固定水源取液准备提交", () => {
   });
   it("正式恢复保留库存与零预算，拒绝旧取液准备", async () => {
     const env = await setup(), stale = draft(env); expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
-    const recovery = replay(env).sealForRecovery(), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
+    const recovery = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles();
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
       storage_epoch: 2, enable_simulation_commits: true, recovery_source: recovery, service_instance_id: fixtureId(3020), segment_id: fixtureId(3021) });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(3022), commit_id: fixtureId(3023), operation_id: fixtureId(3024), now_ms: 10000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "0" }] });

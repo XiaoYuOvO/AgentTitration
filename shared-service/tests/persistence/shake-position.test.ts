@@ -13,7 +13,7 @@ import { positionEffectDraft } from "../../src/application/tasks/primitives/posi
 import { shakePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createShakePositionContext as fixture } from "../fixtures/shake-position.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -23,7 +23,7 @@ import { seedWaterPosition } from "../fixtures/water-position-store.js";
 
 const segment = fixtureId(9100), hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
 async function setup(direction = AxisDirection.Positive) {
-  const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+  const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id: waterPositionBinding.service_instance_id,
     segment_id: segment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, fixture(direction));
@@ -109,10 +109,10 @@ describe("振荡固定起点与持久化往返", () => {
     expect(state.input.inventories.map(v => state.writer.readInventory(v.entity_id))).toEqual(inventories);
     const reader = replay(state); expect(reader.readTask(final.task.entity_id)).toEqual(final.task); expect(reader.readDevice(final.device.entity_id)).toEqual(final.device);
   });
-  it("篡改起点及循环不能写入，预留重放不提前确认成功", async () => {
+  it("预留关联身份不符时拒绝追加，预留重放不提前确认成功", async () => {
     const state = await setup(), step = candidate(state), before = current(state);
-    for (const key of ["origin_steps", "cycle_index"] as const) {
-      const forged = structuredClone(step.draft); Reflect.set(forged.changes[0].replacement.value.progress!, key, 999);
+    for (const key of ["unit_id", "operation_id"] as const) {
+      const forged = structuredClone(step.draft); Reflect.set(forged.correlation, key, fixtureId(5999));
       expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(current(state)).toEqual(before);
     }
     expect((await state.writer.commit(step.draft)).status).toBe(WriteStatus.Durable);

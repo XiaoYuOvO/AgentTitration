@@ -11,7 +11,7 @@ function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
     cause instanceof Error ? cause.message : "Publication file operation threw.");
 }
 async function collect(files: JournalReadPort, handle: FileHandle, limit: number): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(limit);
+  const chunks: Uint8Array[] = [];
   let offset = 0;
   for (;;) {
     const max_bytes = Math.min(65536, limit - offset + 1);
@@ -21,8 +21,8 @@ async function collect(files: JournalReadPort, handle: FileHandle, limit: number
     if (bytes.byteLength > max_bytes) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.InvalidRead, "Publication read exceeds its requested limit."));
     if (bytes.byteLength === 0 && !eof) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.NoProgress, "Publication read made no progress."));
     if (offset + bytes.byteLength > limit) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.FileLimit, "Publication file exceeds its byte limit."));
-    buffer.set(bytes, offset); offset += bytes.byteLength;
-    if (eof) return Buffer.from(buffer.subarray(0, offset));
+    chunks.push(bytes); offset += bytes.byteLength;
+    if (eof) return Buffer.concat(chunks, offset);
   }
 }
 async function close(files: JournalReadPort, handle: FileHandle): Promise<PlatformFault | null> {

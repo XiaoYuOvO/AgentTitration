@@ -114,58 +114,56 @@ export class ReconciliationCaseLedger {
       version: (this.anchor?.version ?? 0) + 1, versions };
   }
   check(input: ReconciliationSubmitInput, entities: Entities, facts: ReadonlyMap<string, DurableFact>, service_instance_id: string): ApiErrorCode | null {
-    return this.checkCase(this.read(entities, facts.values(), input.reconciliation_id, service_instance_id), input, entities, facts);
+    const plan = this.planSubmission(input, entities, facts, service_instance_id);
+    return typeof plan === "string" ? plan : null;
   }
 
-  private checkCase(current: ReconciliationCase | null, input: ReconciliationSubmitInput, entities: Entities,
-    facts: ReadonlyMap<string, DurableFact>): ApiErrorCode | null {
+  private planSubmission(input: ReconciliationSubmitInput, entities: Entities, facts: ReadonlyMap<string, DurableFact>, service_instance_id: string) {
+    const current = this.read(entities, facts.values(), input.reconciliation_id, service_instance_id);
     const conflict = checkReconciliationSubmission(current, input);
     if (conflict !== null) return conflict;
-    if (!current || current.version >= Number.MAX_SAFE_INTEGER) return ApiErrorCode.PreconditionFailed;
-    if (input.system_state_event_id !== undefined) {
-      return input.finalize && planDoseReconciliation(current, input, entities, facts) ? null : ApiErrorCode.PreconditionFailed;
-    }
-    if (input.finalize && !canFinalizeWait(current, entities) && !planInventoryReconciliation(current, input, entities, this.sources)) {
-      return ApiErrorCode.PreconditionFailed;
-    }
-    return null;
+    const anchor = this.anchor;
+    if (!current || !anchor || current.version >= Number.MAX_SAFE_INTEGER) return ApiErrorCode.PreconditionFailed;
+    const dosePlan = input.finalize && input.system_state_event_id !== undefined ? planDoseReconciliation(current, input, entities, facts) : null;
+    if (input.system_state_event_id !== undefined && !dosePlan) return ApiErrorCode.PreconditionFailed;
+    const updates = input.finalize ? planInventoryReconciliation(current, input, entities, this.sources) : null;
+    if (input.finalize && !dosePlan && !updates && !canFinalizeWait(current, entities)) return ApiErrorCode.PreconditionFailed;
+    return { current, anchor, updates, dosePlan };
   }
 
-  apply(input: ReconciliationSubmitInput, entities: Entities, facts: ReadonlyMap<string, DurableFact>, receipt: DurableReceipt,
-    service_instance_id: string, recorded_at: string): Map<string, SimulationBusinessEntity> | null {
-    const current = this.read(entities, facts.values(), input.reconciliation_id, service_instance_id), anchor = this.anchor;
-    if (!current || !anchor || this.checkCase(current, input, entities, facts) !== null) {
-      throw new Error("Reconciliation submission does not match the published case.");
-    }
-    const version = current.version + 1;
-    if (input.finalize) {
-      const updates = planInventoryReconciliation(current, input, entities, this.sources);
-      const inventories = updates?.map(update => resolvedStock(update, receipt.event_id, current.device_state_version));
-      const plan = planDoseReconciliation(current, input, entities, facts);
-      const dose = plan ? resolvedDose(plan, receipt.event_id, recorded_at) : null;
-      const replacements = inventories || dose ? new Map(entities) : null;
-      for (const inventory of inventories ?? []) replacements?.set(`inventory/${inventory.entity_id}`, inventory);
-      if (dose && replacements) {
-        replacements.set(`device/${dose.device.entity_id}`, dose.device);
-        replacements.set(`task/${dose.task.entity_id}`, dose.task);
+  prepare(input: ReconciliationSubmitInput, entities: Entities, facts: ReadonlyMap<string, DurableFact>, service_instance_id: string) {
+    const plan = this.planSubmission(input, entities, facts, service_instance_id);
+    if (typeof plan === "string") return null;
+    const { current, anchor, updates, dosePlan } = plan;
+    return (receipt: DurableReceipt, recorded_at: string): Map<string, SimulationBusinessEntity> | null => {
+      const version = current.version + 1;
+      if (input.finalize) {
+        const inventories = updates?.map(update => resolvedStock(update, receipt.event_id, current.device_state_version));
+        const dose = dosePlan ? resolvedDose(dosePlan, receipt.event_id, recorded_at) : null;
+        const replacements = inventories || dose ? new Map(entities) : null;
+        for (const inventory of inventories ?? []) replacements?.set(`inventory/${inventory.entity_id}`, inventory);
+        if (dose && replacements) {
+          replacements.set(`device/${dose.device.entity_id}`, dose.device);
+          replacements.set(`task/${dose.task.entity_id}`, dose.task);
+        }
+        const observations = [...current.observations, ...input.observations.map(observation => ({ observation, event_id: receipt.event_id }))];
+        const result = dose ? {
+          device: dose.device.value, device_state_version: dose.device.value.device_state_version,
+          tasks: current.tasks.map(task => ({ ...task, status: dose.task.value.status, task_version: dose.task.value.task_version })),
+          operations: current.operations.map(operation => ({ ...operation, resolved_by: current.reconciliation_id })),
+        } : {};
+        this.resolved.set(current.reconciliation_id.toLowerCase(), { ...current, ...result, version, status: ReconciliationStatus.Resolved,
+          remaining_items: [], inventories: inventories?.map(entity => entity.value) ?? current.inventories, observations });
+        for (const { task_id } of current.tasks) this.resolvedTasks.add(task_id);
+        this.anchor = null;
+        this.observations = [];
+        return replacements;
       }
-      const observations = [...current.observations, ...input.observations.map(observation => ({ observation, event_id: receipt.event_id }))];
-      const result = dose ? {
-        device: dose.device.value, device_state_version: dose.device.value.device_state_version,
-        tasks: current.tasks.map(task => ({ ...task, status: dose.task.value.status, task_version: dose.task.value.task_version })),
-        operations: current.operations.map(operation => ({ ...operation, resolved_by: current.reconciliation_id })),
-      } : {};
-      this.resolved.set(current.reconciliation_id.toLowerCase(), { ...current, ...result, version, status: ReconciliationStatus.Resolved,
-        remaining_items: [], inventories: inventories?.map(entity => entity.value) ?? current.inventories, observations });
-      for (const { task_id } of current.tasks) this.resolvedTasks.add(task_id);
-      this.anchor = null;
-      this.observations = [];
-      return replacements;
-    }
-    this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id,
-      ...(observation.kind === ReconciliationItemKind.Stopped ? { device_state_version: current.device_state_version, service_instance_id } : {}) })));
-    this.anchor = { ...anchor, version };
-    return null;
+      this.observations.push(...input.observations.map(observation => ({ observation: structuredClone(observation), event_id: receipt.event_id,
+        ...(observation.kind === ReconciliationItemKind.Stopped ? { device_state_version: current.device_state_version, service_instance_id } : {}) })));
+      this.anchor = { ...anchor, version };
+      return null;
+    };
   }
 
   fork(): ReconciliationCaseLedger {

@@ -1,3 +1,4 @@
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SavedObservationStatus } from "../../../contracts/src/journal.js";
 import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
@@ -20,7 +21,7 @@ import { createNativeCommandRegistry } from "../../src/infrastructure/device/par
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
 import { createDeviceJournalCodec } from "../../src/infrastructure/persistence/device-journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
 import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
@@ -43,7 +44,7 @@ function descriptor(command: NativeCommandDescription): DeviceDescriptor {
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实日志与模拟设备发送", () => {
   let runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease | undefined;
   let files: RuntimeAppendSession | undefined, handle: FileHandle, port: DevicePort | undefined;
-  let writer: JournalWriter, policy: JournalDevicePolicy, failSync: boolean;
+  let writer: AuthoritativeJournalStore, policy: JournalDevicePolicy, failSync: boolean;
   const observations: DeviceEvidence[] = [], writes: (string | null)[] = [];
   const codec = createDeviceJournalCodec();
   beforeEach(async () => {
@@ -58,7 +59,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     files = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
     handle = value(await files.createExclusive("数据/events.ndjson"));
     const session = files, service_instance_id = randomUUID();
-    writer = new JournalWriter({
+    writer = new AuthoritativeJournalStore({
       files: { appendFull: (file, input) => session.appendFull(file, input), sync: (file) => failSync
         ? Promise.resolve({ status: FileStatus.Fault, error: { operation: "sync", phase: "injected_sync", code: "SYNC_FAILED",
           platform_code: 112, message: "同步失败注入。", write_outcome: WriteOutcome.Uncertain } }) : session.sync(file) },
@@ -129,10 +130,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       records.push(record); previous = { record_seq: record.record_seq, record_hash: record.record_hash }; offset = end + 1;
     }
     expect(writes[0]).toBeNull();
-    expect(writes.slice(1)).toEqual(records.filter((entry) => entry.event_type === "send_intent").map((entry) => entry.event_id));
-    expect(records.filter((entry) => entry.event_type === "protocol_registered")).toHaveLength(6);
+    expect(writes.slice(1)).toEqual(records.filter((entry) => entry.event_type === JournalEventType.SendIntent).map((entry) => entry.event_id));
+    expect(records.filter((entry) => entry.event_type === JournalEventType.ProtocolRegistered)).toHaveLength(6);
     expect(writer.status().last_durable_boundary).toMatchObject(previous);
-    expect(completed.saved.every((fact) => records.some((entry) => entry.event_id === fact.event_id && entry.event_type === "device_observation"))).toBe(true);
+    expect(completed.saved.every((fact) => records.some((entry) => entry.event_id === fact.event_id && entry.event_type === JournalEventType.DeviceObservation))).toBe(true);
     expect(policy.status()).toMatchObject({ fault: null, unpersisted_records: 0, dropped_records: 0 });
   });
 

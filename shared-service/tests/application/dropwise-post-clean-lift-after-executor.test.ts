@@ -21,7 +21,7 @@ import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/prim
 import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { dropwisePostCleanLiftAfterRuntime as setup } from "../fixtures/dropwise-post-clean-lift-after.js";
@@ -220,9 +220,9 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       const candidate = holdSettle ? captured[0]! : env.completeCandidate();
       env.resumeHeartbeat(); let source: SimulationJournalReplay;
       try { await env.ping(); source = replay(env); } finally { await env.pauseHeartbeat(); }
-      const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+      const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(),
-        enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+        enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);

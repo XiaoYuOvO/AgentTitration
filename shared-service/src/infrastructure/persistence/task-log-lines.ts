@@ -5,7 +5,7 @@ import type { JournalReadPort } from "./journal-segment-types.js";
 import { requireTaskLog as check } from "./task-log-types.js";
 import type { TaskLogLimits } from "./task-log-types.js";
 
-export class TaskLogLines {
+export class TaskLogLineReader {
   private buffer: Buffer = Buffer.alloc(0);
   private readOffset: number;
   constructor(private readonly files: JournalReadPort, private readonly handle: FileHandle, offset: number,

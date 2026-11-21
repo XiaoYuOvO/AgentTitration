@@ -28,6 +28,9 @@ export class TailQuarantineJournalState {
   private readonly receipts = new Map<string, DurableReceipt>();
 
   constructor(input: readonly TailQuarantineEvidence[] = []) {
+    this.include(input);
+  }
+  include(input: readonly TailQuarantineEvidence[]): void {
     const checked = validateEvidence(structuredClone(input));
     if (!checked.valid) throw new Error("Invalid tail isolation evidence context.");
     for (const evidence of checked.value) {

@@ -20,7 +20,7 @@ import { CleanWaitDecisionKind, preparePostCleanWait } from "../../src/applicati
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { postCleanIntakePumpRuntime as setup } from "../fixtures/post-clean-intake-pump.js";
@@ -61,8 +61,8 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
 function unknownPump(result: NativeResult): NativeResult { return result.operation === NativeOperation.PumpMove && result.result_code === TerminalCode.Ok
   ? { ...result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } : result; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected post-clean intake failure.", write_outcome: WriteOutcome.Uncertain };
-function recovery(env: Runtime) { const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
-  last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() }); return { writer, files }; }
+function recovery(env: Runtime) { const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+  last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() }); return { writer, files }; }
 const recoveryRequest = () => ({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() });
 describe("添加后置清洗首次取液与原期限等待发送", () => {
   it("独立 Worker 确认清洗液和库存，原期限前不写入，到期零发送推进并重放", async () => {

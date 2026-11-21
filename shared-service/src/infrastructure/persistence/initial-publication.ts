@@ -1,3 +1,4 @@
+import { sameValue } from "../../domain/collections.js";
 import { randomUUID } from "node:crypto";
 import { Uuid } from "../../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../../contracts/src/journal.js";
@@ -10,13 +11,13 @@ import { validateSimulationSnapshotInput } from "../simulation/snapshot-validati
 import type { CreateOnlyPublicationPort, FileResult, PlatformFault } from "../../ports/platform.js";
 import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotBusinessCommit } from "./business-commit-state.js";
 import { canonicalJson } from "./canonical-json.js";
-import { CandidateCreationState, CandidatePreparations, CandidatePreparationStatus } from "./candidate-file.js";
+import { CandidateCreationState, AtomicFilePublisher, CandidatePreparationStatus } from "./candidate-file.js";
 import type { CandidatePreparationFiles } from "./candidate-file.js";
 import { closeCandidateHandle } from "./file-verification.js";
 import type { CandidateError } from "./file-verification.js";
 import { GENESIS_HASH } from "./journal-codec.js";
 import type { JournalReadPort } from "./journal-segment-types.js";
-import { JournalWriter } from "./journal-writer.js";
+import { AuthoritativeJournalStore } from "./journal-writer.js";
 import { BaselineLineKind, PUBLICATION_FILE_LIMIT, PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "./publication-types.js";
 import type { PublicationReadError, PublicationView } from "./publication-types.js";
 import { publicationHash, readGeneration, readManifest, verifyEmptyBaseline } from "./publication-validation.js";
@@ -71,15 +72,15 @@ function initialMetadata(generation_id: string, segment_id: string) {
   return { publication, baseline, generationBytes, manifestBytes };
 }
 
-class InitialPublicationAttempt {
+class InitialPublicationRunner {
   private phase = InitializationPhase.Validate;
   private path: string | null = null;
   private closeFault: PlatformFault | null = null;
   private platformFault: PlatformFault | null = null;
   private readonly candidates: CreatedFile[] = [];
-  private readonly preparations: CandidatePreparations;
+  private readonly preparations: AtomicFilePublisher;
   constructor(private readonly files: InitialPublicationFiles) {
-    this.preparations = new CandidatePreparations(files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 });
+    this.preparations = new AtomicFilePublisher(files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 });
   }
   async run(service_instance_id: string, input: unknown): Promise<InitializationResult> {
     try {
@@ -99,8 +100,8 @@ class InitialPublicationAttempt {
       if (checked.status !== PublicationReadStatus.VerifiedPrefix) {
         throw new InitializationFailure(InitializationErrorCode.VerificationFailed, checked.error ? { read_error: checked.error } : {});
       }
-      if (canonicalJson(checked.publication) !== canonicalJson(plan.publication)
-        || canonicalJson(checked.last_verified_boundary) !== canonicalJson(receipt)) {
+      if (!sameValue(checked.publication, plan.publication)
+        || !sameValue(checked.last_verified_boundary, receipt)) {
         throw new InitializationFailure(InitializationErrorCode.VerificationFailed);
       }
       return { status: InitializationStatus.Initialized, publication: plan.publication, receipt };
@@ -118,7 +119,7 @@ class InitialPublicationAttempt {
     candidate.state = CandidateCreationState.Created;
     let result: CommitResult;
     try {
-      const writer = new JournalWriter({ files: {
+      const writer = new AuthoritativeJournalStore({ files: {
         appendFull: async (handle, input) => this.capture(await this.files.appendFull(handle, input)),
         sync: async handle => this.capture(await this.files.sync(handle)),
       }, handle: opened.value, codec: createSimulationJournalCodec(),
@@ -156,5 +157,5 @@ class InitialPublicationAttempt {
   }
 }
 export function initializeSimulationPublication(files: InitialPublicationFiles, service_instance_id: string, input: unknown): Promise<InitializationResult> {
-  return new InitialPublicationAttempt(files).run(service_instance_id, input);
+  return new InitialPublicationRunner(files).run(service_instance_id, input);
 }

@@ -1,30 +1,28 @@
+import { immutableCopy } from "../../domain/collections.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
-import { CandidateCreationState, CandidatePreparations, CandidatePreparationStatus, CandidateState } from "./candidate-file.js";
+import { CandidateCreationState, AtomicFilePublisher, CandidatePreparationStatus, CandidateState } from "./candidate-file.js";
 import { PublicationStatus } from "../../ports/platform.js";
 import { PublishedJournalReader } from "./published-journal-reader.js";
 import { CandidateErrorCode, CandidatePhase, candidateError, verifyCandidateFile } from "./file-verification.js";
 import type { CandidateError, FileReference } from "./file-verification.js";
 import type { JournalReadError } from "./journal-segment-types.js";
 import { JournalReadFailure, JournalReadPhase } from "./journal-segment-types.js";
-import { PUBLICATION_FILE_LIMIT, PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadStatus } from "./publication-types.js";
+import { PUBLICATION_FILE_LIMIT, PublicationReadCode, PublicationReadFailure } from "./publication-types.js";
 import type { PublicationReadError } from "./publication-types.js";
-import { canonicalJson } from "./canonical-json.js";
-import { publicationHash } from "./publication-validation.js";
-import { readPublicationChain } from "./read-publication-chain.js";
-import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
-import { claimPreparedTail, snapshotPreparedTail } from "./tail-quarantine.js";
-import { TailQuarantineFailure, rejectTailQuarantine } from "./tail-isolation-types.js";
+import { TailQuarantineFailure } from "./tail-isolation-types.js";
 import type { PreparedTailQuarantine, TailQuarantineCandidate, TailQuarantineFiles } from "./tail-isolation-types.js";
 import { createTailPublicationPlan, createCompletePublicationPlan } from "./tail-publication-plan.js";
-import type { PreparedTailPublication, TailPublicationCommitResult, TailPublicationFiles, TailPublicationPreparation, TailPublicationPlan } from "./tail-publication-types.js";
-import { TailPublicationSource, CompletePublicationCommitSource } from "./publication-commit-source.js";
-import type { PublicationCommitSource } from "./publication-commit-source.js";
-
+import type { PreparedRecoveryPublication, TailPublicationCommitResult, TailPublicationFiles, TailPublicationPreparation, TailPublicationPlan } from "./tail-publication-types.js";
 type CommitFailure = Exclude<TailPublicationCommitResult, { status: PublicationStatus.Published }>;
-type StoredPublication = { files: TailQuarantineFiles; value: PreparedTailPublication; source: PublicationCommitSource;
-  state: CandidateState; failure: CommitFailure | null };
-const preparedPublications = new WeakMap<PreparedTailPublication, StoredPublication>();
-
+export class RecoveryPublicationSession {
+  readonly #files: TailQuarantineFiles;
+  readonly #reader: PublishedJournalReader;
+  state = CandidateState.Ready;
+  failure: CommitFailure | null = null;
+  constructor(reader: PublishedJournalReader, files: TailQuarantineFiles) { this.#reader = reader; this.#files = files; }
+  get reader() { return this.#reader; }
+  owns(files: TailQuarantineFiles): boolean { return this.#files === files; }
+}
 const readPhases = Object.freeze({
   [JournalReadPhase.Accept]: CandidatePhase.Prepare, [JournalReadPhase.Open]: CandidatePhase.Open,
   [JournalReadPhase.Read]: CandidatePhase.Read, [JournalReadPhase.Decode]: CandidatePhase.Verify,
@@ -47,18 +45,19 @@ abstract class PublicationPreparationAttempt {
   protected path: string | null = null;
   protected publicationError: PublicationReadError | null = null;
   private readonly candidates: TailQuarantineCandidate[] = [];
-  private readonly preparations: CandidatePreparations;
+  private readonly preparations: AtomicFilePublisher;
   constructor(protected readonly files: TailQuarantineFiles) {
-    this.preparations = new CandidatePreparations(files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 });
+    this.preparations = new AtomicFilePublisher(files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 });
   }
-  protected async finish(source: PublicationCommitSource, plan: TailPublicationPlan): Promise<PreparedTailPublication> {
+  protected async finish(source: Pick<PreparedTailQuarantine, "publication" | "provenance">, plan: TailPublicationPlan, reader: PublishedJournalReader): Promise<PreparedRecoveryPublication> {
     const active_segment_file = await this.prepare(plan.targets.active_segment_path, new Uint8Array());
     const generation_file = await this.prepare(plan.targets.generation_path, plan.generation_bytes);
     const publication_candidate = await this.prepare(plan.targets.publication_candidate_path, plan.publication_bytes);
-    const result: PreparedTailPublication = { status: CandidatePreparationStatus.Prepared, source_publication: structuredClone(source.publication), publication: plan.publication,
-      source_chain: structuredClone(source.provenance.tip), next_chain: plan.next_chain, publication_path: plan.publication_path,
-      active_segment_file, generation_file, publication_candidate };
-    preparedPublications.set(result, { files: this.files, value: structuredClone(result), source, state: CandidateState.Ready, failure: null });
+    const metadata = immutableCopy({ source_publication: source.publication, publication: plan.publication,
+      source_chain: source.provenance.tip, next_chain: plan.next_chain, publication_path: plan.publication_path,
+      active_segment_file, generation_file, publication_candidate });
+    const result: PreparedRecoveryPublication = Object.freeze({ status: CandidatePreparationStatus.Prepared, ...metadata,
+      session: new RecoveryPublicationSession(reader, this.files) });
     return result;
   }
   private async prepare(path: string, bytes: Uint8Array): Promise<FileReference> {
@@ -84,49 +83,15 @@ abstract class PublicationPreparationAttempt {
 class TailPublicationAttempt extends PublicationPreparationAttempt {
   async run(source: PreparedTailQuarantine, input: unknown): Promise<TailPublicationPreparation> {
     try {
-      const snapshot = snapshotPreparedTail(source, this.files), plan = createTailPublicationPlan(snapshot, input);
-      await this.preflight(snapshot);
-      const claimed = claimPreparedTail(source, this.files);
-      return await this.finish(new TailPublicationSource(claimed), plan);
+      return await this.finish(source, createTailPublicationPlan(source, input), source.reader);
     } catch (cause) { return this.failed(cause); }
-  }
-  private async preflight(source: PreparedTailQuarantine): Promise<void> {
-    this.phase = CandidatePhase.Read; this.path = PUBLICATION_MANIFEST_PATH;
-    const current = await readPublicationChain(this.files);
-    if (!current.ok) {
-      this.path = current.error.path; this.publicationError = current.error;
-      throw new PublicationReadFailure(current.error.code, current.error.message, current.error.detail);
-    }
-    if (canonicalJson(current.chain) !== canonicalJson(source.provenance.tip) || canonicalJson(current.publication) !== canonicalJson(source.publication)) {
-      rejectTailQuarantine(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
-    }
-    this.phase = CandidatePhase.Verify; this.path = source.evidence.source_path;
-    await verifySourceFile(this.files, source.evidence, source.replacement?.sha256 ?? publicationHash(new Uint8Array()));
-    this.path = source.evidence.tail_path;
-    await verifyTailFile(this.files, source.evidence);
-    if (source.replacement) {
-      this.path = source.replacement.path;
-      const checked = await verifyCandidateFile(this.files, source.replacement, { read_chunk_bytes: 65536,
-        max_file_bytes: Math.max(PUBLICATION_FILE_LIMIT, source.replacement.byte_length) });
-      if (!checked.ok) throw new TailQuarantineFailure(checked.error, this.path);
-    }
   }
 }
 class CompletePublicationAttempt extends PublicationPreparationAttempt {
   async run(reader: PublishedJournalReader, input: unknown): Promise<TailPublicationPreparation> {
     try {
-      const snapshot = PublishedJournalReader.claimCompletePublication(reader, this.files);
-      const plan = createCompletePublicationPlan(snapshot, input), source = new CompletePublicationCommitSource(snapshot);
-      this.phase = CandidatePhase.Read; this.path = PUBLICATION_MANIFEST_PATH;
-      const current = new PublishedJournalReader(this.files, snapshot.storage_epoch), result = await current.read();
-      this.publicationError = result.error;
-      if (result.error) {
-        this.path = result.error.path;
-        throw new PublicationReadFailure(result.error.code, result.error.message, result.error.detail);
-      }
-      if (result.status !== source.status) rejectTailQuarantine(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
-      source.assertCurrent(current, this.files);
-      return await this.finish(source, plan);
+      const source = PublishedJournalReader.takeCompletePublication(reader, this.files);
+      return await this.finish(source, createCompletePublicationPlan(source, input), reader);
     } catch (cause) { return this.failed(cause); }
   }
 }
@@ -145,16 +110,14 @@ function commitFailure(uncertain: boolean, path: string | null, error: Candidate
 
 class RecoveryPublicationCommitAttempt {
   private dispatched = false;
-  private publicationError: PublicationReadError | null = null;
   private phase = CandidatePhase.PrePublishVerify;
   private path: string;
-  constructor(private readonly stored: StoredPublication, private readonly files: TailPublicationFiles, private readonly epoch: number) {
-    this.path = stored.value.publication_path;
+  constructor(private readonly value: PreparedRecoveryPublication, private readonly files: TailPublicationFiles) {
+    this.path = value.publication_path;
   }
   async run(): Promise<TailPublicationCommitResult> {
     try {
-      await this.preflight();
-      const value = this.stored.value, reference = value.publication_candidate;
+      const value = this.value, reference = value.publication_candidate;
       this.phase = CandidatePhase.Publish; this.path = value.publication_path; this.dispatched = true;
       const result = await this.files.publishCreateOnly({ source_path: reference.path, target_path: value.publication_path,
         expected_source: { byte_length: reference.byte_length, sha256: reference.sha256 } });
@@ -168,78 +131,55 @@ class RecoveryPublicationCommitAttempt {
           WriteOutcome.Uncertain, result.error), this.path);
       }
       const reader = await this.readback();
-      this.stored.state = CandidateState.Published;
+      this.value.session.state = CandidateState.Published;
       return { status: PublicationStatus.Published, publication_path: value.publication_path, reader, error: null, publication_error: null };
     } catch (cause) {
-      this.stored.state = this.dispatched ? CandidateState.Uncertain : CandidateState.Invalid;
-      const detail = this.publicationError?.detail ?? (cause instanceof JournalReadFailure ? cause.detail : null);
-      const error = failureError(cause, detail, this.publicationError, this.phase);
-      const result = commitFailure(this.dispatched, this.path, error, this.publicationError ? structuredClone(this.publicationError) : null);
-      this.stored.failure = structuredClone(result);
+      this.value.session.state = this.dispatched ? CandidateState.Uncertain : CandidateState.Invalid;
+      const detail = cause instanceof JournalReadFailure ? cause.detail : null;
+      const error = failureError(cause, detail, null, this.phase);
+      const result = commitFailure(this.dispatched, this.path, error, null);
+      this.value.session.failure = structuredClone(result);
       return result;
-    }
-  }
-  private async preflight(): Promise<void> {
-    const source = this.stored.source, value = this.stored.value;
-    this.path = PUBLICATION_MANIFEST_PATH;
-    const reader = new PublishedJournalReader(this.files, this.epoch), result = await reader.read();
-    this.publicationError = result.error;
-    if (result.status !== source.status) {
-      this.path = result.error?.path ?? this.path;
-      if (result.error) throw new PublicationReadFailure(result.error.code, result.error.message, result.error.detail);
-      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
-    }
-    source.assertCurrent(reader, this.files);
-    for (const reference of [value.active_segment_file, value.generation_file, value.publication_candidate, ...source.extra_files]) {
-      await this.verifyFile(reference);
     }
   }
   private async verifyFile(reference: FileReference): Promise<void> {
     this.path = reference.path;
     const result = await verifyCandidateFile(this.files, reference, { read_chunk_bytes: 65536,
       max_file_bytes: Math.max(PUBLICATION_FILE_LIMIT, reference.byte_length) });
-    if (!result.ok) throw new TailQuarantineFailure(result.error, this.path);
+    if (!result.ok) throw new TailQuarantineFailure({ ...result.error, phase: this.phase }, this.path);
   }
   private async readback(): Promise<PublishedJournalReader> {
-    this.phase = CandidatePhase.PostPublishVerify; this.path = this.stored.value.publication_path;
-    const selected = await readPublicationChain(this.files);
-    if (!selected.ok) {
-      this.publicationError = selected.error; this.path = selected.error.path;
-      throw new PublicationReadFailure(selected.error.code, selected.error.message, selected.error.detail);
+    this.phase = CandidatePhase.PostPublishVerify;
+    const value = this.value;
+    await this.verifyFile({ ...value.publication_candidate, path: value.publication_path });
+    await this.verifyFile(value.generation_file);
+    await this.verifyFile(value.active_segment_file);
+    const generation = value.publication.generation;
+    if (generation.source_evidence.length > value.source_publication.generation.source_evidence.length) {
+      const evidence = generation.source_evidence.at(-1)!;
+      await this.verifyFile({ path: evidence.tail_path, byte_length: evidence.tail_byte_length, sha256: evidence.tail_sha256 });
+      const replacement = generation.closed_segments.at(-1);
+      if (replacement?.source_evidence_id === evidence.evidence_id) await this.verifyFile(replacement);
     }
-    if (canonicalJson(selected.chain) !== canonicalJson(this.stored.value.next_chain)) {
-      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
-    }
-    const reader = new PublishedJournalReader(this.files, this.epoch), result = await reader.read();
-    this.publicationError = result.error;
-    if (result.status !== PublicationReadStatus.VerifiedPrefix) {
-      this.path = result.error?.path ?? this.path;
-      throw new PublicationReadFailure(result.error?.code ?? PublicationReadCode.SegmentFailed, "Published journal readback failed.", result.error?.detail);
-    }
-    const active = this.stored.value.publication.generation.active_segment;
-    const boundary = result.last_verified_boundary ?? { record_seq: active.first_record_seq - 1, record_hash: active.prev_record_hash };
-    const expected = this.stored.source.boundary;
-    if (canonicalJson(result.publication) !== canonicalJson(this.stored.value.publication)
-      || boundary.record_seq !== expected.record_seq || boundary.record_hash !== expected.record_hash) {
-      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
-    }
+    const reader = value.session.reader;
+    reader.advancePublication(value);
     return reader;
   }
 }
 
-export function publishRecoveryPublication(source: PreparedTailPublication, files: TailPublicationFiles, storage_epoch: number): Promise<TailPublicationCommitResult> {
-  const stored = preparedPublications.get(source);
-  if (!stored || stored.files !== files) {
+export function publishRecoveryPublication(source: PreparedRecoveryPublication, files: TailPublicationFiles, storage_epoch: number): Promise<TailPublicationCommitResult> {
+  const stored = source.session;
+  if (!(stored instanceof RecoveryPublicationSession) || !stored.owns(files)) {
     return Promise.resolve(commitFailure(false, null, candidateError(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady, WriteOutcome.NotStarted), null));
   }
   if (stored.state === CandidateState.Uncertain && stored.failure) return Promise.resolve(structuredClone(stored.failure));
   if (stored.state !== CandidateState.Ready) {
-    return Promise.resolve(commitFailure(false, stored.value.publication_path,
+    return Promise.resolve(commitFailure(false, source.publication_path,
       candidateError(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady, WriteOutcome.NotStarted), null));
   }
   if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch >= Number.MAX_SAFE_INTEGER) {
     return Promise.resolve(commitFailure(false, null, candidateError(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput, WriteOutcome.NotStarted), null));
   }
   stored.state = CandidateState.Publishing;
-  return new RecoveryPublicationCommitAttempt(stored, files, storage_epoch).run();
+  return new RecoveryPublicationCommitAttempt(source, files).run();
 }

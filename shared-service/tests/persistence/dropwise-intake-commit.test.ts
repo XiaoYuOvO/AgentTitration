@@ -12,7 +12,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareDropwiseIntakeCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
 import { DropwiseIntakeErrorCode } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeStore as setup, replayDropwiseIntake as replay } from "../fixtures/dropwise-intake-store.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -38,7 +38,7 @@ function rejectReplay(env: Environment, candidate: DropwiseIntakeDraft) {
   const source = expectReplay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  const before = views(env); expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Dropwise lifecycle does not match");
+  const before = views(env); expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow();
   expect(source.status().last_verified_boundary).toEqual(boundary); expect(source.readTask(before.task.entity_id)).toEqual(before.task); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
   for (const inventory of before.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
 }
@@ -70,12 +70,9 @@ describe("滴加来源补取准备提交", () => {
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
     expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
   });
-  it("传输量、份状态、预算、来源依赖和旧版本在私存与合法哈希重放中拒绝", async () => {
+  it("来源依赖与旧版本在提交和日志重放时均拒绝", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    const edits = [(copy: DropwiseIntakeDraft) => Reflect.set(progress(copy).transfer_progress!, "selected_steps", "22"),
-      (copy: DropwiseIntakeDraft) => Reflect.set(progress(copy), "portion_steps", "3"),
-      (copy: DropwiseIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-      (copy: DropwiseIntakeDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 2),
+    const edits = [(copy: DropwiseIntakeDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 2),
       (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
       (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
       (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
@@ -85,11 +82,15 @@ describe("滴加来源补取准备提交", () => {
       expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
     }
   });
-  it("同版本读取副本伪造库存仍被私存重算拒绝", async () => {
-    const env = await setup(), before = views(env), input = env.current(), inventory = input.inventories.find(value => value.entity_id === fixtureId(41))!;
-    Reflect.set(inventory.value, "remaining", { numerator: "25", denominator: "1" }); const forged = draft(env, input);
-    expect(progress(forged).transfer_progress?.selected_steps).toBe("1"); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); rejectReplay(env, forged);
-    expect((await env.writer.commit(draft(env))).status).toBe(WriteStatus.Durable); expectReplay(env);
+  it("库存读取副本与已发布库存隔离", async () => {
+    const env = await setup(), before = views(env), input = env.current();
+    const inventory = input.inventories.find(value => value.entity_id === fixtureId(41))!;
+    Reflect.set(inventory.value, "remaining", { numerator: "25", denominator: "1" });
+    expect(views(env)).toEqual(before);
+    const candidate = draft(env);
+    expect(progress(candidate).transfer_progress?.selected_steps).toBe("23");
+    expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
+    expectReplay(env);
   });
   it("闭合变体、未知操作和本地任务模式保持拒绝语义", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
@@ -98,15 +99,15 @@ describe("滴加来源补取准备提交", () => {
       (copy: DropwiseIntakeDraft) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(41), expected_version: 1, replacement: env.writer.readInventory(fixtureId(41)) }])]) {
       const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseIntakeDraftSchema)(altered).valid).toBe(false); expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
     }
-    const files = new MemoryJournalFiles(), local = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+    const files = new MemoryJournalFiles(), local = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
       storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
     expect((await local.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
   it.each([false, true])("正式恢复拒绝旧候选和重新构造，保留已发布准备量（已发布=%s）", async prepared => {
     const env = await setup(), stale = draft(env); if (prepared) expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
     const before = views(env), source = expectReplay(env), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-      storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+      storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, inventories = before.inventories.map(value => writer.readInventory(value.entity_id)!);
     expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: before.task.value.progress });

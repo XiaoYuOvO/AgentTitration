@@ -17,7 +17,7 @@ import { createDevicePort } from "../../src/infrastructure/device/at1-device-por
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulatedPico } from "../../src/infrastructure/simulation/simulated-pico.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
@@ -49,7 +49,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
 }
 export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean; operation_delay_ms?: number }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id });
   let base = seed ?? createWaterPositionContext();

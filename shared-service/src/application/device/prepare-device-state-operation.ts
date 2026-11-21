@@ -2,7 +2,7 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ConfirmedIdleHaltSchema, DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { prepareDeviceStateCommit } from "./prepare-device-state.js";
+import { DeviceStatePreparationError, prepareDeviceStateCommit } from "./prepare-device-state.js";
 
 const validatePumpStop = createValidator(ConfirmedIdleHaltSchema);
 abstract class DeviceStatePreparer {
@@ -14,7 +14,7 @@ class ObservationPreparer extends DeviceStatePreparer {
 class PumpStopPreparer extends DeviceStatePreparer {
   override prepare(input: DeviceStatePreparation): DeviceStateDraft {
     const checked = validatePumpStop(input.evidence.fact.observation);
-    if (!checked.valid) throw new Error("Confirmed idle HALT evidence required.");
+    if (!checked.valid) throw new DeviceStatePreparationError("Confirmed idle HALT evidence required.");
     const observed = prepareDeviceStateCommit(input), change = observed.changes[0], device = change.replacement;
     const stopped = device.value.resources.UV.stopped;
     return { ...observed, payload: { ...observed.payload, operation: DeviceStateOperation.ConfirmPumpStop, resource: DeviceResource.System },

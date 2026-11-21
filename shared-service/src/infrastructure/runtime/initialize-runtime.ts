@@ -9,7 +9,7 @@ import type { PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import { WindowsRuntimeOwnership } from "../platform/runtime-ownership.js";
 import { startRuntimeAppendSession, startRuntimeReadSession } from "../platform/runtime-read-session.js";
 import type { RuntimeAppendSession, RuntimeReadSession } from "../platform/runtime-read-session.js";
-import { CandidatePreparations, CandidatePreparationStatus } from "../persistence/candidate-file.js";
+import { AtomicFilePublisher, CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import type { CandidateError } from "../persistence/file-verification.js";
 import { InitializationStatus, initializeSimulationPublication } from "../persistence/initial-publication.js";
 import type { InitializationResult } from "../persistence/initial-publication.js";
@@ -87,7 +87,7 @@ class RuntimeInitialization {
     this.status = RuntimeInitializationStatus.Initialized; this.code = RuntimeInitializationCode.Ok;
   }
   private async prepare(files: RuntimeAppendSession, path: string, value: unknown): Promise<void> {
-    const prepared = await new CandidatePreparations(files).prepare(path, Buffer.from(`${canonicalJson(value)}\n`));
+    const prepared = await new AtomicFilePublisher(files).prepare(path, Buffer.from(`${canonicalJson(value)}\n`));
     if (prepared.status === CandidatePreparationStatus.Failed) throw new RuntimeInitializationFailure(RuntimeInitializationCode.CandidateFailed, { candidate_error: prepared.error });
   }
   private async cleanup(): Promise<void> {

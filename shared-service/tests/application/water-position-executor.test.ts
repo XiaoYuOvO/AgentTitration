@@ -20,7 +20,7 @@ import { encodeFrame } from "../../src/infrastructure/device/framing.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
@@ -37,7 +37,7 @@ const refs = (snapshot: ReturnType<typeof createWaterPositionContext>["task"]["v
 });
 function storage() {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const policy = new JournalDevicePolicy({ writer, service_instance_id: binding.service_instance_id });
   return { files, codec, writer, policy };

@@ -9,7 +9,7 @@ import { inspectAdd, AddInspectionDecisionKind } from "../../src/application/act
 import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "./action-context.js";
@@ -30,7 +30,7 @@ function skippedSource(): ActionContext {
   if (decision.kind !== AddInspectionDecisionKind.Advance || decision.next_progress.stage !== AddStage.Source) throw new Error("Skipped source required.");
   return { ...input, task: { ...input.task, value: { ...input.task.value, progress: decision.next_progress } } };
 }
-type Store = Readonly<{ files: MemoryJournalFiles; writer: JournalWriter; codec: ReturnType<typeof createSimulationJournalCodec>;
+type Store = Readonly<{ files: MemoryJournalFiles; writer: AuthoritativeJournalStore; codec: ReturnType<typeof createSimulationJournalCodec>;
   segment: string; instance: string; input: ActionContext; close: () => Promise<void>; now: () => number }>;
 function attach(store: Store) {
   const current = (): ActionContext => ({ ...store.input, task: store.writer.readTask(store.input.task.entity_id)!, device: store.writer.readDevice(store.input.device.entity_id)!,
@@ -50,7 +50,7 @@ export async function createAddIntakeStore(cleaned = true) {
     } catch (error) { await env.port.close(); throw error; }
   }
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), instance = waterPositionBinding.service_instance_id;
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, skippedSource());
   return attach({ files, codec, writer, segment, instance, input, close: async () => {}, now: () => 10000 });

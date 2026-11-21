@@ -9,22 +9,22 @@ import { createDevicePort } from "../device/at1-device-port.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
-import { RuntimeLiquidPreparation } from "./runtime-liquid-preparation.js";
+import { RuntimeMotionAndLiquidPreparation } from "./runtime-liquid-preparation.js";
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
-import { RuntimeStorageStop } from "./runtime-storage-stop.js";
+import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 
-export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: JournalWriter; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
+export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export class RuntimeSimulatedDevice {
   readonly port: DevicePort;
   readonly policy: JournalDevicePolicy;
   readonly snapshot_refs;
   private readonly commands: RuntimeDeviceCommands;
-  private readonly storageStop: RuntimeStorageStop;
+  private readonly storageStop: StorageFaultDeviceHalt;
   private stoppingForFault: Promise<void> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private pending: Promise<void> | null = null;
@@ -37,7 +37,7 @@ export class RuntimeSimulatedDevice {
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
     const commands = { device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
     this.commands = new RuntimeDeviceCommands(commands);
-    this.storageStop = new RuntimeStorageStop(commands);
+    this.storageStop = new StorageFaultDeviceHalt(commands);
   }
   static async start(options: RuntimeSimulatedDeviceOptions): Promise<RuntimeSimulatedDevice> {
     const session = new RuntimeSimulatedDevice(options);
@@ -83,12 +83,12 @@ export class RuntimeSimulatedDevice {
     this.pending = this.commands.execute({ operation: NativeOperation.Ping, params: {} }).then(() => undefined).catch(() => { this.failed = true; })
       .finally(() => { this.pending = null; });
   }
-  private current() { return this.options.writer.readDevice(this.options.device_id)!.value; }
+  private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }
   private async system(): Promise<void> {
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
   }
   private async prepare(): Promise<void> {
-    const liquid = new RuntimeLiquidPreparation({ ...this.options, commands: this.commands }), rack = new RuntimeRackPreparation({ ...this.options, commands: this.commands });
+    const liquid = new RuntimeMotionAndLiquidPreparation({ ...this.options, commands: this.commands }), rack = new RuntimeRackPreparation({ ...this.options, commands: this.commands });
     await this.system();
     await this.commands.execute({ operation: NativeOperation.Capabilities, params: { page: 6 } }, true);
     requireRuntimeDevice(this.current().capabilities.UV.value === true, RuntimeDeviceCode.DeviceNotReady);
@@ -99,10 +99,9 @@ export class RuntimeSimulatedDevice {
     await rack.reference();
     await liquid.references();
     await new RuntimeBoardPreparation({ commands: this.commands, current: () => this.current() }).prepare();
-    await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } });
-    await this.system();
+    await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } }, true);
     await rack.confirmStop();
-    await liquid.declare();
+    await liquid.resetLiquidState();
     rack.requireReady();
     const current = this.current(), uv = current.resources.UV;
     requireRuntimeDevice(this.healthy() && current.mode === MotionMode.Idle && current.armed.value === true

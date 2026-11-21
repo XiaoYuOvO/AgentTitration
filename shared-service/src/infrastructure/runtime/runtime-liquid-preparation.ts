@@ -4,14 +4,14 @@ import { TerminalCode } from "../../../../contracts/src/device-results.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { prepareSimulationLiquidReset } from "../../application/device/prepare-simulation-liquid-reset.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
 
-type Options = Readonly<{ commands: RuntimeDeviceCommands; writer: JournalWriter; snapshot: SimulationSnapshot; device_id: string; service_instance_id: string }>;
+type Options = Readonly<{ commands: RuntimeDeviceCommands; writer: AuthoritativeJournalStore; snapshot: SimulationSnapshot; device_id: string; service_instance_id: string }>;
 const resources = Object.freeze([DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water] as const);
-export class RuntimeLiquidPreparation {
+export class RuntimeMotionAndLiquidPreparation {
   constructor(private readonly options: Options) {}
-  private current() { return this.options.writer.readDevice(this.options.device_id)!; }
+  private current() { return this.options.writer.peekDevice(this.options.device_id)!; }
   async references(): Promise<void> {
     const { commands } = this.options;
     for (const page of [0, 1, 2, 3, 4, 5, 9, 11]) await commands.execute({ operation: NativeOperation.Capabilities, params: { page } }, true);
@@ -26,7 +26,7 @@ export class RuntimeLiquidPreparation {
     await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } }, true);
     for (const resource of resources) await commands.execute({ operation: NativeOperation.State, params: { resource } }, true);
   }
-  async declare(): Promise<void> {
+  async resetLiquidState(): Promise<void> {
     const { commands, snapshot, writer, service_instance_id } = this.options, configuration = snapshot.actions.transfer_valve;
     requireRuntimeDevice(configuration !== undefined, RuntimeDeviceCode.DeviceNotReady);
     const valve = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } });
@@ -35,7 +35,7 @@ export class RuntimeLiquidPreparation {
       valve_version: valve.payload.resource_version } }, true);
     const device = this.current(), communication_generation = device.value.communication_generation;
     requireRuntimeDevice(communication_generation !== null, RuntimeDeviceCode.DeviceNotReady);
-    const draft = prepareSimulationLiquidReset({ device, inventories: snapshot.sources.map(source => writer.readInventory(source.source_id)!),
+    const draft = prepareSimulationLiquidReset({ device, inventories: snapshot.sources.map(source => writer.peekInventory(source.source_id)!),
       unfinished_task_ids: writer.unfinishedTaskIds(), service_instance_id, communication_generation, commit_id: randomUUID(), operation_id: randomUUID(), reset_event_id: randomUUID() });
     requireRuntimeDevice((await writer.commit(draft)).status === WriteStatus.Durable, RuntimeDeviceCode.StateNotDurable);
   }

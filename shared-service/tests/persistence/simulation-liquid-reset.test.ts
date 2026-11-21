@@ -13,7 +13,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareSimulationLiquidReset } from "../../src/application/device/prepare-simulation-liquid-reset.js";
 import type { SimulationLiquidResetInput } from "../../src/application/device/prepare-simulation-liquid-reset.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createWaterPositionContext, waterPositionBinding } from "../fixtures/water-position.js";
@@ -30,7 +30,7 @@ async function setup(task = false, reserved = false) {
         evidence_ids: [], candidate: { value: path.syringe_contents.value, basis: path.syringe_contents.basis, evidence_ids: path.syringe_contents.evidence_ids,
           device_state_version: path.syringe_contents.device_state_version }, device_state_version: raw.device.value.device_state_version, unknown_reason: PhysicalUnknownReason.RecoveryRequired } } } } } as const;
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), instance = waterPositionBinding.service_instance_id;
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
   await seedWaterPosition(writer, source, !task);
   return { files, codec, segment, instance, writer, source };
@@ -126,19 +126,19 @@ describe("模拟会话液路重置声明", () => {
   });
   it("同代次门禁经重放与fork保留，副本发布不改变原索引", async () => {
     const env = await setup(), source = replay(env), boundary = source.status().last_verified_boundary!;
-    const state = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork(), draft = prepareSimulationLiquidReset(input(env));
+    const state = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork(), draft = prepareSimulationLiquidReset(input(env));
     const prepared = copy.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Prepared copy required.");
     prepared.publish({ ...boundary, record_seq: boundary.record_seq + 1, event_id: draft.payload.reset_event_id });
     expect(state.prepare(snapshotBusinessCommit(draft, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
-    const rebuilt = replay(env), claimed = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
+    const rebuilt = replay(env), claimed = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
     expect(claimed.fork().prepare(snapshotBusinessCommit(prepareSimulationLiquidReset(input(env)), true)).status).toBe(WriteStatus.Rejected);
   });
   it("正式恢复将声明退为候选，库存保持原值且旧声明无法继续写入", async () => {
     const env = await setup(), draft = prepareSimulationLiquidReset(input(env)); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
-    const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, storage_epoch: 2,
-      initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, recovery_source: source.sealForRecovery(), service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true });
+    const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, storage_epoch: 2,
+      initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, recovery_source: source.finalizeForRecovery(), service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() })).status).toBe(WriteStatus.Durable);
     expect(writer.readDevice(env.source.device.entity_id)?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { basis: PhysicalBasis.SimulationDeclared, value: { volume_nl: { numerator: "0", denominator: "1" } } } });
     for (const inventory of env.source.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(env.writer.readInventory(inventory.entity_id));

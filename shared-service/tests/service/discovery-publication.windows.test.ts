@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReadSessionErrorCode, ReadSessionOp, readSessionFault } from "../../src/infrastructure/platform/read-session-protocol.js";
-import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StartupStatus } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
@@ -58,12 +57,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await publication.publish()).toEqual({ status: "published", error: null });
     expect(await readFile(join(root, "discovery", "service.json"))).toEqual(jsonLine(original));
     expect(await publication.publish()).toMatchObject({ status: "unchanged", error: { code: "state_conflict" } });
-    expect(await publication.retire()).toEqual({ status: "published", error: null });
+    expect(await publication.retire()).toEqual({ status: "retired", error: null });
     expect(publication.state).toBe("retired");
     await expect(readFile(join(root, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
     const retired = join(root, "discovery", `.retired-${original.service_instance_id}.json`);
     expect(await readFile(retired)).toEqual(jsonLine(original));
-    expect(await publication.retire()).toEqual({ status: "published", error: null });
+    expect(await publication.retire()).toEqual({ status: "retired", error: null });
     expect(await readFile(retired)).toEqual(jsonLine(original));
   });
   it("已有发现入口不覆盖，准备的候选保留", async () => {
@@ -122,14 +121,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await readFile(path)).toEqual(replacement);
     expect((await readdir(join(root, "discovery"))).filter(name => name.startsWith(".stale-"))).toHaveLength(0);
   });
-  it("发布后的重读失败保留入口，后续撤销拒绝执行", async () => {
-    const publication = new DiscoveryPublication({ ...session, open: async path => path === "discovery/service.json"
-      ? { status: FileStatus.Fault, error: { operation: "test", phase: "test", code: "INJECTED_READ_FAILURE", platform_code: null,
-        message: "Injected read failure.", write_outcome: WriteOutcome.NotStarted } }
-      : session.open(path) }, discovery);
-    expect(await publication.publish()).toMatchObject({ status: "uncertain", error: { code: "readback_failed", read_error: { platform_fault: { code: "INJECTED_READ_FAILURE" } } } });
-    expect(publication.state).toBe("uncertain");
-    expect(await publication.retire()).toMatchObject({ status: "uncertain", error: { code: "state_conflict" } });
+  it("发布和撤销直接使用原子改名结果", async () => {
+    const publication = new DiscoveryPublication({ ...session, open: async path => {
+      if (path === "discovery/service.json" || path.startsWith("discovery/.retired-")) throw new Error("Unexpected discovery readback");
+      return session.open(path);
+    } }, discovery);
+    expect(await publication.publish()).toEqual({ status: "published", error: null });
     expect(await readFile(join(root, "discovery", "service.json"))).toEqual(jsonLine(discovery));
+    expect(await publication.retire()).toEqual({ status: "retired", error: null });
   });
 });

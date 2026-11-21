@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Principal, RequestContext } from "../../../contracts/src/runtime.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { RequestAdmission } from "../../src/service/request-admission.js";
@@ -32,7 +32,7 @@ const request = (id: number, purpose: Principal["purpose"] = ClientPurpose.Manag
 });
 function scenario(supported_plans: readonly SupportedPlan[] = Object.values(SupportedPlan)) {
   const base = createActionContext(), files = new MemoryJournalFiles();
-  const writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     service_instance_id: instance, segment_id: fixtureId(803), initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, enable_simulation_commits: true });
   const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: "active", updated_at: "1970-01-01T00:00:00.000Z" });

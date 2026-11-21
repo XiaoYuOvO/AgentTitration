@@ -11,10 +11,10 @@ import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
-import { CandidatePreparationStatus, CandidatePreparations } from "../../src/infrastructure/persistence/candidate-file.js";
+import { CandidatePreparationStatus, AtomicFilePublisher } from "../../src/infrastructure/persistence/candidate-file.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "../../src/infrastructure/persistence/publication-types.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
@@ -44,7 +44,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
     await rm(root, { recursive: true, force: true });
   }, 30000);
   async function prepare(path: string, bytes: Uint8Array): Promise<void> {
-    const prepared = await new CandidatePreparations(session).prepare(path, bytes);
+    const prepared = await new AtomicFilePublisher(session).prepare(path, bytes);
     if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
   }
   async function read(path: string): Promise<Buffer> {
@@ -85,7 +85,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
   it("经候选准备首次发布初始化入口，再从真实文件重建设备和库存", async () => {
     const base = createActionContext(), segment_id = randomUUID(), path = "journal/active.jsonl";
     const file = value(await session.createExclusive(path));
-    const writer = new JournalWriter({ files: session, handle: file, codec: createSimulationJournalCodec(),
+    const writer = new AuthoritativeJournalStore({ files: session, handle: file, codec: createSimulationJournalCodec(),
       service_instance_id: randomUUID(), segment_id, storage_epoch: 1, initial_offset: 0, last_durable_boundary: null, enable_simulation_commits: true });
     try {
       expect((await writer.commit({ event_type: JournalEventType.SimulationInitialized, commit_id: randomUUID(),

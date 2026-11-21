@@ -17,7 +17,7 @@ import { AddIntakeLiftExecutor } from "../../src/application/tasks/primitives/po
 import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { prepareAddDispenseLiftAdvance } from "../../src/application/tasks/transfer/add-dispense-lift-advance.js";
@@ -78,7 +78,7 @@ describe("添加排液后安全抬针发送及持久化", () => {
   }, 60000);
   it("声明的安全高度缺少 Z 版本时零发送推进，私存和重放保留已用预算", async () => {
     const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), service_instance_id = waterPositionBinding.service_instance_id;
-    const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id, segment_id: segment, enable_simulation_commits: true });
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id, segment_id: segment, enable_simulation_commits: true });
     const policy = new JournalDevicePolicy({ writer, service_instance_id }), input = await seedAddDispenseLiftAdvance(writer);
     const submit = vi.fn(() => { throw new Error("Zero advance must not send."); });
     const port: DevicePort = { submit, snapshot: () => ({ communication_generation: input.device.value.communication_generation, system: null }),
@@ -179,8 +179,8 @@ describe("添加排液后安全抬针发送及持久化", () => {
         },
       } });
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable }); expectReserved(env, before); expect(captured).toHaveLength(1);
-      const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
-        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id }, progress: {

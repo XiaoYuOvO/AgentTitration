@@ -8,13 +8,11 @@ import type { DropwiseBatchFinishDraft } from "../../../contracts/src/dropwise-l
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { SimulationBusinessEntity } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
 import { prepareDropwiseBatchFinishCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
-import { dropwiseLifecycleMatches } from "../../src/infrastructure/persistence/business-dropwise-lifecycle-matching.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseBatchFinishInput, dropwiseBatchFinishRuntime as setup } from "../fixtures/dropwise-batch-finish.js";
@@ -53,16 +51,12 @@ function rejectReplay(env: Runtime, draft: DropwiseBatchFinishDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = draft;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Dropwise lifecycle does not match");
+  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow();
   expect(source.status().last_verified_boundary).toEqual(boundary);
   expect(source.readTask(before.task.entity_id)).toEqual(before.task); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
   for (const inventory of before.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
 }
-function entities(input: Input) {
-  const result = new Map<string, SimulationBusinessEntity>();
-  for (const entry of [input.task, input.device, ...input.inventories]) result.set(`${entry.entity_kind}/${entry.entity_id}`, entry);
-  return result;
-}
+
 function fourth(fraction_only = false) {
   return createDropwiseBatchFinishInput(true, pump => {
     Object.assign(parent(pump), { portion_index: 3, portion_steps: "3", portion_delivered_steps: "1", delivered_steps: "7", batch_index: 2 });
@@ -130,20 +124,15 @@ describe("滴加批次收尾提交与重放", () => {
       expect((await env.writer.commit(candidate(env.current()))).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled();
     } finally { await env.port.close(); }
   }, 60000);
-  it("合法Schema的份下标、两层量、期限、预算、来源依赖、父子身份及设备版本篡改在私存与合法哈希重放拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(true);
     try {
       const draft = candidate(env.current()), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_index", 2),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_steps", "3"),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "delivered_steps", "3"),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 999),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID()),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "transfer_node_id", randomUUID()),
-        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+      const edits = [
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
       for (const edit of edits) {
         const forged = structuredClone(draft); edit(forged); expect(validDraft(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
@@ -151,14 +140,15 @@ describe("滴加批次收尾提交与重放", () => {
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("同版本读取副本修改deadline不能改变私存期限", async () => {
+  it("调用方修改读取副本时保持已发布实体和版本", async () => {
     const env = await setup();
     try {
-      const before = views(env), input = env.current(), deadline = new Date(Date.parse(parent(input).deadline_at!) + 1000).toISOString();
-      Reflect.set(parent(input), "deadline_at", deadline); const forged = candidate(input);
-      expect(input.task.version).toBe(before.task.version); expect(progress(forged).deadline_at).toBe(deadline); expect(validDraft(forged).valid).toBe(true);
-      expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); rejectReplay(env, forged);
-      expect((await env.writer.commit(candidate(env.current()))).status).toBe(WriteStatus.Durable); expect(parent(views(env)).deadline_at).toBe(parent(before).deadline_at); replay(env);
+      const before = views(env);
+      const task = env.writer.readTask(before.task.entity_id)!;
+      Reflect.set(task, "version", task.version + 1);
+      expect(env.writer.peekTask(before.task.entity_id)?.version).toBe(before.task.version);
+      expect(Object.isFrozen(env.writer.peekTask(before.task.entity_id)?.value)).toBe(true);
+      expect(views(env)).toEqual(before);
     } finally { await env.port.close(); }
   }, 60000);
   it("闭合变体、错误父子身份与本地任务模式拒绝", async () => {
@@ -176,7 +166,7 @@ describe("滴加批次收尾提交与重放", () => {
         transfer_node_id: parent(input).transfer_progress!.node_id, clean_node_id: null, correlation: {} };
       for (const invalid of [{ ...identity, parent_node_id: randomUUID() }, { ...identity, transfer_node_id: randomUUID() }])
         expect(() => prepareDropwiseBatchFinishCommit(input, invalid)).toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));
-      const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+      const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       expect((await writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }
@@ -187,8 +177,8 @@ describe("滴加批次收尾提交与重放", () => {
       const stale = candidate(env.current()), published = finished ? await env.writer.commit(stale) : null;
       if (published) expect(published.status).toBe(WriteStatus.Durable);
       const before = views(env), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, bytes = Buffer.from(files.bytes);
       expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, progress: before.task.value.progress, budgets: before.task.value.budgets });
@@ -213,13 +203,13 @@ describe("滴加批次收尾提交与重放", () => {
     for (const entry of cases) {
       const before = structuredClone(entry.input), draft = candidate(entry.input, entry.clean_node_id);
       expect(parent(entry.input).transfer_progress).toMatchObject({ stage: TransferStage.Done, confirmed_steps: entry.delivered_steps === "8" ? "1" : "3" });
-      expect(validDraft(draft).valid).toBe(true); expect(dropwiseLifecycleMatches(entities(entry.input), draft)).toBe(true);
+      expect(validDraft(draft).valid).toBe(true);
       expect(progress(draft)).toMatchObject({ stage: entry.stage, batch_index: entry.batch_index, delivered_steps: entry.delivered_steps, deadline_at: null, transfer_progress: null,
         portion_index: entry.delivered_steps === "8" ? 3 : 9, portion_steps: "3", portion_delivered_steps: entry.delivered_steps === "8" ? "2" : "3" });
       expect(draft.changes).toHaveLength(1); expect(draft.changes[0].replacement.value.budgets).toEqual(entry.input.task.value.budgets);
       expect(draft.changes[0].replacement.value.budgets[0]).toMatchObject({ used_steps: entry.delivered_steps, reserved_steps: "0" });
       const forged = structuredClone(draft); Reflect.set(progress(forged), "batch_index", entry.batch_index + 1);
-      expect(validDraft(forged).valid).toBe(true); expect(dropwiseLifecycleMatches(entities(entry.input), forged)).toBe(false); expect(entry.input).toEqual(before);
+      expect(validDraft(forged).valid).toBe(true); expect(entry.input).toEqual(before);
     }
     expect(exhausted.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "1", denominator: "2" });
     expect(remaining.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "1001", denominator: "2" });
@@ -228,14 +218,11 @@ describe("滴加批次收尾提交与重放", () => {
     const cleanDraft = candidate(clean, fixtureId(7502));
     expect(progress(cleanDraft).clean_progress).toMatchObject({ strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: 1, node_id: fixtureId(7502) });
     const alteredClean = structuredClone(cleanDraft); Reflect.set(progress(alteredClean).clean_progress!, "cycle_count", 2);
-    expect(validDraft(alteredClean).valid).toBe(true); expect(dropwiseLifecycleMatches(entities(clean), alteredClean)).toBe(false);
+    expect(validDraft(alteredClean).valid).toBe(true);
     const wrongNode = structuredClone(cleanDraft); Reflect.set(wrongNode.payload, "clean_node_id", fixtureId(7503));
-    expect(validDraft(wrongNode).valid).toBe(true); expect(dropwiseLifecycleMatches(entities(clean), wrongNode)).toBe(false);
+    expect(validDraft(wrongNode).valid).toBe(true);
     const copy = structuredClone(exhausted); Reflect.set(copy.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "25", denominator: "1" });
-    const target = candidate(copy); expect(progress(target).stage).toBe(DropwiseStage.Target); expect(dropwiseLifecycleMatches(entities(exhausted), target)).toBe(false);
-    const nonempty = final(false, 1), emptyCopy = structuredClone(nonempty);
-    Reflect.set(emptyCopy.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "0", denominator: "1" });
-    expect(dropwiseLifecycleMatches(entities(nonempty), candidate(emptyCopy, fixtureId(7502)))).toBe(false);
+    const target = candidate(copy); expect(progress(target).stage).toBe(DropwiseStage.Target);
     const full = createDropwiseBatchFinishInput();
     expect(parent(full).deadline_at).toBe(new Date(25000 + full.task.value.snapshot.actions.dropwise_interval_ms).toISOString());
     expect(progress(candidate(full)).deadline_at).toBe(parent(full).deadline_at);

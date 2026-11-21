@@ -26,7 +26,7 @@ import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor }
 import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPumpExecutionStatus as PumpStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { refillWriteInput, titrationRefillRuntime } from "../fixtures/titration-refill-runtime.js";
@@ -273,9 +273,9 @@ describe("滴定补取来源机械链", () => {
       candidate: { value: before.current.device.value.liquid_path.syringe_contents.value } });
     expectReplay(env, prefix);
     const source = replayVisionObservation(env, prefix.bytes, 2), files = new MemoryJournalFiles(), segment = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
       last_durable_boundary: source.status().last_verified_boundary, service_instance_id: randomUUID(), segment_id: segment,
-      enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(),
       now_ms: Math.max(Date.now(), Date.parse(prefix.current.task.value.updated_at)) + 10000 })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(prefix.current.task.entity_id)!, device = writer.readDevice(prefix.current.device.entity_id)!, stock = writer.readInventory(sourceId)!;

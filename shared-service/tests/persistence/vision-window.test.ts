@@ -12,10 +12,10 @@ import { VisionWindowDraftSchema, VisionWindowRecordSchema } from "../../../cont
 import { prepareVisionWindowCommit } from "../../src/application/tasks/core/prepare-vision-window.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { TitrationSegmentLedger } from "../../src/infrastructure/persistence/titration-segment-ledger.js";
-import { VisionReadyLedger } from "../../src/infrastructure/persistence/vision-ready-ledger.js";
+import { TitrationVisionState } from "../../src/infrastructure/persistence/vision-ready-ledger.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { visionBindingId, visionParent } from "../fixtures/titration-vision.js";
 import { createVisionObservationSession, replayVisionObservation, restoreVisionObservationJournal, visionObservationDraft,
@@ -147,7 +147,7 @@ describe("首次视觉窗口持久化", () => {
       const calls = env.files.calls.length;
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const blocker = env.writer.recordFact(visionWindowBlockingFact(env, runtimes[0]!.seed));
-      let queued: ReturnType<JournalWriter["openVisionWindow"]> | undefined;
+      let queued: ReturnType<AuthoritativeJournalStore["openVisionWindow"]> | undefined;
       try {
         await Promise.race([entered.promise, blocker.then(() => { throw new Error("Queue blocker did not reach sync."); })]);
         queued = env.writer.openVisionWindow(active.session, visionBindingId, identity);
@@ -200,7 +200,7 @@ describe("首次视觉窗口持久化", () => {
   it("合法Schema及重算哈希的窗口、预算、绑定、事实关联和替换值篡改在重放拒绝", async () => {
     const env = await setup(), before = visionObservationViews(env), draft = prepareVisionWindowCommit(env.current(), env.saved, env.identity);
     const template = visionWindowRecord(env, draft), boundary = env.writer.status().last_durable_boundary;
-    const source = replayVisionObservation(env), business = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 1, boundary, randomUUID()).business;
+    const source = replayVisionObservation(env), business = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 1, boundary, randomUUID()).business;
     expect(business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
     const changed = structuredClone(draft); Reflect.set(changed.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1");
     expect(createValidator(VisionWindowDraftSchema)(changed).valid).toBe(true);
@@ -231,7 +231,7 @@ describe("首次视觉窗口持久化", () => {
   it("私存只接受latest Ready，每binding结算一次、nonce唯一，fork复制窗口索引", async () => {
     const env = await setup(), input = env.current(), first = prepareVisionWindowCommit(input, env.saved, env.identity);
     const entities = new Map<string, SimulationBusinessEntity>([[`task/${input.task.entity_id}`, input.task], [`device/${input.device.entity_id}`, input.device]]);
-    const ledger = new VisionReadyLedger(), segments = new TitrationSegmentLedger();
+    const ledger = new TitrationVisionState(), segments = new TitrationSegmentLedger();
     expect(ledger.matchesWindow(entities, segments, () => null, first)).toBe(false);
     ledger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(env.ready) }, env.saved.receipt, env.service_instance_id);
     expect(ledger.matchesWindow(entities, segments, () => null, first)).toBe(true);
@@ -248,7 +248,7 @@ describe("首次视觉窗口持久化", () => {
     expect(fork.has(candidate.settlement_keys[0])).toBe(true);
     const copy = fork.readLatestWindow(input.task.entity_id)!; Reflect.set(copy.commit.payload.binding, "task_version", 1);
     expect(fork.readWindow(next.identity.commit_id)).toEqual(saved); expect(ledger.readWindow(next.identity.commit_id)).toEqual(saved);
-    const epochLedger = new VisionReadyLedger(); epochLedger.rememberWindow(candidate, opened.receipt);
+    const epochLedger = new TitrationVisionState(); epochLedger.rememberWindow(candidate, opened.receipt);
     epochLedger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(env.ready) }, env.saved.receipt, env.service_instance_id);
     expect(epochLedger.matchesWindow(entities, segments, () => null, first)).toBe(true);
     const reused = prepareVisionWindowCommit(input, env.saved, { ...env.identity, dose_epoch: next.identity.dose_epoch });
@@ -263,9 +263,9 @@ describe("首次视觉窗口持久化", () => {
     const before = visionObservationViews(env), source = replayVisionObservation(env, env.files.bytes, 2);
     const saved = source.readVisionWindow(env.identity.commit_id), ready = source.readVisionReady(visionBindingId);
     const files = new MemoryJournalFiles(), segment = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
       last_durable_boundary: source.status().last_verified_boundary, service_instance_id: randomUUID(), segment_id: segment,
-      enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect(writer.readVisionWindow(env.identity.commit_id)).toEqual(saved); expect(writer.readLatestVisionWindow(before.task.entity_id)).toEqual(saved);
     expect((await writer.openVisionWindow(env.session, visionBindingId, env.identity)).status).toBe(WriteStatus.Rejected);
     expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);

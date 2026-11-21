@@ -8,13 +8,13 @@ import type { Correlation, DurableReceipt, FactDraft, FactIdentity, SendIntentPa
 import type { SavedActionFact } from "../../application/actions/action-command.js";
 import type { DeviceEvidence, DeviceSendPolicy, Registered, SendAuthorization } from "../../ports/device.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 
 type Failure = Exclude<WriteResult, { status: WriteStatus.Durable }>;
 type UnpersistedEvidence = DeviceEvidence | SendIntentPayload | FactDraft;
 export type SavedObservationResult = Readonly<{ status: SavedObservationStatus.Saved; fact: SavedActionFact; receipt: DurableReceipt }> | Failure;
 export type JournalDevicePolicyOptions = Readonly<{
-  writer: Pick<JournalWriter, "recordFact" | "status"> & Partial<Pick<JournalWriter, "allowDeviceSend">>; service_instance_id: string; now?: () => number;
+  writer: Pick<AuthoritativeJournalStore, "recordFact" | "status"> & Partial<Pick<AuthoritativeJournalStore, "allowDeviceSend">>; service_instance_id: string; now?: () => number;
 }>;
 
 export class JournalDevicePolicy implements DeviceSendPolicy {

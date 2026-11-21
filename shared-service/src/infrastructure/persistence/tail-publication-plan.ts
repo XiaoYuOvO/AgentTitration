@@ -6,7 +6,7 @@ import { CandidateErrorCode, CandidatePhase } from "./file-verification.js";
 import { PUBLICATION_FILE_LIMIT, PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure } from "./publication-types.js";
 import type { PublicationGeneration, PublicationManifest } from "./publication-types.js";
 import { publicationHash, publicationPath, readGeneration, readManifest } from "./publication-validation.js";
-import { PUBLICATION_CHAIN_LIMITS, PUBLICATION_RECORD_DIRECTORY, encodePublicationRecord, publicationRecordPath, readPublicationRecord, verifyPublicationDataPath } from "./publication-record.js";
+import { PUBLICATION_CHAIN_LIMITS, PUBLICATION_RECORD_DIRECTORY, encodePublicationRecord, publicationRecordPath, verifyPublicationDataPath } from "./publication-record.js";
 import { PUBLICATION_CHAIN_READ_LIMITS } from "./read-publication-chain.js";
 import { rejectTailQuarantine } from "./tail-isolation-types.js";
 import type { PreparedTailQuarantine } from "./tail-isolation-types.js";
@@ -89,13 +89,12 @@ function encodePlan(source: PlanSource, targets: TailPublicationTargets, generat
     generation_path: targets.generation_path, generation_hash: publicationHash(generation_bytes) };
   if (generation_bytes.length > PUBLICATION_FILE_LIMIT) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
   readGeneration(generation_bytes, readManifest(jsonLine(manifest)));
-  const publication_bytes = encodePublicationRecord({ schema_version: 1, publication_seq: provenance.tip.publication_seq + 1,
+  const { bytes: publication_bytes, record } = encodePublicationRecord({ schema_version: 1, publication_seq: provenance.tip.publication_seq + 1,
     previous_publication_hash: provenance.tip.publication_hash, previous_generation_id: provenance.tip.manifest.generation_id, manifest });
   if (provenance.publication_bytes + publication_bytes.length > PUBLICATION_CHAIN_LIMITS.max_bytes
     || provenance.generation_bytes + generation_bytes.length > PUBLICATION_CHAIN_READ_LIMITS.max_generation_bytes) {
     throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication metadata byte budget exhausted.");
   }
-  const record = readPublicationRecord(publication_bytes);
   return { publication: { manifest, generation }, targets, generation_bytes, publication_bytes,
     publication_path: publicationRecordPath(record.publication_seq),
     next_chain: { publication_seq: record.publication_seq, publication_hash: record.publication_hash, manifest } };

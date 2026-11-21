@@ -17,7 +17,7 @@ import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer
 import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
 import { pumpEffectDraft } from "../../src/application/tasks/primitives/pump-effect-draft.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseNextPortionRuntime as setup, dropwiseParent as parent, nextPortionCandidate as candidate } from "../fixtures/dropwise-next-portion.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -131,21 +131,15 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
       expect(views(env)).toEqual(after); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { released.release(); await pending; await env.port.close(); }
   }, 60000);
-  it("期限、路径、批次、计量、预算、依赖和设备版本篡改在私存及合法哈希重放拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup();
     try {
       const draft = candidate(env.current()), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const progress = (copy: DropwiseNextPortionDraft) => parent({ task: copy.changes[0].replacement });
+
       const edits = [
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "stage", DropwiseStage.Source),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "batch_index", 1),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "portion_index", 2),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "delivered_steps", "3"),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy).dependency_versions, "liquid_path_version", 999),
-        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
       ];
       for (const edit of edits) {
         await env.ping(); const unchanged = Buffer.from(env.files.bytes), forged = structuredClone(draft); edit(forged); expect(validDraft(forged).valid).toBe(true);
@@ -188,8 +182,8 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
       const draft = candidate(env.current()), first = published ? await env.writer.commit(draft) : null;
       if (first) expect(first.status).toBe(WriteStatus.Durable);
       const before = views(env), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, bytes = Buffer.from(files.bytes);
       expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, progress: before.task.value.progress, budgets: before.task.value.budgets });

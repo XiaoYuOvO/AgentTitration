@@ -1,3 +1,4 @@
+import { sameValue } from "../../domain/collections.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
@@ -9,7 +10,6 @@ import type { SimulationBusinessEntity, SimulationEffectDraft } from "../../../.
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { DurableFact, PublishedEffectSettlement, PublishedSettlement } from "./business-commit-state.js";
-import { canonicalJson } from "./canonical-json.js";
 
 type ObservationDraft = Extract<DurableFact["draft"], { event_type: JournalEventType.DeviceObservation }>;
 type IntentDraft = Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>;
@@ -32,7 +32,7 @@ function reserveMatches(draft: SimulationEffectDraft, current: SimulationTaskEnt
 function reservationMatches(reservation: SimulationEffectDraft, draft: SimulationEffectDraft, unit: DeviceUnit): boolean {
   return reservation.correlation.task_id === draft.correlation.task_id && reservation.correlation.unit_id === draft.correlation.unit_id
     && reservation.changes[1].entity_id === draft.changes[1].entity_id && reservation.changes[2].entity_id === draft.changes[2].entity_id
-    && canonicalJson(reservation.changes[0].replacement.value.inflight_unit) === canonicalJson(unit);
+    && sameValue(reservation.changes[0].replacement.value.inflight_unit, unit);
 }
 function resultEvidenceMatches(draft: SimulationEffectDraft): boolean {
   const result = draft.payload.action_result;
@@ -56,7 +56,7 @@ function intentPayloadMatches(original: IntentDraft["payload"], observation: Obs
   return original.operation_id === unit.operation_id && original.unit_id === unit.unit_id
     && original.communication_generation === observation.originating_communication_generation && original.pico_request_id === observation.pico_request_id
     && original.reservation_commit_ids.includes(reservation.commit_id)
-    && canonicalJson(original.command) === canonicalJson(unit.command) && canonicalJson(original.member_effects) === canonicalJson(unit.member_effects);
+    && sameValue(original.command, unit.command) && sameValue(original.member_effects, unit.member_effects);
 }
 function intentMatches(candidate: DurableFact, fact: DurableFact, observation: ObservationDraft, reservation: PublishedSettlement, identity: EffectIdentity, unit: DeviceUnit): boolean {
   if (candidate.draft.event_type !== JournalEventType.SendIntent) return false;
@@ -79,7 +79,7 @@ function evidenceMatches(state: EffectState, draft: SimulationEffectDraft, unit:
 }
 function settlementMatches(state: EffectState, draft: SimulationEffectDraft, unit: DeviceUnit): boolean {
   const reservation = state.settlements.get(singleMemberSettlementKey(draft.correlation.operation_id, EffectCommitPhase.Reserve));
-  if (!reservation || "position_before" in reservation || "valve_before" in reservation || "pump_before" in reservation || "intake_before" in reservation || "parallel_before" in reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
+  if (!reservation || "before" in reservation || !reservationMatches(reservation.draft, draft, unit)) return false;
   const device = state.entities.get(`device/${draft.changes[1].entity_id}`);
   return device?.entity_kind === EntityKind.Device && evidenceMatches(state, draft, unit, device, reservation);
 }

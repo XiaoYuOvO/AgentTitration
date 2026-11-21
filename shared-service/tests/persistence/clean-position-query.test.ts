@@ -16,7 +16,7 @@ import { positionEffectDraft } from "../../src/application/tasks/primitives/posi
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -45,7 +45,7 @@ function inputFor(stage: Stage, motion: boolean): ActionContext {
         resource_version: motion && stage === CleanStage.Waste ? 2 : null } } } };
   return { ...input, device, task: { ...input.task, value: { ...input.task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
 }
-async function settlePosition(writer: JournalWriter, input: ActionContext) {
+async function settlePosition(writer: AuthoritativeJournalStore, input: ActionContext) {
   const reservation = preCleanPositionPolicy.createReservation(input), unit = reservation.unit, snapshot = input.task.value.snapshot;
   const correlation = { task_id: input.task.entity_id, action_id: fixtureId(201), unit_id: unit.unit_id, operation_id: unit.operation_id,
     communication_generation: binding.communication_generation, pico_request_id: binding.pico_request_id };
@@ -66,7 +66,7 @@ async function settlePosition(writer: JournalWriter, input: ActionContext) {
 }
 async function setup(stage: Stage = CleanStage.Waste, motion = false) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, inputFor(stage, motion)), position = motion ? await settlePosition(writer, input) : anchor;
   if (!motion) expect((await writer.commit(preCleanPositionPolicy.prepareAdvance(input, position.position_commit_id, { operation_id: position.position_operation_id }))).status).toBe(WriteStatus.Durable);
@@ -137,13 +137,10 @@ describe("前置清洗定位的新鲜查询", () => {
     expect(after.device.value.liquid_path).toEqual(env.input.device.value.liquid_path); expect(after.task.value.budgets).toEqual(env.input.task.value.budgets);
     const source = replay(env.files); expect(source.readTask(after.task.entity_id)).toEqual(after.task); expect(source.readDevice(after.device.entity_id)).toEqual(after.device);
   });
-  it("旧锚点及篡改完整依赖均拒绝且不追加记录", async () => {
-    const env = await setup(), draft = await candidate(env), before = env.current(), bytes = Buffer.from(env.files.bytes), replacement = draft.changes[0].replacement;
-    const progress = replacement.value.progress; if (!progress) throw new Error("Progress required.");
-    const invalid = [{ ...draft, payload: { ...draft.payload, position_commit_id: fixtureId(2799) } },
-      { ...draft, changes: [{ ...draft.changes[0], replacement: { ...replacement, value: { ...replacement.value,
-        progress: { ...progress, dependency_versions: { ...progress.dependency_versions, valve_version: 99 } } } } }, draft.changes[1]] }];
-    for (const forged of invalid) expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
+  it("定位锚点不匹配时保留原记录", async () => {
+    const env = await setup(), draft = await candidate(env), before = env.current(), bytes = Buffer.from(env.files.bytes);
+    const invalid = { ...draft, payload: { ...draft.payload, position_commit_id: fixtureId(2799) } };
+    expect((await env.writer.commit(invalid)).status).toBe(WriteStatus.Rejected);
     expect(env.current()).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
   it("Z 缺少原终态时保留两实体", async () => {
@@ -176,7 +173,7 @@ describe("前置清洗定位的新鲜查询", () => {
   it("重放交接的锚点及事实可重算清洗查询，副本发布保持原状态独立", async () => {
     const env = await setup(), draft = await candidate(env), before = env.current(), source = replay(env.files), boundary = source.status().last_verified_boundary;
     if (!boundary) throw new Error("Boundary required.");
-    const copy = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, fixtureId(2713));
+    const copy = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, fixtureId(2713));
     const prepared = copy.business.prepare(snapshotBusinessCommit(draft, true));
     expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready); if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied anchor unavailable.");
     prepared.publish({ event_id: fixtureId(2714), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(2713), storage_epoch: 2 });

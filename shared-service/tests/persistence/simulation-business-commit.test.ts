@@ -23,7 +23,7 @@ import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { BusinessCommitState } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -120,7 +120,7 @@ function scenario() {
 }
 function setup() {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: instance, segment_id: fixtureId(802),
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, service_instance_id: instance, segment_id: fixtureId(802),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_simulation_commits: true,
     recorded_at: () => "1970-01-01T00:00:02.000Z" });
   return { files, codec, writer };
@@ -133,7 +133,7 @@ async function reserved() {
   expect((await state.writer.recordFact(drafts.intent)).status).toBe("durable");
   return { ...state, ...drafts };
 }
-function views(writer: JournalWriter) {
+function views(writer: AuthoritativeJournalStore) {
   return [writer.readTask(fixtureId(203)), writer.readDevice(fixtureId(204)), writer.readInventory(fixtureId(44))];
 }
 function gate() {
@@ -392,7 +392,7 @@ describe("recovery business commit", () => {
   });
 
   function restoration(state: Awaited<ReturnType<typeof reserved>>) {
-    const source = rebuilt(state.files.bytes).sealForRecovery(), files = new MemoryJournalFiles();
+    const source = rebuilt(state.files.bytes).finalizeForRecovery(), files = new MemoryJournalFiles();
     const options = { files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(855), segment_id: fixtureId(856),
       initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2,
       enable_simulation_commits: true, recovery_source: source, event_id: () => fixtureId(859) };
@@ -402,7 +402,7 @@ describe("recovery business commit", () => {
     const state = await reserved(), saved = await state.writer.recordFact(state.observation);
     if (saved.status !== WriteStatus.Durable) throw new Error("Missing source observation.");
     const before = views(state.writer), original = Buffer.from(state.files.bytes), restored = restoration(state);
-    const writer = new JournalWriter(restored.options);
+    const writer = new AuthoritativeJournalStore(restored.options);
     expect(views(writer)).toEqual(before);
     const repeated = await writer.commit(state.reserve);
     expect(repeated).toMatchObject({ status: "already_committed", receipt: { record_seq: 3, storage_epoch: 2 } });
@@ -441,22 +441,22 @@ describe("recovery business commit", () => {
     const state = await reserved(), restored = restoration(state), boundary = restored.options.last_durable_boundary;
     if (!boundary) throw new Error("Missing restored boundary.");
     for (const changes of [{ storage_epoch: 3 }, { last_durable_boundary: { ...boundary, record_hash: "1".repeat(64) } }, { segment_id: fixtureId(802) }]) {
-      expect(() => new JournalWriter({ ...restored.options, ...changes })).toThrow("does not match");
+      expect(() => new AuthoritativeJournalStore({ ...restored.options, ...changes })).toThrow("does not match");
     }
-    expect(new JournalWriter(restored.options).status().recovery_pending).toBe(true);
-    expect(() => new JournalWriter(restored.options)).toThrow("not available");
+    expect(new AuthoritativeJournalStore(restored.options).status().recovery_pending).toBe(true);
+    expect(() => new AuthoritativeJournalStore(restored.options)).toThrow("not available");
   });
   it("does not open recovery admission for an old recovery commit receipt", async () => {
     const state = await reserved(), draft = recovery(state);
     expect((await state.writer.commit(draft)).status).toBe("durable");
-    const restored = restoration(state), writer = new JournalWriter(restored.options);
+    const restored = restoration(state), writer = new AuthoritativeJournalStore(restored.options);
     expect((await writer.commit(draft)).status).toBe("already_committed");
     expect(writer.status().recovery_pending).toBe(true);
     expect(await writer.recordFact(state.observation)).toMatchObject({ status: "rejected" });
     expect(restored.files.bytes.length).toBe(0);
   });
   it("retains recovery admission and old entities after a restored writer sync failure", async () => {
-    const state = await reserved(), before = views(state.writer), restored = restoration(state), writer = new JournalWriter(restored.options);
+    const state = await reserved(), before = views(state.writer), restored = restoration(state), writer = new AuthoritativeJournalStore(restored.options);
     restored.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
       message: "Injected restored writer failure.", write_outcome: WriteOutcome.Uncertain };
     expect(await writer.commit(recovery({ ...state, writer }))).toMatchObject({ status: "storage_fault", write_outcome: "uncertain" });

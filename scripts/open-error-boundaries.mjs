@@ -95,7 +95,7 @@ export const openErrorBoundaries = {
     "candidateError.code": "同一工厂同时接收本地码和平台错误码。",
   },
   "shared-service/src/infrastructure/persistence/journal-writer.ts": {
-    "JournalWriter.fail.code": "追加和刷盘错误原码进入存储故障。",
+    "AuthoritativeJournalStore.fail.code": "追加和刷盘错误原码进入存储故障。",
     "JournalWriterFault.code": "本地故障类型保留平台透传码。",
   },
 };

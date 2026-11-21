@@ -1,3 +1,4 @@
+import { immutableCopy } from "../../domain/collections.js";
 import { createHash } from "node:crypto";
 import type { Hash } from "node:crypto";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
@@ -7,15 +8,15 @@ import { CandidateCreationState, CandidatePreparationStatus } from "./candidate-
 import { CandidateErrorCode, CandidatePhase, DEFAULT_CANDIDATE_LIMITS, candidateError, closeCandidateHandle, verifyCandidateFile } from "./file-verification.js";
 import type { FileReference } from "./file-verification.js";
 import { PublishedJournalReader } from "./published-journal-reader.js";
-import { TailQuarantineFailure, rejectTailQuarantine } from "./tail-isolation-types.js";
-import type { PreparedTailQuarantine, TailQuarantineCloseFault, TailQuarantineContext, TailQuarantineFiles, TailQuarantinePreparation } from "./tail-isolation-types.js";
+import { rejectTailQuarantine, TailQuarantineFailure } from "./tail-isolation-types.js";
+import type { TailQuarantineCloseFault, TailQuarantineContext, TailQuarantineFiles, TailQuarantinePreparation } from "./tail-isolation-types.js";
 import type { SourceEvidence } from "./source-evidence-types.js";
 
 type Output = { path: string; handle: FileHandle; offset: number; hash: Hash };
 type Copied = { context: TailQuarantineContext; prefix: FileReference | null; tail: FileReference };
 const reference = (output: Output): FileReference => ({ path: output.path, byte_length: output.offset, sha256: output.hash.copy().digest("hex") });
 
-class TailQuarantineAttempt {
+class TailQuarantineRunner {
   private phase = CandidatePhase.Prepare;
   private path: string | null = null;
   private readonly handles: { path: string; handle: FileHandle }[] = [];
@@ -30,11 +31,11 @@ class TailQuarantineAttempt {
     if (copied.error !== null) return this.failed(copied.error, close_faults);
     const first = close_faults[0];
     if (first) return this.failed(new TailQuarantineFailure(candidateError(CandidatePhase.Close, first.fault.code, WriteOutcome.Uncertain, first.fault), first.path), close_faults);
-    try { return await this.verify(copied.value); }
+    try { return await this.verify(copied.value, source); }
     catch (cause) { return this.failed(this.caught(cause), []); }
   }
   private async copy(source: PublishedJournalReader, input: unknown): Promise<Copied> {
-    const context = PublishedJournalReader.claimTailQuarantine(source, this.files, input), evidence = context.evidence;
+    const context = PublishedJournalReader.takeTailQuarantine(source, this.files, input), evidence = context.evidence;
     const handle = await this.perform(CandidatePhase.Open, evidence.source_path, () => this.files.open(evidence.source_path));
     this.handles.push({ path: evidence.source_path, handle });
     const prefix = context.replacement_path === null ? null : await this.create(context.replacement_path);
@@ -94,7 +95,7 @@ class TailQuarantineAttempt {
     if (appended.start_offset !== output.offset || appended.end_offset !== end) rejectTailQuarantine(CandidatePhase.Append, CandidateErrorCode.OffsetMismatch, output.path);
     output.offset = end;
   }
-  private async verify(copied: Copied): Promise<TailQuarantinePreparation> {
+  private async verify(copied: Copied, reader: PublishedJournalReader): Promise<TailQuarantinePreparation> {
     for (const file of [copied.prefix, copied.tail]) {
       if (!file) continue;
       this.phase = CandidatePhase.Verify; this.path = file.path;
@@ -106,7 +107,7 @@ class TailQuarantineAttempt {
     const replacement = prefix ? { path: prefix.path, segment_id: evidence.segment_id, first_record_seq: evidence.first_record_seq,
       prev_record_hash: evidence.prev_record_hash, byte_length: prefix.byte_length, sha256: prefix.sha256,
       last_record_seq: evidence.last_record_seq, last_record_hash: evidence.last_record_hash, source_evidence_id: evidence.evidence_id } : null;
-    return { status: CandidatePreparationStatus.Prepared, publication: context.publication, provenance: context.provenance, evidence, replacement };
+    return Object.freeze({ status: CandidatePreparationStatus.Prepared, ...immutableCopy({ publication: context.publication, provenance: context.provenance, evidence, replacement }), reader });
   }
   private async perform<T>(phase: CandidatePhase, path: string, operation: () => Promise<FileResult<T>>): Promise<T> {
     this.phase = phase; this.path = path;
@@ -137,22 +138,6 @@ class TailQuarantineAttempt {
       candidates: structuredClone(this.candidates), close_faults: structuredClone(close_faults) };
   }
 }
-const preparedSources = new WeakMap<PreparedTailQuarantine, { files: TailQuarantineFiles; value: PreparedTailQuarantine; claimed: boolean }>();
-function preparedSource(source: PreparedTailQuarantine, files: TailQuarantineFiles) {
-  const stored = preparedSources.get(source);
-  if (!stored || stored.files !== files || stored.claimed) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
-  return stored;
-}
-export function snapshotPreparedTail(source: PreparedTailQuarantine, files: TailQuarantineFiles): PreparedTailQuarantine {
-  return structuredClone(preparedSource(source, files).value);
-}
-export function claimPreparedTail(source: PreparedTailQuarantine, files: TailQuarantineFiles): PreparedTailQuarantine {
-  const stored = preparedSource(source, files), copy = structuredClone(stored.value);
-  stored.claimed = true;
-  return copy;
-}
-export async function prepareTailQuarantine(source: PublishedJournalReader, files: TailQuarantineFiles, input: unknown): Promise<TailQuarantinePreparation> {
-  const result = await new TailQuarantineAttempt(files).run(source, input);
-  if (result.status === CandidatePreparationStatus.Prepared) preparedSources.set(result, { files, value: structuredClone(result), claimed: false });
-  return result;
+export function prepareTailQuarantine(source: PublishedJournalReader, files: TailQuarantineFiles, input: unknown): Promise<TailQuarantinePreparation> {
+  return new TailQuarantineRunner(files).run(source, input);
 }

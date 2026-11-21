@@ -10,7 +10,7 @@ import { ActionRegistry } from "../../src/application/actions/action-registry.js
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { prepareTaskAcceptance } from "../../src/infrastructure/simulation/task-acceptance.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -28,7 +28,7 @@ function setup() {
     [JournalEventType.EffectCommitted, createValidator(LocalTaskProgressRecordSchema)],
   ]));
   let event = 0;
-  const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, service_instance_id: fixtureId(5000), segment_id: fixtureId(5001),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_local_task_commits: true,
     event_id: () => fixtureId(6000 + ++event), recorded_at: () => new Date(clock.now_ms).toISOString() });
   return { files, clock, writer, codec };

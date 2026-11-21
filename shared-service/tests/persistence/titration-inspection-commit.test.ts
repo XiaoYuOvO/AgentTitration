@@ -13,7 +13,7 @@ import { prepareTitrationInspectionCommit } from "../../src/application/tasks/ti
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -88,7 +88,7 @@ describe("滴定检查提交、发布与重放", () => {
 
   it("完整重放及fork保留重算和幂等门禁，副本发布不改原索引", async () => {
     const env = await createTitrationInspectionStore(), before = env.current(), candidate = draft(env), source = replay(env), boundary = source.status().last_verified_boundary!;
-    const state = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork();
+    const state = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork();
     const prepared = copy.prepare(snapshotBusinessCommit(candidate, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Prepared fork required.");
     const committed = await env.writer.commit(candidate); expect(committed.status).toBe(WriteStatus.Durable);
@@ -96,7 +96,7 @@ describe("滴定检查提交、发布与重放", () => {
     prepared.publish(committed.receipt);
     expect(copy.readTask(before.task.entity_id)).toEqual(env.current().task); expect(state.readTask(before.task.entity_id)).toEqual(before.task);
     expect(state.fork().prepare(snapshotBusinessCommit(candidate, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
-    const rebuilt = replay(env), claimed = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
+    const rebuilt = replay(env), claimed = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
     expect(claimed.fork().prepare(snapshotBusinessCommit(candidate, true))).toEqual({ status: WriteStatus.AlreadyCommitted,
       commit_id: candidate.commit_id, receipt: { ...committed.receipt, storage_epoch: 2 } });
     const stale = { ...candidate, commit_id: randomUUID(), correlation: { ...candidate.correlation, operation_id: randomUUID() } };
@@ -156,8 +156,8 @@ describe("滴定检查提交、发布与重放", () => {
 
   it("正式recovery后Interrupted拒绝旧候选，即使调整为当前版本仍拒绝", async () => {
     const env = await createTitrationInspectionStore(), stale = draft(env), source = replay(env), files = new MemoryJournalFiles(), segment = randomUUID(), instance = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-      storage_epoch: 2, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+      storage_epoch: 2, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(env.input.task.entity_id)!, device = writer.readDevice(env.input.device.entity_id)!, bytes = Buffer.from(files.bytes);
     expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);

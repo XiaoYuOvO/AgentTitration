@@ -8,7 +8,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { FactDraftSchema } from "../../../contracts/src/device-observation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { taskLogHttpFixture } from "../fixtures/task-log-http.js";
 import { taskLogFault } from "../fixtures/task-log.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -80,7 +80,7 @@ describe("任务日志应用与HTTP分页", () => {
     expect(await pending).toMatchObject({ status: QueryStatus.Rejected, error: { code: ApiErrorCode.AuthInvalid } }); expect(env.commit).not.toHaveBeenCalled();
   });
   it("写入器刷盘前与同步失败后均保持原durable_offset", async () => {
-    const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+    const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
       service_instance_id: env.first.record.service_instance_id, segment_id: env.first.record.segment_id, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1 });
     const entered = gate(), released = gate(), checked = createValidator(FactDraftSchema)({ event_type: JournalEventType.DeviceObservation,
       correlation: env.first.record.correlation, payload: env.first.record.payload });

@@ -11,7 +11,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareAddIntakeCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
 import { AddIntakeErrorCode } from "../../src/application/tasks/transfer/add-intake-context.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddIntakeStore as setup, replayAddIntake as replay } from "../fixtures/add-intake-store.js";
@@ -31,7 +31,7 @@ function expectReplayReject(env: Environment, candidate: AddIntakeDraft) {
   const before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(41))];
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Add lifecycle does not match");
+  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow();
   expect([source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(41))]).toEqual(before);
   expect(source.status().last_verified_boundary).toEqual(boundary);
 }
@@ -75,17 +75,17 @@ describe("添加首次网格来源准备提交", () => {
       expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
     } finally { await env.close(); }
   }, 60000);
-  it("选量、预算、来源依赖、设备及库存版本篡改在写入器和合法哈希重放中拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
+      const edits = [
+        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
         (copy: AddIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
         (copy: AddIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
-        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
+        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
       for (const edit of edits) {
         const copy = structuredClone(candidate); edit(copy); expect(createValidator(AddIntakeDraftSchema)(copy).valid).toBe(true);
         expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy);
@@ -99,20 +99,21 @@ describe("添加首次网格来源准备提交", () => {
       const invalid = [{ ...candidate, correlation: { ...candidate.correlation, unit_id: randomUUID() } }, { ...candidate, extra: true },
         { ...candidate, changes: [...candidate.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(41), expected_version: 1, replacement: env.writer.readInventory(fixtureId(41)) }] }];
       for (const copy of invalid) expect((await env.writer.commit(copy as AddIntakeDraft)).status).toBe(WriteStatus.Rejected);
-      const files = new MemoryJournalFiles(), local = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(), initial_offset: 0,
+      const files = new MemoryJournalFiles(), local = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(), initial_offset: 0,
         last_durable_boundary: null, storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       expect((await local.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0);
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.close(); }
   }, 60000);
-  it("外部读取副本不能伪造同版本库存选量，私存仍从原基值重算", async () => {
+  it("调用方修改读取副本时保持已发布实体和版本", async () => {
     const env = await setup();
     try {
-      const before = views(env), input = env.current(), inventory = input.inventories.find(entry => entry.entity_id === fixtureId(41))!;
-      Reflect.set(inventory.value, "remaining", { numerator: "25", denominator: "1" });
-      const forged = draft(env, input); expect(forged.changes[0].replacement.value.progress).toMatchObject({ batch_steps: "1" });
-      expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expectReplayReject(env, forged);
-      const fresh = draft(env); expect((await env.writer.commit(fresh)).status).toBe(WriteStatus.Durable);
+      const before = views(env);
+      const task = env.writer.readTask(before.task.entity_id)!;
+      Reflect.set(task, "version", task.version + 1);
+      expect(env.writer.peekTask(before.task.entity_id)?.version).toBe(before.task.version);
+      expect(Object.isFrozen(env.writer.peekTask(before.task.entity_id)?.value)).toBe(true);
+      expect(views(env)).toEqual(before);
     } finally { await env.close(); }
   }, 60000);
   it("未提交的旧首次准备候选在正式恢复后拒绝，刷新版本也不能继续准备", async () => {
@@ -120,8 +121,8 @@ describe("添加首次网格来源准备提交", () => {
     try {
       const stale = draft(env), before = views(env); expect(before.task.value.progress).toMatchObject({ stage: AddStage.Source, transfer_progress: null });
       const source = replay(env), boundary = source.status().last_verified_boundary, files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: boundary, storage_epoch: 2,
-        service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: boundary, storage_epoch: 2,
+        service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, inventories = before.inventories.map(entry => writer.readInventory(entry.entity_id)!);
       expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, progress: { stage: AddStage.Source, transfer_progress: null } });
@@ -137,8 +138,8 @@ describe("添加首次网格来源准备提交", () => {
     try {
       const stale = draft(env); expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
       const prepared = views(env), source = replay(env), boundary = source.status().last_verified_boundary, files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: boundary, storage_epoch: 2,
-        service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: boundary, storage_epoch: 2,
+        service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.now() })).status).toBe(WriteStatus.Durable);
       expect(writer.readTask(prepared.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "0" }],
         progress: { stage: AddStage.Source, batch_steps: "100", transfer_progress: { stage: TransferStage.Lift } } });

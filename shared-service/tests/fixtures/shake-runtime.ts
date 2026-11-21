@@ -11,7 +11,7 @@ import { createDevicePort } from "../../src/infrastructure/device/at1-device-por
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import { DeviceTicketStatus, SynchronizationStatus } from "../../src/ports/device.js";
@@ -24,7 +24,7 @@ import { seedWaterPosition } from "./water-position-store.js";
 export const shakeSegment = fixtureId(12100);
 const hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
 export async function shakeRuntime(timeout_ms = 60000, dwell_ms = 25, next_wait = false, accepted_only = false) {
-  const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+  const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id: waterPositionBinding.service_instance_id,
     segment_id: shakeSegment, enable_simulation_commits: true });
   const policy = new JournalDevicePolicy({ writer, service_instance_id: waterPositionBinding.service_instance_id });

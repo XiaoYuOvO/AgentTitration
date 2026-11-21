@@ -42,7 +42,7 @@ import { createNativeCommandRegistry } from "../../src/infrastructure/device/par
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
@@ -58,7 +58,7 @@ import { createActionContext, fixtureId } from "./action-context.js";
 
 type Reply<R extends TObject> = Readonly<{ status: number; value: Static<R> }>;
 export type HttpCliRuntime = Readonly<{
-  runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: JournalWriter; source_id: string;
+  runtime_directory: string; service_instance_id: string; plan_file: string; plan: Plan; writer: AuthoritativeJournalStore; source_id: string;
   application: ServiceApplication; native_operations: readonly string[]; motion_started: Promise<void>;
   journal_files: RuntimeAppendSession; journal_path: string; stopHeartbeat(): Promise<void>;
   cli<R extends TObject>(args: readonly string[], schema: R): Promise<Reply<R>>;
@@ -102,7 +102,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     files = session;
     const handle = value(await session.createExclusive("数据/events.ndjson")), codec = createSimulationJournalCodec();
     const service_instance_id = randomUUID(), device_id = fixtureId(204), source_id = fixtureId(44);
-    const writer = new JournalWriter({ files: session, handle, codec, service_instance_id, segment_id: randomUUID(),
+    const writer = new AuthoritativeJournalStore({ files: session, handle, codec, service_instance_id, segment_id: randomUUID(),
       initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_simulation_commits: true });
     const policy = new JournalDevicePolicy({ writer, service_instance_id }), observations: DeviceEvidence[] = [];
     const actual = createDevicePort({ registry: createNativeCommandRegistry(), policy,

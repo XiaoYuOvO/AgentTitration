@@ -1,17 +1,18 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
-import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
+import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotVerifiedCommit } from "./business-commit-state.js";
 import { GENESIS_HASH } from "./journal-codec.js";
 import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
 import type { TailQuarantineEvidence } from "../../../../contracts/src/tail-quarantine.js";
 import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
-import { createValidator } from "../../../../contracts/src/validation.js";
-import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
-import { VisionProjectCreateRecordSchema } from "../../../../contracts/src/vision-project-create.js";
-import { ReconciliationSubmitRecordSchema } from "../../../../contracts/src/reconciliation-submit.js";
+import type { DurableFactDraft } from "./business-commit-state.js";
+import type { SimulationBusinessDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
+import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
+import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 
 export enum JournalReplayStatus {
   VerifiedPrefix = "verified_prefix",
@@ -35,17 +36,16 @@ abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
 }
 abstract class FactReplayHandler<E extends FactEvent> extends ReplayHandler<E> {
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
-    const checked = validateSimulationFact({ event_type: this.event_type, correlation: record.correlation, payload: record.payload });
-    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, "Invalid reconstructed simulation fact.");
-    business.rememberDurableFact(checked.value, receipt, record.service_instance_id);
+    const draft = { event_type: this.event_type, correlation: record.correlation, payload: record.payload } as DurableFactDraft;
+    business.rememberDurableFact(draft, receipt, record.service_instance_id);
   }
 }
 abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHandler<E> {
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
     const fields: Record<string, unknown> = { ...record.payload };
     const { commit_id, input_event_ids, settlement_keys, changes, ...payload } = fields;
-    const snapshot = snapshotBusinessCommit({ event_type: this.event_type, correlation: record.correlation,
-      commit_id, input_event_ids, settlement_keys, changes, payload }, true);
+    const snapshot = snapshotVerifiedCommit({ event_type: this.event_type, correlation: record.correlation,
+      commit_id, input_event_ids, settlement_keys, changes, payload } as SimulationBusinessDraft);
     const prepared = business.prepare(snapshot);
     if (prepared.status === BusinessCommitPreparationStatus.Ready) prepared.publish(receipt);
     else if (prepared.status !== WriteStatus.AlreadyCommitted) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, prepared.message);
@@ -53,32 +53,26 @@ abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHand
 }
 class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionReadyObserved> {
   override readonly event_type = JournalEventType.VisionReadyObserved;
-  private readonly validate = createValidator(VisionReadyObservationDraftSchema);
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
-    const checked = this.validate({ event_type: this.event_type, correlation: record.correlation, payload: record.payload });
-    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, "Invalid vision readiness observation.");
-    try { business.replayVisionReady(checked.value, receipt, record.service_instance_id); }
+    const draft = { event_type: this.event_type, correlation: record.correlation, payload: record.payload } as VisionReadyObservationDraft;
+    try { business.replayVisionReady(draft, receipt, record.service_instance_id); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, error instanceof Error ? error.message : "Invalid vision readiness prefix."); }
   }
 }
 class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionProjectCommitted> {
   override readonly event_type = JournalEventType.VisionProjectCommitted;
-  private readonly validate = createValidator(VisionProjectCreateRecordSchema);
   override apply(record: RecordData, { business }: ReplayContext): void {
-    const checked = this.validate(record);
-    if (!checked.valid || business.hasVisionProject(checked.value.payload.project.vision_project_id)) {
+    const { project } = record.payload as { project: VisionProjectSnapshot };
+    if (business.hasVisionProject(project.vision_project_id)) {
       throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid or duplicate vision project creation.");
     }
-    business.publishVisionProject(checked.value.payload.project);
+    business.publishVisionProject(project);
   }
 }
 class ReconciliationReplayHandler extends ReplayHandler<JournalEventType.ReconciliationCommitted> {
   override readonly event_type = JournalEventType.ReconciliationCommitted;
-  private readonly validate = createValidator(ReconciliationSubmitRecordSchema);
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
-    const checked = this.validate(record);
-    if (!checked.valid) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid reconciliation record.");
-    try { business.publishReconciliation(checked.value.payload, receipt, checked.value.service_instance_id, checked.value.recorded_at); }
+    try { business.publishReconciliation(record.payload as ReconciliationSubmitInput, receipt, record.service_instance_id, record.recorded_at); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit,
       error instanceof Error ? error.message : "Invalid reconciliation history."); }
   }
@@ -174,13 +168,14 @@ export class SimulationJournalReplay {
     this.#isolation = new TailQuarantineJournalState(evidence);
     this.#evidenceConfigured = true;
   }
-  sealForRecovery(): SimulationJournalReplay {
+  includePublishedTail(evidence: TailQuarantineEvidence): void { this.#isolation.include([evidence]); }
+  finalizeForRecovery(): SimulationJournalReplay {
     if (this.#failure) throw this.#failure;
     if (this.#claimed) throw new Error("Recovery state was already claimed.");
     this.#sealed = true;
     return this;
   }
-  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): { business: BusinessCommitState; isolation: TailQuarantineJournalState } {
+  static takeRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): { business: BusinessCommitState; isolation: TailQuarantineJournalState } {
     if (!source.#sealed || source.#claimed || source.#failure) throw new Error("Recovery source is not available.");
     if (storage_epoch !== source.storage_epoch || !sameValue(boundary, source.#boundary) || source.#segments.has(segment_id)) {
       throw new Error("Recovery source epoch, boundary or target segment does not match.");

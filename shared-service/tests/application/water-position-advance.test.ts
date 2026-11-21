@@ -16,7 +16,7 @@ import { WaterPositionQueryExecutor } from "../../src/application/tasks/primitiv
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
@@ -44,7 +44,7 @@ function zeroContext(stage: TransferStage) {
 }
 async function setup(input: ActionContext = zeroContext(TransferStage.Lift)) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const context = await seedWaterPosition(writer, input), submit = vi.fn(() => { throw new Error("Unexpected device submission."); });
   const device: DevicePort = { submit, snapshot: () => ({ communication_generation: binding.communication_generation, system: null }),
@@ -195,8 +195,8 @@ describe("加水定位零位移推进", () => {
       const lift = request(env.current().task); expect((await env.position.advance(lift)).status).toBe(Status.Succeeded);
       const move = request(env.current().task); expect((await env.position.advance(move)).status).toBe(Status.Succeeded);
       const draft = await captureQuery(env, { ...env.queryRequest(), position_operation_id: move.operation_id, position_commit_id: move.commit_id });
-      const source = replay(env.files).sealForRecovery(), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, service_instance_id: binding.service_instance_id, segment_id: fixtureId(1902),
+      const source = replay(env.files).finalizeForRecovery(), files = new MemoryJournalFiles();
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, service_instance_id: binding.service_instance_id, segment_id: fixtureId(1902),
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
       expect((await writer.commitRecovery({ recovery_event_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(env.input.task.entity_id), device = writer.readDevice(env.input.device.entity_id), bytes = Buffer.from(files.bytes);
@@ -213,7 +213,7 @@ describe("加水定位零位移推进", () => {
       const queryRequest = { ...env.queryRequest(), position_operation_id: move.operation_id, position_commit_id: move.commit_id };
       const draft = await captureQuery(env, queryRequest);
       const original = replay(env.files), before = original.readTask(env.input.task.entity_id), boundary = original.status().last_verified_boundary!;
-      const copy = SimulationJournalReplay.claimRecoveryState(original.sealForRecovery(), 2, boundary, fixtureId(1801));
+      const copy = SimulationJournalReplay.takeRecoveryState(original.finalizeForRecovery(), 2, boundary, fixtureId(1801));
       const prepared = copy.business.prepare(snapshotBusinessCommit(draft, true));
       expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready); if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied position anchor unavailable.");
       prepared.publish({ event_id: randomUUID(), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(1801), storage_epoch: 2 });

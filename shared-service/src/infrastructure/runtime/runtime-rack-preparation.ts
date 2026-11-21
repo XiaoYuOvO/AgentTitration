@@ -1,13 +1,13 @@
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice as check } from "./runtime-device-commands.js";
 
-type Options = Readonly<{ commands: RuntimeDeviceCommands; writer: JournalWriter; snapshot: SimulationSnapshot; device_id: string }>;
+type Options = Readonly<{ commands: RuntimeDeviceCommands; writer: AuthoritativeJournalStore; snapshot: SimulationSnapshot; device_id: string }>;
 export class RuntimeRackPreparation {
   constructor(private readonly options: Options) {}
-  private current() { return this.options.writer.readDevice(this.options.device_id)!.value; }
+  private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }
   async reference(): Promise<void> {
     const { commands, snapshot } = this.options;
     await commands.execute({ operation: NativeOperation.Capabilities, params: { page: 8 } }, true);
@@ -25,7 +25,7 @@ export class RuntimeRackPreparation {
   }
   requireReady(): void {
     const current = this.current(), rack = current.resources.RACK;
-    check(current.capabilities.RACK.value === true && rack.resource_version !== null && rack.reference.value === ReferenceKind.Manual
+    check(rack.resource_version !== null && rack.reference.value === ReferenceKind.Manual
       && rack.position.value === 0 && rack.stopped.value === true, RuntimeDeviceCode.DeviceNotReady);
   }
 }

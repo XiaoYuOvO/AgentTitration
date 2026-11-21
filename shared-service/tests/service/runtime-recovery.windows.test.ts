@@ -129,16 +129,16 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       detail: { write_result: { status: WriteStatus.StorageFault, write_outcome: WriteOutcome.Uncertain } }, close_fault: null });
     expect("writer" in result).toBe(false);
   });
-  it("最终重读失败时保留首个错误和独立关闭故障", async () => {
-    let active: FileHandle | null = null, committed = false;
+  it("活动段回读失败时保留首个错误和独立关闭故障", async () => {
+    let active: FileHandle | null = null, committed = false, activePath = "";
     const result = await recoverRuntimeJournal(files({ openExisting: async (path, mode) => {
-      const opened = await session.openExisting(path, mode); if (mode === FileOpenMode.Append && opened.status === FileStatus.Ok) active = opened.value; return opened;
+      const opened = await session.openExisting(path, mode); if (mode === FileOpenMode.Append && opened.status === FileStatus.Ok) { active = opened.value; activePath = path; } return opened;
     }, sync: async handle => {
       const synced = await session.sync(handle); if (handle === active && synced.status === FileStatus.Ok) committed = true; return synced;
-    }, open: async path => committed && path === "journal/manifest.json" ? { status: FileStatus.Fault, error: injected } : session.open(path),
+    }, open: async path => committed && path === activePath ? { status: FileStatus.Fault, error: injected } : session.open(path),
     close: async handle => { const closed = await session.close(handle); return handle === active ? { status: FileStatus.Fault, error: injected } : closed; } }), input());
     expect(result).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Verify,
-      detail: { read_error: { code: "file_failed" } }, close_fault: injected });
+      detail: { read_fault: { code: "open_failed", platform_fault: injected } }, close_fault: injected });
     expect("writer" in result).toBe(false);
   });
 });

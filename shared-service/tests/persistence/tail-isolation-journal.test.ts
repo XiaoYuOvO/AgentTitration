@@ -6,7 +6,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import type { TailQuarantineEvidence } from "../../../contracts/src/tail-quarantine.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { TailQuarantineJournalState } from "../../src/infrastructure/persistence/tail-isolation-journal.js";
@@ -24,14 +24,14 @@ function reference(bytes: Buffer, boundary: DurableReceipt): TailQuarantineEvide
     tail_byte_length: tail.length, tail_sha256: fileHash(tail) };
 }
 function recoveredWriter(source: SimulationJournalReplay, files: MemoryJournalFiles, storage_epoch = 2, segment_id = target) {
-  return new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+  return new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     service_instance_id: fixtureId(1104), segment_id, initial_offset: 0, storage_epoch, enable_simulation_commits: true,
-    last_durable_boundary: source.status().last_verified_boundary, recovery_source: source.sealForRecovery(),
+    last_durable_boundary: source.status().last_verified_boundary, recovery_source: source.finalizeForRecovery(),
     event_id: () => fixtureId(1105), recorded_at: () => "2026-01-01T00:00:00Z" });
 }
 async function scenario() {
   const base = createActionContext(), oldFiles = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const original = new JournalWriter({ files: oldFiles, handle: oldFiles.handle, codec, service_instance_id: fixtureId(1100),
+  const original = new AuthoritativeJournalStore({ files: oldFiles, handle: oldFiles.handle, codec, service_instance_id: fixtureId(1100),
     segment_id: segment, initial_offset: 0, storage_epoch: 1, last_durable_boundary: null, enable_simulation_commits: true });
   expect((await original.commit({ event_type: JournalEventType.SimulationInitialized, commit_id: fixtureId(1110),
     correlation: { operation_id: fixtureId(1111) }, input_event_ids: [], settlement_keys: [],

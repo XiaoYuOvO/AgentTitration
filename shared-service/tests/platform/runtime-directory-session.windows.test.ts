@@ -8,7 +8,7 @@ import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
 import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
-import { CandidatePreparations, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
+import { AtomicFilePublisher, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
@@ -39,7 +39,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实 
     expect(await readdir(join(runtime, "journal", "publications"))).toEqual([]);
     value(await session.ensureDirectory("journal/publications/样品😀"));
     const candidate = `journal/publications/.candidate-${randomUUID()}.json`, bytes = Buffer.from("{}\n");
-    const prepared = await new CandidatePreparations(session).prepare(candidate, bytes);
+    const prepared = await new AtomicFilePublisher(session).prepare(candidate, bytes);
     expect(prepared.status).toBe(CandidatePreparationStatus.Prepared);
     value(await session.ensureDirectory("journal/publications"));
     expect(await readFile(join(runtime, candidate))).toEqual(bytes);

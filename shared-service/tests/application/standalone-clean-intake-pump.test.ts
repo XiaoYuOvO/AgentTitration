@@ -17,7 +17,7 @@ import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/p
 import { standaloneCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -122,8 +122,8 @@ describe("独立清洗首次取液三实体提交", () => {
         message: "Injected intake settlement failure.", write_outcome: WriteOutcome.Uncertain }; };
       expect(await env.pump.execute(env.pumpRequest())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
       const task = env.current().task; expect(task.value.inflight_unit).not.toBeNull(); expect(stock(env).value.reserved).toEqual(cleanIntakeVolume(inventory.value.reserved, amount, 1));
-      const source = replay(env, durablePrefix), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
-        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const source = replay(env, durablePrefix), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ recovery_event_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() })).status).toBe(WriteStatus.Durable);
       expect(writer.readTask(task.entity_id)?.value.status).toBe(TaskStatus.Interrupted);
       expect(writer.readInventory(inventory.entity_id)?.value.reserved).toEqual(stock(env).value.reserved);

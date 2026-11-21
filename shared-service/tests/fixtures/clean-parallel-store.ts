@@ -12,7 +12,7 @@ import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-e
 import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "./action-context.js";
@@ -38,7 +38,7 @@ async function store(fraction: boolean, independent: boolean) {
     if (!stock) throw new Error("WATER stock required.");
     Reflect.set(stock.value, "remaining", { numerator: "20250001", denominator: "3" }); Reflect.set(stock.value, "reserved", { numerator: "1", denominator: "3" });
   }
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: parallelSegment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, { ...raw, device });
   const inventories = () => input.inventories.map(value => { const current = writer.readInventory(value.entity_id); if (!current) throw new Error("Inventory required."); return current; });

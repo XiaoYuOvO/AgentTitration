@@ -12,7 +12,7 @@ import { CleanPositionExecutor } from "../../src/application/tasks/primitives/po
 import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanDoneContext as fixture, cleanDoneRuntime as runtime } from "../fixtures/clean-done.js";
@@ -112,9 +112,9 @@ describe("前置清洗完成后推进父添加", () => {
     const env = await runtime();
     try {
       const input = request(env), before = env.current(), candidate = preCleanPositionPolicy.prepareAdvance({ ...before, now_ms: env.options.now() }, input.commit_id, { operation_id: input.operation_id });
-      const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+      const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(),
-        segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+        segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       expect(writer.readTask(before.task.entity_id)?.value.status).toBe(TaskStatus.Interrupted);
       const interrupted = writer.readTask(before.task.entity_id), bytes = Buffer.from(files.bytes);

@@ -93,7 +93,7 @@ describe("滴定首次来源准备提交", () => {
 
   it("Inspect和PrepareIntake完整重放及fork保留重算和幂等，副本发布隔离原索引", async () => {
     const env = await setup(), before = env.current(), candidate = draft(env), source = expectReplay(env), boundary = source.status().last_verified_boundary!;
-    const state = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork();
+    const state = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork();
     const prepared = copy.prepare(snapshotBusinessCommit(candidate, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Prepared fork required.");
     const committed = await env.writer.commit(candidate); expect(committed.status).toBe(WriteStatus.Durable);
@@ -103,7 +103,7 @@ describe("滴定首次来源准备提交", () => {
     expect(state.fork().prepare(snapshotBusinessCommit(candidate, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
     expect(records(env).filter(record => record.event_type === JournalEventType.TitrationLifecycleCommitted).map(record => record.payload.operation))
       .toEqual([TitrationLifecycleOperation.Inspect, TitrationLifecycleOperation.PrepareIntake]);
-    const rebuilt = expectReplay(env), claimed = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
+    const rebuilt = expectReplay(env), claimed = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, rebuilt.status().last_verified_boundary, randomUUID()).business;
     expect(claimed.fork().prepare(snapshotBusinessCommit(candidate, true))).toEqual({ status: WriteStatus.AlreadyCommitted,
       commit_id: candidate.commit_id, receipt: { ...committed.receipt, storage_epoch: 2 } });
     expect(claimed.fork().prepare(snapshotBusinessCommit({ ...candidate, commit_id: randomUUID() }, true)).status).toBe(WriteStatus.Rejected);

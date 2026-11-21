@@ -1,3 +1,4 @@
+import type { PublishedJournalReader } from "./published-journal-reader.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { Uuid } from "../../../../contracts/src/common.js";
@@ -22,7 +23,7 @@ export type TailQuarantineCandidate = Readonly<{ path: string; state: CandidateC
 export type TailQuarantineCloseFault = Readonly<{ path: string; fault: PlatformFault }>;
 export type TailQuarantinePreparation =
   | Readonly<{ status: CandidatePreparationStatus.Prepared; publication: PublicationView; provenance: PublicationChainProvenance; evidence: SourceEvidence;
-    replacement: PublicationGeneration["closed_segments"][number] | null }>
+    replacement: PublicationGeneration["closed_segments"][number] | null; reader: PublishedJournalReader }>
   | Readonly<{ status: CandidatePreparationStatus.Failed; path: string | null; error: CandidateError;
     candidates: readonly TailQuarantineCandidate[]; close_faults: readonly TailQuarantineCloseFault[] }>;
 export type PreparedTailQuarantine = Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Prepared }>;

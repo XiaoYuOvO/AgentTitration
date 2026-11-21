@@ -19,7 +19,8 @@ type Known<T> = Readonly<{ knowledge: StateCertainty.Known; value: T; basis: Phy
 type Physical<T> = Known<T> | Readonly<{ knowledge: StateCertainty.Unknown; value: null; basis: null;
   evidence_ids: readonly string[]; device_state_version: number; unknown_reason: PhysicalUnknownReason;
   candidate: Readonly<{ value: T; basis: PhysicalBasis; evidence_ids: readonly string[]; device_state_version: number }> | null }>;
-function requireState(condition: boolean): asserts condition { if (!condition) throw new Error("Invalid current device observation."); }
+export class DeviceStatePreparationError extends Error {}
+function requireState(condition: boolean): asserts condition { if (!condition) throw new DeviceStatePreparationError("Invalid current device observation."); }
 
 export class DeviceStateContext {
   private constructor(readonly input: DeviceStatePreparation, readonly version: number) { Object.freeze(this); }

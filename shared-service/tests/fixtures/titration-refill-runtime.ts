@@ -16,7 +16,7 @@ import { sameValue } from "../../src/domain/collections.js";
 import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { MemoryJournalFiles } from "./journal-files.js";
 import { segmentExecutionRequest, titrationSegmentRuntime } from "./titration-segment-runtime.js";
 import { createVisionObservationSession } from "./vision-ready-observation.js";
@@ -62,7 +62,7 @@ export async function titrationRefillRuntime() {
 export async function restoreTitrationRefillRuntime(source: Readonly<{ seed: TitrationRefillSeed; codec: JournalCodec }>) {
   const { seed, codec } = source, files = new MemoryJournalFiles();
   let original: Readonly<{ event_id: string; recorded_at: string }> | null = null;
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, service_instance_id: seed.service_instance_id, segment_id: seed.segment, enable_simulation_commits: true,
     event_id: () => original?.event_id ?? randomUUID(), recorded_at: () => original?.recorded_at ?? new Date().toISOString() });
   const env: VisionObservationJournal = { files, writer, codec, service_instance_id: seed.service_instance_id,

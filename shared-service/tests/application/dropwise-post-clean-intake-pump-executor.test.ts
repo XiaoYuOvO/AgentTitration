@@ -25,7 +25,7 @@ import { DropwisePostCleanWaitExecutor } from "../../src/application/tasks/clean
 import { PostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { PostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
@@ -83,9 +83,9 @@ function unknownPump(result: NativeResult): NativeResult {
 const fault: NonNullable<MemoryJournalFiles["syncFault"]> = { operation: "sync", phase: "flush", code: "injected", platform_code: null,
   message: "Injected dropwise post-clean intake failure.", write_outcome: WriteOutcome.Uncertain };
 function recovery(env: Runtime) {
-  const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+  const source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
     last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(),
-    enable_simulation_commits: true, recovery_source: source.sealForRecovery() }); return { writer, files };
+    enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() }); return { writer, files };
 }
 function recoveryRequest(env: Runtime) { return { commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() }; }
 

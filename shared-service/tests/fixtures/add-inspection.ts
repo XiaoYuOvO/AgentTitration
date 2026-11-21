@@ -7,7 +7,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createCleanIntakeValveContext } from "./clean-intake-pump.js";
 import { fixtureId } from "./action-context.js";
@@ -32,7 +32,7 @@ export function nonemptyInspection(input = createAddInspectionInput()): ActionCo
 }
 export async function createAddInspectionStore(input = createAddInspectionInput()) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), instance = randomUUID();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
   await seedWaterPosition(writer, input, true);
   const result = await writer.commit({ event_type: JournalEventType.TaskAccepted, commit_id: randomUUID(), correlation: { task_id: input.task.entity_id, operation_id: randomUUID() }, input_event_ids: [], settlement_keys: [],

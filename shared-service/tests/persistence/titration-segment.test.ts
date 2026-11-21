@@ -15,7 +15,7 @@ import { titrationSegmentEffectDraft } from "../../src/application/tasks/titrati
 import { TitrationSegmentExecutor } from "../../src/application/tasks/titration/titration-segment-executor.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { DeviceEvidence } from "../../src/ports/device.js";
@@ -249,7 +249,7 @@ describe("滴定有限段持久化与真实派发", () => {
       const entered = visionObservationGate(), released = visionObservationGate(), calls = env.files.calls.length;
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const blocker = env.writer.recordFact(visionWindowBlockingFact(env, runtimes[0]!.seed));
-      let pending: ReturnType<JournalWriter["reserveTitrationSegment"]> | undefined;
+      let pending: ReturnType<AuthoritativeJournalStore["reserveTitrationSegment"]> | undefined;
       try {
         await Promise.race([entered.promise, blocker.then(() => { throw new Error("Queue blocker missed sync."); })]);
         pending = env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
@@ -266,7 +266,7 @@ describe("滴定有限段持久化与真实派发", () => {
     const entered = visionObservationGate(), released = visionObservationGate();
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
     const first = env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write);
-    let second: ReturnType<JournalWriter["reserveTitrationSegment"]> | undefined;
+    let second: ReturnType<AuthoritativeJournalStore["reserveTitrationSegment"]> | undefined;
     try {
       await Promise.race([entered.promise, first.then(() => { throw new Error("Reserve missed sync."); })]);
       second = env.writer.reserveTitrationSegment(env.session, env.binding_id, { ...stage.write, commit_id: randomUUID(),
@@ -453,9 +453,9 @@ describe("滴定有限段持久化与真实派发", () => {
     if (!settle.valid) throw new Error("Original settle record required.");
     const request_id = settle.value.payload.request.request_id, saved = env.writer.readTitrationSegment(request_id)!;
     if (!saved.settle) throw new Error("Original successful settle required.");
-    const files = new MemoryJournalFiles(), segment = randomUUID(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+    const files = new MemoryJournalFiles(), segment = randomUUID(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
       initial_offset: 0, storage_epoch: 2, last_durable_boundary: source.status().last_verified_boundary,
-      service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await writer.commit(saved.settle.commit)).status).toBe(WriteStatus.Rejected);
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() + 10000 })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(saved.reserve.commit.payload.request.task_id)!, device = writer.readDevice(env.current().device.entity_id)!;

@@ -1,6 +1,6 @@
 import type { Clock } from "../../ports/clock.js";
 
-export class RuntimeWaitClock implements Clock {
+export class RuntimeClock implements Clock {
   private readonly shutdown = new AbortController();
   now(): number { return Date.now(); }
   monotonicNow(): number { return performance.now(); }

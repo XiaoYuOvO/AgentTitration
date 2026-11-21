@@ -1,6 +1,5 @@
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
-import { TaskLogEntrySchema } from "../../../../contracts/src/task-log.js";
 import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -11,11 +10,11 @@ import type { JournalBoundary, JournalCodec, RecordData } from "./journal-codec.
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
-import { TaskLogLines } from "./task-log-lines.js";
+import { TaskLogLineReader } from "./task-log-lines.js";
 import { DEFAULT_TASK_LOG_LIMITS, requireTaskLog as check, validateTaskLogLimits, validateTaskLogSnapshot } from "./task-log-types.js";
 import type { TaskLogLimits, TaskLogPage, TaskLogPosition, TaskLogRange, TaskLogSnapshot } from "./task-log-types.js";
 
-const validTask = createValidator(Uuid), validEntry = createValidator(TaskLogEntrySchema), itemsByteLimit = 1048576 - 8192;
+const validTask = createValidator(Uuid), itemsByteLimit = 1048576 - 8192;
 type Position = { range_index: number; byte_offset: number; previous: JournalBoundary };
 type Page = { items: TaskLogEntry[]; position: Position; scanned: number; scanned_bytes: number; output_bytes: number; stopped: boolean };
 function taskChange(value: unknown, id: string): boolean {
@@ -27,9 +26,8 @@ function matches(record: RecordData, id: string): boolean {
     && record.payload.changes.some((change: unknown) => taskChange(change, id)));
 }
 function metadata(record: RecordData, task_id: string): TaskLogEntry {
-  const { payload: _payload, ...entry } = record, checked = validEntry({ ...entry, task_id });
-  check(checked.valid, "Invalid task log metadata.", JournalReadPhase.Decode, JournalReadCode.InvalidRecord);
-  return checked.value;
+  const { schema_version, record_seq, event_id, event_type, recorded_at, service_instance_id, segment_id, correlation, prev_record_hash, record_hash } = record;
+  return { schema_version, task_id, record_seq, event_id, event_type, recorded_at, service_instance_id, segment_id, correlation, prev_record_hash, record_hash };
 }
 function readError(cause: unknown): JournalReadError {
   return cause instanceof JournalReadFailure ? cause.detail : journalReadError(JournalReadPhase.Read, JournalReadCode.PortThrew,
@@ -80,7 +78,7 @@ export class TaskLogReader {
     if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Task log open failed.", opened.error));
     let failure: JournalReadError | null = null;
     try {
-      const lines = new TaskLogLines(this.files, opened.value, page.position.byte_offset, range.byte_length, this.limits);
+      const lines = new TaskLogLineReader(this.files, opened.value, page.position.byte_offset, range.byte_length, this.limits);
       while (page.position.byte_offset < range.byte_length && !this.full(page, limit)) {
         const line = await lines.next(); check(line !== null, "Task log ended before its boundary.", JournalReadPhase.Read, JournalReadCode.LengthMismatch);
         this.consume(page, range, line, task_id);

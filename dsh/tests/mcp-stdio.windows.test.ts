@@ -1,3 +1,4 @@
+import { JournalEventType } from "../../contracts/src/journal-schema.js";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -63,7 +64,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实 
     const requested = await call(client, McpToolName.GetRequestStatus, { request_id });
     expect(envelope(requested.body, RequestResponseSchema)).toMatchObject({ data: { purpose: "mcp", request_id, status: "succeeded" } });
     expect(env.native_operations).toEqual(["PMOVE"]);
-    expect((await env.records()).filter(record => record.event_type === "task_accepted")).toHaveLength(1);
+    expect((await env.records()).filter(record => record.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
   }, 40000);
   it("等待超时和stdio退出保留运行任务，新会话可取得终态并完成等待计划", async () => {
     const env = current(), client = await connect(), request_id = randomUUID();
@@ -83,6 +84,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实 
     const waited = await call(next, McpToolName.ExecuteMoves, { move_list: [{ action: ActionType.Wait, seconds: 0.01 }],
       confirm: true, service_instance_id: env.service_instance_id });
     expect(waited.body).toMatchObject({ return_reason: "terminal", value: { data: { status: "succeeded" } } });
-    expect((await env.records()).filter(record => record.event_type === "task_accepted")).toHaveLength(2);
+    expect((await env.records()).filter(record => record.event_type === JournalEventType.TaskAccepted)).toHaveLength(2);
   }, 40000);
 });

@@ -8,7 +8,7 @@ import { WaterValveExecutionStatus } from "../../src/application/tasks/primitive
 import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
@@ -21,7 +21,7 @@ export type VisionObservationSeed = Readonly<{
   bytes: Buffer; service_instance_id: string; segment: string; task_id: string; device_id: string; inventory_ids: readonly string[];
 }>;
 export type VisionObservationJournal = Readonly<{
-  files: MemoryJournalFiles; codec: JournalCodec; writer: JournalWriter; service_instance_id: string; segment: string;
+  files: MemoryJournalFiles; codec: JournalCodec; writer: AuthoritativeJournalStore; service_instance_id: string; segment: string;
   inventory_ids: readonly string[]; current(): TitrationVisionInput;
 }>;
 export function createVisionObservationSession(env: Pick<VisionObservationJournal, "current" | "service_instance_id">,
@@ -47,7 +47,7 @@ export async function visionReadyObservationRuntime(completed_intake: boolean) {
 export async function restoreVisionObservationJournal(seed: VisionObservationSeed): Promise<VisionObservationJournal> {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
   let event_id: string | null = null, recorded_at: string | null = null;
-  const writer = new JournalWriter({ files, codec, handle: files.handle, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, codec, handle: files.handle, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: seed.service_instance_id, segment_id: seed.segment, enable_simulation_commits: true,
     event_id: () => event_id ?? randomUUID(), recorded_at: () => recorded_at ?? new Date().toISOString() });
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };

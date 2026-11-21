@@ -131,9 +131,9 @@ function currentVisionReady(session: TitrationVisionSession, binding_id: string)
 }
 function writerState(options: JournalWriterOptions) {
   return options.recovery_source === undefined ? { business: new BusinessCommitState(), isolation: new TailQuarantineJournalState() }
-    : SimulationJournalReplay.claimRecoveryState(options.recovery_source, options.storage_epoch, options.last_durable_boundary, options.segment_id);
+    : SimulationJournalReplay.takeRecoveryState(options.recovery_source, options.storage_epoch, options.last_durable_boundary, options.segment_id);
 }
-export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessPort {
+export class AuthoritativeJournalStore implements AuthoritativeFactPort, SimulationBusinessPort {
   private readonly business: BusinessCommitState;
   private readonly isolation: TailQuarantineJournalState;
   private recoveryPending: boolean;
@@ -184,6 +184,9 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   pendingWrites(): number { return this.pending; }
   unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
 
+  peekTask(task_id: string) { return this.business.peekTask(task_id); }
+  peekDevice(device_id: string) { return this.business.peekDevice(device_id); }
+  peekInventory(source_id: string) { return this.business.peekInventory(source_id); }
   readTask(task_id: string): SimulationTaskEntity | null {
     return this.business.readTask(task_id);
   }
@@ -218,14 +221,13 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const captured = immutableCopy(input), prior = this.priorSegmentRequest(binding, captured.request);
     if (prior !== null) return prior;
     if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return this.rejected("Current connected vision binding is required.");
-    const window = this.business.readLatestVisionWindow(captured.request.task_id), task = this.business.readTask(captured.request.task_id), device = this.business.readDevice(binding.device_id);
+    const window = this.business.readLatestVisionWindow(captured.request.task_id), task = this.business.peekTask(captured.request.task_id), device = this.business.peekDevice(binding.device_id);
     if (!window || !task || !device || !sameVisionScope(binding, window.commit.payload.binding) || window.receipt.storage_epoch !== this.epoch) return this.rejected("Current private window and entities are required.");
     try {
       const reservation = TitrationSegmentReservation.create({ task, device, window, request: captured.request, execution_identity: captured.execution_identity, now_ms: captured.now_ms });
       const generation = device.value.communication_generation; if (generation === null) return this.rejected("Finite segment communication generation is unavailable.");
       const draft = titrationSegmentEffectDraft(reservation.reservation, { ...captured, window_commit_id: window.commit.commit_id, binding: window.commit.payload.binding, communication_generation: generation });
-      const snapshot = snapshotBusinessCommit(draft, true), { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
+      const snapshot = snapshotBusinessCommit(draft, true);
       const guard = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
       const result = await this.#commitSnapshot(snapshot, guard, () => sameVisionScope(binding, ownedVisionBinding(session, binding_id)));
       if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
@@ -240,8 +242,6 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     try {
       const snapshot = snapshotBusinessCommit(draft, true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       const binding = immutableCopy(draft.payload.binding);
       const guard = () => binding.service_instance_id === this.options.service_instance_id
         && sameVisionScope(binding, connectedVisionBinding(session, binding_id));
@@ -263,13 +263,11 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
   private prepareRefill(session: TitrationVisionSession, binding_id: string, input: TitrationRefillWriteInput, binding: VisionBinding): Promise<CommitResult> {
     if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return Promise.resolve(this.rejected("Current connected vision binding is required."));
-    const window = this.business.readLatestVisionWindow(input.request.task_id), task = this.business.readTask(input.request.task_id), device = this.business.readDevice(binding.device_id);
+    const window = this.business.readLatestVisionWindow(input.request.task_id), task = this.business.peekTask(input.request.task_id), device = this.business.peekDevice(binding.device_id);
     if (!window || !task || !device || !sameVisionScope(binding, window.commit.payload.binding) || window.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current private window and entities are required for refill."));
     try {
-      const inventories = task.value.snapshot.sources.map(source => this.business.readInventory(source.source_id)).filter(value => value !== null);
+      const inventories = task.value.snapshot.sources.map(source => this.business.peekInventory(source.source_id)).filter(value => value !== null);
       const draft = prepareTitrationRefillCommit({ task, device, inventories, window, request: input.request, now_ms: input.now_ms }, input), snapshot = snapshotBusinessCommit(draft, true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)), () => sameVisionScope(binding, ownedVisionBinding(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid refill request.")); }
   }
@@ -291,12 +289,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     const ready = currentVisionReady(session, binding_id), saved = this.business.readLatestVisionReady(binding.task_id);
     if (ready === null || saved === null || !sameValue(ready, saved.ready) || saved.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current vision readiness and latest durable fact must match."));
-    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    const task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (task === null || device === null) return Promise.resolve(this.rejected("Vision window entities are unavailable."));
     try {
       const draft = prepareVisionWindowCommit({ task, device }, saved, identity), snapshot = snapshotBusinessCommit(draft, true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid vision window.")); }
   }
@@ -309,12 +305,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const ready = currentVisionReady(session, binding_id);
     if (!ready || ready.binding.service_instance_id !== this.options.service_instance_id || ready.binding.task_id !== input.task_id)
       return Promise.resolve(this.rejected("Current vision readiness is required for atomic revision."));
-    const task = this.business.readTask(input.task_id), device = this.business.readDevice(ready.binding.device_id);
+    const task = this.business.peekTask(input.task_id), device = this.business.peekDevice(ready.binding.device_id);
     if (!task || !device) return Promise.resolve(this.rejected("Budget revision entities are unavailable."));
     try {
       const snapshot = snapshotBusinessCommit(prepareAtomicBudgetRevision({ task, device }, input, identity, ready), true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => authorize() && sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid atomic revision.")); }
   }
@@ -332,13 +326,11 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
         : this.rejected("Resume window commit identity already has different content."));
     }
     const ready = currentVisionReady(session, binding_id), saved = this.business.readLatestVisionReady(binding.task_id);
-    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    const task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (!ready || !saved || !task || !device || !sameValue(ready, saved.ready) || saved.receipt.storage_epoch !== this.epoch)
       return Promise.resolve(this.rejected("Current entities and durable readiness are required to resume."));
     try {
       const snapshot = snapshotBusinessCommit(prepareTitrationResumeWindow({ task, device }, saved, identity), true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameValue(ready, currentVisionReady(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid resume window.")); }
   }
@@ -359,13 +351,11 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   }
   private prepareNextWindow(session: TitrationVisionSession, binding_id: string, segment_request_id: string, identity: VisionWindowIdentity, binding: VisionBinding): Promise<CommitResult> {
     if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return Promise.resolve(this.rejected("Current connected vision binding is required."));
-    const saved = this.business.readTitrationSegment(segment_request_id), task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    const saved = this.business.readTitrationSegment(segment_request_id), task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (!saved?.settle || !task || !device || saved.settle.receipt.storage_epoch !== this.epoch
       || !sameVisionScope(binding, saved.settle.commit.payload.binding)) return Promise.resolve(this.rejected("Current complete private segment and entities are required."));
     try {
       const draft = prepareNextVisionWindowCommit({ task, device }, saved, identity), snapshot = snapshotBusinessCommit(draft, true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)));
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid next vision window.")); }
   }
@@ -391,14 +381,12 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     identity: VisionWindowIdentity): Promise<CommitResult> {
     if (!connected()) return Promise.resolve(this.rejected("Current connected vision binding is required."));
     const basis = this.business.readRefillWindowBasis(refill_request_id, valve_operation_id);
-    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    const task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (!basis || !task || !device || basis.refill.receipt.storage_epoch !== this.epoch
       || basis.valve.receipt.storage_epoch !== this.epoch || !sameVisionScope(binding, basis.refill.commit.payload.binding))
       return Promise.resolve(this.rejected("Current private refill, valve settlement and entities are required."));
     try {
       const snapshot = snapshotBusinessCommit(prepareRefillVisionWindowCommit({ task, device }, basis.refill, basis.valve, identity), true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, connected);
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid refill vision window.")); }
   }
@@ -413,12 +401,10 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     if (!saved || saved.receipt.storage_epoch !== this.epoch) return Promise.resolve(this.rejected("Current durable final review required."));
     const binding = saved.commit.payload.binding;
     const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
-    const task = this.business.readTask(binding.task_id);
+    const task = this.business.peekTask(binding.task_id);
     if (!task || !connected()) return Promise.resolve(this.rejected("Current task and connected final review binding required."));
     try {
       const snapshot = snapshotBusinessCommit(prepareFinalReviewResolution(task, saved, input), true);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
       return this.#commitSnapshot(snapshot, connected);
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review resolution.")); }
   }
@@ -427,7 +413,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
     const saved = this.business.readFinalReview(start_event_id);
     if (saved === null || this.recoveryPending) return Promise.resolve(this.rejected("Current durable final review required."));
-    const task = this.business.readTask(saved.commit.payload.binding.task_id);
+    const task = this.business.peekTask(saved.commit.payload.binding.task_id);
     if (task === null) return Promise.resolve(this.rejected("Final review task is unavailable."));
     try { return this.commit(prepareFinalReviewResolution(task, saved, { ...input, outcome: FinalReviewOutcome.Timeout })); }
     catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid final review timeout.")); }
@@ -438,7 +424,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const saved = this.business.readTitrationEndpoint(endpoint_event_id);
     if (saved === null || this.recoveryPending) return Promise.resolve(this.rejected("Current confirmed titration endpoint required."));
     const binding = saved.commit.payload.binding;
-    const task = this.business.readTask(binding.task_id), device = this.business.readDevice(binding.device_id);
+    const task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (!task || !device) return Promise.resolve(this.rejected("Titration residue entities are unavailable."));
     try { return this.commit(prepareTitrationResidue({ task, device }, saved, identity)); }
     catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid titration residue check.")); }
@@ -449,7 +435,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const endpoint = this.business.readTitrationEndpoint(endpoint_event_id);
     if (endpoint === null || this.recoveryPending) return Promise.resolve(this.rejected("Current confirmed titration endpoint required."));
     const { task_id, device_id } = endpoint.commit.payload.binding;
-    const task = this.business.readTask(task_id), device = this.business.readDevice(device_id), lift = this.business.readPositionAnchor(task_id);
+    const task = this.business.peekTask(task_id), device = this.business.peekDevice(device_id), lift = this.business.readPositionAnchor(task_id);
     if (!task || !device || !lift) return Promise.resolve(this.rejected("Completed titration lift required."));
     try { return this.commit(completeTitration({ task, device }, endpoint, lift, identity)); }
     catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid titration completion.")); }
@@ -502,13 +488,14 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
       if (this.fault) return this.fault;
       if (this.recoveryPending || !authorized()) return this.rejected("Reconciliation requires current authorization and verified storage.");
       const input = checked.value.payload;
-      if (this.checkReconciliation(input) !== null) {
+      const publish = this.business.prepareReconciliation(input, this.options.service_instance_id);
+      if (!publish) {
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
       }
       const recorded_at = this.recordedAt();
       const result = await this.append(checked.value, null, recorded_at);
       if (result.status === WriteStatus.Durable) {
-        this.business.publishReconciliation(input, result.receipt, this.options.service_instance_id, recorded_at);
+        publish(result.receipt, recorded_at);
       }
       return result;
     });
@@ -548,7 +535,6 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
         if (!checked.valid) return Promise.resolve(this.rejected("Invalid closed simulation fact."));
         fact = checked.value;
       }
-      this.validateDraft(snapshot);
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
     }
@@ -577,8 +563,6 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     let snapshot: CommitSnapshot;
     try {
       snapshot = snapshotBusinessCommit(draft, simulation);
-      const { event_type, correlation, payload, ...fields } = snapshot.draft;
-      this.validateDraft({ event_type, correlation, payload: { ...payload, ...fields } }, snapshot.record_identity);
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
     }
@@ -600,14 +584,18 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     return { status: WriteStatus.AlreadyCommitted, commit_id: prior.commit.commit_id, receipt: prior.receipt };
   }
   #commitSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean, ownerGuard?: () => boolean): Promise<CommitResult> {
+    const payload = snapshot.draft.payload;
+    if ("service_instance_id" in payload && payload.service_instance_id !== this.options.service_instance_id) {
+      return Promise.resolve(this.rejected("Commit belongs to another service instance."));
+    }
     if (requiresVisionGuard(snapshot) && visionGuard === undefined)
       return Promise.resolve(this.rejected("Vision windows and finite reservations require their dedicated live-session entry."));
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
       const historical = this.#priorSegment(snapshot, ownerGuard) ?? this.#priorRefill(snapshot, ownerGuard); if (historical) return historical;
       if (visionGuard !== undefined && !visionGuard()) {
-        const prior = this.business.prepare(snapshot);
-        return prior.status === WriteStatus.AlreadyCommitted ? prior : this.rejected("Vision readiness changed before window preparation.");
+        const prior = this.business.lookupPriorCommit(snapshot);
+        return prior?.status === WriteStatus.AlreadyCommitted ? prior : this.rejected("Vision readiness changed before window preparation.");
       }
       const prepared = this.business.prepare(snapshot);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
@@ -631,15 +619,6 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
   private admissionError(): WriteResult | null {
     if (this.fault) return this.fault;
     return this.pending >= this.maxPending ? this.rejected("Journal pending limit exceeded.") : null;
-  }
-
-  private validateDraft(draft: unknown, identity: BusinessRecordIdentity | null = null): void {
-    this.options.codec.encode(draft, {
-      record_seq: (identity?.previous?.record_seq ?? 0) + 1, prev_record_hash: identity?.previous?.record_hash ?? GENESIS_HASH,
-      event_id: identity?.event_id ?? this.options.service_instance_id,
-      recorded_at: "1970-01-01T00:00:00Z", service_instance_id: this.options.service_instance_id,
-      segment_id: this.options.segment_id,
-    });
   }
 
   private enqueue<R>(operation: () => Promise<R>): Promise<R> {
@@ -688,7 +667,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     }
     let encoded;
     try {
-      encoded = this.options.codec.encode(draft, {
+      encoded = this.options.codec.encodeTrusted(draft, {
         record_seq: previous.record_seq + 1,
         prev_record_hash: previous.record_hash,
         event_id: identity?.event_id ?? (this.options.event_id ?? randomUUID)(),

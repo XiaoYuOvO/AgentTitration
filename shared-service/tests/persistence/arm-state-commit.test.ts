@@ -175,7 +175,7 @@ describe("ARM成功事实的运动许可投影", () => {
   });
 
   it("raw失败、unknown、拒绝、错误basis、effect和mode可保存但不能建立许可", async () => {
-    const env = await createArmStateStore(), { evidence } = await armCandidate(env), before = env.current(), valid = armObservation();
+    const env = await createArmStateStore(), { draft } = await armCandidate(env), before = env.current(), valid = armObservation();
     const observations: readonly DeviceObservation[] = [
       { ...valid, result: { ...valid.result, result_code: TerminalCode.Failed } },
       { ...valid, result: { ...valid.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } },
@@ -189,9 +189,8 @@ describe("ARM成功事实的运动许可投影", () => {
       for (const observation of observations) {
         const raw = await recordArmFacts(env, { observation });
         expect(createValidator(DeviceStateEvidenceSchema)(raw).valid).toBe(false);
-        const invalid = structuredClone(evidence);
-        Reflect.set(invalid, "event_id", raw.event_id); Reflect.set(invalid, "fact", raw.fact);
-        expect(() => prepareDeviceStateCommit({ device: before.device, evidence: invalid, commit_id: randomUUID() })).toThrow();
+        const candidate = { ...draft, input_event_ids: [raw.event_id] as const };
+        expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
         expect(env.current()).toEqual(before);
       }
       replay(env);

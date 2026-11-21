@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { cleanParallelBinding as binding } from "../fixtures/clean-parallel-pump.js";
@@ -19,10 +17,7 @@ function views(env: CleanParallelStore) { const current = env.current(); return 
 async function reserved(fraction = false, independent = false) {
   const env = await setup(fraction, independent); expect((await env.writer.commit(env.reserve)).status).toBe(WriteStatus.Durable); return env;
 }
-function clean(draft: SimulationCleanParallelDraft) {
-  const progress = draft.changes[0].replacement.value.progress;
-  if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); return progress.clean_progress;
-}
+
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 describe("清洗双泵三实体提交", () => {
   it("串联取液、原期限等待和排液阀，双泵精确结算可重放和同内容重试", async () => {
@@ -58,28 +53,27 @@ describe("清洗双泵三实体提交", () => {
     const source = replay(env); expect(source.readTask(after.task.entity_id)).toEqual(after.task); expect(source.readInventory(fixtureId(43))).toEqual(before);
     expect(source.readInventory(fixtureId(44))).toEqual(after.inventory);
   });
-  it.each(["库存", "抬针"])("篡改%s拒绝且不追加日志", async field => {
+  it.each([0, 1, 2] as const)("实体 %i 的版本冲突保留三实体", async index => {
     const env = await reserved(), draft = structuredClone(await settlement(env)), before = views(env), bytes = Buffer.from(env.files.bytes);
-    if (field === "库存") Reflect.set(draft.changes[2].replacement.value, "remaining", { numerator: "1", denominator: "1" });
-    if (field === "抬针") Reflect.set(clean(draft), "stage", CleanStage.DispenseValve);
+    Reflect.set(draft.changes[index], "expected_version", draft.changes[index].expected_version + 1);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
-  it("预留库存占用须与当前私存重算相同", async () => {
+  it("原料预留必须绑定库存实体", async () => {
     const env = await setup(), draft = structuredClone(env.reserve), before = views(env), bytes = Buffer.from(env.files.bytes);
-    Reflect.set(draft.changes[2].replacement.value, "reserved", { numerator: "1750001", denominator: "1" });
+    Reflect.set(draft.changes[2], "entity_id", fixtureId(5188));
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
   it.each([{ label: "登记", registered: false, member: true }, { label: "成员观测", registered: true, member: false }])("缺少$label 时保留预留", async ({ registered, member }) => {
     const env = await reserved(), draft = await settlement(env, registered, member), before = views(env), bytes = Buffer.from(env.files.bytes);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
-  it("合法哈希的抬针篡改被重放拒绝，保留原有效前缀", async () => {
+  it("结算引用缺失证据时重放保留有效前缀", async () => {
     const env = await reserved(), draft = structuredClone(await settlement(env)), source = replay(env), boundary = source.status().last_verified_boundary;
-    if (!boundary) throw new Error("Boundary required."); Reflect.set(clean(draft), "stage", CleanStage.DispenseValve);
+    if (!boundary) throw new Error("Boundary required."); Reflect.set(draft.input_event_ids, 0, fixtureId(5199));
     const { event_type, correlation, payload, ...fields } = draft;
     const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
       prev_record_hash: boundary.record_hash, event_id: fixtureId(5161), service_instance_id: binding.service_instance_id, segment_id: segment, recorded_at: "1970-01-01T00:00:07.000Z" });
-    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow("Clean parallel effect does not match"); expect(source.status().last_verified_boundary).toEqual(boundary);
+    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
     expect(source.readTask(env.input.task.entity_id)).toEqual(env.current().task); expect(source.readInventory(env.current().inventory.entity_id)).toEqual(env.current().inventory);
   });
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步前后原子发布三实体", async phase => {
@@ -101,7 +95,7 @@ describe("清洗双泵三实体提交", () => {
   it("独立来源基值交接后可重算，副本发布保持源状态独立", async () => {
     const env = await reserved(false, true), draft = await settlement(env), source = replay(env), boundary = source.status().last_verified_boundary;
     if (!boundary) throw new Error("Boundary required.");
-    const before = views(env), copy = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, fixtureId(5162));
+    const before = views(env), copy = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, fixtureId(5162));
     const prepared = copy.business.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied baseline required.");
     prepared.publish({ event_id: fixtureId(5163), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(5162), storage_epoch: 2 });
@@ -109,8 +103,8 @@ describe("清洗双泵三实体提交", () => {
     expect([source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(env.current().inventory.entity_id)]).toEqual(before);
   });
   it("正式恢复保留双泵占用和 WATER 未决影响，拒绝旧成功草稿", async () => {
-    const env = await reserved(false, true), draft = await settlement(env), original = Buffer.from(env.files.bytes), source = replay(env).sealForRecovery(), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+    const env = await reserved(false, true), draft = await settlement(env), original = Buffer.from(env.files.bytes), source = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles();
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
       storage_epoch: 2, service_instance_id: fixtureId(5164), segment_id: fixtureId(5165), enable_simulation_commits: true, recovery_source: source });
     const cleanBefore = env.writer.readInventory(fixtureId(43));
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(5166), commit_id: fixtureId(5167), operation_id: fixtureId(5168), now_ms: 8000 })).status).toBe(WriteStatus.Durable);

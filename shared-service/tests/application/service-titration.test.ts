@@ -12,7 +12,7 @@ import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { TitrationRunDriver } from "../../src/application/tasks/titration/titration-run-driver.js";
-import { RuntimeWaitClock } from "../../src/infrastructure/runtime/runtime-wait-clock.js";
+import { RuntimeClock } from "../../src/infrastructure/runtime/runtime-wait-clock.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
@@ -77,7 +77,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单
   const revise = mode !== "unchanged";
   const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
-  const heartbeat = addDriverHeartbeat(env), clock = new RuntimeWaitClock();
+  const heartbeat = addDriverHeartbeat(env), clock = new RuntimeClock();
   const instance = env.options.service_instance_id, device_id = seed.device.entity_id;
   const vision = new SimulatedVisionPort({ clock, connection_id: randomUUID() });
   let reviews = 0;
