@@ -29,7 +29,7 @@ async function setup(initial_connection = true) {
       return !connected ? [] : binding === null ? [{ connection_id: fixtureId(7401), state: VisionConnectionState.Available, binding_id: null }]
         : [{ connection_id: fixtureId(7401), state: VisionConnectionState.Occupied, binding_id: binding.binding_id }];
     },
-    async start() { connected = true; afterStart(); return fixtureId(7401); },
+    async waitForConnection() { connected = true; afterStart(); return fixtureId(7401); },
     async deliver(delivery) { delivered += 1; binding = delivery.binding; afterLoad(); return { binding, camera_ready: true, model_ready: true }; },
     release(released) { if (released.binding_id === binding?.binding_id) binding = null; },
   };

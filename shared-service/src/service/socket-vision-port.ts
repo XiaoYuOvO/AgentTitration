@@ -8,7 +8,6 @@ import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../co
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration-run-driver.js";
-import { sameValue } from "../domain/collections.js";
 import { sameVisionScope } from "../domain/vision-binding.js";
 import { VisionConnectionState } from "../ports/vision.js";
 import type { VisionConnection, VisionPort, VisionProjectDelivery } from "../ports/vision.js";
@@ -36,10 +35,11 @@ function matchReady(binding: VisionBinding, request: VisionSocketRequest): Visio
   if (request.operation !== VisionSocketOperation.Ready) return undefined;
   const parsed = readyPayload(request.payload);
   if (!parsed.valid) return undefined;
-  const { camera_ready, model_ready, ...scope } = parsed.value;
-  const expected = { vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision, vision_project_id: binding.vision_project_id,
-    vision_project_version: binding.vision_project_version, project_hash: binding.project_hash };
-  return sameValue(scope, expected) ? { binding, camera_ready, model_ready } : undefined;
+  const ready = parsed.value;
+  if (ready.vision_session_id !== binding.vision_session_id || ready.plan_revision !== binding.plan_revision
+    || ready.vision_project_id !== binding.vision_project_id || ready.vision_project_version !== binding.vision_project_version
+    || ready.project_hash !== binding.project_hash) return undefined;
+  return { binding, camera_ready: ready.camera_ready, model_ready: ready.model_ready };
 }
 
 function matchDose(window: TitrationRunWindow, request: VisionSocketRequest) {
@@ -77,11 +77,11 @@ class VisionBrakeWatch implements TitrationRunBrake {
   private readonly abort = new AbortController();
   private readonly unwatch: () => void;
   private request_id: string | undefined;
-  readonly control = { signal: this.abort.signal, registered: () => this.ready() };
+  readonly control = { signal: this.abort.signal, registered: () => this.publishSegmentRegistered() };
 
   constructor(private readonly peer: VisionSocketPeer, private readonly binding: VisionBinding,
     private readonly target: TitrationSegmentRequest, release: AbortSignal) {
-    const unsubscribe = peer.watch(request => this.match(request));
+    const unsubscribe = peer.watch(request => this.tryHandleBrakeRequest(request));
     this.unwatch = () => {
       unsubscribe();
       release.removeEventListener("abort", this.unwatch);
@@ -89,12 +89,12 @@ class VisionBrakeWatch implements TitrationRunBrake {
     release.addEventListener("abort", this.unwatch, { once: true });
   }
 
-  private ready(): void {
+  private publishSegmentRegistered(): void {
     const { request_id, logical_operation_id, dose_epoch } = this.target;
     this.peer.publish(VisionSocketEvent.SegmentRegistered, { binding: this.binding, request_id, logical_operation_id, dose_epoch });
   }
 
-  private match(request: VisionSocketRequest): boolean {
+  private tryHandleBrakeRequest(request: VisionSocketRequest): boolean {
     if (request.operation !== VisionSocketOperation.Brake || request.request_id === this.target.request_id) return false;
     const parsed = brakePayload(request.payload);
     if (!parsed.valid) return false;
@@ -132,7 +132,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       : [{ connection_id, state: VisionConnectionState.Available, binding_id: null }];
   }
 
-  async start(signal: AbortSignal): Promise<string> { return (await this.socket.waitForPeer(signal)).stream_id; }
+  async waitForConnection(signal: AbortSignal): Promise<string> { return (await this.socket.waitForPeer(signal)).stream_id; }
 
   async deliver(delivery: VisionProjectDelivery, signal: AbortSignal): Promise<VisionReady> {
     signal.throwIfAborted();
@@ -163,18 +163,13 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
   }
 
   review(input: ReviewInput, signal: AbortSignal): ReturnType<TitrationRunVision["review"]> {
-    const binding = this.occupant?.binding;
-    if (!binding) return Promise.reject(new Error("Vision binding unavailable."));
-    return this.exchange(VisionSocketEvent.FinalReviewRequired, { ...input, binding }, binding, request => matchReview(binding, input, request), signal);
-  }
-
-  private exchange<T>(event: VisionSocketEvent, data: object, binding: VisionBinding,
-    match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T> {
     const peer = this.socket.peer(), occupant = this.occupant;
-    if (peer === null || peer.stream_id !== binding.connection_id || !occupant || !sameVisionScope(occupant.binding, binding)) {
+    if (peer === null || occupant === null || peer.stream_id !== occupant.binding.connection_id) {
       return Promise.reject(new Error("Vision binding unavailable."));
     }
-    return peer.exchange(event, data, match, AbortSignal.any([signal, occupant.control.signal]));
+    const { binding, control } = occupant;
+    return peer.exchange(VisionSocketEvent.FinalReviewRequired, { ...input, binding }, request => matchReview(binding, input, request),
+      AbortSignal.any([signal, control.signal]));
   }
 
   connectionLoss(binding: VisionBinding): AbortSignal | undefined {
@@ -184,7 +179,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
 
   release(binding: VisionBinding): void {
     const occupant = this.occupant;
-    if (!occupant || !sameValue(occupant.binding, binding)) return;
+    if (occupant?.binding.binding_id !== binding.binding_id || occupant.binding.connection_id !== binding.connection_id) return;
     this.occupant = null;
     occupant.control.abort(new Error("Vision binding released."));
   }

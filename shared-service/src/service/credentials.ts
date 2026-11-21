@@ -7,16 +7,16 @@ export enum AuthenticationStatus {
   Authenticated = "authenticated",
   Rejected = "rejected",
 }
-import { ClientPurpose } from "../../../contracts/src/common.js";
+import { ClientPurpose, Uuid } from "../../../contracts/src/common.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { CredentialsSchema, PrincipalSchema } from "../../../contracts/src/runtime.js";
+import { CredentialsSchema } from "../../../contracts/src/runtime.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ApiError, Credentials, Principal } from "../../../contracts/src/runtime.js";
 
 const validateCredentials = createValidator(CredentialsSchema);
-const validatePrincipal = createValidator(PrincipalSchema);
+const validateSessionId = createValidator(Uuid);
 const purposes: readonly ClientPurpose[] = [ClientPurpose.Vision, ClientPurpose.Mcp, ClientPurpose.Management];
 const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const digest = (token: string): Buffer => createHash("sha256").update(token).digest();
@@ -133,35 +133,42 @@ export class CredentialAuthority {
     this.#credentials = structuredClone(validated.value);
   }
 
-  authenticate(authorization: string | undefined, sessionId: string = randomUUID()): AuthenticationResult {
+  authenticate(authorization: string | undefined, sessionId?: string): AuthenticationResult {
     if (authorization === undefined) return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.AuthRequired, "需要用途凭据。") };
     const match = /^Bearer ([A-Za-z0-9_-]{43,256})/i.exec(authorization);
     const bearer = match?.[0] === authorization ? match[1] : undefined;
     if (bearer === undefined) return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.AuthInvalid, "用途凭据无效。") };
+    const matched = this.#matchCredential(bearer);
+    if (matched === null) return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.AuthInvalid, "用途凭据无效。") };
+    if (sessionId !== undefined && !validateSessionId(sessionId).valid) {
+      return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "会话标识无效。") };
+    }
+    return { status: AuthenticationStatus.Authenticated,
+      principal: Object.freeze({ ...matched, session_id: sessionId?.toLowerCase() ?? randomUUID() }) };
+  }
+
+  #matchCredential(bearer: string): Pick<Principal, "purpose" | "credential_version"> | null {
     const candidate = digest(bearer);
-    let principal: Principal | null = null;
+    let matched: Pick<Principal, "purpose" | "credential_version"> | null = null;
     for (const purpose of purposes) {
       const entry = this.#credentials.entries[purpose];
       if (entry.status === CredentialStatus.Active && timingSafeEqual(candidate, digest(entry.token))) {
-        principal = { purpose, session_id: sessionId.toLowerCase(), credential_version: entry.credential_version };
+        matched = { purpose, credential_version: entry.credential_version };
       }
     }
-    if (principal === null) return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.AuthInvalid, "用途凭据无效。") };
-    if (!validatePrincipal(principal).valid) return { status: AuthenticationStatus.Rejected, error: error(ApiErrorCode.InvalidRequest, "会话标识无效。") };
-    return { status: AuthenticationStatus.Authenticated, principal };
+    return matched;
   }
 
   validateCurrentIdentity(principal: Principal): ApiError | null {
-    if (!validatePrincipal(principal).valid) return error(ApiErrorCode.AuthInvalid, "认证主体无效。");
     const entry = this.#credentials.entries[principal.purpose];
-    return entry.status === CredentialStatus.Active && entry.credential_version === principal.credential_version
+    return entry?.status === CredentialStatus.Active && entry.credential_version === principal.credential_version
       ? null : error(ApiErrorCode.AuthInvalid, "用途凭据已失效。");
   }
 
   authorize(principal: Principal, capability: Capability, native?: NativeAccess): ApiError | null {
     const invalid = this.validateCurrentIdentity(principal);
     if (invalid !== null) return invalid;
-    return Object.hasOwn(capabilityPolicies, capability) && capabilityPolicies[capability].allows(principal, native)
+    return capabilityPolicies[capability].allows(principal, native)
       ? null : error(ApiErrorCode.PermissionDenied, "当前用途没有此操作权限。");
   }
 }

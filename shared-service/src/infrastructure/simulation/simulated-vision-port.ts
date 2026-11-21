@@ -31,7 +31,7 @@ export class SimulatedVisionPort implements VisionPort {
     return this.connection?.connection_id === binding.connection_id && this.connection.binding_id === binding.binding_id
       ? this.lost.signal : undefined;
   }
-  async start(signal: AbortSignal): Promise<string> {
+  async waitForConnection(signal: AbortSignal): Promise<string> {
     signal.throwIfAborted(); if (this.connection !== null) throw new Error("Simulated vision is already connected."); this.starts += 1;
     await this.options.clock.sleep(this.options.start_delay_ms ?? 0, signal); signal.throwIfAborted();
     if (this.connection !== null) throw new Error("Simulated vision connection changed during startup.");

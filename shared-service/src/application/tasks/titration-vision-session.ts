@@ -96,7 +96,7 @@ export class TitrationVisionSession {
     let connection = connections.find(value => value.state === VisionConnectionState.Available && value.binding_id === null);
     if (connection === undefined) {
       requireVision(!connections.some(value => value.state === VisionConnectionState.Occupied), Code.ConnectionOccupied);
-      const connection_id = await this.#options.vision.start(session.controller.signal); this.#active(session); this.#unchanged(session);
+      const connection_id = await this.#options.vision.waitForConnection(session.controller.signal); this.#active(session); this.#unchanged(session);
       connection = findUnique(this.#options.vision.connections().filter(value => value.state === VisionConnectionState.Available), value => value.connection_id === connection_id);
       requireVision(connection !== undefined, Code.Unavailable);
     }

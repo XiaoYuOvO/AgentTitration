@@ -181,12 +181,18 @@ describe("请求登记", () => {
     expect(await restarted.admit(input(), callbacks())).toMatchObject({ status: "rejected", error: { code: "INSTANCE_MISMATCH" } });
   });
 
-  it("返回快照不泄露可变记录，已发布终态不能退回运行中", async () => {
+  it("受理、重复请求和查询复用冻结的终态记录", async () => {
     const ledger = new RequestAdmission(instance);
-    await ledger.admit(input(), callbacks());
+    const result = { value: 1 };
+    const accepted = await ledger.admit(input(), { ...callbacks(), execute: async () => ({ ...succeeded, result }) });
     const snapshot = ledger.get(ClientPurpose.Mcp, requestId)!;
-    if (snapshot.result !== null && typeof snapshot.result === "object") Object.assign(snapshot.result, { value: 999 });
-    expect(ledger.get(ClientPurpose.Mcp, requestId)?.result).toEqual({ value: 1 });
+    result.value = 999;
+    expect(snapshot.result).toEqual({ value: 1 });
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    expect(Object.isFrozen(snapshot.result)).toBe(true);
+    expect(accepted.status === AdmissionStatus.Accepted && accepted.record).toBe(snapshot);
+    const duplicate = await ledger.admit(input(), callbacks());
+    expect(duplicate.status === AdmissionStatus.Duplicate && duplicate.record).toBe(snapshot);
     expect(() => ledger.update(ClientPurpose.Mcp, requestId, { ...succeeded, status: RequestStatus.Running })).toThrow("请求终态不能替换");
     expect(() => ledger.update(ClientPurpose.Mcp, requestId, succeeded)).not.toThrow();
   });

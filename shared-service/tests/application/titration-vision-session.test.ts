@@ -30,8 +30,8 @@ async function rejected(promise: Promise<VisionReady>, code: Code): Promise<void
 function gate() { let resolve = () => {}; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 class LateStartVisionPort extends SimulatedVisionPort {
   readonly held = gate();
-  override async start(_signal: AbortSignal): Promise<string> {
-    const id = await super.start(new AbortController().signal); await this.held.promise; return id;
+  override async waitForConnection(_signal: AbortSignal): Promise<string> {
+    const id = await super.waitForConnection(new AbortController().signal); await this.held.promise; return id;
   }
 }
 class LateReadyVisionPort extends SimulatedVisionPort {
@@ -143,7 +143,7 @@ describe("滴定视觉会话", () => {
     ];
     for (const edit of edits) {
       const clock = new VisionTestClock(), simulated = new SimulatedVisionPort({ clock, connection_id: visionConnectionId });
-      const vision: VisionPort = { connections: () => simulated.connections(), start: signal => simulated.start(signal), release: binding => simulated.release(binding),
+      const vision: VisionPort = { connections: () => simulated.connections(), waitForConnection: signal => simulated.waitForConnection(signal), release: binding => simulated.release(binding),
         async deliver(context, signal) { return edit(await simulated.deliver(context, signal)); } };
       const actor = session(input, vision, clock); await rejected(actor.prepare(visionRequest(input)), Code.InvalidReady);
       expect(actor.status()).toMatchObject({ phase: Phase.Failed, code: Code.InvalidReady }); expect(actor.ready(visionBindingId)).toBeNull();
@@ -187,7 +187,7 @@ describe("滴定视觉会话", () => {
       const otherId = fixtureId(7440), other = new SimulatedVisionPort({ clock, connection_id: otherId }); let replaced = false;
       const vision: VisionPort = {
         connections: () => [...original.connections().map(value => replaced ? { connection_id: value.connection_id, state: VisionConnectionState.Occupied as const, binding_id: fixtureId(7441) } : value), ...other.connections()],
-        start: signal => other.start(signal), release: binding => original.release(binding),
+        waitForConnection: signal => other.waitForConnection(signal), release: binding => original.release(binding),
         deliver: (context, signal) => context.binding.connection_id === visionConnectionId ? original.deliver(context, signal) : other.deliver(context, signal),
       };
       const actor = session(input, vision, clock), request = visionRequest(input), pending = actor.prepare(request), failure = rejected(pending, Code.Unavailable);
@@ -199,7 +199,7 @@ describe("滴定视觉会话", () => {
       const readyVision: VisionPort = {
         connections: () => [...readyOriginal.connections().map(value => readyReplaced ? { connection_id: value.connection_id,
           state: VisionConnectionState.Occupied as const, binding_id: fixtureId(7441) } : value), ...other.connections()],
-        start: signal => other.start(signal), release: binding => readyOriginal.release(binding),
+        waitForConnection: signal => other.waitForConnection(signal), release: binding => readyOriginal.release(binding),
         deliver: (context, signal) => context.binding.connection_id === visionConnectionId ? readyOriginal.deliver(context, signal) : other.deliver(context, signal),
       };
       const readyActor = session(input, readyVision, readyClock); await readyActor.prepare(request);

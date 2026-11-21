@@ -116,7 +116,7 @@ describe("模拟视觉 WebSocket", () => {
     const env = await serverFor(5000);
     try {
       const port = new SocketVisionPort(env.vision), signal = AbortSignal.timeout(4000);
-      const connected = port.start(signal);
+      const connected = port.waitForConnection(signal);
       const { socket, snapshot } = await env.connect();
       expect(await connected).toBe(snapshot.stream_id);
       const binding = context.binding(env.service_instance_id, randomUUID(), snapshot.stream_id);

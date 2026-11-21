@@ -4,6 +4,7 @@ import { AdmissionStatus } from "../ports/admission.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ApiError, ClientPurpose, JsonValue, RequestRecord } from "../../../contracts/src/runtime.js";
+import { immutableCopy, sameValue } from "../domain/collections.js";
 import type { AdmissionCallbacks, AdmissionExecution, AdmissionInput, AdmissionResult, RequestAdmissionPort } from "../ports/admission.js";
 
 const validateUuid = createValidator(Uuid);
@@ -58,13 +59,14 @@ export class RequestAdmission implements RequestAdmissionPort {
   }
 
   async admit<T extends JsonValue>(input: AdmissionInput, callbacks: AdmissionCallbacks<T>): Promise<AdmissionResult<T>> {
-    const context = structuredClone(input.context);
-    const identityError = () => callbacks.validateCurrentIdentity(context.principal)
-      ?? (context.service_instance_id.toLowerCase() === this.instanceId ? null : error(ApiErrorCode.InstanceMismatch, "请求关联的服务实例已变化。"));
+    const { principal: actor, request_id, service_instance_id } = input.context;
+    const principal = Object.freeze({ ...actor });
+    const instanceId = service_instance_id.toLowerCase();
+    const identityError = () => callbacks.validateCurrentIdentity(principal)
+      ?? (instanceId === this.instanceId ? null : error(ApiErrorCode.InstanceMismatch, "请求关联的服务实例已变化。"));
     const invalid = identityError();
     if (invalid !== null) return rejected(invalid);
-    if (!validateUuid(context.request_id).valid) return rejected(error(ApiErrorCode.InvalidRequest, "请求标识无效。"));
-    const requestId = context.request_id.toLowerCase();
+    const requestId = request_id.toLowerCase();
     const operation = input.operation;
     let canonical: string;
     try {
@@ -72,7 +74,7 @@ export class RequestAdmission implements RequestAdmissionPort {
     } catch {
       return rejected(error(ApiErrorCode.InvalidRequest, "规范业务内容无效。"));
     }
-    const key = `${context.principal.purpose}:${requestId}`;
+    const key = `${principal.purpose}:${requestId}`;
     const control = input.control_priority;
     const reservation = await this.#withKey(key, async () => {
       const currentError = identityError();
@@ -80,7 +82,7 @@ export class RequestAdmission implements RequestAdmissionPort {
       const existing = this.#entries.get(key);
       if (existing !== undefined) {
         return existing.canonical === canonical
-          ? { status: AdmissionStatus.Duplicate as const, record: structuredClone(existing.record) as RequestRecord<T> }
+          ? { status: AdmissionStatus.Duplicate as const, record: existing.record as RequestRecord<T> }
           : rejected(error(ApiErrorCode.RequestConflict, "相同请求标识对应不同业务内容。"));
       }
       const capacityError = () => (control ? this.#controlCount >= this.limits.control : this.#normalCount >= this.limits.normal)
@@ -96,10 +98,10 @@ export class RequestAdmission implements RequestAdmissionPort {
       if (precondition !== null) return rejected(precondition);
       const afterCheck = identityError() ?? capacityError();
       if (afterCheck !== null) return rejected(afterCheck);
-      const record: RequestRecord<T> = {
-        purpose: context.principal.purpose, request_id: requestId, service_instance_id: this.instanceId,
+      const record = Object.freeze<RequestRecord<T>>({
+        purpose: principal.purpose, request_id: requestId, service_instance_id: this.instanceId,
         operation, request_registered: true, status: RequestStatus.Accepted, task_id: null, result: null, error: null,
-      };
+      });
       this.#entries.set(key, { canonical, record });
       if (control) this.#controlCount++; else this.#normalCount++;
       return { status: AdmissionStatus.Accepted as const, record };
@@ -113,26 +115,25 @@ export class RequestAdmission implements RequestAdmissionPort {
     }
     const entry = this.#entries.get(key)!;
     if (entry.record.status === RequestStatus.Accepted || (entry.record.status === RequestStatus.Running && execution.status !== RequestStatus.Accepted)) {
-      this.update(context.principal.purpose, requestId, execution);
+      this.update(principal.purpose, requestId, execution);
     }
-    return { status: AdmissionStatus.Accepted, record: structuredClone(entry.record) as RequestRecord<T> };
+    return { status: AdmissionStatus.Accepted, record: entry.record as RequestRecord<T> };
   }
 
   get(purpose: ClientPurpose, requestId: string): RequestRecord | null {
-    const entry = this.#entries.get(`${purpose}:${requestId.toLowerCase()}`);
-    return entry === undefined ? null : structuredClone(entry.record);
+    return this.#entries.get(`${purpose}:${requestId.toLowerCase()}`)?.record ?? null;
   }
 
   update(purpose: ClientPurpose, requestId: string, execution: AdmissionExecution<JsonValue>): void {
     const entry = this.#entries.get(`${purpose}:${requestId.toLowerCase()}`);
     if (entry === undefined) throw new Error("请求尚未登记。");
-    if (entry.record.status !== RequestStatus.Accepted && entry.record.status !== RequestStatus.Running) {
-      if (canonicalJson({ ...execution }) === canonicalJson({
-        status: entry.record.status, task_id: entry.record.task_id, result: entry.record.result, error: entry.record.error,
-      })) return;
+    const { record } = entry;
+    if (record.status !== RequestStatus.Accepted && record.status !== RequestStatus.Running) {
+      if (record.status === execution.status && record.task_id === execution.task_id
+        && sameValue(record.result, execution.result) && sameValue(record.error, execution.error)) return;
       throw new Error("请求终态不能替换。");
     }
-    if (entry.record.status === RequestStatus.Running && execution.status === RequestStatus.Accepted) throw new Error("请求状态不能退回受理阶段。");
-    entry.record = { ...entry.record, ...structuredClone(execution) };
+    if (record.status === RequestStatus.Running && execution.status === RequestStatus.Accepted) throw new Error("请求状态不能退回受理阶段。");
+    entry.record = immutableCopy({ ...record, ...execution });
   }
 }

@@ -38,7 +38,7 @@ export class M1VisionSocket {
   available(): boolean { return this.connection === null; }
 
   peer(): VisionSocketPeer | null {
-    return this.connection?.active() ? this.connection : null;
+    return this.connection?.ensureActive() ? this.connection : null;
   }
 
   async waitForPeer(signal: AbortSignal): Promise<VisionSocketPeer> {
@@ -51,12 +51,16 @@ export class M1VisionSocket {
   }
 
   connect(socket: WebSocket, authority: CredentialAuthority, principal: Principal, service_instance_id: string): void {
+    if (authority.authorize(principal, Capability.VisionBusiness) !== null) {
+      socket.close(1008, "Vision authorization unavailable.");
+      return;
+    }
     if (!this.available()) {
       socket.close(1013, "Vision connection occupied.");
       return;
     }
     const connection = new VisionSocketConnection(socket, this.limits, service_instance_id,
-      () => authority.authorize(principal, Capability.VisionBusiness) === null,
+      () => authority.validateCurrentIdentity(principal) === null,
       () => { if (this.connection === connection) this.connection = null; });
     this.connection = connection;
     connection.start();
@@ -86,7 +90,7 @@ class VisionSocketConnection implements VisionSocketPeer {
     this.send(VisionFrameType.Snapshot, { binding: null });
   }
 
-  active(): boolean {
+  ensureActive(): boolean {
     if (this.closed || this.socket.readyState !== this.socket.OPEN) return false;
     if (this.authorized()) return true;
     this.close(1008, "Vision credentials expired.");
@@ -94,7 +98,7 @@ class VisionSocketConnection implements VisionSocketPeer {
   }
 
   exchange<T>(event: VisionSocketEvent, data: object, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T> {
-    if (!this.active() || this.pending !== null) return Promise.reject(new Error("Vision exchange unavailable."));
+    if (!this.ensureActive() || this.pending !== null) return Promise.reject(new Error("Vision exchange unavailable."));
     const control = AbortSignal.any([signal, this.disconnected.signal]);
     return new Promise((resolve, reject) => {
       control.throwIfAborted();
@@ -116,17 +120,17 @@ class VisionSocketConnection implements VisionSocketPeer {
   }
 
   watch(match: (request: VisionSocketRequest) => boolean): () => void {
-    if (!this.active() || this.watched) throw new Error("Vision request handler unavailable.");
+    if (!this.ensureActive() || this.watched) throw new Error("Vision request handler unavailable.");
     this.watched = match;
     return () => { if (this.watched === match) this.watched = null; };
   }
 
   publish(event: VisionSocketEvent, payload: object): void {
-    if (this.active()) this.send(VisionFrameType.Event, { event, payload });
+    if (this.ensureActive()) this.send(VisionFrameType.Event, { event, payload });
   }
 
   fail(request_id: string, request_registered: boolean): void {
-    if (this.active()) this.send(VisionFrameType.Error, { request_id, request_registered,
+    if (this.ensureActive()) this.send(VisionFrameType.Error, { request_id, request_registered,
       error: { code: ApiErrorCode.PreconditionFailed, message: "视觉请求与当前操作不匹配。", details: null } });
   }
 
@@ -152,7 +156,7 @@ class VisionSocketConnection implements VisionSocketPeer {
   }
 
   private receive(text: string | null): void {
-    if (!this.active()) return;
+    if (!this.ensureActive()) return;
     let input: unknown;
     try { input = text === null ? null : JSON.parse(text); }
     catch { this.close(1007, "Invalid vision message."); return; }
