@@ -1,5 +1,6 @@
+import { checkReservationRequest, isDeviceReservationCurrent } from "./device-reservation-checks.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
-import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations, settleTerminalTicket } from "./durable-device-transaction.js";
+import { resolveDurableReceipt, executeReservedCommand } from "./durable-device-transaction.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import type { TaskFaultLockDraft } from "../../../../../contracts/src/task-commit.js";
@@ -10,7 +11,7 @@ import type { SimulationPositionAdvanceDraft, SimulationPositionEffectDraft } fr
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import type { DeviceEvidence, Registered } from "../../../ports/device.js";
+import type { Registered } from "../../../ports/device.js";
 import type { PositionReservation } from "./position-execution-policy.js";
 import type { PositionAction, PositionExecutionRequest, PositionAdvanceRequest } from "./position-execution.js";
 import type { PositionExecutionPolicy } from "./position-execution-policy.js";
@@ -80,13 +81,9 @@ export abstract class PositionExecutor<A extends PositionAction> {
   private prepare(request: PositionExecutionRequest<A>): PreparedExecution<A> | Failure {
     const gate = this.options.authorization();
     if (gate.mode !== SendAuthorizationMode.Normal) return this.block(Code.StorageUnavailable);
-    const context = this.context(request);
-    if (!context || !this.policy.matches(context.task, request)) return { status: Status.Rejected, code: Code.InvalidState };
-    const generation = context.device.value.communication_generation;
-    if (generation === null || this.options.device.snapshot().communication_generation !== generation) {
-      return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
-    }
-    if (![request.reserve_commit_id, request.settle_commit_id].every(id => validId(id).valid)) return { status: Status.Rejected, code: Code.InvalidState };
+    const checked = checkReservationRequest(this.context(request), task => this.policy.matches(task, request), request, this.options.device, Code);
+    if ("code" in checked) return { status: Status.Rejected, code: checked.code };
+    const { context, generation } = checked;
     try {
       const reservation = this.policy.createReservation(context);
       const { communication_generation: _generation, pico_request_id: _pico, ...trace } = request.correlation;
@@ -105,28 +102,16 @@ export abstract class PositionExecutor<A extends PositionAction> {
   private resolveDurableReceipt(result: CommitResult | null, stage: PreparedExecution<A>, failure: Code.ReserveNotDurable | Code.SettleNotDurable): DurableReceipt | Failure {
     return resolveDurableReceipt(result, stage.epoch, epoch => this.authorized(epoch), () => this.block(failure), () => this.block(Code.StorageEpochChanged));
   }
-  private isReservationCurrent(stage: PreparedExecution<A>): boolean {
-    const current = this.context(stage.request), changes = stage.transaction.reservation.changes;
-    return current !== null && currentReservedTask(current.task, changes[0].replacement.version, stage.transaction.unit) && current.device.version === changes[1].replacement.version && current.device.value.communication_generation === stage.generation
-      && this.options.device.snapshot().communication_generation === stage.generation;
-  }
   private async commit(draft: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft | TaskFaultLockDraft): Promise<CommitResult | null> {
     return this.options.store.commit(draft);
   }
   private async run(request: PositionExecutionRequest<A>): Promise<WaterPositionExecutionResult> {
     const stage = this.prepare(request); if ("status" in stage) return stage;
-    return executeDurableTransaction(this.options.device,
+    return executeReservedCommand(this.options, stage,
       async () => this.resolveDurableReceipt(await this.commit(stage.draft), stage, Code.ReserveNotDurable),
-      () => this.isReservationCurrent(stage) ? null : this.block(Code.ReservationInvalidated),
-      new TerminalObservations(stage.transaction.unit.operation_id), observations => this.dispatch(stage, observations.values));
-  }
-  private async dispatch(stage: PreparedExecution<A>, observations: readonly DeviceEvidence[]): Promise<WaterPositionExecutionResult> {
-    const { unit } = stage.transaction, ticket = this.options.device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id,
-      command: unit.command, resources: stage.transaction.resources, member_effects: unit.member_effects, correlation: stage.draft.correlation,
-      snapshot_refs: this.options.snapshot_refs, reservation_commit_ids: [stage.request.reserve_commit_id], target_operation_id: null });
-    return settleTerminalTicket(ticket, { operation_id: unit.operation_id, correlation: stage.draft.correlation, epoch: stage.epoch,
-      generation: stage.generation }, observations, this.options.recorder, epoch => this.authorized(epoch), Code,
-      code => this.block(code), (registered, saved): Promise<WaterPositionExecutionResult> => saved.fact.observation.kind === ObservationKind.Terminal && saved.fact.observation.result.result_code !== TerminalCode.Ok
+      () => isDeviceReservationCurrent(this.context(stage.request), stage, this.options.device) ? null : this.block(Code.ReservationInvalidated),
+      Code, code => this.block(code),
+      (registered, saved): Promise<WaterPositionExecutionResult> => saved.fact.observation.kind === ObservationKind.Terminal && saved.fact.observation.result.result_code !== TerminalCode.Ok
         ? this.lockFault(stage, registered, saved) : this.settle(stage, registered, saved));
   }
   private async settle(stage: PreparedExecution<A>, registered: Registered, saved: Extract<SavedDeviceObservationResult, { status: SavedObservationStatus.Saved }>): Promise<WaterPositionExecutionResult> {

@@ -1,11 +1,10 @@
-import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, awaitAndRecordRegistration } from "../primitives/durable-device-transaction.js";
-import { Uuid } from "../../../../../contracts/src/common.js";
+import { checkReservationRequest, isInventoryReservationCurrent } from "../primitives/device-reservation-checks.js";
+import { resolveDurableReceipt, executeDurableTransaction, awaitAndRecordRegistration } from "../primitives/durable-device-transaction.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { IntakePumpExecutionRequest } from "../primitives/intake-pump-execution.js";
 import type { CommitResult, DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { SimulationCleanParallelDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { Registered } from "../../../ports/device.js";
@@ -25,7 +24,6 @@ export type CleanParallelReservationLike = CleanParallelReservation | Standalone
 export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> = IntakePumpExecutionRequest<A>;
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
 type PreparedExecution<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; transaction: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
-const validId = createValidator(Uuid);
 class ParallelGenerationChanged extends Error {}
 export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
@@ -53,11 +51,9 @@ export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Cle
   }
   private prepare(request: CleanParallelPumpExecutionRequest<A>): PreparedExecution<A> | Failure {
     const gate = this.options.authorization(); if (gate.mode !== SendAuthorizationMode.Normal) return this.block(Code.StorageUnavailable);
-    const context = this.context(request);
-    if (!context || !this.matches(context.task, request)) return { status: Status.Rejected, code: Code.InvalidState };
-    const generation = context.device.value.communication_generation;
-    if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
-    if (![request.reserve_commit_id, request.settle_commit_id].every(id => validId(id).valid)) return { status: Status.Rejected, code: Code.InvalidState };
+    const checked = checkReservationRequest(this.context(request), task => this.matches(task, request), request, this.options.device, Code);
+    if ("code" in checked) return { status: Status.Rejected, code: checked.code };
+    const { context, generation } = checked;
     try {
       const reservation = this.createReservation(context), { communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = request.correlation;
       const correlation: SimulationCleanParallelDraft["correlation"] = { ...trace, task_id: request.task_id, action_id: request.identity.action_id,
@@ -76,17 +72,12 @@ export class CleanParallelPumpExecutor<A extends ActionType.Add | ActionType.Cle
     const inventory = this.options.store.readInventory(stage.transaction.reservation.changes[2].entity_id);
     return task && device && inventory ? { task, device, inventory, now_ms: this.options.now() } : null;
   }
-  private isReservationCurrent(stage: PreparedExecution<A>): boolean {
-    const current = this.current(stage), changes = stage.transaction.reservation.changes;
-    return current !== null && currentReservedTask(current.task, changes[0].replacement.version, stage.transaction.unit) && current.device.version === changes[1].replacement.version && current.device.value.communication_generation === stage.generation
-      && current.inventory.version === changes[2].replacement.version && this.options.device.snapshot().communication_generation === stage.generation;
-  }
   private async commit(draft: SimulationCleanParallelDraft): Promise<CommitResult | null> { return this.options.store.commit(draft); }
   private async run(request: CleanParallelPumpExecutionRequest<A>): Promise<WaterPumpExecutionResult> {
     const stage = this.prepare(request); if ("status" in stage) return stage;
     return executeDurableTransaction(this.options.device,
       async () => this.resolveDurableReceipt(await this.commit(stage.draft), stage, Code.ReserveNotDurable),
-      () => this.isReservationCurrent(stage) ? null : this.block(Code.ReservationInvalidated),
+      () => isInventoryReservationCurrent(this.current(stage), stage, this.options.device) ? null : this.block(Code.ReservationInvalidated),
       new CleanParallelObservations(stage.transaction.unit.operation_id), observations => this.dispatch(stage, observations));
   }
   private async dispatch(stage: PreparedExecution<A>, observations: CleanParallelObservations): Promise<WaterPumpExecutionResult> {

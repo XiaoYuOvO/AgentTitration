@@ -1,12 +1,10 @@
+import { TransferLifecyclePublisher } from "./transfer-lifecycle-publisher.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { DropwiseLifecycleDraft } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
-import { WriteStatus } from "../../../../../contracts/src/journal.js";
-import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { WaterExecutionStatus } from "./water-execution.js";
 import { settledPumpControl } from "../core/dispense-driver.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { SendAuthorizationMode } from "../../../ports/device.js";
 import { DropwiseDriverContext } from "./dropwise-driver-context.js";
 import { DropwiseExecutionError, DropwiseExecutionStatus, DropwiseExecutionCode as Code, requireDropwiseExecution as check } from "./dropwise-execution.js";
 import { CleanDriverStatus } from "../cleaning/clean-driver-execution.js";
@@ -21,19 +19,14 @@ export type DropwiseChildResult = Readonly<{ waiting: true; task: SimulationTask
   | Readonly<{ waiting: false; context: DropwiseDriverContext }>
   | Readonly<{ control: { status: DropwiseExecutionStatus.BoundaryPaused | DropwiseExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
 type Child = Pick<DropwiseIntakeDriver, "execute"> | Pick<DropwiseDispenseDriver, "execute"> | Pick<DeliveredPostCleanDriver, "execute">;
-export class DropwiseDriverRuntime {
-  readonly options: DropwiseExecutorOptions;
+export class DropwiseDriverRuntime extends TransferLifecyclePublisher<DropwiseLifecycleDraft, Code, DropwiseDriverSession, DropwiseDriverContext> {
   readonly intake: DropwiseIntakeDriver;
   readonly dispense: DropwiseDispenseDriver;
   readonly postClean: DeliveredPostCleanDriver;
   constructor(options: DropwiseExecutorOptions) {
-    this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } };
+    super(options, Code, check);
     this.intake = new DropwiseIntakeDriver(this.options); this.dispense = new DropwiseDispenseDriver(this.options);
     this.postClean = new DeliveredPostCleanDriver(this.options);
-  }
-  ready(session: DropwiseDriverSession): void {
-    const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
   }
   read(session: DropwiseDriverSession): DropwiseDriverContext {
     this.ready(session); const context = DropwiseDriverContext.read(this.options, session.request, session.definition);
@@ -43,14 +36,6 @@ export class DropwiseDriverRuntime {
   input(context: DropwiseDriverContext) {
     const inventories = context.definition.snapshot.sources.flatMap(source => { const value = this.options.store.readInventory(source.source_id); return value === null ? [] : [value]; });
     return { task: context.task, device: context.device, now_ms: this.options.now(), inventories };
-  }
-  async publish(context: DropwiseDriverContext, session: DropwiseDriverSession, draft: DropwiseLifecycleDraft): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
-    this.ready(session); const result = await this.options.store.commit(draft);
-    check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.LifecycleNotDurable);
-    this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    const task = session.definition.current(this.options.store.readTask(context.task.entity_id)); check(task !== undefined);
-    check(matchesPublishedEntity(task, draft.changes[0].replacement) && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
-    return { task, receipt: result.receipt };
   }
   async child(context: DropwiseDriverContext, session: DropwiseDriverSession, actor: Child, request = context.childRequest(session.request)): Promise<DropwiseChildResult> {
     this.ready(session);

@@ -1,10 +1,11 @@
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import type { DeviceUnit } from "../../../../../contracts/src/execution-unit.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../../contracts/src/journal.js";
 import type { CommitResult, Correlation, DurableReceipt, SavedDeviceObservationResult } from "../../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { DeviceTicketStatus } from "../../../ports/device.js";
-import type { DeviceEvidence, DeviceFactRecorder, DevicePort, DeviceTicket, Registered } from "../../../ports/device.js";
+import { DeviceTicketStatus, SendAuthorizationMode } from "../../../ports/device.js";
+import type { DeviceDescriptor, DeviceEvidence, DeviceFactRecorder, DevicePort, DeviceSendPolicy, DeviceTicket, Registered } from "../../../ports/device.js";
 
 import type { UvExecutionCode } from "../actions/uv-task-executor.js";
 import type { StartupArmExecutionCode } from "../actions/startup-arm-execution.js";
@@ -60,6 +61,31 @@ export async function awaitAndRecordRegistration(ticket: DeviceTicket, identity:
 }
 
 type FailureCodes<C> = Readonly<{ DeviceNotRegistered: C; RegistrationNotDurable: C; DeviceTerminalUnavailable: C; ObservationNotDurable: C }>;
+type ReservedCommand = Readonly<{
+  request: { readonly reserve_commit_id: string };
+  transaction: { readonly unit: DeviceUnit; readonly resources: DeviceDescriptor["resources"] };
+  draft: { readonly correlation: Correlation };
+  epoch: number;
+  generation: string;
+}>;
+type DispatchOptions = Readonly<{ device: DevicePort; recorder: DeviceFactRecorder; authorization: DeviceSendPolicy["authorization"]; snapshot_refs: DeviceDescriptor["snapshot_refs"] }>;
+
+export function executeReservedCommand<R extends Result, C extends ExecutionCode>(options: DispatchOptions, stage: ReservedCommand,
+  reserve: () => Promise<DurableReceipt | R>, confirm: () => R | null, codes: FailureCodes<C>,
+  block: (code: C) => R, settle: (registered: Registered, saved: Saved) => Promise<R>): Promise<R> {
+  const authorized = (epoch: number) => {
+    const gate = options.authorization();
+    return gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === epoch;
+  };
+  return executeDurableTransaction(options.device, reserve, confirm, new TerminalObservations(stage.transaction.unit.operation_id), observations => {
+    const { unit, resources } = stage.transaction, { correlation } = stage.draft;
+    const ticket = options.device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id, command: unit.command, resources,
+      member_effects: unit.member_effects, correlation, snapshot_refs: options.snapshot_refs, reservation_commit_ids: [stage.request.reserve_commit_id], target_operation_id: null });
+    return settleTerminalTicket(ticket, { operation_id: unit.operation_id, correlation, epoch: stage.epoch, generation: stage.generation },
+      observations.values, options.recorder, authorized, codes, block, settle);
+  });
+}
+
 export async function settleTerminalTicket<R, C extends ExecutionCode>(ticket: DeviceTicket, identity: EffectIdentity, observations: readonly DeviceEvidence[],
   recorder: DeviceFactRecorder, current: (epoch: number) => boolean, codes: FailureCodes<C>, block: (code: C) => R,
   settle: (registered: Registered, saved: Saved) => Promise<R>): Promise<R> {

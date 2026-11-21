@@ -1,12 +1,10 @@
+import { TransferLifecyclePublisher } from "./transfer-lifecycle-publisher.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { AddLifecycleDraft } from "../../../../../contracts/src/add-lifecycle-commit.js";
-import { WriteStatus } from "../../../../../contracts/src/journal.js";
-import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { WaterExecutionStatus } from "./water-execution.js";
 import { settledPumpControl } from "../core/dispense-driver.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { SendAuthorizationMode } from "../../../ports/device.js";
 import { AddDriverContext } from "./add-driver-context.js";
 import { AddExecutionError, AddExecutionStatus, AddExecutionCode as Code, requireAddExecution as check } from "./add-execution.js";
 import type { AddExecutionRequest, AddExecutorOptions } from "./add-execution.js";
@@ -24,21 +22,16 @@ export type AddChildResult = Readonly<{ waiting: true; task: SimulationTaskEntit
   | Readonly<{ waiting: false; context: AddDriverContext }>
   | Readonly<{ control: { status: AddExecutionStatus.BoundaryPaused | AddExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
 type Child = Pick<CleanDriver, "execute"> | Pick<AddIntakeDriver, "execute">;
-export class AddDriverRuntime {
-  readonly options: AddExecutorOptions;
+export class AddDriverRuntime extends TransferLifecyclePublisher<AddLifecycleDraft, Code, AddDriverSession, AddDriverContext> {
   readonly pre: PreCleanDriver;
   readonly post: PostCleanDriver;
   readonly intake: AddIntakeDriver;
   readonly dispense: AddDispenseDriver;
   private readonly position: CleanPositionExecutor;
   constructor(options: AddExecutorOptions) {
-    this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } };
+    super(options, Code, check);
     this.pre = new PreCleanDriver(this.options); this.post = new PostCleanDriver(this.options); this.intake = new AddIntakeDriver(this.options);
     this.dispense = new AddDispenseDriver(this.options); this.position = new CleanPositionExecutor(this.options);
-  }
-  ready(session: AddDriverSession): void {
-    const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
   }
   read(session: AddDriverSession): AddDriverContext {
     this.ready(session); const context = AddDriverContext.read(this.options, session.request, session.definition);
@@ -48,14 +41,6 @@ export class AddDriverRuntime {
   input(context: AddDriverContext) {
     const inventories = context.definition.snapshot.sources.flatMap(source => { const value = this.options.store.readInventory(source.source_id); return value === null ? [] : [value]; });
     return { task: context.task, device: context.device, now_ms: this.options.now(), inventories };
-  }
-  async publish(context: AddDriverContext, session: AddDriverSession, draft: AddLifecycleDraft): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
-    this.ready(session); const result = await this.options.store.commit(draft);
-    check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.LifecycleNotDurable);
-    this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
-    const task = session.definition.current(this.options.store.readTask(context.task.entity_id)); check(task !== undefined);
-    check(matchesPublishedEntity(task, draft.changes[0].replacement) && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
-    return { task, receipt: result.receipt };
   }
   async child(context: AddDriverContext, session: AddDriverSession, actor: Child): Promise<AddChildResult> {
     this.ready(session); const result = await actor.execute(context.childRequest(session.request));
