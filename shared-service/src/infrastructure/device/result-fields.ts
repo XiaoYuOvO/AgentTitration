@@ -24,11 +24,13 @@ export class ResultFields {
     return result;
   }
 
-  fault(): string {
+  identifier(): string {
     const value = this.next();
     if (/[^A-Za-z0-9._-]/.test(value)) throw new ResultDataError();
     return value;
   }
+
+  reason(): string { return this.identifier(); }
 
   private parseInteger(value: string, min: number, max: number, signed: boolean): number {
     const digits = signed && value.startsWith("-") ? value.slice(1) : value;
@@ -51,7 +53,7 @@ export class ResultFields {
 
   head(): ResultHead {
     return {
-      reason: this.fault(), effect: this.enumeration([Effect.None, Effect.Full, Effect.Partial, Effect.Unknown]),
+      reason: this.reason(), effect: this.enumeration([Effect.None, Effect.Full, Effect.Partial, Effect.Unknown]),
       basis: this.enumeration([EvidenceBasis.Software, EvidenceBasis.Board, EvidenceBasis.Operator, EvidenceBasis.Output, EvidenceBasis.Unknown]),
     };
   }

@@ -50,8 +50,10 @@ function readMember(data: string, index: 0 | 1): MemberResult {
     if (head.effect !== Effect.None || (code === TerminalCode.Rejected && head.basis !== EvidenceBasis.Software)) throw new ResultDataError();
     return handler.empty(index, code, head);
   }
-  checkResultHead(operation, code, head);
-  if (fields.remaining === 0) return handler.empty(index, code, head);
+  if (fields.remaining === 0) {
+    checkResultHead(operation, code, head);
+    return handler.empty(index, code, head);
+  }
   const result = handler.decode(index, code, head, fields);
   fields.finish();
   return result;

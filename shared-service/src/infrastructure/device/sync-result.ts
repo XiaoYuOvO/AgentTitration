@@ -10,10 +10,10 @@ export function decodeSyncResult(frame: WireFrame, challenge: string): SyncPaylo
   try {
     const fields = new ResultFields(frame.data), head = fields.head();
     if (head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) return null;
-    const echoed = fields.fault();
+    const echoed = fields.identifier();
     if (!/^[0-9a-f]{32}$/.test(echoed) || echoed !== challenge) return null;
     const result: SyncPayload = {
-      challenge: echoed, firmware_version: fields.fault(), profile_version: fields.integer(1, 2_147_483_647),
+      challenge: echoed, firmware_version: fields.identifier(), profile_version: fields.integer(1, 2_147_483_647),
       last_received_id: fields.integer(0, 2_147_483_647), comm_state: fields.enumeration([CommunicationState.Unsynced, CommunicationState.Synced]),
       mode: fields.enumeration([MotionMode.Unarmed, MotionMode.Idle, MotionMode.Running, MotionMode.Aborting, MotionMode.Halting, MotionMode.Hold, MotionMode.Fault]),
       state_version: fields.integer(1, 2_147_483_647), active_id: fields.integer(0, 2_147_483_647),

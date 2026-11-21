@@ -29,7 +29,7 @@ class SystemStateHandler extends StatePayloadHandler<DeviceResource.System> {
         NativeOperation.CameraMove, NativeOperation.RackMove, NativeOperation.Valve, NativeOperation.Parallel, ResultPresence.None]),
       active_count: fields.integer(0, Number.MAX_SAFE_INTEGER), last_terminal_id: identifier(fields), active_control_id: identifier(fields),
       active_control_operation: fields.enumeration([NativeOperation.Abort, NativeOperation.Halt, ResultPresence.None]),
-      heartbeat_remaining_ms: fields.integer(0, Number.MAX_SAFE_INTEGER), fault_code: fields.fault() };
+      heartbeat_remaining_ms: fields.integer(0, Number.MAX_SAFE_INTEGER), fault_code: fields.reason() };
     if (payload.active_id === 0) {
       if (payload.active_operation !== ResultPresence.None || payload.active_count !== 0) throw new ResultDataError();
     } else if (payload.active_operation === ResultPresence.None || payload.active_count === 0) throw new ResultDataError();
@@ -48,7 +48,7 @@ abstract class ResourceStateHandler<R extends PhysicalResource> extends StatePay
   override decode(fields: ResultFields): StatePayloadMap[R] {
     return { state_version: version(fields), resource_version: version(fields), ref_kind: reference(fields), estimated_steps: steps(fields),
       board_steps: steps(fields), board_source: fields.counterSource(), output_us: fields.nullableInteger(0, Number.MAX_SAFE_INTEGER),
-      busy: flag(fields), age_ms: fields.integer(0, Number.MAX_SAFE_INTEGER), fault_code: fields.fault() };
+      busy: flag(fields), age_ms: fields.integer(0, Number.MAX_SAFE_INTEGER), fault_code: fields.reason() };
   }
 }
 class XStateHandler extends ResourceStateHandler<DeviceResource.X> { override readonly resource = DeviceResource.X; }

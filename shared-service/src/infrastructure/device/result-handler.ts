@@ -9,15 +9,16 @@ export type NonRejectedCode = Exclude<TerminalCode, TerminalCode.Rejected>;
 export type OperationResult<O extends NativeOperation> = ResultHead & Readonly<{
   operation: O; result_code: NonRejectedCode; payload: NativeResultPayloadMap[O];
 }>;
+export type ResultExpectation = Readonly<{ resource?: StateResource; targetId?: number }>;
 
 export abstract class ResultHandler<O extends NativeOperation> {
   abstract readonly operation: O;
-  abstract decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields, resource?: StateResource): OperationResult<O> | undefined;
+  abstract decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields, expected?: ResultExpectation): OperationResult<O> | undefined;
 
-  decodeFrame(code: NonRejectedCode, data: string, resource?: StateResource): OperationResult<O> | undefined {
+  decodeFrame(code: NonRejectedCode, data: string, expected?: ResultExpectation): OperationResult<O> | undefined {
     const fields = new ResultFields(data);
     const head = fields.head();
-    const result = this.decode(code, head, fields, resource);
+    const result = this.decode(code, head, fields, expected);
     if (result !== undefined) fields.finish();
     return result;
   }

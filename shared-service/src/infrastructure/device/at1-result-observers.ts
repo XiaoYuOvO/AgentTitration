@@ -1,4 +1,4 @@
-import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { NativeResult, SystemState } from "../../../../contracts/src/device-results.js";
@@ -25,13 +25,12 @@ class ParallelResultObserver extends ResultObserver<NativeOperation.Parallel> {
 class StateResultObserver extends ResultObserver<NativeOperation.State> {
   override readonly operation = NativeOperation.State;
   override after(result: ObservedResultMap[NativeOperation.State], target: ResultObservationTarget): void {
-    if (result.result_code !== TerminalCode.Ok) return;
-    const command = target.command;
-    if (command.operation === NativeOperation.State && command.params.resource === DeviceResource.System && "armed" in result.payload) {
+    if (result.result_code !== TerminalCode.Ok || target.command.operation !== NativeOperation.State) return;
+    if ("armed" in result.payload) {
       target.rememberSystem(result.payload);
       target.emit({ kind: ObservationKind.SystemState, state: result.payload });
-    } else if (command.operation === NativeOperation.State && "resource_version" in result.payload) {
-      target.emit({ kind: ObservationKind.ResourceState, resource: command.params.resource, state: result.payload });
+    } else if ("resource_version" in result.payload) {
+      target.emit({ kind: ObservationKind.ResourceState, resource: target.command.params.resource, state: result.payload });
     }
   }
 }

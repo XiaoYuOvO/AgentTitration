@@ -6,7 +6,7 @@ import { HaltResultHandler } from "./idle-halt-result.js";
 import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { decodeOriginalData, ResultHandler } from "./result-handler.js";
-import type { NonRejectedCode, OperationResult } from "./result-handler.js";
+import type { NonRejectedCode, OperationResult, ResultExpectation } from "./result-handler.js";
 
 type QueryTarget = NativeOperation.PumpMove | NativeOperation.Halt | NativeOperation.Abort;
 type TargetFields = Readonly<{ target_id: number; phase: OperationPhase.Terminal; result_code: TerminalCode }>;
@@ -41,25 +41,31 @@ const targets: Readonly<Record<QueryTarget, QueryTargetDecoder>> = Object.freeze
 
 function isQueryTarget(value: NativeOperation): value is QueryTarget { return Object.hasOwn(targets, value); }
 
+function decodeTarget(header: string, data: string): TargetSnapshot | undefined {
+  const fields = new ResultFields(header);
+  const target_id = fields.integer(1, 2_147_483_647), operation = fields.enumeration(Object.values(NativeOperation));
+  if (!isQueryTarget(operation)) return undefined;
+  const phase = fields.enumeration(Object.values(OperationPhase));
+  if (phase !== OperationPhase.Terminal) return undefined;
+  const result_code = fields.enumeration(Object.values(TerminalCode));
+  fields.finish();
+  return targets[operation].decode({ target_id, phase, result_code }, data);
+}
+
 export class ResultQueryHandler extends ResultHandler<NativeOperation.Result> {
   override readonly operation = NativeOperation.Result;
-  override decode(code: NonRejectedCode, _head: ResultHead, fields: ResultFields): OperationResult<NativeOperation.Result> | undefined {
-    return this.decodeFrame(code, fields.data);
+  override decode(code: NonRejectedCode, _head: ResultHead, fields: ResultFields, expected?: ResultExpectation): OperationResult<NativeOperation.Result> | undefined {
+    return this.decodeFrame(code, fields.data, expected);
   }
-  override decodeFrame(code: NonRejectedCode, data: string): OperationResult<NativeOperation.Result> | undefined {
+  override decodeFrame(code: NonRejectedCode, data: string, expected?: ResultExpectation): OperationResult<NativeOperation.Result> | undefined {
     const first = data.indexOf(";"), second = data.indexOf(";", first + 1);
     if (first < 0 || second < 0) throw new ResultDataError();
     const envelope = new ResultFields(data.slice(0, first)), head = envelope.head();
     envelope.finish();
     if (code !== TerminalCode.Ok || head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) throw new ResultDataError();
-    const target = new ResultFields(data.slice(first + 1, second));
-    const target_id = target.integer(1, 2_147_483_647), operation = target.enumeration(Object.values(NativeOperation));
-    if (!isQueryTarget(operation)) return undefined;
-    const phase = target.enumeration(Object.values(OperationPhase));
-    if (phase !== OperationPhase.Terminal) return undefined;
-    const result_code = target.enumeration(Object.values(TerminalCode));
-    target.finish();
-    const payload = targets[operation].decode({ target_id, phase, result_code }, data.slice(second + 1));
-    return payload && { ...head, operation: this.operation, result_code: code, payload };
+    const payload = decodeTarget(data.slice(first + 1, second), data.slice(second + 1));
+    if (!payload) return undefined;
+    if (expected?.targetId !== undefined && payload.target_id !== expected.targetId) throw new ResultDataError();
+    return { ...head, operation: this.operation, result_code: code, payload };
   }
 }

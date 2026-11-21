@@ -1,5 +1,5 @@
 import { NativeOperation } from "../../../../contracts/src/device.js";
-import type { NativeCommandDescription, StateResource } from "../../../../contracts/src/device.js";
+import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { NativeResult, ResultHead } from "../../../../contracts/src/device-results.js";
 import { FrameKind } from "../../ports/device.js";
@@ -8,12 +8,10 @@ import { AbortResultHandler } from "./abort-result.js";
 import { CapabilityResultHandler } from "./capability-results.js";
 import { HaltResultHandler } from "./idle-halt-result.js";
 import { managementResultHandlers } from "./management-result-handlers.js";
-import type { ManagementResultOperation } from "./management-result-handlers.js";
 import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
-import type { OrdinaryResultOperation } from "./ordinary-result-handlers.js";
 import { ParallelResultHandler } from "./parallel-results.js";
 import { ResultHandler } from "./result-handler.js";
-import type { NonRejectedCode, OperationResult } from "./result-handler.js";
+import type { NonRejectedCode, OperationResult, ResultExpectation } from "./result-handler.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { ResultQueryHandler } from "./result-query-handler.js";
 import { decodeStateResult } from "./state-results.js";
@@ -37,45 +35,41 @@ class PingResultHandler extends ResultHandler<NativeOperation.Ping> {
 }
 class StateResultHandler extends ResultHandler<NativeOperation.State> {
   override readonly operation = NativeOperation.State;
-  override decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields, resource?: StateResource): OperationResult<NativeOperation.State> | undefined {
+  override decode(code: NonRejectedCode, head: ResultHead, fields: ResultFields, expected?: ResultExpectation): OperationResult<NativeOperation.State> | undefined {
+    const resource = expected?.resource;
     return resource === undefined ? undefined : decodeStateResult(resource, code, head, fields);
   }
 }
-type DecodedOperation = OrdinaryResultOperation | ManagementResultOperation
-  | NativeOperation.Ping | NativeOperation.State | NativeOperation.Capabilities | NativeOperation.Parallel | NativeOperation.Halt | NativeOperation.Abort | NativeOperation.Result;
 const resultHandlers = Object.freeze({
   ...ordinaryResultHandlers, ...managementResultHandlers,
   [NativeOperation.Ping]: new PingResultHandler(), [NativeOperation.State]: new StateResultHandler(),
   [NativeOperation.Capabilities]: new CapabilityResultHandler(), [NativeOperation.Parallel]: new ParallelResultHandler(),
   [NativeOperation.Halt]: new HaltResultHandler(), [NativeOperation.Abort]: new AbortResultHandler(), [NativeOperation.Result]: new ResultQueryHandler(),
-} satisfies { readonly [O in DecodedOperation]: ResultHandler<O> });
-function supported(operation: NativeOperation): operation is DecodedOperation { return Object.hasOwn(resultHandlers, operation); }
+} satisfies { readonly [O in NativeOperation]: ResultHandler<O> });
 
 export function decodeNativeResult(operation: NativeOperation, frame: WireFrame): ResultDecodeResult { return decodeResult(operation, frame); }
 export function decodeNativeCommandResult(command: NativeCommandDescription, frame: WireFrame): ResultDecodeResult {
-  const decoded = decodeResult(command.operation, frame, command.operation === NativeOperation.State ? command.params.resource : undefined);
-  if (!decoded.ok || decoded.result.result_code === TerminalCode.Rejected) return decoded;
-  if ((command.operation === NativeOperation.Result || command.operation === NativeOperation.Abort)
-    && (decoded.result.operation === NativeOperation.Result || decoded.result.operation === NativeOperation.Abort)
-    && command.params.target_id !== decoded.result.payload.target_id) return invalid;
-  return decoded;
+  if (command.operation === NativeOperation.State) return decodeResult(command.operation, frame, { resource: command.params.resource });
+  if (command.operation === NativeOperation.Result || command.operation === NativeOperation.Abort) {
+    return decodeResult(command.operation, frame, { targetId: command.params.target_id });
+  }
+  return decodeResult(command.operation, frame);
 }
-function decodeResult(operation: NativeOperation, frame: WireFrame, resource?: StateResource): ResultDecodeResult {
+
+function decodeRejected(operation: NativeOperation, data: string): ResultDecodeResult {
+  const fields = new ResultFields(data), head = fields.head();
+  fields.finish();
+  if (head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) return invalid;
+  return { ok: true, result: { operation, result_code: TerminalCode.Rejected, reason: head.reason, effect: Effect.None, basis: EvidenceBasis.Software } };
+}
+
+function decodeResult(operation: NativeOperation, frame: WireFrame, expected?: ResultExpectation): ResultDecodeResult {
   if (frame.kind !== FrameKind.R || !Number.isInteger(frame.id) || frame.id < 1 || frame.id > MAX_STEPS) return invalid;
   const code = Object.values(TerminalCode).find((value) => value === frame.code);
   if (code === undefined) return invalid;
   try {
-    if (code === TerminalCode.Rejected) {
-      const fields = new ResultFields(frame.data), head = fields.head();
-      fields.finish();
-      if (head.effect !== Effect.None || head.basis !== EvidenceBasis.Software) return invalid;
-      return { ok: true, result: { operation, result_code: code, reason: head.reason, effect: Effect.None, basis: EvidenceBasis.Software } };
-    }
-    if (!supported(operation)) {
-      new ResultFields(frame.data).head();
-      return unsupported;
-    }
-    const result = resultHandlers[operation].decodeFrame(code, frame.data, resource);
+    if (code === TerminalCode.Rejected) return decodeRejected(operation, frame.data);
+    const result = resultHandlers[operation].decodeFrame(code, frame.data, expected);
     return result === undefined ? unsupported : { ok: true, result };
   } catch (error) {
     if (error instanceof ResultDataError) return invalid;

@@ -92,11 +92,10 @@ export class ValveCommand extends NativeCommand<NativeOperation.Valve> {
 
 const validateSync = createValidator(SyncCommandSchema);
 export function encodeSync(command: SyncCommand): string {
-  if (!validateSync(command).valid || command.params.challenge.length !== 32) throw new TypeError("BAD_ARGUMENT");
+  if (!validateSync(command).valid) throw new TypeError(ParameterError.BadArgument);
   return command.params.challenge;
 }
 export function decodeSync(data: string): ParameterResult<SyncCommand> {
-  if (data.length !== 32) return { ok: false, reason: ParameterError.BadArgument };
   const result = validateSync({ operation: SyncOperation.Sync, params: { challenge: data } });
   return result.valid ? { ok: true, command: result.value } : { ok: false, reason: ParameterError.BadArgument };
 }

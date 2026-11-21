@@ -79,7 +79,7 @@ export const openErrorBoundaries = {
     "SavedObservationResult.phase": "事实保存结果保留存储故障阶段。",
   },
   "shared-service/src/infrastructure/device/device-ticket-state.ts": {
-    "DeviceTicketState.freeze.code": "冻结原因同时接收外部传输错误。",
+    "DeviceTicketState.fail.code": "票据失败原因可接收外部传输错误。",
   },
   "shared-service/src/infrastructure/simulation/simulated-byte-transport.ts": {
     "createSimulatedByteTransport.closeListeners.code": "监听器遵守开放 ByteTransport 端口。",

@@ -45,7 +45,7 @@ export class DeviceTicketState {
     this.resolveTerminal = undefined;
   }
 
-  freeze(code: string): void {
+  fail(code: string): void {
     const value: TransportUncertainty = {
       status: this.write_started ? DeviceTicketStatus.PossiblySubmitted : DeviceTicketStatus.NotSubmitted,
       operation_id: this.descriptor.operation_id, pico_request_id: this.id,

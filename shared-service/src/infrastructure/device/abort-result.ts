@@ -4,7 +4,7 @@ import type { AbortPayload, ResultHead } from "../../../../contracts/src/device-
 import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { checkResultHead, decodeOriginalData, ResultHandler } from "./result-handler.js";
-import type { NonRejectedCode, OperationResult } from "./result-handler.js";
+import type { NonRejectedCode, OperationResult, ResultExpectation } from "./result-handler.js";
 
 const max = 2_147_483_647;
 const min = -2_147_483_648;
@@ -17,22 +17,22 @@ function validateSuccess(payload: AbortPayload): void {
     throw new ResultDataError();
   }
   if (target_result_code === TerminalCode.Ok && executed_steps === requested_steps) return;
-  if (target_result_code === TerminalCode.Aborted && Math.abs(executed_steps) < Math.abs(requested_steps)
-    && (executed_steps === 0 || Math.sign(executed_steps) === Math.sign(requested_steps))) return;
+  if (target_result_code === TerminalCode.Aborted) return;
   throw new ResultDataError();
 }
 
 export class AbortResultHandler extends ResultHandler<NativeOperation.Abort> {
   override readonly operation = NativeOperation.Abort;
-  override decode(code: NonRejectedCode, _head: ResultHead, fields: ResultFields): OperationResult<NativeOperation.Abort> {
-    return this.decodeFrame(code, fields.data);
+  override decode(code: NonRejectedCode, _head: ResultHead, fields: ResultFields, expected?: ResultExpectation): OperationResult<NativeOperation.Abort> {
+    return this.decodeFrame(code, fields.data, expected);
   }
-  override decodeFrame(code: NonRejectedCode, data: string): OperationResult<NativeOperation.Abort> {
+  override decodeFrame(code: NonRejectedCode, data: string, expected?: ResultExpectation): OperationResult<NativeOperation.Abort> {
     const delimiter = data.indexOf(";");
     if (delimiter < 0 || code === TerminalCode.Halted) throw new ResultDataError();
     const fields = new ResultFields(data.slice(0, delimiter)), head = fields.head();
     checkResultHead(this.operation, code, head);
     const target_id = fields.integer(1, max), state_version = fields.integer(1, max);
+    if (expected?.targetId !== undefined && target_id !== expected.targetId) throw new ResultDataError();
     const mode = fields.enumeration(Object.values(MotionMode));
     const pump = fields.enumeration([DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv]);
     const resource_version = fields.integer(1, max);

@@ -1,8 +1,8 @@
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import { ParameterError } from "./native-command.js";
-import type { NativeCommandDescription, NativeCommandOf, NativeParamsMap } from "../../../../contracts/src/device.js";
-import { NativeCommand, NativeCommandRegistry, encodeNativeCommand } from "./native-command.js";
-import type { NativeCommandTable, ParameterField, ParameterResult } from "./native-command.js";
+import type { NativeCommandOf, NativeParamsMap } from "../../../../contracts/src/device.js";
+import { NativeCommand, NativeCommandRegistry } from "./native-command.js";
+import type { CommandInput, NativeCommandTable, ParameterField, ParameterResult } from "./native-command.js";
 import {
   AbortCommand, ArmCommand, CameraMoveCommand, CapsCommand, DisarmCommand,
   EnableCommand, HaltCommand, HomeCommand, MoveXyCommand, MoveZCommand,
@@ -16,27 +16,31 @@ export class ParallelCommand extends NativeCommand<NativeOperation.Parallel> {
 
   constructor(private readonly members: Pick<NativeCommandTable, NativeOperation.MoveXy | NativeOperation.PumpMove>) { super(); }
 
-  override encode(params: NativeParamsMap[NativeOperation.Parallel]): string {
-    const result = this.validate(params);
-    if (!result.ok) throw new TypeError("BAD_ARGUMENT");
-    return `2;${result.command.params.members.map((member) => `${member.operation},${encodeNativeCommand(this.members, member)}`).join(";")}`;
+  override formatParams(params: NativeParamsMap[NativeOperation.Parallel]): string {
+    return `2;${params.members.map((member) => `${member.operation},${formatMember(this.members, member)}`).join(";")}`;
   }
 
   override decode(data: string): ParameterResult<NativeCommandOf<NativeOperation.Parallel>> {
     const groups = data.split(";");
     const count = groups[0]!;
     if (groups.length !== 3 || !count || /[^0-9]/.test(count)) return { ok: false, reason: ParameterError.BadArgument };
-    const members: NativeCommandDescription[] = [];
+    const members = [];
     for (const group of groups.slice(1)) {
       const comma = group.indexOf(",");
       const operation = group.slice(0, comma);
       if (comma < 1 || (operation !== NativeOperation.MoveXy && operation !== NativeOperation.PumpMove)) return { ok: false, reason: ParameterError.BadArgument };
-      const result = this.members[operation].decode(group.slice(comma + 1));
-      if (!result.ok) return { ok: false, reason: ParameterError.BadArgument };
-      members.push(result.command);
+      const params = this.members[operation].parseParams(group.slice(comma + 1));
+      if (params === null) return { ok: false, reason: ParameterError.BadArgument };
+      members.push({ operation, params });
     }
     return this.validate({ count: Number(count), members });
   }
+}
+
+function formatMember<O extends NativeOperation.MoveXy | NativeOperation.PumpMove>(
+  handlers: { readonly [P in O]: NativeCommand<P> }, member: CommandInput<O>,
+): string {
+  return handlers[member.operation].formatParams(member.params);
 }
 
 export function createNativeCommandRegistry(): NativeCommandRegistry {

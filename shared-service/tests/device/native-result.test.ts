@@ -23,7 +23,7 @@ describe("通用结果字段", () => {
     expect(fields.nullableInteger(-10, 10, true)).toBeNull();
     expect(fields.integer(0, 10)).toBe(0);
     expect(fields.integer(-10, 10, true)).toBe(0);
-    expect(fields.fault()).toBe("STOP_UNCONFIRMED");
+    expect(fields.reason()).toBe("STOP_UNCONFIRMED");
     expect(() => fields.finish()).toThrow(ResultDataError);
   });
 });

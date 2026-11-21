@@ -131,4 +131,17 @@ describe("唯一发送器与独立模拟 Pico", () => {
       beforeSend: () => { reached.resolve(); return durable.promise; }, recordUnpersisted: (evidence) => { unpersisted.push(evidence); },
     });
   });
+
+  it("记录受限发送意图时存储纪元变化，发送器拒绝旧票据", async () => {
+    let epoch = 1;
+    await withPort(async (port, writes) => {
+      expect((await port.synchronize()).status).toBe("synchronized");
+      const ticket = port.submit(descriptor({ operation: NativeOperation.Ping, params: {} }));
+      expect(await ticket.terminal).toMatchObject({ status: "not_submitted", code: "AUTHORIZATION_CHANGED" });
+      expect(writes).toHaveLength(1);
+    }, {
+      authorization: () => ({ mode: SendAuthorizationMode.RestrictedStop, storage_epoch: epoch }),
+      recordUnpersisted: (entry) => { if ("command" in entry) epoch += 1; },
+    });
+  });
 });

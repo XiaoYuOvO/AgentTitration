@@ -101,7 +101,7 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
 
   private retain(evidence: UnpersistedEvidence): void {
     try {
-      const bytes = Buffer.byteLength(canonicalJson(evidence), "utf8");
+      const bytes = Buffer.byteLength(JSON.stringify(evidence));
       if (this.buffer.length >= 128 || this.bytes + bytes > 1024 * 1024) { this.dropped += 1; return; }
       this.buffer.push(structuredClone(evidence)); this.bytes += bytes;
     } catch { this.dropped += 1; }
