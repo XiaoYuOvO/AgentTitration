@@ -21,7 +21,7 @@ import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/jo
 import { createValidator } from "../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../shared-service/src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../shared-service/src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeReadSession } from "../../shared-service/src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeFileSession } from "../../shared-service/src/infrastructure/platform/runtime-file-session.js";
 import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
 import { McpDetail, McpDiagnosticSection, McpLabDataSection, McpToolName, McpVisionProjectMode } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
@@ -43,8 +43,8 @@ async function persisted(runtime: string, task_id?: string) {
   if (!config.valid || !snapshot.valid) throw new Error("Invalid initialized runtime configuration.");
   const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
   if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error("Service did not release runtime ownership.");
-  const session = await startRuntimeReadSession({ ownership, lease: acquired.lease,
-    worker_entry: new URL("../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url) });
+  const session = await startRuntimeFileSession({ ownership, lease: acquired.lease,
+    worker_entry: new URL("../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url) });
   if (session.status !== FileStatus.Ok) throw new Error("Read session unavailable.");
   try {
     const reader = new PublishedJournalReader(session.value, 3);

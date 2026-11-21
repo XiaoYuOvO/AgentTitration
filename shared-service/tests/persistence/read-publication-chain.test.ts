@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FileStatus } from "../../src/ports/platform.js";
 import type { FileHandle, FileResult, PlatformFault } from "../../src/ports/platform.js";
-import { ReadSessionErrorCode } from "../../src/infrastructure/platform/read-session-protocol.js";
+import { FileSessionErrorCode } from "../../src/infrastructure/platform/file-session-protocol.js";
 import type { JournalReadPort } from "../../src/infrastructure/persistence/journal-segment-types.js";
 import { PublicationReadCode, PublicationReadPhase, PublicationReadStatus, PUBLICATION_MANIFEST_PATH } from "../../src/infrastructure/persistence/publication-types.js";
 import type { PublicationGeneration, PublicationManifest } from "../../src/infrastructure/persistence/publication-types.js";
@@ -89,7 +89,7 @@ describe("顺序文件链解析与日志装配", () => {
   });
   it("同一不存在状态码的后端失效及关闭失败均保留诊断", async () => {
     for (const close of [false, true]) {
-      const env = fixture(), files = new Files(env.data), fault = { ...missingPublicationFileFault(), code: ReadSessionErrorCode.BackendInvalidated };
+      const env = fixture(), files = new Files(env.data), fault = { ...missingPublicationFileFault(), code: FileSessionErrorCode.BackendInvalidated };
       if (close) { env.data[files.faultPath] = new Uint8Array(); files.closeFault = fault; } else files.openFault = fault;
       const loaded = await readPublicationChain(files);
       expect(loaded).toMatchObject({ ok: false, chain: { publication_seq: 2 }, error: { phase: PublicationReadPhase.PublicationChain,

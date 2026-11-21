@@ -10,13 +10,13 @@ import { ReadOnlyServiceApplication } from "../../application/read-only-service-
 import type { ServiceApplicationPort } from "../../ports/requests.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import type { VisionSocket } from "../../service/vision-socket.js";
-import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
+import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 import { RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
 export type FailedRuntimeRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Failed }>;
-export type RuntimeApplicationContext = Readonly<{ files: RuntimeAppendSession; authority: CredentialAuthority;
+export type RuntimeApplicationContext = Readonly<{ files: RuntimeWritableFileSession; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity }>;
 export abstract class RuntimeApplicationHost {
   abstract readonly application: ServiceApplicationPort;

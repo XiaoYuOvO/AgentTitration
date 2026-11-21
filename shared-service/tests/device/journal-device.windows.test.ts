@@ -23,11 +23,11 @@ import type { RecordData } from "../../src/infrastructure/persistence/journal-co
 import { createDeviceJournalCodec } from "../../src/infrastructure/persistence/device-journal-codec.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 
-const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const pico_worker = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(JSON.stringify(result.error));
@@ -43,7 +43,7 @@ function descriptor(command: NativeCommandDescription): DeviceDescriptor {
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实日志与模拟设备发送", () => {
   let runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease | undefined;
-  let files: RuntimeAppendSession | undefined, handle: FileHandle, port: DevicePort | undefined;
+  let files: RuntimeWritableFileSession | undefined, handle: FileHandle, port: DevicePort | undefined;
   let writer: AuthoritativeJournalStore, policy: JournalDevicePolicy, failSync: boolean;
   const observations: DeviceEvidence[] = [], writes: (string | null)[] = [];
   const codec = createDeviceJournalCodec();
@@ -56,7 +56,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    files = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
+    files = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry: file_worker }));
     handle = value(await files.createExclusive("数据/events.ndjson"));
     const session = files, service_instance_id = randomUUID();
     writer = new AuthoritativeJournalStore({

@@ -1,7 +1,7 @@
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
-import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
+import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 import type { JournalReadError } from "../persistence/journal-segment-types.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
@@ -22,7 +22,7 @@ export enum RuntimeRecoveryCode {
   VerificationFailed = "verification_failed", UnexpectedFailure = "unexpected_failure",
 }
 export type RuntimeRecoveryInput = Readonly<{ authority?: CredentialAuthority; service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
-export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeAppendSession, "ensureDirectory">;
+export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeWritableFileSession, "ensureDirectory">;
 export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; read_fault?: JournalReadError; read_error?: PublicationReadError;
   isolation?: Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Failed }>;
   preparation?: Extract<TailPublicationPreparation, { status: CandidatePreparationStatus.Failed }>;

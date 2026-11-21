@@ -34,14 +34,14 @@ import type { RecordData } from "../../src/infrastructure/persistence/journal-co
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
-import type { RuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
+import type { RuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 import type { DeviceDescriptor, DeviceEvidence, DevicePort } from "../../src/ports/device.js";
 import type { FileHandle, FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
-const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const file_worker = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const pico_worker = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 const task_id = fixtureId(203), device_id = fixtureId(204), source_id = fixtureId(44);
 const identity = { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(202) };
@@ -54,7 +54,7 @@ function value<T>(result: FileResult<T>): T {
 
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实文件与模拟Pico的单UV任务", () => {
   let runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease | undefined;
-  let files: RuntimeAppendSession | undefined, handle: FileHandle, port: DevicePort | undefined;
+  let files: RuntimeWritableFileSession | undefined, handle: FileHandle, port: DevicePort | undefined;
   let writer: AuthoritativeJournalStore, policy: JournalDevicePolicy, executor: UvTaskExecutor;
   let failSettleSync: boolean, appendedEvent: string | null, appendedPhase: string | null;
   const codec = createSimulationJournalCodec();
@@ -73,7 +73,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
     lease = acquired.lease;
-    files = value(await startRuntimeAppendSession({ ownership, lease, worker_entry: file_worker }));
+    files = value(await startRuntimeWritableFileSession({ ownership, lease, worker_entry: file_worker }));
     handle = value(await files.createExclusive("数据/events.ndjson"));
     const session = files, service_instance_id = randomUUID();
     writer = new AuthoritativeJournalStore({ files: {

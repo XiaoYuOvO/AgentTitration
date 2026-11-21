@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { verifyActiveJournal } from "../persistence/verify-active-journal.js";
 import { FileOpenMode, FileStatus, PublicationStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
-import { ReadSessionOp } from "../platform/read-session-protocol.js";
+import { FileSessionOp } from "../platform/file-session-protocol.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import { JournalReadFailure } from "../persistence/journal-segment-types.js";
 import { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
@@ -108,7 +108,7 @@ class RuntimeJournalRecovery {
     let close_fault: PlatformFault | null = null;
     if (this.handle) {
       try { const closed = await this.files.close(this.handle); if (closed.status === FileStatus.Fault) close_fault = closed.error; }
-      catch { close_fault = { operation: ReadSessionOp.Close, phase: ReadSessionOp.Close, code: RuntimeRecoveryCode.UnexpectedFailure,
+      catch { close_fault = { operation: FileSessionOp.Close, phase: FileSessionOp.Close, code: RuntimeRecoveryCode.UnexpectedFailure,
         message: "Recovery file close threw.", platform_code: null, write_outcome: WriteOutcome.Uncertain }; }
     }
     return { status: RuntimeRecoveryStatus.Failed, phase: this.phase,

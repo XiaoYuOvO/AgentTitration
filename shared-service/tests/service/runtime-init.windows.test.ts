@@ -13,13 +13,13 @@ import { InitialInventoryViewSchema, RuntimeInitializationResultSchema, SourceCa
 import { createValidator } from "../../../contracts/src/validation.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WindowsRuntimeOwnership } from "../../src/infrastructure/platform/runtime-ownership.js";
-import { startRuntimeAppendSession } from "../../src/infrastructure/platform/runtime-read-session.js";
+import { startRuntimeWritableFileSession } from "../../src/infrastructure/platform/runtime-file-session.js";
 import { AtomicFilePublisher, CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { validateSimulationSnapshotInput } from "../../src/infrastructure/simulation/snapshot-validation.js";
 
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
-const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/read-session-worker.js", import.meta.url);
+const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const validateResult = createValidator(RuntimeInitializationResultSchema);
 async function cli(args: string[]) {
   return new Promise<{ exit_code: number | null; text: string; value: unknown }>((done, reject) => {
@@ -80,7 +80,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     expect(await readdir(join(runtime, "journal", "publications"))).toEqual([]);
     const ownership = new WindowsRuntimeOwnership(), acquired = await ownership.acquire(runtime);
     if (acquired.status !== RuntimeAcquireStatus.Owned) throw new Error(acquired.message);
-    const started = await startRuntimeAppendSession({ ownership, lease: acquired.lease, worker_entry });
+    const started = await startRuntimeWritableFileSession({ ownership, lease: acquired.lease, worker_entry });
     if (started.status !== FileStatus.Ok) throw new Error(JSON.stringify(started.error));
     try {
       const reader = new PublishedJournalReader(started.value, 2), loaded = await reader.read();
