@@ -1,13 +1,13 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { preparePositionFaultPause } from "../../application/tasks/position-fault-pause.js";
 import { prepareUvFaultPause } from "../../application/tasks/uv-fault-pause.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
-type ControlCommit = Extract<SimulationBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+type ControlCommit = Extract<SimulationBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 
 export function taskFaultMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: ControlCommit): boolean {
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);

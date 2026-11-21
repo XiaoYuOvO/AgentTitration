@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createPositionReservation } from "../../application/tasks/position-reservation.js";
@@ -17,7 +17,7 @@ type PositionState = Readonly<{
   facts: ReadonlyMap<string, DurableFact>;
 }>;
 type PublishedReservation = PublishedPositionSettlement & Readonly<{ position_before: EffectBefore }>;
-export function isPositionEffect(draft: SimulationBusinessCommit): draft is SimulationPositionEffectDraft {
+export function isPositionEffect(draft: SimulationBusinessDraft): draft is SimulationPositionEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.Position;
 }
 class PositionEffectContext {

@@ -4,7 +4,7 @@ import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { CleanSkipBasisKind } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
@@ -22,9 +22,9 @@ function requireSafeTarget(context: WaterLifecycleContext): void {
   const transfer = context.completedBatch(), target = context.definition.resolvePosition(transfer.location), resources = context.device.value.resources;
   check(([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).every((resource, index) => {
     const axis = resources[resource];
-    return axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None
-      && axis.position.knowledge === PhysicalKnowledge.Known && axis.position.value === [target.x_steps, target.y_steps, 0][index]
-      && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value;
+    return axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None
+      && axis.position.knowledge === StateCertainty.Known && axis.position.value === [target.x_steps, target.y_steps, 0][index]
+      && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value;
   }), Code.PreconditionFailed);
 }
 export function completeWaterTask(input: WaterLifecycleInput, completion_event_id: string): WaterCompletionTransition {

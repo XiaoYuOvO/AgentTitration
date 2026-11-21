@@ -1,5 +1,5 @@
 import { EntityKind } from "./common.js";
-import { PhysicalKnowledge, PhysicalBasisSchema } from "./physical-state.js";
+import { StateCertainty, PhysicalBasisSchema } from "./physical-state.js";
 export { PhysicalBasis, PhysicalBasisSchema } from "./physical-state.js";
 export enum InventoryUnknownReason {
   Uninitialized = "uninitialized",
@@ -20,7 +20,7 @@ const batch = Type.Union([Uuid, Type.Null()]);
 const deviceVersion = Type.Union([PositiveInteger, Type.Null()]);
 const evidence = Type.Array(Uuid, { uniqueItems: true });
 const knownEvidence = Type.Array(Uuid, { minItems: 1, uniqueItems: true });
-export const InventoryCandidateSchema = Type.Object({
+export const UnverifiedInventorySchema = Type.Object({
   remaining: NonNegativeRationalSchema, batch_id: batch, basis: PhysicalBasisSchema,
   evidence_ids: knownEvidence, device_state_version: deviceVersion,
 }, { additionalProperties: false });
@@ -30,13 +30,13 @@ const fields = {
 };
 export const SimulationInventorySchema = Type.Union([
   Type.Object({
-    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Known), remaining: NonNegativeRationalSchema,
+    ...fields, knowledge: Type.Literal(StateCertainty.Known), remaining: NonNegativeRationalSchema,
     basis: PhysicalBasisSchema, evidence_ids: knownEvidence, candidate: Type.Null(), unknown_reason: Type.Null(),
     unresolved_effects: Type.Array(Uuid, { maxItems: 0 }),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Unknown), remaining: Type.Null(), basis: Type.Null(), evidence_ids: evidence,
-    candidate: Type.Union([InventoryCandidateSchema, Type.Null()]),
+    ...fields, knowledge: Type.Literal(StateCertainty.Unknown), remaining: Type.Null(), basis: Type.Null(), evidence_ids: evidence,
+    candidate: Type.Union([UnverifiedInventorySchema, Type.Null()]),
     unknown_reason: Type.Union(([
       InventoryUnknownReason.Uninitialized, InventoryUnknownReason.OperationUnknown, InventoryUnknownReason.SourceChanged, InventoryUnknownReason.RecoveryRequired, InventoryUnknownReason.EvidenceInvalidated,
     ] as const).map((reason) => Type.Literal(reason))),
@@ -47,6 +47,6 @@ export const SimulationInventoryEntitySchema = Type.Object({
   entity_kind: Type.Literal(EntityKind.Inventory), entity_id: Uuid, version: PositiveInteger, value: SimulationInventorySchema,
 }, { additionalProperties: false });
 export type NonNegativeRationalValue = DeepReadonly<Static<typeof NonNegativeRationalSchema>>;
-export type InventoryCandidate = DeepReadonly<Static<typeof InventoryCandidateSchema>>;
+export type UnverifiedInventory = DeepReadonly<Static<typeof UnverifiedInventorySchema>>;
 export type SimulationInventory = DeepReadonly<Static<typeof SimulationInventorySchema>>;
 export type SimulationInventoryEntity = DeepReadonly<Static<typeof SimulationInventoryEntitySchema>>;

@@ -14,7 +14,7 @@ PreCleanCycleContext 浅继承[共用循环现场上下文](<clean-cycle-core.md
 
 ## 单任务提交
 
-AddLifecycleOperation 增加 ContinuePreClean，业务值为 continue_pre_clean。AddPreCleanCycleCommit 和 Record 为闭合变体。payload 保存设备和清洗液库存身份与预期版本、父节点、清洗节点及原时间，action_result 为空。输入事实和结算键均为空，changes 只含原任务替换。
+AddLifecycleOperation 增加 ContinuePreClean，业务值为 continue_pre_clean。AddPreCleanCycleDraft 和 Record 为闭合变体。payload 保存设备和清洗液库存身份与预期版本、父节点、清洗节点及原时间，action_result 为空。输入事实和结算键均为空，changes 只含原任务替换。
 
 preparePreCleanCycleCommit 只增加循环下标、父节点序号、任务版本和进度序号，阶段变为 IntakeValve。总次数、清洗节点、原父阶段、预算及已送量保持原值。下一轮依赖只保留清洗液来源，WATER 在下一双泵阶段重新捕获。设备、库存和液路保持原值，交接发送数为 0。
 

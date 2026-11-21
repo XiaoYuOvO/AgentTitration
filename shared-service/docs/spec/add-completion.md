@@ -20,7 +20,7 @@ post_clean_count 大于 0 时，清洗须为 Post/Done，cycle_count 等于固�
 
 ## 两实体完成提交
 
-AddLifecycleOperation 增加 Complete，业务值为 complete。闭合 AddCompletionCommit 和 Record 沿用 AddLifecycleCommitted 事件。payload 保存设备身份与预期版本、父节点、completion_event_id、本次时间及完整添加 ActionResult。changes 恰好按任务、设备顺序替换两个实体，输入事实和结算键为空。
+AddLifecycleOperation 增加 Complete，业务值为 complete。闭合 AddCompletionDraft 和 Record 沿用 AddLifecycleCommitted 事件。payload 保存设备身份与预期版本、父节点、completion_event_id、本次时间及完整添加 ActionResult。changes 恰好按任务、设备顺序替换两个实体，输入事实和结算键为空。
 
 completeAddTaskCommit 从受控上下文重算全部替换值。父阶段变为 Done，completed 为 true，node_index 增加 1。清洗 Done 子进度、已送量、来源依据和预算保持原值。ActionResult 使用本次完成时间和完成事件依据。
 

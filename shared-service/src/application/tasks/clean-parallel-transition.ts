@@ -4,7 +4,7 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ParallelUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
@@ -44,7 +44,7 @@ export class CleanParallelReservation {
         requested_steps: context.command.params.members[1].params.delta_steps.toString(), destination: { kind: EffectDestinationKind.Waste, waste_id: clean.waste_id }, liquid_path_effect: LiquidPathEffect.Preserve }] });
     check(validUnit(unit).valid);
     const pending: PreCleanParent = { ...parent, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
-    const path = device.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known);
+    const path = device.value.liquid_path; check(path.knowledge === StateCertainty.Known);
     const reserved = reservedSyringeDevice(device, path), reservedDevice = { ...reserved, value: { ...reserved.value,
       resources: { ...reserved.value.resources, WATER: reservedPumpResource(device.value.resources.WATER, reserved.value.device_state_version) } } };
     const reservedInventory = { ...inventory, version: next(inventory.version), value: { ...inventory.value, reserved: context.reserved_total } };

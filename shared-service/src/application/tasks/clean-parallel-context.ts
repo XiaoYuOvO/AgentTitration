@@ -4,7 +4,7 @@ import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -24,13 +24,13 @@ import type { CleanParallelInput, CleanParallelCommand, CleanPump, CleanPumpComm
 type AddCleanContext = PreCleanContext | PostCleanContext;
 type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DropwisePostCleanContext;
 type Source = PreCleanContext["definition"]["snapshot"]["sources"][number];
-type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 function sourceFor(context: CleanContext, inventories: CleanParallelInput["inventories"], source_id: string) {
   const source = findUnique(context.definition.snapshot.sources, value => value.source_id === source_id);
   check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
   const inventory = findUnique(inventories, value => value.value.source_id === source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
+  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === StateCertainty.Known
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   return { source, inventory: immutableCopy({ ...inventory, value: inventory.value }) };
 }
@@ -39,9 +39,9 @@ function sourceDependency(source: Source, inventory: SimulationInventoryEntity) 
 }
 function readyPump(context: CleanContext, pump: CleanPump) {
   const axis = context.device.value.resources[pump], capability = context.device.value.capabilities[pump], profile = context.definition.snapshot.resource_profiles[pump];
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion, Code.PreconditionFailed);
-  check(axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None && axis.position.knowledge === PhysicalKnowledge.Known
-    && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value && axis.resource_version !== null, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion, Code.PreconditionFailed);
+  check(axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None && axis.position.knowledge === StateCertainty.Known
+    && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value && axis.resource_version !== null, Code.PreconditionFailed);
   return { position: axis.position.value, version: axis.resource_version };
 }
 function commandFor<P extends CleanPump>(context: CleanContext, pump: P, step: Readonly<{ delta_steps: number; speed_raw: number }>): CleanPumpCommand<P> {
@@ -58,7 +58,7 @@ function atWaste(context: CleanContext, output_us: number) {
   const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.clean.waste_id }), path = context.device.value.liquid_path;
   check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
     && valveAt(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
-  check(path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
+  check(path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === output_us, Code.PreconditionFailed);
 }
 export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
@@ -86,7 +86,7 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
     check(clean.stage === CleanStage.ParallelDispense && clean.deadline_at === null);
     check(configuration.syringe_dispense.delta_steps === -configuration.aspirate.delta_steps && configuration.water_dispense.delta_steps > 0, Code.PreconditionFailed);
     const capability = device.value.capabilities.PAR_SYRINGE_WATER;
-    check(valveReady(device) && capability.knowledge === PhysicalKnowledge.Known && capability.value, Code.PreconditionFailed);
+    check(valveReady(device) && capability.knowledge === StateCertainty.Known && capability.value, Code.PreconditionFailed);
     const syringe = sourceFor(context, input.inventories, definition.snapshot.bindings.syringe_clean), water = sourceFor(context, input.inventories, definition.snapshot.bindings.water_pump);
     requireCleanContents(context, syringe.source, configuration.aspirate.delta_steps);
     check(sameValue(progress.dependency_versions, intakeDependencyVersions(device, [sourceDependency(syringe.source, syringe.inventory)])), Code.PreconditionFailed);

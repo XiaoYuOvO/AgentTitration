@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Calibration } from "../../../contracts/src/simulation.js";
-import { quantizeAxisMicroPosition, quantizeAxisPosition } from "../../src/domain/axis-quantization.js";
+import { quantizeScaledAxisPosition, quantizeAxisPosition } from "../../src/domain/axis-quantization.js";
 import { executableAllowance, remainingBudgetSteps } from "../../src/domain/dose-allowance.js";
 import { quantizeVolumeNl } from "../../src/domain/numeric.js";
 
@@ -27,13 +27,13 @@ describe("逻辑轴坐标量化", () => {
     const ratio = { numerator: "39729", denominator: "8" };
     const forward = quantizeAxisPosition(1, ratio, 1);
     expect(forward).toEqual({
-      requested_micro_logic: 1_000_000n, target_steps: 4_966n,
+      requested_scaled_coordinate: 1_000_000n, target_steps: 4_966n,
       error_logic: { numerator: "-1000000", denominator: "39729000000" },
     });
     const reverse = quantizeAxisPosition(1, ratio, -1);
     expect(reverse.target_steps).toBe(-4_966n);
     expect(reverse.error_logic).toEqual(forward.error_logic);
-    expect(quantizeAxisPosition(1.000001, ratio, 1).requested_micro_logic).toBe(1_000_001n);
+    expect(quantizeAxisPosition(1.000001, ratio, 1).requested_scaled_coordinate).toBe(1_000_001n);
   });
 
   it("支持 6 位小数和超过安全整数的脉冲结果", () => {
@@ -46,7 +46,7 @@ describe("逻辑轴坐标量化", () => {
 
   it.each([0, -0])("零坐标 %s 产生已知零目标", (coordinate) => {
     const result = quantizeAxisPosition(coordinate, identity, -1);
-    expect(result.requested_micro_logic).toBe(0n);
+    expect(result.requested_scaled_coordinate).toBe(0n);
     expect(result.target_steps).toBe(0n);
     expect(result.error_logic.numerator).toBe("0");
   });
@@ -77,8 +77,8 @@ describe("逻辑轴坐标量化", () => {
     const large = 9_007_199_254_740_993n;
     const ratio = { numerator: "1000000", denominator: "1" };
     for (const sign of [1n, -1n]) {
-      const result = quantizeAxisMicroPosition(sign * large, ratio, -1);
-      expect(result.requested_micro_logic).toBe(sign * large);
+      const result = quantizeScaledAxisPosition(sign * large, ratio, -1);
+      expect(result.requested_scaled_coordinate).toBe(sign * large);
       expect(result.target_steps).toBe(-sign * large);
       expect(result.error_logic.numerator).toBe("0");
     }
@@ -86,10 +86,10 @@ describe("逻辑轴坐标量化", () => {
 
   it("微逻辑入口保留零和正负半脉冲的舍入规则", () => {
     for (const direction of [1, -1]) {
-      expect(quantizeAxisMicroPosition(0n, identity, direction).target_steps).toBe(0n);
-      expect(quantizeAxisMicroPosition(499_999n, identity, direction).target_steps).toBe(0n);
-      expect(quantizeAxisMicroPosition(500_000n, identity, direction).target_steps).toBe(BigInt(direction));
-      expect(quantizeAxisMicroPosition(-500_000n, identity, direction).target_steps).toBe(-BigInt(direction));
+      expect(quantizeScaledAxisPosition(0n, identity, direction).target_steps).toBe(0n);
+      expect(quantizeScaledAxisPosition(499_999n, identity, direction).target_steps).toBe(0n);
+      expect(quantizeScaledAxisPosition(500_000n, identity, direction).target_steps).toBe(BigInt(direction));
+      expect(quantizeScaledAxisPosition(-500_000n, identity, direction).target_steps).toBe(-BigInt(direction));
     }
   });
 

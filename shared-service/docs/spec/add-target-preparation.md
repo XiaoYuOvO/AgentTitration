@@ -28,11 +28,11 @@ prepareAddTarget 接收任务、设备、本次时间及新传输节点。唯一
 
 ## 闭合生命周期提交
 
-AddLifecycleOperation 增加 PrepareTarget，业务值为 prepare_target。AddTargetCommitSchema 和 AddTargetRecordSchema 使用原 add_lifecycle_committed 事件。payload 保存设备身份及预期版本、父节点、新传输节点、本次时间和固定 null 的 action_result。
+AddLifecycleOperation 增加 PrepareTarget，业务值为 prepare_target。AddTargetDraftSchema 和 AddTargetRecordSchema 使用原 add_lifecycle_committed 事件。payload 保存设备身份及预期版本、父节点、新传输节点、本次时间和固定 null 的 action_result。
 
 changes 恰好替换一个已有任务。关联固定任务、动作及操作 UUID，原生单元、代次、Pico 编号和成员字段沿用取液准备的清理规则。input_event_ids 和 settlement_keys 为空。
 
-AddLifecycleCommitSchema 和 AddLifecycleRecordSchema 组合[已装配生命周期变体](<add-intake-commit.md#闭合契约>)，原取液 Schema 和记录格式保持原值。模拟业务联合改用生命周期联合。运行校验通过完整静态操作表选择具体类，分别编译草稿和记录。Schema 生成输出新目标变体及生命周期联合。
+AddLifecycleDraftSchema 和 AddLifecycleRecordSchema 组合[已装配生命周期变体](<add-intake-commit.md#闭合契约>)，原取液 Schema 和记录格式保持原值。模拟业务联合改用生命周期联合。运行校验通过完整静态操作表选择具体类，分别编译草稿和记录。Schema 生成输出新目标变体及生命周期联合。
 
 prepareAddTargetCommit 复用纯候选，父节点须匹配当前父进度。写入器按完整静态操作表装配目标匹配器。匹配器读取当前私存任务及设备，核对设备版本后重算完整草稿。预算、阶段、选量、依赖和全部替换须同值。
 

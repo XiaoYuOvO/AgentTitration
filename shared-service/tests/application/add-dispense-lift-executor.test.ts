@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft, SimulationPositionAdvanceDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -57,7 +57,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env);
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.Dispense,
     pending_unit_id: expect.any(String), delivered_steps: "100", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected add dispense lift failure.", write_outcome: WriteOutcome.Uncertain };
@@ -68,7 +68,7 @@ describe("添加排液后安全抬针发送及持久化", () => {
       const before = views(env); expect(await actor.execute(env.request())).toMatchObject({ status: Status.Succeeded }); const after = views(env);
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: AddStage.Dispense, delivered_steps: "100", pending_unit_id: null,
         transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100", pending_unit_id: null } } });
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
       expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);

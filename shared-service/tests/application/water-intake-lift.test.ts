@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/water-position-advance.js";
@@ -121,7 +121,7 @@ describe("固定水源取液安全抬针", () => {
       const after = views(env); expect(submit).toHaveBeenCalledTimes(1); expect(after.task.value.inflight_unit).not.toBeNull();
       expect(after.task.value.progress).toMatchObject({ stage: "source", transfer_progress: { stage: TransferStage.Lift },
         dependency_versions: { sources: before.task.value.progress!.dependency_versions.sources } });
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 100 } });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 100 } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.inventories).toEqual(before.inventories);
       expect(await env.position.execute(request(env))).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); expect(submit).toHaveBeenCalledTimes(1);
     } finally { await env.port.close(); }

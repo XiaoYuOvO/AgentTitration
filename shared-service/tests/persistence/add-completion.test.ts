@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { AddCompletionCommitSchema } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddCompletionCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddCompletionDraftSchema } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddCompletionDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus, WriteOutcome } from "../../../contracts/src/journal.js";
@@ -23,12 +23,12 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
 }
-function encoded(env: Runtime, source: SimulationJournalReplay, draft: AddCompletionCommit, event_id = draft.payload.completion_event_id) {
+function encoded(env: Runtime, source: SimulationJournalReplay, draft: AddCompletionDraft, event_id = draft.payload.completion_event_id) {
   const boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
   return env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id, service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
 }
-function rejectReplay(env: Runtime, draft: AddCompletionCommit, bytes: Buffer, current: ReturnType<typeof views>) {
+function rejectReplay(env: Runtime, draft: AddCompletionDraft, bytes: Buffer, current: ReturnType<typeof views>) {
   const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, record = encoded(env, source, draft);
   expect(() => source.consumeLine(record.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
@@ -71,15 +71,15 @@ describe("添加父动作完成提交", () => {
     } finally { released.release(); await env.port.close(); }
   }, 60000);
   it("预算、来源、动作结果、完成动作、任务推进及事件篡改拒绝私存和合法哈希重放", async () => {
-    const env = await setup(1), validate = createValidator(AddCompletionCommitSchema, true), cases: { draft: AddCompletionCommit; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
+    const env = await setup(1), validate = createValidator(AddCompletionDraftSchema, true), cases: { draft: AddCompletionDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
     try {
       const draft = completion(env);
-      const edits = [(value: AddCompletionCommit) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-        (value: AddCompletionCommit) => Reflect.set(value.payload.action_result.progress.dependency_versions.sources[0]!, "source_version", 999),
-        (value: AddCompletionCommit) => Reflect.set(value.payload.action_result.progress, "delivered_steps", "99"),
-        (value: AddCompletionCommit) => Reflect.set(value.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
-        (value: AddCompletionCommit) => Reflect.set(value.changes[0].replacement.value, "status", TaskStatus.Running),
-        (value: AddCompletionCommit) => Reflect.set(value.payload, "completion_event_id", randomUUID())];
+      const edits = [(value: AddCompletionDraft) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
+        (value: AddCompletionDraft) => Reflect.set(value.payload.action_result.progress.dependency_versions.sources[0]!, "source_version", 999),
+        (value: AddCompletionDraft) => Reflect.set(value.payload.action_result.progress, "delivered_steps", "99"),
+        (value: AddCompletionDraft) => Reflect.set(value.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
+        (value: AddCompletionDraft) => Reflect.set(value.changes[0].replacement.value, "status", TaskStatus.Running),
+        (value: AddCompletionDraft) => Reflect.set(value.payload, "completion_event_id", randomUUID())];
       for (const edit of edits) {
         await env.command({ operation: NativeOperation.Ping, params: {} }); const forged = structuredClone(draft); expect(edit(forged)).toBe(true); expect(validate(forged).valid).toBe(true);
         const current = views(env), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);

@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationIntakePumpDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationIntakePumpDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createIntakePumpReservation } from "../../application/tasks/intake-pump-reservation.js";
@@ -14,7 +14,7 @@ import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts
 type IntakeState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
 type PublishedReservation = PublishedIntakePumpSettlement & Readonly<{ intake_before: IntakePumpBefore }>;
-export function isIntakePumpEffect(draft: SimulationBusinessCommit): draft is SimulationIntakePumpDraft {
+export function isIntakePumpEffect(draft: SimulationBusinessDraft): draft is SimulationIntakePumpDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.IntakePump;
 }
 class IntakeEffectContext {

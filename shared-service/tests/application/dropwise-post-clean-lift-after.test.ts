@@ -3,10 +3,10 @@ import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { DropwiseCompletionCommitSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -51,13 +51,13 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(current.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.PostClean,
       pending_unit_id: reservation.unit.unit_id, clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
-    expect(current.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(current.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     expect(settled.input_event_ids).toHaveLength(1); expect(settled.changes).toHaveLength(2);
     expect(parent(after)).toMatchObject({ stage: DropwiseStage.PostClean, completed: false, pending_unit_id: null,
       clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null } });
     expect(parent(after).node_index).toBe(parent(input).node_index + 1); expect(after.task.value.inflight_unit).toBeNull();
-    expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-    expect(after.device.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+    expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+    expect(after.device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
     expect(after.device.value.resources.Z.resource_version).toBe(input.device.value.resources.Z.resource_version! + 2);
     expect(parent(after).dependency_versions).toEqual(context.dependencies(after.device));
     expect(parent(after).dependency_versions.sources).toEqual(parent(input).dependency_versions.sources);
@@ -73,7 +73,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     const input = createDropwisePostCleanDoneInput(independent), before = structuredClone(input), identity = completionIdentity(input);
     const draft = completeDropwiseTaskCommit(input, identity), task = draft.changes[0].replacement, device = draft.changes[1].replacement;
     const context = DropwiseCompletionContext.create(input), path = input.device.value.liquid_path;
-    expect(createValidator(DropwiseCompletionCommitSchema, true)(draft).valid).toBe(true);
+    expect(createValidator(DropwiseCompletionDraftSchema, true)(draft).valid).toBe(true);
     expect(draft.payload).toMatchObject({ operation: DropwiseLifecycleOperation.Complete, parent_node_id: parent(input).node_id,
       completion_event_id: identity.completion_event_id, action_result: { completed_at: new Date(input.now_ms).toISOString(), evidence_ids: [identity.completion_event_id] } });
     expect(task.value).toMatchObject({ status: TaskStatus.Succeeded, finished_at: new Date(input.now_ms).toISOString(),
@@ -129,7 +129,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
 
   it("内容或双泵Unknown锁定，非空、已知未停止或旧WATER依赖普通暂停", () => {
     const cases: { mutate: (input: Input) => unknown; unknown: boolean }[] = [
-      { mutate: input => { Reflect.set(input.device.value.liquid_path, "knowledge", PhysicalKnowledge.Unknown); return Reflect.set(input.device.value.liquid_path, "syringe_contents", createActionContext().device.value.liquid_path.syringe_contents); }, unknown: true },
+      { mutate: input => { Reflect.set(input.device.value.liquid_path, "knowledge", StateCertainty.Unknown); return Reflect.set(input.device.value.liquid_path, "syringe_contents", createActionContext().device.value.liquid_path.syringe_contents); }, unknown: true },
       ...([DeviceResource.Syringe, DeviceResource.Water] as const).map(pump => ({ mutate: (input: Input) => Reflect.set(input.device.value.resources[pump], "stopped", createActionContext().device.value.resources[pump].stopped), unknown: true })),
       { mutate: input => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" }), unknown: false },
       { mutate: input => Reflect.set(input.device.value.resources.WATER.stopped, "value", false), unknown: false },

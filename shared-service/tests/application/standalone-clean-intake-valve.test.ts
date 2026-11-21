@@ -4,7 +4,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -41,7 +41,7 @@ describe("独立清洗首次取液阀", () => {
     const [task, device] = reservation.reservation.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { action: ActionType.Clean, stage: CleanStage.IntakeValve,
       pending_unit_id: reservation.unit.unit_id, cycle_index: 0, cycle_count: 2 } });
-    expect(device.replacement.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(device.replacement.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle({ task: task.replacement, device: device.replacement, now_ms: 1500 }, binding, saved(reservation), fixtureId(410));
     const settled = result.changes[0].replacement, projected = result.changes[1].replacement;
     expect(settled.value).toMatchObject({ inflight_unit: null, progress: { stage: CleanStage.Aspirate, node_index: 1, pending_unit_id: null, cycle_count: 2 } });
@@ -137,7 +137,7 @@ describe("独立清洗首次取液阀", () => {
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } });
       expect(await actor.execute(env.valveRequest())).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact });
-      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); replay(env);
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
 });

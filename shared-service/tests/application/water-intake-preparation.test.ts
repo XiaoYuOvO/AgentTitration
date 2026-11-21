@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { WaterStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { InventoryUnknownReason } from "../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
@@ -17,7 +17,7 @@ import { createWaterPumpContext } from "../fixtures/water-pump.js";
 const childId = fixtureId(2800);
 function context(total = 100, delivered = 0): ActionContext {
   const raw = createWaterPumpContext(), original = raw.task.value.progress, path = raw.device.value.liquid_path;
-  if (original?.action !== ActionType.Water || original.completed || original.transfer_progress === null || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Water fixture unavailable.");
+  if (original?.action !== ActionType.Water || original.completed || original.transfer_progress === null || path.knowledge !== StateCertainty.Known) throw new Error("Water fixture unavailable.");
   const task: ActionContext["task"] = { ...raw.task, value: { ...raw.task.value, plan: { ...raw.task.value.plan,
     move_list: [{ action: ActionType.Water, volume_ml: total * 25 / 1000000, target_tube: 0 }] },
     budgets: raw.task.value.budgets.map(budget => ({ ...budget, budget_nl: (total * 25).toString(), used_steps: delivered.toString(), reserved_steps: "0" })) } };
@@ -31,7 +31,7 @@ function context(total = 100, delivered = 0): ActionContext {
       value: { ...path.syringe_contents.value, volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } } } } };
 }
 function volume(input: ActionContext, numerator: string, denominator = "1"): ActionContext {
-  const path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path unavailable.");
+  const path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path unavailable.");
   return { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
     value: { ...path.syringe_contents.value, source_id: fixtureId(43), volume_nl: { numerator, denominator } } } } } } };
 }
@@ -70,7 +70,7 @@ describe("固定水源取液批次准备", () => {
     expect(input).toEqual(before);
   });
   it("有理数库存先减去预留再向下取完整脉冲", () => {
-    const base = context(), inventories = base.inventories.map(entry => entry.value.source_id === fixtureId(43) && entry.value.knowledge === PhysicalKnowledge.Known ? { ...entry, version: 7,
+    const base = context(), inventories = base.inventories.map(entry => entry.value.source_id === fixtureId(43) && entry.value.knowledge === StateCertainty.Known ? { ...entry, version: 7,
       value: { ...entry.value, remaining: { numerator: "1001", denominator: "3" }, reserved: { numerator: "1", denominator: "2" } } } : entry);
     const task = selected({ ...base, inventories });
     expect(task.value.progress).toMatchObject({ batch_steps: "13", dependency_versions: { sources: [{ inventory_version: 7 }] } });
@@ -93,9 +93,9 @@ describe("固定水源取液批次准备", () => {
   });
   it("库存不足、已预留超量或没有取液行程时拒绝", () => {
     const base = context(), pump = base.device.value.resources.SYRINGE;
-    for (const [remaining, reserved] of [["24", "0"], ["100", "101"]]) failure({ ...base, inventories: base.inventories.map(entry => entry.entity_id === fixtureId(43) && entry.value.knowledge === PhysicalKnowledge.Known
+    for (const [remaining, reserved] of [["24", "0"], ["100", "101"]]) failure({ ...base, inventories: base.inventories.map(entry => entry.entity_id === fixtureId(43) && entry.value.knowledge === StateCertainty.Known
       ? { ...entry, value: { ...entry.value, remaining: { numerator: remaining!, denominator: "1" }, reserved: { numerator: reserved!, denominator: "1" } } } : entry) });
-    if (pump.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known pump unavailable.");
+    if (pump.position.knowledge !== StateCertainty.Known) throw new Error("Known pump unavailable.");
     failure({ ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources, SYRINGE: { ...pump,
       position: { ...pump.position, value: base.task.value.snapshot.resource_profiles.SYRINGE.max_position } } } } } });
   });
@@ -104,7 +104,7 @@ describe("固定水源取液批次准备", () => {
     failure({ ...base, inventories: base.inventories.map(entry => entry === inventory ? { ...entry, value: { ...entry.value, batch_id: fixtureId(51) } } : entry) });
     failure({ ...base, inventories: [...base.inventories, { ...inventory, entity_id: fixtureId(2900) }] });
     failure({ ...base, inventories: base.inventories.filter(entry => entry !== inventory) });
-    failure({ ...base, inventories: base.inventories.map(entry => entry === inventory ? { ...entry, value: { ...entry.value, knowledge: PhysicalKnowledge.Unknown,
+    failure({ ...base, inventories: base.inventories.map(entry => entry === inventory ? { ...entry, value: { ...entry.value, knowledge: StateCertainty.Unknown,
       remaining: null, basis: null, unknown_reason: InventoryUnknownReason.RecoveryRequired, candidate: null } } : entry) });
   });
   it("已有可排余量、预算占用或错误节点身份时拒绝", () => {

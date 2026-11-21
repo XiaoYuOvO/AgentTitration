@@ -18,7 +18,7 @@ RMOVE 登记后要求普通槽空闲、IDLE、已许可、可信 MANUAL 参考�
 
 期限早于模拟完成时返回 UNKNOWN/U/UNKNOWN，保留请求和 sent_steps，board_delta 未知；RACK 参考、位置、计数失效，关闭许可并进入 FAULT。SYNC 或保活失效仍保留原单元和原期限；完整成功且许可已撤销时进入 HOLD。重复编号重放原始终态，位移与版本只累计一次。
 
-M1 观测增加操作固定为 RackMove 的有限单轴终态，复用原字段载荷。终态 reason 沿用 ResultHead 的 AT1 扩展 Identifier 边界，接收对端原始原因，不收窄为模拟 Pico 的内部拒绝枚举；M1RackResultSchema.reason 在[开放边界检查表](<../../../scripts/open-error-boundaries.mjs>)单独登记该来源。事实通过正式文件 Worker、模拟字节 Worker 和日志策略保存，按实例、代次、操作及 Pico 编号关联。此阶段仅保存事实，业务设备和库存保持原值。
+M1 观测增加操作固定为 RackMove 的有限单轴终态，复用原字段载荷。终态 reason 沿用 ResultHead 的 AT1 扩展 Identifier 边界，接收对端原始原因，不收窄为模拟 Pico 的内部拒绝枚举；RackResultSchema.reason 在[开放边界检查表](<../../../scripts/open-error-boundaries.mjs>)单独登记该来源。事实通过正式文件 Worker、模拟字节 Worker 和日志策略保存，按实例、代次、操作及 Pico 编号关联。此阶段仅保存事实，业务设备和库存保持原值。
 
 ## 验证
 

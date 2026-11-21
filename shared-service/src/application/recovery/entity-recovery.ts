@@ -1,4 +1,4 @@
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { InventoryUnknownReason } from "../../../../contracts/src/inventory.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -17,10 +17,10 @@ export function recoverInventory(entity: SimulationInventoryEntity, operations: 
   event_id: string): SimulationInventoryEntity | null {
   const value = entity.value;
   if (operations.length === 0 && BigInt(value.reserved.numerator) === 0n) return null;
-  const candidate = value.knowledge === PhysicalKnowledge.Known ? { remaining: value.remaining, batch_id: value.batch_id,
+  const candidate = value.knowledge === StateCertainty.Known ? { remaining: value.remaining, batch_id: value.batch_id,
     basis: value.basis, evidence_ids: value.evidence_ids, device_state_version: value.device_state_version } : value.candidate;
-  return { ...entity, version: nextRecoveryVersion(entity.version), value: { ...value, knowledge: PhysicalKnowledge.Unknown,
+  return { ...entity, version: nextRecoveryVersion(entity.version), value: { ...value, knowledge: StateCertainty.Unknown,
     remaining: null, basis: null, device_state_version, candidate, unresolved_effects: operations,
     evidence_ids: [...new Set([...value.evidence_ids, event_id])],
-    unknown_reason: value.knowledge === PhysicalKnowledge.Known ? InventoryUnknownReason.RecoveryRequired : value.unknown_reason } };
+    unknown_reason: value.knowledge === StateCertainty.Known ? InventoryUnknownReason.RecoveryRequired : value.unknown_reason } };
 }

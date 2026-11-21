@@ -36,7 +36,7 @@ Advance 保存原 Source 或 PreClean 结果。Pause 保存初始 Inspect 进度
 
 ## 闭合契约与重算
 
-AddLifecycleOperation 增加 Inspect，序列化值为 inspect。AddInspectionCommit 和 AddInspectionRecord 使用原 add_lifecycle_committed 事件。payload 保存操作、空 action_result、设备身份及预期版本、3 个节点或暂停身份和本次时间。changes 仅包含一个任务替换，input_event_ids 与 settlement_keys 为空。
+AddLifecycleOperation 增加 Inspect，序列化值为 inspect。AddInspectionDraft 和 AddInspectionRecord 使用原 add_lifecycle_committed 事件。payload 保存操作、空 action_result、设备身份及预期版本、3 个节点或暂停身份和本次时间。changes 仅包含一个任务替换，input_event_ids 与 settlement_keys 为空。
 
 correlation 绑定任务、当前动作及本次 operation_id。原生单元、通信代次、Pico 编号和成员下标从输入关联中移除。
 

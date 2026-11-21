@@ -4,7 +4,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -23,7 +23,7 @@ export function idleTitrationWindow({ value }: SimulationTaskEntity) {
 }
 
 export function prepareTitrationWindowControl(task: SimulationTaskEntity, operation: Operation, identity: Identity):
-  Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }> {
+  Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }> {
   const { value } = task, { commit_id, correlation, now_ms } = identity;
   checkLocal(value.task_version === operation.expected_task_version, Code.VersionConflict);
   const progress = idleTitrationWindow(task);

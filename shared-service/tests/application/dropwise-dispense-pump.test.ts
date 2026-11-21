@@ -6,7 +6,7 @@ import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { WaterPumpErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
@@ -30,7 +30,7 @@ describe("滴加份内实际排液泵候选", () => {
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Dispense, pending_unit_id: reservation.unit.unit_id, portion_delivered_steps: "0", delivered_steps: "0",
       transfer_progress: { stage: TransferStage.Pump, pending_unit_id: reservation.unit.unit_id, confirmed_steps: "0" } } });
     expect(pending.task.value.budgets).toEqual(before.task.value.budgets);
-    expect(pending.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } } });
+    expect(pending.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } } });
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7301)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense, pending_unit_id: null,
       portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0, node_index: context.before.progress.node_index + 1,
@@ -38,7 +38,7 @@ describe("滴加份内实际排液泵候选", () => {
     expect(reservation.unit.next_progress.deadline_at).toBeNull();
     expect(task.value.progress).toMatchObject({ deadline_at: new Date(pending.now_ms + input.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
     expect(task.value.progress?.dependency_versions).toEqual(context.dependencies(device));
-    expect(device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { basis: PhysicalBasis.CommandDerived,
+    expect(device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { basis: PhysicalBasis.CommandDerived,
       value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: context.before.transfer.source_id, batch_id: context.before.transfer.batch_id } } });
     for (const field of ["valve", "last_source", "last_completed_action", "invalidated_by"] as const) expect(device.value.liquid_path[field]).toEqual(before.device.value.liquid_path[field]);
     expect(device.value.resources.SYRINGE.position.value).toBe(before.device.value.resources.SYRINGE.position.value! - 2);

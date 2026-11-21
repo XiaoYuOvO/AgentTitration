@@ -77,11 +77,11 @@ export class TitrationDoseDriver {
     if (result.status === TitrationSegmentExecutionStatus.Blocked) return { status: TitrationDoseStatus.Blocked, code: result.code };
     const saved = store.readTitrationSegment(request.request_id);
     requireDose(saved !== null);
-    if (saved.reserve.draft.commit_id !== reserve_commit_id || result.status === TitrationSegmentExecutionStatus.Pending) {
+    if (saved.reserve.commit.commit_id !== reserve_commit_id || result.status === TitrationSegmentExecutionStatus.Pending) {
       return { status: TitrationDoseStatus.Historical, receipt: result.receipt, segment_accepted: true };
     }
     requireDose(saved.settle?.receipt.event_id === result.receipt.event_id);
-    const task_status = saved.settle.draft.changes[0].replacement.value.status;
+    const task_status = saved.settle.commit.changes[0].replacement.value.status;
     if (task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled) {
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: result.receipt };
     }
@@ -103,7 +103,7 @@ export class TitrationDoseDriver {
   }
   private async afterSegment({ session, binding_id }: Binding, request: TitrationSegmentRequest, saved: SavedTitrationSegment, receipt: DurableReceipt): Promise<TitrationDoseResult> {
     const { store, next_id: id } = this.options, current = this.current(request.task_id), identity = this.identity();
-    requireDose(sameVisionScope(session.connectedBinding(binding_id), saved.reserve.draft.payload.binding), TitrationDoseCode.VisionUnavailable);
+    requireDose(sameVisionScope(session.connectedBinding(binding_id), saved.reserve.commit.payload.binding), TitrationDoseCode.VisionUnavailable);
     try { prepareNextVisionWindowCommit(current, saved, identity); }
     catch (error) {
       if (error instanceof TitrationSegmentError && error.code === TitrationSegmentErrorCode.RefillRequired) return { status: TitrationDoseStatus.RefillRequired, receipt };

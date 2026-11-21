@@ -2,16 +2,15 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SavedVisionReady } from "../../../../contracts/src/vision-ready-observation.js";
-import { VisionContextOperation, InitialVisionWindowCommitSchema, VisionWindowIdentitySchema, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { InitialVisionWindowCommit, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { VisionContextOperation, InitialVisionWindowDraftSchema, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
+import type { InitialVisionWindowDraft, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TitrationVisionContext, TitrationVisionErrorCode as Code, requireVision } from "../actions/titration-vision-context.js";
 import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
 
-const validIdentity = createValidator(VisionWindowIdentitySchema), validCommit = createValidator(InitialVisionWindowCommitSchema);
+const validCommit = createValidator(InitialVisionWindowDraftSchema);
 function next(value: number): number { requireVision(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
-export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowCommit {
-  requireVision(validIdentity(identity).valid, Code.InvalidInput);
+export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowDraft {
   requireVision(input.task.value.status === TaskStatus.Running);
   const context = TitrationVisionContext.create(input), ready = saved.ready, binding = ready.binding;
   requireVision(ready.camera_ready && ready.model_ready && sameValue(binding, context.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), Code.InvalidState);

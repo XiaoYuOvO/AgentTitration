@@ -1,5 +1,5 @@
-import { AddCompletionCommitSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddCompletionCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddCompletionDraftSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddCompletionDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { ActionResultSchema } from "../../../../contracts/src/action-decision.js";
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
@@ -18,7 +18,7 @@ import { requireAddIntake as check, AddIntakeErrorCode as Code, nextAddIntakeVer
 
 export type AddCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; parent_node_id: string; correlation: Correlation }>;
 const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);
-const validResult = createValidator(ActionResultSchema), validCommit = createValidator(AddCompletionCommitSchema);
+const validResult = createValidator(ActionResultSchema), validCommit = createValidator(AddCompletionDraftSchema);
 function completedDevice(context: AddCompletionContext, event_id: string) {
   const { device, path, parent } = context, version = next(path.version);
   const skip_basis = path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
@@ -27,7 +27,7 @@ function completedDevice(context: AddCompletionContext, event_id: string) {
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } });
   check(checked.valid); return checked.value;
 }
-export function completeAddTaskCommit(input: AddCompletionInput, identity: AddCompletionIdentity): AddCompletionCommit {
+export function completeAddTaskCommit(input: AddCompletionInput, identity: AddCompletionIdentity): AddCompletionDraft {
   const context = AddCompletionContext.create(input), { task, parent, timestamp } = context;
   check(parent.node_id === identity.parent_node_id && validId(identity.completion_event_id).valid, Code.InvalidIdentity);
   const device = completedDevice(context, identity.completion_event_id);

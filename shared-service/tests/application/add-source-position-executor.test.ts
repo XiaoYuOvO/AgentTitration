@@ -8,7 +8,7 @@ import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-posit
 import { TaskPositionRefreshDraftSchema } from "../../../contracts/src/task-position-refresh.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
 import { AddSourcePositionQueryExecutor } from "../../src/application/tasks/add-source-position-query-executor.js";
@@ -167,7 +167,7 @@ describe("添加首次来源定位发送与重放", () => {
       const current = env.current();
       expect(current.task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { pending_unit_id: request.execution_identity.unit_id,
         batch_steps: "100", delivered_steps: "0", transfer_progress: { stage: TransferStage.Move, pending_unit_id: request.execution_identity.unit_id, selected_steps: "100", confirmed_steps: "0" } } });
-      expect(current.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(current.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(StateCertainty.Unknown);
       expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.task.value.progress?.dependency_versions.sources).toEqual(before.task.value.progress?.dependency_versions.sources);
       expect(current.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); replay(env);

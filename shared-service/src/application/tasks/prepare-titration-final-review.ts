@@ -1,7 +1,7 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { TitrationFinalReviewStartCommitSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationFinalReviewStartDraftSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -14,7 +14,7 @@ import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "./titr
 
 type Input = Parameters<typeof settledVisionBasis>[0];
 type Identity = Readonly<{ commit_id: string; operation_id: string; final_review_id: string; now_ms: number }>;
-const validCommit = createValidator(TitrationFinalReviewStartCommitSchema);
+const validCommit = createValidator(TitrationFinalReviewStartDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition {
   if (!condition) throw new TitrationSegmentError(code);
 }
@@ -29,13 +29,13 @@ function requireExhaustedBudget(input: Input, parent: ReturnType<typeof settledV
   const remaining = remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration);
   check(remaining < minimum);
 }
-export function prepareTitrationFinalReview(input: Input, saved: SavedTitrationSegment, identity: Identity): TitrationFinalReviewStartCommit {
+export function prepareTitrationFinalReview(input: Input, saved: SavedTitrationSegment, identity: Identity): TitrationFinalReviewStartDraft {
   const { settled, parent } = settledVisionBasis(input, saved);
   const definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
   check([parent.refill_request, parent.refill_stage, parent.final_review, parent.endpoint, parent.clean_progress].every(value => value === null));
   requireExhaustedBudget(input, parent, definition);
-  const { task } = input, binding = settled.draft.payload.binding;
+  const { task } = input, binding = settled.commit.payload.binding;
   const start = new Date(Math.max(identity.now_ms, Date.parse(task.value.updated_at)));
   const deadline = new Date(start.getTime() + definition.snapshot.actions.vision_final_review_timeout_ms);
   check(Number.isFinite(deadline.getTime()), Code.InvalidInput);
@@ -47,7 +47,7 @@ export function prepareTitrationFinalReview(input: Input, saved: SavedTitrationS
   const checked = validCommit({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { task_id: task.entity_id, action_id: parent.action_id, vision_session_id: parent.vision_session_id, operation_id: identity.operation_id },
     payload: { operation: TitrationLifecycleOperation.BeginFinalReview, action_result: null, binding,
-      segment_request_id: settled.draft.payload.request.request_id, settlement_event_id: event, final_review_id: identity.final_review_id, now_ms: identity.now_ms },
+      segment_request_id: settled.commit.payload.request.request_id, settlement_event_id: event, final_review_id: identity.final_review_id, now_ms: identity.now_ms },
     input_event_ids: [event], settlement_keys: [`vision/settlement/${event}/final_review`],
     changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id, expected_version: task.version, replacement }] });
   check(checked.valid, Code.InvalidInput);

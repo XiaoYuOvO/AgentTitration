@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { CleanParallelContext } from "../../src/application/tasks/clean-parallel-context.js";
 import { createCleanParallelReservation } from "../../src/application/tasks/clean-parallel-reservation.js";
@@ -26,7 +26,7 @@ function current(reservation: DropwisePostCleanParallelReservation) {
 }
 function stock(input: Input, id = input.task.value.snapshot.bindings.water_pump) {
   const inventory = input.inventories.find(entry => entry.value.source_id === id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known source inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known source inventory required.");
   return { ...inventory, value: inventory.value };
 }
 function hash(input: Input) {
@@ -54,9 +54,9 @@ describe("滴加后置清洗首次双泵候选", () => {
     expect(pending.task.value.inflight_unit).toEqual(reservation.unit); expect(pending.task.value.budgets).toEqual(input.task.value.budgets);
     expect(context.amount).toEqual({ numerator: "122500", denominator: "1" });
     expect(pending.inventory.value).toMatchObject({ remaining: stock(input).value.remaining, reserved: context.amount });
-    expect(pending.device.value.resources.SYRINGE.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(pending.device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(pending.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, value: null,
+    expect(pending.device.value.resources.SYRINGE.position.knowledge).toBe(StateCertainty.Unknown);
+    expect(pending.device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
+    expect(pending.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, value: null,
       candidate: { value: { volume_nl: { numerator: "250000", denominator: "1" } } } });
     expect(input).toEqual(before);
     for (const create of [CleanParallelReservation.create, CleanParallelReservation.createPost]) expect(() => create(input)).toThrow();
@@ -75,12 +75,12 @@ describe("滴加后置清洗首次双泵候选", () => {
       portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: null,
       clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
     expect(task.replacement.value.budgets).toEqual(input.task.value.budgets);
-    expect(device.replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(device.replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
     expect(device.replacement.value.resources.SYRINGE.position.value).toBe(input.device.value.resources.SYRINGE.position.value! - 10000);
     expect(device.replacement.value.resources.WATER.position.value).toBe(7000);
     for (const resource of [DeviceResource.Syringe, DeviceResource.Water] as const) {
-      expect(device.replacement.value.resources[resource].stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(device.replacement.value.resources[resource].stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(device.replacement.value.resources[resource].resource_version).toBe(input.device.value.resources[resource].resource_version! + 2);
     }
     for (const field of ["last_source", "last_completed_action", "skip_basis", "invalidated_by"] as const)

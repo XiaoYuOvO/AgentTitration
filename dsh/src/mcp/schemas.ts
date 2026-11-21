@@ -2,7 +2,7 @@ import { Type } from "@sinclair/typebox";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
-import { WaitTaskControlHttpSchema, WaitTaskControlInputSchema } from "../../../contracts/src/wait-task-control.js";
+import { TaskControlHttpSchema, TaskControlInputSchema } from "../../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
@@ -98,8 +98,8 @@ export const ExecutionStatusSchema = Object.assign(Type.Union([StatusDetailSchem
 export const RequestStatusSchema = Type.Object({ request_id: Uuid,
   purpose: Type.Optional(requestPurpose),
 }, { additionalProperties: false });
-export const WaitControlSchema = Type.Object({ ...WaitTaskControlInputSchema.properties,
-  service_instance_id: WaitTaskControlHttpSchema.properties.service_instance_id, request_id: Type.Optional(Uuid),
+export const WaitControlSchema = Type.Object({ ...TaskControlInputSchema.properties,
+  service_instance_id: TaskControlHttpSchema.properties.service_instance_id, request_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
 const resumeProperties = { ...WaitControlSchema.properties, ...TitrationResumeInputSchema.properties };
 const titrationResume = Type.Object(resumeProperties, { additionalProperties: false });

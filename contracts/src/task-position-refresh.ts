@@ -1,10 +1,9 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
-import { EntityKind, PositiveInteger, Uuid } from "./common.js";
+import { EntityKind, PositiveInteger, Uuid, UnixMilliseconds } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { DeviceResource, RequestId } from "./device.js";
 import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "./journal-schema.js";
-import { RecoveryInputSchema } from "./recovery-input.js";
 import { SimulationDeviceEntitySchema } from "./simulation-device.js";
 import { SimulationTaskEntitySchema } from "./simulation-task.js";
 
@@ -14,7 +13,7 @@ const correlation = Type.Object({ ...CorrelationSchema.properties, task_id: Uuid
   operation_id: Uuid, communication_generation: Uuid, pico_request_id: RequestId }, { additionalProperties: false });
 const payload = Type.Object({ operation: Type.Literal(TaskPositionOperation.Refresh), mock: Type.Literal(true),
   resource: TaskPositionQueryResourceSchema, service_instance_id: Uuid, communication_generation: Uuid,
-  position_operation_id: Uuid, position_commit_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms }, { additionalProperties: false });
+  position_operation_id: Uuid, position_commit_id: Uuid, now_ms: UnixMilliseconds }, { additionalProperties: false });
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([
   Type.Object({ entity_kind: Type.Literal(EntityKind.Task), entity_id: Uuid, expected_version: PositiveInteger, replacement: SimulationTaskEntitySchema }, { additionalProperties: false }),
   Type.Object({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid, expected_version: PositiveInteger, replacement: SimulationDeviceEntitySchema }, { additionalProperties: false }),

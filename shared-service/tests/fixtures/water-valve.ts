@@ -2,7 +2,7 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
@@ -18,7 +18,7 @@ export function createWaterValveContext(): ActionContext {
   if (!definition || progress?.action !== ActionType.Water) throw new Error("Water definition unavailable.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 });
   const at = (axis: typeof input.device.value.resources.Z, value: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required."); return { ...axis, position: { ...axis.position, value } };
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known axis required."); return { ...axis, position: { ...axis.position, value } };
   };
   const device = { ...input.device, value: { ...input.device.value, capabilities: { ...input.device.value.capabilities, VALVE: input.device.value.capabilities.X },
     resources: { ...input.device.value.resources, X: at(input.device.value.resources.X, target.x_steps),

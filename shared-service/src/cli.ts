@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
-  TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+  ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
@@ -44,16 +44,16 @@ import { RuntimeServiceCode } from "../../contracts/src/runtime-service.js";
 import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.js";
 
 import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
-import { WaitTaskControlInputSchema } from "../../contracts/src/wait-task-control.js";
+import { TaskControlInputSchema } from "../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../contracts/src/titration-management.js";
 import { TitrationResumeInputSchema } from "../../contracts/src/vision-window-commit.js";
-import type { WaitTaskControlInput, WaitTaskControlOperation } from "../../contracts/src/wait-task-control.js";
+import type { TaskControlInput, TaskControlOperation } from "../../contracts/src/task-control.js";
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../contracts/src/titration-management.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 const validateShutdownReason = createValidator(ShutdownReasonSchema);
 const validateLayoutGet = createValidator(LayoutGetInputSchema);
-const validateWaitControl = createValidator(WaitTaskControlInputSchema);
+const validateWaitControl = createValidator(TaskControlInputSchema);
 const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
 const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
 const budgetOptions = ["declared-current-volume-ml", "additional-budget-ml", "reason", "authorization-source"] as const;
@@ -248,7 +248,7 @@ class ServiceStopCommand extends CliCommand<ServiceStopInput> {
     const connected = await createLocalServiceClient(runtime);
     if (input.instance !== connected.service_instance_id) fail(CliErrorCode.InstanceMismatch);
     const value = await connected.client.request({ method: HttpMethod.Post, path: ServiceShutdownPath,
-      response_schema: TaskSubmitResponseSchema, timeout_ms, request_id: input.request_id, body: { reason: input.reason } });
+      response_schema: ApiWriteResponseSchema, timeout_ms, request_id: input.request_id, body: { reason: input.reason } });
     const result = value.kind === ClientResultKind.Response ? value.value.data?.result : null;
     if (!result || typeof result !== "object" || !("status" in result) || result.status !== RequestStatus.Accepted) {
       return { value, exit_code: 1 };
@@ -358,7 +358,7 @@ class ReconciliationSubmitCommand extends ConnectedCliCommand<ReconciliationSubm
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(CliErrorCode.InvalidArguments);
     const { reconciliation_id, ...body } = validInput(validateReconciliationSubmit({ ...raw, reconciliation_id: requiredValue(input.reconciliation_id) }));
     return client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id.toLowerCase()}/observations`, request_id, body,
-      response_schema: TaskSubmitResponseSchema, timeout_ms });
+      response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }
 class VisionModelGetCommand extends ConnectedCliCommand<string | undefined> {
@@ -405,7 +405,7 @@ class VisionProjectCreateCommand extends ConnectedCliCommand<VisionProjectCreate
     const checked = validateVisionProjectCreate({ project, reason: requiredValue(input.reason), authorization_source: requiredValue(input.authorization_source) });
     if (!checked.valid) fail(CliErrorCode.InvalidProject);
     return client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id, body: checked.value,
-      response_schema: TaskSubmitResponseSchema, timeout_ms });
+      response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }
 class TaskPreviewCommand extends ConnectedCliCommand<string | undefined> {
@@ -427,7 +427,7 @@ class TaskSubmitCommand extends ConnectedCliCommand<TaskSubmitOptions> {
     const request_id = requestId(input.request_id);
     const plan = await readPlan(requiredValue(input.plan));
     return client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: true },
-      request_id, response_schema: TaskSubmitResponseSchema, timeout_ms });
+      request_id, response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }
 class TaskStatusCommand extends ConnectedCliCommand<string | undefined> {
@@ -453,35 +453,35 @@ class TaskLogsCommand extends ConnectedCliCommand<TaskLogsInput> {
       response_schema: TaskLogsResponseSchema, timeout_ms });
   }
 }
-type TaskControlInput = WaitTaskControlInput | TitrationResumeInput | TitrationBudgetManagementInput;
-type TaskControlOptions = Readonly<{ control: TaskControlInput; instance: string; request_id: string }>;
-function readTaskControl(options: ReadonlyMap<string, string>): WaitTaskControlInput {
+type ParsedControlInput = TaskControlInput | TitrationResumeInput | TitrationBudgetManagementInput;
+type TaskControlOptions = Readonly<{ control: ParsedControlInput; instance: string; request_id: string }>;
+function readTaskControl(options: ReadonlyMap<string, string>): TaskControlInput {
   const version = required(options, "expected-task-version");
   if (!/^[1-9]\d*$/u.test(version)) fail(CliErrorCode.InvalidArguments);
   return { task_id: required(options, "task-id"), expected_task_version: Number(version) };
 }
 
 abstract class TaskControlCommand extends ConnectedCliCommand<TaskControlOptions> {
-  constructor(private readonly operation: WaitTaskControlOperation | "budget-revisions") { super(); }
+  constructor(private readonly operation: TaskControlOperation | "budget-revisions") { super(); }
 
   protected override parseInput(options: ReadonlyMap<string, string>): TaskControlOptions {
     const control = this.parseControl(options);
     return { control, instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
   }
 
-  protected abstract parseControl(options: ReadonlyMap<string, string>): TaskControlInput;
+  protected abstract parseControl(options: ReadonlyMap<string, string>): ParsedControlInput;
 
   override request({ client, service_instance_id }: CliContext, input: TaskControlOptions): Promise<ClientResult<unknown>> {
     requireInstance(input.instance, service_instance_id);
     const { task_id, ...body } = input.control;
     return client.request({ method: HttpMethod.Post, path: `/tasks/${task_id.toLowerCase()}/${this.operation}`, body,
-      request_id: input.request_id, response_schema: TaskSubmitResponseSchema, timeout_ms });
+      request_id: input.request_id, response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }
 class WaitControlCommand extends TaskControlCommand {
   constructor(operation: TaskCommitOperation.Pause | TaskCommitOperation.Cancel) { super(operation); }
 
-  protected override parseControl(options: ReadonlyMap<string, string>): WaitTaskControlInput {
+  protected override parseControl(options: ReadonlyMap<string, string>): TaskControlInput {
     return validInput(validateWaitControl(readTaskControl(options)));
   }
 }
@@ -492,7 +492,7 @@ function resumeFields(options: ReadonlyMap<string, string>) {
 }
 class ResumeCommand extends TaskControlCommand {
   constructor() { super(TaskCommitOperation.Resume); }
-  protected override parseControl(options: ReadonlyMap<string, string>): WaitTaskControlInput | TitrationResumeInput {
+  protected override parseControl(options: ReadonlyMap<string, string>): TaskControlInput | TitrationResumeInput {
     const control = readTaskControl(options);
     if (!options.has("expected-plan-revision") && !options.has("pause-id")) return validInput(validateWaitControl(control));
     const resume = validInput(validateTitrationResume({ ...control, ...resumeFields(options) }));

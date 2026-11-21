@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { nextStandaloneCleanPosition } from "../../src/application/actions/standalone-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
@@ -20,7 +20,7 @@ export function createStandaloneCleanIntakeValveContext(stage = CleanStage.Intak
   const definition = ValidatedTaskDefinition.create(task), progress = task.value.progress;
   if (!definition || progress?.action !== ActionType.Clean) throw new Error("Fixed clean required.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: progress.waste_id }), resources = input.device.value.resources;
-  const at = (axis: typeof resources.X, position: number) => { if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required."); return { ...axis, position: { ...axis.position, value: position } }; };
+  const at = (axis: typeof resources.X, position: number) => { if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known position required."); return { ...axis, position: { ...axis.position, value: position } }; };
   const device = { ...input.device, value: { ...input.device.value, capabilities: { ...input.device.value.capabilities, VALVE: input.device.value.capabilities.X },
     resources: stage === CleanStage.IntakeValve ? { ...resources, X: at(resources.X, target.x_steps), Y: at(resources.Y, target.y_steps), Z: at(resources.Z, target.z_steps) } : resources } };
   return { ...input, device, task: { ...task, value: { ...task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };

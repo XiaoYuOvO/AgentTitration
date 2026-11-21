@@ -1,13 +1,14 @@
+import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationTitrationSegmentReserveDraftSchema, SimulationTitrationSegmentSettleDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { NextVisionWindowCommitSchema, VisionContextOperation, VisionWindowIdentitySchema, nextVisionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { NextVisionWindowCommit, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { NextVisionWindowDraftSchema, VisionContextOperation, nextVisionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
+import type { NextVisionWindowDraft, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { remainingBudgetSteps } from "../../domain/dose-allowance.js";
 import { adjustVolumeNl, minimumRequestNl, nominalVolumeNl, quantizeVolumeNl } from "../../domain/numeric.js";
@@ -19,16 +20,16 @@ import { fixedTitrationProject } from "../actions/titration-inspection-context.j
 import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as Code, titrationSegmentAllowance } from "./titration-segment-context.js";
 
-const validIdentity = createValidator(VisionWindowIdentitySchema), validCommit = createValidator(NextVisionWindowCommitSchema);
+const validCommit = createValidator(NextVisionWindowDraftSchema);
 const validReserve = createValidator(SimulationTitrationSegmentReserveDraftSchema), validSettle = createValidator(SimulationTitrationSegmentSettleDraftSchema);
 type Input = Pick<TitrationVisionInput, "task" | "device">;
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
 export function settledVisionBasis(input: Input, saved: SavedTitrationSegment) {
   const settled = saved.settle;
-  check(validReserve(saved.reserve.draft).valid && settled !== null && validSettle(settled.draft).valid, Code.InvalidInput);
-  check(sameValue(input.task, settled.draft.changes[0].replacement) && sameValue(input.device, settled.draft.changes[1].replacement));
-  check(sameValue(saved.reserve.draft.payload.request, settled.draft.payload.request) && sameValue(saved.reserve.draft.payload.binding, settled.draft.payload.binding));
+  check(validReserve(saved.reserve.commit).valid && settled !== null && validSettle(settled.commit).valid, Code.InvalidInput);
+  check(sameValue(input.task, settled.commit.changes[0].replacement) && sameValue(input.device, settled.commit.changes[1].replacement));
+  check(sameValue(saved.reserve.commit.payload.request, settled.commit.payload.request) && sameValue(saved.reserve.commit.payload.binding, settled.commit.payload.binding));
   const value = input.task.value, parent = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Vision);
@@ -42,18 +43,17 @@ export function requireExecutableVisionWindow(input: Input, parent: ReturnType<t
   const allowance = titrationSegmentAllowance(input, definition, parent);
   if (remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration) < steps) throw new TitrationSegmentError(Code.BudgetExceeded, allowance);
   const path = input.device.value.liquid_path, transfer = parent.transfer_progress;
-  check(path.knowledge === PhysicalKnowledge.Known && transfer !== null, Code.PreconditionFailed);
+  check(path.knowledge === StateCertainty.Known && transfer !== null && transfer.location.kind === TransferLocationKind.Target, Code.PreconditionFailed);
   check(path.syringe_contents.value.source_id === transfer.source_id && path.syringe_contents.value.batch_id === transfer.batch_id, Code.PreconditionFailed);
   if (adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, calibration), -1) === null) throw new TitrationSegmentError(Code.RefillRequired);
   try { check(atDispenseTarget(input.device, definition.resolvePosition(transfer.location)), Code.PreconditionFailed); syringeDispenseCommand(definition, input.device, steps); }
   catch (error) { if (error instanceof WaterPumpError || error instanceof TransferLocationError) throw new TitrationSegmentError(Code.PreconditionFailed); throw error; }
 }
-export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitrationSegment, identity: VisionWindowIdentity): NextVisionWindowCommit {
-  check(validIdentity(identity).valid, Code.InvalidInput);
+export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitrationSegment, identity: VisionWindowIdentity): NextVisionWindowDraft {
   const { settled, parent } = settledVisionBasis(input, saved), definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
   const action = definition.plan.move_list[parent.action_index]; check(action?.action === ActionType.Titrate);
-  const original = settled.draft.payload.binding, project = fixedTitrationProject(input.task, definition, action);
+  const original = settled.commit.payload.binding, project = fixedTitrationProject(input.task, definition, action);
   check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === parent.action_id
     && original.vision_session_id === parent.vision_session_id && original.plan_revision === input.task.value.plan_revision);
   check(original.target_tube === action.target_tube && original.vision_project_id === project.vision_project_id
@@ -65,7 +65,7 @@ export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitratio
     progress_seq: next(task.value.progress_seq), updated_at: date.toISOString(), progress: { ...parent, node_index: next(parent.node_index), dose_epoch: identity.dose_epoch } } };
   const checked = validCommit({ event_type: JournalEventType.VisionContextCommitted, commit_id: identity.commit_id,
     correlation: { task_id: task.entity_id, action_id: binding.action_id, vision_session_id: binding.vision_session_id, operation_id: identity.operation_id },
-    payload: { operation: VisionContextOperation.NextWindow, action_result: null, binding, segment_request_id: settled.draft.payload.request.request_id,
+    payload: { operation: VisionContextOperation.NextWindow, action_result: null, binding, segment_request_id: settled.commit.payload.request.request_id,
       settlement_event_id: settled.receipt.event_id, dose_epoch: identity.dose_epoch, now_ms: identity.now_ms }, input_event_ids: [settled.receipt.event_id],
     settlement_keys: [nextVisionWindowSettlementKey(settled.receipt.event_id)], changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id, expected_version: task.version, replacement }] });
   check(checked.valid, Code.InvalidInput); return immutableCopy(checked.value);

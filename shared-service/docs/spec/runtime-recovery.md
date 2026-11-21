@@ -14,7 +14,7 @@ recoverRuntimeJournal 为持有目录独占权的启动装配准备模拟日志�
 
 目录准备调用同一追加会话的 ensureDirectory。所有输出使用既有标准父目录和随机 UUID 名称。入口准备 journal/publications 与 journal/generations。尾隔离另准备 recovery 和 recovery/tails。
 
-完整前缀使用 prepareCompletePublication。尾片段使用 prepareTailIsolation，保留原文件，并分别准备尾证据与有效前缀。有效前缀为空时，replacement_path 为 null。尾隔离准备完成后使用 prepareTailPublication。
+完整前缀使用 prepareCompletePublication。尾片段使用 prepareTailQuarantine，保留原文件，并分别准备尾证据与有效前缀。有效前缀为空时，replacement_path 为 null。尾隔离准备完成后使用 prepareTailPublication。
 
 两种来源均交给 publishRecoveryPublication。入口仅在确认 published 且取得真实重读 Reader 后打开新活动段。原入口、原活动段及旧证据保持原字节。候选、代次与正式记录遵守[连续发布规格](<publication-chain.md>)。
 
@@ -22,7 +22,7 @@ recoverRuntimeJournal 为持有目录独占权的启动装配准备模拟日志�
 
 入口使用重读 Reader 的真实 recoverySource 构造 JournalWriter。新段从偏移 0 开始，原末边界与存储代次保持关联。写入器继续保持 recovery_pending。
 
-入口依次调用 recordTailIsolation，覆盖新代次引用的全部证据。已保存的证据返回原幂等回执。全部调用确认 durable 后，入口请求本次恢复提交。
+入口依次调用 recordTailQuarantine，覆盖新代次引用的全部证据。已保存的证据返回原幂等回执。全部调用确认 durable 后，入口请求本次恢复提交。
 
 JournalWriter 增加 commitRecovery。请求只包含 recovery_event_id、commit_id、operation_id 和 now_ms。写入器从私存的完整实体集合构造恢复候选，绑定本次最新前驱，再复用普通 commit 队列。调用方不提供任务或库存列表。当前状态必须包含且只包含一个设备。
 

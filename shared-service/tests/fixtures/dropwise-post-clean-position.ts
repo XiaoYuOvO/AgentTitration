@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { prepareDropwiseBatchFinish } from "../../src/application/tasks/dropwise-batch-finish.js";
 import { DropwisePostCleanPositionExecutor, DropwisePostCleanPositionQueryExecutor } from "../../src/application/tasks/dropwise-post-clean-position-executor.js";
@@ -17,7 +17,7 @@ import { dropwiseParent } from "./dropwise-next-portion.js";
 export function createDropwisePostCleanPositionInput(stage = CleanStage.Inspect, completed_intake = false) {
   const input = createDropwiseBatchFinishInput(completed_intake, pump => {
     const parent = dropwiseParent(pump), transfer = parent.transfer_progress, path = pump.device.value.liquid_path;
-    if (!transfer || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Prepared final pump required.");
+    if (!transfer || path.knowledge !== StateCertainty.Known) throw new Error("Prepared final pump required.");
     Object.assign(parent, { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20",
       deadline_at: new Date(pump.now_ms).toISOString() });
     Object.assign(transfer, { selected_steps: "3", confirmed_steps: "0" });

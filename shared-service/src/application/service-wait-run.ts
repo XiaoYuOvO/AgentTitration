@@ -3,7 +3,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { Correlation } from "../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
-import type { WaitTaskControlInput, WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
+import type { TaskControlInput, TaskControlOperation } from "../../../contracts/src/task-control.js";
 import type { SerialCoordinator } from "../ports/admission.js";
 import { ActionRegistry } from "./actions/action-registry.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -31,7 +31,7 @@ export class ServiceWaitRun {
       && task.value.plan.move_list[task.value.action_index]?.action === ActionType.Wait;
   }
 
-  prepare(kind: WaitTaskControlOperation, input: WaitTaskControlInput, correlation: Correlation, next_id = this.options.uuid): LocalTaskRequest {
+  prepare(kind: TaskControlOperation, input: TaskControlInput, correlation: Correlation, next_id = this.options.uuid): LocalTaskRequest {
     const task = this.runner.status().task;
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version: input.expected_task_version, pause_id: next_id() }
       : { kind, expected_task_version: input.expected_task_version };

@@ -4,7 +4,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -28,7 +28,7 @@ describe("添加后置清洗首次取液阀候选", () => {
     expect(input.task.value.snapshot.actions.pre_clean.intake_us).not.toBe(800); expect(input.task.value.snapshot.actions.transfer_valve?.intake_us).not.toBe(800);
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.IntakeValve, pending_unit_id: reservation.unit.unit_id, cycle_count: 2 } } });
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7610)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: null,
       clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: null, cycle_index: 0, cycle_count: 2 } } });

@@ -8,16 +8,16 @@ import { TaskStatus } from "../../contracts/src/task-state.js";
 import { describe, expect, it } from "vitest";
 import { createValidator } from "../../contracts/src/validation.js";
 import { LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema, TaskAcceptedDraftSchema,
-  TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, createTaskCommitSchemas,
+  TaskBusinessDraftSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, createTaskCommitSchemas,
 } from "../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../contracts/src/task-commit.js";
 import { createActionContext, fixtureId, waitAction } from "../../shared-service/tests/fixtures/action-context.js";
 import { WaitAction } from "../../shared-service/src/application/actions/wait-action.js";
 import { waitIdentity } from "../../shared-service/tests/fixtures/action-context.js";
 
-const validate = createValidator(TaskBusinessCommitSchema);
+const validate = createValidator(TaskBusinessDraftSchema);
 const validateRecord = createValidator(TaskBusinessRecordSchema);
-function accepted(): TaskBusinessCommit {
+function accepted(): TaskBusinessDraft {
   const base = createActionContext().task;
   return { event_type: JournalEventType.TaskAccepted, correlation: { task_id: base.entity_id, operation_id: fixtureId(600) },
     commit_id: fixtureId(601), input_event_ids: [], settlement_keys: [],
@@ -28,7 +28,7 @@ function accepted(): TaskBusinessCommit {
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
   };
 }
-function updated(event_type: JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted): TaskBusinessCommit {
+function updated(event_type: JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted): TaskBusinessDraft {
   const base = createActionContext().task;
   const fields = { correlation: { task_id: base.entity_id, operation_id: fixtureId(602) },
     commit_id: fixtureId(603), input_event_ids: [], settlement_keys: [],
@@ -38,7 +38,7 @@ function updated(event_type: JournalEventType.TaskControlCommitted | JournalEven
     ? { ...fields, event_type, payload: { operation: TaskCommitOperation.Advance, phase: TaskCommitPhase.Progress, action_result: null } }
     : { ...fields, event_type, payload: { operation: TaskCommitOperation.Pause, phase: null, action_result: null } };
 }
-function record(draft: TaskBusinessCommit) {
+function record(draft: TaskBusinessDraft) {
   const { event_type, correlation, payload, ...fields } = draft;
   return { event_type, correlation, payload: { ...payload, ...fields }, schema_version: 1, record_seq: 1,
     event_id: fixtureId(604), recorded_at: "1970-01-01T00:00:01.000Z", service_instance_id: fixtureId(605),

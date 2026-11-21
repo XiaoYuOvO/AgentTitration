@@ -4,7 +4,7 @@ import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -41,7 +41,7 @@ function inputFor(lower: boolean): ActionContext {
   if (!fixed || parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Pre-clean required.");
   const target = fixed.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: parent.clean_progress.waste_id });
   const at = (axis: typeof input.device.value.resources.Z, value: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+    if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
     return { ...axis, position: { ...axis.position, value }, board_position: { ...axis.board_position, value } };
   };
   const resources = input.device.value.resources, device = { ...input.device, value: { ...input.device.value,
@@ -116,7 +116,7 @@ describe("清洗取液阀私存提交", () => {
     expect(progress).toMatchObject({ action: ActionType.Add, stage: AddStage.PreClean, pending_unit_id: null,
       clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: null, cycle_index: 0 } });
     expect(progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, [])); expect(after.task.value.inflight_unit).toBeNull();
-    expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, valve: { valve_version: 4, output_us: { value: 700 } } });
+    expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, valve: { valve_version: 4, output_us: { value: 700 } } });
     expect(after.device.value.liquid_path.syringe_contents).toEqual(env.input.device.value.liquid_path.syringe_contents);
     expect(after.task.value.budgets).toEqual(env.input.task.value.budgets);
     for (const inventory of env.input.inventories) expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);

@@ -5,7 +5,7 @@ import { TransferDirection, TransferLocationKind } from "../../../../contracts/s
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -74,7 +74,7 @@ export class TitrationTargetContext {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
-  private contentsMatch(path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>): boolean {
+  private contentsMatch(path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): boolean {
     const contents = path.syringe_contents.value;
     return contents.source_id === this.transfer.source_id && contents.batch_id === this.transfer.batch_id
       && BigInt(contents.volume_nl.numerator) <= BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator)
@@ -82,10 +82,10 @@ export class TitrationTargetContext {
   }
   preconditionFailure(): TitrationTargetPositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE, profile = this.definition.snapshot.resource_profiles.SYRINGE;
-    if (path.knowledge === PhysicalKnowledge.Unknown || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown
+    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (pump.resource_version === null || path.valve.valve_version === null || pump.reference.knowledge !== PhysicalKnowledge.Known || pump.reference.value === ReferenceKind.None
-      || capability.knowledge !== PhysicalKnowledge.Known || !capability.value || !profile.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
+    if (pump.resource_version === null || path.valve.valve_version === null || pump.reference.knowledge !== StateCertainty.Known || pump.reference.value === ReferenceKind.None
+      || capability.knowledge !== StateCertainty.Known || !capability.value || !profile.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
     if (!pump.stopped.value || pump.position.value < profile.min_position || pump.position.value > profile.max_position
       || !sameValue(this.progress.dependency_versions, this.dependencies()) || !this.contentsMatch(path)) return this.pause(PauseReason.PreconditionFailed);
     return null;

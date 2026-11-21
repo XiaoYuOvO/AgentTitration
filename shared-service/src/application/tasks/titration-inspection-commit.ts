@@ -1,5 +1,5 @@
-import { TitrationInspectionCommitSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationInspectionCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionDraftSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationInspectionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
@@ -21,7 +21,7 @@ export type TitrationInspectionCommitIdentity = Readonly<{
 }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationInspectionError(); }
 function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
-const validCommit = createValidator(TitrationInspectionCommitSchema);
+const validCommit = createValidator(TitrationInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
   check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
@@ -43,7 +43,7 @@ function pause(decision: Extract<TitrationInspectionDecision, { kind: ActionDeci
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareTitrationInspectionCommit(input: TitrationInspectionCommitInput, identity: TitrationInspectionCommitIdentity): TitrationInspectionCommit {
+export function prepareTitrationInspectionCommit(input: TitrationInspectionCommitInput, identity: TitrationInspectionCommitIdentity): TitrationInspectionDraft {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
   const task = definition.current(input.task); check(task !== undefined);
   const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity, now);

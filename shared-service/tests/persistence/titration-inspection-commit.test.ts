@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
-import { TitrationInspectionCommitSchema, TitrationInspectionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationInspectionCommit } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationInspectionDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration-inspection-commit.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
@@ -30,7 +30,7 @@ function replay(env: Environment) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Environment, candidate: TitrationInspectionCommit) {
+function rejectReplay(env: Environment, candidate: TitrationInspectionDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = env.current();
   const { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
@@ -82,7 +82,7 @@ describe("滴定检查提交、发布与重放", () => {
     const bytes = Buffer.from(env.files.bytes), after = env.current();
     expect(await env.writer.commit(candidate)).toEqual({ status: WriteStatus.AlreadyCommitted, commit_id: candidate.commit_id, receipt: committed.receipt });
     const changed = { ...candidate, correlation: { ...candidate.correlation, request_id: randomUUID() } };
-    expect(createValidator(TitrationInspectionCommitSchema)(changed).valid).toBe(true);
+    expect(createValidator(TitrationInspectionDraftSchema)(changed).valid).toBe(true);
     expect((await env.writer.commit(changed)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(env.current()).toEqual(after);
   });
 
@@ -130,7 +130,7 @@ describe("滴定检查提交、发布与重放", () => {
 
   it("合法Schema的进度、预算、会话、固定资源、暂停及设备版本篡改在私存和合法hash重放拒绝", async () => {
     const env = await createTitrationInspectionStore(), candidate = draft(env), before = env.current(), bytes = Buffer.from(env.files.bytes);
-    const edits: readonly ((copy: TitrationInspectionCommit) => void)[] = [
+    const edits: readonly ((copy: TitrationInspectionDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.progress!, "stage", TitrationStage.Target); },
       copy => { Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"); },
       copy => { Reflect.set(copy.changes[0].replacement.value.progress!, "vision_session_id", randomUUID()); },
@@ -148,7 +148,7 @@ describe("滴定检查提交、发布与重放", () => {
       copy => { Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1); },
     ];
     for (const edit of edits) {
-      const altered = structuredClone(candidate); edit(altered); expect(createValidator(TitrationInspectionCommitSchema)(altered).valid).toBe(true);
+      const altered = structuredClone(candidate); edit(altered); expect(createValidator(TitrationInspectionDraftSchema)(altered).valid).toBe(true);
       expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(env.current()).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
     }
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
@@ -160,12 +160,12 @@ describe("滴定检查提交、发布与重放", () => {
       storage_epoch: 2, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(env.input.task.entity_id)!, device = writer.readDevice(env.input.device.entity_id)!, bytes = Buffer.from(files.bytes);
-    expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     expect((await writer.commit({ ...stale, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
     const adjusted = structuredClone(stale); Reflect.set(adjusted, "commit_id", randomUUID()); Reflect.set(adjusted.correlation, "operation_id", randomUUID());
     Reflect.set(adjusted.changes[0], "expected_version", task.version); Reflect.set(adjusted.changes[0].replacement, "version", task.version + 1);
     Reflect.set(adjusted.changes[0].replacement.value, "task_version", task.value.task_version + 1); Reflect.set(adjusted.payload, "expected_device_version", device.version);
-    expect(createValidator(TitrationInspectionCommitSchema)(adjusted).valid).toBe(true);
+    expect(createValidator(TitrationInspectionDraftSchema)(adjusted).valid).toBe(true);
     expect((await writer.commit(adjusted)).status).toBe(WriteStatus.Rejected);
     expect(writer.readTask(task.entity_id)).toEqual(task); expect(writer.readDevice(device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     for (const inventory of env.current().inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);

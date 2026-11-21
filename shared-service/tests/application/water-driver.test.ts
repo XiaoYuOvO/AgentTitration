@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { WaterStage } from "../../../contracts/src/action-progress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { WaterPumpExecutionCode } from "../../src/application/tasks/water-pump-execution.js";
@@ -75,7 +75,7 @@ describe("完整加水动作驱动", { timeout: 60000 }, () => {
         expect(() => prepareWaterBatchCommit({ task: { ...task, value: { ...task.value, progress: { ...progress, transfer_progress: { ...progress.transfer_progress, confirmed_steps: "0" } } } }, device, now_ms: Date.now() }, identity)).toThrow();
       }
       const oldStock = before.inventories.find(entry => entry?.entity_id === fixtureId(43))!, stock = env.writer.readInventory(fixtureId(43))!;
-      if (stock.value.knowledge !== PhysicalKnowledge.Known || oldStock.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+      if (stock.value.knowledge !== StateCertainty.Known || oldStock.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
       const debit = difference(oldStock.value.remaining, stock.value.remaining), removed = initial.empty_syringe ? total * 25 : Math.max(total - 100, 0) * 25;
       expect(debit.numerator).toBe(BigInt(removed) * debit.denominator); expect(stock.value.reserved).toEqual(oldStock.value.reserved);
       expect(submit.mock.calls.filter(([descriptor]) => descriptor.command.operation === NativeOperation.PumpMove)).toHaveLength(batches + intake);
@@ -144,7 +144,7 @@ describe("完整加水动作驱动", { timeout: 60000 }, () => {
         if (saved.payload.operation === SimulationEffectOperation.IntakePump && saved.payload.phase === EffectCommitPhase.Settle && ++settled === 2) { before = views(env); env.files.syncFault = fault; } };
       expect(await env.actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: WaterPumpExecutionCode.SettleNotDurable }); expect(views(env)).toEqual(before);
       expect(env.current().task.value).toMatchObject({ budgets: [{ used_steps: "40", reserved_steps: "0" }], progress: { delivered_steps: "40", batch_index: 1 } });
-      const inventory = env.writer.readInventory(fixtureId(43))!; if (inventory.value.knowledge !== PhysicalKnowledge.Known || stock.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+      const inventory = env.writer.readInventory(fixtureId(43))!; if (inventory.value.knowledge !== StateCertainty.Known || stock.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
       expect(inventory.value.reserved).toEqual({ numerator: "1000", denominator: "1" });
       const debit = difference(stock.value.remaining, inventory.value.remaining); expect(debit.numerator).toBe(1000n * debit.denominator);
       const sends = submit.mock.calls.length; expect(await env.actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked }); expect(submit).toHaveBeenCalledTimes(sends);

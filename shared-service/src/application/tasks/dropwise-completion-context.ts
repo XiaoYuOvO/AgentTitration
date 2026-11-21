@@ -2,7 +2,7 @@ import type { DropwiseProgress } from "../../../../contracts/src/action-progress
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
@@ -23,10 +23,10 @@ const validDevice = createValidator(SimulationDeviceEntitySchema);
 function readyDevice(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water = DeviceResource.Syringe): void {
   const value = device.value, pump = value.resources[resource], capability = value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === PhysicalKnowledge.Known
-    && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
+    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
 }
 function sourceContents(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, { parent, action }: Pick<DropwiseDeliveredContext, "parent" | "action">) {
@@ -36,7 +36,7 @@ function sourceContents(definition: ValidatedTaskDefinition, device: SimulationD
   check(captured.length <= 1 && captured.every(entry => entry.source_id === source.source_id && entry.batch_id === source.batch_id
     && entry.source_version === source.version && entry.inventory_id === source.source_id), Code.PreconditionFailed);
   const path = device.value.liquid_path;
-  check(path.knowledge === PhysicalKnowledge.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
+  check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
   const contents = path.syringe_contents.value, volume = contents.volume_nl;
   check(BigInt(volume.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(volume.denominator)
     && (BigInt(volume.numerator) === 0n || (contents.source_id === source.source_id && contents.batch_id === source.batch_id)), Code.PreconditionFailed);
@@ -54,14 +54,14 @@ function completedLocation(state: DropwiseDeliveredContext, device: SimulationDe
     && clean.pending_unit_id === null && clean.deadline_at === null && clean.node_id !== parent.node_id);
   check(cleanLiftSourcesMatch({ definition, progress: parent }), Code.PreconditionFailed);
   const path = device.value.liquid_path;
-  check(path.knowledge === PhysicalKnowledge.Known && path.valve.valve_version !== null
+  check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null
     && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
   readyDevice(device, definition, DeviceResource.Water);
   return { path, request: { kind: TransferLocationKind.Waste, waste_id: clean.waste_id } as const };
 }
 export class DropwiseCompletionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: DropwiseCompletionInput["task"], readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: PhysicalKnowledge.Known }>,
+    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: StateCertainty.Known }>,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseCompletionInput, fixed?: ValidatedTaskDefinition): DropwiseCompletionContext {
     const state = DropwiseDeliveredContext.create(input.task, fixed), { definition, task } = state;

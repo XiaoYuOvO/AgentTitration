@@ -3,7 +3,7 @@ import { TransferDirection, TransferLocationKind, TransferStage } from "../../..
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titration-progress.js";
 import type { TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -30,7 +30,7 @@ const validId = createValidator(Uuid), validTask = createValidator(SimulationTas
 function selection(input: TitrationRefillInput, context: TitrationSegmentRequestContext) {
   const { definition, device, path, action } = context, source = titrationIntakeSource(definition, action);
   requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = definition.snapshot.actions.transfer_valve;
-  check(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
+  check(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === valve.dispense_us, Code.PreconditionFailed);
   check(atDispenseTarget(device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube })), Code.PreconditionFailed);
   const inventory = titrationIntakeInventory(input, source); titrationIntakeTarget(definition, source, action);
@@ -59,8 +59,8 @@ export function prepareTitrationRefill(input: TitrationRefillInput, transfer_nod
   const updated = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),
     updated_at: titrationIntakeTimestamp(task, input.now_ms), progress } };
   const checked = validTask(updated); check(checked.valid);
-  return immutableCopy({ operation: TitrationRefillOperation.Prepare, segment_accepted: false, request, binding: context.input.window.draft.payload.binding,
-    window_commit_id: context.input.window.draft.commit_id, device_id: device.entity_id, expected_device_version: device.version,
+  return immutableCopy({ operation: TitrationRefillOperation.Prepare, segment_accepted: false, request, binding: context.input.window.commit.payload.binding,
+    window_commit_id: context.input.window.commit.commit_id, device_id: device.entity_id, expected_device_version: device.version,
     inventory_id: inventory.entity_id, expected_inventory_version: inventory.version, now_ms: input.now_ms,
     changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: task.version, replacement: checked.value }] });
 }

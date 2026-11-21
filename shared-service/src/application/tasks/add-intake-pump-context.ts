@@ -1,7 +1,7 @@
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { NativeCommandOf, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { nominalVolumeNl } from "../../domain/numeric.js";
@@ -25,7 +25,7 @@ export class AddIntakePumpContext {
   static create(input: IntakePumpInput, fixed?: ValidatedTaskDefinition): AddIntakePumpContext {
     const context = sourceContext(input, fixed), path = context.device.value.liquid_path;
     check(context.transfer.stage === TransferStage.Pump);
-    check(context.preconditionFailure() === null && path.knowledge === PhysicalKnowledge.Known, Code.PreconditionFailed);
+    check(context.preconditionFailure() === null && path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     const inventory = sourceIntakeInventory(input.inventories, context), nominal = nominalVolumeNl(BigInt(context.transfer.selected_steps), context.definition.snapshot.calibrations.SYRINGE);
     const amount = sourceIntakeVolume(path.syringe_contents.value.volume_nl, nominal, 1);
     check(BigInt(amount.numerator) <= BigInt(context.definition.snapshot.actions.syringe_capacity_nl) * BigInt(amount.denominator), Code.PreconditionFailed);

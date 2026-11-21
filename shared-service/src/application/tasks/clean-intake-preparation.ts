@@ -6,7 +6,7 @@ import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -18,7 +18,7 @@ import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/wat
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 
 type Configuration = ValidatedTaskDefinition["snapshot"]["actions"]["post_clean"];
-type KnownPath = Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>;
+type KnownPath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 type Input = Readonly<{ definition: ValidatedTaskDefinition; device: SimulationDeviceEntity; waste_id: string;
   dependency_versions: DependencyVersions; inventories: readonly SimulationInventoryEntity[] }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
@@ -29,10 +29,10 @@ function readyPump(context: Input) {
   const value = context.device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE;
   const profile = context.definition.snapshot.resource_profiles.SYRINGE;
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === PhysicalKnowledge.Known && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value
     && pump.resource_version !== null, Code.PreconditionFailed);
   return { position: pump.position.value, pump_version: pump.resource_version };
 }
@@ -54,12 +54,12 @@ function commandFor(context: Input, path: KnownPath, configuration: Configuratio
 }
 export function prepareCleanIntake(input: Input, configuration: Configuration, sources: DependencyVersions["sources"]) {
   const { device, definition } = input, path = device.value.liquid_path;
-  check(path.knowledge === PhysicalKnowledge.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
+  check(path.knowledge === StateCertainty.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
     && sameValue(input.dependency_versions, intakeDependencyVersions(device, sources)), Code.PreconditionFailed);
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
   check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
   const inventory = findUnique(input.inventories, value => value.value.source_id === source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
+  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === StateCertainty.Known
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   const amount = cleanIntakeVolume({ numerator: "0", denominator: "1" }, nominalVolumeNl(BigInt(configuration.aspirate.delta_steps), definition.snapshot.calibrations.SYRINGE), 1);
   check(BigInt(amount.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(amount.denominator), Code.PreconditionFailed);

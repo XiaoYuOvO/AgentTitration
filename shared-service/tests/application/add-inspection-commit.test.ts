@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
 import { CleanStage, CleanStrategy } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
@@ -46,9 +46,9 @@ describe("添加启动与检查候选", () => {
   });
   it.each([false, true])("未知余量或未决影响只保存锁定暂停（余量未知=%s）", unknown => {
     const base = createAddInspectionInput(), contents = createActionContext().device.value.liquid_path.syringe_contents;
-    if (contents.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown contents required.");
+    if (contents.knowledge !== StateCertainty.Unknown) throw new Error("Unknown contents required.");
     const input: ActionContext = { ...base, device: { ...base.device, value: { ...base.device.value,
-      ...(unknown ? { liquid_path: { ...base.device.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: contents } }
+      ...(unknown ? { liquid_path: { ...base.device.value.liquid_path, knowledge: StateCertainty.Unknown, syringe_contents: contents } }
         : { unresolved_effects: [randomUUID()] }) } } };
     const task = prepareAddInspectionCommit(input, addInspectionIdentity()).changes[0].replacement;
     expect(task.value).toMatchObject({ status: TaskStatus.Paused, progress: { stage: AddStage.Inspect, node_index: 0 }, pause: { reason: PauseReason.DeviceUnknown,

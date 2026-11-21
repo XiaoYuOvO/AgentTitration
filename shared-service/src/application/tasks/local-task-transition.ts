@@ -61,7 +61,7 @@ class AdvanceHandler extends LocalTaskHandler<TaskCommitOperation.Advance> {
       return candidate(context, { ...task, progress: decision.next_progress });
     }
     const last = task.action_index === task.plan.move_list.length - 1;
-    return candidate(context, { ...task, progress: last ? decision.next_progress : null,
+    return candidate(context, { ...task, progress: last ? decision.result.progress : null,
       action_index: task.action_index + (last ? 0 : 1), status: last ? TaskStatus.Succeeded : TaskStatus.Running,
       finished_at: last ? context.now : null }, decision.result);
   }

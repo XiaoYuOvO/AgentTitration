@@ -10,8 +10,8 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import type { SimulationBusinessEntity } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { TitrationTargetCommitSchema, TitrationTargetRecordSchema, TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationTargetCommit } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationTargetDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration-intake-context.js";
@@ -26,7 +26,7 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { createTitrationTargetStore as setup } from "../fixtures/titration-target.js";
 
 type Environment = Awaited<ReturnType<typeof setup>>;
-function draft(env: Environment, input = env.current()): TitrationTargetCommit {
+function draft(env: Environment, input = env.current()): TitrationTargetDraft {
   const parent = input.task.value.progress;
   if (parent?.action !== ActionType.Titrate || parent.completed) throw new Error("Current titration required.");
   return prepareTitrationTargetCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id: randomUUID(),
@@ -37,7 +37,7 @@ function parent(task: SimulationTaskEntity) {
   if (progress?.action !== ActionType.Titrate || progress.completed) throw new Error("Titration progress required.");
   return progress;
 }
-function progress(candidate: TitrationTargetCommit) { return parent(candidate.changes[0].replacement); }
+function progress(candidate: TitrationTargetDraft) { return parent(candidate.changes[0].replacement); }
 function views(env: Environment) { const { task, device, inventories } = env.current(); return { task, device, inventories }; }
 function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -48,7 +48,7 @@ function replay(env: Environment) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Environment, candidate: TitrationTargetCommit) {
+function rejectReplay(env: Environment, candidate: TitrationTargetDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
     prev_record_hash: boundary.record_hash, event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -63,7 +63,7 @@ describe("滴定首次目标准备提交", () => {
     const env = await setup(completed);
     try {
       const before = views(env), initial = parent(before.task), candidate = draft(env), count = records(env).length;
-      expect(createValidator(TitrationTargetCommitSchema)(candidate).valid).toBe(true);
+      expect(createValidator(TitrationTargetDraftSchema)(candidate).valid).toBe(true);
       expect(candidate.payload).toEqual({ operation: TitrationLifecycleOperation.PrepareTarget, action_result: null, device_id: before.device.entity_id,
         expected_device_version: before.device.version, parent_node_id: initial.node_id, transfer_node_id: progress(candidate).transfer_progress!.node_id, now_ms: candidate.payload.now_ms });
       for (const name of ["inventory_id", "expected_inventory_version"]) expect(candidate.payload).not.toHaveProperty(name);
@@ -138,7 +138,7 @@ describe("滴定首次目标准备提交", () => {
     const env = await setup(true);
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits: readonly ((copy: TitrationTargetCommit) => void)[] = [
+      const edits: readonly ((copy: TitrationTargetDraft) => void)[] = [
         copy => { Reflect.set(progress(copy).transfer_progress!, "selected_steps", "23"); },
         copy => { Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "23"); },
         copy => { Reflect.set(progress(copy), "reserved_steps", "23"); },
@@ -155,7 +155,7 @@ describe("滴定首次目标准备提交", () => {
         copy => { Reflect.set(copy.payload, "parent_node_id", randomUUID()); },
       ];
       for (const edit of edits) {
-        const forged = structuredClone(candidate); edit(forged); expect(createValidator(TitrationTargetCommitSchema)(forged).valid).toBe(true);
+        const forged = structuredClone(candidate); edit(forged); expect(createValidator(TitrationTargetDraftSchema)(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
       }
       expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable); replay(env);
@@ -171,7 +171,7 @@ describe("滴定首次目标准备提交", () => {
       Reflect.set(parent(input.task), "dependency_versions", intakeDependencyVersions(input.device, []));
       expect(input.task.version).toBe(before.task.version); expect(input.device.version).toBe(before.device.version);
       const forged = draft(env, input); expect(progress(forged).transfer_progress?.selected_steps).toBe("0");
-      expect(createValidator(TitrationTargetCommitSchema)(forged).valid).toBe(true);
+      expect(createValidator(TitrationTargetDraftSchema)(forged).valid).toBe(true);
       expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
       expect((await env.writer.commit(draft(env))).status).toBe(WriteStatus.Durable); replay(env);
     } finally { await env.close(); }
@@ -181,12 +181,12 @@ describe("滴定首次目标准备提交", () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const edit of [(copy: TitrationTargetCommit) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
-        (copy: TitrationTargetCommit) => Reflect.set(copy.payload, "inventory_id", fixtureId(41)),
-        (copy: TitrationTargetCommit) => Reflect.set(copy.payload, "operation", "unsupported"),
-        (copy: TitrationTargetCommit) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Device, entity_id: before.device.entity_id,
+      for (const edit of [(copy: TitrationTargetDraft) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
+        (copy: TitrationTargetDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(41)),
+        (copy: TitrationTargetDraft) => Reflect.set(copy.payload, "operation", "unsupported"),
+        (copy: TitrationTargetDraft) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Device, entity_id: before.device.entity_id,
           expected_version: before.device.version, replacement: before.device }])]) {
-        const forged = structuredClone(candidate); edit(forged); expect(createValidator(TitrationTargetCommitSchema)(forged).valid).toBe(false);
+        const forged = structuredClone(candidate); edit(forged); expect(createValidator(TitrationTargetDraftSchema)(forged).valid).toBe(false);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       }
       expect(() => prepareTitrationTargetCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: randomUUID(), transfer_node_id: randomUUID(), correlation: {} }))

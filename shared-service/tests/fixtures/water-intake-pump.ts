@@ -1,4 +1,4 @@
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { prepareWaterIntakeCommit } from "../../src/application/tasks/water-lifecycle-draft.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/water-position-advance.js";
@@ -10,7 +10,7 @@ import { createWaterValveObservation, waterValveBinding } from "./water-valve.js
 
 export function createWaterIntakePumpContext(): ActionContext {
   const base = createWaterPositionContext(), path = base.device.value.liquid_path, axis = base.device.value.resources.X;
-  if (path.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known intake fixture required.");
+  if (path.knowledge !== StateCertainty.Known || axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known intake fixture required.");
   const atZero = { ...axis, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } };
   const input: ActionContext = { ...base, task: { ...base.task, value: { ...base.task.value, progress: null,
     budgets: base.task.value.budgets.map(budget => ({ ...budget, used_steps: "0", reserved_steps: "0" })) } },

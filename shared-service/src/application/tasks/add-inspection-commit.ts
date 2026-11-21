@@ -1,5 +1,5 @@
-import { AddInspectionCommitSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddInspectionCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddInspectionDraftSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddInspectionDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
@@ -21,7 +21,7 @@ export type AddInspectionCommitInput = AddInspectionInput & Readonly<{ now_ms: n
 export type AddInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; pause_id: string; correlation: Correlation }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new AddInspectionError(); }
 function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
-const validCommit = createValidator(AddInspectionCommitSchema);
+const validCommit = createValidator(AddInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at;
   const now = new Date(now_ms); check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
@@ -49,7 +49,7 @@ function pause(decision: Extract<AddInspectionDecision, { kind: ActionDecisionKi
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareAddInspectionCommit(input: AddInspectionCommitInput, identity: AddInspectionCommitIdentity): AddInspectionCommit {
+export function prepareAddInspectionCommit(input: AddInspectionCommitInput, identity: AddInspectionCommitIdentity): AddInspectionDraft {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
   const task = definition.current(input.task); check(task !== undefined); checkBudget(task, definition);
   const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity.parent_node_id, now);

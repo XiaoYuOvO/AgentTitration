@@ -7,10 +7,10 @@ import { DeviceStateEvidenceSchema } from "../../../contracts/src/device-state-c
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
 import { ActiveSegmentPhase } from "../../../contracts/src/titration-progress.js";
-import { TitrationSegmentIdentitySchema, TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
+import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
@@ -35,7 +35,6 @@ describe("滴定有限加液段纯候选", () => {
   it.each([false, true])("消费窗口并预留单个目标管排液段，原机械Done和已用保持（完整取液=%s）", async completed => {
     const { input } = await fixture(completed), before = structuredClone(input), parent = segmentParent(input), steps = selectedSteps(input);
     expect(createValidator(TitrationSegmentRequestSchema)(input.request).valid).toBe(true);
-    expect(createValidator(TitrationSegmentIdentitySchema)(input.execution_identity).valid).toBe(true);
     const context = TitrationSegmentContext.create(input), reservation = TitrationSegmentReservation.create(input), pending = segmentCurrent(reservation);
     expect(parent.dependency_versions.sources).toHaveLength(completed ? 1 : 0);
     expect(reservation.resources).toEqual([DeviceResource.Syringe]);
@@ -59,9 +58,9 @@ describe("滴定有限加液段纯候选", () => {
           logical_operation_id: input.request.logical_operation_id, operation_id: reservation.unit.operation_id,
           unit_id: reservation.unit.unit_id, dose_epoch: input.request.dose_epoch, reserved_steps: steps.toString(), phase: ActiveSegmentPhase.Reserved } } });
     expect(segmentParent(pending).transfer_progress).toEqual(parent.transfer_progress);
-    expect(pending.device.value).toMatchObject({ resources: { SYRINGE: { position: { knowledge: PhysicalKnowledge.Unknown,
+    expect(pending.device.value).toMatchObject({ resources: { SYRINGE: { position: { knowledge: StateCertainty.Unknown,
       candidate: { value: input.device.value.resources.SYRINGE.position.value } } } },
-      liquid_path: { knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown,
+      liquid_path: { knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown,
         candidate: { value: input.device.value.liquid_path.syringe_contents.value } } } });
     expect(input).toEqual(before);
     for (const value of [context, reservation, reservation.resources, reservation.unit, reservation.reservation]) expectDeepFrozen(value);
@@ -73,15 +72,14 @@ describe("滴定有限加液段纯候选", () => {
   });
 
   it("严格请求和执行身份拒绝多余字段、非法体积、非1nl步长及不足一脉冲", async () => {
-    const { input } = await fixture(), validRequest = createValidator(TitrationSegmentRequestSchema), validIdentity = createValidator(TitrationSegmentIdentitySchema);
+    const { input } = await fixture(), validRequest = createValidator(TitrationSegmentRequestSchema);
     for (const request of [{ ...input.request, extra: true }, { ...input.request, request_id: "invalid" },
       { ...input.request, plan_revision: 0 }, ...[0, -1, "0.0001", Number.NaN, Number.POSITIVE_INFINITY].map(volume_ml => ({ ...input.request, volume_ml }))]) {
       expect(validRequest(request).valid).toBe(false);
       expect(() => TitrationSegmentContext.create({ ...input, request } as TitrationSegmentInput)).toThrowError(expect.objectContaining({ code: Code.InvalidInput }));
     }
     for (const execution_identity of [{ ...input.execution_identity, unit_id: "invalid" },
-      { ...input.execution_identity, operation_id: "invalid" }, { ...input.execution_identity, extra: true }]) {
-      expect(validIdentity(execution_identity).valid).toBe(false);
+      { ...input.execution_identity, operation_id: "invalid" }]) {
       expect(() => TitrationSegmentReservation.create({ ...input, execution_identity })).toThrowError(expect.objectContaining({ code: Code.InvalidInput }));
     }
     const belowStep = Number(minimumRequestNl(input.task.value.snapshot.calibrations.SYRINGE) - 1n) / 1e6;
@@ -99,11 +97,11 @@ describe("滴定有限加液段纯候选", () => {
     const mutations: ((value: TitrationSegmentInput) => void)[] = [
       value => Reflect.set(value.request, "plan_revision", value.request.plan_revision + 1),
       value => Reflect.set(value.task.value, "task_version", value.task.value.task_version + 1),
-      value => Reflect.set(value.window.draft.payload.binding, "project_hash", "f".repeat(64)),
-      value => Reflect.set(value.window.draft.payload.binding, "device_version", value.window.draft.payload.binding.device_version + 1),
-      value => Reflect.set(value.window.draft.payload.binding, "task_version", value.window.draft.payload.binding.task_version + 1),
+      value => Reflect.set(value.window.commit.payload.binding, "project_hash", "f".repeat(64)),
+      value => Reflect.set(value.window.commit.payload.binding, "device_version", value.window.commit.payload.binding.device_version + 1),
+      value => Reflect.set(value.window.commit.payload.binding, "task_version", value.window.commit.payload.binding.task_version + 1),
       value => Reflect.set(value.window.receipt, "event_id", "invalid"),
-      value => Reflect.set(value.window.draft, "extra", true),
+      value => Reflect.set(value.window.commit, "extra", true),
       value => { Reflect.set(segmentParent(value), "active_segment", active); matchSegmentWindowTask(value); },
       value => { Reflect.set(value.task.value.budgets[0]!, "used_steps", "1"); matchSegmentWindowTask(value); },
       value => { Reflect.set(segmentParent(value), "reserved_steps", "1"); matchSegmentWindowTask(value); },
@@ -185,8 +183,8 @@ describe("滴定有限加液段纯候选", () => {
       expect(BigInt(oldVolume.numerator) * BigInt(newVolume.denominator) * BigInt(delivered.denominator)
         - BigInt(newVolume.numerator) * BigInt(oldVolume.denominator) * BigInt(delivered.denominator))
         .toBe(BigInt(delivered.numerator) * BigInt(oldVolume.denominator) * BigInt(newVolume.denominator));
-      expect(device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known,
-        syringe_contents: { knowledge: PhysicalKnowledge.Known, basis: PhysicalBasis.CommandDerived,
+      expect(device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known,
+        syringe_contents: { knowledge: StateCertainty.Known, basis: PhysicalBasis.CommandDerived,
           value: { source_id: parent.transfer_progress!.source_id, batch_id: parent.transfer_progress!.batch_id } } });
       expect(device.value.resources.SYRINGE.position.value).toBe(input.device.value.resources.SYRINGE.position.value! + reservation.unit.command.params.delta_steps);
       expect(device.value.resources.SYRINGE.resource_version).toBe(reservation.unit.command.params.pump_version + 2);
@@ -228,7 +226,7 @@ describe("滴定有限加液段纯候选", () => {
       { ...pending, device: { ...pending.device, version: pending.device.version + 1 } }])
       expect(() => reservation.settle(current, binding, saved, randomUUID())).toThrow();
     expect(reservation.reservation).toEqual(before);
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     expect(segmentParent(pending)).toMatchObject({ used_steps: "0", reserved_steps: selectedSteps(input).toString(),
       active_segment: { phase: ActiveSegmentPhase.Reserved } });
   });

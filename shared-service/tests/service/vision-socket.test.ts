@@ -9,8 +9,8 @@ import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-c
 import type { VisionBinding } from "../../../contracts/src/vision-session.js";
 import { ReadOnlyServiceApplication } from "../../src/application/read-only-service-application.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
-import { createM1HttpService } from "../../src/service/m1-http-service.js";
-import { M1VisionSocket } from "../../src/service/m1-vision-socket.js";
+import { createHttpService } from "../../src/service/http-service.js";
+import { VisionSocket } from "../../src/service/vision-socket.js";
 import { SocketVisionPort } from "../../src/service/socket-vision-port.js";
 import { TitrationVisionContext } from "../../src/application/actions/titration-vision-context.js";
 import { VisionConnectionState } from "../../src/ports/vision.js";
@@ -24,8 +24,8 @@ async function serverFor(heartbeat_timeout_ms: number) {
   const authority = new CredentialAuthority(credentials), service_instance_id = randomUUID();
   const identity = { canonical_path: "H:/vision-socket-fixture", volume_id: "volume", directory_file_id: "directory" };
   const application = new ReadOnlyServiceApplication(service_instance_id, principal => authority.validateCurrentIdentity(principal));
-  const vision = new M1VisionSocket({ heartbeat_timeout_ms, message_bytes: 4096, ws_frames: 8, ws_bytes: 8192 });
-  const server = await createM1HttpService({ application, authority, service_instance_id, runtime_identity: identity, vision,
+  const vision = new VisionSocket({ heartbeat_timeout_ms, message_bytes: 4096, ws_frames: 8, ws_bytes: 8192 });
+  const server = await createHttpService({ application, authority, service_instance_id, runtime_identity: identity, vision,
     snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.ReadOnly, storage_status: StorageStatus.ReadOnly,
       storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
       capabilities: { plan_preview: false, task_submit: false, task_read: false, request_read: false, supported_plans: [] } }) });

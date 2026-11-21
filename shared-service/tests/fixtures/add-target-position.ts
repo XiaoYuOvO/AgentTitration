@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddTargetPositionContext } from "../../src/application/actions/add-target-position.js";
@@ -22,7 +22,7 @@ export function createAddTargetPositionContext(stage = TransferStage.Lift) {
   const context = AddTargetPositionContext.create({ ...base, task }), target = context.definition.resolvePosition(context.request);
   const resources = base.device.value.resources;
   const at = (axis: typeof resources.Z, value: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required."); return { ...axis, position: { ...axis.position, value } };
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known axis required."); return { ...axis, position: { ...axis.position, value } };
   };
   const device = { ...base.device, value: { ...base.device.value, platform_version: 4, resources: { ...resources,
     X: stage === TransferStage.Lower ? at(resources.X, target.x_steps) : resources.X,

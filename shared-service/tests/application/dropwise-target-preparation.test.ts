@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
@@ -104,6 +104,6 @@ describe("滴加目标份内排液准备", () => {
     const context = DropwiseTargetContext.create(input), task = selected(input);
     Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "1"); Reflect.set(input.device.value.resources.SYRINGE.position, "value", 0);
     expect(task.value.budgets[0]!.reserved_steps).toBe("2"); expect(context.selected_steps).toBe(2n); expect(context.device.value.resources.SYRINGE.position.value).toBe(100);
-    expect(context.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Known);
+    expect(context.device.value.liquid_path.knowledge).toBe(StateCertainty.Known);
   });
 });

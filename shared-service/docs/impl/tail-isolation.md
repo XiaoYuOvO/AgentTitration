@@ -1,10 +1,10 @@
 # 尾隔离准备与维护记录
 
-[prepareTailIsolation](<../../src/infrastructure/persistence/tail-isolation.ts>)从已验证的尾片段来源生成替代段和独立尾证据。准备入口遵守[候选准备规格](<../spec/persistence.md#尾隔离候选准备>)，返回候选引用。代次发布由维护协调器接入。
+[prepareTailQuarantine](<../../src/infrastructure/persistence/tail-quarantine.ts>)从已验证的尾片段来源生成替代段和独立尾证据。准备入口遵守[候选准备规格](<../spec/persistence.md#尾隔离候选准备>)，返回候选引用。代次发布由维护协调器接入。
 
 ## 来源认领
 
-[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)在 incomplete_tail 完成后，用私有字段保存发布描述与段报告的副本。claimTailIsolation 直接读取真实实例的私有字段。调用必须复用读取时的文件会话。
+[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)在 incomplete_tail 完成后，用私有字段保存发布描述与段报告的副本。claimTailQuarantine 直接读取真实实例的私有字段。调用必须复用读取时的文件会话。
 
 [目标校验](<../../src/infrastructure/persistence/tail-isolation-targets.ts>)先检查闭合输入，再规范化路径。候选名称与当前发布引用分开。有前缀时提供替代段路径；空前缀时使用 null。输入失败不消耗来源。认领复制完成后，来源只允许使用一次。
 
@@ -44,11 +44,11 @@
 
 ## 维护记录与恢复门禁
 
-[维护记录契约](<../../../contracts/src/tail-isolation.ts>)定义闭合的证据引用、payload 和记录。来源证据模型复用同名字段。记录保存证据引用及本次前驱，correlation 为空对象。
+[维护记录契约](<../../../contracts/src/tail-quarantine.ts>)定义闭合的证据引用、payload 和记录。来源证据模型复用同名字段。记录保存证据引用及本次前驱，correlation 为空对象。
 
 发布读取器验证全部证据文件后，配置引用副本。[维护状态](<../../src/infrastructure/persistence/tail-isolation-journal.ts>)验证引用并保存副本。配置只在首行消费前开放一次。
 
-JournalWriter.recordTailIsolation 从维护状态生成草稿。入口复用原写入队列，出队时检查回执与当前边界。同步成功后才保存隔离回执。并发重试返回原回执，实体和恢复门禁保持原值。
+JournalWriter.recordTailQuarantine 从维护状态生成草稿。入口复用原写入队列，出队时检查回执与当前边界。同步成功后才保存隔离回执。并发重试返回原回执，实体和恢复门禁保持原值。
 
 恢复源同时复制业务状态与维护状态。重放的隔离回执保留原事件和段身份，批次使用当前 storage_epoch。副本回执冻结。
 

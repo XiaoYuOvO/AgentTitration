@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { Effect, EvidenceBasis, MotionMode, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -59,7 +59,7 @@ async function unarm(env: Runtime) {
   expect(env.writer.readDevice(before.entity_id)).toEqual(before);
   await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
   expect(env.writer.readDevice(before.entity_id)?.value).toMatchObject({ mode: MotionMode.Unarmed,
-    armed: { knowledge: PhysicalKnowledge.Known, value: false } });
+    armed: { knowledge: StateCertainty.Known, value: false } });
 }
 async function retained(env: Runtime, app: ServiceApplication, request: ReturnType<Runtime["request"]>, accepted: Accepted) {
   const id = taskId(accepted), bytes = Buffer.from(env.files.bytes), calls = env.factory.mock.calls.length;
@@ -118,7 +118,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Succeeded,
         budgets: [], execution_blocked: null, inflight_unit: null, progress: { stage: StartupStage.Done, completed: true } } });
       const after = env.writer.readDevice(before.entity_id)!;
-      expect(after.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: PhysicalKnowledge.Known, value: true } });
+      expect(after.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true } });
       expect(after.value.resources).toEqual(before.value.resources); expect(after.value.liquid_path).toEqual(before.value.liquid_path);
       expect(env.input.inventories.map(value => env.writer.readInventory(value.entity_id))).toEqual(inventories);
       expect(env.factory).toHaveBeenCalledTimes(1); await fixedResult(env.app, request, accepted); replay(env, id);
@@ -156,7 +156,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       }
       await app.drain();
       expect(env.writer.readTask(id)?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
-      expect(env.writer.readDevice(env.input.device.entity_id)?.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(env.writer.readDevice(env.input.device.entity_id)?.value.armed).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual([NativeOperation.Arm]);
       const operations = [StartupLifecycleOperation.ReserveArm, StartupLifecycleOperation.SettleArm];
       if (!cancel) operations.push(StartupLifecycleOperation.Inspect);
@@ -192,7 +192,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       const { supported_plans: _supported, ...defaults } = env.options, { start_factory: _factory, ...missing } = env.options;
       const held = new ServiceApplication({ ...env.options, context(task) {
         const current = env.options.context(task), armed = current.device.value.armed;
-        if (armed.knowledge !== PhysicalKnowledge.Known) throw new Error("Known armed state required.");
+        if (armed.knowledge !== StateCertainty.Known) throw new Error("Known armed state required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value, mode: MotionMode.Hold, armed: { ...armed, value: false } } } };
       } });
       const malformed = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task);
@@ -301,7 +301,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
         progress: { stage: StartupStage.Arm, completed: false, pending_unit_id: expect.any(String) } } });
       expect(lifecycle(env, id).map(record => record.payload.operation)).toEqual([StartupLifecycleOperation.ReserveArm]);
       const device = env.writer.readDevice(before.entity_id)!, log = taskRecords(env, id);
-      expect(device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: false } });
+      expect(device.value.armed).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: false } });
       expect(device.value.resources).toEqual(before.value.resources); expect(device.value.liquid_path).toEqual(before.value.liquid_path);
       expect(env.input.inventories.map(value => env.writer.readInventory(value.entity_id))).toEqual(inventories);
       expect(log.filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual([NativeOperation.Arm]);

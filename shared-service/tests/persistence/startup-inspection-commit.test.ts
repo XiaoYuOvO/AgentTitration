@@ -4,9 +4,9 @@ import { StartupStage } from "../../../contracts/src/action-progress.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
-import { StartupInspectionCommitSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
-import type { StartupInspectionCommit } from "../../../contracts/src/startup-lifecycle-commit.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
+import { StartupInspectionDraftSchema } from "../../../contracts/src/startup-lifecycle-commit.js";
+import type { StartupInspectionDraft } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
@@ -28,7 +28,7 @@ function replay(env: Environment) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Environment, candidate: StartupInspectionCommit) {
+function rejectReplay(env: Environment, candidate: StartupInspectionDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = env.current();
   const { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
@@ -110,7 +110,7 @@ describe("启动检查纯持久化提交与重放", () => {
       paused = await createStartupInspectionStore({ ...base, device: { ...base.device, value: { ...base.device.value,
         capabilities: { ...base.device.value.capabilities, UV: startupKnown(false) } } } });
       const candidate = draft(ready), pauseCandidate = draft(paused);
-      const cases: readonly { env: Environment; candidate: StartupInspectionCommit; edit: (copy: StartupInspectionCommit) => void }[] = [
+      const cases: readonly { env: Environment; candidate: StartupInspectionDraft; edit: (copy: StartupInspectionDraft) => void }[] = [
         { env: ready, candidate, edit: copy => {
           const progress = copy.payload.action_result!.progress;
           Reflect.set(progress, "resource_index", 0);
@@ -125,7 +125,7 @@ describe("启动检查纯持久化提交与重放", () => {
       ];
       for (const entry of cases) {
         const before = entry.env.current(), bytes = Buffer.from(entry.env.files.bytes), altered = structuredClone(entry.candidate);
-        entry.edit(altered); expect(createValidator(StartupInspectionCommitSchema)(altered).valid).toBe(true);
+        entry.edit(altered); expect(createValidator(StartupInspectionDraftSchema)(altered).valid).toBe(true);
         expect((await entry.env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
         expect(entry.env.current()).toEqual(before); expect(entry.env.files.bytes).toEqual(bytes); rejectReplay(entry.env, altered);
       }
@@ -143,14 +143,14 @@ describe("启动检查纯持久化提交与重放", () => {
         enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(env.input.task.entity_id)!, device = writer.readDevice(env.input.device.entity_id)!, bytes = Buffer.from(files.bytes);
-      expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
       const adjusted = structuredClone(stale);
       Reflect.set(adjusted, "commit_id", randomUUID()); Reflect.set(adjusted.correlation, "operation_id", randomUUID());
       Reflect.set(adjusted.changes[0], "expected_version", task.version);
       Reflect.set(adjusted.changes[0].replacement, "version", task.version + 1);
       Reflect.set(adjusted.changes[0].replacement.value, "task_version", task.value.task_version + 1);
       Reflect.set(adjusted.payload, "expected_device_version", device.version);
-      expect(createValidator(StartupInspectionCommitSchema)(adjusted).valid).toBe(true);
+      expect(createValidator(StartupInspectionDraftSchema)(adjusted).valid).toBe(true);
       expect((await writer.commit(adjusted)).status).toBe(WriteStatus.Rejected);
       expect(writer.readTask(task.entity_id)).toEqual(task); expect(writer.readDevice(device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
       const checked = replay(env);

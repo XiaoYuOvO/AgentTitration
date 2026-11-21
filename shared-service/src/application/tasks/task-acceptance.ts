@@ -13,7 +13,7 @@ import type { PlanLimits } from "../../../../contracts/src/snapshot-validation.j
 import { TaskAcceptedDraftSchema } from "../../../../contracts/src/task-commit.js";
 import { createEmptyTaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
 import type { TaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SchemaIssue } from "../../../../contracts/src/validation.js";
 import { analyzeSimulationPlan } from "../../domain/plan-analysis.js";
@@ -44,7 +44,7 @@ export type TaskAcceptanceInput = Readonly<{
   submitted_plan: unknown; snapshot: SimulationSnapshot; context: unknown; limits?: PlanLimits;
 }>;
 
-type AcceptedDraft = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskAccepted }>;
+type AcceptedDraft = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskAccepted }>;
 
 function validateAcceptanceInput(input: TaskAcceptanceInput): { plan: Plan; context: TaskAcceptanceContext } {
   const plan = validatePlan(input.submitted_plan);

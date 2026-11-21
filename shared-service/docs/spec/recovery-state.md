@@ -42,7 +42,7 @@ unresolved_effects 合并原设备、库存及本次中断任务在途单元的�
 
 ## 恢复记录与业务提交
 
-SimulationBusinessCommit 和 SimulationBusinessRecord 增加 recovery_committed。记录使用闭合 Schema，correlation 包含本次独立 operation_id。input_event_ids 与 settlement_keys 均为空，changes 为非空更新集合，expected_version 为正数。
+SimulationBusinessDraft 和 SimulationBusinessRecord 增加 recovery_committed。记录使用闭合 Schema，correlation 包含本次独立 operation_id。input_event_ids 与 settlement_keys 均为空，changes 为非空更新集合，expected_version 为正数。
 
 payload 保存 operation=recover、mock=true、recovery_event_id、now_ms、recovered_at、previous_boundary、interrupted_task_ids 和 unresolved_operation_ids。previous_boundary 包含 record_seq 与 record_hash。候选的时刻、全部替换及两类 ID 列表由已提交实体重算并逐项比对，不能遗漏或增加变更。当前模拟状态必须包含且只包含一个设备。
 

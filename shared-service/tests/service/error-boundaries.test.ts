@@ -4,7 +4,7 @@ import { CredentialStatus, ApiErrorCode } from "../../../contracts/src/runtime.j
 import { QueryStatus } from "../../../contracts/src/service-requests.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
-import { createM1HttpService } from "../../src/service/m1-http-service.js";
+import { createHttpService } from "../../src/service/http-service.js";
 
 const instance = "00000000-0000-4000-8000-000000000001";
 const request = "00000000-0000-4000-8000-000000000002";
@@ -22,7 +22,7 @@ describe("公开错误分类保持原有行为", () => {
       query: async () => ({ status: QueryStatus.Rejected as const,
         error: { code: ApiErrorCode.InternalError, message: "查询失败。", details: null } }),
     };
-    const app = await createM1HttpService({ application, authority: new CredentialAuthority({ schema_version: 1,
+    const app = await createHttpService({ application, authority: new CredentialAuthority({ schema_version: 1,
       entries: { management: entry, mcp: { ...entry, token: "b".repeat(43) }, vision: { ...entry, token: "c".repeat(43) } } }),
       service_instance_id: instance, runtime_identity: { canonical_path: "H:\\runtime", volume_id: "1", directory_file_id: "2" },
       snapshot: () => { throw new Error("测试未提供快照。"); } });

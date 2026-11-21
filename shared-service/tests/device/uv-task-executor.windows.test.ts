@@ -2,7 +2,7 @@ import { MotionMode } from "../../../contracts/src/device-results.js";
 import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { ReferenceKind } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CommunicationState, CounterSource } from "../../../contracts/src/device-results.js";
 import { FileStatus, RuntimeAcquireStatus } from "../../src/ports/platform.js";
@@ -111,7 +111,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const armed = await management({ operation: NativeOperation.Arm, params: { state_version: system.payload.state_version, profile_version: 1 } });
     if (armed.operation !== NativeOperation.Arm || armed.result_code !== TerminalCode.Ok) throw new Error("设备许可未确认。");
     const ready = createActionContext(), declaration = fixtureId(205), snapshot = ready.task.value.snapshot;
-    const known = <T>(input: T) => ({ knowledge: PhysicalKnowledge.Known as const, value: input, basis: PhysicalBasis.OperatorDeclared as const,
+    const known = <T>(input: T) => ({ knowledge: StateCertainty.Known as const, value: input, basis: PhysicalBasis.OperatorDeclared as const,
       evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
     const device = { ...ready.device, version: 1 as const, value: { ...ready.device.value, comm_state: CommunicationState.Synced as const,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version,

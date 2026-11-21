@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { DropwiseLifecycleOperation, DropwiseNextPortionCommitSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseNextPortionCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation, DropwiseNextPortionDraftSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseNextPortionDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationPumpEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
@@ -23,7 +23,7 @@ import { dropwiseNextPortionRuntime as setup, dropwiseParent as parent, nextPort
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-const validDraft = createValidator(DropwiseNextPortionCommitSchema, true), validPump = createValidator(SimulationPumpEffectDraftSchema, true);
+const validDraft = createValidator(DropwiseNextPortionDraftSchema, true), validPump = createValidator(SimulationPumpEffectDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function replay(env: Runtime, bytes = env.files.bytes, before = views(env)) {
@@ -33,7 +33,7 @@ function replay(env: Runtime, bytes = env.files.bytes, before = views(env)) {
   for (const inventory of before.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Runtime, draft: DropwiseNextPortionCommit | SimulationPumpEffectDraft) {
+function rejectReplay(env: Runtime, draft: DropwiseNextPortionDraft | SimulationPumpEffectDraft) {
   const before = views(env), source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -135,17 +135,17 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
     const env = await setup();
     try {
       const draft = candidate(env.current()), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const progress = (copy: DropwiseNextPortionCommit) => parent({ task: copy.changes[0].replacement });
+      const progress = (copy: DropwiseNextPortionDraft) => parent({ task: copy.changes[0].replacement });
       const edits = [
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "stage", DropwiseStage.Source),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "batch_index", 1),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "portion_index", 2),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy), "delivered_steps", "3"),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(progress(copy).dependency_versions, "liquid_path_version", 999),
-        (copy: DropwiseNextPortionCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "stage", DropwiseStage.Source),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "batch_index", 1),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "portion_index", 2),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy), "delivered_steps", "3"),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(progress(copy).dependency_versions, "liquid_path_version", 999),
+        (copy: DropwiseNextPortionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
       ];
       for (const edit of edits) {
         await env.ping(); const unchanged = Buffer.from(env.files.bytes), forged = structuredClone(draft); edit(forged); expect(validDraft(forged).valid).toBe(true);

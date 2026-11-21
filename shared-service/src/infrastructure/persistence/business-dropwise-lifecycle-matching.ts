@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseLifecycleCommit, DropwiseInspectionCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseLifecycleDraft, DropwiseInspectionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit, prepareDropwiseBatchFinishCommit, prepareDropwiseNextPortionCommit } from "../../application/tasks/dropwise-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
@@ -9,15 +9,15 @@ import { dropwiseInspectionMatches } from "./business-dropwise-inspection-matchi
 import { prepareDropwisePostCleanCycleCommit } from "../../application/tasks/dropwise-post-clean-cycle.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
-function isInspection(draft: DropwiseLifecycleCommit): draft is DropwiseInspectionCommit { return draft.payload.operation === DropwiseLifecycleOperation.Inspect; }
-abstract class DropwiseLifecycleMatcher { abstract matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean; }
+function isInspection(draft: DropwiseLifecycleDraft): draft is DropwiseInspectionDraft { return draft.payload.operation === DropwiseLifecycleOperation.Inspect; }
+abstract class DropwiseLifecycleMatcher { abstract matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean; }
 class InspectMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     return isInspection(draft) && dropwiseInspectionMatches(entities, draft);
   }
 }
 class PrepareIntakeMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.PrepareIntake) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
@@ -29,7 +29,7 @@ class PrepareIntakeMatcher extends DropwiseLifecycleMatcher {
   }
 }
 class PrepareTargetMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.PrepareTarget) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -39,7 +39,7 @@ class PrepareTargetMatcher extends DropwiseLifecycleMatcher {
   }
 }
 class FinishBatchMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.FinishBatch) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -50,7 +50,7 @@ class FinishBatchMatcher extends DropwiseLifecycleMatcher {
   }
 }
 class PrepareNextPortionMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.PrepareNextPortion) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -60,7 +60,7 @@ class PrepareNextPortionMatcher extends DropwiseLifecycleMatcher {
   }
 }
 class ContinuePostCleanMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.ContinuePostClean) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
@@ -72,7 +72,7 @@ class ContinuePostCleanMatcher extends DropwiseLifecycleMatcher {
   }
 }
 class CompleteMatcher extends DropwiseLifecycleMatcher {
-  override matches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
     if (draft.payload.operation !== DropwiseLifecycleOperation.Complete) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -88,6 +88,6 @@ const matchers: Readonly<Record<DropwiseLifecycleOperation, DropwiseLifecycleMat
   [DropwiseLifecycleOperation.PrepareNextPortion]: new PrepareNextPortionMatcher(), [DropwiseLifecycleOperation.ContinuePostClean]: new ContinuePostCleanMatcher(),
   [DropwiseLifecycleOperation.Complete]: new CompleteMatcher(),
 });
-export function dropwiseLifecycleMatches(entities: Entities, draft: DropwiseLifecycleCommit): boolean {
+export function dropwiseLifecycleMatches(entities: Entities, draft: DropwiseLifecycleDraft): boolean {
   try { return matchers[draft.payload.operation].matches(entities, draft); } catch { return false; }
 }

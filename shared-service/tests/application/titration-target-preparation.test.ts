@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
@@ -56,8 +56,8 @@ describe("滴定首次目标机械准备", () => {
   it.each([false, true])("真实Worker完整取液及抬针Done后构造零选量并保留来源依赖（分数=%s）", async fraction => {
     const input = await intake(fraction), original = parent(input), selected_steps = fraction ? "199999" : "200000";
     expect(original).toMatchObject({ stage: TitrationStage.Aspirate, transfer_progress: { stage: TransferStage.Done, selected_steps, confirmed_steps: selected_steps } });
-    expect(input.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-    expect(input.device.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+    expect(input.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+    expect(input.device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
     expect(original.dependency_versions.sources).toHaveLength(1); expectMechanical(input);
   }, 60000);
   it("无需当前排液行程或预留额度，上下文及候选深冻结并隔离输入", () => {

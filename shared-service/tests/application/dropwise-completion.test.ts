@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
-import { DropwiseCompletionCommitSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -29,7 +29,7 @@ function rejected(mutations: ((input: Input) => unknown)[], code: Code, captured
 describe("滴加父动作完成候选", () => {
   it.each([["0", "1"], ["1", "2"]])("精确余液 %s/%s nl 在最终第9份送满后结束父动作", (numerator, denominator) => {
     const input = fixture(numerator, denominator), before = structuredClone(input), draft = candidate(input), task = draft.changes[0].replacement;
-    expect(createValidator(DropwiseCompletionCommitSchema, true)(draft).valid).toBe(true);
+    expect(createValidator(DropwiseCompletionDraftSchema, true)(draft).valid).toBe(true);
     expect(parent(input)).toMatchObject({ stage: DropwiseStage.PostClean, completed: false, portion_index: 9, portion_steps: "3",
       portion_delivered_steps: "3", delivered_steps: "23", total_steps: "23", deadline_at: null, transfer_progress: null, clean_progress: null });
     expect(task.value).toMatchObject({ status: TaskStatus.Succeeded, action_index: 0, finished_at: new Date(input.now_ms).toISOString(),

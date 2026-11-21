@@ -29,7 +29,7 @@ export interface VisionSocketPeer {
   fail(request_id: string, request_registered: boolean): void;
 }
 
-export class M1VisionSocket {
+export class VisionSocket {
   private connection: VisionSocketConnection | null = null;
   private readonly events = new EventEmitter();
 

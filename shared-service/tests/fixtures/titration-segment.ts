@@ -16,7 +16,7 @@ export async function createTitrationSegmentFixture(completed_intake = false) {
     Reflect.set(fixture.input.device.value.resources.SYRINGE.board_position, "value", 100);
   }
   const draft = prepareVisionWindowCommit(fixture.input, fixture.saved, fixture.identity);
-  const window: SavedVisionWindow = { draft, receipt: { event_id: randomUUID(), record_seq: 20,
+  const window: SavedVisionWindow = { commit: draft, receipt: { event_id: randomUUID(), record_seq: 20,
     record_hash: "b".repeat(64), segment_id: randomUUID(), storage_epoch: 1 } };
   const binding = draft.payload.binding;
   const request: TitrationSegmentRequest = { service_instance_id: binding.service_instance_id, request_id: randomUUID(),
@@ -34,7 +34,7 @@ export function segmentParent(input: Pick<TitrationSegmentInput, "task">) {
 }
 
 export function matchSegmentWindowTask(input: TitrationSegmentInput): void {
-  Reflect.set(input.window.draft.changes[0], "replacement", structuredClone(input.task));
+  Reflect.set(input.window.commit.changes[0], "replacement", structuredClone(input.task));
 }
 
 export function segmentCurrent(reservation: TitrationSegmentReservation) {
@@ -44,7 +44,7 @@ export function segmentCurrent(reservation: TitrationSegmentReservation) {
 export function segmentPumpObservation(input: TitrationSegmentInput, reservation: TitrationSegmentReservation) {
   const communication_generation = input.device.value.communication_generation;
   if (communication_generation === null) throw new Error("Current communication generation required.");
-  const binding: PumpDispatchBinding = { ...waterPumpBinding, service_instance_id: input.window.draft.payload.binding.service_instance_id,
+  const binding: PumpDispatchBinding = { ...waterPumpBinding, service_instance_id: input.window.commit.payload.binding.service_instance_id,
     communication_generation };
   const original = createWaterPumpObservation(reservation);
   const saved: SavedPumpObservation = { ...original, fact: { ...original.fact,

@@ -1,5 +1,5 @@
 import { ActionType } from "./plan.js";
-import { PhysicalKnowledge } from "./physical-state.js";
+import { StateCertainty } from "./physical-state.js";
 export enum CleanSkipBasisKind {
   SameSource = "same_source",
   WaterCompleted = "water_completed",
@@ -61,15 +61,15 @@ function valve<T extends TSchema>(output: T) {
 }
 export const LiquidPathSchema = Type.Union([
   Type.Object({
-    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Known), syringe_contents: SyringeContentsSchema.anyOf[0],
+    ...fields, knowledge: Type.Literal(StateCertainty.Known), syringe_contents: SyringeContentsSchema.anyOf[0],
     valve: valve(ValveOutputSchema.anyOf[0]),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Unknown), syringe_contents: SyringeContentsSchema.anyOf[1],
+    ...fields, knowledge: Type.Literal(StateCertainty.Unknown), syringe_contents: SyringeContentsSchema.anyOf[1],
     valve: valve(ValveOutputSchema),
   }, { additionalProperties: false }),
   Type.Object({
-    ...fields, knowledge: Type.Literal(PhysicalKnowledge.Unknown), syringe_contents: SyringeContentsSchema.anyOf[0],
+    ...fields, knowledge: Type.Literal(StateCertainty.Unknown), syringe_contents: SyringeContentsSchema.anyOf[0],
     valve: valve(ValveOutputSchema.anyOf[1]),
   }, { additionalProperties: false }),
 ]);

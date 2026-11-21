@@ -14,7 +14,7 @@ import { AddDriver } from "../../application/tasks/add-driver.js";
 import { DropwiseDriver } from "../../application/tasks/dropwise-driver.js";
 import { StartupDriver } from "../../application/tasks/startup-driver.js";
 import { TitrationRunDriver } from "../../application/tasks/titration-run-driver.js";
-import { M1VisionSocket } from "../../service/m1-vision-socket.js";
+import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
 import { RequestAdmission } from "../../service/request-admission.js";
@@ -65,12 +65,12 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   private readonly shutdown = new AbortController();
   private enabled = false;
   private readonly supportedPlans: readonly SupportedPlan[];
-  private readonly vision: M1VisionSocket | undefined;
+  private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
-    this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new M1VisionSocket({
+    this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
@@ -158,7 +158,7 @@ class RecoveredWaitApplicationHost extends RuntimeApplicationHost {
   private writable(): boolean {
     return this.journalWritable() && (this.device?.healthy() ?? true);
   }
-  override visionSocket(): M1VisionSocket | undefined { return this.vision; }
+  override visionSocket(): VisionSocket | undefined { return this.vision; }
   override activate(): void { this.enabled = true; }
   override stop(): void { this.enabled = false; this.shutdown.abort(); this.clock.stop(); }
   override async drain(): Promise<void> {

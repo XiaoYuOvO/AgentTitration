@@ -1,4 +1,4 @@
-import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddLifecycleDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -49,7 +49,7 @@ export class AddDriverRuntime {
     const inventories = context.definition.snapshot.sources.flatMap(source => { const value = this.options.store.readInventory(source.source_id); return value === null ? [] : [value]; });
     return { task: context.task, device: context.device, now_ms: this.options.now(), inventories };
   }
-  async publish(context: AddDriverContext, session: AddDriverSession, draft: AddLifecycleCommit): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
+  async publish(context: AddDriverContext, session: AddDriverSession, draft: AddLifecycleDraft): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
     this.ready(session); const result = await this.options.store.commit(draft);
     check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.LifecycleNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);

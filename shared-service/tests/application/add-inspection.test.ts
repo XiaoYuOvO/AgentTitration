@@ -4,7 +4,7 @@ import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy } from "../../../contracts/src/action-subprogress.js";
 import { CleanSkipBasisKind, LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
 import type { LiquidPath } from "../../../contracts/src/liquid-path.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -16,7 +16,7 @@ import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
 const parentId = fixtureId(202), cleanId = fixtureId(230), eventId = fixtureId(240);
-const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.CommandDerived,
+const known = <T>(value: T) => ({ knowledge: StateCertainty.Known, value, basis: PhysicalBasis.CommandDerived,
   evidence_ids: [eventId], device_state_version: 1, candidate: null, unknown_reason: null } as const);
 function context(): ActionContext {
   const base = createActionContext(), snapshot = base.task.value.snapshot;
@@ -27,12 +27,12 @@ function context(): ActionContext {
   return { ...base, task: { ...task, value: { ...task.value, progress: initialAddProgress(definition, 0, parentId) } },
     device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       SYRINGE: { ...base.device.value.resources.SYRINGE, resource_version: 4 } },
-      liquid_path: { ...base.device.value.liquid_path, knowledge: PhysicalKnowledge.Known,
+      liquid_path: { ...base.device.value.liquid_path, knowledge: StateCertainty.Known,
         syringe_contents: known({ volume_nl: { numerator: "0", denominator: "7" }, source_id: null, batch_id: null }),
         valve: { valve_version: 3, output_us: known(1500) }, evidence_ids: [eventId] } } } };
 }
 function pathOf(input: ActionContext) {
-  const path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required."); return path;
+  const path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required."); return path;
 }
 function withPath(input: ActionContext, path: LiquidPath): ActionContext { return { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: path } } }; }
 function sameSource(input = context()): ActionContext {
@@ -92,7 +92,7 @@ describe("添加检查与前置清洗选择", () => {
   });
   it("恢复候选中的空值不能替代未知余量，未决影响同样锁定", () => {
     const input = context(), path = pathOf(input), contents = path.syringe_contents;
-    const unknown: LiquidPath = { ...path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null,
+    const unknown: LiquidPath = { ...path, knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null,
       evidence_ids: [], device_state_version: 1, unknown_reason: PhysicalUnknownReason.RecoveryRequired,
       candidate: { value: contents.value, basis: contents.basis, evidence_ids: contents.evidence_ids, device_state_version: contents.device_state_version } } };
     expect(inspectAdd(withPath(input, unknown), cleanId)).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.DeviceUnknown, locked: true });
@@ -101,8 +101,8 @@ describe("添加检查与前置清洗选择", () => {
   });
   it("阀输出未知且针筒已知为空时选择前置清洗", () => {
     const input = sameSource(), path = pathOf(input), output = createActionContext().device.value.liquid_path.valve.output_us;
-    if (output.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown output required.");
-    const changed = withPath(input, { ...path, knowledge: PhysicalKnowledge.Unknown, valve: { valve_version: null, output_us: output } });
+    if (output.knowledge !== StateCertainty.Unknown) throw new Error("Unknown output required.");
+    const changed = withPath(input, { ...path, knowledge: StateCertainty.Unknown, valve: { valve_version: null, output_us: output } });
     expect(advance(changed)).toMatchObject({ stage: AddStage.PreClean, clean_progress: { strategy: CleanStrategy.Pre } });
   });
   it("停用或重复网格来源阻止阶段推进", () => {

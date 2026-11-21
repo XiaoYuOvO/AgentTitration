@@ -5,7 +5,7 @@ import { TransferDirection, TransferLocationKind } from "../../../../contracts/s
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -78,7 +78,7 @@ export class TitrationSourceContext {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
-  private contentsMatch(path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>): boolean {
+  private contentsMatch(path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): boolean {
     const contents = path.syringe_contents.value, numerator = BigInt(contents.volume_nl.numerator), calibration = this.definition.snapshot.calibrations.SYRINGE;
     const total = adjustVolumeNl(contents.volume_nl, nominalVolumeNl(BigInt(this.transfer.selected_steps), calibration), 1);
     return total !== null && BigInt(total.numerator) <= BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(total.denominator)
@@ -87,11 +87,11 @@ export class TitrationSourceContext {
   }
   preconditionFailure(): TitrationSourcePositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
-    if (path.knowledge === PhysicalKnowledge.Unknown || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown
+    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
     if (!this.contentsMatch(path) || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
-    if (pump.resource_version === null || path.valve.valve_version === null || !pump.stopped.value || pump.reference.knowledge !== PhysicalKnowledge.Known
-      || pump.reference.value === ReferenceKind.None || capability.knowledge !== PhysicalKnowledge.Known || !capability.value
+    if (pump.resource_version === null || path.valve.valve_version === null || !pump.stopped.value || pump.reference.knowledge !== StateCertainty.Known
+      || pump.reference.value === ReferenceKind.None || capability.knowledge !== StateCertainty.Known || !capability.value
       || !this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
     return null;
   }

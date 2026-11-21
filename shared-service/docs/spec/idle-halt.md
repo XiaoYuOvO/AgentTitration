@@ -27,7 +27,7 @@ HALT 结果保留状态版本、模式和两板停止状态。成功结果要求
 
 无活动目标结果要求空目标字段。指定 PMOVE 的结果要求正目标编号、TERMINAL 阶段和原单元的终态码。解码器使用 PMOVE 的结果格式解析附带的原单元证据。其他普通目标的结果保持未支持。验收核对 HALT 成功与原单元执行量未知可同时成立、缺失原单元证据时拒绝结果，以及无活动目标的既有解码。
 
-`M1DeviceObservationSchema` 接受无活动 HALT、指定 PMOVE 的模拟停止确认和 RECOVER 终态。指定 PMOVE 的模拟停止确认要求两板 CONFIRMED、FAULT 模式和原单元 UNKNOWN 终态，保留原请求步数、发送步数和未知执行量。原因码沿用 AT1 的扩展边界。设备状态投影只使用成功且两板确认的无活动 HALT。RECOVER 作为原始事实保存，当前模式和运动许可由新鲜 SYSTEM 查询更新。
+`DeviceObservationSchema` 接受无活动 HALT、指定 PMOVE 的模拟停止确认和 RECOVER 终态。指定 PMOVE 的模拟停止确认要求两板 CONFIRMED、FAULT 模式和原单元 UNKNOWN 终态，保留原请求步数、发送步数和未知执行量。原因码沿用 AT1 的扩展边界。设备状态投影只使用成功且两板确认的无活动 HALT。RECOVER 作为原始事实保存，当前模式和运动许可由新鲜 SYSTEM 查询更新。
 
 ## UV 停止投影
 

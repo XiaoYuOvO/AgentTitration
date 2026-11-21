@@ -7,9 +7,9 @@ import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
 import { CounterSource, Effect, EvidenceBasis, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { M1DeviceObservationRecordSchema } from "../../../../contracts/src/device-observation.js";
+import { DeviceObservationRecordSchema } from "../../../../contracts/src/device-observation.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import { SimulationTaskEntitySchema } from "../../../../contracts/src/simulation-task.js";
@@ -32,7 +32,7 @@ export type CleanParallelInput = Pick<ActionContext, "task" | "device" | "invent
 export type CleanParallelFacts = Readonly<{ members: readonly [SavedPumpObservation, SavedPumpObservation]; group: SavedPumpObservation }>;
 export type CleanParallelTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string, string];
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Device }>, Extract<SimulationEntityChange, { entity_kind: EntityKind.Inventory }>] }>;
-const validFact = createValidator(M1DeviceObservationRecordSchema.properties.payload), validId = createValidator(Uuid);
+const validFact = createValidator(DeviceObservationRecordSchema.properties.payload), validId = createValidator(Uuid);
 const validTask = createValidator(SimulationTaskEntitySchema), validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
 function observation(saved: SavedPumpObservation, binding: PumpDispatchBinding) {
   const { event_id, ...fact } = saved.fact, checked = validFact(fact);
@@ -62,21 +62,21 @@ export function checkedParallelFacts(unit: CleanParallelUnit<CleanParallelProgre
   check(sameValue(group.result.payload.members, members), Code.InvalidFact); return members;
 }
 function known<const T>(value: T, event_id: string, version: number, basis = PhysicalBasis.CommandDerived) {
-  return { knowledge: PhysicalKnowledge.Known, value, basis, evidence_ids: [event_id], device_state_version: version, candidate: null, unknown_reason: null } as const;
+  return { knowledge: StateCertainty.Known, value, basis, evidence_ids: [event_id], device_state_version: version, candidate: null, unknown_reason: null } as const;
 }
 function projectPump(previous: ResourcePhysicalState, result: ReturnType<typeof member>, event_id: string, version: number): ResourcePhysicalState {
   const delta = result.payload.requested_steps, boardBasis = result.basis === EvidenceBasis.Board && previous.counter_source === CounterSource.Encoder ? PhysicalBasis.BoardReported : PhysicalBasis.CommandDerived;
   return { ...previous, resource_version: result.payload.resource_version,
-    position: previous.position.knowledge === PhysicalKnowledge.Known ? known(previous.position.value + delta, event_id, version) : previous.position,
-    board_position: previous.board_position.knowledge === PhysicalKnowledge.Known ? known(previous.board_position.value + delta, event_id, version, boardBasis) : previous.board_position,
+    position: previous.position.knowledge === StateCertainty.Known ? known(previous.position.value + delta, event_id, version) : previous.position,
+    board_position: previous.board_position.knowledge === StateCertainty.Known ? known(previous.board_position.value + delta, event_id, version, boardBasis) : previous.board_position,
     stopped: known(true, event_id, version) };
 }
 export function projectCleanParallel(before: SimulationDeviceEntity, current: SimulationDeviceEntity, members: ReturnType<typeof checkedParallelFacts>, facts: CleanParallelFacts): SimulationDeviceEntity {
-  const version = next(current.value.device_state_version), path = before.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known);
+  const version = next(current.value.device_state_version), path = before.value.liquid_path; check(path.knowledge === StateCertainty.Known);
   return { ...before, version: next(current.version), value: { ...before.value, device_state_version: version,
     resources: { ...before.value.resources, SYRINGE: projectPump(before.value.resources.SYRINGE, members[0], facts.members[0].fact.event_id, version),
       WATER: projectPump(before.value.resources.WATER, members[1], facts.members[1].fact.event_id, version) },
-    liquid_path: { ...path, version: next(current.value.liquid_path.version), knowledge: PhysicalKnowledge.Known,
+    liquid_path: { ...path, version: next(current.value.liquid_path.version), knowledge: StateCertainty.Known,
       syringe_contents: known({ volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null }, facts.members[0].fact.event_id, version),
       evidence_ids: [...new Set([...path.evidence_ids, ...facts.members.map(value => value.fact.event_id), facts.group.fact.event_id])] } } };
 }

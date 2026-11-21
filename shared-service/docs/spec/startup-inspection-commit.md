@@ -4,7 +4,7 @@
 
 本模块把[启动纯检查](<startup-inspection.md>)接入 Accepted 原子开始、就绪完成/交接及暂停。只替换任务，设备、液路、库存及预算原值保持。原生使能、可靠回零、ARM及服务驱动仍由后续增量接入，正式服务维持[七类装配](<runtime-dropwise-service.md>)。
 
-新增 StartupLifecycleOperation.Inspect=inspect 和 JournalEventType.StartupLifecycleCommitted=startup_lifecycle_committed。独立闭合 StartupInspectionCommit/Record 包含：
+新增 StartupLifecycleOperation.Inspect=inspect 和 JournalEventType.StartupLifecycleCommitted=startup_lifecycle_committed。独立闭合 StartupInspectionDraft/Record 包含：
 
 - task_id、action_id、operation_id 为必需关联字段；移除原生 unit、通信代次、Pico请求号及成员字段。
 - payload 保存 operation、device_id、expected_device_version、parent_node_id、pause_id、now_ms 及可空 action_result。

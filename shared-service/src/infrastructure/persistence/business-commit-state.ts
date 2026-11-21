@@ -6,16 +6,16 @@ export enum BusinessCommitPreparationStatus {
 import { WriteStatus, WriteRejectionCode } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../../contracts/src/inventory.js";
 import { createHash } from "node:crypto";
 import type { Static } from "@sinclair/typebox";
 import type { ActionResult } from "../../../../contracts/src/action-decision.js";
 import type { DeepReadonly } from "../../../../contracts/src/common.js";
-import { M1FactDraftSchema } from "../../../../contracts/src/device-observation.js";
+import { FactDraftSchema } from "../../../../contracts/src/device-observation.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft, SimulationValveEffectDraft, SimulationPumpEffectDraft, SimulationIntakePumpDraft, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft, SimulationValveEffectDraft, SimulationPumpEffectDraft, SimulationIntakePumpDraft, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -39,7 +39,7 @@ import { waterControlMatches } from "./business-water-control-matching.js";
 import { deviceBoundaryControlMatches } from "./business-shake-control-matching.js";
 import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
 import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/prepare-atomic-budget-revision.js";
-import type { TitrationBudgetRevisionCommit } from "../../../../contracts/src/titration-budget-revision.js";
+import type { TitrationBudgetRevisionDraft } from "../../../../contracts/src/titration-budget-revision.js";
 import { sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { VisionReadyLedger } from "./vision-ready-ledger.js";
@@ -50,7 +50,7 @@ import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-pro
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationFinalReviewResolutionCommit, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationFinalReviewResolutionDraft, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -72,11 +72,11 @@ import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
 import type { JournalBoundary } from "./journal-codec.js";
 
 import { validateBusinessCommit } from "./business-commit-validation.js";
-export const validateSimulationFact = createValidator(M1FactDraftSchema);
-export type DurableFactDraft = DeepReadonly<Static<typeof M1FactDraftSchema>>;
+export const validateSimulationFact = createValidator(FactDraftSchema);
+export type DurableFactDraft = DeepReadonly<Static<typeof FactDraftSchema>>;
 export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
 export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> | null }>;
-export type CommitSnapshot = Readonly<{ draft: SimulationBusinessCommit; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
+export type CommitSnapshot = Readonly<{ draft: SimulationBusinessDraft; content_hash: string; record_identity: BusinessRecordIdentity | null }>;
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
 export type EffectBefore = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
@@ -95,7 +95,7 @@ type AlreadyCommitted = Extract<CommitResult, { status: "already_committed" }>;
 export type PreparedBusinessCommit = Readonly<{
   status: BusinessCommitPreparationStatus.Ready;
   record_identity: BusinessRecordIdentity | null;
-  record_draft: { event_type: SimulationBusinessCommit["event_type"]; correlation: SimulationBusinessCommit["correlation"]; payload: object };
+  record_draft: { event_type: SimulationBusinessDraft["event_type"]; correlation: SimulationBusinessDraft["correlation"]; payload: object };
   publish: (receipt: DurableReceipt) => void;
 }>;
 
@@ -130,14 +130,14 @@ function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: s
   if (entity.entity_kind === EntityKind.Task) return taskReferencesMatch(entity, task_id, result);
   return entity.entity_id === (entity.entity_kind === EntityKind.Device ? entity.value.device_id : entity.value.source_id);
 }
-function isFinalReviewStart(draft: SimulationBusinessCommit): draft is TitrationFinalReviewStartCommit {
+function isFinalReviewStart(draft: SimulationBusinessDraft): draft is TitrationFinalReviewStartDraft {
   return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.BeginFinalReview;
 }
-function isCompletedFinalReview(draft: SimulationBusinessCommit): draft is TitrationFinalReviewResolutionCommit {
+function isCompletedFinalReview(draft: SimulationBusinessDraft): draft is TitrationFinalReviewResolutionDraft {
   return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview
     && draft.payload.outcome === FinalReviewOutcome.Completed;
 }
-function isDeviceEffect(draft: SimulationBusinessCommit): draft is SimulationEffectDraft {
+function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === TaskCommitOperation.Advance
     && (draft.payload.phase === EffectCommitPhase.Reserve || draft.payload.phase === EffectCommitPhase.Settle);
 }
@@ -278,13 +278,13 @@ export class BusinessCommitState {
     if (prior.content_hash !== content_hash) return reject(WriteRejectionCode.IdentityConflict, "Commit ID already has different content.");
     return { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt };
   }
-  private settlementConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private settlementConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.settlement_keys.some((key) => this.settlements.has(key) || this.startupLedger.has(key) || this.visionLedger.has(key) || this.segmentLedger.has(key) || this.refillLedger.has(key))) {
       return reject(WriteRejectionCode.IdentityConflict, "Settlement identity already committed.");
     }
     return null;
   }
-  private replacementConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private replacementConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     const keys = new Set<string>();
     const result = "action_result" in draft.payload ? draft.payload.action_result : null;
     for (const change of draft.changes) {
@@ -302,26 +302,26 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private simulationLiquidConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private simulationLiquidConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type !== JournalEventType.SimulationLiquidReset) return null;
     if (this.simulationLiquidGenerations.has(simulationLiquidGenerationKey(draft)) || !simulationLiquidResetMatches(this.entities, this.unfinishedTaskIds(), draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Simulation liquid reset does not match its current session and entities.");
     }
     return null;
   }
-  private waterLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private waterLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.WaterLifecycleCommitted && !waterLifecycleMatches({ entities: this.entities, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Water lifecycle does not match its current entities or position anchor.");
     }
     return null;
   }
-  private addLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private addLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.AddLifecycleCommitted && !addLifecycleMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Add lifecycle does not match its current task, device and source inventory.");
     }
     return null;
   }
-  private pumpConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private pumpConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isCleanParallelEffect(draft) && !cleanParallelEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean parallel effect does not match its durable reservation and facts.");
     }
@@ -333,50 +333,50 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private shakeCompletionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private shakeCompletionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.ShakeLifecycleCommitted && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Shake completion does not match the final durable return and current entities.");
     }
     return null;
   }
-  private cleanCompletionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private cleanCompletionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isCleanCompletion(draft) && !cleanCompletionMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean completion does not match the current task and device.");
     }
     return null;
   }
-  private cleanCycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private cleanCycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isCleanCycle(draft) && !cleanCycleMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean cycle does not match its current task, device and source inventory.");
     }
     return null;
   }
-  private dropwiseLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private dropwiseLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && !dropwiseLifecycleMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Dropwise lifecycle does not match the current task, device and source inventory.");
     }
     return null;
   }
-  private startupLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private startupLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.StartupLifecycleCommitted && !this.startupLedger.matches(this.entities, this.facts, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Startup lifecycle does not match the current entities, original reservation and durable facts.");
     }
     return null;
   }
-  private titrationLifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private titrationLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && !titrationLifecycleMatches({ entities: this.entities, facts: this.facts, windows: this.visionLedger, segments: this.segmentLedger, refills: this.refillLedger, anchors: this.positionAnchors }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Titration lifecycle does not match the current task, device, inventory and fixed resources.");
     }
     return null;
   }
-  private segmentConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private segmentConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isTitrationSegmentEffect(draft) && this.refillLedger.read(draft.payload.request.request_id) !== null)
       return reject(WriteRejectionCode.IdentityConflict, "Finite segment request is already registered for refill.");
     if (isTitrationSegmentEffect(draft) && !this.segmentLedger.matches({ entities: this.entities, facts: this.facts, windows: this.visionLedger }, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Finite segment does not match its private window, reservation and durable facts.");
     return null;
   }
-  private lifecycleConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private lifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (draft.event_type === JournalEventType.TaskControlCommitted && draft.payload.operation === TaskCommitOperation.Lock) {
       return taskFaultMatches(this.entities, this.facts, draft) ? null
         : reject(WriteRejectionCode.IdentityConflict, "Task lock does not match the registered operation and durable terminal fact.");
@@ -391,7 +391,7 @@ export class BusinessCommitState {
       return reject(WriteRejectionCode.IdentityConflict, "Task control does not match the current action and durable evidence.");
     return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
   }
-  private budgetRevisionMatches(draft: TitrationBudgetRevisionCommit): boolean {
+  private budgetRevisionMatches(draft: TitrationBudgetRevisionDraft): boolean {
     const { input, device_id, expected_device_version, new_pause_id, now_ms } = draft.payload;
     const task = this.readTask(input.task_id), device = this.readDevice(device_id);
     const binding = this.visionLedger.readLatest(input.task_id)?.ready.binding;
@@ -408,7 +408,7 @@ export class BusinessCommitState {
       return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, identity));
     } catch { return false; }
   }
-  private domainConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private domainConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Clean wait does not match its original deadline and current dependencies.");
     }
@@ -438,7 +438,7 @@ export class BusinessCommitState {
     }
     return this.lifecycleConflict(draft);
   }
-  private versionConflict(draft: SimulationBusinessCommit): CommitRejection | null {
+  private versionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized;
     for (const change of draft.changes) {
       const current = this.entities.get(entityKey(change));
@@ -496,7 +496,7 @@ export class BusinessCommitState {
     }
   }
 
-  private publishVisionIndexes(draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
+  private publishVisionIndexes(draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     this.segmentLedger.remember(this.entities, this.visionLedger, draft, receipt);
     this.refillLedger.remember(draft, receipt);
     if (draft.event_type === JournalEventType.VisionContextCommitted) this.visionLedger.rememberWindow(draft, receipt);
@@ -507,7 +507,7 @@ export class BusinessCommitState {
     if (isCompletedFinalReview(draft)) this.visionLedger.rememberEndpoint(draft, receipt);
   }
 
-  private publishReconciliationBasis(draft: SimulationBusinessCommit, entities: ReadonlyMap<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {
+  private publishReconciliationBasis(draft: SimulationBusinessDraft, entities: ReadonlyMap<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {
     if (draft.event_type === JournalEventType.SimulationInitialized) this.reconciliation.initialize(draft.payload.snapshot);
     this.reconciliation.remember(entities, receipt);
   }
@@ -537,7 +537,7 @@ export class BusinessCommitState {
       const entity = change.replacement;
       if (!validEvidence(entity.value)) return false;
       if (entity.entity_kind === EntityKind.Device) return true;
-      return entity.value.knowledge !== PhysicalKnowledge.Known || (entity.value.basis === PhysicalBasis.OperatorDeclared
+      return entity.value.knowledge !== StateCertainty.Known || (entity.value.basis === PhysicalBasis.OperatorDeclared
         && entity.value.evidence_ids.includes(declaration));
     });
   }

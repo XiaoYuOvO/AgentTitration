@@ -4,7 +4,7 @@ import { PhysicalUnknownReason } from "../../../contracts/src/physical-state.js"
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CommunicationState, CounterSource } from "../../../contracts/src/device-results.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FactDraft } from "../../../contracts/src/journal.js";
 import { singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationEffectDraft, SimulationInitializationDraft } from "../../../contracts/src/simulation-commit.js";
-import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { BusinessCommitState } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
@@ -34,7 +34,7 @@ const instance = fixtureId(801), generation = fixtureId(304);
 const execution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };
 function scenario() {
   const base = createActionContext(), declaration = fixtureId(205);
-  const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
+  const known = <T>(value: T) => ({ knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
     evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
   const device = { ...base.device, version: 1 as const, value: { ...base.device.value, protocol_state_version: 4,
     comm_state: CommunicationState.Synced as const, communication_generation: generation, armed: known(true), mode: MotionMode.Idle as const,
@@ -42,11 +42,11 @@ function scenario() {
       position: known(0), board_position: known(0), counter_source: CounterSource.Command as const, stopped: known(true) } },
     capabilities: { ...base.device.value.capabilities, UV: known(true) } } };
   const inventory = base.inventories.find((entry) => entry.entity_id === base.task.value.snapshot.bindings.uv_pump);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Missing UV inventory.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Missing UV inventory.");
   const inventoryValue = inventory.value;
   const action = { action: ActionType.Uv, volume_ml: 0.00875 } as const;
   const calibration = base.task.value.snapshot.calibrations.UV;
-  const task: Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskAccepted }>["changes"][0]["replacement"] = {
+  const task: Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskAccepted }>["changes"][0]["replacement"] = {
     ...base.task, version: 1, value: { ...base.task.value, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1,
       progress_seq: 0, action_index: 0, progress: null, pause: null, inflight_unit: null, started_at: null, finished_at: null, cancel_intent: false,
       plan: { move_list: [action], initial_volumes_ml: {} }, budgets: [{ action_id: fixtureId(201), action_index: 0,
@@ -58,7 +58,7 @@ function scenario() {
     changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: 0, replacement: device },
       ...base.inventories.map((entry) => ({ entity_kind: EntityKind.Inventory as const, entity_id: entry.entity_id,
         expected_version: 0 as const, replacement: { ...entry, version: 1 as const } }))] };
-  const acceptance: TaskBusinessCommit = { event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(602),
+  const acceptance: TaskBusinessDraft = { event_type: JournalEventType.TaskAccepted, commit_id: fixtureId(602),
     correlation: { task_id: task.entity_id, operation_id: fixtureId(603) }, input_event_ids: [], settlement_keys: [],
     changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: 0, replacement: task }],
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [action] } } };
@@ -69,7 +69,7 @@ function scenario() {
   if (unit.kind !== ExecutionUnitKind.Device || unit.next_progress.action !== ActionType.Uv) throw new Error("Expected UV device unit.");
   const pumpProgress = unit.next_progress;
   const correlation = { task_id: task.entity_id, action_id: fixtureId(201), unit_id: execution.unit_id, operation_id: execution.operation_id };
-  const unconfirmed = <T>(physical: ReturnType<typeof known<T>>) => ({ knowledge: PhysicalKnowledge.Unknown as const, value: null, basis: null,
+  const unconfirmed = <T>(physical: ReturnType<typeof known<T>>) => ({ knowledge: StateCertainty.Unknown as const, value: null, basis: null,
     evidence_ids: [] as string[], device_state_version: 2, unknown_reason: PhysicalUnknownReason.OperationUnknown as const,
     candidate: { value: physical.value, basis: physical.basis, evidence_ids: physical.evidence_ids, device_state_version: 1 } });
   const reserve: SimulationEffectDraft = { event_type: JournalEventType.EffectCommitted, commit_id: fixtureId(604), correlation,

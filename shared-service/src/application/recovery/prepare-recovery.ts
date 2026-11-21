@@ -1,3 +1,4 @@
+import type { RecoveryInput } from "../../../../contracts/src/recovery-input.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { recoverDevice } from "./device-recovery.js";
@@ -5,7 +6,7 @@ import { interruptTask, recoverInventory } from "./entity-recovery.js";
 import { RecoveryContext, sortRecoveryEntities } from "./recovery-context.js";
 import type { RecoveryCandidate } from "./recovery-types.js";
 
-export function prepareSimulationRecovery(input: unknown): RecoveryCandidate {
+export function prepareSimulationRecovery(input: RecoveryInput): RecoveryCandidate {
   const context = RecoveryContext.create(input), { source } = context;
   const unresolved_operation_ids = context.unresolvedOperations();
   const device = recoverDevice(source.device, source.recovery_event_id, unresolved_operation_ids);

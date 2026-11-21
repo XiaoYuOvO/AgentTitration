@@ -6,11 +6,11 @@ import { createSimulationJournalCodec } from "../../src/infrastructure/persisten
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { CandidatePreparationStatus } from "../../src/infrastructure/persistence/candidate-file.js";
-import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
+import { prepareTailQuarantine } from "../../src/infrastructure/persistence/tail-quarantine.js";
 import { prepareTailPublication, prepareCompletePublication, publishRecoveryPublication } from "../../src/infrastructure/persistence/tail-publication.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { recoveryCommitFixture } from "../fixtures/recovery-commit.js";
@@ -24,7 +24,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const env = await createHttpCliRuntime();
     runtime = env;
     const submitted = await env.http("POST", "tasks", { ...env.plan, mock: true, confirm: true,
-      request_id: randomUUID(), service_instance_id: env.service_instance_id }, ClientPurpose.Management, TaskSubmitResponseSchema);
+      request_id: randomUUID(), service_instance_id: env.service_instance_id }, ClientPurpose.Management, ApiWriteResponseSchema);
     const task_id = submitted.value.data?.task_id;
     if (typeof task_id !== "string") throw new Error("受理未返回任务身份。");
     await env.application.drain();
@@ -45,7 +45,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const originalManifest = await readFile(join(env.runtime_directory, "journal/manifest.json"));
     const operations = [...env.native_operations], tornReader = new PublishedJournalReader(env.journal_files, 2);
     expect((await tornReader.read()).status).toBe("incomplete_tail");
-    const prepared = await prepareTailIsolation(tornReader, env.journal_files, { evidence_id, tail_path, replacement_path });
+    const prepared = await prepareTailQuarantine(tornReader, env.journal_files, { evidence_id, tail_path, replacement_path });
     if (prepared.status !== CandidatePreparationStatus.Prepared || !prepared.replacement) throw new Error(JSON.stringify(prepared));
     expect(await readFile(join(env.runtime_directory, replacement_path))).toEqual(original);
     expect(await readFile(join(env.runtime_directory, tail_path))).toEqual(tail);
@@ -92,7 +92,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
         service_instance_id: randomUUID(), segment_id: targetSegment, initial_offset: 0, last_durable_boundary: previous,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: replay.recoverySource() });
       expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 1 });
-      const isolated = await writer.recordTailIsolation(evidence_id);
+      const isolated = await writer.recordTailQuarantine(evidence_id);
       expect(isolated).toMatchObject({ status: "durable", receipt: { record_seq: previous.record_seq + 1, segment_id: targetSegment } });
       expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 0 });
       expect(writer.readDevice(device.entity_id)).toEqual(device);
@@ -103,7 +103,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(candidate.changes[0]?.replacement.value).toMatchObject({ communication_generation: null,
         resources: { UV: { position: { knowledge: "unknown", candidate: { value: 500 } } } } });
       expect(await writer.commit(draft)).toMatchObject({ status: "durable", receipt: { event_id: candidate.recovery_event_id, segment_id: targetSegment } });
-      expect(await writer.recordTailIsolation(evidence_id)).toEqual(isolated);
+      expect(await writer.recordTailQuarantine(evidence_id)).toEqual(isolated);
       expect(writer.status().recovery_pending).toBe(false);
       expect(replay.readDevice(device.entity_id)).toEqual(device);
       expect(env.writer.readDevice(device.entity_id)).toEqual(device);

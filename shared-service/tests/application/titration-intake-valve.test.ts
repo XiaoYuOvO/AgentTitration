@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationIntakeValveContext } from "../../src/application/actions/titration-intake-valve-context.js";
 import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
@@ -39,8 +39,8 @@ describe("滴定来源取液阀候选", () => {
       settle_ms: input.task.value.snapshot.actions.transfer_valve!.settle_ms } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Source, pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.Valve, pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
-      valve: { output_us: { knowledge: PhysicalKnowledge.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown } } });
+    expect(pending.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown,
+      valve: { output_us: { knowledge: StateCertainty.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown } } });
     expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(6600)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: TitrationStage.Aspirate, node_index: parent.node_index + 1, pending_unit_id: null,

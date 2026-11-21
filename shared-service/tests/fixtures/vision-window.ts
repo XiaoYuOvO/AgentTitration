@@ -3,7 +3,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { SavedVisionReady } from "../../../contracts/src/vision-ready-observation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
-import type { VisionWindowCommit, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
+import type { VisionWindowDraft, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
@@ -37,7 +37,7 @@ export async function restoreVisionWindowFixture(seed: VisionObservationSeed) {
   const env = await restoreVisionObservationJournal(seed);
   return { ...env, ...await recordVisionWindowReady(env) };
 }
-export function visionWindowRecord(env: VisionObservationJournal, draft: VisionWindowCommit) {
+export function visionWindowRecord(env: VisionObservationJournal, draft: VisionWindowDraft) {
   const boundary = env.writer.status().last_durable_boundary;
   if (!boundary) throw new Error("Durable vision prefix required.");
   const { event_type, correlation, payload, ...fields } = draft;

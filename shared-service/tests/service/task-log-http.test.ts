@@ -5,7 +5,7 @@ import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-re
 import { TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { M1FactDraftSchema } from "../../../contracts/src/device-observation.js";
+import { FactDraftSchema } from "../../../contracts/src/device-observation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -82,7 +82,7 @@ describe("任务日志应用与HTTP分页", () => {
   it("写入器刷盘前与同步失败后均保持原durable_offset", async () => {
     const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
       service_instance_id: env.first.record.service_instance_id, segment_id: env.first.record.segment_id, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1 });
-    const entered = gate(), released = gate(), checked = createValidator(M1FactDraftSchema)({ event_type: JournalEventType.DeviceObservation,
+    const entered = gate(), released = gate(), checked = createValidator(FactDraftSchema)({ event_type: JournalEventType.DeviceObservation,
       correlation: env.first.record.correlation, payload: env.first.record.payload });
     if (!checked.valid) throw new Error("Fact draft required."); const draft = checked.value;
     files.beforeSync = async () => { entered.release(); await released.promise; };

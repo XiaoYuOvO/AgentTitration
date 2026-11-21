@@ -2,24 +2,23 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SavedVisionReady } from "../../../../contracts/src/vision-ready-observation.js";
-import { ResumeVisionWindowCommitSchema, ResumeVisionWindowIdentitySchema, VisionContextOperation, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { ResumeVisionWindowCommit, ResumeVisionWindowIdentity, VisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
+import { ResumeVisionWindowDraftSchema, VisionContextOperation, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
+import type { ResumeVisionWindowDraft, ResumeVisionWindowIdentity, VisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TitrationVisionContext, requireVision, TitrationVisionErrorCode as Code } from "../actions/titration-vision-context.js";
 import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
 import { nextTitrationIntakeVersion as next, titrationIntakeTimestamp } from "./titration-intake-context.js";
 
-const validIdentity = createValidator(ResumeVisionWindowIdentitySchema), validCommit = createValidator(ResumeVisionWindowCommitSchema);
-export function isResumeVisionWindow(draft: VisionWindowCommit): draft is ResumeVisionWindowCommit {
+const validCommit = createValidator(ResumeVisionWindowDraftSchema);
+export function isResumeVisionWindow(draft: VisionWindowDraft): draft is ResumeVisionWindowDraft {
   return draft.payload.operation === VisionContextOperation.ResumeWindow;
 }
-export function savedResumeWindowIdentity({ commit_id, correlation, payload }: ResumeVisionWindowCommit): ResumeVisionWindowIdentity {
+export function savedResumeWindowIdentity({ commit_id, correlation, payload }: ResumeVisionWindowDraft): ResumeVisionWindowIdentity {
   const { operation_id, purpose, session_id, request_id } = correlation;
   const { input, dose_epoch, now_ms } = payload;
   return { commit_id, operation_id, purpose, session_id, request_id, input, dose_epoch, now_ms };
 }
-export function prepareTitrationResumeWindow(current: TitrationVisionInput, saved: SavedVisionReady, identity: ResumeVisionWindowIdentity): ResumeVisionWindowCommit {
-  requireVision(validIdentity(identity).valid, Code.InvalidInput);
+export function prepareTitrationResumeWindow(current: TitrationVisionInput, saved: SavedVisionReady, identity: ResumeVisionWindowIdentity): ResumeVisionWindowDraft {
   const { commit_id, operation_id, purpose, session_id, request_id, input, dose_epoch, now_ms } = identity;
   const context = TitrationVisionContext.create(current), { task, progress } = context;
   const { status, pause, task_version, plan_revision, progress_seq } = task.value;

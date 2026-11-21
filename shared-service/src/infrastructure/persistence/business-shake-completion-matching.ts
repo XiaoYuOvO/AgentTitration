@@ -1,7 +1,7 @@
 import { ShakeStage } from "../../../../contracts/src/action-progress.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import type { ShakeCompletionCommit } from "../../../../contracts/src/shake-completion-commit.js";
+import type { ShakeCompletionDraft } from "../../../../contracts/src/shake-completion-commit.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { completeShakeTaskCommit } from "../../application/tasks/shake-completion.js";
@@ -22,7 +22,7 @@ function finalReturn(state: State, anchor: PositionAnchor): boolean {
   const parent = reserved.position_before?.task.value.progress;
   return parent?.action === ActionType.Shake && parent.stage === ShakeStage.Return;
 }
-export function shakeCompletionMatches(state: State, draft: ShakeCompletionCommit): boolean {
+export function shakeCompletionMatches(state: State, draft: ShakeCompletionDraft): boolean {
   try {
     const task = state.entities.get(`task/${draft.changes[0].entity_id}`), device = state.entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;

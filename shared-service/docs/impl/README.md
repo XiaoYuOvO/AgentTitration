@@ -103,7 +103,7 @@ M1-G0 与[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)已通过。正式独�
 - [用途凭据](<../../src/service/credentials.ts>)和[请求登记](<../../src/service/request-admission.ts>)处理轮换、撤销、同键查重与冲突。
 - [发现生命周期](<discovery-publication.md>)私存实例内容，经同一源句柄核对后发布或撤销。[旧发现退役](<stale-discovery-retirement.md>)在新持有者验证身份后保留旧字节，再允许新实例发布。内容变化时保留入口，结果不明时停止启动。
 - [发现读取](<../../src/infrastructure/client/discovery.ts>)和[认证客户端](<../../src/infrastructure/client/http-client.ts>)核对目录与实例身份，并为响应体保留总截止时间。写请求失败后不自动重投。
-- [HTTP 工厂](<../../src/service/m1-http-service.ts>)监听 127.0.0.1，接入 6 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
+- [HTTP 工厂](<../../src/service/http-service.ts>)监听 127.0.0.1，接入 6 个认证路由。用途门禁先于请求体校验，路由委托同一服务应用。服务查询按当前主体投影能力。
 - [本地客户端](<../../src/infrastructure/client/local-service-client.ts>)只读查询 Win32 目录身份，在内部读取 management 凭据。[CLI](<../../src/cli.ts>)提供初始化、恢复服务启动、服务状态、计划预览、提交、任务状态、任务日志及请求状态命令。
 
 ## HTTP 与 CLI 装配

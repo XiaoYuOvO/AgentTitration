@@ -3,7 +3,7 @@ import { AddProgressSchema, AddStage } from "../../../../contracts/src/action-pr
 import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress, DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
@@ -46,7 +46,7 @@ export class CleanPositionContext {
   }
   decide(): CleanPositionDecision {
     const contents = this.device.value.liquid_path.syringe_contents;
-    if (contents.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0 || handlers[this.stage].unknown(this)) return this.pause(PauseReason.DeviceUnknown);
+    if (contents.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0 || handlers[this.stage].unknown(this)) return this.pause(PauseReason.DeviceUnknown);
     if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
     return handlers[this.stage].next(this);
   }
@@ -94,7 +94,7 @@ class LiftAfterHandler extends MotionHandler {
     return parallelPumpDependencyVersions(device, context.progress.dependency_versions.sources);
   }
   override unknown(context: CleanPositionContext): boolean {
-    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown);
+    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown);
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
     if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
@@ -108,8 +108,8 @@ class DoneHandler extends CleanPositionHandler {
   }
   override unknown(context: CleanPositionContext): boolean {
     const z = context.device.value.resources.Z;
-    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown)
-      || z.position.knowledge === PhysicalKnowledge.Unknown || z.stopped.knowledge === PhysicalKnowledge.Unknown;
+    return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown)
+      || z.position.knowledge === StateCertainty.Unknown || z.stopped.knowledge === StateCertainty.Unknown;
   }
   override next(context: CleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;

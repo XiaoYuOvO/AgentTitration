@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { DropwiseInspectionError, initialDropwiseProgress } from "../../src/application/actions/dropwise-inspection-context.js";
@@ -46,7 +46,7 @@ describe("滴加启动与检查候选", () => {
     const task = prepareDropwiseInspectionCommit(input, dropwiseInspectionIdentity()).changes[0].replacement;
     expect(task.value).toMatchObject({ status: TaskStatus.Paused, progress: { stage: DropwiseStage.Inspect, node_index: 0 }, pause: { reason: PauseReason.DeviceUnknown,
       locked: true, required_items: [], reconciliation_id: null, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] } });
-    expect(task.value.budgets).toEqual(base.task.value.budgets); expect(input.device.value.liquid_path.knowledge).toBe(unknown ? PhysicalKnowledge.Unknown : PhysicalKnowledge.Known);
+    expect(task.value.budgets).toEqual(base.task.value.budgets); expect(input.device.value.liquid_path.knowledge).toBe(unknown ? StateCertainty.Unknown : StateCertainty.Known);
   });
   it("非入口、预算占用、取消、旧时间及错误身份阻止构造", () => {
     const input = createDropwiseInspectionInput(), identity = dropwiseInspectionIdentity(), original = input.task.value;

@@ -25,8 +25,8 @@ it.each([{ contents: "0", position: 0, intake: true }, { contents: "1151", posit
       expect(ready.task.value.progress).toMatchObject({ stage: TitrationStage.Vision, transfer_progress: { stage: TransferStage.Done },
         used_steps: "0", reserved_steps: "0" });
       const window = env.writer.readLatestVisionWindow(initial.entity_id);
-      expect(window?.draft.payload.binding.binding_id).toBe(ready.binding_id);
-      expect(ready.session.connectedBinding(ready.binding_id)).toEqual(window?.draft.payload.binding);
+      expect(window?.commit.payload.binding.binding_id).toBe(ready.binding_id);
+      expect(ready.session.connectedBinding(ready.binding_id)).toEqual(window?.commit.payload.binding);
       expect(vision.deliveries()).toHaveLength(1);
       expect(vision.deliveries()[0]?.binding.action_id).toBe(action_id);
       expect(env.writer.readLatestVisionReady(initial.entity_id)?.receipt.record_seq).toBeLessThan(window!.receipt.record_seq);

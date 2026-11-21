@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { WaterStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -35,13 +35,13 @@ function context(total = 100, delivered = 0): ActionContext {
   return { ...raw, now_ms: 3000, task: { ...task, value: { ...task.value, progress: parent } } };
 }
 function volume(input: ActionContext, numerator: string, denominator = "1"): ActionContext {
-  const path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known contents unavailable.");
+  const path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known contents unavailable.");
   return { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...path,
     syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator, denominator } } } } } } };
 }
 function completed(input = context(100, 100)): ActionContext {
   const z = input.device.value.resources.Z, parent = input.task.value.progress;
-  if (z.position.knowledge !== PhysicalKnowledge.Known || parent?.action !== ActionType.Water || parent.completed) throw new Error("Water completion unavailable.");
+  if (z.position.knowledge !== StateCertainty.Known || parent?.action !== ActionType.Water || parent.completed) throw new Error("Water completion unavailable.");
   const device = { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources, Z: { ...z, position: { ...z.position, value: 0 } } } } };
   return { ...input, device, task: { ...input.task, value: { ...input.task.value, progress: { ...parent, dependency_versions: positionDependencyVersions(device) } } } };
 }
@@ -89,12 +89,12 @@ describe("加水余液批次与完成候选", () => {
     expect(input).toEqual(before);
   });
   it("预算占用、错误来源、未知内容及错误子身份均拒绝", () => {
-    const base = context(), path = base.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    const base = context(), path = base.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     expectError(() => prepared({ ...base, task: { ...base.task, value: { ...base.task.value, budgets: base.task.value.budgets.map(budget => ({ ...budget, reserved_steps: "1" })) } } }), Code.InvalidState);
     expectError(() => prepared({ ...base, device: { ...base.device, value: { ...base.device.value, liquid_path: { ...path,
       syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, source_id: fixtureId(44) } } } } } }), Code.PreconditionFailed);
-    expectError(() => prepared({ ...base, device: { ...base.device, value: { ...base.device.value, liquid_path: { ...path, knowledge: PhysicalKnowledge.Unknown,
-      syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: base.device.value.device_state_version,
+    expectError(() => prepared({ ...base, device: { ...base.device, value: { ...base.device.value, liquid_path: { ...path, knowledge: StateCertainty.Unknown,
+      syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: base.device.value.device_state_version,
         unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: null } } } } }), Code.PreconditionFailed);
     expectError(() => prepareWaterBatch(base, "invalid"), Code.InvalidIdentity);
     expectError(() => prepareWaterBatch(base, base.task.value.progress!.node_id), Code.InvalidIdentity);
@@ -102,7 +102,7 @@ describe("加水余液批次与完成候选", () => {
   it("有可信余量但当前方向无行程时拒绝准备", () => {
     const base = context(), pump = base.device.value.resources.SYRINGE;
     const position = pump.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     expectError(() => prepared({ ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       SYRINGE: { ...pump, position: { ...position, value: base.task.value.snapshot.resource_profiles.SYRINGE.min_position } } } } } }), Code.PreconditionFailed);
   });

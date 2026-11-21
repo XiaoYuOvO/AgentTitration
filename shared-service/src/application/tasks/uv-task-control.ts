@@ -7,18 +7,18 @@ import type { Correlation } from "../../../../contracts/src/journal.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTask, SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import type { WaitTaskControlOperation } from "../../../../contracts/src/wait-task-control.js";
+import type { TaskControlOperation } from "../../../../contracts/src/task-control.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "./local-task-context.js";
 import { nextUvVersion } from "./uv-task-reserve.js";
 
-export type UvControlOperation = Extract<LocalTaskOperation, { kind: WaitTaskControlOperation }>;
-export type UvControlCommit = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+export type UvControlOperation = Extract<LocalTaskOperation, { kind: TaskControlOperation }>;
+export type UvControlCommit = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 const validateId = createValidator(Uuid);
 
 function manualPause(pause: TaskPause | null, action_id: string): pause is NonNullable<TaskPause> {
@@ -50,8 +50,8 @@ function settledPause(task: SimulationTask, action_id: string, allowed: TaskAllo
 }
 
 type State = Pick<SimulationTask, "status" | "pause" | "cancel_intent" | "finished_at">;
-type OperationOf<K extends WaitTaskControlOperation> = Extract<UvControlOperation, { kind: K }>;
-abstract class UvControlHandler<K extends WaitTaskControlOperation> {
+type OperationOf<K extends TaskControlOperation> = Extract<UvControlOperation, { kind: K }>;
+abstract class UvControlHandler<K extends TaskControlOperation> {
   abstract next(task: SimulationTask, action_id: string, now: string, operation: OperationOf<K>): State;
 }
 class PauseHandler extends UvControlHandler<TaskCommitOperation.Pause> {
@@ -78,10 +78,10 @@ class CancelHandler extends UvControlHandler<TaskCommitOperation.Cancel> {
     return { status: TaskStatus.Cancelling, pause: null, cancel_intent: true, finished_at: null };
   }
 }
-const handlers: { readonly [K in WaitTaskControlOperation]: UvControlHandler<K> } = Object.freeze({
+const handlers: { readonly [K in TaskControlOperation]: UvControlHandler<K> } = Object.freeze({
   [TaskCommitOperation.Pause]: new PauseHandler(), [TaskCommitOperation.Resume]: new ResumeHandler(), [TaskCommitOperation.Cancel]: new CancelHandler(),
 });
-function dispatch<K extends WaitTaskControlOperation>(kind: K, task: SimulationTask, action_id: string, now: string, operation: OperationOf<K>): State {
+function dispatch<K extends TaskControlOperation>(kind: K, task: SimulationTask, action_id: string, now: string, operation: OperationOf<K>): State {
   return handlers[kind].next(task, action_id, now, operation);
 }
 

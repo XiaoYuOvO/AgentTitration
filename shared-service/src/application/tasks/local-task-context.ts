@@ -1,11 +1,12 @@
-import { ActionDecisionKind, createNonVisualDecisionValidator } from "../../../../contracts/src/action-decision.js";
+import { ActionDecisionKind, decisionProgress } from "../../../../contracts/src/action-decision.js";
 import type { DoneDecision, WaitDecision } from "../../../../contracts/src/action-decision.js";
 import { WaitProgressSchema, WaitStage } from "../../../../contracts/src/action-progress.js";
 import type { ActionProgress, WaitProgress } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionOf } from "../../../../contracts/src/plan.js";
 import type { SimulationTask, SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { LocalTaskOperationSchema } from "../../../../contracts/src/task-runtime-schema.js";
+import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
+import { Uuid } from "../../../../contracts/src/common.js";
 import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -29,9 +30,13 @@ export function checkLocal(condition: boolean, code: LocalTaskTransitionErrorCod
 export function validLocalTime(value: number): boolean {
   return Number.isSafeInteger(value) && value >= -62_167_219_200_000 && value <= 253_402_300_799_999;
 }
-const validateOperation = createValidator(LocalTaskOperationSchema);
+const validId = createValidator(Uuid);
+function validOperation(operation: LocalTaskOperation): boolean {
+  if (operation.kind === TaskCommitOperation.Advance) return validId(operation.node_id).valid;
+  return Number.isSafeInteger(operation.expected_task_version) && operation.expected_task_version >= 1
+    && (operation.kind !== TaskCommitOperation.Pause || validId(operation.pause_id).valid);
+}
 const validateProgress = createValidator(WaitProgressSchema);
-const validateDecision = createNonVisualDecisionValidator();
 const E = LocalTaskTransitionErrorCode;
 function isWaitProgress(progress: ActionProgress): progress is WaitProgress { return progress.action === ActionType.Wait; }
 
@@ -67,7 +72,7 @@ export class LocalTaskContext {
     checkLocal(task.progress === null || (task.progress.action === action.action && task.progress.action_id === action_id
       && task.progress.action_index === task.action_index), E.InvalidTask);
     checkLocal(task.pause === null || task.pause.action_id === action_id, E.InvalidTask);
-    checkLocal(validateOperation(operation).valid, E.InvalidOperation);
+    checkLocal(validOperation(operation), E.InvalidOperation);
     const now = checkTimes(task, input.now_ms);
     return new LocalTaskContext(immutableActionContext(input, entity), immutableCopy(operation), fixed, entity, action_id, now);
   }
@@ -116,11 +121,11 @@ export class WaitAdvanceContext {
 
   decide(): WaitDecision | DoneDecision {
     const decision = this.command.next(this.action, this.progress, this.local.input), input = this.progress;
-    checkLocal(validateDecision(decision).valid && (decision.kind === ActionDecisionKind.Wait || decision.kind === ActionDecisionKind.Done), E.InvalidDecision);
+    checkLocal(decision.kind === ActionDecisionKind.Wait || decision.kind === ActionDecisionKind.Done, E.InvalidDecision);
     const expected: WaitProgress = decision.kind === ActionDecisionKind.Wait
       ? { ...input, deadline_at: decision.deadline_at }
       : { ...input, node_index: input.node_index + 1, stage: WaitStage.Done, completed: true };
-    checkLocal(sameValue(decision.next_progress, expected), E.InvalidDecision);
+    checkLocal(sameValue(decisionProgress(decision), expected), E.InvalidDecision);
     if (decision.kind === ActionDecisionKind.Wait) {
       checkLocal(validLocalTime(Date.parse(decision.deadline_at)) && Date.parse(decision.deadline_at) > this.local.input.now_ms
         && (input.deadline_at === null || input.deadline_at === decision.deadline_at), E.InvalidDecision);

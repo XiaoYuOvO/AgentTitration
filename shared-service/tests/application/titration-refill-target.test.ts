@@ -5,13 +5,13 @@ import { TransferDirection, TransferLocationKind, TransferStage } from "../../..
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationBusinessDraftSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft, SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { TitrationLifecycleOperation, TitrationTargetCommitSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationTargetCommit } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationLifecycleOperation, TitrationTargetDraftSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationTargetDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationDispenseValveContext } from "../../src/application/actions/titration-dispense-valve-context.js";
@@ -42,15 +42,15 @@ import type { VisionWindowIdentity } from "../../../contracts/src/vision-window-
 import { replayVisionObservation, visionObservationGate, visionObservationViews } from "../fixtures/vision-ready-observation.js";
 
 type Runtime = Awaited<ReturnType<typeof titrationRefillTargetRuntime>>;
-type Candidate = TitrationTargetCommit | SimulationPositionEffectDraft | SimulationValveEffectDraft;
-const validBusinessCommit = createValidator(SimulationBusinessCommitSchema), validBusinessRecord = createValidator(SimulationBusinessRecordSchema);
+type Candidate = TitrationTargetDraft | SimulationPositionEffectDraft | SimulationValveEffectDraft;
+const validBusinessCommit = createValidator(SimulationBusinessDraftSchema), validBusinessRecord = createValidator(SimulationBusinessRecordSchema);
 const validPosition = createValidator(SimulationPositionEffectDraftSchema), validValve = createValidator(SimulationValveEffectDraftSchema);
-const validTarget = createValidator(TitrationTargetCommitSchema);
+const validTarget = createValidator(TitrationTargetDraftSchema);
 let runtime: Runtime;
 const targets = new Map<TransferStage, Prefix>();
 let reservedValve: Prefix | undefined;
 let valveSettlement: SimulationValveEffectDraft | undefined;
-let prepareCandidate: TitrationTargetCommit | undefined;
+let prepareCandidate: TitrationTargetDraft | undefined;
 let tamperChecks = 0;
 const tamperedPrefixes: Readonly<{ forged: Candidate; prefix: Prefix }>[] = [];
 function saved(stage: TransferStage): Prefix {
@@ -92,7 +92,7 @@ async function verifyRefillWindow(env: Runtime, operation_id: string) {
   const opened = await open();
   expect(opened.status).toBe(WriteStatus.Durable);
   const window = env.writer.readLatestVisionWindow(before.task.entity_id)!;
-  expect(window.draft.payload).toMatchObject({ operation: VisionContextOperation.RefillWindow, refill_request_id: env.request.request_id,
+  expect(window.commit.payload).toMatchObject({ operation: VisionContextOperation.RefillWindow, refill_request_id: env.request.request_id,
     valve_operation_id: operation_id, dose_epoch: identity.dose_epoch, refill_event_id: history?.receipt.event_id });
   expect(parent(env.current().task)).toMatchObject({ stage: TitrationStage.Vision, dose_epoch: identity.dose_epoch,
     refill_stage: null, refill_request: null, used_steps: "4", reserved_steps: "0" });
@@ -186,7 +186,7 @@ describe("滴定补取返回目标与机械就绪", () => {
     expect(history).toMatchObject({ segment_accepted: false }); expect(firstSegment).not.toBeNull();
     expect(initial).toMatchObject({ stage: TitrationStage.Refill, refill_stage: RefillStage.LiftAfter, used_steps: "4", reserved_steps: "0",
       transfer_progress: { stage: TransferStage.Done, selected_steps: "199904", confirmed_steps: "199904" } });
-    expect(baseline.current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(baseline.current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "9996001", denominator: "2" } } });
     for (const prefix of env.source_prefixes.values()) {
       expect(parent(prefix.current.task)).toMatchObject({ stage: TitrationStage.Refill, used_steps: "4", reserved_steps: "0", dose_epoch: null,
@@ -304,8 +304,8 @@ describe("滴定补取返回目标与机械就绪", () => {
       const configuration = baseline.current.task.value.snapshot.actions.transfer_valve!;
       expect(submit.mock.calls.at(-1)![0].command).toMatchObject({ operation: NativeOperation.Valve,
         params: { pulse_width_us: configuration.dispense_us, settle_ms: configuration.settle_ms } });
-      expect(env.current().device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known,
-        valve: { output_us: { knowledge: PhysicalKnowledge.Known, value: configuration.dispense_us } } });
+      expect(env.current().device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known,
+        valve: { output_us: { knowledge: StateCertainty.Known, value: configuration.dispense_us } } });
       expect(env.current().device.value.resources).toEqual(valveBefore.current.device.value.resources);
       const target = ValidatedTaskDefinition.create(env.current().task)!.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 });
       expect([env.current().device.value.resources.X.position.value, env.current().device.value.resources.Y.position.value,
@@ -380,7 +380,7 @@ describe("滴定补取返回目标与机械就绪", () => {
       progress: { stage: TitrationStage.Refill, refill_stage: RefillStage.DispenseValve, used_steps: "4", reserved_steps: "0", dose_epoch: null,
         vision_session_id: parent(prefix.current.task).vision_session_id, refill_request: { phase: RefillRequestPhase.Refilling } } });
     expect(task.value.acceptance_resources).toEqual(prefix.current.task.value.acceptance_resources); expect(task.value.snapshot).toEqual(prefix.current.task.value.snapshot);
-    expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+    expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown,
       candidate: { value: prefix.current.device.value.liquid_path.syringe_contents.value } });
     for (const inventory of inventories(prefix)) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);
     expect(writer.readTitrationRefill(env.request.request_id)).toEqual(replay.readTitrationRefill(env.request.request_id));

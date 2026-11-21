@@ -2,7 +2,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Uuid } from "./common.js";
 import { SourceContainerSchema } from "./sources.js";
-import { PhysicalKnowledge } from "./physical-state.js";
+import { StateCertainty } from "./physical-state.js";
 import { NonNegativeRationalSchema } from "./inventory.js";
 import { BatchConcentrationSnapshotSchema } from "./task-acceptance-resources.js";
 
@@ -24,7 +24,7 @@ export const SourceCatalogSchema = Type.Object({ schema_version: SchemaVersion,
   sources: Type.Array(SourceContainerSchema),
 }, { additionalProperties: false });
 export const InitialInventoryViewSchema = Type.Object({ schema_version: SchemaVersion,
-  inventories: Type.Array(Type.Object({ source_id: Uuid, version: PositiveInteger, knowledge: Type.Literal(PhysicalKnowledge.Unknown),
+  inventories: Type.Array(Type.Object({ source_id: Uuid, version: PositiveInteger, knowledge: Type.Literal(StateCertainty.Unknown),
     remaining: Type.Null(), reserved: NonNegativeRationalSchema, basis: Type.Null(), evidence_ids: Type.Array(Uuid, { maxItems: 0 }) }, { additionalProperties: false })),
 }, { additionalProperties: false });
 export const RuntimeInitializationResultSchema = Type.Object({ schema_version: SchemaVersion,

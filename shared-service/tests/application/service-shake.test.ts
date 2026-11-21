@@ -3,7 +3,7 @@ import { ShakeStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
@@ -82,7 +82,7 @@ describe("单振荡服务受理与原期限继续", { timeout: 30000 }, () => {
         request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
       const app = new ServiceApplication({ ...env.options, context(task) {
         const current = env.options.context(task), capability = current.device.value.capabilities.RACK;
-        if (capability.knowledge !== PhysicalKnowledge.Known) throw new Error("Known capability required.");
+        if (capability.knowledge !== StateCertainty.Known) throw new Error("Known capability required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value,
           capabilities: { ...current.device.value.capabilities, RACK: { ...capability, value: false } } } } };
       } });

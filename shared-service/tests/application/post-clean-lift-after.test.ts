@@ -4,7 +4,7 @@ import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { PostCleanLiftAfterContext } from "../../src/application/actions/post-clean-lift-after.js";
@@ -29,11 +29,11 @@ describe("添加后置单循环末次抬针候选", () => {
     expect(() => CleanPositionReservation.create(input)).toThrow(); expect(() => PostCleanPositionContext.create(input)).toThrow();
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(task.replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
-    expect(device.replacement.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(device.replacement.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const settled = reservation.settle({ task: task.replacement, device: device.replacement, now_ms: 38500 }, binding, saved(reservation), fixtureId(8001)), [afterTask, afterDevice] = settled.changes;
     expect(afterTask.replacement.value).toMatchObject({ inflight_unit: null, action_index: 0, progress: { completed: false, stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: null,
       clean_progress: { stage: CleanStage.Done, pending_unit_id: null, cycle_count: 1, cycle_index: 0, deadline_at: null } } });
-    expect(afterDevice.replacement.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+    expect(afterDevice.replacement.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
     expect(afterTask.replacement.value.progress?.dependency_versions).toEqual(parallelPumpDependencyVersions(afterDevice.replacement, parent(input).dependency_versions.sources));
     expect(afterTask.replacement.value.progress?.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
     expect(afterDevice.replacement.value.liquid_path).toEqual(input.device.value.liquid_path);

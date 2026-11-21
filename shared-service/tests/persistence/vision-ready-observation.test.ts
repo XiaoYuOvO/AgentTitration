@@ -4,7 +4,7 @@ import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
@@ -260,7 +260,7 @@ describe("可信视觉就绪事实持久化", () => {
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: 30000 })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
     expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: before.task.value.budgets, progress: { dose_epoch: null, active_segment: null } });
-    expect(device?.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(device?.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     expect(observation.session.ready(visionBindingId)).toEqual(observation.ready);
     expect((await writer.recordVisionReady(observation.session, visionBindingId)).status).toBe(WriteStatus.Rejected);
     expect(writer.readVisionReady(visionBindingId)).toEqual(saved); expect(writer.readLatestVisionReady(before.task.entity_id)).toEqual(saved);

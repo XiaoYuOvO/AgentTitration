@@ -25,7 +25,7 @@ required_items 为空，reconciliation_id 为空，后续操作遵守[任务生�
 
 ## 契约与重算
 
-contracts/src/dropwise-lifecycle-commit.ts 中的 DropwiseLifecycleOperation.Inspect 序列化值为 inspect，使用 DropwiseLifecycleCommitted（dropwise_lifecycle_committed）事件。DropwiseInspectionCommitSchema 与 DropwiseInspectionRecordSchema 均闭合，采用单任务替换结构；payload 包含操作、空 action_result、设备身份及预期存储版本、父节点、暂停身份及 now_ms。input_event_ids 与 settlement_keys 为空。生命周期联合及后续来源准备变体见[来源准备提交](<dropwise-intake-commit.md>)。
+contracts/src/dropwise-lifecycle-commit.ts 中的 DropwiseLifecycleOperation.Inspect 序列化值为 inspect，使用 DropwiseLifecycleCommitted（dropwise_lifecycle_committed）事件。DropwiseInspectionDraftSchema 与 DropwiseInspectionRecordSchema 均闭合，采用单任务替换结构；payload 包含操作、空 action_result、设备身份及预期存储版本、父节点、暂停身份及 now_ms。input_event_ids 与 settlement_keys 为空。生命周期联合及后续来源准备变体见[来源准备提交](<dropwise-intake-commit.md>)。
 
 correlation 绑定当前任务、动作及 operation_id，移除 unit_id、communication_generation、pico_request_id 和 member_index。原生事实与库存字段不属于该契约。
 

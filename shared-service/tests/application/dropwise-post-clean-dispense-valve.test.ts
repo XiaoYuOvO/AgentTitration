@@ -4,7 +4,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { CleanValveContext } from "../../src/application/actions/clean-valve-context.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { DropwisePostCleanDispenseValveContext } from "../../src/application/actions/dropwise-post-clean-dispense-valve-context.js";
@@ -41,7 +41,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
     expect(reservation.unit.command).toEqual({ operation: NativeOperation.Valve, params: { pulse_width_us: 1900, settle_ms: 850,
       valve_version: input.device.value.liquid_path.valve.valve_version } });
     expect(input.task.value.snapshot.actions.pre_clean.dispense_us).not.toBe(1900); expect(input.task.value.snapshot.actions.transfer_valve?.dispense_us).not.toBe(1900);
-    expect(input.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(input.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { source_id: source.source_id, batch_id: source.batch_id, volume_nl: { numerator: "250000", denominator: "1" } } });
     expect(reservation.reservation.changes).toHaveLength(2);
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.PostClean, portion_index: 9,
@@ -49,7 +49,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
       clean_progress: { stage: CleanStage.DispenseValve, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: reservation.unit.unit_id } } });
     expect(reservation.unit.next_progress.clean_progress?.stage).toBe(CleanStage.ParallelDispense);
     expect(pending.task.value.budgets).toEqual(input.task.value.budgets); expect(dropwiseParent(pending).dependency_versions.sources).toEqual(sources);
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
     expect(pending.device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     const settled = reservation.settle(pending, binding, saved(reservation), fixtureId(7943)), task = settled.changes[0].replacement, device = settled.changes[1].replacement;
     expect(settled.changes).toHaveLength(2); expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.PostClean,
@@ -101,7 +101,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
     const mutations: ((input: Input) => unknown)[] = [
       input => Reflect.set(input.device.value, "device_state_version", input.device.value.device_state_version + 1),
       input => Reflect.set(input.device.value.armed, "value", false),
-      input => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", PhysicalKnowledge.Unknown),
+      input => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", StateCertainty.Unknown),
       input => Reflect.set(input.device.value.resources.Z.position, "value", 0),
       input => Reflect.set(input.device.value.liquid_path.valve, "valve_version", null),
     ];

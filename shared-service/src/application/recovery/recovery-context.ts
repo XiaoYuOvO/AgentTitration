@@ -3,11 +3,11 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
-import { RecoveryInputSchema } from "../../../../contracts/src/recovery-input.js";
+import { UnixMilliseconds, Uuid } from "../../../../contracts/src/common.js";
 import type { RecoveryInput } from "../../../../contracts/src/recovery-input.js";
 import { RecoveryPreparationCode, RecoveryPreparationError } from "./recovery-types.js";
 
-const validateInput = createValidator(RecoveryInputSchema);
+const validId = createValidator(Uuid), validTime = createValidator(UnixMilliseconds);
 const active = new Set<TaskStatus>([TaskStatus.Accepted, TaskStatus.Running, TaskStatus.Pausing, TaskStatus.Paused, TaskStatus.Cancelling]);
 const stockEffects = new Set<MemberEffectKind>([MemberEffectKind.Aspirate, MemberEffectKind.Transfer]);
 function checkIdentities<T extends { entity_id: string }>(entities: readonly T[], valueId: (entity: T) => string): void {
@@ -42,10 +42,11 @@ export class RecoveryContext {
       }
     }
   }
-  static create(input: unknown): RecoveryContext {
-    const checked = validateInput(input);
-    if (!checked.valid) throw new RecoveryPreparationError(RecoveryPreparationCode.InvalidInput, "Invalid closed recovery input.");
-    const source: RecoveryInput = immutableCopy(checked.value);
+  static create(input: RecoveryInput): RecoveryContext {
+    if (!validId(input.recovery_event_id).valid || !validTime(input.now_ms).valid) {
+      throw new RecoveryPreparationError(RecoveryPreparationCode.InvalidInput, "Invalid recovery event identity or time.");
+    }
+    const source = immutableCopy(input);
     if (source.device.entity_id !== source.device.value.device_id) throw new RecoveryPreparationError(RecoveryPreparationCode.IdentityConflict, "Recovery device identity does not match.");
     checkIdentities(source.tasks, entity => entity.value.task_id);
     checkIdentities(source.inventories, entity => entity.value.source_id);

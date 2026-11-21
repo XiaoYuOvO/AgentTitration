@@ -4,11 +4,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { CommunicationState, CounterSource, TerminalCode, Effect, EvidenceBasis } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { describe, expect, it } from "vitest";
-import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import { UvProgressSchema } from "../../../contracts/src/action-progress.js";
 import type { UvProgress } from "../../../contracts/src/action-progress.js";
 import type { ActionOf } from "../../../contracts/src/plan.js";
@@ -22,9 +21,8 @@ const action: ActionOf<ActionType.Uv> = { action: ActionType.Uv, volume_ml: 0.00
 const identity: ActionIdentity<ActionType.Uv> = { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(202) };
 const execution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };
 const generation = fixtureId(304), eventId = fixtureId(305);
-const validate = createNonVisualDecisionValidator();
 function known<T>(value: T, device_state_version = 4) {
-  return { knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.CommandDerived as const,
+  return { knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.CommandDerived as const,
     evidence_ids: [fixtureId(205)], device_state_version, candidate: null, unknown_reason: null };
 }
 function readyContext(): ActionContext {
@@ -55,7 +53,7 @@ function settledContext(context: ActionContext, progress: UvProgress, facts: rea
   return { ...context, now_ms: 1500, facts,
     task: { ...context.task, version: 2, value: { ...context.task.value, progress, progress_seq: 1,
       budgets: context.task.value.budgets.map((budget) => ({ ...budget, used_steps: "500", reserved_steps: "0" })) } },
-    inventories: context.inventories.map((inventory) => inventory.value.source_id === context.task.value.snapshot.bindings.uv_pump && inventory.value.knowledge === PhysicalKnowledge.Known
+    inventories: context.inventories.map((inventory) => inventory.value.source_id === context.task.value.snapshot.bindings.uv_pump && inventory.value.knowledge === StateCertainty.Known
       ? { ...inventory, version: inventory.version + 1, value: { ...inventory.value,
         remaining: { numerator: "99991250", denominator: "1" } } } : inventory),
     device: { ...context.device, version: 2, value: { ...context.device.value, device_state_version: 6,
@@ -71,6 +69,7 @@ describe("单段 UV 纯动作", () => {
     expect(validateUvActionDecision(progress, context, output)).toEqual(output);
     for (const [field, value] of [["action_id", fixtureId(999)], ["confirmed_steps", "499"], ["completed", true]] as const) {
       const damaged = structuredClone(output);
+      if (damaged.kind !== ExecutionUnitKind.Device) throw new Error("Expected device decision.");
       Reflect.set(damaged.next_progress, field, value);
       expect(() => validateUvActionDecision(progress, context, damaged))
         .toThrowError(expect.objectContaining({ code: "INVALID_PROGRESS" }));
@@ -83,7 +82,6 @@ describe("单段 UV 纯动作", () => {
     expect(progress).toMatchObject({ ...identity, stage: "inspect", completed: false, total_steps: "500", confirmed_steps: "0", node_index: 0 });
     const device = command.next(action, progress, context);
     if (device.kind !== ExecutionUnitKind.Device || device.next_progress.action !== ActionType.Uv) throw new Error("UV 应生成设备单元。");
-    expect(validate(device).valid).toBe(true);
     expect(device).toMatchObject({ unit_id: execution.unit_id, operation_id: execution.operation_id, node_id: identity.node_id,
       plan_revision: 1, command: { operation: "PMOVE", params: { pump: "UV", delta_steps: 500, speed_raw: 500,
         pump_version: 2, valve_version: 0, timeout_ms: 60000 } },
@@ -101,9 +99,8 @@ describe("单段 UV 纯动作", () => {
     const settled = settledContext(context, device.next_progress, [terminalFact()]), settledBefore = structuredClone(settled);
     const done = command.next(action, device.next_progress, settled);
     if (done.kind !== ActionDecisionKind.Done) throw new Error("已确认的 UV 应完成。");
-    expect(validate(done).valid).toBe(true);
-    expect(done.next_progress).toMatchObject({ stage: "done", completed: true, confirmed_steps: "500", node_index: 2, node_id: identity.node_id });
-    expect(done.result).toEqual({ schema_version: 1, completed_at: "1970-01-01T00:00:01.500Z", progress: done.next_progress, evidence_ids: [eventId] });
+    expect(done.result.progress).toMatchObject({ stage: "done", completed: true, confirmed_steps: "500", node_index: 2, node_id: identity.node_id });
+    expect(done.result).toEqual({ schema_version: 1, completed_at: "1970-01-01T00:00:01.500Z", progress: done.result.progress, evidence_ids: [eventId] });
     expect(settled).toEqual(settledBefore);
   });
 
@@ -111,7 +108,6 @@ describe("单段 UV 纯动作", () => {
     const command = new UvAction(), context = readyContext(), progress = command.initialProgress(action, identity, context);
     const paused = command.next(action, progress, { ...context, device: { ...context.device,
       value: { ...context.device.value, armed: known(false), mode: MotionMode.Unarmed } } });
-    expect(validate(paused).valid).toBe(true);
     expect(paused).toMatchObject({ kind: "pause", pause: { pause_id: execution.pause_id, action_id: identity.action_id,
       reason: "device_not_ready", locked: false, allowed_operations: ["resume", "cancel"] } });
     const device = command.next(action, progress, context);

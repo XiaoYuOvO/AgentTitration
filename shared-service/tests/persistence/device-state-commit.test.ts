@@ -6,11 +6,11 @@ import type { ResourcePhysicalState } from "../../../contracts/src/simulation-de
 import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, ResultPresence, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
-import { DeviceStateObservationSchema, DevicePumpStopPreparationSchema, DeviceStateCommitSchema, DeviceStateOperation } from "../../../contracts/src/device-state-commit.js";
+import { DeviceStateObservationSchema, ConfirmedIdleHaltSchema, DeviceStateDraftSchema, DeviceStateOperation } from "../../../contracts/src/device-state-commit.js";
 import type { DeviceStateObservation } from "../../../contracts/src/device-state-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { EntityKind } from "../../../contracts/src/common.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
@@ -96,9 +96,9 @@ function pumpStop(env: Awaited<ReturnType<typeof setup>>, id: number, registered
 }
 function declaredSyringeDevice() {
   const initial = createActionContext().device;
-  const metadata = { knowledge: PhysicalKnowledge.Known, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)],
+  const metadata = { knowledge: StateCertainty.Known, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)],
     device_state_version: 1, candidate: null, unknown_reason: null } as const;
-  return { ...initial, value: { ...initial.value, liquid_path: { ...initial.value.liquid_path, knowledge: PhysicalKnowledge.Known,
+  return { ...initial, value: { ...initial.value, liquid_path: { ...initial.value.liquid_path, knowledge: StateCertainty.Known,
     syringe_contents: { ...metadata, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) } },
     valve: { valve_version: 3, output_us: { ...metadata, value: 1500 } },
     skip_basis: { kind: CleanSkipBasisKind.WaterCompleted, liquid_path_version: 1, evidence_ids: [fixtureId(205)],
@@ -128,7 +128,7 @@ function queryPlatform(env: Awaited<ReturnType<typeof setup>>, id: number, obser
   return query(env, observation, id, registered, origin, undefined, undefined, command);
 }
 function declaredPlatformDevice(zPosition = 12) {
-  const initial = declaredSyringeDevice(), metadata = { knowledge: PhysicalKnowledge.Known, basis: PhysicalBasis.OperatorDeclared,
+  const initial = declaredSyringeDevice(), metadata = { knowledge: StateCertainty.Known, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
   const axis = { resource_version: 2, reference: { ...metadata, value: ReferenceKind.Manual }, position: { ...metadata, value: 12 },
     board_position: { ...metadata, value: 12 }, counter_source: CounterSource.Command, stopped: { ...metadata, value: true } } as const;
@@ -258,7 +258,7 @@ describe("新鲜设备状态原子提交", () => {
   ])("BOARD $name 成功反馈与未知候选保留并可重放", async ({ result, command, resources }) => {
     for (const missing of [false, true]) {
       const initial = declaredPlatformDevice(0), unobserved = createActionContext().device.value.resources.X.position;
-      if (unobserved.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Expected unknown fixture position.");
+      if (unobserved.knowledge !== StateCertainty.Unknown) throw new Error("Expected unknown fixture position.");
       const candidate = (value: number) => ({ ...unobserved, unknown_reason: PhysicalUnknownReason.EvidenceInvalidated,
         candidate: { value, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)], device_state_version: 1 } });
       const axis = (resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z): ResourcePhysicalState => {
@@ -594,14 +594,14 @@ describe("新鲜设备状态原子提交", () => {
       min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null } } } as const;
     const draft = await query(env, observation, 2); expect(draft.payload.resource).toBe(DeviceResource.ParSyringeWater);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable); const current = env.writer.readDevice(device_id)!;
-    expect(current.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true, evidence_ids: draft.input_event_ids });
+    expect(current.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: StateCertainty.Known, value: true, evidence_ids: draft.input_event_ids });
     expect({ ...current.value, device_state_version: before.value.device_state_version, capabilities: before.value.capabilities }).toEqual(before.value);
     const altered = structuredClone(await query(env, observation, 3)); Reflect.set(altered.changes[0].replacement.value.capabilities, "WATER", current.value.capabilities.PAR_SYRINGE_WATER);
     expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
     expect((await env.writer.commit(await query(env, observation, 4, true, instance, 10))).status).toBe(WriteStatus.Rejected);
     const unknown = { ...observation, result: { ...observation.result, payload: { ...observation.result.payload, verified: false } } };
     expect((await env.writer.commit(await query(env, unknown, 5))).status).toBe(WriteStatus.Durable);
-    expect(env.writer.readDevice(device_id)!.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: true } });
+    expect(env.writer.readDevice(device_id)!.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: true } });
     const replay = new SimulationJournalReplay(4);
     for (const line of env.files.bytes.toString("utf8").trim().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
@@ -622,7 +622,7 @@ describe("新鲜设备状态原子提交", () => {
       proceed.release(); expect((await pending).status).toBe(WriteStatus.Durable);
     } finally { proceed.release(); env.files.beforeSync = null; }
     const current = env.writer.readDevice(device_id)!;
-    expect(current.value.capabilities.VALVE).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids });
+    expect(current.value.capabilities.VALVE).toMatchObject({ knowledge: StateCertainty.Known, value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids });
     expect(current.version).toBe(before.version + 1);
     expect({ ...current.value, device_state_version: before.value.device_state_version, capabilities: before.value.capabilities }).toEqual(before.value);
     expect({ ...current.value.capabilities, VALVE: before.value.capabilities.VALVE }).toEqual(before.value.capabilities);
@@ -630,7 +630,7 @@ describe("新鲜设备状态原子提交", () => {
     const unsupported = { ...valveCaps, result: { ...valveCaps.result, payload: { ...valveCaps.result.payload, verified: false } } };
     expect((await env.writer.commit(await query(env, unsupported, 3))).status).toBe(WriteStatus.Durable);
     const candidate = env.writer.readDevice(device_id)!.value.capabilities.VALVE;
-    expect(candidate).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids } });
+    expect(candidate).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: true, basis: PhysicalBasis.BoardReported, evidence_ids: draft.input_event_ids } });
     expect((await env.writer.commit(await query(env, unsupported, 4))).status).toBe(WriteStatus.Durable);
     expect(env.writer.readDevice(device_id)!.value.capabilities.VALVE.candidate).toEqual(candidate.candidate);
     const replay = new SimulationJournalReplay(4);
@@ -755,10 +755,10 @@ describe("新鲜设备状态原子提交", () => {
   });
   it("三泵停止按单次刷盘发布，保留非空内容及位置并可重放", async () => {
     const initial = createActionContext().device, output = initial.value.liquid_path.valve.output_us;
-    if (output.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Expected unknown fixture output.");
-    const contents = { knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) },
+    if (output.knowledge !== StateCertainty.Unknown) throw new Error("Expected unknown fixture output.");
+    const contents = { knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) },
       basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
-    const env = await setup({ ...initial, value: { ...initial.value, liquid_path: { ...initial.value.liquid_path, knowledge: PhysicalKnowledge.Unknown,
+    const env = await setup({ ...initial, value: { ...initial.value, liquid_path: { ...initial.value.liquid_path, knowledge: StateCertainty.Unknown,
       syringe_contents: contents, valve: { ...initial.value.liquid_path.valve, output_us: output } } } }, false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
     expect((await env.writer.commit(await query(env, { ...uv, resource: DeviceResource.Syringe }, 2))).status).toBe(WriteStatus.Durable);
@@ -767,7 +767,7 @@ describe("新鲜设备状态原子提交", () => {
     const draft = await pumpStop(env, 4), altered = structuredClone(draft);
     Reflect.set(altered.changes[0].replacement.value.resources.SYRINGE.position, "value", 999);
     expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
-    expect(createValidator(DeviceStateCommitSchema)({ ...draft, payload: { ...draft.payload, resource: DeviceResource.Uv } }).valid).toBe(false);
+    expect(createValidator(DeviceStateDraftSchema)({ ...draft, payload: { ...draft.payload, resource: DeviceResource.Uv } }).valid).toBe(false);
     const syncing = gate(), proceed = gate(); env.files.beforeSync = async () => { syncing.release(); await proceed.promise; };
     const pending = env.writer.commit(draft); await syncing.promise;
     expect(env.writer.readDevice(device_id)).toEqual(before);
@@ -803,12 +803,12 @@ describe("新鲜设备状态原子提交", () => {
       operation_id: fixtureId(5002), originating_service_instance_id: instance, originating_communication_generation: generation,
       observed_communication_generation: generation, pico_request_id: 1, observed_at: "2026-01-01T00:00:00.000Z", evidence_id: fixtureId(5003),
       fact_key: "pump-stop", observation: idleStop } } };
-    const validate = createValidator(DevicePumpStopPreparationSchema);
-    expect(validate(input).valid).toBe(true);
+    const validate = createValidator(ConfirmedIdleHaltSchema);
+    expect(validate(input.evidence.fact.observation).valid).toBe(true);
     for (const result of [{ ...idleStop.result, result_code: TerminalCode.Failed }, { ...idleStop.result, effect: Effect.None },
       { ...idleStop.result, basis: EvidenceBasis.Software }, { ...idleStop.result, payload: { ...idleStop.result.payload, b1_stop_state: StopState.Sent } },
       { ...idleStop.result, payload: { ...idleStop.result.payload, b2_stop_state: StopState.Sent } }]) {
-      expect(validate({ ...input, evidence: { ...input.evidence, fact: { ...input.evidence.fact, observation: { ...idleStop, result } } } }).valid).toBe(false);
+      expect(validate({ ...idleStop, result }).valid).toBe(false);
     }
     expect(() => prepareDeviceStateOperation(DeviceStateOperation.ConfirmPumpStop, { ...input,
       evidence: { ...input.evidence, fact: { ...input.evidence.fact, observation: system } } })).toThrow();
@@ -854,11 +854,11 @@ describe("新鲜设备状态原子提交", () => {
   });
   it("阀输出提交与重放保留已知非空内容，管理切换撤销旧跳过依据", async () => {
     const before = createActionContext().device, output = before.value.liquid_path.valve.output_us;
-    if (output.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Expected unknown fixture output.");
-    const contents = { knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) },
+    if (output.knowledge !== StateCertainty.Unknown) throw new Error("Expected unknown fixture output.");
+    const contents = { knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "13", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) },
       basis: PhysicalBasis.OperatorDeclared, evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
     const device = { ...before, value: { ...before.value,
-      liquid_path: { ...before.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: contents,
+      liquid_path: { ...before.value.liquid_path, knowledge: StateCertainty.Unknown, syringe_contents: contents,
         valve: { valve_version: null, output_us: output },
         skip_basis: { kind: CleanSkipBasisKind.WaterCompleted, liquid_path_version: 1, evidence_ids: [fixtureId(205)],
           source_id: null, batch_id: null, action: ActionType.Water } } } } as const;
@@ -867,7 +867,7 @@ describe("新鲜设备状态原子提交", () => {
     const prior = env.writer.readDevice(device_id)!, draft = await query(env, valve, 2, true, instance, undefined, undefined, valveCommand);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
     const current = env.writer.readDevice(device_id)!, liquid = current.value.liquid_path;
-    expect(liquid.knowledge).toBe(PhysicalKnowledge.Known); expect(liquid.syringe_contents).toEqual(contents);
+    expect(liquid.knowledge).toBe(StateCertainty.Known); expect(liquid.syringe_contents).toEqual(contents);
     expect(liquid.valve.output_us).toMatchObject({ value: 1500, basis: PhysicalBasis.CommandDerived, evidence_ids: draft.input_event_ids });
     expect(liquid.last_source).toEqual(prior.value.liquid_path.last_source);
     expect(liquid.last_completed_action).toEqual(prior.value.liquid_path.last_completed_action);

@@ -1,7 +1,7 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { DropwiseProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -34,7 +34,7 @@ export class DropwisePostCleanPositionContext {
   dependencies(device = this.device) { return intakeDependencyVersions(device, this.progress.dependency_versions.sources); }
   preconditionFailure(): PauseReason.DeviceUnknown | PauseReason.PreconditionFailed | null {
     const contents = this.device.value.liquid_path.syringe_contents;
-    if (contents.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0) return PauseReason.DeviceUnknown;
+    if (contents.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0) return PauseReason.DeviceUnknown;
     return BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies()) ? PauseReason.PreconditionFailed : null;
   }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): Decision {

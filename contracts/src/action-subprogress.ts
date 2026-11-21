@@ -71,11 +71,10 @@ export const TransferProgressSchema = Type.Object({
   source_id: Uuid, batch_id: nullableId, calibration_id: Uuid, calibration_version: PositiveInteger,
   node_id: Uuid, pending_unit_id: nullableId,
 }, { additionalProperties: false });
-export const TransferPositionRequestSchema = Type.Union([
-  Type.Object({ ...TransferProgressSchema.properties.location.anyOf[0].properties, depth_z: Type.Number({ minimum: 0 }) }, { additionalProperties: false }),
-  TransferProgressSchema.properties.location.anyOf[1], TransferProgressSchema.properties.location.anyOf[2],
-]);
-export type TransferPositionRequest = DeepReadonly<Static<typeof TransferPositionRequestSchema>>;
+export type TransferPositionRequest =
+  | Readonly<{ kind: TransferLocationKind.Source; source_id: string; depth_z: number }>
+  | Readonly<{ kind: TransferLocationKind.Target; tube_id: number }>
+  | Readonly<{ kind: TransferLocationKind.Waste; waste_id: string }>;
 export type DependencyVersions = DeepReadonly<Static<typeof DependencyVersionsSchema>>;
 export type CleanProgress = DeepReadonly<Static<typeof CleanProgressSchema>>;
 export type TransferProgress = DeepReadonly<Static<typeof TransferProgressSchema>>;

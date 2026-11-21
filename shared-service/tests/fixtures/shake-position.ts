@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -12,7 +12,7 @@ export function createShakePositionContext(direction = AxisDirection.Positive) {
   const next = { ...content, actions: { ...content.actions, shake: { ...content.actions.shake, dwell_ms: 25 } },
     resource_profiles: { ...content.resource_profiles, RACK: { ...content.resource_profiles.RACK, direction } } };
   const axis = base.device.value.resources.Z;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known fixture required.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known fixture required.");
   return { ...base, task: { ...base.task, value: { ...base.task.value, budgets: [],
     plan: { move_list: [{ action: ActionType.Shake, cycles: 2 }], initial_volumes_ml: {} },
     snapshot: { ...next, content_hash: createHash("sha256").update(canonicalJson(next)).digest("hex") },

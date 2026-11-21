@@ -5,7 +5,7 @@ import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
@@ -59,8 +59,8 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     expect(parent.dependency_versions).toEqual(context.dependencies());
     expect(parent.dependency_versions.sources).toEqual([{ source_id: context.source.source_id, batch_id: context.source.batch_id,
       source_version: context.source.version, inventory_id: source.entity_id, inventory_version: source.version }]);
-    expect(pending.device.value.resources.SYRINGE.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(pending.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.resources.SYRINGE.position.knowledge).toBe(StateCertainty.Unknown);
+    expect(pending.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     expect(pending.inventory.value.reserved).toEqual(context.reserved_total); expect(pending.inventory.value.remaining).toEqual(source.value.remaining);
     expect(pending.task.value.budgets).toEqual(input.task.value.budgets);
     const settled = reservation.settle(pending, binding, saved(reservation), fixtureId(7931));
@@ -73,7 +73,7 @@ describe("滴加后置清洗首次吸液与原期限等待候选", () => {
     const parent = dropwiseParent(input), path = input.device.value.liquid_path;
     expect(parent).toMatchObject({ stage: DropwiseStage.PostClean, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
       pending_unit_id: null, clean_progress: { stage: CleanStage.Settle, cycle_index: 0, cycle_count: 2, deadline_at: "1970-01-01T00:00:34.750Z", pending_unit_id: null } });
-    expect(input.task.value.inflight_unit).toBeNull(); expect(path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Known);
+    expect(input.task.value.inflight_unit).toBeNull(); expect(path.syringe_contents.knowledge).toBe(StateCertainty.Known);
     expect(path.syringe_contents.value).toEqual({ volume_nl: { numerator: "250000", denominator: "1" }, source_id: inventory.value.source_id, batch_id: inventory.value.batch_id });
     expect(inventory.version).toBe(stock(before).version + 2);
     expect(inventory.value.remaining).toEqual(cleanIntakeVolume(stock(before).value.remaining!, { numerator: "250000", denominator: "1" }, -1));

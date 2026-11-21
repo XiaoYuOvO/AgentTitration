@@ -1,8 +1,8 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import type { SimulationBusinessCommit } from "../../../../contracts/src/simulation-commit.js";
-import { TitrationRefillCommitSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationRefillCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import { TitrationRefillWriteSchema, titrationRefillSettlementKey } from "../../../../contracts/src/titration-refill.js";
+import type { SimulationBusinessDraft } from "../../../../contracts/src/simulation-commit.js";
+import { TitrationRefillDraftSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationRefillDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { titrationRefillSettlementKey } from "../../../../contracts/src/titration-refill.js";
 import type { TitrationRefillWriteInput } from "../../../../contracts/src/titration-refill.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -10,12 +10,12 @@ import { requireTitrationIntake as check, TitrationIntakeErrorCode as Code } fro
 import { prepareTitrationRefill } from "./titration-refill-preparation.js";
 import type { TitrationRefillInput } from "./titration-refill-preparation.js";
 
-const validWrite = createValidator(TitrationRefillWriteSchema), validCommit = createValidator(TitrationRefillCommitSchema);
-export function isTitrationRefill(draft: SimulationBusinessCommit): draft is TitrationRefillCommit {
+const validCommit = createValidator(TitrationRefillDraftSchema);
+export function isTitrationRefill(draft: SimulationBusinessDraft): draft is TitrationRefillDraft {
   return draft.event_type === JournalEventType.TitrationLifecycleCommitted && draft.payload.operation === TitrationLifecycleOperation.PrepareRefill;
 }
-export function prepareTitrationRefillCommit(input: TitrationRefillInput, identity: TitrationRefillWriteInput): TitrationRefillCommit {
-  check(validWrite(identity).valid && sameValue(identity.request, input.request), Code.InvalidIdentity);
+export function prepareTitrationRefillCommit(input: TitrationRefillInput, identity: TitrationRefillWriteInput): TitrationRefillDraft {
+  check(identity.now_ms === input.now_ms && sameValue(identity.request, input.request), Code.InvalidIdentity);
   const prepared = prepareTitrationRefill(input, identity.transfer_node_id), request = prepared.request;
   const checked = validCommit({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { task_id: request.task_id, action_id: request.action_id, vision_session_id: request.vision_session_id,

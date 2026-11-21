@@ -11,7 +11,7 @@ import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -44,9 +44,9 @@ function timestamp(now_ms: number): string { requirePosition(Number.isSafeIntege
 export function positionIdentity(identity: PositionTransitionInput["execution_identity"]): NonNullable<PositionTransitionInput["execution_identity"]> {
   requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity); return identity;
 }
-type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: PhysicalKnowledge.Known }>, "basis" | "evidence_ids" | "device_state_version">;
+type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: StateCertainty.Known }>, "basis" | "evidence_ids" | "device_state_version">;
 function reservePhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>, version: number) {
-  return { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
+  return { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
     unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: physical.value, basis: physical.basis,
       evidence_ids: physical.evidence_ids, device_state_version: physical.device_state_version } } as const;
 }
@@ -63,9 +63,9 @@ export function reservePositionDevice(device: SimulationDeviceEntity, command: P
   for (const axis of positionResources(command)) {
     const previous = resources[axis];
     resources[axis] = { ...previous,
-      position: previous.position.knowledge === PhysicalKnowledge.Known ? reservePhysical(previous.position, version) : previous.position,
-      board_position: previous.board_position.knowledge === PhysicalKnowledge.Known ? reservePhysical(previous.board_position, version) : previous.board_position,
-      stopped: previous.stopped.knowledge === PhysicalKnowledge.Known ? reservePhysical(previous.stopped, version) : previous.stopped };
+      position: previous.position.knowledge === StateCertainty.Known ? reservePhysical(previous.position, version) : previous.position,
+      board_position: previous.board_position.knowledge === StateCertainty.Known ? reservePhysical(previous.board_position, version) : previous.board_position,
+      stopped: previous.stopped.knowledge === StateCertainty.Known ? reservePhysical(previous.stopped, version) : previous.stopped };
   }
   return { ...device, version: nextPositionVersion(device.version), value: { ...device.value, device_state_version: version, resources } };
 }

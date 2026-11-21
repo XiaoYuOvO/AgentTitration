@@ -1,5 +1,5 @@
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddSourcePositionReservation } from "../../src/application/tasks/add-source-position-transition.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
@@ -30,7 +30,7 @@ export async function addIntakeValveRuntime() {
     if ((await env.query.execute(env.queryRequest())).status !== WaterPositionExecutionStatus.Succeeded) throw new Error("Z query required.");
     await env.motion();
     const path = env.current().device.value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known source path required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known source path required.");
     return env;
   } catch (error) { await env.port.close(); throw error; }
 }

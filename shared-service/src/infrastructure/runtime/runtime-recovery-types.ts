@@ -5,7 +5,7 @@ import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
 import type { JournalReadError } from "../persistence/journal-segment-types.js";
 import type { JournalWriter } from "../persistence/journal-writer.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
-import type { TailIsolationPreparation } from "../persistence/tail-isolation-types.js";
+import type { TailQuarantinePreparation } from "../persistence/tail-isolation-types.js";
 import type { TailPublicationCommitResult, TailPublicationFiles, TailPublicationPreparation } from "../persistence/tail-publication-types.js";
 import { PublicationStatus } from "../../ports/platform.js";
 import type { PublicationReadError, PublicationView } from "../persistence/publication-types.js";
@@ -24,7 +24,7 @@ export enum RuntimeRecoveryCode {
 export type RuntimeRecoveryInput = Readonly<{ service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
 export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeAppendSession, "ensureDirectory">;
 export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; read_fault?: JournalReadError; read_error?: PublicationReadError;
-  isolation?: Extract<TailIsolationPreparation, { status: CandidatePreparationStatus.Failed }>;
+  isolation?: Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Failed }>;
   preparation?: Extract<TailPublicationPreparation, { status: CandidatePreparationStatus.Failed }>;
   publication?: Exclude<TailPublicationCommitResult, { status: PublicationStatus.Published }>; write_result?: CommitResult }>;
 export class RuntimeRecoveryFailure extends Error {

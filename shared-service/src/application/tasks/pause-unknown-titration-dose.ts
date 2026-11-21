@@ -7,8 +7,8 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
-import { TitrationLifecycleOperation, TitrationUnknownDoseCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationUnknownDoseCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationLifecycleOperation, TitrationUnknownDoseDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationUnknownDoseDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -16,11 +16,11 @@ import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
-const validate = createValidator(TitrationUnknownDoseCommitSchema);
+const validate = createValidator(TitrationUnknownDoseDraftSchema);
 
 function matchesUnknownDose(segment: SavedTitrationSegment, fact: SavedDeviceFact): boolean {
-  const { correlation, payload } = segment.reserve.draft;
-  const unit = segment.reserve.draft.changes[0].replacement.value.inflight_unit;
+  const { correlation, payload } = segment.reserve.commit;
+  const unit = segment.reserve.commit.changes[0].replacement.value.inflight_unit;
   const observation = fact.observation;
   if (unit?.command.operation !== NativeOperation.PumpMove || observation.kind !== ObservationKind.Terminal) return false;
   const result = observation.result;
@@ -31,8 +31,8 @@ function matchesUnknownDose(segment: SavedTitrationSegment, fact: SavedDeviceFac
     && result.payload.requested_steps === unit.command.params.delta_steps && result.payload.board_delta === null;
 }
 
-export function pauseUnknownTitrationDose(task: SimulationTaskEntity, segment: SavedTitrationSegment, fact: SavedDeviceFact, identity: Identity): TitrationUnknownDoseCommit | null {
-  const reserve = segment.reserve.draft;
+export function pauseUnknownTitrationDose(task: SimulationTaskEntity, segment: SavedTitrationSegment, fact: SavedDeviceFact, identity: Identity): TitrationUnknownDoseDraft | null {
+  const reserve = segment.reserve.commit;
   const current = task.value, progress = current.progress;
   if (segment.settle !== null || deviceBoundarySettlement(reserve.changes[0].replacement, task) === null
     || progress?.action !== ActionType.Titrate || progress.completed || progress.stage !== TitrationStage.Vision || progress.dose_epoch !== null

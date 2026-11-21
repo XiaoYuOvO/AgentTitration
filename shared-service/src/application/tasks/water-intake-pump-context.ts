@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../../contracts/src/devic
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
@@ -20,7 +20,7 @@ import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-types.js";
 
 export type WaterIntakePumpInput = WaterPumpInput & Pick<ActionContext, "inventories">;
-export type KnownIntakeInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+export type KnownIntakeInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 function adjust(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1): NonNegativeRationalValue {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;
@@ -41,14 +41,14 @@ function transferFor(context: WaterLifecycleContext): TransferProgress {
 function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContext): KnownIntakeInventory {
   const inventory = findUnique(input.inventories, entry => entry.value.source_id === context.source.source_id);
   check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.value.knowledge === PhysicalKnowledge.Known && inventory.value.batch_id === context.source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  check(inventory.value.knowledge === StateCertainty.Known && inventory.value.batch_id === context.source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   return immutableCopy({ ...inventory, value: inventory.value });
 }
 function commandFor(context: WaterLifecycleContext, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
   const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = definition.snapshot.actions.transfer_valve;
   const z = device.value.resources.Z, version = device.value.resources.SYRINGE.resource_version;
-  check(z.reference.knowledge === PhysicalKnowledge.Known && z.reference.value !== ReferenceKind.None && z.position.knowledge === PhysicalKnowledge.Known
-    && z.position.value === 0 && z.stopped.knowledge === PhysicalKnowledge.Known && z.stopped.value, Code.PreconditionFailed);
+  check(z.reference.knowledge === StateCertainty.Known && z.reference.value !== ReferenceKind.None && z.position.knowledge === StateCertainty.Known
+    && z.position.value === 0 && z.stopped.knowledge === StateCertainty.Known && z.stopped.value, Code.PreconditionFailed);
   check(version !== null && valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.value === valve.intake_us, Code.PreconditionFailed);
   const delta = steps * BigInt(profile.direction), target = BigInt(position) + delta;
   check(steps <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n

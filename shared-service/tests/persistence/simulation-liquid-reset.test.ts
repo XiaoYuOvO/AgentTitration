@@ -5,7 +5,7 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { MotionMode } from "../../../contracts/src/device-results.js";
 import { SimulationLiquidResetDraftSchema } from "../../../contracts/src/simulation-liquid-reset.js";
 import type { SimulationLiquidResetDraft } from "../../../contracts/src/simulation-liquid-reset.js";
@@ -22,11 +22,11 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 async function setup(task = false, reserved = false) {
   const raw = createWaterPositionContext(), path = raw.device.value.liquid_path, axis = raw.device.value.resources.X;
-  if (path.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known fixture values required.");
+  if (path.knowledge !== StateCertainty.Known || axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known fixture values required.");
   const source = { ...raw, inventories: raw.inventories.map((entry, index) => reserved && index === 0 ? { ...entry, value: { ...entry.value, reserved: { numerator: "1", denominator: "1" } } } : entry),
     device: { ...raw.device, value: { ...raw.device.value, capabilities: { ...raw.device.value.capabilities, SYRINGE: raw.device.value.capabilities.X },
       resources: { ...raw.device.value.resources, SYRINGE: { ...axis, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } } },
-      liquid_path: { ...path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null,
+      liquid_path: { ...path, knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null,
         evidence_ids: [], candidate: { value: path.syringe_contents.value, basis: path.syringe_contents.basis, evidence_ids: path.syringe_contents.evidence_ids,
           device_state_version: path.syringe_contents.device_state_version }, device_state_version: raw.device.value.device_state_version, unknown_reason: PhysicalUnknownReason.RecoveryRequired } } } } } as const;
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), instance = waterPositionBinding.service_instance_id;
@@ -63,8 +63,8 @@ describe("模拟会话液路重置声明", () => {
     expect(result.status).toBe(WriteStatus.Durable); if (result.status !== WriteStatus.Durable) throw new Error("Durable declaration required.");
     expect(result.receipt.event_id).toBe(draft.payload.reset_event_id); const after = views(env), path = after.device.value.liquid_path;
     expect(after.device.version).toBe(before.device.version + 1); expect(after.device.value.device_state_version).toBe(before.device.value.device_state_version + 1);
-    expect(path).toMatchObject({ version: before.device.value.liquid_path.version + 1, knowledge: PhysicalKnowledge.Known, last_source: null, last_completed_action: null, skip_basis: null,
-      syringe_contents: { knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null }, basis: PhysicalBasis.SimulationDeclared,
+    expect(path).toMatchObject({ version: before.device.value.liquid_path.version + 1, knowledge: StateCertainty.Known, last_source: null, last_completed_action: null, skip_basis: null,
+      syringe_contents: { knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null }, basis: PhysicalBasis.SimulationDeclared,
         evidence_ids: [result.receipt.event_id], candidate: null, unknown_reason: null } });
     expect(path.valve).toEqual(before.device.value.liquid_path.valve); expect(after.device.value.resources).toEqual(before.device.value.resources);
     expect(after.device.value.capabilities).toEqual(before.device.value.capabilities); expect(after.inventories).toEqual(before.inventories);
@@ -140,7 +140,7 @@ describe("模拟会话液路重置声明", () => {
     const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, storage_epoch: 2,
       initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, recovery_source: source.sealForRecovery(), service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() })).status).toBe(WriteStatus.Durable);
-    expect(writer.readDevice(env.source.device.entity_id)?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { basis: PhysicalBasis.SimulationDeclared, value: { volume_nl: { numerator: "0", denominator: "1" } } } });
+    expect(writer.readDevice(env.source.device.entity_id)?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { basis: PhysicalBasis.SimulationDeclared, value: { volume_nl: { numerator: "0", denominator: "1" } } } });
     for (const inventory of env.source.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(env.writer.readInventory(inventory.entity_id));
     expect((await writer.commit({ ...draft, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
   });
@@ -149,7 +149,7 @@ describe("模拟会话液路重置声明", () => {
     expect(() => prepareSimulationLiquidReset({ ...current, communication_generation: randomUUID() })).toThrow();
     expect(() => prepareSimulationLiquidReset({ ...current, device: { ...current.device, value: { ...current.device.value, mode: MotionMode.Hold } } })).toThrow();
     const position = current.device.value.resources.SYRINGE.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     expect(() => prepareSimulationLiquidReset({ ...current, device: { ...current.device, value: { ...current.device.value, resources: { ...current.device.value.resources,
       SYRINGE: { ...current.device.value.resources.SYRINGE, position: { ...position, value: 1 } } } } } })).toThrow();
   });

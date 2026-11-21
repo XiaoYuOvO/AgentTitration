@@ -1,5 +1,5 @@
-import { AddLifecycleOperation, AddPostCleanCycleCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddPostCleanCycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddLifecycleOperation, AddPostCleanCycleDraftSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddPostCleanCycleDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -12,8 +12,8 @@ import type { PostCleanCycleInput } from "./post-clean-cycle-context.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
 
 export type PostCleanCycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
-const validate = createValidator(AddPostCleanCycleCommitSchema);
-export function preparePostCleanCycleCommit(input: PostCleanCycleInput, identity: PostCleanCycleIdentity): AddPostCleanCycleCommit {
+const validate = createValidator(AddPostCleanCycleDraftSchema);
+export function preparePostCleanCycleCommit(input: PostCleanCycleInput, identity: PostCleanCycleIdentity): AddPostCleanCycleDraft {
   const context = PostCleanCycleContext.create(input), { before: { task, device, progress, clean }, inventory } = context;
   check(progress.node_id === identity.parent_node_id && clean.node_id === identity.clean_node_id);
   const next = { ...progress, node_index: progress.node_index + 1, dependency_versions: context.dependencies(),

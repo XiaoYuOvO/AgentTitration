@@ -1,13 +1,13 @@
 import type { RecoveryInput } from "../../../contracts/src/recovery-input.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { RecoveryOperation } from "../../../contracts/src/simulation-commit.js";
-import type { RecoveryCommit } from "../../../contracts/src/simulation-commit.js";
+import type { RecoveryDraft } from "../../../contracts/src/simulation-commit.js";
 import { prepareSimulationRecovery } from "../../src/application/recovery/prepare-recovery.js";
 import type { RecoveryCandidate } from "../../src/application/recovery/recovery-types.js";
 import type { JournalBoundary } from "../../src/infrastructure/persistence/journal-codec.js";
 
 export function recoveryCommitFixture(input: RecoveryInput, previous: JournalBoundary, commit_id: string, operation_id: string): Readonly<{
-  candidate: RecoveryCandidate; draft: RecoveryCommit;
+  candidate: RecoveryCandidate; draft: RecoveryDraft;
 }> {
   const candidate = prepareSimulationRecovery(input);
   return { candidate, draft: { event_type: JournalEventType.RecoveryCommitted, correlation: { operation_id }, commit_id,

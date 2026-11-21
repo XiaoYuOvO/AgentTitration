@@ -1,14 +1,14 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { CommunicationState, MotionMode } from "../../../../contracts/src/device-results.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../contracts/src/task-state.js";
-import { FinalReviewOutcome, TitrationLifecycleOperation, TitrationResidueCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { SavedFinalReviewResolution, TitrationResidueCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { FinalReviewOutcome, TitrationLifecycleOperation, TitrationResidueDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedFinalReviewResolution, TitrationResidueDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -17,11 +17,11 @@ import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "./titr
 
 type Input = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
 export type TitrationResidueIdentity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
-const validate = createValidator(TitrationResidueCommitSchema);
+const validate = createValidator(TitrationResidueDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
 function confirmedEndpoint({ task, device }: Input, saved: SavedFinalReviewResolution) {
-  check(saved.draft.payload.outcome === FinalReviewOutcome.Completed && sameValue(task, saved.draft.changes[0].replacement));
-  check(saved.draft.payload.binding.device_id === device.entity_id);
+  check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && sameValue(task, saved.commit.changes[0].replacement));
+  check(saved.commit.payload.binding.device_id === device.entity_id);
   const { progress, status, pause, inflight_unit, cancel_intent } = task.value;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
   check(progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Residue);
@@ -34,7 +34,7 @@ function residuePause(device: SimulationDeviceEntity["value"], action_id: string
   const { stopped } = device.resources.SYRINGE;
   const fields = { action_id, pause_id, required_items: [], reconciliation_id: null };
   if (comm_state !== CommunicationState.Synced || communication_generation === null || mode !== MotionMode.Idle
-    || stopped.knowledge !== PhysicalKnowledge.Known || !stopped.value || liquid_path.knowledge !== PhysicalKnowledge.Known || unresolved_effects.length > 0) {
+    || stopped.knowledge !== StateCertainty.Known || !stopped.value || liquid_path.knowledge !== StateCertainty.Known || unresolved_effects.length > 0) {
     return { ...fields, reason: PauseReason.DeviceUnknown, locked: true,
       allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] };
   }
@@ -42,13 +42,13 @@ function residuePause(device: SimulationDeviceEntity["value"], action_id: string
   return { ...fields, reason: PauseReason.ResidueRemaining, locked: false,
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareTitrationResidue(input: Input, saved: SavedFinalReviewResolution, identity: TitrationResidueIdentity): TitrationResidueCommit {
+export function prepareTitrationResidue(input: Input, saved: SavedFinalReviewResolution, identity: TitrationResidueIdentity): TitrationResidueDraft {
   const { task, device } = input, parent = confirmedEndpoint(input, saved);
   const pause = residuePause(device.value, parent.action_id, identity.pause_id);
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
   const endpoint = saved.receipt.event_id;
   const checked = validate({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,
-    correlation: { ...saved.draft.correlation, operation_id: identity.operation_id },
+    correlation: { ...saved.commit.correlation, operation_id: identity.operation_id },
     payload: { operation: TitrationLifecycleOperation.CheckResidue, action_result: null, endpoint_event_id: endpoint,
       device_id: device.entity_id, expected_device_version: device.version, pause_id: identity.pause_id, now_ms: identity.now_ms },
     input_event_ids: [endpoint], settlement_keys: [`vision/endpoint/${endpoint}/residue`],

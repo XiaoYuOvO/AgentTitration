@@ -1,5 +1,5 @@
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -11,7 +11,7 @@ export function createAddSourcePositionContext(stage = TransferStage.Lift): Acti
   const base = createAddSourceContext(false), task = prepareAddIntake(base, fixtureId(6300)).changes[0].replacement, parent = task.value.progress;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress) throw new Error("Prepared source required.");
   const at = (axis: typeof base.device.value.resources.Z, position: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
     return { ...axis, resource_version: 2, position: { ...axis.position, value: position } };
   };
   const resources = base.device.value.resources, device = { ...base.device, value: { ...base.device.value, platform_version: 4, resources: { ...resources,

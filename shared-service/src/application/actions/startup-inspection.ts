@@ -4,7 +4,7 @@ import type { StartupProgress } from "../../../../contracts/src/action-progress.
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../../contracts/src/device.js";
 import { CommunicationState, CounterSource, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -19,10 +19,10 @@ export type StartupInspectionDecision = Readonly<{ kind: StartupInspectionDecisi
 const validProgress = createValidator(StartupProgressSchema);
 function resourceReady(context: StartupInspectionContext, resource: ReferenceResource): boolean {
   const state = context.device.value.resources[resource], profile = context.definition.snapshot.resource_profiles[resource], capability = context.device.value.capabilities[resource];
-  return profile.capabilities.motion && profile.capabilities.counter && capability.knowledge === PhysicalKnowledge.Known && capability.value === true
-    && state.resource_version !== null && state.reference.knowledge === PhysicalKnowledge.Known
+  return profile.capabilities.motion && profile.capabilities.counter && capability.knowledge === StateCertainty.Known && capability.value === true
+    && state.resource_version !== null && state.reference.knowledge === StateCertainty.Known
     && (state.reference.value === ReferenceKind.Home || state.reference.value === ReferenceKind.Manual)
-    && state.position.knowledge === PhysicalKnowledge.Known && state.board_position.knowledge === PhysicalKnowledge.Known
+    && state.position.knowledge === StateCertainty.Known && state.board_position.knowledge === StateCertainty.Known
     && state.counter_source !== CounterSource.Unknown && state.position.value >= profile.min_position && state.position.value <= profile.max_position;
 }
 class StartupReadyContext {
@@ -30,10 +30,10 @@ class StartupReadyContext {
   static create(context: StartupInspectionContext): StartupReadyContext | null {
     const device = context.device.value, resources = context.required_resources;
     const capable = (resource: DeviceResource.Platform | DeviceResource.Valve | DeviceResource.ParSyringeWater) => {
-      const value = device.capabilities[resource]; return value.knowledge === PhysicalKnowledge.Known && value.value === true;
+      const value = device.capabilities[resource]; return value.knowledge === StateCertainty.Known && value.value === true;
     };
     if (device.comm_state !== CommunicationState.Synced || device.communication_generation === null || device.protocol_state_version === null
-      || device.mode !== MotionMode.Idle || device.armed.knowledge !== PhysicalKnowledge.Known || device.armed.value !== true) return null;
+      || device.mode !== MotionMode.Idle || device.armed.knowledge !== StateCertainty.Known || device.armed.value !== true) return null;
     if (!resources.every(resource => resourceReady(context, resource))) return null;
     const platform = resources.some(resource => resource === DeviceResource.X || resource === DeviceResource.Y || resource === DeviceResource.Z);
     if (platform && (!capable(DeviceResource.Platform) || device.platform_version === null)) return null;

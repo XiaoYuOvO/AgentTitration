@@ -8,7 +8,7 @@ import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.j
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
@@ -110,7 +110,7 @@ describe("排液泵两实体提交的私存重算与重放", () => {
     const { task, device } = current(state);
     expect(task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null, progress_seq: 3, budgets: [{ used_steps: "100", reserved_steps: "0" }],
       progress: { stage: WaterStage.Dispense, delivered_steps: "100", completed: false, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: later ? "60" : "100" } } });
-    expect(device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, version: state.input.device.value.liquid_path.version + 2,
+    expect(device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, version: state.input.device.value.liquid_path.version + 2,
       syringe_contents: { value: { volume_nl: { numerator: later ? "1000" : "0", denominator: "1" }, source_id: fixtureId(43) } }, skip_basis: { liquid_path_version: state.input.device.value.liquid_path.version + 2 } });
     expect(device.value.liquid_path.syringe_contents.evidence_ids).toContain(saved.receipt.event_id);
     expect(device.value.liquid_path.last_source).toEqual(state.input.device.value.liquid_path.last_source); expect(views(state).slice(2)).toEqual(before.slice(2));

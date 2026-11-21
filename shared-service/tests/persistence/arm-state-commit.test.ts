@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { CommunicationState, Effect, EvidenceBasis, MotionMode, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
-import { DeviceStateCommitSchema, DeviceStateEvidenceSchema, DeviceStateOperation } from "../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit } from "../../../contracts/src/device-state-commit.js";
+import { DeviceStateDraftSchema, DeviceStateEvidenceSchema, DeviceStateOperation } from "../../../contracts/src/device-state-commit.js";
+import type { DeviceStateDraft } from "../../../contracts/src/device-state-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DeviceObservation } from "../../../contracts/src/journal.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import type { SimulationDevice } from "../../../contracts/src/simulation-device.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -30,7 +30,7 @@ function replay(env: ArmStateStore) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: ArmStateStore, draft: DeviceStateCommit) {
+function rejectReplay(env: ArmStateStore, draft: DeviceStateDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, current = env.current();
   const { event_type, correlation, payload, ...fields } = draft;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
@@ -67,7 +67,7 @@ describe("ARM成功事实的运动许可投影", () => {
       expect(draft.payload).toMatchObject({ operation: DeviceStateOperation.Observe, resource: DeviceResource.System });
       expect(after.device).toEqual({ ...before.device, version: before.device.version + 1, value: { ...before.device.value,
         device_state_version: version, protocol_state_version: 4, mode: MotionMode.Idle,
-        armed: { knowledge: PhysicalKnowledge.Known, value: true, basis: PhysicalBasis.CommandDerived,
+        armed: { knowledge: StateCertainty.Known, value: true, basis: PhysicalBasis.CommandDerived,
           evidence_ids: [evidence.event_id], device_state_version: version, candidate: null, unknown_reason: null } } });
       expect(after.task).toEqual(before.task); expect(after.inventories).toEqual(before.inventories);
       const startup = prepareStartupInspectionCommit(after, startupInspectionIdentity());
@@ -101,7 +101,7 @@ describe("ARM成功事实的运动许可投影", () => {
     try {
       for (const options of commands) {
         const { draft } = await armCandidate(env, options), bytes = Buffer.from(env.files.bytes);
-        expect(createValidator(DeviceStateCommitSchema)(draft).valid).toBe(true);
+        expect(createValidator(DeviceStateDraftSchema)(draft).valid).toBe(true);
         expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
         expect(env.files.bytes).toEqual(bytes); expect(env.current()).toEqual(before); rejectReplay(env, draft);
       }
@@ -113,7 +113,7 @@ describe("ARM成功事实的运动许可投影", () => {
     const patches: readonly Partial<SimulationDevice>[] = [
       { comm_state: CommunicationState.Unsynced }, { communication_generation: null }, { mode: MotionMode.Idle },
       { armed: startupKnown(true) }, { unresolved_effects: [randomUUID()] }, { protocol_state_version: null },
-      { armed: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
+      { armed: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
         candidate: null, unknown_reason: PhysicalUnknownReason.Uninitialized } },
     ];
     try {
@@ -138,7 +138,7 @@ describe("ARM成功事实的运动许可投影", () => {
 
   it("合法结构的替换值篡改在私存与合法hash重放均拒绝", async () => {
     const env = await createArmStateStore(), { draft } = await armCandidate(env), before = env.current();
-    const edits: readonly ((copy: DeviceStateCommit) => void)[] = [
+    const edits: readonly ((copy: DeviceStateDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.armed, "value", false); },
       copy => { Reflect.set(copy.changes[0].replacement.value, "protocol_state_version", 99); },
       copy => { Reflect.set(copy.changes[0].replacement.value.resources.UV.position, "value", 7); },
@@ -147,7 +147,7 @@ describe("ARM成功事实的运动许可投影", () => {
     try {
       for (const change of edits) {
         const altered = structuredClone(draft); change(altered);
-        expect(createValidator(DeviceStateCommitSchema)(altered).valid).toBe(true);
+        expect(createValidator(DeviceStateDraftSchema)(altered).valid).toBe(true);
         const bytes = Buffer.from(env.files.bytes);
         expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
         expect(env.current()).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
@@ -166,7 +166,7 @@ describe("ARM成功事实的运动许可投影", () => {
       Reflect.set(adjusted.changes[0].replacement, "version", before.device.version + 1);
       Reflect.set(adjusted.changes[0].replacement.value, "device_state_version", before.device.value.device_state_version + 1);
       Reflect.set(adjusted.changes[0].replacement.value.armed, "device_state_version", before.device.value.device_state_version + 1);
-      expect(createValidator(DeviceStateCommitSchema)(adjusted).valid).toBe(true);
+      expect(createValidator(DeviceStateDraftSchema)(adjusted).valid).toBe(true);
       expect(() => prepareDeviceStateCommit({ device: before.device, evidence, commit_id: randomUUID() })).toThrow();
       const bytes = Buffer.from(env.files.bytes);
       expect((await env.writer.commit(adjusted)).status).toBe(WriteStatus.Rejected);
@@ -205,7 +205,7 @@ describe("ARM成功事实的运动许可投影", () => {
         device_id: env.input.device.entity_id, snapshot_refs: env.options.snapshot_refs });
       const inventories = env.input.inventories.map(item => env.writer.readInventory(item.entity_id)!);
       const initial = env.writer.readDevice(env.input.device.entity_id)!;
-      expect(initial.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(initial.value.armed).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(env.writer.readTask(env.input.task.entity_id)).toBeNull();
       if (initial.value.protocol_state_version === null) throw new Error("Initial protocol state required.");
       const disarmed = await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: initial.value.protocol_state_version } });
@@ -233,7 +233,7 @@ describe("ARM成功事实的运动许可投影", () => {
       expect(intents).toHaveLength(1); expect(intents[0].payload.command.operation).toBe(NativeOperation.Arm);
       expect(after).toEqual({ ...before, version: before.version + 1, value: { ...before.value,
         device_state_version: before.value.device_state_version + 1, protocol_state_version: armed.payload.state_version,
-        mode: MotionMode.Idle, armed: { knowledge: PhysicalKnowledge.Known, value: true, basis: PhysicalBasis.CommandDerived,
+        mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true, basis: PhysicalBasis.CommandDerived,
           evidence_ids: [terminal.event_id], device_state_version: before.value.device_state_version + 1, candidate: null, unknown_reason: null } } });
       expect(after.value.resources).toEqual(initial.value.resources); expect(after.value.liquid_path).toEqual(initial.value.liquid_path);
       expect(env.input.inventories.map(item => env.writer.readInventory(item.entity_id))).toEqual(inventories);

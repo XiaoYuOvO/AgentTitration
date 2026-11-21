@@ -7,7 +7,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft, SimulationCleanWaitDraft } from "../../../contracts/src/simulation-commit.js";
@@ -72,7 +72,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
     clean_progress: { stage: CleanStage.Aspirate, cycle_index: 0, cycle_count: 2, pending_unit_id: expect.any(String), deadline_at: null } } });
   const unit = after.task.value.inflight_unit!, parent = dropwiseParent(after);
   expect(parent.pending_unit_id).toBe(unit.unit_id); expect(parent.clean_progress?.pending_unit_id).toBe(unit.unit_id);
-  expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(BigInt(stock.value.reserved.numerator)).toBeGreaterThan(0n);
   expect(after.inventories.filter(entry => entry.entity_id !== stock.entity_id)).toEqual(before.inventories.filter(entry => entry.entity_id !== stock.entity_id));
 }
@@ -97,7 +97,7 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(before.task.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: CleanStage.Aspirate, cycle_index: 0 } });
       expect(before.inventories).toEqual(env.initial_inventories);
-      expect(before.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(before.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       const request = env.request(), submit = vi.spyOn(env.port, "submit"); expect((await actor.execute(request)).status).toBe(Status.Succeeded);
       const after = views(env), end = deadline(env), amount = { numerator: "5000000", denominator: "1" };
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove,

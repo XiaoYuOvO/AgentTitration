@@ -2,7 +2,7 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { DropwiseProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -34,8 +34,8 @@ export class DropwisePostCleanLiftAfterContext {
   }
   decide(): Decision {
     const contents = this.device.value.liquid_path.syringe_contents, pumps = [this.device.value.resources.SYRINGE, this.device.value.resources.WATER];
-    if (contents.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0
-      || pumps.some(pump => pump.resource_version === null || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown)) return this.pause(PauseReason.DeviceUnknown);
+    if (contents.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0
+      || pumps.some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown)) return this.pause(PauseReason.DeviceUnknown);
     if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
       || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     let motion: PositionMotionContext;

@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValveReservation } from "../../application/tasks/valve-reservation.js";
@@ -13,7 +13,7 @@ import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts
 type ValveState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
 type PublishedReservation = PublishedValveSettlement & Readonly<{ valve_before: EffectBefore }>;
-export function isValveEffect(draft: SimulationBusinessCommit): draft is SimulationValveEffectDraft {
+export function isValveEffect(draft: SimulationBusinessDraft): draft is SimulationValveEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.Valve;
 }
 class ValveEffectContext {

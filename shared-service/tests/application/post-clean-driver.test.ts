@@ -7,7 +7,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -156,7 +156,7 @@ describe("添加后置清洗连续驱动", () => {
       expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean, completed: false,
         delivered_steps: "100", clean_progress: { stage: CleanStage.ParallelDispense, cycle_index: 0, pending_unit_id: expect.any(String) } } });
-      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
       expect(env.writer.readInventory(env.current().task.value.snapshot.bindings.water_pump)?.value).toMatchObject({ remaining: { numerator: "100000000", denominator: "1" }, reserved: { numerator: "122500", denominator: "1" } });
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.MoveZ)).toHaveLength(1);
       expect(records(env).some(record => record.payload.operation === AddLifecycleOperation.ContinuePostClean)).toBe(false); replay(env);

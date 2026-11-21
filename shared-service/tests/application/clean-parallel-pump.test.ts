@@ -5,7 +5,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { CleanParallelReservation } from "../../src/application/tasks/clean-parallel-transition.js";
 import type { SyringeIntakeCurrent } from "../../src/application/tasks/water-syringe-motion.js";
@@ -38,9 +38,9 @@ describe("前置清洗双泵候选", () => {
     expect(reservation.unit.member_effects.map(value => value.kind)).toEqual([MemberEffectKind.Dispense, MemberEffectKind.Transfer]);
     expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: reservation.unit.unit_id } } });
-    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 200000 } });
-    expect(changes[1].replacement.value.resources.WATER.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 0 } });
-    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 200000 } });
+    expect(changes[1].replacement.value.resources.WATER.position).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 0 } });
+    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     expect(changes[2].replacement.value).toMatchObject({ remaining: { numerator: "95000000", denominator: "1" }, reserved: { numerator: "1750000", denominator: "1" } });
     expect(reservation.unit.dependency_versions.sources).toHaveLength(1);
     expect(changes.map(value => value.replacement.version)).toEqual(changes.map(value => value.expected_version + 1));
@@ -63,7 +63,7 @@ describe("前置清洗双泵候选", () => {
         board_position: { value: 433333, evidence_ids: [fixtureId(4821)], device_state_version: state_version },
         stopped: { value: true, evidence_ids: [fixtureId(4821)], device_state_version: state_version } },
     });
-    expect(device.replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(device.replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
     expect(device.replacement.value.liquid_path.last_source).toEqual(input.device.value.liquid_path.last_source);
     expect(device.replacement.value.liquid_path.last_completed_action).toEqual(input.device.value.liquid_path.last_completed_action);
@@ -104,7 +104,7 @@ describe("前置清洗双泵候选", () => {
   it("能力、参考、废液位置、排液阀、旧依赖、内容和库存前提逐项复核", () => {
     const edits = [(input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.capabilities.PAR_SYRINGE_WATER, "value", false),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.capabilities.WATER, "value", false),
-      (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.WATER.reference, "knowledge", PhysicalKnowledge.Unknown),
+      (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.WATER.reference, "knowledge", StateCertainty.Unknown),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.WATER.stopped, "value", false),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.resources.Z.position, "value", 0),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", input.task.value.snapshot.actions.pre_clean.intake_us),

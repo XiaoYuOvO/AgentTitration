@@ -11,8 +11,8 @@ import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "
 import { sameVisionScope } from "../domain/vision-binding.js";
 import { VisionConnectionState } from "../ports/vision.js";
 import type { VisionConnection, VisionPort, VisionProjectDelivery } from "../ports/vision.js";
-import { VisionSocketEvent } from "./m1-vision-socket.js";
-import type { M1VisionSocket, VisionSocketPeer, VisionSocketRequest } from "./m1-vision-socket.js";
+import { VisionSocketEvent } from "./vision-socket.js";
+import type { VisionSocket, VisionSocketPeer, VisionSocketRequest } from "./vision-socket.js";
 
 export enum VisionSocketOperation { Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Completed = "vision_completed", NeedsMore = "vision_needs_more" }
 export enum VisionCompletionReason { AllEndpointsCompleted = "all_endpoints_completed" }
@@ -62,10 +62,10 @@ function matchReview(binding: VisionBinding, review: ReviewInput, request: Visio
 }
 
 function brakeSteps(segment: SavedTitrationSegment) {
-  const before = segment.reserve.draft.changes[0].replacement.value;
-  const after = segment.settle?.draft.changes[0].replacement.value;
+  const before = segment.reserve.commit.changes[0].replacement.value;
+  const after = segment.settle?.commit.changes[0].replacement.value;
   const command = before.inflight_unit?.command;
-  const action_id = segment.reserve.draft.payload.request.action_id;
+  const action_id = segment.reserve.commit.payload.request.action_id;
   const baseline = before.budgets.find(entry => entry.action_id === action_id);
   const current = after?.budgets.find(entry => entry.action_id === action_id);
   if (!after || !baseline || !current || command?.operation !== NativeOperation.PumpMove) return;
@@ -122,7 +122,7 @@ class VisionBrakeWatch implements TitrationRunBrake {
 export class SocketVisionPort implements VisionPort, TitrationRunVision {
   private occupant: Readonly<{ binding: VisionBinding; control: AbortController; connection_loss: AbortSignal }> | null = null;
 
-  constructor(private readonly socket: M1VisionSocket) {}
+  constructor(private readonly socket: VisionSocket) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;

@@ -1,5 +1,5 @@
-import { AddLifecycleOperation, AddPreCleanCycleCommitSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddPreCleanCycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddLifecycleOperation, AddPreCleanCycleDraftSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddPreCleanCycleDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -12,8 +12,8 @@ import type { PreCleanCycleInput } from "./pre-clean-cycle-context.js";
 import { updatedSyringeTask } from "./water-syringe-motion.js";
 
 export type PreCleanCycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
-const validate = createValidator(AddPreCleanCycleCommitSchema);
-export function preparePreCleanCycleCommit(input: PreCleanCycleInput, identity: PreCleanCycleIdentity): AddPreCleanCycleCommit {
+const validate = createValidator(AddPreCleanCycleDraftSchema);
+export function preparePreCleanCycleCommit(input: PreCleanCycleInput, identity: PreCleanCycleIdentity): AddPreCleanCycleDraft {
   const context = PreCleanCycleContext.create(input), { before: { task, device, progress, clean }, inventory } = context;
   check(progress.node_id === identity.parent_node_id && clean.node_id === identity.clean_node_id);
   const next = { ...progress, node_index: progress.node_index + 1, dependency_versions: context.dependencies(),

@@ -8,7 +8,7 @@ import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-life
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
@@ -65,8 +65,8 @@ function assertCompleted(env: Runtime, receipt: { event_id: string }, following_
   expect(last.payload.action_result).toMatchObject({ progress: { action: ActionType.Dropwise, action_index: 0, completed: true,
     stage: DropwiseStage.Done, portion_index: 9, portion_delivered_steps: "3", delivered_steps: "23" }, evidence_ids: [receipt.event_id] });
   expect(last.event_id).toBe(receipt.event_id); expect(last.payload.completion_event_id).toBe(receipt.event_id);
-  expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+  expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
     value: { volume_nl: remainder ? { numerator: "1", denominator: "2" } : { numerator: "0", denominator: "1" } } });
   expect(after.device.value.liquid_path.last_completed_action).toEqual({ action: ActionType.Dropwise,
     action_id: env.request.identity.action_id, event_id: receipt.event_id });

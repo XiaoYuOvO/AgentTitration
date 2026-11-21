@@ -34,7 +34,7 @@ export const FinalReviewSchema = Type.Object({
   final_review_id: Uuid, progress_seq: NonNegativeInteger, deadline_at: Timestamp,
   conclusion: Type.Union([conclusion, Type.Null()]),
 }, { additionalProperties: false });
-export const EndpointSchema = Type.Object({
+export const TitrationEndpointSchema = Type.Object({
   conclusion, event_id: Uuid, vision_session_id: Uuid, plan_revision: PositiveInteger, binding_id: Uuid,
 }, { additionalProperties: false });
 export enum RefillStage {
@@ -57,7 +57,7 @@ export const TitrationStateSchema = Type.Object({
   active_segment: Type.Union([ActiveSegmentSchema, Type.Null()]),
   refill_request: Type.Union([RefillRequestSchema, Type.Null()]),
   final_review: Type.Union([FinalReviewSchema, Type.Null()]),
-  endpoint: Type.Union([EndpointSchema, Type.Null()]),
+  endpoint: Type.Union([TitrationEndpointSchema, Type.Null()]),
   refill_stage: Type.Union([RefillStageSchema, Type.Null()]),
   clean_progress: Type.Union([CleanProgressSchema, Type.Null()]),
   transfer_progress: Type.Union([TransferProgressSchema, Type.Null()]),
@@ -65,5 +65,5 @@ export const TitrationStateSchema = Type.Object({
 export type ActiveSegment = DeepReadonly<Static<typeof ActiveSegmentSchema>>;
 export type RefillRequest = DeepReadonly<Static<typeof RefillRequestSchema>>;
 export type FinalReview = DeepReadonly<Static<typeof FinalReviewSchema>>;
-export type Endpoint = DeepReadonly<Static<typeof EndpointSchema>>;
+export type TitrationEndpoint = DeepReadonly<Static<typeof TitrationEndpointSchema>>;
 export type TitrationState = DeepReadonly<Static<typeof TitrationStateSchema>>;

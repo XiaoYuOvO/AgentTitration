@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationDispenseValveContext } from "../../src/application/actions/titration-dispense-valve-context.js";
 import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
@@ -36,8 +36,8 @@ describe("滴定目标排液阀候选", () => {
       next_progress: { stage: TitrationStage.Vision, transfer_progress: { stage: TransferStage.Done, selected_steps: "0", confirmed_steps: "0", pending_unit_id: null } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Target, pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.Valve, pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
+    expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
     expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7201)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: TitrationStage.Vision, node_index: context.target.progress.node_index + 1, pending_unit_id: null,

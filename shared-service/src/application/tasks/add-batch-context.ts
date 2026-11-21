@@ -1,6 +1,6 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddDispenseLiftContext } from "../actions/add-dispense-lift.js";
 import type { AddTargetInput } from "../actions/add-target-context.js";
@@ -17,12 +17,12 @@ function ready(context: AddDispenseLiftContext): void {
   check(context.preconditionFailure() === null, Code.PreconditionFailed);
   const device = context.device.value, pump = device.resources.SYRINGE, capability = device.capabilities.SYRINGE;
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value, Code.PreconditionFailed);
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
   const target = context.definition.resolvePosition(context.request);
   check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
     && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
-  check(pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && capability.knowledge === PhysicalKnowledge.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
+  check(pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+    && capability.knowledge === StateCertainty.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
 }
 export class AddBatchContext {
   private constructor(readonly completed: AddDispenseLiftContext, readonly post_clean_count: number, readonly remaining: bigint,

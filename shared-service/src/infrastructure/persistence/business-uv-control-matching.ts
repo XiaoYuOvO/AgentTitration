@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { prepareUvTaskControl } from "../../application/tasks/uv-task-control.js";
@@ -23,7 +23,7 @@ export function hasTaskUnitRegistration(facts: ReadonlyMap<string, DurableFact>,
   return false;
 }
 
-export function uvControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessCommit): boolean {
+export function uvControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessDraft): boolean {
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   const { operation: kind } = draft.payload;

@@ -7,7 +7,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import type { DeviceStateObservation } from "../../../contracts/src/device-state-commit.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextTransferPosition, nextTransferSafetyLift, TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/transfer-position.js";
@@ -19,7 +19,7 @@ import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 function fixture(stage: TransferStage = TransferStage.Lift, x = 0, y = 0, z = 100) {
   const base = createActionContext(), definition = ValidatedTaskDefinition.create(base.task);
   if (!definition) throw new Error("Fixed task unavailable.");
-  const known = <const T>(value: T) => ({ knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.OperatorDeclared,
+  const known = <const T>(value: T) => ({ knowledge: StateCertainty.Known, value, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const);
   const axis = (value: number) => ({ resource_version: 2, reference: known(ReferenceKind.Manual), position: known(value),
     board_position: known(value), counter_source: CounterSource.Command, stopped: known(true) });
@@ -78,7 +78,7 @@ describe("取排液定位阶段决策", () => {
   it("安全高度、未知参考、许可与非零运动缺版本时暂停且不补动作", () => {
     const { definition, input, base } = fixture(TransferStage.Move, 0, 0, 0), value = input.device.value;
     const zPosition = value.resources.Z.position;
-    if (zPosition.knowledge !== PhysicalKnowledge.Known) throw new Error("Expected known Z position.");
+    if (zPosition.knowledge !== StateCertainty.Known) throw new Error("Expected known Z position.");
     const devices: SimulationDeviceEntity[] = [
       { ...input.device, value: { ...value, resources: { ...value.resources, Z: { ...value.resources.Z, position: { ...zPosition, value: 1 } } } } },
       { ...input.device, value: { ...value, resources: { ...value.resources, X: { ...value.resources.X, reference: base.device.value.resources.X.reference } } } },
@@ -98,7 +98,7 @@ describe("取排液定位阶段决策", () => {
   ])("$stage 零位移仍拒绝许可关闭、未知参考及能力撤销", ({ stage, z }) => {
     const { base, definition, input } = fixture(stage, -39232, -1004, z), value = input.device.value;
     const armed = value.armed, capability = value.capabilities.Z;
-    if (armed.knowledge !== PhysicalKnowledge.Known || capability.knowledge !== PhysicalKnowledge.Known) throw new Error("Expected known readiness.");
+    if (armed.knowledge !== StateCertainty.Known || capability.knowledge !== StateCertainty.Known) throw new Error("Expected known readiness.");
     const devices: SimulationDeviceEntity[] = [
       { ...input.device, value: { ...value, armed: { ...armed, value: false } } },
       { ...input.device, value: { ...value, resources: { ...value.resources, Z: { ...value.resources.Z, reference: base.device.value.resources.Z.reference } } } },
@@ -106,7 +106,7 @@ describe("取排液定位阶段决策", () => {
     ];
     if (stage === TransferStage.Move) {
       const position = value.resources.Z.position, platform = value.capabilities.PLATFORM;
-      if (position.knowledge !== PhysicalKnowledge.Known || platform.knowledge !== PhysicalKnowledge.Known) throw new Error("Expected known platform.");
+      if (position.knowledge !== StateCertainty.Known || platform.knowledge !== StateCertainty.Known) throw new Error("Expected known platform.");
       devices.push({ ...input.device, value: { ...value, resources: { ...value.resources, Z: { ...value.resources.Z, position: { ...position, value: 1 } } } } },
         { ...input.device, value: { ...value, capabilities: { ...value.capabilities, PLATFORM: { ...platform, value: false } } } });
     }
@@ -122,7 +122,7 @@ describe("取排液定位阶段决策", () => {
   });
   it("安全抬针的零步运动进入阀阶段，缺版本时保留原进度", () => {
     const { base, definition, input } = fixture(TransferStage.Lift, 0, 0, 0), z = input.device.value.resources.Z, stopped = z.stopped;
-    if (stopped.knowledge !== PhysicalKnowledge.Known) throw new Error("Known initial stop required.");
+    if (stopped.knowledge !== StateCertainty.Known) throw new Error("Known initial stop required.");
     for (const state of [base.device.value.resources.Z.stopped, { ...stopped, value: false }]) {
       const device = { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources, Z: { ...z, stopped: state } } } };
       expect(nextTransferSafetyLift(definition, { ...input, device })).toMatchObject({ kind: ExecutionUnitKind.Device,
@@ -136,7 +136,7 @@ describe("取排液定位阶段决策", () => {
     const { base, definition, input } = fixture(axis === DeviceResource.Z ? TransferStage.Lift : TransferStage.Move, -39232, -1004, 0), value = input.device.value;
     expect(nextTransferPosition(definition, input).kind).toBe(TransferPositionDecisionKind.Advance);
     const resource = value.resources[axis], stopped = resource.stopped;
-    if (stopped.knowledge !== PhysicalKnowledge.Known) throw new Error("Known initial stop required.");
+    if (stopped.knowledge !== StateCertainty.Known) throw new Error("Known initial stop required.");
     for (const state of [base.device.value.resources[axis].stopped, { ...stopped, value: false }]) {
       const current = { ...value, resources: { ...value.resources, [axis]: { ...resource, stopped: state } } };
       expect(nextTransferPosition(definition, { ...input, device: { ...input.device, value: current } })).toMatchObject({ kind: ExecutionUnitKind.Device,
@@ -161,7 +161,7 @@ describe("取排液定位阶段决策", () => {
         reason: PauseReason.PreconditionFailed, next_progress: input.progress });
     }
     const value = input.device.value, resource = value.resources[axis], position = resource.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Expected known axis.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Expected known axis.");
     expect(nextTransferPosition(definition, { ...input, device: { ...input.device, value: { ...value,
       resources: { ...value.resources, [axis]: { ...resource, position: { ...position, value: 2000000 } } } } } }))
       .toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.PreconditionFailed, next_progress: input.progress });

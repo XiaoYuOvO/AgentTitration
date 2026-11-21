@@ -7,7 +7,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -81,9 +81,9 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
       const { add_factory: _factory, ...missing } = env.options;
       expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
       expect(await env.app.submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
-      const contents = createActionContext().device.value.liquid_path.syringe_contents; if (contents.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown required.");
+      const contents = createActionContext().device.value.liquid_path.syringe_contents; if (contents.knowledge !== StateCertainty.Unknown) throw new Error("Unknown required.");
       const app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task); return { ...current, device: { ...current.device,
-        value: { ...current.device.value, liquid_path: { ...current.device.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: contents } } } }; } });
+        value: { ...current.device.value, liquid_path: { ...current.device.value.liquid_path, knowledge: StateCertainty.Unknown, syringe_contents: contents } } } }; } });
       expect(await app.submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
       expect(env.factory).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled(); expect(env.writer.unfinishedTaskIds()).toEqual([]);
     } finally { await env.close(); }
@@ -104,7 +104,7 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
     const env = await setup({ nonempty: true }); let app: ServiceApplication | null = null;
     try {
       app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task), path = current.device.value.liquid_path;
-        if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known required.");
+        if (path.knowledge !== StateCertainty.Known) throw new Error("Known required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path,
           syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "0", denominator: "1" } } } } } } }; } });
       const request = env.request(), accepted = await app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await app.drain();

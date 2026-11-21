@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
 import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/post-clean-dispense-valve-executor.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
@@ -11,7 +11,7 @@ import { createWaterValveObservation, waterValveBinding } from "./water-valve.js
 
 export function createPostCleanParallelContext(independent = false) {
   const base = structuredClone(createPostCleanDispenseValveContext()), axis = base.device.value.resources.SYRINGE;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known pump required.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known pump required.");
   Reflect.set(base.task.value.snapshot.bindings, "water_pump", independent ? fixtureId(44) : base.task.value.snapshot.bindings.syringe_clean);
   const { content_hash: _hash, ...content } = base.task.value.snapshot; Reflect.set(base.task.value.snapshot, "content_hash", createHash("sha256").update(canonicalJson(content)).digest("hex"));
   const input = { ...base, device: { ...base.device, value: { ...base.device.value,

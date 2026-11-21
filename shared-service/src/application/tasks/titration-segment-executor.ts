@@ -67,14 +67,14 @@ export class TitrationSegmentExecutor {
     const current = this.current(input), window = this.options.store.readLatestVisionWindow(input.request.task_id);
     if (!current || !window || input.request.service_instance_id !== this.options.service_instance_id) return { status: Status.Rejected, code: Code.InvalidState };
     const context: TitrationSegmentInput = { ...current, now_ms: write.now_ms, window, request: input.request, execution_identity: input.execution_identity };
-    const reservation = TitrationSegmentReservation.create(context), binding = window.draft.payload.binding;
+    const reservation = TitrationSegmentReservation.create(context), binding = window.commit.payload.binding;
     if (!this.connected(session, binding_id, binding)) return { status: Status.Rejected, code: TitrationSegmentExecutionCode.VisionUnavailable };
     const gate = this.options.authorization();
     if (gate.mode !== SendAuthorizationMode.Normal) return this.block(Code.StorageUnavailable);
     const generation = current.device.value.communication_generation;
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
     if (![input.reserve_commit_id, input.settle_commit_id].every(id => validId(id).valid)) return { status: Status.Rejected, code: Code.InvalidState };
-    const draft = titrationSegmentEffectDraft(reservation.reservation, { commit_id: input.reserve_commit_id, window_commit_id: window.draft.commit_id,
+    const draft = titrationSegmentEffectDraft(reservation.reservation, { commit_id: input.reserve_commit_id, window_commit_id: window.commit.commit_id,
       binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms: write.now_ms });
     return { input, reservation, draft, write, binding, epoch: gate.storage_epoch, generation };
   }

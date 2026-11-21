@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -14,7 +14,7 @@ import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
 const parent_id = fixtureId(202), event_id = fixtureId(205);
-const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.CommandDerived,
+const known = <T>(value: T) => ({ knowledge: StateCertainty.Known, value, basis: PhysicalBasis.CommandDerived,
   evidence_ids: [event_id], device_state_version: 1, candidate: null, unknown_reason: null } as const);
 function context(volume_ml = 0.000575): ActionContext {
   const base = createActionContext(), calibration = base.task.value.snapshot.calibrations.SYRINGE;
@@ -24,12 +24,12 @@ function context(volume_ml = 0.000575): ActionContext {
       calibration_id: calibration.calibration_id, calibration_version: calibration.version }] } };
   const definition = ValidatedTaskDefinition.create(task); if (!definition) throw new Error("Fixed dropwise required.");
   return { ...base, task: { ...task, value: { ...task.value, progress: initialDropwiseProgress(definition, 0, parent_id) } },
-    device: { ...base.device, value: { ...base.device.value, liquid_path: { ...base.device.value.liquid_path, knowledge: PhysicalKnowledge.Known,
+    device: { ...base.device, value: { ...base.device.value, liquid_path: { ...base.device.value.liquid_path, knowledge: StateCertainty.Known,
       syringe_contents: known({ volume_nl: { numerator: "0", denominator: "7" }, source_id: null, batch_id: null }),
       valve: { valve_version: 3, output_us: known(1500) }, evidence_ids: [event_id] } } } };
 }
 function contents(input: ActionContext, numerator: string, denominator = "1", source_id = fixtureId(41), batch_id = fixtureId(51)): ActionContext {
-  const path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+  const path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
   return { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...path,
     syringe_contents: known({ volume_nl: { numerator, denominator }, source_id, batch_id }) } } } };
 }

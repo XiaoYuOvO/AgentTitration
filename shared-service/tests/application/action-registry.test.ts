@@ -1,14 +1,12 @@
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { describe, expect, it } from "vitest";
-import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import type { ActionCommand } from "../../src/application/actions/action-command.js";
 import { ActionRegistry, ActionRegistryError } from "../../src/application/actions/action-registry.js";
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { createActionContext, waitAction, waitIdentity } from "../fixtures/action-context.js";
 
-const validate = createNonVisualDecisionValidator();
 
 describe("静态动作装配与分派", () => {
   it("解析装配的等待实例，使用完整上下文计算等待及完成", () => {
@@ -20,10 +18,8 @@ describe("静态动作装配与分派", () => {
     const progress = selected.initialProgress(waitAction, waitIdentity, context);
     const waiting = selected.next(waitAction, progress, context);
     if (waiting.kind !== ActionDecisionKind.Wait || waiting.next_progress.action !== ActionType.Wait) throw new Error("等待动作必须产生等待决策。");
-    expect(validate(waiting).valid).toBe(true);
     const done = selected.next(waitAction, waiting.next_progress, { ...context, now_ms: 1029 });
     expect(done.kind).toBe("done");
-    expect(validate(done).valid).toBe(true);
     expect(progress.deadline_at).toBeNull();
   });
 

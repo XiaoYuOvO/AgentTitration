@@ -1,7 +1,7 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { AddProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -25,8 +25,8 @@ export class AddDispenseLiftContext extends AddTargetContext {
   }
   override preconditionFailure(): AddTargetPositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE;
-    if (path.knowledge === PhysicalKnowledge.Unknown || pump.position.knowledge === PhysicalKnowledge.Unknown
-      || pump.stopped.knowledge === PhysicalKnowledge.Unknown || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
+    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
+      || pump.stopped.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
     if (pump.resource_version === null) return this.pause(PauseReason.DeviceNotReady);
     if (!pump.stopped.value || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
     const contents = path.syringe_contents.value;

@@ -5,7 +5,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/clean-wait.js";
@@ -47,7 +47,7 @@ function expectReserved(env: Runtime) {
   expect(current.task).toEqual(reserve.payload.changes[0].replacement); expect(current.device).toEqual(reserve.payload.changes[1].replacement);
   expect(env.writer.readInventory(fixtureId(44))).toEqual(reserve.payload.changes[2].replacement);
   expect(current.task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.Aspirate, deadline_at: null, pending_unit_id: expect.any(String) } });
-  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   expect(env.writer.readInventory(fixtureId(44))?.value.reserved).toEqual({ numerator: "5000000", denominator: "1" });
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -64,7 +64,7 @@ describe("清洗排液阀", () => {
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { pending_unit_id: null, clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: null, deadline_at: null, cycle_index: 0 } } });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, sources));
       expect(sources).toMatchObject([{ source_id: fixtureId(44), inventory_version: 3 }]);
-      expect(after.device.value.liquid_path.valve).toMatchObject({ output_us: { knowledge: PhysicalKnowledge.Known, value: 1700 }, valve_version: before.device.value.liquid_path.valve.valve_version! + 2 });
+      expect(after.device.value.liquid_path.valve).toMatchObject({ output_us: { knowledge: StateCertainty.Known, value: 1700 }, valve_version: before.device.value.liquid_path.valve.valve_version! + 2 });
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
       expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.device.value.liquid_path.invalidated_by).toEqual(before.device.value.liquid_path.invalidated_by);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
@@ -85,13 +85,13 @@ describe("清洗排液阀", () => {
         expect(await actor.execute(invalid)).toMatchObject({ status: ValveStatus.Rejected, code: ValveCode.InvalidState });
       for (const field of ["source", "batch", "volume", "dependencies", "position", "deadline"] as const) {
         const current = structuredClone(env.current()), progress = current.task.value.progress, path = current.device.value.liquid_path;
-        if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Pre-clean required.");
+        if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress || path.knowledge !== StateCertainty.Known) throw new Error("Pre-clean required.");
         if (field === "source") Reflect.set(path.syringe_contents.value, "source_id", fixtureId(43));
         if (field === "batch") Reflect.set(path.syringe_contents.value, "batch_id", fixtureId(52));
         if (field === "volume") Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "5000001", denominator: "1" });
         if (field === "dependencies") Reflect.set(progress.dependency_versions, "sources", []);
         if (field === "deadline") Reflect.set(progress.clean_progress, "deadline_at", new Date(env.deadline).toISOString());
-        if (field === "position") { const position = current.device.value.resources.X.position; if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known X required."); Reflect.set(position, "value", position.value + 1); }
+        if (field === "position") { const position = current.device.value.resources.X.position; if (position.knowledge !== StateCertainty.Known) throw new Error("Known X required."); Reflect.set(position, "value", position.value + 1); }
         expect(() => CleanValveReservation.create({ ...current, execution_identity: input.execution_identity })).toThrow();
       }
       expect(env.files.bytes).toEqual(ready); expect(submit).not.toHaveBeenCalled(); expect(actor.status().blocked).toBe(false);
@@ -127,7 +127,7 @@ describe("清洗排液阀", () => {
       const before = env.current().device.value.liquid_path.syringe_contents, stocks = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id));
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Settle) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: ValveStatus.Blocked, code: ValveCode.SettleNotDurable });
-      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
       expect(env.current().device.value.liquid_path.syringe_contents).toEqual(before); expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(stocks);
     } finally { await env.port.close(); }
   }, 30000);
@@ -147,7 +147,7 @@ describe("清洗排液阀", () => {
       const next = structuredClone(original), progress = next.changes[0].replacement.value.progress;
       if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); Reflect.set(progress.clean_progress, "stage", CleanStage.Aspirate);
       const contents = structuredClone(original), path = contents.changes[1].replacement.value.liquid_path;
-      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required."); Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "1", denominator: "1" });
+      if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required."); Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "1", denominator: "1" });
       for (const draft of [next, contents]) expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes);
       const source = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
         initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(4191), segment_id: fixtureId(4192), enable_simulation_commits: true, recovery_source: source });
@@ -200,12 +200,12 @@ describe("清洗原期限等待", () => {
       const request = env.waitRequest();
       for (const changed of [{ source_id: fixtureId(43) }, { batch_id: fixtureId(52) }, { volume_nl: { numerator: "5000001", denominator: "1" } }]) {
         const input = structuredClone(env.waitInput(env.deadline)), path = input.device.value.liquid_path;
-        if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+        if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
         for (const [key, value] of Object.entries(changed)) Reflect.set(path.syringe_contents.value, key, value);
         expect(() => prepareCleanWait(input, request.commit_id, { operation_id: request.operation_id })).toThrow();
       }
       const equivalent = structuredClone(env.waitInput(env.deadline)), path = equivalent.device.value.liquid_path;
-      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+      if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
       Reflect.set(path.syringe_contents.value, "volume_nl", { numerator: "10000000", denominator: "2" });
       expect(prepareCleanWait(equivalent, request.commit_id, { operation_id: request.operation_id }).kind).toBe(CleanWaitDecisionKind.Advance);
       expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.Settle } });
@@ -286,7 +286,7 @@ describe("清洗针筒取液发送执行器", () => {
         clean_progress: { stage: CleanStage.Settle, pending_unit_id: null, deadline_at: new Date(now_ms + 500).toISOString() } } });
       expect(after.task.value.progress?.dependency_versions).toMatchObject({ device_state_version: after.device.value.device_state_version,
         liquid_path_version: after.device.value.liquid_path.version, sources: [{ source_id: fixtureId(44), inventory_id: stock.entity_id, inventory_version: stock.version }] });
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, skip_basis: null,
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, skip_basis: null,
         syringe_contents: { value: { volume_nl: { numerator: "5000000", denominator: "1" }, source_id: fixtureId(44), batch_id: null } } });
       expect(stock.value).toMatchObject({ remaining: { numerator: "95000000", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device.value.liquid_path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);

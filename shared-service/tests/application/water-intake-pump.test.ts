@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../contracts/src/journal.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { WaterPumpError } from "../../src/application/actions/water-pump-context.js";
@@ -36,8 +36,8 @@ describe("固定水源针筒取液候选", () => {
       next_progress: { stage: WaterStage.Aspirate, delivered_steps: "0", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
     expect(changes[0].replacement.value).toMatchObject({ inflight_unit: { unit_id: binding.unit_id }, progress: { stage: WaterStage.Aspirate,
       pending_unit_id: binding.unit_id, transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0", pending_unit_id: binding.unit_id } } });
-    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 0 } });
-    expect(changes[1].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
+    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 0 } });
+    expect(changes[1].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
     const original = input.inventories.find(value => value.entity_id === changes[2].entity_id)!;
     expect(changes[2].replacement.value).toMatchObject({ remaining: original.value.remaining, reserved: { numerator: "2500", denominator: "1" } });
     expect(changes.map(change => change.replacement.version)).toEqual(changes.map(change => change.expected_version + 1));
@@ -51,7 +51,7 @@ describe("固定水源针筒取液候选", () => {
       dependency_versions: { sources: [{ inventory_id: inventory.entity_id, inventory_version: inventory.replacement.version }] } });
     expect(task.replacement.value.inflight_unit).toBeNull(); expect(task.replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(device.replacement.value.resources.SYRINGE.position.value).toBe(100);
-    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, invalidated_by: null,
+    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, invalidated_by: null,
       syringe_contents: { value: { volume_nl: { numerator: "2500", denominator: "1" }, source_id: fixtureId(43), batch_id: null } },
       skip_basis: { kind: CleanSkipBasisKind.SameSource, evidence_ids: [fixtureId(1410)] }, last_source: { source_id: fixtureId(43) } });
     expect(device.replacement.value.liquid_path.last_completed_action).toEqual(input.device.value.liquid_path.last_completed_action);

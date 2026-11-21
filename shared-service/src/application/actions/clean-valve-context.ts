@@ -2,7 +2,7 @@ import { CleanStage, TransferLocationKind } from "../../../../contracts/src/acti
 import type { DependencyVersions } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
@@ -17,7 +17,7 @@ type Prepared = Readonly<{ output_us: number; next_stage: CleanStage.Aspirate | 
 type CleanContext = PreCleanContext | PostCleanContext;
 function requireEmptySyringe(context: CleanContext): void {
   const contents = context.device.value.liquid_path.syringe_contents;
-  requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
+  requireValve(contents.knowledge === StateCertainty.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
 }
 abstract class CleanValveStage { abstract prepare(context: PreCleanContext): Prepared; }
 class IntakeValveStage extends CleanValveStage {

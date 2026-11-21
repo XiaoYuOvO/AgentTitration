@@ -26,7 +26,7 @@
 
 [恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)注入已验证发布目录、原文件端口、写入器和配置页限额。JournalWriter.status 公开 durable_offset，沿用 append 与 sync 均成功后才更新的原偏移。日志服务只从签名捕获值重建活动段范围，后续追加记录留待新查询。
 
-[HTTP 路由](<../../src/service/m1-http-service.ts>)提供 GET /v1/tasks/:task_id/logs，严格验证字符串 limit/cursor，并按公共输入和响应 Schema 处理。读取失败返回 503，查询保持零业务写入。
+[HTTP 路由](<../../src/service/http-service.ts>)提供 GET /v1/tasks/:task_id/logs，严格验证字符串 limit/cursor，并按公共输入和响应 Schema 处理。读取失败返回 503，查询保持零业务写入。
 
 ## CLI 命令
 

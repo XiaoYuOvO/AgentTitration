@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationBusinessRecordSchema, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -64,7 +64,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
     vision_session_id: initial.vision_session_id, budget_nl: "575", used_steps: "0", reserved_steps: "0", dose_epoch: null, active_segment: null,
     refill_request: null, refill_stage: null, final_review: null, endpoint: null,
     transfer_progress: { stage: TransferStage.Valve, selected_steps: "0", confirmed_steps: "0", pending_unit_id: unit.unit_id } } });
-  expect(after.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.resources).toEqual(before.device.value.resources);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(after.task.value.acceptance_resources).toEqual(before.task.value.acceptance_resources); expect(after.task.value.snapshot).toEqual(before.task.value.snapshot);
@@ -84,7 +84,7 @@ describe("滴定目标排液阀发送与持久化", () => {
         refill_request: null, refill_stage: null, final_review: null, endpoint: null, clean_progress: null,
         transfer_progress: { stage: TransferStage.Done, selected_steps: "0", confirmed_steps: "0", pending_unit_id: null } },
         budgets: [{ budget_nl: "575", used_steps: "0", reserved_steps: "0" }] });
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, valve: { output_us: { knowledge: PhysicalKnowledge.Known, value: configuration.dispense_us } } });
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, valve: { output_us: { knowledge: StateCertainty.Known, value: configuration.dispense_us } } });
       expect(after.device.value.liquid_path.valve.valve_version).toBe(before.device.value.liquid_path.valve.valve_version! + 2);
       expect(parent(after.task).dependency_versions).toEqual(intakeDependencyVersions(after.device, initial.dependency_versions.sources));
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.resources).toEqual(before.device.value.resources);
@@ -186,7 +186,7 @@ describe("滴定目标排液阀发送与持久化", () => {
       const task = writer.readTask(input.task.entity_id), device = writer.readDevice(input.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ budget_nl: "575", used_steps: "0", reserved_steps: "0" }], progress: input.task.value.progress });
       expect(task?.value.acceptance_resources).toEqual(before.task.value.acceptance_resources);
-      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
       for (const inventory of before.inventories) { if (!inventory) throw new Error("Inventory required."); expect(writer.readInventory(inventory.entity_id)).toEqual(inventory); }
       expect((await writer.commit(stale)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(input.task.entity_id)).toEqual(task);
       expect(writer.readDevice(input.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);

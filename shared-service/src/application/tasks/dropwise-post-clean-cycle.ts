@@ -1,5 +1,5 @@
-import { DropwiseLifecycleOperation, DropwisePostCleanCycleCommitSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwisePostCleanCycleCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwisePostCleanCycleDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -12,8 +12,8 @@ import type { DropwisePostCleanCycleInput } from "./dropwise-post-clean-cycle-co
 import { updatedSyringeTask } from "./water-syringe-motion.js";
 
 export type DropwisePostCleanCycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
-const validate = createValidator(DropwisePostCleanCycleCommitSchema);
-export function prepareDropwisePostCleanCycleCommit(input: DropwisePostCleanCycleInput, identity: DropwisePostCleanCycleIdentity): DropwisePostCleanCycleCommit {
+const validate = createValidator(DropwisePostCleanCycleDraftSchema);
+export function prepareDropwisePostCleanCycleCommit(input: DropwisePostCleanCycleInput, identity: DropwisePostCleanCycleIdentity): DropwisePostCleanCycleDraft {
   const context = DropwisePostCleanCycleContext.create(input), { before: { task, device, progress, clean }, inventory } = context;
   check(progress.node_id === identity.parent_node_id && clean.node_id === identity.clean_node_id);
   const next = { ...progress, node_index: progress.node_index + 1, dependency_versions: context.dependencies(),

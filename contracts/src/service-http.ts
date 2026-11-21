@@ -41,6 +41,6 @@ export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewView
 export const TaskResponseSchema: ApiResponseSchema<typeof TaskViewSchema> = response(TaskViewSchema);
 export const TaskLogsResponseSchema: ApiResponseSchema<typeof TaskLogsPageSchema> = response(TaskLogsPageSchema);
 export const RequestResponseSchema: ApiResponseSchema<typeof RequestRecordSchema> = response(RequestRecordSchema);
-export const TaskSubmitResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({
+export const ApiWriteResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({
   ...response(RequestRecordSchema).properties, request_id: Type.Union([Uuid, Type.Null()]), request_registered: Type.Boolean(),
 }, { additionalProperties: false, oneOf: exactlyOne });

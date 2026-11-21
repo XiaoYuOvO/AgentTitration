@@ -3,7 +3,7 @@ import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -37,7 +37,7 @@ describe("前置清洗废液位定位", () => {
   });
   it("零位移须停止已确认，未知停止生成 MZ0，缺版本则暂停", () => {
     const input = fixture(CleanStage.Lift), z = input.device.value.resources.Z;
-    if (z.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known Z required.");
+    if (z.position.knowledge !== StateCertainty.Known) throw new Error("Known Z required.");
     const device = { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources, Z: { ...z, position: { ...z.position, value: 0 } } } } };
     expect(nextPreCleanPosition(withDevice(input, device))).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { clean_progress: { stage: CleanStage.Waste } } });
     const unknown = { ...device, value: { ...device.value, resources: { ...device.value.resources, Z: { ...device.value.resources.Z, stopped: createActionContext().device.value.resources.Z.stopped } } } };
@@ -48,7 +48,7 @@ describe("前置清洗废液位定位", () => {
     expect(nextPreCleanPosition(current)).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.DeviceNotReady, next_progress: current.task.value.progress });
   });
   it("非零余液和设备依赖变化阻止清洗推进", () => {
-    const input = fixture(), path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    const input = fixture(), path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const nonempty = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
       value: { ...path.syringe_contents.value, volume_nl: { numerator: "1", denominator: "1000" } } } } } };
     expect(nextPreCleanPosition(withDevice(input, nonempty))).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.PreconditionFailed, locked: false, next_progress: input.task.value.progress });
@@ -57,7 +57,7 @@ describe("前置清洗废液位定位", () => {
   });
   it("针筒、阀和液路依赖各自变化时保留原进度", () => {
     const input = fixture(), value = input.device.value, path = value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const pump = value.resources.SYRINGE;
     const devices: SimulationDeviceEntity[] = [
       { ...input.device, value: { ...value, resources: { ...value.resources, SYRINGE: { ...pump, resource_version: (pump.resource_version ?? 0) + 1 } } } },
@@ -71,10 +71,10 @@ describe("前置清洗废液位定位", () => {
     }
   });
   it("余量恢复候选与未决影响保持锁定", () => {
-    const input = fixture(), path = input.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    const input = fixture(), path = input.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const contents = path.syringe_contents;
-    const unknown: SimulationDeviceEntity = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, knowledge: PhysicalKnowledge.Unknown,
-      syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
+    const unknown: SimulationDeviceEntity = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, knowledge: StateCertainty.Unknown,
+      syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
         unknown_reason: PhysicalUnknownReason.RecoveryRequired, candidate: { value: contents.value, basis: contents.basis, evidence_ids: contents.evidence_ids, device_state_version: contents.device_state_version } } } } };
     expect(nextPreCleanPosition(withDevice(input, unknown))).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.DeviceUnknown, locked: true });
     expect(nextPreCleanPosition({ ...input, device: { ...input.device, value: { ...input.device.value, unresolved_effects: [fixtureId(270)] } } }))

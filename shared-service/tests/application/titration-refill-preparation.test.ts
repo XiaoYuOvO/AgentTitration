@@ -4,7 +4,7 @@ import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { TitrationIntakeErrorCode as IntakeCode } from "../../src/application/tasks/titration-intake-context.js";
@@ -29,11 +29,11 @@ function fixture(): Input { return structuredClone(snapshot); }
 function stock(input: Input) {
   const source = segmentParent(input).transfer_progress;
   const inventory = input.inventories.find(value => value.entity_id === source?.source_id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known source inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known source inventory required.");
   return { ...inventory, value: inventory.value };
 }
 function matchWindow(input: Input): void {
-  Reflect.set(input.window.draft.changes[0], "replacement", structuredClone(input.task));
+  Reflect.set(input.window.commit.changes[0], "replacement", structuredClone(input.task));
 }
 function selected(input: Input) {
   return segmentParent({ task: prepareTitrationRefill(input, transferNode).changes[0].replacement }).transfer_progress?.selected_steps;
@@ -54,9 +54,9 @@ describe("滴定补取请求纯准备", () => {
     const env = await titrationSegmentRuntime(false, "1001");
     runtime = env;
     const initial = env.current().device.value.liquid_path.syringe_contents;
-    expect(initial.knowledge).toBe(PhysicalKnowledge.Known);
+    expect(initial.knowledge).toBe(StateCertainty.Known);
     expect(initial.value?.volume_nl).toEqual({ numerator: "1001", denominator: "2" });
-    originalDoseEpoch = env.window.draft.payload.dose_epoch;
+    originalDoseEpoch = env.window.commit.payload.dose_epoch;
     await env.command({ operation: NativeOperation.Ping, params: {} });
     const first = segmentExecutionRequest(env.window);
     expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, first)).status)
@@ -69,7 +69,7 @@ describe("滴定补取请求纯准备", () => {
     expect(opened.status).toBe(WriteStatus.Durable);
     const current = env.current(), window = env.writer.readLatestVisionWindow(current.task.entity_id);
     if (!window) throw new Error("Actual latest subsequent window required.");
-    expect(window.draft.payload.dose_epoch).not.toBe(originalDoseEpoch);
+    expect(window.commit.payload.dose_epoch).not.toBe(originalDoseEpoch);
     const inventories = env.inventory_ids.map(id => {
       const inventory = env.writer.readInventory(id);
       if (!inventory) throw new Error("Current source inventory required.");
@@ -98,7 +98,7 @@ describe("滴定补取请求纯准备", () => {
     const source = input.task.value.snapshot.sources.find(value => value.source_id === inventory.entity_id);
     if (!source) throw new Error("Fixed refill source required.");
     expect(prepared).toMatchObject({ operation: TitrationRefillOperation.Prepare, segment_accepted: false,
-      request: input.request, binding: input.window.draft.payload.binding, window_commit_id: input.window.draft.commit_id,
+      request: input.request, binding: input.window.commit.payload.binding, window_commit_id: input.window.commit.commit_id,
       device_id: input.device.entity_id, expected_device_version: input.device.version,
       inventory_id: inventory.entity_id, expected_inventory_version: inventory.version, now_ms: input.now_ms });
     expect(prepared.changes).toHaveLength(1);

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../contracts/src/common.js";
-import { DropwiseBatchFinishCommitSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseBatchFinishCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseBatchFinishDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseBatchFinishDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -22,20 +22,20 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
 type Input = ReturnType<typeof createDropwiseBatchFinishInput>;
-const validDraft = createValidator(DropwiseBatchFinishCommitSchema, true);
+const validDraft = createValidator(DropwiseBatchFinishDraftSchema, true);
 function parent(input: Pick<Input, "task">) {
   const value = input.task.value.progress;
   if (value?.action !== ActionType.Dropwise || value.completed) throw new Error("Dropwise required.");
   return value;
 }
-function candidate(input: Pick<Input, "task" | "device" | "now_ms">, clean_node_id: string | null = null): DropwiseBatchFinishCommit {
+function candidate(input: Pick<Input, "task" | "device" | "now_ms">, clean_node_id: string | null = null): DropwiseBatchFinishDraft {
   const progress = parent(input);
   if (!progress.transfer_progress) throw new Error("Completed transfer required.");
   return prepareDropwiseBatchFinishCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: progress.node_id,
     transfer_node_id: progress.transfer_progress.node_id, clean_node_id,
     correlation: { unit_id: randomUUID(), communication_generation: randomUUID(), pico_request_id: 9, member_index: 1 } });
 }
-function progress(draft: DropwiseBatchFinishCommit) { return parent({ task: draft.changes[0].replacement }); }
+function progress(draft: DropwiseBatchFinishDraft) { return parent({ task: draft.changes[0].replacement }); }
 function views(env: Runtime) {
   const { task, device } = env.current();
   return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) };
@@ -49,7 +49,7 @@ function replay(env: Runtime) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Runtime, draft: DropwiseBatchFinishCommit) {
+function rejectReplay(env: Runtime, draft: DropwiseBatchFinishDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = draft;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -134,16 +134,16 @@ describe("滴加批次收尾提交与重放", () => {
     const env = await setup(true);
     try {
       const draft = candidate(env.current()), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy), "portion_index", 2),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy), "portion_steps", "3"),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy), "delivered_steps", "3"),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 999),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.payload, "parent_node_id", randomUUID()),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.payload, "transfer_node_id", randomUUID()),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+      const edits = [(copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_index", 2),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_steps", "3"),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "portion_delivered_steps", "1"),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "delivered_steps", "3"),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy), "deadline_at", new Date(Date.parse(progress(copy).deadline_at!) + 1000).toISOString()),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 999),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID()),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "transfer_node_id", randomUUID()),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
       for (const edit of edits) {
         const forged = structuredClone(draft); edit(forged); expect(validDraft(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
@@ -165,10 +165,10 @@ describe("滴加批次收尾提交与重放", () => {
     const env = await setup();
     try {
       const input = env.current(), draft = candidate(input), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const edit of [(copy: DropwiseBatchFinishCommit) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.payload, "inventory_id", fixtureId(41)),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy.payload, "operation", "unsupported"),
-        (copy: DropwiseBatchFinishCommit) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Device, entity_id: before.device.entity_id,
+      for (const edit of [(copy: DropwiseBatchFinishDraft) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(41)),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy.payload, "operation", "unsupported"),
+        (copy: DropwiseBatchFinishDraft) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Device, entity_id: before.device.entity_id,
           expected_version: before.device.version, replacement: before.device }])]) {
         const forged = structuredClone(draft); edit(forged); expect(validDraft(forged).valid).toBe(false); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       }

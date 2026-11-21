@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { CommunicationState } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationVisionContext, TitrationVisionError, TitrationVisionErrorCode as Code } from "../../src/application/actions/titration-vision-context.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -55,7 +55,7 @@ describe("滴定视觉受控上下文", () => {
       (input: Input) => Reflect.set(input.device.value, "comm_state", CommunicationState.Unsynced),
       (input: Input) => Reflect.set(input.device.value.armed, "value", false),
       (input: Input) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", input.task.value.snapshot.actions.transfer_valve!.intake_us),
-      (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", PhysicalKnowledge.Unknown),
+      (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", StateCertainty.Unknown),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "49", denominator: "2" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "999999999", denominator: "1" }),
       (input: Input) => Reflect.set(visionParent(input).dependency_versions.sources[0]!, "source_version", 99),

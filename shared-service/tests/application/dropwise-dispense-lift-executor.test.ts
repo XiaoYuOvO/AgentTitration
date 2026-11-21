@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -52,7 +52,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: DropwiseStage.Dispense,
     portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", pending_unit_id: expect.any(String),
     transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
@@ -66,7 +66,7 @@ describe("滴加排液后安全抬针发送及持久化", () => {
       expect(after.task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
         node_index: before.task.value.progress!.node_index + 1, pending_unit_id: null, portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0,
         transfer_progress: { stage: TransferStage.Done, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
       expect(after.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "1051", denominator: "2" });
@@ -166,7 +166,7 @@ describe("滴加排液后安全抬针发送及持久化", () => {
       expect(captured).toHaveLength(1); expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id },
         progress: { portion_delivered_steps: "2", delivered_steps: "2", pending_unit_id: request.execution_identity.unit_id, transfer_progress: { pending_unit_id: request.execution_identity.unit_id } } });
       expect(task?.value.budgets).toEqual(before.task.value.budgets); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
-      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
       for (const inventory of before.inventories) { if (!inventory) throw new Error("Inventory required."); expect(writer.readInventory(inventory.entity_id)).toEqual(inventory); }
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }

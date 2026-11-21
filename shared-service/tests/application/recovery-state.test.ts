@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { CommunicationState, CounterSource, MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEntityChangeSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -14,7 +14,7 @@ import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 const event_id = fixtureId(1001), operation_id = fixtureId(1002), validChange = createValidator(SimulationEntityChangeSchema);
 function reservedInput() {
   const base = createActionContext(2000), declaration = fixtureId(205);
-  const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.OperatorDeclared,
+  const known = <T>(value: T) => ({ knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
   const calibration = base.task.value.snapshot.calibrations.UV;
   const task = { ...base.task, value: { ...base.task.value, status: TaskStatus.Accepted as const, started_at: null,
@@ -41,20 +41,20 @@ describe("模拟恢复状态候选", () => {
     expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, task_version: 3, progress_seq: 1,
       finished_at: "1970-01-01T00:00:03.000Z", inflight_unit: { operation_id }, budgets: [{ used_steps: "0", reserved_steps: "500" }] });
     const inventory = result.changes.find(change => change.entity_kind === EntityKind.Inventory)?.replacement;
-    expect(inventory?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, remaining: null,
+    expect(inventory?.value).toMatchObject({ knowledge: StateCertainty.Unknown, remaining: null,
       reserved: { numerator: "8750", denominator: "1" }, candidate: { remaining: { numerator: "100000000", denominator: "1" } },
       unresolved_effects: [operation_id] });
     const device = result.changes.find(change => change.entity_kind === EntityKind.Device)?.replacement;
     expect(device?.value).toMatchObject({ communication_generation: null, protocol_state_version: null, mode: null,
-      comm_state: CommunicationState.Unsynced, device_state_version: 3, armed: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: true } },
-      resources: { UV: { resource_version: null, reference: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: ReferenceKind.Manual } },
+      comm_state: CommunicationState.Unsynced, device_state_version: 3, armed: { knowledge: StateCertainty.Unknown, candidate: { value: true } },
+      resources: { UV: { resource_version: null, reference: { knowledge: StateCertainty.Unknown, candidate: { value: ReferenceKind.Manual } },
         position: { unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: 0 } } } },
-      liquid_path: { knowledge: PhysicalKnowledge.Unknown, skip_basis: null, invalidated_by: { event_id } }, unresolved_effects: [operation_id] });
+      liquid_path: { knowledge: StateCertainty.Unknown, skip_basis: null, invalidated_by: { event_id } }, unresolved_effects: [operation_id] });
     expect(result.changes.every(change => validChange(change).valid)).toBe(true);
     expect(input).toEqual(before);
   });
   it("等待暂停转为中断，清空允许操作并保留终态任务", () => {
-    const base = createActionContext(), paused = { ...base.task, value: { ...base.task.value, status: TaskStatus.Paused,
+    const base = createActionContext(), paused: typeof base.task = { ...base.task, value: { ...base.task.value, status: TaskStatus.Paused,
       pause: { pause_id: fixtureId(1010), action_id: fixtureId(201), locked: false, reason: PauseReason.ManualPause,
         required_items: [], reconciliation_id: null, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] } } };
     const terminal = { ...base.task, entity_id: fixtureId(1011), value: { ...base.task.value, task_id: fixtureId(1011), status: TaskStatus.Succeeded,
@@ -84,7 +84,7 @@ describe("模拟恢复状态候选", () => {
       inventories: input.inventories.map(item => item.entity_id === inventory.entity_id ? inventory : item) });
     expect(second.unresolved_operation_ids).toEqual([operation_id]);
     const saved = second.changes.find(change => change.entity_kind === EntityKind.Inventory)?.replacement;
-    expect(saved?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: inventory.value.candidate,
+    expect(saved?.value).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: inventory.value.candidate,
       reserved: { numerator: "8750", denominator: "1" }, unresolved_effects: [operation_id] });
   });
   it("输入在返回后变化不改变原候选", () => {

@@ -6,7 +6,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterPumpExecutor } from "../../src/application/tasks/water-pump-executor.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
@@ -90,7 +90,7 @@ describe("加水排液泵执行器", () => {
       budgets: [{ budget_nl: "2500", used_steps: "100", reserved_steps: "0" }],
       progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
     const path = env.writer.readDevice(env.input.device.entity_id)!.value.liquid_path;
-    expect(path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
+    expect(path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
     expect(path.last_source).toEqual(env.input.device.value.liquid_path.last_source); expect(path.last_completed_action).toEqual(env.input.device.value.liquid_path.last_completed_action);
     expect(env.input.inventories.map(inventory => env.writer.readInventory(inventory.entity_id))).toEqual(env.input.inventories);
     replay(env, env.input.task.entity_id, env.input.device.entity_id);
@@ -158,7 +158,7 @@ describe("加水排液泵执行器", () => {
   });
   it.each([TerminalCode.Unknown, TerminalCode.Rejected])("%s 保存原终态并保留未知内容与在途单元", async code => {
     const env = await setup(code), actor = new WaterPumpExecutor(env.options); expect((await actor.execute(env.request)).status).toBe(Status.Blocked);
-    expectReservation(env); expect(env.writer.readDevice(env.input.device.entity_id)?.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expectReservation(env); expect(env.writer.readDevice(env.input.device.entity_id)?.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     expect(env.writer.readTask(env.input.task.entity_id)?.value.budgets).toEqual(env.input.task.value.budgets);
     expect(await actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); expect(env.submitted).toHaveLength(1);
     expect(env.listeners.size).toBe(0); replay(env, env.input.task.entity_id, env.input.device.entity_id);
@@ -190,7 +190,7 @@ describe("加水排液泵执行器", () => {
       expect(env.current().task.value).toMatchObject({ budgets: [{ used_steps: "100", reserved_steps: "0" }],
         progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100" } } });
       const path = env.current().device.value.liquid_path;
-      expect(path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
+      expect(path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);
       const fact = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line))
         .find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === req.execution_identity.operation_id);

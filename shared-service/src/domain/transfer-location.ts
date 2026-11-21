@@ -1,9 +1,8 @@
-import { TransferLocationKind, TransferPositionRequestSchema } from "../../../contracts/src/action-subprogress.js";
+import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import type { TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { createAxes } from "./axis.js";
 import type { Axis, AxisValidationIssue, AxisValidationResult, Axes } from "./axis.js";
 import { findUnique, immutableCopy } from "./collections.js";
@@ -20,7 +19,6 @@ export class TransferLocationError extends Error {
 export type ResolvedTransferPosition = Readonly<{ location: TransferPositionRequest; x_steps: number; y_steps: number; z_steps: number }>;
 type Locations = { readonly [K in TransferLocationKind]: Extract<TransferPositionRequest, { kind: K }> };
 type Coordinates = Readonly<{ x: bigint; y: bigint; z: bigint }>;
-const validRequest = createValidator(TransferPositionRequestSchema);
 function available<T>(value: T | undefined): T {
   if (value === undefined) throw new TransferLocationError(TransferLocationErrorCode.UnavailableLocation);
   return value;
@@ -30,10 +28,11 @@ class LocationContext {
   private constructor(readonly snapshot: SimulationSnapshot, readonly request: TransferPositionRequest) {
     this.axes = createAxes(snapshot.resource_profiles); Object.freeze(this);
   }
-  static create(snapshot: SimulationSnapshot, request: unknown): LocationContext {
-    const checked = validRequest(request);
-    if (!checked.valid) throw new TransferLocationError(TransferLocationErrorCode.InvalidRequest);
-    return new LocationContext(snapshot, immutableCopy(checked.value));
+  static create(snapshot: SimulationSnapshot, request: TransferPositionRequest): LocationContext {
+    if (request.kind === TransferLocationKind.Source && !(Number.isFinite(request.depth_z) && request.depth_z >= 0)) {
+      throw new TransferLocationError(TransferLocationErrorCode.InvalidRequest);
+    }
+    return new LocationContext(snapshot, immutableCopy(request));
   }
   unwrap<T>(result: AxisValidationResult<T>): T {
     if (!result.valid) throw new TransferLocationError(TransferLocationErrorCode.InvalidPosition, result.issues);
@@ -82,7 +81,7 @@ const resolvers: { readonly [K in TransferLocationKind]: LocationResolver<K> } =
 function coordinates<K extends TransferLocationKind>(kind: K, request: Locations[K], context: LocationContext): Coordinates {
   return resolvers[kind].coordinates(request, context);
 }
-export function resolveTransferPosition(snapshot: SimulationSnapshot, request: unknown): ResolvedTransferPosition {
+export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest): ResolvedTransferPosition {
   const context = LocationContext.create(snapshot, request), location = context.request;
   const target = coordinates(location.kind, location, context);
   return Object.freeze({ location, x_steps: context.position(context.axes[DeviceResource.X], target.x),

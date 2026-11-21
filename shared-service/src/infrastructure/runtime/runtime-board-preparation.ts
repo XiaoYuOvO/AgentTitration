@@ -1,7 +1,7 @@
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { Effect, EnableStatus, EvidenceBasis, MotionMode, StopState, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDevice } from "../../../../contracts/src/simulation-device.js";
 import { RuntimeDeviceCode as Code, requireRuntimeDevice as check } from "./runtime-device-commands.js";
 import type { RuntimeDeviceCommands } from "./runtime-device-commands.js";
@@ -16,7 +16,7 @@ export class RuntimeBoardPreparation {
   }
   private unarmedVersion(): number {
     const device = this.options.current();
-    check(device.mode === MotionMode.Unarmed && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value === false, Code.DeviceNotReady);
+    check(device.mode === MotionMode.Unarmed && device.armed.knowledge === StateCertainty.Known && device.armed.value === false, Code.DeviceNotReady);
     return this.version(device);
   }
   private async stop(): Promise<number> {

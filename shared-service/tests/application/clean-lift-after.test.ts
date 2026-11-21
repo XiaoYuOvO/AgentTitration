@@ -6,7 +6,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -35,7 +35,7 @@ describe("默认单循环末次抬针", () => {
     expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: reservation.unit.unit_id } } });
     const result = reservation.settle({ ...input, task: changes[0].replacement, device: changes[1].replacement, now_ms: 8500 }, binding, saved(reservation), fixtureId(5801));
     const [task, device] = result.changes;
-    expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+    expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, action_index: 0, progress: { completed: false, stage: AddStage.PreClean, delivered_steps: "0",
       pending_unit_id: null, clean_progress: { stage: CleanStage.Done, pending_unit_id: null, cycle_index: 0, cycle_count: 1, deadline_at: null } } });
     expect(task.replacement.value.progress?.dependency_versions).toEqual(parallelPumpDependencyVersions(device.replacement, parent(input).dependency_versions.sources));
@@ -103,7 +103,7 @@ describe("默认单循环末次抬针", () => {
         } } });
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
       expect(env.current().task.value).toMatchObject({ inflight_unit: expect.any(Object), progress: { clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } } });
-      expect(env.current().device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); replay(env);
+      expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { await env.port.close(); }
   }, 30000);
   it("抬针结算同步失败保留原预留及库存", async () => {
@@ -114,7 +114,7 @@ describe("默认单循环末次抬针", () => {
         if (last.payload.operation === SimulationEffectOperation.Position && last.payload.phase === EffectCommitPhase.Settle) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
       expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } });
-      expect(env.current().device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }

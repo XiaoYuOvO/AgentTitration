@@ -9,7 +9,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
@@ -88,7 +88,7 @@ describe("首次完整添加驱动", () => {
         inflight_unit: null, budgets: [{ used_steps: "100", reserved_steps: "0" }] });
       if (configuration.following_wait) expect(after.task.value).toMatchObject({ progress: null, finished_at: null });
       else expect(after.task.value.progress).toMatchObject({ stage: AddStage.Done, completed: true, delivered_steps: "100" });
-      expect(after.device.value.resources.Z.position.value).toBe(0); expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Known);
+      expect(after.device.value.resources.Z.position.value).toBe(0); expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Known);
       expect(after.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "9997500", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(env.writer.readInventory(fixtureId(43))?.value).toMatchObject({ remaining: { numerator: configuration.skip ? "100000000" : "98882500", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });

@@ -6,7 +6,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WaterValveExecutor } from "../../src/application/tasks/water-valve-executor.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import type { WaterValveExecutionRequest, WaterValveExecutorOptions } from "../../src/application/tasks/water-valve-execution.js";
@@ -153,7 +153,7 @@ describe("加水排液阀执行器", () => {
   });
   it.each([TerminalCode.Unknown, TerminalCode.Rejected])("%s 保存原终态并保留未知输出与在途单元", async code => {
     const env = await setup(code), actor = new WaterValveExecutor(env.options); expect((await actor.execute(env.request)).status).toBe(Status.Blocked);
-    expectReservation(env); expect(env.writer.readDevice(env.input.device.entity_id)?.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expectReservation(env); expect(env.writer.readDevice(env.input.device.entity_id)?.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
     expect(await actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); expect(env.submitted).toHaveLength(1);
     expect(env.listeners.size).toBe(0); replay(env, env.input.task.entity_id, env.input.device.entity_id);
   });
@@ -182,7 +182,7 @@ describe("加水排液阀执行器", () => {
       expect((await new WaterValveExecutor(env.options).execute(req)).status).toBe(Status.Succeeded);
       expect(env.current().task.value.progress).toMatchObject({ completed: false, delivered_steps: "0", transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0" } });
       const path = env.current().device.value.liquid_path;
-      expect(path.valve).toMatchObject({ valve_version: before.device.value.liquid_path.valve.valve_version! + 2, output_us: { knowledge: PhysicalKnowledge.Known, value: fixed.dispense_us } });
+      expect(path.valve).toMatchObject({ valve_version: before.device.value.liquid_path.valve.valve_version! + 2, output_us: { knowledge: StateCertainty.Known, value: fixed.dispense_us } });
       expect(path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(path.last_source).toEqual(before.device.value.liquid_path.last_source);
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
       expect(env.input.inventories.map(inventory => env.writer.readInventory(inventory.entity_id))).toEqual(env.input.inventories);

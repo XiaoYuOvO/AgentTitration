@@ -7,7 +7,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, SavedObservationStatus, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { WaterIntakePumpExecutor } from "../../src/application/tasks/water-intake-pump-executor.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
@@ -43,7 +43,7 @@ function expectReserved(env: Environment) {
   expect(reserve).toBeDefined(); const current = views(env);
   expect(current.task).toEqual(reserve.payload.changes[0].replacement); expect(current.device).toEqual(reserve.payload.changes[1].replacement);
   expect(env.writer.readInventory(reserve.payload.changes[2].entity_id)).toEqual(reserve.payload.changes[2].replacement);
-  expect(current.task.value.inflight_unit).not.toBeNull(); expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.task.value.inflight_unit).not.toBeNull(); expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   return reserve;
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }

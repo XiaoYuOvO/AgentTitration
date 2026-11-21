@@ -8,25 +8,25 @@ import type { PublicationGeneration, PublicationManifest } from "./publication-t
 import { publicationHash, publicationPath, readGeneration, readManifest } from "./publication-validation.js";
 import { PUBLICATION_CHAIN_LIMITS, PUBLICATION_RECORD_DIRECTORY, encodePublicationRecord, publicationRecordPath, readPublicationRecord, verifyPublicationDataPath } from "./publication-record.js";
 import { PUBLICATION_CHAIN_READ_LIMITS } from "./read-publication-chain.js";
-import { rejectTailIsolation } from "./tail-isolation-types.js";
-import type { PreparedTailIsolation } from "./tail-isolation-types.js";
+import { rejectTailQuarantine } from "./tail-isolation-types.js";
+import type { PreparedTailQuarantine } from "./tail-isolation-types.js";
 import { TailPublicationTargetsSchema } from "./tail-publication-types.js";
 import type { TailPublicationPlan, TailPublicationTargets } from "./tail-publication-types.js";
 import { completePublicationBoundary } from "./complete-publication-types.js";
 import type { CompletePublicationSource } from "./complete-publication-types.js";
 
-type PlanSource = Pick<PreparedTailIsolation, "publication" | "provenance">;
+type PlanSource = Pick<PreparedTailQuarantine, "publication" | "provenance">;
 
 const validate = createValidator(TailPublicationTargetsSchema), validateId = createValidator(Uuid);
 const jsonLine = (value: unknown): Buffer => Buffer.from(`${canonicalJson(value)}\n`);
 function targetsFor(source: PlanSource, input: unknown, extra_paths: readonly string[]): TailPublicationTargets {
   const checked = validate(input);
-  if (!checked.valid) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
+  if (!checked.valid) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
   const value = checked.value, generation = source.publication.generation;
   const segmentIds = new Set([generation.active_segment.segment_id, ...generation.closed_segments.map(segment => segment.segment_id),
     ...generation.source_evidence.map(evidence => evidence.segment_id)].map(id => id.toLowerCase()));
   if (source.provenance.generation_ids.includes(value.generation_id.toLowerCase()) || segmentIds.has(value.active_segment_id.toLowerCase())) {
-    rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
+    rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
   }
   let targets: TailPublicationTargets;
   try {
@@ -34,10 +34,10 @@ function targetsFor(source: PlanSource, input: unknown, extra_paths: readonly st
       generation_path: publicationPath(value.generation_path), active_segment_path: publicationPath(value.active_segment_path),
       publication_candidate_path: publicationPath(value.publication_candidate_path) };
     verifyPublicationDataPath(targets.generation_path); verifyPublicationDataPath(targets.active_segment_path);
-  } catch { rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget); }
+  } catch { rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget); }
   const candidate = /^\.candidate-(.+)\.json$/u.exec(posix.basename(targets.publication_candidate_path));
   if (posix.dirname(targets.publication_candidate_path) !== PUBLICATION_RECORD_DIRECTORY || !validateId(candidate?.[1]).valid) {
-    rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget, targets.publication_candidate_path);
+    rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget, targets.publication_candidate_path);
   }
   const paths = new Set([PUBLICATION_MANIFEST_PATH, ...source.provenance.generation_paths, generation.baseline.path,
     ...generation.closed_segments.map(segment => segment.path), generation.active_segment.path,
@@ -45,12 +45,12 @@ function targetsFor(source: PlanSource, input: unknown, extra_paths: readonly st
     ...extra_paths].map(path => publicationPath(path).toLowerCase()));
   for (const target of [targets.generation_path, targets.active_segment_path, targets.publication_candidate_path]) {
     const key = target.toLowerCase();
-    if (paths.has(key)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget, target);
+    if (paths.has(key)) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidPublicationTarget, target);
     paths.add(key);
   }
   return targets;
 }
-export function createTailPublicationPlan(source: PreparedTailIsolation, input: unknown): TailPublicationPlan {
+export function createTailPublicationPlan(source: PreparedTailQuarantine, input: unknown): TailPublicationPlan {
   const provenance = source.provenance;
   if (provenance.tip.publication_seq >= PUBLICATION_CHAIN_LIMITS.max_records) {
     throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record count exhausted.");
@@ -72,7 +72,7 @@ export function createCompletePublicationPlan(source: CompletePublicationSource,
   const targets = targetsFor(source, input, []), original = source.publication.generation, summary = source.summary;
   const boundary = completePublicationBoundary(source);
   if (summary.file_sha256 === null || summary.tail !== null || summary.observed_bytes !== summary.valid_prefix_bytes) {
-    rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
   }
   const closed = summary.observed_bytes === 0 ? [] : [{ ...original.active_segment, byte_length: summary.observed_bytes,
     sha256: summary.file_sha256, last_record_seq: boundary.record_seq, last_record_hash: boundary.record_hash }];
@@ -87,7 +87,7 @@ function encodePlan(source: PlanSource, targets: TailPublicationTargets, generat
   const provenance = source.provenance, generation_bytes = jsonLine(generation);
   const manifest: PublicationManifest = { schema_version: 1, generation_id: targets.generation_id,
     generation_path: targets.generation_path, generation_hash: publicationHash(generation_bytes) };
-  if (generation_bytes.length > PUBLICATION_FILE_LIMIT) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
+  if (generation_bytes.length > PUBLICATION_FILE_LIMIT) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.InvalidCandidateInput);
   readGeneration(generation_bytes, readManifest(jsonLine(manifest)));
   const publication_bytes = encodePublicationRecord({ schema_version: 1, publication_seq: provenance.tip.publication_seq + 1,
     previous_publication_hash: provenance.tip.publication_hash, previous_generation_id: provenance.tip.manifest.generation_id, manifest });

@@ -1,12 +1,12 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { CleanWaitDecisionKind } from "../../application/tasks/clean-wait.js";
 import { prepareCleanWaitCommit } from "../../application/tasks/clean-wait-factory.js";
 import { sameValue } from "../../domain/collections.js";
 
-export function isCleanWait(draft: SimulationBusinessCommit): draft is SimulationCleanWaitDraft {
+export function isCleanWait(draft: SimulationBusinessDraft): draft is SimulationCleanWaitDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanWait;
 }
 export function cleanWaitMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: SimulationCleanWaitDraft): boolean {

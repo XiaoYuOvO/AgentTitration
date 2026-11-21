@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DeviceObservation } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -35,7 +35,7 @@ function inputFor(stage: Stage, motion: boolean): ActionContext {
   if (!definition || progress?.action !== ActionType.Add) throw new Error("Fixed add required.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: definition.snapshot.actions.pre_clean.waste_id });
   const at = (axis: typeof input.device.value.resources.Z, value: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+    if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
     return { ...axis, position: { ...axis.position, value }, board_position: { ...axis.board_position, value } };
   };
   const resources = input.device.value.resources, device = { ...input.device, value: { ...input.device.value, platform_version: motion ? 4 : null,
@@ -152,11 +152,11 @@ describe("前置清洗定位的新鲜查询", () => {
   });
   it("非空针筒、未知内容和失效液路依赖拒绝查询", async () => {
     const env = await setup(CleanStage.Lift), input = env.current(), path = input.device.value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const unknown = createActionContext().device.value.liquid_path.syringe_contents;
-    if (unknown.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown contents required.");
+    if (unknown.knowledge !== StateCertainty.Unknown) throw new Error("Unknown contents required.");
     const paths: ActionContext["device"]["value"]["liquid_path"][] = [{ ...path, syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "1", denominator: "1000" } } } },
-      { ...path, knowledge: PhysicalKnowledge.Unknown as const, syringe_contents: unknown },
+      { ...path, knowledge: StateCertainty.Unknown as const, syringe_contents: unknown },
       { ...path, version: path.version + 1 }];
     for (const liquid_path of paths) expect(() => createPositionQueryContext({ ...input, device: { ...input.device, value: { ...input.device.value, liquid_path } } }))
       .toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.PreconditionFailed }));

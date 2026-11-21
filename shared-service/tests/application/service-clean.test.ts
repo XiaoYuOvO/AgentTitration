@@ -3,7 +3,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -88,7 +88,7 @@ describe("单独立清洗服务受理", { timeout: 60000 }, () => {
       expect(await new ServiceApplication(defaults).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.UnsupportedAction } });
       expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
       const app = new ServiceApplication({ ...env.options, context(task) {
-        const current = env.options.context(task), path = current.device.value.liquid_path; if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+        const current = env.options.context(task), path = current.device.value.liquid_path; if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path,
           syringe_contents: { ...path.syringe_contents, value: { volume_nl: { numerator: "1", denominator: "1" }, source_id: null, batch_id: null } } } } } };
       } });

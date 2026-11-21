@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
@@ -87,7 +87,7 @@ async function setup(stage = TransferStage.Lift, unknown = false) {
   return { ...env, input, options, port, submitted, listeners, request: request(input), changeGeneration: () => { generation = fixtureId(1999); } };
 }
 function referenceCounter(axis: ResourcePhysicalState): ResourcePhysicalState {
-  if (axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
+  if (axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known reference required.");
   return { ...axis, board_position: { ...axis.board_position, value: 0 } };
 }
 function expectReservation(env: Awaited<ReturnType<typeof setup>>) {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { CounterSource } from "../../../contracts/src/device-results.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -20,7 +20,7 @@ export async function standaloneCleanMz0Runtime(original: ActionContext) {
   Reflect.set(seed.task.value, "task_version", 1); Reflect.set(seed.task.value, "progress_seq", 0);
   for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe, DeviceResource.Water] as const) {
     const state = seed.device.value.resources[resource];
-    if (state.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared reference position required.");
+    if (state.position.knowledge !== StateCertainty.Known) throw new Error("Declared reference position required.");
     Reflect.set(state, "resource_version", 2); Reflect.set(state, "board_position", { ...state.position, value: 0 });
     Reflect.set(state, "counter_source", CounterSource.Command);
   }

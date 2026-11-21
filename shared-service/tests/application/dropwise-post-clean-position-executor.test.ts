@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -53,7 +53,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: DropwiseStage.PostClean,
     portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: expect.any(String),
     clean_progress: { stage: CleanStage.Waste, pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+  expect(after.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.inventories).toEqual(before.inventories);
 }
 function unknownMove(result: NativeResult): NativeResult { return result.operation === NativeOperation.MoveXy && result.result_code === TerminalCode.Ok

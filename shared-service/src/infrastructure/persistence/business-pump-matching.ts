@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationPumpEffectDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationPumpEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createPumpReservation } from "../../application/tasks/pump-reservation.js";
@@ -13,7 +13,7 @@ import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts
 type PumpState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
 type PublishedReservation = PublishedPumpSettlement & Readonly<{ pump_before: EffectBefore }>;
-export function isPumpEffect(draft: SimulationBusinessCommit): draft is SimulationPumpEffectDraft {
+export function isPumpEffect(draft: SimulationBusinessDraft): draft is SimulationPumpEffectDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.Pump;
 }
 class PumpEffectContext {

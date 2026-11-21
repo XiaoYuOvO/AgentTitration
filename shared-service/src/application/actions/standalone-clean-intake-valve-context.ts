@@ -1,7 +1,7 @@
 import { CleanStage, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { StandaloneCleanContext } from "./standalone-clean-context.js";
@@ -19,7 +19,7 @@ export class StandaloneCleanIntakeValveContext {
     const context = StandaloneCleanContext.create(input, fixed), { progress, device, definition } = context;
     requireValve(progress.stage === CleanStage.IntakeValve && progress.deadline_at === null);
     const contents = device.value.liquid_path.syringe_contents, version = device.value.liquid_path.valve.valve_version;
-    requireValve(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
+    requireValve(contents.knowledge === StateCertainty.Known && BigInt(contents.value.volume_nl.numerator) === 0n, WaterValveErrorCode.PreconditionFailed);
     requireValve(sameValue(progress.dependency_versions, intakeDependencyVersions(device, progress.cycle_index === 0 ? [] : progress.dependency_versions.sources)) && valveReady(device) && version !== null, WaterValveErrorCode.PreconditionFailed);
     const configuration = definition.snapshot.actions.standalone_clean;
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: progress.waste_id });

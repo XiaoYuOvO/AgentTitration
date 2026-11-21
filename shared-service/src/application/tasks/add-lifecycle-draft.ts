@@ -1,5 +1,5 @@
-import { AddIntakeCommitSchema, AddTargetCommitSchema, AddBatchFinishCommitSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddIntakeCommit, AddTargetCommit, AddBatchFinishCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import { AddIntakeDraftSchema, AddTargetDraftSchema, AddBatchFinishDraftSchema, AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddIntakeDraft, AddTargetDraft, AddBatchFinishDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -16,8 +16,8 @@ import type { AddBatchInput } from "./add-batch-context.js";
 
 export type AddBatchCommitIdentity = AddIntakeCommitIdentity & Readonly<{ clean_node_id: string | null }>;
 export type AddIntakeCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; transfer_node_id: string; correlation: Correlation }>;
-const validate = createValidator(AddIntakeCommitSchema), validTarget = createValidator(AddTargetCommitSchema), validBatch = createValidator(AddBatchFinishCommitSchema);
-export function prepareAddIntakeCommit(input: AddIntakeInput, identity: AddIntakeCommitIdentity): AddIntakeCommit {
+const validate = createValidator(AddIntakeDraftSchema), validTarget = createValidator(AddTargetDraftSchema), validBatch = createValidator(AddBatchFinishDraftSchema);
+export function prepareAddIntakeCommit(input: AddIntakeInput, identity: AddIntakeCommitIdentity): AddIntakeDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareAddIntake(input, identity.transfer_node_id), action_id = input.task.value.action_ids[input.task.value.action_index];
   check(action_id !== undefined);
@@ -29,7 +29,7 @@ export function prepareAddIntakeCommit(input: AddIntakeInput, identity: AddIntak
       transfer_node_id: identity.transfer_node_id, now_ms: transition.now_ms } });
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
-export function prepareAddBatchFinishCommit(input: AddBatchInput, identity: AddBatchCommitIdentity): AddBatchFinishCommit {
+export function prepareAddBatchFinishCommit(input: AddBatchInput, identity: AddBatchCommitIdentity): AddBatchFinishDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const parent = input.task.value.progress;
   check(parent?.action === ActionType.Add && !parent.completed && parent.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
@@ -41,7 +41,7 @@ export function prepareAddBatchFinishCommit(input: AddBatchInput, identity: AddB
       parent_node_id: identity.parent_node_id, transfer_node_id: identity.transfer_node_id, clean_node_id: identity.clean_node_id, now_ms: transition.now_ms } });
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
-export function prepareAddTargetCommit(input: AddTargetInput, identity: AddIntakeCommitIdentity): AddTargetCommit {
+export function prepareAddTargetCommit(input: AddTargetInput, identity: AddIntakeCommitIdentity): AddTargetDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareAddTarget(input, identity.transfer_node_id), action_id = input.task.value.action_ids[input.task.value.action_index];
   check(action_id !== undefined);

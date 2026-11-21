@@ -12,7 +12,7 @@
 - record_seq 等于前驱序号加 1。
 - prev_record_hash 等于前驱哈希。
 
-[契约生成器](<../../../scripts/generate.mjs>)导出独立 RecoveryCommit 和 RecoveryRecord。两个分支也包含在模拟业务提交与记录中。
+[契约生成器](<../../../scripts/generate.mjs>)导出独立 RecoveryDraft 和 RecoveryRecord。两个分支也包含在模拟业务提交与记录中。
 
 ## 提交与发布
 

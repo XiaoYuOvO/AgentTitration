@@ -4,10 +4,10 @@ import { Uuid } from "../../../../contracts/src/common.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import { ShakeCompletionCommitSchema, ShakeLifecycleOperation } from "../../../../contracts/src/shake-completion-commit.js";
-import type { ShakeCompletionCommit } from "../../../../contracts/src/shake-completion-commit.js";
+import { ShakeCompletionDraftSchema, ShakeLifecycleOperation } from "../../../../contracts/src/shake-completion-commit.js";
+import type { ShakeCompletionDraft } from "../../../../contracts/src/shake-completion-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -25,7 +25,7 @@ function check(condition: boolean, code = ShakeCompletionErrorCode.InvalidState)
 function next(value: number): number { check(value < Number.MAX_SAFE_INTEGER); return value + 1; }
 export type ShakeCompletionInput = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity; now_ms: number }>;
 export type ShakeCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; correlation: Correlation }>;
-const validDevice = createValidator(SimulationDeviceEntitySchema), validId = createValidator(Uuid), validCommit = createValidator(ShakeCompletionCommitSchema);
+const validDevice = createValidator(SimulationDeviceEntitySchema), validId = createValidator(Uuid), validCommit = createValidator(ShakeCompletionDraftSchema);
 function completedProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
@@ -36,12 +36,12 @@ function completedProgress(task: SimulationTaskEntity, definition: ValidatedTask
 }
 function stoppedAtOrigin(device: SimulationDeviceEntity, parent: ShakeProgress): void {
   const value = device.value, rack = value.resources.RACK;
-  check(value.unresolved_effects.length === 0 && rack.resource_version !== null && rack.reference.knowledge === PhysicalKnowledge.Known
-    && rack.reference.value !== ReferenceKind.None && rack.position.knowledge === PhysicalKnowledge.Known && rack.position.value === parent.origin_steps
-    && rack.stopped.knowledge === PhysicalKnowledge.Known && rack.stopped.value, ShakeCompletionErrorCode.PreconditionFailed);
+  check(value.unresolved_effects.length === 0 && rack.resource_version !== null && rack.reference.knowledge === StateCertainty.Known
+    && rack.reference.value !== ReferenceKind.None && rack.position.knowledge === StateCertainty.Known && rack.position.value === parent.origin_steps
+    && rack.stopped.knowledge === StateCertainty.Known && rack.stopped.value, ShakeCompletionErrorCode.PreconditionFailed);
   check(sameValue(parent.dependency_versions, shakeDependencyVersions(device)), ShakeCompletionErrorCode.PreconditionFailed);
 }
-export function completeShakeTaskCommit(input: ShakeCompletionInput, identity: ShakeCompletionIdentity): ShakeCompletionCommit {
+export function completeShakeTaskCommit(input: ShakeCompletionInput, identity: ShakeCompletionIdentity): ShakeCompletionDraft {
   check([identity.commit_id, identity.operation_id, identity.completion_event_id].every(value => validId(value).valid), ShakeCompletionErrorCode.InvalidIdentity);
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined && validDevice(input.device).valid);
   const task = definition.current(input.task); check(task !== undefined); const parent = completedProgress(task, definition);

@@ -1,8 +1,7 @@
-import { Uuid } from "../../../../contracts/src/common.js";
+import { Uuid, UnixMilliseconds } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { RecoveryInputSchema } from "../../../../contracts/src/recovery-input.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { ActiveSegmentPhase } from "../../../../contracts/src/titration-progress.js";
 import { TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
@@ -21,7 +20,7 @@ import { nextPumpVersion, reservedSyringeDevice, updatedSyringeTask } from "./wa
 import type { PumpDispatchBinding, SavedPumpObservation, SyringePumpUnit } from "./water-syringe-motion.js";
 
 type SegmentCurrent = Pick<TitrationSegmentInput, "task" | "device" | "now_ms">;
-const validUnit = createValidator(DeviceUnitSchema), validId = createValidator(Uuid), validTime = createValidator(RecoveryInputSchema.properties.now_ms);
+const validUnit = createValidator(DeviceUnitSchema), validId = createValidator(Uuid), validTime = createValidator(UnixMilliseconds);
 export class TitrationSegmentReservation {
   private constructor(private readonly before: TitrationSegmentContext, readonly unit: SyringePumpUnit<TitrationSegmentParent>, readonly reservation: PumpTransition) { Object.freeze(this); }
   get resources(): readonly [DeviceResource.Syringe] { return Object.freeze([DeviceResource.Syringe] as const); }
@@ -35,7 +34,7 @@ export class TitrationSegmentReservation {
       member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Dispense, source_id: parent.transfer_progress!.source_id,
         batch_id: parent.transfer_progress!.batch_id, calibration_id: before.definition.snapshot.calibrations.SYRINGE.calibration_id,
         calibration_version: before.definition.snapshot.calibrations.SYRINGE.version, requested_steps: before.command.params.delta_steps.toString(),
-        destination: { kind: EffectDestinationKind.Target, tube_id: before.input.window.draft.payload.binding.target_tube }, liquid_path_effect: LiquidPathEffect.Update }] });
+        destination: { kind: EffectDestinationKind.Target, tube_id: before.input.window.commit.payload.binding.target_tube }, liquid_path_effect: LiquidPathEffect.Update }] });
     requirePump(validUnit(unit).valid);
     const pending: TitrationSegmentParent = { ...parent, dose_epoch: null, pending_unit_id: unit.unit_id, reserved_steps: steps.toString(), dependency_versions: dependencies,
       active_segment: { request_id: request.request_id, logical_operation_id: request.logical_operation_id, operation_id: unit.operation_id,
@@ -78,7 +77,7 @@ export class TitrationSegmentReservation {
   }
   private requireCurrent(current: SegmentCurrent, binding: PumpDispatchBinding, commit_id: string) {
     const status = this.requireReserved(current, commit_id);
-    requirePump(binding.service_instance_id === this.before.input.window.draft.payload.binding.service_instance_id
+    requirePump(binding.service_instance_id === this.before.input.window.commit.payload.binding.service_instance_id
       && binding.unit_id === this.unit.unit_id && binding.operation_id === this.unit.operation_id
       && binding.communication_generation === current.device.value.communication_generation, WaterPumpErrorCode.InvalidIdentity);
     return status;

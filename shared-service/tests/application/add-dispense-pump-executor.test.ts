@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPumpEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -57,7 +57,7 @@ describe("添加首次目标排液发送及持久化", () => {
       expect(after.task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { stage: AddStage.Dispense, completed: false,
         delivered_steps: "100", pending_unit_id: null, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: null } } });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
       expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.device.value.liquid_path.valve).toEqual(before.device.value.liquid_path.valve);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: -100 } }); replay(env);
@@ -122,7 +122,7 @@ describe("添加首次目标排液发送及持久化", () => {
       const before = env.current(); env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Settle) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
       expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
-      expect(env.current().device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+      expect(env.current().device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }
   }, 60000);
@@ -139,7 +139,7 @@ describe("添加首次目标排液发送及持久化", () => {
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { stage: AddStage.Dispense,
         pending_unit_id: request.execution_identity.unit_id, transfer_progress: { stage: TransferStage.Pump, pending_unit_id: request.execution_identity.unit_id } } });
-      expect(env.current().task.value.budgets).toEqual(before.task.value.budgets); expect(env.current().device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().task.value.budgets).toEqual(before.task.value.budgets); expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); replay(env);
     } finally { await env.port.close(); }
   }, 60000);

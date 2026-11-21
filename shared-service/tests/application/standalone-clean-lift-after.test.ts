@@ -5,7 +5,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -37,7 +37,7 @@ function gate() { let release = () => {}; const promise = new Promise<void>(reso
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { action: ActionType.Clean,
     stage: CleanStage.LiftAfter, cycle_index: 1, pending_unit_id: expect.any(String), completed: false } });
-  expect(after.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
+  expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
 describe("独立清洗末次抬针", () => {
@@ -49,8 +49,8 @@ describe("独立清洗末次抬针", () => {
       expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -before.device.value.resources.Z.position.value! } });
       const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: CleanStage.Done, completed: false,
         node_id: fixtureId(331), node_index: 16, cycle_index: 1, cycle_count: 2, pending_unit_id: null } });
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(after.device.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(after.device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(after.task.value.progress?.dependency_versions).toEqual(parallelPumpDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       for (const resource of [DeviceResource.Syringe, DeviceResource.Water] as const) expect(after.device.value.resources[resource]).toEqual(before.device.value.resources[resource]);
@@ -72,16 +72,16 @@ describe("独立清洗末次抬针", () => {
     const original = await setup(true, true, true); let env: Awaited<ReturnType<typeof standaloneCleanMz0Runtime>> | undefined;
     try {
       env = await standaloneCleanMz0Runtime({ ...original.input, ...original.current(), inventories: original.input.inventories.map(value => original.writer.readInventory(value.entity_id)!) });
-      const current = env.current(); expect(current.device.value.resources.Z.stopped.knowledge).toBe(PhysicalKnowledge.Unknown);
+      const current = env.current(); expect(current.device.value.resources.Z.stopped.knowledge).toBe(StateCertainty.Unknown);
       const submit = vi.spyOn(env.port, "submit"), actor = new StandaloneCleanLiftAfterExecutor(env.options), bytes = Buffer.from(env.files.bytes);
       expect(await actor.advance(env.advanceRequest())).toMatchObject({ status: Status.Rejected, code: WaterPositionErrorCode.PreconditionFailed }); expect(env.files.bytes).toEqual(bytes);
       expect((await actor.execute(env.request())).status).toBe(Status.Succeeded); expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: 0 } });
       expect(env.current().task.value.progress).toMatchObject({ stage: CleanStage.Done, completed: false, pending_unit_id: null });
-      expect(env.current().device.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(env.current().device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === EffectCommitPhase.Reserve);
       expect(reserve.payload.changes[0].replacement.value.progress).toMatchObject({ stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) });
-      expect(reserve.payload.changes[1].replacement.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); replay(env);
+      expect(reserve.payload.changes[1].replacement.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { if (env) await env.port.close(); await original.port.close(); }
   }, 60000);
   it("未知内容或泵依据锁定暂停，非空或已知未停止拒绝且零发送", async () => {
@@ -96,7 +96,7 @@ describe("独立清洗末次抬针", () => {
         }
         const device = structuredClone(before.device); Reflect.set(device.value.resources[pump].stopped, "value", false); cases.push({ device, unknown: false });
       }
-      const unknown = structuredClone(before.device); Reflect.set(unknown.value.liquid_path, "knowledge", PhysicalKnowledge.Unknown);
+      const unknown = structuredClone(before.device); Reflect.set(unknown.value.liquid_path, "knowledge", StateCertainty.Unknown);
       Reflect.set(unknown.value.liquid_path, "syringe_contents", createActionContext().device.value.liquid_path.syringe_contents); cases.push({ device: unknown, unknown: true });
       const filled = structuredClone(before.device); Reflect.set(filled.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" }); cases.push({ device: filled, unknown: false });
       for (const entry of cases) {
@@ -203,7 +203,7 @@ describe("独立清洗末次抬针", () => {
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id }, progress: { stage: CleanStage.LiftAfter, pending_unit_id: request.execution_identity.unit_id } });
-      expect(device?.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
+      expect(device?.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }
   }, 60000);

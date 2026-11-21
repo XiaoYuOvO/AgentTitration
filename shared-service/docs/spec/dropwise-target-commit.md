@@ -8,7 +8,7 @@ prepareDropwiseTargetCommit 将[目标份内排液准备](<dropwise-target-prepa
 
 ## 闭合契约
 
-DropwiseLifecycleOperation 增加 PrepareTarget，值 prepare_target。DropwiseTargetCommitSchema 和 DropwiseTargetRecordSchema 沿用 dropwise_lifecycle_committed，payload 保存设备身份及预期存储版本、父节点、新传输节点、now_ms、具体操作和 null 的 action_result，不含库存字段。
+DropwiseLifecycleOperation 增加 PrepareTarget，值 prepare_target。DropwiseTargetDraftSchema 和 DropwiseTargetRecordSchema 沿用 dropwise_lifecycle_committed，payload 保存设备身份及预期存储版本、父节点、新传输节点、now_ms、具体操作和 null 的 action_result，不含库存字段。
 
 changes 恰好替换一个已有任务，input_event_ids 和 settlement_keys 为空。生命周期草稿与记录联合按各具体操作保留独立字段集合，完整操作集合见[父动作完成契约](<dropwise-completion.md#两实体完成与液路记录>)。公共业务联合沿用生命周期联合，各具体契约同步加入生成脚本。
 

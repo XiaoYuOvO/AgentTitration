@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { M1DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
+import { DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -37,7 +37,7 @@ describe("指定 PMOVE 目标的 HALT 结果", () => {
       target_data: { effect: "U", basis: "UNKNOWN", payload: { resource_version: 7, requested_steps: 100, sent_steps: 100, board_delta: null } },
     } } });
     if (!decoded.ok) throw new Error("Missing HALT result.");
-    const validate = createValidator(M1DeviceObservationSchema);
+    const validate = createValidator(DeviceObservationSchema);
     expect(validate({ kind: ObservationKind.Terminal, result: decoded.result }).valid).toBe(true);
     const unconfirmed = decode("FAILED", `${control.replace("CONFIRMED,CONFIRMED", "CONFIRMED,UNKNOWN")};${original}`, "BOARD_TIMEOUT,P,BOARD");
     if (!unconfirmed.ok) throw new Error("Missing failed HALT result.");

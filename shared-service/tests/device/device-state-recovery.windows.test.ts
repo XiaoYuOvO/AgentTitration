@@ -7,7 +7,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { DeviceStateEvidenceSchema, DeviceStateOperation, DeviceStateRecordSchema } from "../../../contracts/src/device-state-commit.js";
-import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
+import { DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { SendIntentRecordSchema, RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../contracts/src/journal.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -35,7 +35,7 @@ const pico_entry = new URL("../../../dist/shared-service/src/infrastructure/simu
 function value<T>(result: FileResult<T>): T { if (result.status === FileStatus.Fault) throw new Error(result.error.code); return result.value; }
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
 const validateIntent = createValidator(SendIntentRecordSchema), validateRegistered = createValidator(RegisteredRecordSchema);
-const validateObservation = createValidator(M1DeviceObservationRecordSchema), validateStateRecord = createValidator(DeviceStateRecordSchema);
+const validateObservation = createValidator(DeviceObservationRecordSchema), validateStateRecord = createValidator(DeviceStateRecordSchema);
 describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复后真实文件与模拟Pico的设备状态", () => {
   let root: string, runtime: string, ownership: WindowsRuntimeOwnership, lease: RuntimeLease, files: RuntimeAppendSession, port: DevicePort | undefined;
   beforeEach(async () => {

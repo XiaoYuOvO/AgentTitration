@@ -11,9 +11,9 @@ import { SourceEvidenceReason } from "./source-evidence-types.js";
 import { tailIsolationEvidence } from "./tail-isolation-journal.js";
 import type { SourceEvidence } from "./source-evidence-types.js";
 import { CandidateErrorCode, CandidatePhase } from "./file-verification.js";
-import { checkTailIsolationTargets } from "./tail-isolation-targets.js";
-import { rejectTailIsolation } from "./tail-isolation-types.js";
-import type { TailIsolationContext } from "./tail-isolation-types.js";
+import { checkTailQuarantineTargets } from "./tail-isolation-targets.js";
+import { rejectTailQuarantine } from "./tail-isolation-types.js";
+import type { TailQuarantineContext } from "./tail-isolation-types.js";
 import type { PublicationChainProvenance } from "./publication-chain.js";
 import type { CompletePublicationSource } from "./complete-publication-types.js";
 
@@ -61,15 +61,15 @@ export class PublishedJournalReader {
     if (this.reading || !this.finished || !this.complete || this.failure) throw new Error("Publication is not complete for recovery.");
     return this.journal.recoverySource();
   }
-  static claimTailIsolation(source: PublishedJournalReader, files: JournalReadPort, input: unknown): TailIsolationContext {
-    if (!(#tailSource in source)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+  static claimTailQuarantine(source: PublishedJournalReader, files: JournalReadPort, input: unknown): TailQuarantineContext {
+    if (!(#tailSource in source)) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     const stored = source.#tailSource;
     if (source.reading || !source.finished || !stored || source.#tailClaimed || stored.files !== files) {
-      rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+      rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     }
     const { summary, publication } = stored, tail = summary.tail, hash = summary.file_sha256;
-    if (!tail || !hash) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
-    const targets = checkTailIsolationTargets(publication, stored.provenance, summary.valid_prefix_bytes, input);
+    if (!tail || !hash) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    const targets = checkTailQuarantineTargets(publication, stored.provenance, summary.valid_prefix_bytes, input);
     const active = publication.generation.active_segment;
     const boundary = summary.last_verified_boundary ?? { record_seq: active.first_record_seq - 1, record_hash: active.prev_record_hash };
     const evidence: SourceEvidence = { evidence_id: targets.evidence_id, segment_id: active.segment_id,
@@ -82,10 +82,10 @@ export class PublishedJournalReader {
     return context;
   }
   static claimCompletePublication(source: PublishedJournalReader, files: JournalReadPort): CompletePublicationSource {
-    if (!(#completeSource in source)) rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+    if (!(#completeSource in source)) rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     const stored = source.#completeSource;
     if (source.reading || !source.finished || !source.complete || source.failure || !stored || source.#completeClaimed || stored.files !== files) {
-      rejectTailIsolation(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
+      rejectTailQuarantine(CandidatePhase.Prepare, CandidateErrorCode.CandidateNotReady);
     }
     const value = structuredClone(stored.value);
     source.#completeClaimed = true;
@@ -109,7 +109,7 @@ export class PublishedJournalReader {
       "A nonempty recovery baseline requires entity and index loading.");
     verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
     await this.verifyEvidence(generation);
-    this.journal.configureTailIsolationEvidence(generation.source_evidence.map(tailIsolationEvidence));
+    this.journal.configureTailQuarantineEvidence(generation.source_evidence.map(tailIsolationEvidence));
     for (const reference of [...generation.closed_segments.map(closedReference),
       { ...generation.active_segment, kind: JournalSegmentKind.Active as const }]) {
       this.enter(PublicationReadPhase.Segments, reference.path);

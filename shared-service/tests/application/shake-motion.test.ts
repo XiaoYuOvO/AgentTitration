@@ -4,7 +4,7 @@ import { ShakeStage } from "../../../contracts/src/action-progress.js";
 import { CommunicationState, CounterSource, MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -19,7 +19,7 @@ function fixture(direction = AxisDirection.Positive, max_delta = 500) {
     resource_profiles: { ...snapshot.resource_profiles, RACK: { ...snapshot.resource_profiles.RACK, direction,
       min_position: -1000, max_position: 1000, max_delta } } } } });
   if (!definition) throw new Error("Fixed task unavailable.");
-  const known = <const T>(value: T) => ({ knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.OperatorDeclared,
+  const known = <const T>(value: T) => ({ knowledge: StateCertainty.Known, value, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const);
   const device: SimulationDeviceEntity = { ...base.device, value: { ...base.device.value, comm_state: CommunicationState.Synced,
     communication_generation: fixtureId(901), protocol_state_version: 8, mode: MotionMode.Idle, armed: known(true),
@@ -31,7 +31,7 @@ function fixture(direction = AxisDirection.Positive, max_delta = 500) {
 }
 function at(input: ShakeMotionInput, position: number, version = 8): ShakeMotionInput {
   const value = input.device.value, rack = value.resources.RACK;
-  if (rack.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known fixture position required.");
+  if (rack.position.knowledge !== StateCertainty.Known) throw new Error("Known fixture position required.");
   return { ...input, device: { ...input.device, value: { ...value,
     resources: { ...value.resources, RACK: { ...rack, resource_version: version, position: { ...rack.position, value: position } } } } } };
 }

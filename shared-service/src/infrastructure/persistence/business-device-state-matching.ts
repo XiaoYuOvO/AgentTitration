@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit, DeviceStateObservation } from "../../../../contracts/src/device-state-commit.js";
+import type { DeviceStateDraft, DeviceStateObservation } from "../../../../contracts/src/device-state-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationDevice } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
@@ -11,12 +11,12 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
-function bound(fact: DurableFact, draft: DeviceStateCommit): boolean {
+function bound(fact: DurableFact, draft: DeviceStateDraft): boolean {
   const { correlation } = fact.draft, identity = draft.correlation;
   return fact.service_instance_id === draft.payload.service_instance_id && correlation.operation_id === identity.operation_id
     && correlation.communication_generation === identity.communication_generation && correlation.pico_request_id === identity.pico_request_id;
 }
-function queryMatches(facts: ReadonlyMap<string, DurableFact>, observed: DurableFact, draft: DeviceStateCommit, observation: DeviceStateObservation, current: SimulationDevice): boolean {
+function queryMatches(facts: ReadonlyMap<string, DurableFact>, observed: DurableFact, draft: DeviceStateDraft, observation: DeviceStateObservation, current: SimulationDevice): boolean {
   const intent = [...facts.values()].find(candidate => {
     if (candidate.draft.event_type !== JournalEventType.SendIntent || !bound(candidate, draft)) return false;
     const input = candidate.draft.payload;
@@ -33,7 +33,7 @@ function queryMatches(facts: ReadonlyMap<string, DurableFact>, observed: Durable
     && candidate.draft.payload.pico_request_id === draft.correlation.pico_request_id
     && candidate.receipt.record_seq > intent.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq);
 }
-export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: DeviceStateCommit): boolean {
+export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: DeviceStateDraft): boolean {
   const device = entities.get(`device/${draft.changes[0].entity_id}`), fact = facts.get(draft.input_event_ids[0]);
   if (device?.entity_kind !== EntityKind.Device || !fact || fact.draft.event_type !== JournalEventType.DeviceObservation || !bound(fact, draft)) return false;
   if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;

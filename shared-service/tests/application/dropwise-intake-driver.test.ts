@@ -7,7 +7,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -63,7 +63,7 @@ function views(env: Environment) {
   const current = env.current(), source_id = parent(current).dependency_versions.sources[0]?.inventory_id;
   if (!source_id) throw new Error("Grid dependency required.");
   const inventory = env.writer.readInventory(source_id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
   return { task: current.task, device: current.device, inventory: { ...inventory, value: inventory.value } };
 }
 function replay(env: Environment) {
@@ -78,7 +78,7 @@ function expectReserved(env: Environment & { offset: number }, before: ReturnTyp
     portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", pending_unit_id: expect.any(String),
     transfer_progress: { stage: TransferStage.Pump, selected_steps: "23", confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
   expect(current.inventory.value).toMatchObject({ remaining: before.inventory.value.remaining, reserved: { numerator: "575", denominator: "1" } });
-  expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+  expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
   expect(current.task.value.budgets).toEqual(before.task.value.budgets);
   expect(intents(env).at(-1).payload.command.operation).toBe(NativeOperation.PumpMove);
 }
@@ -104,8 +104,8 @@ describe("滴加来源取液连续驱动", () => {
         portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", batch_index: 0, deadline_at: null, pending_unit_id: null,
         transfer_progress: { node_id: env.driverRequest.identity.node_id, stage: TransferStage.Done, selected_steps: "23", confirmed_steps: "23", pending_unit_id: null } } });
       expect(current.task.value.budgets).toEqual(before.task.value.budgets);
-      expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: {
+      expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: {
         volume_nl: fraction ? { numerator: "1151", denominator: "2" } : { numerator: "575", denominator: "1" },
         source_id: current.inventory.value.source_id, batch_id: current.inventory.value.batch_id } });
       expect(current.inventory.value).toMatchObject({ remaining: { numerator: (BigInt(before.inventory.value.remaining.numerator) - 575n).toString(), denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
@@ -153,7 +153,7 @@ describe("滴加来源取液连续驱动", () => {
         portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "2", batch_index: 1, deadline_at,
         transfer_progress: { stage: TransferStage.Done, selected_steps: "21", confirmed_steps: "21" } } });
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
-      expect(env.current().device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(env.current().device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(env.current().device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "525", denominator: "1" });
       expect(env.current().now_ms).toBeLessThan(Date.parse(deadline_at));
       const target = prepareDropwiseTargetCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent(env.current()).node_id,

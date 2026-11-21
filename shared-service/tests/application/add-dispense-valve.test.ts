@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddDispenseValveContext } from "../../src/application/actions/add-dispense-valve-context.js";
 import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
@@ -34,7 +34,7 @@ describe("添加首次目标排液阀候选", () => {
       next_progress: { stage: AddStage.Dispense, transfer_progress: { stage: TransferStage.Pump } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.Target, pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.Valve, pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     expect(pending.device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7101)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: AddStage.Dispense, node_index: context.target.progress.node_index + 1,

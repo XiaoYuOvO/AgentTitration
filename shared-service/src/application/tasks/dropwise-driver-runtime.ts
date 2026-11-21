@@ -1,4 +1,4 @@
-import type { DropwiseLifecycleCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseLifecycleDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -44,7 +44,7 @@ export class DropwiseDriverRuntime {
     const inventories = context.definition.snapshot.sources.flatMap(source => { const value = this.options.store.readInventory(source.source_id); return value === null ? [] : [value]; });
     return { task: context.task, device: context.device, now_ms: this.options.now(), inventories };
   }
-  async publish(context: DropwiseDriverContext, session: DropwiseDriverSession, draft: DropwiseLifecycleCommit): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
+  async publish(context: DropwiseDriverContext, session: DropwiseDriverSession, draft: DropwiseLifecycleDraft): Promise<Readonly<{ task: SimulationTaskEntity; receipt: DurableReceipt }>> {
     this.ready(session); const result = await this.options.store.commit(draft);
     check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.LifecycleNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);

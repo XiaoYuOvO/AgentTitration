@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationLifecycleCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationLifecycleDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { prepareTitrationIntakeCommit } from "../../application/tasks/titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "../../application/tasks/titration-target-commit.js";
 import { prepareTitrationFinalReview } from "../../application/tasks/prepare-titration-final-review.js";
@@ -20,7 +20,7 @@ import { titrationInspectionMatches } from "./business-titration-inspection-matc
 import type { TitrationRefillLedger, TitrationRefillState } from "./titration-refill-ledger.js";
 
 type State = TitrationRefillState & Readonly<{ facts: ReadonlyMap<string, DurableFact>; refills: TitrationRefillLedger; anchors: ReadonlyMap<string, PositionAnchor>; windows: Pick<VisionReadyLedger, "readLatest" | "readFinalReview" | "readEndpoint"> }>;
-type CommitMap = { [O in TitrationLifecycleOperation]: Extract<TitrationLifecycleCommit, { payload: { operation: O } }> };
+type CommitMap = { [O in TitrationLifecycleOperation]: Extract<TitrationLifecycleDraft, { payload: { operation: O } }> };
 abstract class TitrationLifecycleMatcher<O extends TitrationLifecycleOperation> { abstract matches(state: State, draft: CommitMap[O]): boolean; }
 class InspectMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperation.Inspect> {
   override matches(state: State, draft: CommitMap[TitrationLifecycleOperation.Inspect]): boolean { return titrationInspectionMatches(state.entities, draft); }
@@ -104,7 +104,7 @@ class UnknownDoseMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOpe
     const { segment_request_id, pause_id, now_ms } = draft.payload;
     const segment = state.segments.read(segment_request_id), task = state.entities.get(`task/${draft.correlation.task_id}`);
     if (!segment || task?.entity_kind !== EntityKind.Task) return false;
-    const reserve = segment.reserve.draft, unit = reserve.changes[0].replacement.value.inflight_unit;
+    const reserve = segment.reserve.commit, unit = reserve.changes[0].replacement.value.inflight_unit;
     if (!unit) return false;
     const evidence = reservedEffectEvidence(state.facts, reserve.correlation, draft.input_event_ids[0], {
       unit, resources: [DeviceResource.Syringe], snapshot: task.value.snapshot, commit_id: reserve.commit_id, receipt: segment.reserve.receipt,
@@ -135,6 +135,6 @@ const matchers: { readonly [O in TitrationLifecycleOperation]: TitrationLifecycl
   [TitrationLifecycleOperation.PauseVisionWindow]: new VisionWindowPauseMatcher(),
 });
 function matches<O extends TitrationLifecycleOperation>(operation: O, state: State, draft: CommitMap[O]): boolean { return matchers[operation].matches(state, draft); }
-export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleCommit): boolean {
+export function titrationLifecycleMatches(state: State, draft: TitrationLifecycleDraft): boolean {
   try { return matches(draft.payload.operation, state, draft); } catch { return false; }
 }

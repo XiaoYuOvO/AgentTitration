@@ -28,7 +28,7 @@ PAR 使用一个请求编号，先回复登记，再校验组合与全部成员�
 
 CAPS 第 11 页的 PAR_SYRINGE_WATER 报告模拟组合已验证。unit=NONE，can_move、can_report_executed_steps、ref_required 和 verified 为 true，其余能力位为 false。组合数值边界为未知，成员按各自泵范围检查。第 10 页继续未支持。
 
-M1DeviceObservationSchema 接入双泵 PAR 终态和 pump MEMBER 观测。成员仅接受 TERMINAL、OK 或 UNKNOWN，并保留 PMOVE 载荷。组载荷的 count 为 2，成员下标分别为 0 和 1。现有观测分支顺序保持原值。
+DeviceObservationSchema 接入双泵 PAR 终态和 pump MEMBER 观测。成员仅接受 TERMINAL、OK 或 UNKNOWN，并保留 PMOVE 载荷。组载荷的 count 为 2，成员下标分别为 0 和 1。现有观测分支顺序保持原值。
 
 正式端口沿用原顺序，先发出组终态，再发出两个成员观测。事实策略按原实例、通信代次、操作和请求保存独立事件。重放只保存原始事实，不更新液路、库存或旧任务。
 

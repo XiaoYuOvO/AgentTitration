@@ -7,7 +7,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -65,7 +65,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: TitrationStage.Target,
     pending_unit_id: expect.any(String), vision_session_id: initial.vision_session_id, budget_nl: "575", used_steps: "0", reserved_steps: "0",
     transfer_progress: { stage: TransferStage.Move, selected_steps: "0", confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
   expect(after.task.value.acceptance_resources).toEqual(before.task.value.acceptance_resources); expect(after.task.value.snapshot).toEqual(before.task.value.snapshot);

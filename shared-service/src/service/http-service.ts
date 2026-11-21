@@ -25,20 +25,20 @@ import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from ".
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
-  TaskLogsResponseSchema, TaskSubmitHttpSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+  TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
-import type { M1VisionSocket } from "./m1-vision-socket.js";
+import type { VisionSocket } from "./vision-socket.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import { WaitTaskControlHttpSchema } from "../../../contracts/src/wait-task-control.js";
-import type { WaitTaskControlHttp } from "../../../contracts/src/wait-task-control.js";
+import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
+import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
 import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema } from "../../../contracts/src/titration-management.js";
 import type { TaskResumeHttp, TitrationBudgetManagementHttp } from "../../../contracts/src/titration-management.js";
 import type { AdmissionResult } from "../ports/admission.js";
-import type { WaitTaskControlView } from "../../../contracts/src/wait-task-control.js";
+import type { TaskControlView } from "../../../contracts/src/task-control.js";
 
 const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
@@ -50,9 +50,9 @@ import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHtt
 const shutdownPath = `/v1${ServiceShutdownPath}`;
 const writePaths = new Set([shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
-export type M1HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
+export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
-  requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: M1VisionSocket }>;
+  requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -70,7 +70,7 @@ type ResponseValue<T> = Static<typeof JsonValueSchema> extends T ? JsonValue
   : T extends object ? { readonly [K in keyof T]: ResponseValue<T[K]> } : T;
 function object(input: unknown): input is Record<string, unknown> { return input !== null && typeof input === "object" && !Array.isArray(input); }
 
-export async function createM1HttpService(options: M1HttpServiceOptions): Promise<FastifyInstance> {
+export async function createHttpService(options: HttpServiceOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, ajv: { customOptions: {
     strict: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
   } } });
@@ -89,7 +89,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
   function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
     const write = writeRequest(request);
     const body = { service_instance_id: options.service_instance_id, error };
-    return write ? send(TaskSubmitResponseSchema, reply, statusFor(error), { ...body, request_id: requestId(request), request_registered: false })
+    return write ? send(ApiWriteResponseSchema, reply, statusFor(error), { ...body, request_id: requestId(request), request_registered: false })
       : send(ServiceResponseSchema, reply, statusFor(error), body);
   }
   function principal(request: FastifyRequest): Principal {
@@ -157,7 +157,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
         reply.raw.once("close", stop);
       }
     }
-    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
@@ -189,7 +189,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
     const result = await options.application.createVisionProject?.({ service_instance_id, request_id, principal: principal(request) }, input);
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "视觉项目存储不可用。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: VisionProjectInput }>("/v1/vision/projects/preview", { onRequest: guard(Capability.TaskRead) },
@@ -218,7 +218,7 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       { ...input, reconciliation_id: request.params.reconciliation_id });
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "核对登记不可用。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.get<{ Params: ReconciliationGetInput }>("/v1/reconciliations/:reconciliation_id", {
@@ -245,27 +245,27 @@ export async function createM1HttpService(options: M1HttpServiceOptions): Promis
       const { service_instance_id, request_id, ...input } = request.body;
       const result = await options.application.submit(ServiceOperation.TaskSubmit, { service_instance_id, request_id, principal: principal(request) }, input);
       if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-      return send(TaskSubmitResponseSchema, reply, 202, {
+      return send(ApiWriteResponseSchema, reply, 202, {
         service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
       });
     });
   for (const operation of waitControls) {
-    app.post<{ Params: TaskGetInput; Body: WaitTaskControlHttp }>(waitControlPath(operation),
-      { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: WaitTaskControlHttpSchema } }, async (request, reply) => {
+    app.post<{ Params: TaskGetInput; Body: TaskControlHttp }>(waitControlPath(operation),
+      { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: TaskControlHttpSchema } }, async (request, reply) => {
         const { service_instance_id, request_id, expected_task_version } = request.body;
         const application = options.application;
         if (!application.controlWait) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "等待任务控制不可用。"));
         const result = await application.controlWait(operation, { service_instance_id, request_id, principal: principal(request) },
           { task_id: request.params.task_id, expected_task_version });
         if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-        return send(TaskSubmitResponseSchema, reply, 202, {
+        return send(ApiWriteResponseSchema, reply, 202, {
           service_instance_id: options.service_instance_id, request_id: request_id.toLowerCase(), request_registered: true, data: result.record,
         });
       });
   }
-  function controlResponse(request: FastifyRequest, reply: FastifyReply, request_id: string, result: AdmissionResult<WaitTaskControlView>) {
+  function controlResponse(request: FastifyRequest, reply: FastifyReply, request_id: string, result: AdmissionResult<TaskControlView>) {
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(TaskSubmitResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   }
   app.post<{ Params: TaskGetInput; Body: TaskResumeHttp }>(resumePath,

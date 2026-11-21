@@ -10,7 +10,7 @@
 
 JournalEventType 增加 DeviceStateCommitted，值为 device_state_committed。DeviceStateOperation.Observe 的值为 observe。
 
-DeviceStateCommit 与 DeviceStateRecord 使用闭合 Schema。payload 按 operation 保持判别关联，并包含 mock=true、resource、service_instance_id 和 communication_generation。observe 的 resource 为 SYSTEM、SYRINGE、WATER、UV、X、Y、Z、RACK、PLATFORM、VALVE 或 PAR_SYRINGE_WATER。双泵能力规则由[添加运行准备](<runtime-add-service.md#water-与双泵能力依据>)维护。[三泵停止确认](<pump-stop-commit.md>)使用 confirm_pump_stop，其 resource 为 SYSTEM。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
+DeviceStateDraft 与 DeviceStateRecord 使用闭合 Schema。payload 按 operation 保持判别关联，并包含 mock=true、resource、service_instance_id 和 communication_generation。observe 的 resource 为 SYSTEM、SYRINGE、WATER、UV、X、Y、Z、RACK、PLATFORM、VALVE 或 PAR_SYRINGE_WATER。双泵能力规则由[添加运行准备](<runtime-add-service.md#water-与双泵能力依据>)维护。[三泵停止确认](<pump-stop-commit.md>)使用 confirm_pump_stop，其 resource 为 SYSTEM。correlation 使用该操作的 operation_id、communication_generation 和 pico_request_id。input_event_ids 只含本次状态事实的日志 event_id。settlement_keys 为空。changes 只含一个已有设备的更新。
 
 设备存储 version 和 device_state_version 均增加 1。当前版本达到安全整数上限时拒绝构造。声明不能创建实体。记录的 service_instance_id 必须等于 payload 中的实例，入队和重放均验证该绑定。
 

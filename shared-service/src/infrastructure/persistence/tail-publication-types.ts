@@ -6,13 +6,13 @@ import type { CandidateError, FileReference } from "./file-verification.js";
 import type { JournalReadError } from "./journal-segment-types.js";
 import type { PublicationReadError, PublicationView } from "./publication-types.js";
 import type { PublicationChainSnapshot } from "./publication-chain.js";
-import type { TailIsolationCandidate, TailIsolationFiles } from "./tail-isolation-types.js";
+import type { TailQuarantineCandidate, TailQuarantineFiles } from "./tail-isolation-types.js";
 import { PublicationStatus } from "../../ports/platform.js";
 import type { CreateOnlyPublicationPort } from "../../ports/platform.js";
 import type { PublishedJournalReader } from "./published-journal-reader.js";
 
 export type PreparedTailPublication = Extract<TailPublicationPreparation, { status: CandidatePreparationStatus.Prepared }>;
-export type TailPublicationFiles = TailIsolationFiles & CreateOnlyPublicationPort;
+export type TailPublicationFiles = TailQuarantineFiles & CreateOnlyPublicationPort;
 type CommitFailure = Readonly<{ path: string | null; reader: null; error: CandidateError; publication_error: PublicationReadError | null }>;
 export type TailPublicationCommitResult =
   | Readonly<{ status: PublicationStatus.Published; publication_path: string; reader: PublishedJournalReader; error: null; publication_error: null }>
@@ -30,4 +30,4 @@ export type TailPublicationPreparation =
     source_chain: PublicationChainSnapshot; next_chain: PublicationChainSnapshot; publication_path: string;
     active_segment_file: FileReference; generation_file: FileReference; publication_candidate: FileReference }>
   | Readonly<{ status: CandidatePreparationStatus.Failed; path: string | null; error: CandidateError;
-    read_error: JournalReadError | null; publication_error: PublicationReadError | null; message: string; candidates: readonly TailIsolationCandidate[] }>;
+    read_error: JournalReadError | null; publication_error: PublicationReadError | null; message: string; candidates: readonly TailQuarantineCandidate[] }>;

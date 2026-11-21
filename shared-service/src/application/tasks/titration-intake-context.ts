@@ -4,7 +4,7 @@ import { TransferLocationKind } from "../../../../contracts/src/action-subprogre
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionOf } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -36,7 +36,7 @@ export type TitrationIntakeInput = Pick<ActionContext, "task" | "device" | "inve
 type Parent = Extract<TitrationProgress, { completed: false }>;
 type Action = Readonly<ActionOf<ActionType.Titrate>>;
 type Source = Extract<SourceContainer, { kind: SourceContainerKind.Grid }>;
-type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
 const check: typeof requireTitrationIntake = requireTitrationIntake, Code = TitrationIntakeErrorCode;
 function firstSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: Parent): void {
@@ -61,19 +61,19 @@ function sourceFor(definition: ValidatedTaskDefinition, action: Action): Source 
 function readyDevice(device: SimulationDeviceEntity): void {
   const value = device.value;
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
 }
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): number {
   const pump = device.value.resources.SYRINGE, capability = device.value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === PhysicalKnowledge.Known
-    && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
+    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed); return pump.position.value;
 }
 function inventoryFor(input: TitrationIntakeInput, source: Source): Inventory {
   const inventory = findUnique(input.inventories, value => value.value.source_id === source.source_id);
   check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.entity_id === source.source_id && inventory.value.knowledge === PhysicalKnowledge.Known
+  check(inventory.entity_id === source.source_id && inventory.value.knowledge === StateCertainty.Known
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   return immutableCopy({ ...inventory, value: inventory.value });
 }
@@ -98,7 +98,7 @@ export class TitrationIntakeContext {
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition, copied.device);
     const source = sourceFor(definition, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
-    const path = copied.device.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
+    const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, one_step = nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE);
     check(BigInt(contents.volume_nl.numerator) === 0n || (contents.source_id === source.source_id && contents.batch_id === source.batch_id), Code.PreconditionFailed);
     check(wholeStepsIn(contents.volume_nl, one_step) === 0n, Code.PreconditionFailed);

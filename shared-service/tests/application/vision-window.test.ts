@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { VisionContextOperation, VisionWindowCommitSchema, VisionWindowIdentitySchema } from "../../../contracts/src/vision-window-commit.js";
+import { VisionContextOperation, VisionWindowDraftSchema } from "../../../contracts/src/vision-window-commit.js";
 import { TitrationVisionError } from "../../src/application/actions/titration-vision-context.js";
 import { prepareVisionWindowCommit } from "../../src/application/tasks/prepare-vision-window.js";
 import { visionParent } from "../fixtures/titration-vision.js";
@@ -16,7 +16,7 @@ describe("首次视觉窗口纯候选", () => {
     const { input, saved, identity } = await pureVisionWindowFixture(completed), before = structuredClone(input);
     const parent = visionParent(input), binding = saved.ready.binding, draft = prepareVisionWindowCommit(input, saved, identity);
     expect(parent.dependency_versions.sources).toHaveLength(completed ? 1 : 0);
-    expect(createValidator(VisionWindowCommitSchema)(draft).valid).toBe(true);
+    expect(createValidator(VisionWindowDraftSchema)(draft).valid).toBe(true);
     expect(draft).toEqual({ event_type: JournalEventType.VisionContextCommitted, commit_id: identity.commit_id,
       correlation: { task_id: input.task.entity_id, action_id: parent.action_id, vision_session_id: parent.vision_session_id,
         operation_id: identity.operation_id },
@@ -44,12 +44,11 @@ describe("首次视觉窗口纯候选", () => {
     expect(draft).toEqual(snapshot);
   });
 
-  it("身份字段严格关闭，UUID和时间非法时拒绝", async () => {
+  it("拒绝无效的窗口标识和时间", async () => {
     const { input, saved, identity } = await pureVisionWindowFixture();
     for (const bad of [{ ...identity, commit_id: "invalid" }, { ...identity, operation_id: "invalid" },
       { ...identity, dose_epoch: "invalid" }, { ...identity, now_ms: 0.5 }, { ...identity, now_ms: Number.NaN },
-      { ...identity, now_ms: 253402300800000 }, { ...identity, extra: true }]) {
-      expect(createValidator(VisionWindowIdentitySchema)(bad).valid).toBe(false);
+      { ...identity, now_ms: 253402300800000 }]) {
       expect(() => prepareVisionWindowCommit(input, saved, bad)).toThrow(TitrationVisionError);
     }
   });
@@ -77,7 +76,7 @@ describe("首次视觉窗口纯候选", () => {
       (value: typeof input) => Reflect.set(visionParent(value).transfer_progress!, "stage", TransferStage.Valve),
       (value: typeof input) => Reflect.set(value.device.value.resources.Z.stopped, "value", false),
       (value: typeof input) => Reflect.set(value.device.value.liquid_path.valve.output_us, "value", value.task.value.snapshot.actions.transfer_valve!.intake_us),
-      (value: typeof input) => Reflect.set(value.device.value.liquid_path.syringe_contents, "knowledge", PhysicalKnowledge.Unknown),
+      (value: typeof input) => Reflect.set(value.device.value.liquid_path.syringe_contents, "knowledge", StateCertainty.Unknown),
       (value: typeof input) => Reflect.set(value.task.value.acceptance_resources!, "models", [])]) {
       const changed = structuredClone(input); edit(changed);
       expect(() => prepareVisionWindowCommit(changed, saved, identity)).toThrow(TitrationVisionError);

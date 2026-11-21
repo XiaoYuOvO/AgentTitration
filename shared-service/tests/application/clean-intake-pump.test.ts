@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { WaterPumpError } from "../../src/application/actions/water-pump-context.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
@@ -32,8 +32,8 @@ describe("前置清洗针筒取液候选", () => {
     expect(reservation.unit.next_progress).toMatchObject({ total_steps: "100", delivered_steps: "0", clean_progress: { stage: CleanStage.Settle, deadline_at: null } });
     expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: reservation.unit.unit_id, deadline_at: null } } });
-    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 0 } });
-    expect(changes[1].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: { volume_nl: { numerator: "0", denominator: "7" } } } });
+    expect(changes[1].replacement.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 0 } });
+    expect(changes[1].replacement.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: { volume_nl: { numerator: "0", denominator: "7" } } } });
     expect(changes[2].replacement.value).toMatchObject({ remaining: inventory(input).value.remaining, reserved: { numerator: "5000000", denominator: "1" } });
     expect(changes.map(change => change.replacement.version)).toEqual(changes.map(change => change.expected_version + 1));
     expect(changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(input).toEqual(before);
@@ -43,7 +43,7 @@ describe("前置清洗针筒取液候选", () => {
     const input = fixture(), reservation = CleanIntakePumpReservation.create(input), result = settle(reservation), [task, device, stock] = result.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", batch_steps: "0", pending_unit_id: null,
       clean_progress: { stage: CleanStage.Settle, pending_unit_id: null, cycle_index: 0, deadline_at: "1970-01-01T00:00:04.500Z" } } });
-    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, skip_basis: null,
+    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, skip_basis: null,
       syringe_contents: { value: { volume_nl: { numerator: "5000000", denominator: "1" }, source_id: fixtureId(43), batch_id: null } },
       last_source: { source_id: fixtureId(43) }, invalidated_by: { operation_id: reservation.unit.operation_id, event_id: fixtureId(1410), reason: LiquidPathInvalidationReason.SourceChanged } });
     expect(input.device.value.liquid_path.skip_basis).not.toBeNull();
@@ -71,8 +71,8 @@ describe("前置清洗针筒取液候选", () => {
   });
   it("非空、未知、库存不足、错误阀或位置及针筒未停止均拒绝准备", () => {
     const edits = [(input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "7" }),
-      (input: ReturnType<typeof fixture>) => { const path = input.device.value.liquid_path; Reflect.set(path, "knowledge", PhysicalKnowledge.Unknown);
-        Reflect.set(path, "syringe_contents", { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
+      (input: ReturnType<typeof fixture>) => { const path = input.device.value.liquid_path; Reflect.set(path, "knowledge", StateCertainty.Unknown);
+        Reflect.set(path, "syringe_contents", { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
           candidate: null, unknown_reason: PhysicalUnknownReason.OperationUnknown }); },
       (input: ReturnType<typeof fixture>) => Reflect.set(inventory(input).value, "remaining", { numerator: "4999999", denominator: "1" }),
       (input: ReturnType<typeof fixture>) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", 1500),

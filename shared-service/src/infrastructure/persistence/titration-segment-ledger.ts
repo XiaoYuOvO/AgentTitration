@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
@@ -51,19 +51,19 @@ export class TitrationSegmentLedger {
   }
   matchesReserve(state: State, draft: SimulationTitrationSegmentDraft): boolean {
     const window = state.windows.readLatestWindow(draft.payload.request.task_id);
-    if (!window || window.draft.commit_id !== draft.payload.window_commit_id || !sameValue(window.draft.payload.binding, draft.payload.binding)
+    if (!window || window.commit.commit_id !== draft.payload.window_commit_id || !sameValue(window.commit.payload.binding, draft.payload.binding)
       || this.records.has(draft.payload.request.request_id) || this.operations.has(draft.correlation.operation_id) || this.consumedWindows.has(draft.payload.window_commit_id)) return false;
     if ([...state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
     const before = beforeFor(state.entities, draft), generation = before.device.value.communication_generation;
     if (generation === null) return false;
     const reservation = reservationFor(before, window, draft), expected = titrationSegmentEffectDraft(reservation.reservation, {
-      commit_id: draft.commit_id, window_commit_id: window.draft.commit_id, binding: window.draft.payload.binding, request: draft.payload.request,
+      commit_id: draft.commit_id, window_commit_id: window.commit.commit_id, binding: window.commit.payload.binding, request: draft.payload.request,
       execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id }, communication_generation: generation, now_ms: draft.payload.now_ms });
     return sameValue(expected, draft);
   }
   matchesSettle(state: State, draft: SimulationTitrationSegmentDraft): boolean {
     const entry = this.records.get(draft.payload.request.request_id); if (!entry || entry.settle !== null) return false;
-    const original = entry.reserve.draft, request = original.payload.request, reservation = reservationFor(entry.before, entry.window, original);
+    const original = entry.reserve.commit, request = original.payload.request, reservation = reservationFor(entry.before, entry.window, original);
     if (isTitrationSegmentNotSent(draft)) return this.matchesNotSent(state, draft, entry, reservation);
     const facts = new Map([...state.facts].filter(([, value]) => value.draft.correlation.request_id === request.request_id
       && value.draft.correlation.vision_session_id === request.vision_session_id && value.draft.correlation.logical_operation_id === request.logical_operation_id));
@@ -77,13 +77,13 @@ export class TitrationSegmentLedger {
     const transition = control
       ? reservation.settleAbort(current, evidence.binding, { original: evidence.saved, control }, draft.commit_id)
       : reservation.settle(current, evidence.binding, evidence.saved, draft.commit_id);
-    const expected = titrationSegmentEffectDraft(transition, { commit_id: draft.commit_id, window_commit_id: entry.window.draft.commit_id,
+    const expected = titrationSegmentEffectDraft(transition, { commit_id: draft.commit_id, window_commit_id: entry.window.commit.commit_id,
       binding: original.payload.binding, request, execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id },
       communication_generation: evidence.binding.communication_generation, pico_request_id: evidence.binding.pico_request_id, now_ms: draft.payload.now_ms });
     return sameValue(expected, draft);
   }
   private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, reservation: TitrationSegmentReservation): boolean {
-    const { draft: original, receipt } = entry.reserve;
+    const { commit: original, receipt } = entry.reserve;
     if ([...state.facts.values()].some(fact => fact.draft.payload.operation_id === original.correlation.operation_id)) return false;
     const current = { ...beforeFor(state.entities, original), now_ms: draft.payload.now_ms };
     const transition = reservation.settleNotSent(current, receipt.event_id, draft.commit_id);
@@ -92,16 +92,16 @@ export class TitrationSegmentLedger {
       communication_generation: original.correlation.communication_generation });
     return sameValue(expected, draft);
   }
-  remember(entities: State["entities"], windows: WindowReader, draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
+  remember(entities: State["entities"], windows: WindowReader, draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (!isTitrationSegmentEffect(draft)) return;
     const request_id = draft.payload.request.request_id;
     if (isTitrationSegmentReserve(draft)) {
       const window = windows.readLatestWindow(draft.payload.request.task_id); if (!window) throw new Error("Validated finite segment window is unavailable.");
-      this.records.set(request_id, immutableCopy({ reserve: { draft, receipt }, settle: null, before: beforeFor(entities, draft), window }));
-      this.operations.add(draft.correlation.operation_id); this.consumedWindows.add(window.draft.commit_id);
+      this.records.set(request_id, immutableCopy({ reserve: { commit: draft, receipt }, settle: null, before: beforeFor(entities, draft), window }));
+      this.operations.add(draft.correlation.operation_id); this.consumedWindows.add(window.commit.commit_id);
     } else {
       const entry = this.records.get(request_id); if (!entry) throw new Error("Validated finite segment reservation is unavailable.");
-      this.records.set(request_id, immutableCopy({ ...entry, settle: { draft, receipt } }));
+      this.records.set(request_id, immutableCopy({ ...entry, settle: { commit: draft, receipt } }));
       if (isTitrationSegmentNotSent(draft)) this.withdrawn.add(draft.correlation.operation_id);
     }
     for (const key of draft.settlement_keys) this.keys.add(key);

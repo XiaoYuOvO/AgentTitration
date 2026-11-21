@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { InventoryUnknownReason } from "../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -24,7 +24,7 @@ function parent(input: ActionContext) {
 }
 function inventory(input: ActionContext) {
   const result = input.inventories.find(value => value.entity_id === fixtureId(41));
-  if (!result || result.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known grid inventory required.");
+  if (!result || result.value.knowledge !== StateCertainty.Known) throw new Error("Known grid inventory required.");
   return result;
 }
 function selected(input: ActionContext) { return prepareTitrationIntake(input, child).changes[0].replacement.value.progress; }
@@ -133,7 +133,7 @@ describe("滴定首次来源准备", () => {
     const base = await fixture(), stock = inventory(base);
     failure({ ...base, inventories: [...base.inventories, stock] });
     for (const patch of [{ batch_id: fixtureId(52) }, { remaining: { numerator: "24", denominator: "1" } },
-      { knowledge: PhysicalKnowledge.Unknown, remaining: null, basis: null, unknown_reason: InventoryUnknownReason.RecoveryRequired, candidate: null }]) {
+      { knowledge: StateCertainty.Unknown, remaining: null, basis: null, unknown_reason: InventoryUnknownReason.RecoveryRequired, candidate: null }]) {
       const input = structuredClone(base); Object.assign(inventory(input).value, patch); failure(input);
     }
     for (const node of ["invalid", parent(base).node_id]) expect(() => prepareTitrationIntake(base, node)).toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));

@@ -18,14 +18,14 @@ it("完成有限段和补取，历史请求不重放运动或开窗", async () =
     const first = env.request(0.0001).request;
     const segment = await driver.execute(env, first);
     if (segment.status !== Status.Segment) throw new Error(JSON.stringify(segment));
-    expect(segment.window.draft.payload.dose_epoch).not.toBe(first.dose_epoch);
+    expect(segment.window.commit.payload.dose_epoch).not.toBe(first.dose_epoch);
     const beforeDuplicate = Buffer.from(env.files.bytes);
     expect(await driver.execute(env, first)).toEqual({ status: Status.Historical, receipt: segment.receipt, segment_accepted: true });
     expect(env.files.bytes).toEqual(beforeDuplicate);
     const refill = segmentExecutionRequest(segment.window, 0.00045).request;
     const transferred = await driver.execute(env, refill);
     if (transferred.status !== Status.Refill) throw new Error(JSON.stringify(transferred));
-    expect(transferred.window.draft.payload.dose_epoch).not.toBe(refill.dose_epoch);
+    expect(transferred.window.commit.payload.dose_epoch).not.toBe(refill.dose_epoch);
     expect(env.writer.readTitrationSegment(refill.request_id)).toBeNull();
     expect(env.current().task.value.progress).toMatchObject({ stage: TitrationStage.Vision, used_steps: "4", refill_request: null });
     const afterRefill = Buffer.from(env.files.bytes);
@@ -74,8 +74,8 @@ it("补取泵暂停后沿原请求抬针并重新开窗", async () => {
     const refill = await driver.execute(env, request);
     if (refill.status !== Status.Refill) throw new Error(JSON.stringify(refill));
     expect(paused).toBe(true);
-    expect(refill.window.draft.payload).toMatchObject({ binding: { binding_id: env.binding_id } });
-    expect(refill.window.draft.payload.dose_epoch).not.toBe(request.dose_epoch);
+    expect(refill.window.commit.payload).toMatchObject({ binding: { binding_id: env.binding_id } });
+    expect(refill.window.commit.payload.dose_epoch).not.toBe(request.dose_epoch);
     const { task } = env.current();
     expect(replayVisionObservation(env).readTask(task.entity_id)).toEqual(task);
   } finally { env.session.release(env.binding_id); await env.port.close(); }

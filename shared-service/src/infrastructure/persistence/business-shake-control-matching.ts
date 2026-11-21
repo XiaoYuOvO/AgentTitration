@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { prepareShakeTaskControl } from "../../application/tasks/shake-task-control.js";
 import { prepareStandaloneCleanControl } from "../../application/tasks/standalone-clean-task-control.js";
@@ -21,7 +21,7 @@ function hasBoundaryControl(action: ActionType | undefined): action is keyof typ
   return action !== undefined && Object.hasOwn(prepareControls, action);
 }
 
-export function deviceBoundaryControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessCommit): boolean {
+export function deviceBoundaryControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessDraft): boolean {
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   if (task?.entity_kind !== EntityKind.Task) return true;

@@ -9,7 +9,7 @@ import { DeviceUnitSchema } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind, TransportPhase } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
 import { LiquidPathEffect, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -43,8 +43,8 @@ describe("加水排液阀纯预留与成功结算", () => {
     const [task, device] = reservation.reservation.changes;
     expect(task.replacement.value).toMatchObject({ task_version: 2, progress_seq: 1, inflight_unit: unit,
       progress: { stage: WaterStage.Target, node_index: 5, pending_unit_id: unit.unit_id, transfer_progress: { stage: TransferStage.Valve, pending_unit_id: unit.unit_id } } });
-    expect(device.replacement).toMatchObject({ version: 2, value: { device_state_version: 2, liquid_path: { version: 8, knowledge: PhysicalKnowledge.Unknown,
-      valve: { valve_version: 2, output_us: { knowledge: PhysicalKnowledge.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown,
+    expect(device.replacement).toMatchObject({ version: 2, value: { device_state_version: 2, liquid_path: { version: 8, knowledge: StateCertainty.Unknown,
+      valve: { valve_version: 2, output_us: { knowledge: StateCertainty.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown,
         candidate: { value: 1500, basis: PhysicalBasis.OperatorDeclared } } } } } });
     expect(device.replacement.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(device.replacement.value.resources).toEqual(input.device.value.resources); expect(input).toEqual(before);
@@ -59,7 +59,7 @@ describe("加水排液阀纯预留与成功结算", () => {
     const reservation = WaterValveReservation.create(input);
     expect(reservation.unit.command.params).toEqual({ pulse_width_us: 1600, settle_ms: 600, valve_version: 2 });
     expect(input.task.value.snapshot.actions.pre_clean.dispense_us).toBe(1500);
-    expect(reservation.reservation.changes[1].replacement.value.liquid_path.valve.output_us).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: 1500 } });
+    expect(reservation.reservation.changes[1].replacement.value.liquid_path.valve.output_us).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: 1500 } });
     const result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(1100));
     expect(result.changes[1].replacement.value.liquid_path.valve.output_us.value).toBe(1600);
   });
@@ -70,8 +70,8 @@ describe("加水排液阀纯预留与成功结算", () => {
     expect(task.replacement.value).toMatchObject({ task_version: 3, progress_seq: 2, inflight_unit: null, status: TaskStatus.Running,
       progress: { stage: WaterStage.Dispense, completed: false, node_index: 6, pending_unit_id: null,
         delivered_steps: "0", transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0", pending_unit_id: null } } });
-    expect(path).toMatchObject({ version: 9, knowledge: PhysicalKnowledge.Known, valve: { valve_version: 4,
-      output_us: { knowledge: PhysicalKnowledge.Known, value: 1500, basis: PhysicalBasis.CommandDerived, evidence_ids: [fixtureId(1001)], device_state_version: 3 } },
+    expect(path).toMatchObject({ version: 9, knowledge: StateCertainty.Known, valve: { valve_version: 4,
+      output_us: { knowledge: StateCertainty.Known, value: 1500, basis: PhysicalBasis.CommandDerived, evidence_ids: [fixtureId(1001)], device_state_version: 3 } },
       skip_basis: { liquid_path_version: 9 }, invalidated_by: null });
     expect(path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents); expect(path.last_source).toEqual(input.device.value.liquid_path.last_source);
     expect(path.last_completed_action).toEqual(input.device.value.liquid_path.last_completed_action);
@@ -82,11 +82,11 @@ describe("加水排液阀纯预留与成功结算", () => {
   it("内部切换保留未知针筒内容，不建立已知整体液路", () => {
     const input = fixture(), previous = input.device.value.liquid_path;
     const changed: ActionContext = { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...previous,
-      knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null,
+      knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null,
         evidence_ids: [], device_state_version: 1, candidate: null, unknown_reason: PhysicalUnknownReason.EvidenceInvalidated } } } } };
     const reservation = WaterValveReservation.create(changed), result = reservation.settle(current(changed, reservation), binding, saved(reservation), fixtureId(1100));
-    expect(result.changes[1].replacement.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
-      syringe_contents: changed.device.value.liquid_path.syringe_contents, valve: { output_us: { knowledge: PhysicalKnowledge.Known } } });
+    expect(result.changes[1].replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown,
+      syringe_contents: changed.device.value.liquid_path.syringe_contents, valve: { output_us: { knowledge: StateCertainty.Known } } });
   });
   it.each([false, true])("内部切换不恢复已有失效的跳过依据（已有失效记录=%s）", invalidated => {
     const input = fixture(), previous = input.device.value.liquid_path, skip = previous.skip_basis;
@@ -142,7 +142,7 @@ describe("加水排液阀纯预留与成功结算", () => {
     expect(() => reservation.settle({ ...state, device: { ...state.device, version: 3 } }, binding, saved(reservation), fixtureId(1100))).toThrow(Code.InvalidState);
     Reflect.set(input.device.value.liquid_path.syringe_contents, "value", null);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(1100));
-    expect(result.changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Known);
+    expect(result.changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Known);
     expect(Object.isFrozen(WaterValveContext.create(fixture()))).toBe(true);
   });
   it.each([false, true])("下针后衔接排液阀（实际位移=%s）", moved => {

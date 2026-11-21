@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { AddInspectionCommitSchema } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddInspectionCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddInspectionDraftSchema } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddInspectionDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareAddInspectionCommit } from "../../src/application/tasks/add-inspection-commit.js";
@@ -26,7 +26,7 @@ function replay(env: Environment) {
   const current = env.current(); expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory); return source;
 }
-function rejectReplay(env: Environment, candidate: AddInspectionCommit) {
+function rejectReplay(env: Environment, candidate: AddInspectionDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -76,11 +76,11 @@ describe("添加启动检查提交与重放", () => {
   });
   it("阶段、预算、暂停及旧设备版本篡改在私存和合法哈希重放中拒绝", async () => {
     const env = await createAddInspectionStore(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    for (const edit of [(copy: AddInspectionCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", AddStage.Source),
-      (copy: AddInspectionCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-      (copy: AddInspectionCommit) => Reflect.set(copy.changes[0].replacement.value, "status", TaskStatus.Paused),
-      (copy: AddInspectionCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)]) {
-      const altered = structuredClone(candidate); edit(altered); expect(createValidator(AddInspectionCommitSchema)(altered).valid).toBe(true);
+    for (const edit of [(copy: AddInspectionDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", AddStage.Source),
+      (copy: AddInspectionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
+      (copy: AddInspectionDraft) => Reflect.set(copy.changes[0].replacement.value, "status", TaskStatus.Paused),
+      (copy: AddInspectionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)]) {
+      const altered = structuredClone(candidate); edit(altered); expect(createValidator(AddInspectionDraftSchema)(altered).valid).toBe(true);
       expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
     }
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
@@ -91,14 +91,14 @@ describe("添加启动检查提交与重放", () => {
       storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(env.input.task.entity_id), device = writer.readDevice(env.input.device.entity_id), bytes = Buffer.from(files.bytes);
-    expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(device?.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(device?.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     expect((await writer.commit({ ...stale, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
     expect(writer.readTask(env.input.task.entity_id)).toEqual(task); expect(writer.readDevice(env.input.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
   });
   it("闭合提交拒绝库存字段或原生关联", async () => {
     const env = await createAddInspectionStore(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
     for (const altered of [{ ...candidate, payload: { ...candidate.payload, inventory_id: randomUUID() } }, { ...candidate, correlation: { ...candidate.correlation, unit_id: randomUUID() } }]) {
-      expect(createValidator(AddInspectionCommitSchema)(altered).valid).toBe(false); expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
+      expect(createValidator(AddInspectionDraftSchema)(altered).valid).toBe(false); expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
     }
     expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });

@@ -1,7 +1,7 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { immutableCopy } from "../../domain/collections.js";
@@ -11,14 +11,14 @@ import { requirePump, WaterPumpErrorCode } from "./pump-context-support.js";
 function readyDevice(device: SimulationDeviceEntity): boolean {
   const value = device.value, capability = value.capabilities.SYRINGE;
   return value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0
-    && capability.knowledge === PhysicalKnowledge.Known && capability.value;
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0
+    && capability.knowledge === StateCertainty.Known && capability.value;
 }
 export function atDispenseTarget(device: SimulationDeviceEntity, target: ReturnType<ValidatedTaskDefinition["resolvePosition"]>): boolean {
   return ([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).every((resource, index) => {
     const axis = device.value.resources[resource];
-    return axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None
-      && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value && axis.position.knowledge === PhysicalKnowledge.Known
+    return axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None
+      && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value && axis.position.knowledge === StateCertainty.Known
       && axis.position.value === [target.x_steps, target.y_steps, target.z_steps][index];
   });
 }
@@ -32,10 +32,10 @@ function motionParameters(profile: SimulationSnapshot["resource_profiles"][Devic
 }
 export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
   const pump = device.value.resources.SYRINGE, path = device.value.liquid_path, profile = fixed.snapshot.resource_profiles.SYRINGE, valve = fixed.snapshot.actions.transfer_valve;
-  requirePump(pump.resource_version !== null && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === PhysicalKnowledge.Known && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(pump.resource_version !== null && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, WaterPumpErrorCode.PreconditionFailed);
   requirePump(profile.capabilities.motion && readyDevice(device), WaterPumpErrorCode.PreconditionFailed);
-  requirePump(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known
+  requirePump(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === valve.dispense_us, WaterPumpErrorCode.PreconditionFailed);
   const position = pump.position.value;
   requirePump(position >= profile.min_position && position <= profile.max_position, WaterPumpErrorCode.PreconditionFailed);

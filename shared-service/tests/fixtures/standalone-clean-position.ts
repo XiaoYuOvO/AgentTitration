@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CleanActionProgress } from "../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -12,7 +12,7 @@ import { createWaterPositionContext } from "./water-position.js";
 export function createStandaloneCleanPositionContext(stage = CleanStage.Inspect): ActionContext {
   const base = createWaterPositionContext(stage === CleanStage.Waste || stage === CleanStage.Lower ? TransferStage.Move : TransferStage.Lift);
   const path = base.device.value.liquid_path, { content_hash: _hash, ...snapshot } = base.task.value.snapshot;
-  if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+  if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
   const device: ActionContext["device"] = { ...base.device, value: { ...base.device.value, liquid_path: { ...path,
     syringe_contents: { ...path.syringe_contents, value: { volume_nl: { numerator: "0", denominator: "7" }, source_id: null, batch_id: null } } } } };
   const waste_id = fixtureId(330), progress: CleanActionProgress = { schema_version: 1, action: ActionType.Clean,

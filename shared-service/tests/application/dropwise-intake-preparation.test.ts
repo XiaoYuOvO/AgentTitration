@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { InventoryUnknownReason } from "../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -18,7 +18,7 @@ function parent(input: ActionContext) {
 }
 function inventory(input: ActionContext) {
   const result = input.inventories.find(value => value.entity_id === fixtureId(41));
-  if (!result || result.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known grid inventory required."); return result;
+  if (!result || result.value.knowledge !== StateCertainty.Known) throw new Error("Known grid inventory required."); return result;
 }
 function selected(input: ActionContext) { return prepareDropwiseIntake(input, child).changes[0].replacement.value.progress; }
 function failure(input: ActionContext, code = Code.PreconditionFailed) {
@@ -82,7 +82,7 @@ describe("滴加来源批次准备", () => {
     const input = fixture(), stock = inventory(input);
     failure({ ...input, inventories: [...input.inventories, stock] });
     failure({ ...input, inventories: input.inventories.map(value => value === stock ? { ...stock, value: { ...stock.value, batch_id: fixtureId(52) } } : value) });
-    failure({ ...input, inventories: input.inventories.map(value => value === stock ? { ...stock, value: { ...stock.value, knowledge: PhysicalKnowledge.Unknown,
+    failure({ ...input, inventories: input.inventories.map(value => value === stock ? { ...stock, value: { ...stock.value, knowledge: StateCertainty.Unknown,
       remaining: null, basis: null, unknown_reason: InventoryUnknownReason.RecoveryRequired, candidate: null } } : value) });
   });
   it("同格位停用来源不干扰选量，来源深度越界拒绝", () => {

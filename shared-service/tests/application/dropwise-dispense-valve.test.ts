@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { DropwiseDispenseValveContext } from "../../src/application/actions/dropwise-dispense-valve-context.js";
 import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
@@ -31,7 +31,7 @@ describe("滴加目标排液阀候选", () => {
     expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit).toMatchObject({ command: { operation: NativeOperation.Valve, params: { pulse_width_us: 1600, settle_ms: 650 } }, next_progress: { stage: DropwiseStage.Dispense, transfer_progress: { stage: TransferStage.Pump } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Target, pending_unit_id: reservation.unit.unit_id, transfer_progress: { stage: TransferStage.Valve, pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7101)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Dispense, node_index: context.target.progress.node_index + 1, pending_unit_id: null,
       portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", batch_index: 0, transfer_progress: { stage: TransferStage.Pump, selected_steps: "2", confirmed_steps: "0", pending_unit_id: null } } });

@@ -3,7 +3,7 @@ import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
 import { ObservationKind, type SavedDeviceFact } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { TaskCommitOperation, type TaskFaultLockCommit } from "../../../../contracts/src/task-commit.js";
+import { TaskCommitOperation, type TaskFaultLockDraft } from "../../../../contracts/src/task-commit.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { validLocalTime } from "./local-task-context.js";
@@ -11,7 +11,7 @@ import { validLocalTime } from "./local-task-context.js";
 export type TaskFaultPauseIdentity = Readonly<{ commit_id: string; pause_id: string; now_ms: number }>;
 
 export function buildTaskFaultPause(task: SimulationTaskEntity, unit: DeviceUnit, fact: SavedDeviceFact,
-  { commit_id, pause_id, now_ms }: TaskFaultPauseIdentity): TaskFaultLockCommit | null {
+  { commit_id, pause_id, now_ms }: TaskFaultPauseIdentity): TaskFaultLockDraft | null {
   const { observation, operation_id, event_id } = fact, { value } = task;
   const action_id = value.action_ids[value.action_index];
   if (!action_id || unit.operation_id !== operation_id || observation.kind !== ObservationKind.Terminal

@@ -24,7 +24,7 @@ import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateRecordSchema } from "../../../../contracts/src/device-state-commit.js";
 import { SimulationLiquidResetRecordSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
 import { RecoveryRecordSchema, SimulationEffectRecordSchema, SimulationInitializationRecordSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionRecordSchema, SimulationTitrationSegmentRecordSchema, SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
-import { TailIsolationRecordSchema } from "../../../../contracts/src/tail-isolation.js";
+import { TailQuarantineRecordSchema } from "../../../../contracts/src/tail-quarantine.js";
 import { SegmentPublishedRecordSchema } from "../../../../contracts/src/segment-publication.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -211,16 +211,16 @@ class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEvent
     return checked;
   }
 }
-enum TailIsolationRecordIssueCode { BindingMismatch = "tail_isolation_binding_mismatch" }
+enum TailQuarantineRecordIssueCode { BindingMismatch = "tail_isolation_binding_mismatch" }
 class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.TailIsolated> {
   override readonly event_type = JournalEventType.TailIsolated;
-  private readonly validator = createValidator(TailIsolationRecordSchema);
+  private readonly validator = createValidator(TailQuarantineRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input);
     if (!checked.valid) return checked;
     const record = checked.value, previous = record.payload.previous_boundary;
     if (record.record_seq !== previous.record_seq + 1 || record.prev_record_hash !== previous.record_hash) {
-      return { valid: false as const, issues: [{ path: "/payload/previous_boundary", code: TailIsolationRecordIssueCode.BindingMismatch,
+      return { valid: false as const, issues: [{ path: "/payload/previous_boundary", code: TailQuarantineRecordIssueCode.BindingMismatch,
         message: "Tail isolation predecessor does not match its record." }] };
     }
     return checked;

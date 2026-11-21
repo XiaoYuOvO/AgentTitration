@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -52,8 +52,8 @@ describe("完整滴加父驱动装配正次数后置清洗", () => {
       const before = views(env), clean_id = before.task.value.snapshot.bindings.syringe_clean, water_id = before.task.value.snapshot.bindings.water_pump;
       expect(before.task.value).toMatchObject({ status: TaskStatus.Accepted, progress: null });
       expect(before.device.value.resources.SYRINGE.position.value).toBe(0); expect(before.device.value.resources.WATER.position.value).toBe(0);
-      expect(before.device.value.capabilities.WATER).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
-      expect(before.device.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(before.device.value.capabilities.WATER).toMatchObject({ knowledge: StateCertainty.Known, value: true });
+      expect(before.device.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(before.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       const started = env.options.now(); let result = await execute(env, actor), portion_waits = 0, clean_waits = 0;
       while (result.status === Status.Waiting) {
@@ -112,7 +112,7 @@ describe("完整滴加父驱动装配正次数后置清洗", () => {
       }
       expect(commands.at(-1).payload.command.operation).toBe(NativeOperation.MoveZ);
       expect(commands.at(-1).record_seq).toBeLessThan(complete[0].record_seq);
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(200000);
       expect(after.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       expect(after.device.value.liquid_path.last_completed_action).toEqual({ action: ActionType.Dropwise, action_id: env.request.identity.action_id, event_id: result.receipt.event_id });
@@ -138,7 +138,7 @@ describe("完整滴加父驱动装配正次数后置清洗", () => {
       expect(env.current().task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: { operation_id: expect.any(String) },
         budgets: [{ used_steps: "23", reserved_steps: "0" }], progress: { stage: DropwiseStage.PostClean, completed: false, delivered_steps: "23",
           pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.ParallelDispense, cycle_index: 0, pending_unit_id: expect.any(String) } } });
-      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
       expect(env.writer.readInventory(env.current().task.value.snapshot.bindings.water_pump)?.value).toMatchObject({ remaining: { numerator: "100000000", denominator: "1" }, reserved: { numerator: "1750000", denominator: "1" } });
       expect(env.writer.readInventory(env.current().task.value.snapshot.bindings.syringe_clean)?.value).toMatchObject({ remaining: { numerator: "95000000", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(intents(env).filter(record => record.payload.command.operation === NativeOperation.Parallel)).toHaveLength(1);

@@ -12,7 +12,7 @@ const nullableInteger = Type.Union([NonNegativeInteger, Type.Null()]);
 const nullablePath = Type.Union([Type.String({ minLength: 1 }), Type.Null()]);
 const args = Type.Array(Type.String());
 const disabled = Type.Literal(false);
-export const CandidateResourceConfigurationSchema = Type.Object({
+export const UnverifiedResourceConfigurationSchema = Type.Object({
   board: Type.Enum(Board), channels: Type.Array(Type.Integer({ minimum: 0, maximum: 4 }), { minItems: 1, maxItems: 2, uniqueItems: true }),
   direction: Type.Enum(AxisDirection), logic_to_steps: Type.Object({ numerator: PositiveDecimalInteger, denominator: PositiveDecimalInteger }, { additionalProperties: false }),
   min_position: Type.Union([Steps, Type.Null()]), max_position: Type.Union([Steps, Type.Null()]),
@@ -33,7 +33,7 @@ export const ServiceConfigSchema = Type.Object({
     inventory_path: Type.Literal(INITIAL_RUNTIME_PATHS.inventory), simulation_snapshot_path: Type.Literal(INITIAL_RUNTIME_PATHS.simulation), simulation_device_id: Uuid, format_version: SchemaVersion }, { additionalProperties: false }),
   serial: Type.Object({ device_instance_id: nullablePath, baud_rate: Type.Literal(115200) }, { additionalProperties: false }),
   devices: Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
-    resources: Type.Record(ReferenceResourceSchema, CandidateResourceConfigurationSchema, { additionalProperties: false }) }, { additionalProperties: false }),
+    resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema, { additionalProperties: false }) }, { additionalProperties: false }),
   calibration: Type.Record(PumpSchema, Type.Object({ ...CalibrationSchema.properties,
     basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }), { additionalProperties: false }),
   actions: Type.Object({ syringe_capacity_nl: PositiveDecimalInteger, dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
@@ -53,5 +53,5 @@ export const ServiceConfigSchema = Type.Object({
   access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled }, { additionalProperties: false }),
   editors: Type.Object({ xlsx_executable: nullablePath, xlsx_args: args }, { additionalProperties: false }),
 }, { additionalProperties: false });
-export type CandidateResourceConfiguration = Static<typeof CandidateResourceConfigurationSchema>;
+export type UnverifiedResourceConfiguration = Static<typeof UnverifiedResourceConfigurationSchema>;
 export type ServiceConfig = Static<typeof ServiceConfigSchema>;

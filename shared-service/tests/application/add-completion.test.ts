@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { AddCompletionCommitSchema } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddCompletionDraftSchema } from "../../../contracts/src/add-lifecycle-commit.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -18,7 +18,7 @@ function candidate(input: Input) { return completeAddTaskCommit(input, completio
 describe("添加父动作完成候选", () => {
   it.each([false, true])("零次或完成清洗 %s 原子结束父动作并保留物理事实", clean => {
     const input = fixture(clean), before = structuredClone(input), draft = candidate(input), task = draft.changes[0].replacement, device = draft.changes[1].replacement;
-    expect(createValidator(AddCompletionCommitSchema, true)(draft).valid).toBe(true);
+    expect(createValidator(AddCompletionDraftSchema, true)(draft).valid).toBe(true);
     expect(task.value).toMatchObject({ status: TaskStatus.Succeeded, action_index: 0, finished_at: new Date(input.now_ms).toISOString(), progress: { stage: AddStage.Done, completed: true, delivered_steps: "100" } });
     expect(task.value.budgets).toEqual(input.task.value.budgets); expect(task.value.progress?.node_index).toBe(parent(input).node_index + 1);
     expect(task.value.progress?.action === ActionType.Add && task.value.progress.clean_progress).toEqual(parent(input).clean_progress);

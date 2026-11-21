@@ -1,7 +1,7 @@
 import { Uuid } from "../../../../contracts/src/common.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { StartupArmCommit } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import type { StartupArmDraft } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
@@ -14,7 +14,7 @@ import type { StartupArmBlockedCode, StartupArmExecutionRequest, StartupArmExecu
 import { StartupArmError, StartupArmReservation } from "./startup-arm-transition.js";
 
 type Failure = Exclude<StartupArmExecutionResult, { status: Status.Succeeded }>;
-type Stage = Readonly<{ request: StartupArmExecutionRequest; reservation: StartupArmReservation; draft: StartupArmCommit; epoch: number; generation: string }>;
+type Stage = Readonly<{ request: StartupArmExecutionRequest; reservation: StartupArmReservation; draft: StartupArmDraft; epoch: number; generation: string }>;
 type Saved = Extract<Awaited<ReturnType<StartupArmExecutorOptions["recorder"]["recordObservation"]>>, { status: SavedObservationStatus.Saved }>;
 const validId = createValidator(Uuid);
 class ArmGenerationChanged extends Error {}
@@ -72,7 +72,7 @@ export class StartupArmExecutor {
     return current !== null && sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement)
       && this.options.device.snapshot().communication_generation === stage.generation;
   }
-  private async commit(draft: StartupArmCommit): Promise<CommitResult | null> {
+  private async commit(draft: StartupArmDraft): Promise<CommitResult | null> {
     try { return await this.options.store.commit(draft); } catch { return null; }
   }
   private async run(request: StartupArmExecutionRequest): Promise<StartupArmExecutionResult> {

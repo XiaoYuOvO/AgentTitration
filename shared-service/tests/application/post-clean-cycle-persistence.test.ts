@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { AddPostCleanCycleCommitSchema } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddPostCleanCycleCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddPostCleanCycleDraftSchema } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddPostCleanCycleDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -24,7 +24,7 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
 }
-function rejectReplay(env: Runtime, candidate: AddPostCleanCycleCommit, bytes: Buffer, current: ReturnType<typeof views>) {
+function rejectReplay(env: Runtime, candidate: AddPostCleanCycleDraft, bytes: Buffer, current: ReturnType<typeof views>) {
   const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -49,7 +49,7 @@ describe("后置多循环连续执行与持久化", () => {
       const after = views(env); expect(after.task.value.progress).toMatchObject({ stage: AddStage.PostClean, completed: false, delivered_steps: "100", clean_progress: { stage: CleanStage.Done, cycle_index: cycles - 1 } });
       expect(after.task.value.budgets).toEqual(original.task.value.budgets); expect(after.inventories).toEqual(beforeLift.inventories); expect(after.device.value.resources.Z.position.value).toBe(0);
       const clean_id = after.task.value.snapshot.bindings.syringe_clean, water_id = after.task.value.snapshot.bindings.water_pump;
-      const remaining = (id: string) => { const stock = env.writer.readInventory(id); if (stock?.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required."); return stock.value.remaining; };
+      const remaining = (id: string) => { const stock = env.writer.readInventory(id); if (stock?.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required."); return stock.value.remaining; };
       expect(remaining(clean_id)).toEqual({ numerator: String(100000000 - cycles * (independent ? 250000 : 372500)), denominator: "1" });
       if (independent) expect(remaining(water_id)).toEqual({ numerator: String(100000000 - cycles * 122500), denominator: "1" });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(cycles * 7000);
@@ -59,7 +59,7 @@ describe("后置多循环连续执行与持久化", () => {
     } finally { await env.port.close(); }
   }, 90000);
   it("下标、总次数、预算、来源、阶段和库存版本篡改均拒绝私存及合法哈希重放", async () => {
-    const env = await setup(true), validate = createValidator(AddPostCleanCycleCommitSchema, true), cases: { draft: AddPostCleanCycleCommit; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
+    const env = await setup(true), validate = createValidator(AddPostCleanCycleDraftSchema, true), cases: { draft: AddPostCleanCycleDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
     try {
       const candidate = env.cycleCandidate();
       for (const kind of [0, 1, 2, 3, 4, 5]) {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, OperationPhase, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { DropwisePostCleanDispenseValveExecutor } from "../../src/application/tasks/dropwise-post-clean-dispense-valve-executor.js";
 import { DropwisePostCleanDispenseValveReservation } from "../../src/application/tasks/dropwise-post-clean-dispense-valve-transition.js";
@@ -26,7 +26,7 @@ export function createDropwisePostCleanParallelInput(independent = false, comple
   const result = structuredClone({ ...input, task: settled.changes[0].replacement, device: settled.changes[1].replacement, now_ms: 36000,
     execution_identity: { unit_id: cleanParallelBinding.unit_id, operation_id: cleanParallelBinding.operation_id } });
   const snapshot = result.task.value.snapshot, axis = result.device.value.resources.SYRINGE;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe required.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known syringe required.");
   Reflect.set(snapshot.actions.post_clean, "syringe_dispense", { delta_steps: -10000, speed_raw: 777 });
   Reflect.set(snapshot.actions.post_clean, "water_dispense", { delta_steps: 7000, speed_raw: 888 });
   Reflect.set(snapshot.bindings, "water_pump", independent ? fixtureId(44) : snapshot.bindings.syringe_clean);

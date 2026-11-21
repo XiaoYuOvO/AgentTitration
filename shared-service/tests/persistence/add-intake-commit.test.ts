@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { AddIntakeCommitSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddIntakeCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddIntakeDraftSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddIntakeDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -18,7 +18,7 @@ import { createAddIntakeStore as setup, replayAddIntake as replay } from "../fix
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Environment = Awaited<ReturnType<typeof setup>>;
-function draft(env: Environment, input = env.current()): AddIntakeCommit {
+function draft(env: Environment, input = env.current()): AddIntakeDraft {
   const parent = input.task.value.progress; if (!parent) throw new Error("Current add required.");
   return prepareAddIntakeCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id: randomUUID(),
     correlation: { unit_id: randomUUID(), communication_generation: randomUUID(), pico_request_id: 9, member_index: 1 } });
@@ -26,7 +26,7 @@ function draft(env: Environment, input = env.current()): AddIntakeCommit {
 function views(env: Environment) { const { task, device, inventories } = env.current(); return { task, device, inventories }; }
 function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-function expectReplayReject(env: Environment, candidate: AddIntakeCommit) {
+function expectReplayReject(env: Environment, candidate: AddIntakeDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(41))];
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
@@ -79,15 +79,15 @@ describe("添加首次网格来源准备提交", () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: AddIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-        (copy: AddIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-        (copy: AddIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
-        (copy: AddIntakeCommit) => Reflect.set(copy.payload, "expected_inventory_version", 2),
-        (copy: AddIntakeCommit) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
-        (copy: AddIntakeCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-        (copy: AddIntakeCommit) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
+      const edits = [(copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
+        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
+        (copy: AddIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
+        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
+        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
+        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
+        (copy: AddIntakeDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
       for (const edit of edits) {
-        const copy = structuredClone(candidate); edit(copy); expect(createValidator(AddIntakeCommitSchema)(copy).valid).toBe(true);
+        const copy = structuredClone(candidate); edit(copy); expect(createValidator(AddIntakeDraftSchema)(copy).valid).toBe(true);
         expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy);
       }
     } finally { await env.close(); }
@@ -98,7 +98,7 @@ describe("添加首次网格来源准备提交", () => {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
       const invalid = [{ ...candidate, correlation: { ...candidate.correlation, unit_id: randomUUID() } }, { ...candidate, extra: true },
         { ...candidate, changes: [...candidate.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(41), expected_version: 1, replacement: env.writer.readInventory(fixtureId(41)) }] }];
-      for (const copy of invalid) expect((await env.writer.commit(copy as AddIntakeCommit)).status).toBe(WriteStatus.Rejected);
+      for (const copy of invalid) expect((await env.writer.commit(copy as AddIntakeDraft)).status).toBe(WriteStatus.Rejected);
       const files = new MemoryJournalFiles(), local = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(), initial_offset: 0,
         last_durable_boundary: null, storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       expect((await local.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0);

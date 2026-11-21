@@ -4,11 +4,11 @@ import { UvProgressSchema, UvStage } from "../../../../contracts/src/action-prog
 import type { UvProgress } from "../../../../contracts/src/action-progress.js";
 import { Uuid } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { M1DeviceObservationSchema } from "../../../../contracts/src/device-observation.js";
+import { DeviceObservationSchema } from "../../../../contracts/src/device-observation.js";
 import { CommunicationState, Effect, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { NativeResult } from "../../../../contracts/src/device-results.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionOf } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -30,7 +30,7 @@ function check(condition: boolean, code = UvActionErrorCode.InvalidProgress): as
 }
 const validId = createValidator(Uuid), validProgress = createValidator(UvProgressSchema);
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDevice = createValidator(SimulationDeviceEntitySchema);
-const validObservation = createValidator(M1DeviceObservationSchema);
+const validObservation = createValidator(DeviceObservationSchema);
 export function pauseUv(progress: UvProgress, pause_id: string, reason: Exclude<TaskPause["reason"], PauseReason.BudgetExhausted>, locked = false): PauseDecision {
   const required_items: TaskPause["required_items"] = reason === PauseReason.DeviceNotReady ? [{ kind: TaskRequirementKind.DeviceReady }] : [];
   const fields = { pause_id, action_id: progress.action_id, reason, reconciliation_id: null, required_items };
@@ -96,7 +96,7 @@ function resolveSourceBudget(base: UvActionContext) {
 function resolveInventory(base: UvActionContext, source: ActionContext["task"]["value"]["snapshot"]["sources"][number]) {
   const inventory = findUnique(base.input.inventories, (entry) => entry.value.source_id === source.source_id);
   if (inventory === undefined || !validInventory(inventory).valid || inventory.value.batch_id !== source.batch_id
-    || inventory.value.knowledge !== PhysicalKnowledge.Known || inventory.value.unresolved_effects.length !== 0) {
+    || inventory.value.knowledge !== StateCertainty.Known || inventory.value.unresolved_effects.length !== 0) {
     return base.pause(PauseReason.SourceUnavailable);
   }
   const calibration = base.input.task.value.snapshot.calibrations.UV;
@@ -119,8 +119,8 @@ function resolveReadyDevice(base: UvActionContext) {
 function resolveReadyUv(base: UvActionContext, device: ActionContext["device"]["value"]) {
   const uv = device.resources.UV, capability = device.capabilities.UV;
   const profile = base.input.task.value.snapshot.resource_profiles.UV;
-  if (uv.resource_version === null || uv.reference.knowledge !== PhysicalKnowledge.Known || uv.reference.value === ReferenceKind.None
-    || uv.position.knowledge !== PhysicalKnowledge.Known || !uv.stopped.value
+  if (uv.resource_version === null || uv.reference.knowledge !== StateCertainty.Known || uv.reference.value === ReferenceKind.None
+    || uv.position.knowledge !== StateCertainty.Known || !uv.stopped.value
     || !capability.value || !profile.capabilities.motion) return base.pause(PauseReason.DeviceNotReady);
   return { uv, profile, position: uv.position.value, resource_version: uv.resource_version };
 }

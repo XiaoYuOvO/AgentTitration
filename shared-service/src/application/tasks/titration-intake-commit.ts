@@ -1,5 +1,5 @@
-import { TitrationIntakeCommitSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationIntakeCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationIntakeDraftSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationIntakeDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -11,8 +11,8 @@ import { prepareTitrationIntake } from "./titration-intake-preparation.js";
 export type TitrationIntakeCommitIdentity = Readonly<{
   commit_id: string; operation_id: string; parent_node_id: string; transfer_node_id: string; correlation: Correlation;
 }>;
-const validate = createValidator(TitrationIntakeCommitSchema);
-export function prepareTitrationIntakeCommit(input: TitrationIntakeInput, identity: TitrationIntakeCommitIdentity): TitrationIntakeCommit {
+const validate = createValidator(TitrationIntakeDraftSchema);
+export function prepareTitrationIntakeCommit(input: TitrationIntakeInput, identity: TitrationIntakeCommitIdentity): TitrationIntakeDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareTitrationIntake(input, identity.transfer_node_id), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;

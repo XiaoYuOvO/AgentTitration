@@ -2,15 +2,15 @@ import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titration-progress.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { RefillVisionWindowCommitSchema, VisionContextOperation, VisionWindowIdentitySchema, refillVisionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { RefillVisionWindowCommit, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
+import { RefillVisionWindowDraftSchema, VisionContextOperation, refillVisionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
+import type { RefillVisionWindowDraft, VisionWindowIdentity } from "../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { fixedTitrationProject } from "../actions/titration-inspection-context.js";
 import { TitrationDispenseValveContext } from "../actions/titration-dispense-valve-context.js";
@@ -21,14 +21,14 @@ import { nextTitrationIntakeVersion as next } from "./titration-intake-context.j
 
 type Input = Pick<TitrationVisionInput, "task" | "device">;
 export type SavedRefillValve = Readonly<{ draft: SimulationValveEffectDraft; receipt: DurableReceipt }>;
-const validIdentity = createValidator(VisionWindowIdentitySchema), validCommit = createValidator(RefillVisionWindowCommitSchema);
+const validCommit = createValidator(RefillVisionWindowDraftSchema);
 const validValve = createValidator(SimulationValveEffectDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function readyParent(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
   check(validValve(valve.draft).valid && valve.draft.payload.phase === EffectCommitPhase.Settle);
   check(sameValue(input.task, valve.draft.changes[0].replacement) && sameValue(input.device, valve.draft.changes[1].replacement));
   check(valve.receipt.storage_epoch === refill.receipt.storage_epoch && valve.receipt.record_seq > refill.receipt.record_seq);
-  const parent = input.task.value.progress, started = refill.draft.changes[0].replacement.value.progress;
+  const parent = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
   check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Refill && parent.refill_stage === RefillStage.Done);
   check(parent.transfer_progress?.stage === TransferStage.Done && parent.refill_request?.phase === RefillRequestPhase.Ready);
   check(started?.action === parent.action && started.refill_request !== null && parent.node_id === started.node_id
@@ -42,10 +42,10 @@ function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: Retu
     progress: { ...parent, refill_stage: RefillStage.DispenseValve, refill_request: { ...request, phase: RefillRequestPhase.Refilling },
       transfer_progress: { ...transfer, stage: TransferStage.Valve } } } } });
   const output = input.device.value.liquid_path.valve.output_us;
-  check(output.knowledge === PhysicalKnowledge.Known && output.value === mechanical.command.params.pulse_width_us, Code.PreconditionFailed);
+  check(output.knowledge === StateCertainty.Known && output.value === mechanical.command.params.pulse_width_us, Code.PreconditionFailed);
   const { definition, target_tube } = mechanical.target, action = definition.plan.move_list[parent.action_index];
   check(action?.action === parent.action);
-  const project = fixedTitrationProject(input.task, definition, action), original = refill.draft.payload.binding;
+  const project = fixedTitrationProject(input.task, definition, action), original = refill.commit.payload.binding;
   check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === parent.action_id
     && original.action_index === parent.action_index && original.vision_session_id === parent.vision_session_id && original.plan_revision === parent.plan_revision);
   check(original.target_tube === target_tube && original.vision_project_id === project.vision_project_id
@@ -53,8 +53,7 @@ function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: Retu
   requireExecutableVisionWindow(input, parent, definition);
   return original;
 }
-export function prepareRefillVisionWindowCommit(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve, identity: VisionWindowIdentity): RefillVisionWindowCommit {
-  check(validIdentity(identity).valid, Code.InvalidInput);
+export function prepareRefillVisionWindowCommit(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve, identity: VisionWindowIdentity): RefillVisionWindowDraft {
   const ready = readyParent(input, refill, valve), { parent, request } = ready;
   const original = checkMechanical(input, refill, ready);
   const { task, device } = input, binding = { ...original, task_version: task.value.task_version, device_version: device.version, progress_seq: task.value.progress_seq };

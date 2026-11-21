@@ -14,7 +14,7 @@ import { Board, NativeOperation } from "../../contracts/src/device.js";
 import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
@@ -65,7 +65,7 @@ async function persisted(runtime: string, task_id?: string) {
   }
 }
 function taskId(body: Record<string, unknown>) {
-  const response = envelope(body, TaskSubmitResponseSchema);
+  const response = envelope(body, ApiWriteResponseSchema);
   expect(response.request_registered).toBe(true);
   if (!response.data?.task_id) throw new Error("Accepted task identity missing.");
   return response.data.task_id;
@@ -234,7 +234,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
       const accepted = await callMcp(connection, McpToolName.ExecuteMoves, { ...plan, confirm: true, async_exec: true, service_instance_id: instance, request_id });
       expect(accepted.result.isError).toBe(false);
       expect(accepted.body).toMatchObject({ status: 202 });
-      const task_id = taskId(accepted.body), response = envelope(accepted.body, TaskSubmitResponseSchema);
+      const task_id = taskId(accepted.body), response = envelope(accepted.body, ApiWriteResponseSchema);
       expect(response).toMatchObject({ request_id, request_registered: true, data: { task_id,
         result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1, plan_revision: 1, progress_seq: 0 } } });
       if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
@@ -458,7 +458,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const project = { ...resources.projects[0]!.content, name: "新滴定项目" };
     const args = { mode: McpVisionProjectMode.Create, service_instance_id: first.found.service_instance_id, request_id: randomUUID(),
       project, reason: "登记项目", authorization_source: "测试授权" };
-    const save = async () => envelope((await callMcp(client, McpToolName.SaveVisionProject, args)).body, TaskSubmitResponseSchema).data;
+    const save = async () => envelope((await callMcp(client, McpToolName.SaveVisionProject, args)).body, ApiWriteResponseSchema).data;
     const created = await save();
     expect(created).toMatchObject({ status: "succeeded", request_registered: true, result: {
       vision_project_id: expect.any(String), vision_project_version: 1, content_hash: expect.stringMatching(/^[0-9a-f]{64}$/u), path: expect.any(String),
@@ -469,7 +469,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     await writeFile(file, JSON.stringify({ ...project, name: "CLI 创建的项目" }));
     const cli = await env.runCli(["vision", "project", "create", "--project", file, "--service-instance-id", first.found.service_instance_id,
       "--request-id", randomUUID(), "--reason", "登记项目", "--authorization-source", "测试授权"]);
-    expect(envelope(JSON.parse(cli.text), TaskSubmitResponseSchema).data).toMatchObject({ status: "succeeded" });
+    expect(envelope(JSON.parse(cli.text), ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded" });
     await env.stop(first);
     const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), reconnected = await env.connect();
     await ready(reconnected);
@@ -520,7 +520,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
       const accepted = await callMcp(connection, McpToolName.ExecuteMoves, { ...plan, confirm: true, async_exec: true, service_instance_id: instance, request_id });
       expect(accepted.result.isError).toBe(false);
       const task_id = taskId(accepted.body);
-      const response = envelope(accepted.body, TaskSubmitResponseSchema);
+      const response = envelope(accepted.body, ApiWriteResponseSchema);
       expect(response).toMatchObject({ request_id, request_registered: true, data: { task_id,
         result: { task_id, mock: true, status: "accepted", task_version: 1, plan_revision: 1, progress_seq: 0 } } });
       if (submissions.has(request_id)) expect(response).toEqual(submissions.get(request_id)); else submissions.set(request_id, response);
@@ -624,7 +624,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
       finalize: true, observations: [], reason: "确认等待任务已中断", authorization_source: "测试授权",
     });
     expect(closed.result.isError).toBe(false);
-    expect(envelope(closed.body, TaskSubmitResponseSchema).data).toMatchObject({ status: "succeeded", result: { status: ReconciliationStatus.Resolved } });
+    expect(envelope(closed.body, ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded", result: { status: ReconciliationStatus.Resolved } });
     await env.stop(restarted);
     expect((await persisted(env.runtime, task_id)).task?.value.progress).toEqual(progress);
     await env.unchanged();

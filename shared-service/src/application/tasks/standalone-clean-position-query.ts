@@ -1,5 +1,5 @@
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
 import { StandaloneCleanPositionContext } from "../actions/standalone-clean-position.js";
@@ -22,7 +22,7 @@ export class StandaloneCleanPositionQueryContext extends PositionQueryContext<Pr
     const context = StandaloneCleanPositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });
     requirePositionQueryReady(copied);
     const contents = copied.device.value.liquid_path.syringe_contents;
-    requirePosition(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n
+    requirePosition(contents.knowledge === StateCertainty.Known && BigInt(contents.value.volume_nl.numerator) === 0n
       && sameValue(context.progress.dependency_versions, context.dependencies()), WaterPositionErrorCode.PreconditionFailed);
     requirePosition(queryStage(context.stage));
     return new StandaloneCleanPositionQueryContext(copied, context.progress, selectors[context.stage]);

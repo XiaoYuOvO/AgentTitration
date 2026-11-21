@@ -3,7 +3,7 @@ import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -58,19 +58,19 @@ function location(definition: ValidatedTaskDefinition, state: ReturnType<typeof 
 }
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water): void {
   const pump = device.value.resources[resource], capability = device.value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === PhysicalKnowledge.Known
-    && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
+    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
 }
 function readyDevice(device: SimulationDeviceEntity): void {
   const value = device.value;
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
 }
 export class AddCompletionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: AddCompletionInput["task"], readonly device: SimulationDeviceEntity,
-    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: PhysicalKnowledge.Known }>,
+    readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: StateCertainty.Known }>,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: AddCompletionInput, fixed?: ValidatedTaskDefinition): AddCompletionContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
@@ -78,7 +78,7 @@ export class AddCompletionContext {
     const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
     budget(copied.task, definition, state); const request = location(definition, state); readyDevice(copied.device);
     const path = copied.device.value.liquid_path;
-    check(path.knowledge === PhysicalKnowledge.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
+    check(path.knowledge === StateCertainty.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
       && path.valve.valve_version !== null, Code.PreconditionFailed);
     readyPump(copied.device, definition, DeviceResource.Syringe);
     if (state.parent.clean_progress !== null) readyPump(copied.device, definition, DeviceResource.Water);

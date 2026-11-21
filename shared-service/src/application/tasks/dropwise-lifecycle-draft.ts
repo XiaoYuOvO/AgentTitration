@@ -1,5 +1,5 @@
-import { DropwiseIntakeCommitSchema, DropwiseTargetCommitSchema, DropwiseBatchFinishCommitSchema, DropwiseNextPortionCommitSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseIntakeCommit, DropwiseTargetCommit, DropwiseBatchFinishCommit, DropwiseNextPortionCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseIntakeDraft, DropwiseTargetDraft, DropwiseBatchFinishDraft, DropwiseNextPortionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { prepareDropwiseNextPortion } from "./dropwise-next-portion.js";
 import { prepareDropwiseBatchFinish } from "./dropwise-batch-finish.js";
@@ -17,8 +17,8 @@ import type { DropwiseTargetInput } from "./dropwise-target-context.js";
 export type DropwiseIntakeCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; transfer_node_id: string; correlation: Correlation }>;
 export type DropwiseBatchCommitIdentity = DropwiseIntakeCommitIdentity & Readonly<{ clean_node_id: string | null }>;
 export type DropwiseNextPortionCommitIdentity = Omit<DropwiseIntakeCommitIdentity, "transfer_node_id">;
-const validate = createValidator(DropwiseIntakeCommitSchema), validTarget = createValidator(DropwiseTargetCommitSchema), validBatch = createValidator(DropwiseBatchFinishCommitSchema), validNextPortion = createValidator(DropwiseNextPortionCommitSchema);
-export function prepareDropwiseIntakeCommit(input: DropwiseIntakeInput, identity: DropwiseIntakeCommitIdentity): DropwiseIntakeCommit {
+const validate = createValidator(DropwiseIntakeDraftSchema), validTarget = createValidator(DropwiseTargetDraftSchema), validBatch = createValidator(DropwiseBatchFinishDraftSchema), validNextPortion = createValidator(DropwiseNextPortionDraftSchema);
+export function prepareDropwiseIntakeCommit(input: DropwiseIntakeInput, identity: DropwiseIntakeCommitIdentity): DropwiseIntakeDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareDropwiseIntake(input, identity.transfer_node_id), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
@@ -29,7 +29,7 @@ export function prepareDropwiseIntakeCommit(input: DropwiseIntakeInput, identity
       transfer_node_id: identity.transfer_node_id, now_ms: transition.now_ms } });
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
-export function prepareDropwiseNextPortionCommit(input: DropwiseBatchInput, identity: DropwiseNextPortionCommitIdentity): DropwiseNextPortionCommit {
+export function prepareDropwiseNextPortionCommit(input: DropwiseBatchInput, identity: DropwiseNextPortionCommitIdentity): DropwiseNextPortionDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareDropwiseNextPortion(input), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
@@ -39,7 +39,7 @@ export function prepareDropwiseNextPortionCommit(input: DropwiseBatchInput, iden
       expected_device_version: transition.expected_device_version, parent_node_id: identity.parent_node_id, now_ms: transition.now_ms } });
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
-export function prepareDropwiseBatchFinishCommit(input: DropwiseBatchInput, identity: DropwiseBatchCommitIdentity): DropwiseBatchFinishCommit {
+export function prepareDropwiseBatchFinishCommit(input: DropwiseBatchInput, identity: DropwiseBatchCommitIdentity): DropwiseBatchFinishDraft {
   const parent = input.task.value.progress;
   check(parent?.action === ActionType.Dropwise && !parent.completed && parent.node_id === identity.parent_node_id
     && parent.transfer_progress?.node_id === identity.transfer_node_id, Code.InvalidIdentity);
@@ -51,7 +51,7 @@ export function prepareDropwiseBatchFinishCommit(input: DropwiseBatchInput, iden
       parent_node_id: identity.parent_node_id, transfer_node_id: identity.transfer_node_id, clean_node_id: identity.clean_node_id, now_ms: transition.now_ms } });
   check(checked.valid, Code.InvalidIdentity); return immutableCopy(checked.value);
 }
-export function prepareDropwiseTargetCommit(input: DropwiseTargetInput, identity: DropwiseIntakeCommitIdentity): DropwiseTargetCommit {
+export function prepareDropwiseTargetCommit(input: DropwiseTargetInput, identity: DropwiseIntakeCommitIdentity): DropwiseTargetDraft {
   check(input.task.value.progress?.node_id === identity.parent_node_id, Code.InvalidIdentity);
   const transition = prepareDropwiseTarget(input, identity.transfer_node_id), action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;

@@ -2,12 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { DropwiseCompletionCommitSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseCompletionCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseCompletionDraftSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseCompletionDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { completeDropwiseTaskCommit } from "../../src/application/tasks/dropwise-completion.js";
@@ -20,7 +20,7 @@ import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-const validDraft = createValidator(DropwiseCompletionCommitSchema, true), validRecord = createValidator(DropwiseCompletionRecordSchema, true);
+const validDraft = createValidator(DropwiseCompletionDraftSchema, true), validRecord = createValidator(DropwiseCompletionRecordSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function completion(env: Runtime) { const input = env.current(); return completeDropwiseTaskCommit(input, completionIdentity(input)); }
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
@@ -33,12 +33,12 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   assertViews(source, current); return source;
 }
-function encoded(env: Runtime, source: SimulationJournalReplay, draft: DropwiseCompletionCommit, event_id = draft.payload.completion_event_id) {
+function encoded(env: Runtime, source: SimulationJournalReplay, draft: DropwiseCompletionDraft, event_id = draft.payload.completion_event_id) {
   const boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
   return env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id, service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
 }
-function rejectReplay(env: Runtime, draft: DropwiseCompletionCommit, bytes: Buffer, current: ReturnType<typeof views>) {
+function rejectReplay(env: Runtime, draft: DropwiseCompletionDraft, bytes: Buffer, current: ReturnType<typeof views>) {
   const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, record = encoded(env, source, draft);
   expect(() => source.consumeLine(record.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary); assertViews(source, current);
 }
@@ -125,14 +125,14 @@ describe("滴加父动作完成提交", () => {
       await env.pauseHeartbeat(); const before = views(env), bytes = Buffer.from(env.files.bytes), draft = completion(env), submit = vi.spyOn(env.port, "submit");
       const source = env.input.task.value.snapshot.sources[0]!;
       const edits = [
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "22"),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "portion_delivered_steps", "2"),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.payload.action_result.progress.dependency_versions, "sources", [{ source_id: source.source_id,
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "22"),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "portion_delivered_steps", "2"),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload.action_result.progress.dependency_versions, "sources", [{ source_id: source.source_id,
           batch_id: source.batch_id, source_version: 999, inventory_id: source.source_id, inventory_version: 1 }]),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.changes[0].replacement.value, "status", TaskStatus.Running),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.payload.action_result, "completed_at", new Date(env.options.now() + 1).toISOString()),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.payload, "completion_event_id", randomUUID()),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value, "status", TaskStatus.Running),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload.action_result, "completed_at", new Date(env.options.now() + 1).toISOString()),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload, "completion_event_id", randomUUID()),
       ];
       for (const edit of edits) {
         const forged = structuredClone(draft); expect(edit(forged)).toBe(true); expect(validDraft(forged).valid).toBe(true);
@@ -156,10 +156,10 @@ describe("滴加父动作完成提交", () => {
       expect(() => source.consumeLine(Buffer.from(`${canonicalJson(mismatched)}\n`), env.segment)).toThrow();
       expect(source.status().last_verified_boundary).toEqual(boundary); assertViews(source, before);
       for (const mutate of [
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.payload, "transfer_node_id", randomUUID()),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy, "changes", [copy.changes[0]]),
-        (copy: DropwiseCompletionCommit) => Reflect.set(copy.payload, "action_result", null),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload, "transfer_node_id", randomUUID()),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy, "changes", [copy.changes[0]]),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload, "action_result", null),
       ]) {
         const forged = structuredClone(draft); mutate(forged); expect(validDraft(forged).valid).toBe(false);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
@@ -199,9 +199,9 @@ describe("滴加父动作完成提交", () => {
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, bytes = Buffer.from(files.bytes);
       expect(task.value.status).toBe(published ? TaskStatus.Succeeded : TaskStatus.Interrupted);
       expect(task.value.progress).toEqual(before.task.value.progress); expect(task.value.budgets).toEqual(before.task.value.budgets);
-      expect(device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+      expect(device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Unknown,
         candidate: { value: before.device.value.resources.SYRINGE.position.value } });
-      expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+      expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown,
         candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
       if (first?.status === WriteStatus.Durable) expect(await writer.commit(draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted,
         receipt: { ...first.receipt, storage_epoch: writer.status().storage_epoch } });

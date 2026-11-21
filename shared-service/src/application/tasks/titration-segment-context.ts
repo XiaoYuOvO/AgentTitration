@@ -1,18 +1,17 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import type { TitrationProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { Sha256, Uuid } from "../../../../contracts/src/common.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { Sha256, Uuid, UnixMilliseconds } from "../../../../contracts/src/common.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import { RecoveryInputSchema } from "../../../../contracts/src/recovery-input.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import { AxisDirection } from "../../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { TitrationSegmentIdentitySchema, TitrationSegmentRequestSchema } from "../../../../contracts/src/titration-segment.js";
+import { TitrationSegmentRequestSchema } from "../../../../contracts/src/titration-segment.js";
 import type { TitrationSegmentIdentity, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { VisionWindowCommitSchema } from "../../../../contracts/src/vision-window-commit.js";
+import { VisionWindowDraftSchema } from "../../../../contracts/src/vision-window-commit.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { executableAllowance, remainingBudgetSteps } from "../../domain/dose-allowance.js";
@@ -39,14 +38,14 @@ export class TitrationSegmentError extends Error {
 export type TitrationSegmentParent = Extract<TitrationProgress, { completed: false }>;
 export type TitrationSegmentRequestInput = Pick<TitrationVisionInput, "task" | "device"> & Readonly<{ window: SavedVisionWindow; request: TitrationSegmentRequest; now_ms: number }>;
 export type TitrationSegmentInput = TitrationSegmentRequestInput & Readonly<{ execution_identity: TitrationSegmentIdentity }>;
-const validRequest = createValidator(TitrationSegmentRequestSchema), validIdentity = createValidator(TitrationSegmentIdentitySchema);
-const validWindow = createValidator(VisionWindowCommitSchema), validDevice = createValidator(SimulationDeviceEntitySchema);
-const validId = createValidator(Uuid), validHash = createValidator(Sha256), validTime = createValidator(RecoveryInputSchema.properties.now_ms);
+const validRequest = createValidator(TitrationSegmentRequestSchema);
+const validWindow = createValidator(VisionWindowDraftSchema), validDevice = createValidator(SimulationDeviceEntitySchema);
+const validId = createValidator(Uuid), validHash = createValidator(Sha256), validTime = createValidator(UnixMilliseconds);
 function check(condition: boolean, code = TitrationSegmentErrorCode.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function validInput(input: TitrationSegmentRequestInput): void {
   const receipt = input.window.receipt;
   check(validRequest(input.request).valid && validTime(input.now_ms).valid
-    && validWindow(input.window.draft).valid && validId(receipt.event_id).valid && validId(receipt.segment_id).valid && validHash(receipt.record_hash).valid
+    && validWindow(input.window.commit).valid && validId(receipt.event_id).valid && validId(receipt.segment_id).valid && validHash(receipt.record_hash).valid
     && [receipt.record_seq, receipt.storage_epoch].every(value => Number.isSafeInteger(value) && value > 0), TitrationSegmentErrorCode.InvalidInput);
 }
 function stateFor(input: TitrationSegmentRequestInput, definition: ValidatedTaskDefinition) {
@@ -60,16 +59,16 @@ function stateFor(input: TitrationSegmentRequestInput, definition: ValidatedTask
   return { parent, transfer, action };
 }
 function windowMatches(input: TitrationSegmentRequestInput): void {
-  const { window, task, device } = input, binding = window.draft.payload.binding;
-  check(sameValue(task, window.draft.changes[0].replacement) && window.draft.changes[0].expected_version === task.version - 1);
+  const { window, task, device } = input, binding = window.commit.payload.binding;
+  check(sameValue(task, window.commit.changes[0].replacement) && window.commit.changes[0].expected_version === task.version - 1);
   check(binding.task_version === task.value.task_version - 1 && binding.progress_seq === task.value.progress_seq - 1 && binding.device_version === device.version);
-  check(window.draft.correlation.task_id === binding.task_id && window.draft.correlation.action_id === binding.action_id
-    && window.draft.correlation.vision_session_id === binding.vision_session_id);
+  check(window.commit.correlation.task_id === binding.task_id && window.commit.correlation.action_id === binding.action_id
+    && window.commit.correlation.vision_session_id === binding.vision_session_id);
 }
 function scopeMatches(input: TitrationSegmentRequestInput, { parent, transfer, action }: ReturnType<typeof stateFor>, definition: ValidatedTaskDefinition): void {
-  const { request, window } = input, binding = window.draft.payload.binding;
+  const { request, window } = input, binding = window.commit.payload.binding;
   check(request.service_instance_id === binding.service_instance_id && request.task_id === binding.task_id && request.action_id === binding.action_id
-    && request.vision_session_id === binding.vision_session_id && request.plan_revision === binding.plan_revision && request.dose_epoch === window.draft.payload.dose_epoch);
+    && request.vision_session_id === binding.vision_session_id && request.plan_revision === binding.plan_revision && request.dose_epoch === window.commit.payload.dose_epoch);
   check(binding.task_id === input.task.entity_id && binding.device_id === input.device.entity_id && binding.action_id === parent.action_id
     && binding.action_index === parent.action_index && binding.vision_session_id === parent.vision_session_id && binding.plan_revision === input.task.value.plan_revision);
   check(parent.plan_revision === input.task.value.plan_revision && parent.dose_epoch === request.dose_epoch
@@ -103,7 +102,7 @@ function requestedSteps(input: TitrationSegmentRequestInput, definition: Validat
 }
 export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "device">, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent): DoseAllowance {
   const calibration = definition.snapshot.calibrations.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE, position = input.device.value.resources.SYRINGE.position;
-  check(position.knowledge === PhysicalKnowledge.Known, TitrationSegmentErrorCode.PreconditionFailed);
+  check(position.knowledge === StateCertainty.Known, TitrationSegmentErrorCode.PreconditionFailed);
   const budget = remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration);
   const travel = BigInt(profile.direction === AxisDirection.Positive ? position.value - profile.min_position : profile.max_position - position.value);
   const limit = [budget, travel, BigInt(profile.max_delta), quantizeVolumeNl(BigInt(definition.snapshot.actions.syringe_capacity_nl), calibration)].reduce((left, right) => left < right ? left : right);
@@ -111,14 +110,14 @@ export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "de
 }
 function commandFor(input: TitrationSegmentRequestInput, definition: ValidatedTaskDefinition, state: ReturnType<typeof stateFor>, steps: bigint) {
   try {
-    check(atDispenseTarget(input.device, definition.resolvePosition(state.transfer.location)), TitrationSegmentErrorCode.PreconditionFailed);
+    check(atDispenseTarget(input.device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: state.action.target_tube })), TitrationSegmentErrorCode.PreconditionFailed);
     return syringeDispenseCommand(definition, input.device, steps);
   } catch (error) { if (error instanceof WaterPumpError || error instanceof TransferLocationError) throw new TitrationSegmentError(TitrationSegmentErrorCode.PreconditionFailed); throw error; }
 }
 export class TitrationSegmentRequestContext {
   private constructor(readonly input: TitrationSegmentRequestInput, readonly definition: ValidatedTaskDefinition, private readonly state: ReturnType<typeof stateFor>,
     readonly budget_index: number, readonly steps: bigint, readonly remaining: ReturnType<typeof adjustVolumeNl>,
-    readonly path: Extract<TitrationSegmentInput["device"]["value"]["liquid_path"], { knowledge: PhysicalKnowledge.Known }>) { Object.freeze(this); }
+    readonly path: Extract<TitrationSegmentInput["device"]["value"]["liquid_path"], { knowledge: StateCertainty.Known }>) { Object.freeze(this); }
   get task() { return this.input.task; }
   get device() { return this.input.device; }
   get progress() { return this.state.parent; }
@@ -134,7 +133,7 @@ export class TitrationSegmentRequestContext {
     if (steps > remainingBudgetSteps(BigInt(state.parent.budget_nl), BigInt(state.parent.used_steps), 0n, definition.snapshot.calibrations.SYRINGE))
       throw new TitrationSegmentError(TitrationSegmentErrorCode.BudgetExceeded, allowance);
     const path = copied.device.value.liquid_path;
-    check(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === state.transfer.source_id
+    check(path.knowledge === StateCertainty.Known && path.syringe_contents.value.source_id === state.transfer.source_id
       && path.syringe_contents.value.batch_id === state.transfer.batch_id, TitrationSegmentErrorCode.PreconditionFailed);
     const contents = path.syringe_contents.value.volume_nl;
     check(BigInt(contents.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.denominator), TitrationSegmentErrorCode.PreconditionFailed);
@@ -153,7 +152,7 @@ export class TitrationSegmentContext {
   get task() { return this.input.task; }
   get device() { return this.input.device; }
   static create(input: TitrationSegmentInput): TitrationSegmentContext {
-    check(validIdentity(input.execution_identity).valid, TitrationSegmentErrorCode.InvalidInput);
+    check(validId(input.execution_identity.unit_id).valid && validId(input.execution_identity.operation_id).valid, TitrationSegmentErrorCode.InvalidInput);
     const context = TitrationSegmentRequestContext.create(input);
     if (context.remaining === null) throw new TitrationSegmentError(TitrationSegmentErrorCode.RefillRequired);
     return new TitrationSegmentContext(immutableCopy(input), context.definition, context.progress, context.budget_index, context.steps,

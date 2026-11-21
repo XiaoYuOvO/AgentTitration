@@ -15,7 +15,7 @@ import type { DeviceUnit, ExecutionUnit } from "../../../../contracts/src/execut
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -49,21 +49,21 @@ export function updatedSyringeTask<P extends ActionProgress>(task: SimulationTas
   return { ...task, version: nextPumpVersion(task.version), value: { ...task.value, task_version: nextPumpVersion(task.value.task_version),
     progress_seq: nextPumpVersion(task.value.progress_seq), updated_at: date.toISOString(), progress, inflight_unit } };
 }
-type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: PhysicalKnowledge.Known }>, "basis" | "evidence_ids" | "device_state_version">;
+type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: StateCertainty.Known }>, "basis" | "evidence_ids" | "device_state_version">;
 function reservedPhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>, version: number) {
-  return { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
+  return { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
     candidate: { value: physical.value, basis: physical.basis, evidence_ids: physical.evidence_ids, device_state_version: physical.device_state_version },
     unknown_reason: PhysicalUnknownReason.OperationUnknown } as const;
 }
 export function reservedPumpResource(pump: ResourcePhysicalState, version: number): ResourcePhysicalState {
-  return { ...pump, position: pump.position.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.position, version) : pump.position,
-    board_position: pump.board_position.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.board_position, version) : pump.board_position,
-    stopped: pump.stopped.knowledge === PhysicalKnowledge.Known ? reservedPhysical(pump.stopped, version) : pump.stopped };
+  return { ...pump, position: pump.position.knowledge === StateCertainty.Known ? reservedPhysical(pump.position, version) : pump.position,
+    board_position: pump.board_position.knowledge === StateCertainty.Known ? reservedPhysical(pump.board_position, version) : pump.board_position,
+    stopped: pump.stopped.knowledge === StateCertainty.Known ? reservedPhysical(pump.stopped, version) : pump.stopped };
 }
-export function reservedSyringeDevice(device: SimulationDeviceEntity, path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>): SimulationDeviceEntity {
+export function reservedSyringeDevice(device: SimulationDeviceEntity, path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): SimulationDeviceEntity {
   const version = nextPumpVersion(device.value.device_state_version), syringe = reservedPumpResource(device.value.resources.SYRINGE, version);
   return { ...device, version: nextPumpVersion(device.version), value: { ...device.value, device_state_version: version,
-    resources: { ...device.value.resources, SYRINGE: syringe }, liquid_path: { ...path, version: nextPumpVersion(path.version), knowledge: PhysicalKnowledge.Unknown,
+    resources: { ...device.value.resources, SYRINGE: syringe }, liquid_path: { ...path, version: nextPumpVersion(path.version), knowledge: StateCertainty.Unknown,
       syringe_contents: reservedPhysical(path.syringe_contents, version) } } };
 }
 function checkedEvidence(unit: SyringePumpUnit, baseline: SimulationDeviceEntity, binding: PumpDispatchBinding, saved: SavedPumpObservation) {

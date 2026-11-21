@@ -4,7 +4,7 @@ import { TransferDirection, TransferStage } from "../../../../contracts/src/acti
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
@@ -39,8 +39,8 @@ function liftContext(input: PositionTransitionInput) {
   const definition = ValidatedTaskDefinition.create(task);
   check(definition !== undefined);
   const path = device.value.liquid_path, pump = device.value.resources.SYRINGE;
-  check(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.volume_nl.numerator === "0"
-    && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+  check(path.knowledge === StateCertainty.Known && path.syringe_contents.value.volume_nl.numerator === "0"
+    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   const dependencies = intakeDependencyVersions(device, parent.dependency_versions.sources);
   check(sameValue(dependencies, parent.dependency_versions) && input.now_ms >= Date.parse(task.value.updated_at), Code.PreconditionFailed);
   const decision = PositionMotionContext.create(definition, { device, stage: TransferStage.Lift, request: null, expected_dependencies: null }).decide();

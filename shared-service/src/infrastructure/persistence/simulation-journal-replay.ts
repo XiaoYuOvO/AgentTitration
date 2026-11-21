@@ -6,8 +6,8 @@ import { GENESIS_HASH } from "./journal-codec.js";
 import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
-import type { TailIsolationEvidence } from "../../../../contracts/src/tail-isolation.js";
-import { TailIsolationJournalState } from "./tail-isolation-journal.js";
+import type { TailQuarantineEvidence } from "../../../../contracts/src/tail-quarantine.js";
+import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vision-ready-observation.js";
 import { VisionProjectCreateRecordSchema } from "../../../../contracts/src/vision-project-create.js";
@@ -28,7 +28,7 @@ type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegister
 type BusinessEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
-type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailIsolationJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
+type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
   abstract apply(record: RecordData, context: ReplayContext): void;
@@ -110,7 +110,7 @@ class RecoveryReplayHandler extends BusinessReplayHandler<JournalEventType.Recov
     super.apply(record, context);
   }
 }
-class TailIsolationReplayHandler extends ReplayHandler<JournalEventType.TailIsolated> {
+class TailQuarantineReplayHandler extends ReplayHandler<JournalEventType.TailIsolated> {
   override readonly event_type = JournalEventType.TailIsolated;
   override apply(record: RecordData, { isolation, receipt }: ReplayContext): void {
     try { isolation.replay(record.payload, receipt); }
@@ -151,14 +151,14 @@ const handlers = Object.freeze({
   [JournalEventType.DropwiseLifecycleCommitted]: new DropwiseLifecycleReplayHandler(),
   [JournalEventType.StartupLifecycleCommitted]: new StartupLifecycleReplayHandler(),
   [JournalEventType.TitrationLifecycleCommitted]: new TitrationLifecycleReplayHandler(),
-  [JournalEventType.TailIsolated]: new TailIsolationReplayHandler(),
+  [JournalEventType.TailIsolated]: new TailQuarantineReplayHandler(),
 } satisfies { readonly [E in ReplayEvent]: ReplayHandler<E> });
 const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entries(handlers));
 
 export class SimulationJournalReplay {
   private readonly codec = createSimulationJournalCodec();
   readonly #business = new BusinessCommitState();
-  #isolation = new TailIsolationJournalState();
+  #isolation = new TailQuarantineJournalState();
   #evidenceConfigured = false;
   #boundary: DurableReceipt | null = null;
   #failure: JournalReplayError | null = null;
@@ -169,9 +169,9 @@ export class SimulationJournalReplay {
   constructor(private readonly storage_epoch: number) {
     if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid recovery storage epoch.");
   }
-  configureTailIsolationEvidence(evidence: readonly TailIsolationEvidence[]): void {
+  configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
     if (this.#boundary || this.#sealed || this.#failure || this.#evidenceConfigured) throw new Error("Tail evidence must be configured once before replay.");
-    this.#isolation = new TailIsolationJournalState(evidence);
+    this.#isolation = new TailQuarantineJournalState(evidence);
     this.#evidenceConfigured = true;
   }
   sealForRecovery(): SimulationJournalReplay {
@@ -180,7 +180,7 @@ export class SimulationJournalReplay {
     this.#sealed = true;
     return this;
   }
-  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): { business: BusinessCommitState; isolation: TailIsolationJournalState } {
+  static claimRecoveryState(source: SimulationJournalReplay, storage_epoch: number, boundary: DurableReceipt | null, segment_id: string): { business: BusinessCommitState; isolation: TailQuarantineJournalState } {
     if (!source.#sealed || source.#claimed || source.#failure) throw new Error("Recovery source is not available.");
     if (storage_epoch !== source.storage_epoch || !sameValue(boundary, source.#boundary) || source.#segments.has(segment_id)) {
       throw new Error("Recovery source epoch, boundary or target segment does not match.");

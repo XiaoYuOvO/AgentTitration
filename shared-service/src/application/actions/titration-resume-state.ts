@@ -1,6 +1,6 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
@@ -50,7 +50,7 @@ function checkTarget({ device }: TitrationTargetInput, definition: ValidatedTask
   const transfer = progress.transfer_progress, path = device.value.liquid_path;
   requireState(transfer?.stage === TransferStage.Done && transfer.direction === TransferDirection.Dispense && transfer.pending_unit_id === null);
   requireState(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === tube);
-  requireState(path.knowledge === PhysicalKnowledge.Known && path.syringe_contents.value.source_id === transfer.source_id
+  requireState(path.knowledge === StateCertainty.Known && path.syringe_contents.value.source_id === transfer.source_id
     && path.syringe_contents.value.batch_id === transfer.batch_id);
   requireState(sameValue(progress.dependency_versions, intakeDependencyVersions(device, progress.dependency_versions.sources)));
   requireSyringeDispenseReady(definition, device);

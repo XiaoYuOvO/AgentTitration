@@ -4,7 +4,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -67,7 +67,7 @@ describe("独立清洗连续驱动", () => {
       const cleaned = views(env); expect(cleaned.task.value.progress).toMatchObject({ action: ActionType.Clean, completed: false, stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 });
       expect(cleaned.task.value.status).toBe(TaskStatus.Running); expect(cleaned.task.value.budgets).toEqual(before.task.value.budgets);
       expect(cleaned.device.value.resources.Z.position.value).toBe(0); expect(cleaned.device.value.resources.SYRINGE.position.value).toBe(0); expect(cleaned.device.value.resources.WATER.position.value).toBe(18000);
-      expect(cleaned.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
+      expect(cleaned.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(env.writer.readInventory(cleaned.task.value.snapshot.bindings.water_pump)?.value).toMatchObject({ remaining: { numerator: independent ? "99685000" : "97685000", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       if (independent) expect(env.writer.readInventory(cleaned.task.value.snapshot.bindings.syringe_clean)?.value.remaining).toEqual({ numerator: "98000000", denominator: "1" });
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.Parallel)).toHaveLength(2);
@@ -130,7 +130,7 @@ describe("独立清洗连续驱动", () => {
     const proxy = vi.spyOn(env.writer, "readDevice").mockImplementation(id => {
       const device = readDevice(id), progress = env.writer.readTask(env.input.task.entity_id)?.value.progress;
       if (!device || progress?.action !== ActionType.Clean || progress.stage !== CleanStage.Done) return device;
-      const axis = device.value.resources.Z; if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known Z required.");
+      const axis = device.value.resources.Z; if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known Z required.");
       injected = true; return { ...device, value: { ...device.value, resources: { ...device.value.resources, Z: { ...axis, position: { ...axis.position, value: 1 } } } } };
     });
     try {
@@ -162,7 +162,7 @@ describe("独立清洗连续驱动", () => {
         return env.policy.recordObservation(evidence, correlation); } } });
       expect(await finish(env, driver)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { completed: false, stage: CleanStage.ParallelDispense, cycle_index: 0 } });
-      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.MoveZ)).toHaveLength(2); replay(env);
     } finally { await env.port.close(); }
   }, 60000);

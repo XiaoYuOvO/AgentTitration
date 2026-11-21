@@ -2,8 +2,8 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { StartupLifecycleOperation } from "../../../../contracts/src/startup-lifecycle-commit.js";
-import type { StartupArmCommit, StartupArmReserveCommit, StartupLifecycleCommit } from "../../../../contracts/src/startup-lifecycle-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { StartupArmDraft, StartupArmReserveDraft, StartupLifecycleDraft } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { StartupArmReservation } from "../../application/tasks/startup-arm-transition.js";
@@ -16,18 +16,18 @@ import { reservedEffectEvidence, sameMemberOwner } from "./reserved-effect-facts
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 type Before = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
-type Original = Readonly<{ draft: StartupArmReserveCommit; before: Before; receipt: DurableReceipt }>;
+type Original = Readonly<{ draft: StartupArmReserveDraft; before: Before; receipt: DurableReceipt }>;
 type View = Readonly<{ entities: Entities; facts: ReadonlyMap<string, DurableFact>; originals: ReadonlyMap<string, Original> }>;
-type CommitMap = { [O in StartupLifecycleOperation]: Extract<StartupLifecycleCommit, { payload: { operation: O } }> };
-function before(entities: Entities, draft: StartupArmCommit): Before | undefined {
+type CommitMap = { [O in StartupLifecycleOperation]: Extract<StartupLifecycleDraft, { payload: { operation: O } }> };
+function before(entities: Entities, draft: StartupArmDraft): Before | undefined {
   const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.changes[1].entity_id}`);
   return task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device ? { task, device } : undefined;
 }
-function reservation(draft: StartupArmReserveCommit, input: Before): StartupArmReservation {
+function reservation(draft: StartupArmReserveDraft, input: Before): StartupArmReservation {
   return StartupArmReservation.create({ ...input, now_ms: draft.payload.now_ms, parent_node_id: draft.payload.parent_node_id, arm_node_id: draft.payload.arm_node_id,
     execution_identity: { unit_id: draft.correlation.unit_id, operation_id: draft.correlation.operation_id } });
 }
-function transitionMatches(transition: StartupArmTransition, draft: StartupArmCommit, nodes: StartupArmCommit["payload"]): boolean {
+function transitionMatches(transition: StartupArmTransition, draft: StartupArmDraft, nodes: StartupArmDraft["payload"]): boolean {
   return sameValue(draft, startupArmCommit(transition, { commit_id: draft.commit_id, correlation: draft.correlation,
     parent_node_id: nodes.parent_node_id, arm_node_id: nodes.arm_node_id, now_ms: draft.payload.now_ms }));
 }
@@ -39,14 +39,14 @@ class InspectHandler extends StartupHandler<StartupLifecycleOperation.Inspect> {
   override matches(view: View, draft: CommitMap[StartupLifecycleOperation.Inspect]): boolean { return startupInspectionMatches(view.entities, draft); }
 }
 class ReserveArmHandler extends StartupHandler<StartupLifecycleOperation.ReserveArm> {
-  override matches(view: View, draft: StartupArmReserveCommit): boolean {
+  override matches(view: View, draft: StartupArmReserveDraft): boolean {
     if ([...view.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
     const input = before(view.entities, draft);
     if (!input || draft.correlation.communication_generation !== input.device.value.communication_generation
       || draft.correlation.task_id !== input.task.entity_id || draft.correlation.action_id !== input.task.value.action_ids[input.task.value.action_index]) return false;
     return transitionMatches(reservation(draft, input).reservation, draft, draft.payload);
   }
-  override published(entities: Entities, draft: StartupArmReserveCommit, receipt: DurableReceipt): Original {
+  override published(entities: Entities, draft: StartupArmReserveDraft, receipt: DurableReceipt): Original {
     const input = before(entities, draft); if (!input) throw new Error("Published startup reservation lost its original entities.");
     return immutableCopy({ draft, before: input, receipt });
   }
@@ -78,10 +78,10 @@ export class StartupLifecycleLedger {
     const copy = new StartupLifecycleLedger();
     copy.originals = new Map([...this.originals].map(([key, value]) => [key, immutableCopy(value)])); copy.keys = new Set(this.keys); return copy;
   }
-  matches(entities: Entities, facts: ReadonlyMap<string, DurableFact>, draft: StartupLifecycleCommit): boolean {
+  matches(entities: Entities, facts: ReadonlyMap<string, DurableFact>, draft: StartupLifecycleDraft): boolean {
     try { return matches(draft.payload.operation, { entities, facts, originals: this.originals }, draft); } catch { return false; }
   }
-  remember(entities: Entities, draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
+  remember(entities: Entities, draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (draft.event_type !== JournalEventType.StartupLifecycleCommitted) return;
     const original = published(draft.payload.operation, entities, draft, receipt);
     if (original) this.originals.set(original.draft.correlation.operation_id, original);

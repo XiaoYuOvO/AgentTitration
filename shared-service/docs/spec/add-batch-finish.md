@@ -26,7 +26,7 @@ prepareAddBatchFinish 接收任务、设备、时间和可空 clean_node_id。�
 
 ## 闭合提交与重放
 
-AddLifecycleOperation 增加 FinishBatch，业务值为 finish_batch。AddBatchFinishCommitSchema 和记录 Schema 使用原 add_lifecycle_committed 事件。payload 保存设备身份与预期版本、父节点、本批已完成传输节点、可空 clean_node_id 及本次时间。action_result 固定为空。
+AddLifecycleOperation 增加 FinishBatch，业务值为 finish_batch。AddBatchFinishDraftSchema 和记录 Schema 使用原 add_lifecycle_committed 事件。payload 保存设备身份与预期版本、父节点、本批已完成传输节点、可空 clean_node_id 及本次时间。action_result 固定为空。
 
 changes 恰好替换一个已有任务，input_event_ids 和 settlement_keys 为空。关联固定任务、动作和操作 UUID，清理原生单元关联字段。已有准备变体保持原格式，生命周期联合和完整静态校验表增加收尾变体。生成入口输出新草稿和记录 Schema。
 

@@ -21,7 +21,7 @@ import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/add-clean-task-control.js";
 import { dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/dropwise-clean-task-control.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/startup-task-control.js";
-import type { TaskBusinessCommit } from "../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation, TaskAcceptedView, TaskSubmitInput, TaskView } from "../../../contracts/src/service-requests.js";
@@ -80,11 +80,11 @@ import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../..
 import type { ServiceWaitRun } from "./service-wait-run.js";
 import { LocalTaskRunStatus } from "./tasks/local-task-runner.js";
 import { LocalTaskTransitionError, LocalTaskTransitionErrorCode } from "./tasks/local-task-transition.js";
-import { WaitTaskControlInputSchema, WaitTaskControlOperationSchema } from "../../../contracts/src/wait-task-control.js";
-import type { WaitTaskControlInput, WaitTaskControlOperation, WaitTaskControlView } from "../../../contracts/src/wait-task-control.js";
+import { TaskControlInputSchema, TaskControlOperationSchema } from "../../../contracts/src/task-control.js";
+import type { TaskControlInput, TaskControlOperation, TaskControlView } from "../../../contracts/src/task-control.js";
 
-const validateWaitControl = createValidator(WaitTaskControlInputSchema);
-const validateWaitOperation = createValidator(WaitTaskControlOperationSchema);
+const validateWaitControl = createValidator(TaskControlInputSchema);
+const validateWaitOperation = createValidator(TaskControlOperationSchema);
 const validateShutdownReason = createValidator(ShutdownReasonSchema);
 const taskOperationViews = [
   [TaskCommitOperation.Pause, TaskAllowedOperation.Pause],
@@ -395,12 +395,12 @@ export class ServiceApplication implements ServiceApplicationPort {
     }));
   }
 
-  controlWait(operation: WaitTaskControlOperation, context: RequestContext, input: WaitTaskControlInput): Promise<AdmissionResult<WaitTaskControlView>> {
+  controlWait(operation: TaskControlOperation, context: RequestContext, input: TaskControlInput): Promise<AdmissionResult<TaskControlView>> {
     const checked = validateWaitControl(input);
     if (!checked.valid || !validateWaitOperation(operation).valid) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "任务管理请求无效。")));
     const task_id = checked.value.task_id.toLowerCase(), normalized = { ...checked.value, task_id };
     let prepared: (() => Promise<SimulationTaskEntity | null>) | null = null;
-    return this.serial.run(() => this.options.admission.admit<WaitTaskControlView>({ context, operation, canonical_content: normalized, control_priority: true }, {
+    return this.serial.run(() => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: normalized, control_priority: true }, {
       validateCurrentIdentity: principal => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal),
       check: () => {
         const task = this.options.store.readTask(task_id);
@@ -443,13 +443,13 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (!wake.aborted) await new Promise<void>(resolve => wake.addEventListener("abort", () => resolve(), { once: true }));
   }
 
-  private taskControlAvailable(task: SimulationTaskEntity, kind: WaitTaskControlOperation): boolean {
+  private taskControlAvailable(task: SimulationTaskEntity, kind: TaskControlOperation): boolean {
     const blocked = this.blocked.get(task.entity_id);
     if (blocked === undefined) return true;
     return kind === TaskCommitOperation.Cancel && blocked === ServiceTitrationTaskCode.TaskPaused
       && task.value.progress?.action === ActionType.Titrate;
   }
-  private prepareControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, input: WaitTaskControlInput,
+  private prepareControl(task: SimulationTaskEntity, kind: TaskControlOperation, input: TaskControlInput,
     correlation: Correlation & { operation_id: string }, nextId = this.options.uuid): (() => Promise<SimulationTaskEntity | null>) | null {
     const wait = this.wait;
     if (wait?.task_id === task.entity_id && wait.runner.manages(task)) {
@@ -479,7 +479,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation, nextId) : null;
   }
-  private prepareTitrationControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation,
+  private prepareTitrationControl(task: SimulationTaskEntity, kind: TaskControlOperation,
     expected_task_version: number, correlation: Correlation & { operation_id: string }, nextId: () => string) {
     const identity = { correlation, commit_id: nextId(), now_ms: this.options.clock.now() };
     const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
@@ -515,7 +515,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     const draft = cancelPausedTitration(task, expected_task_version, identity);
     return () => this.publishControl(draft);
   }
-  private prepareUvControl(task: SimulationTaskEntity, kind: WaitTaskControlOperation, expected_task_version: number,
+  private prepareUvControl(task: SimulationTaskEntity, kind: TaskControlOperation, expected_task_version: number,
     correlation: Correlation & { operation_id: string }, nextId: () => string): (() => Promise<SimulationTaskEntity | null>) | null {
     if (uvActiveUnit(task.value) !== null && !this.options.hasTaskUnitRegistration?.(task)) return null;
     const identity = { correlation, commit_id: nextId(), now_ms: this.options.clock.now() };
@@ -523,7 +523,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     const draft = prepareUvTaskControl(task, operation, identity);
     return () => this.publishControl(draft);
   }
-  private async publishControl(draft: Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>): Promise<SimulationTaskEntity | null> {
+  private async publishControl(draft: Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>): Promise<SimulationTaskEntity | null> {
     const { entity_id, replacement } = draft.changes[0];
     try {
       const result = await this.options.store.commit(draft), current = this.options.store.readTask(entity_id);

@@ -3,7 +3,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { CounterSource, MotionMode } from "../../../../contracts/src/device-results.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { ReconciliationItemKind } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationCase } from "../../../../contracts/src/reconciliation-query.js";
@@ -75,18 +75,18 @@ export function planDoseReconciliation(current: ReconciliationCase, input: Recon
 
 function closeDevice(device: SimulationDeviceEntity, stop: VerifiedStop, receipt_id: string): SimulationDeviceEntity {
   const { value } = device, previous = value.liquid_path, device_state_version = value.device_state_version + 1;
-  const board = { knowledge: PhysicalKnowledge.Known, basis: PhysicalBasis.BoardReported, evidence_ids: [stop.event_id],
+  const board = { knowledge: StateCertainty.Known, basis: PhysicalBasis.BoardReported, evidence_ids: [stop.event_id],
     device_state_version, candidate: null, unknown_reason: null } as const;
-  const unknown = { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [receipt_id],
+  const unknown = { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [receipt_id],
     device_state_version, candidate: null, unknown_reason: PhysicalUnknownReason.OperationUnknown } as const;
   const knownEmpty = { ...board, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [receipt_id],
     value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } as const;
   const fields = { ...previous, version: previous.version + 1, syringe_contents: knownEmpty, last_source: null, skip_basis: null,
     invalidated_by: { operation_id: null, event_id: receipt_id, reason: LiquidPathInvalidationReason.OperationUnknown },
     evidence_ids: [...new Set([...previous.evidence_ids, receipt_id])] } as const;
-  const liquid_path = previous.valve.output_us.knowledge === PhysicalKnowledge.Known
-    ? { ...fields, knowledge: PhysicalKnowledge.Known, valve: { ...previous.valve, output_us: previous.valve.output_us } } as const
-    : { ...fields, knowledge: PhysicalKnowledge.Unknown, valve: { ...previous.valve, output_us: previous.valve.output_us } } as const;
+  const liquid_path = previous.valve.output_us.knowledge === StateCertainty.Known
+    ? { ...fields, knowledge: StateCertainty.Known, valve: { ...previous.valve, output_us: previous.valve.output_us } } as const
+    : { ...fields, knowledge: StateCertainty.Unknown, valve: { ...previous.valve, output_us: previous.valve.output_us } } as const;
   return { ...device, version: device.version + 1, value: { ...value, device_state_version, protocol_state_version: stop.state_version,
     mode: MotionMode.Fault, armed: { ...board, value: false }, unresolved_effects: [], liquid_path,
     resources: { ...value.resources, SYRINGE: { resource_version: null, counter_source: CounterSource.Unknown,

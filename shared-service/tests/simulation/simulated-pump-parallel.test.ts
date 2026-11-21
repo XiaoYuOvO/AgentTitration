@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
-import { M1DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
+import { DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { FrameKind } from "../../src/ports/device.js";
@@ -18,7 +18,7 @@ function ready(delay = 100) {
 const pair = (syringe = "-200000,1080,2,3,1000", water = "100000,1080,2,0,1000") => `2;PMOVE,SYRINGE,${syringe};PMOVE,WATER,${water}`;
 const complete = "NONE,F,SW;2;0,PMOVE,TERMINAL,OK,NONE,F,SW,4,-200000,-200000,-200000;1,PMOVE,TERMINAL,OK,NONE,F,SW,4,100000,100000,100000";
 const expired = "OPERATION_TIMEOUT,U,UNKNOWN;2;0,PMOVE,TERMINAL,UNKNOWN,OPERATION_TIMEOUT,U,UNKNOWN,4,-200000,-200000,?;1,PMOVE,TERMINAL,UNKNOWN,OPERATION_TIMEOUT,U,UNKNOWN,4,100000,100000,?";
-const validate = createValidator(M1DeviceObservationSchema);
+const validate = createValidator(DeviceObservationSchema);
 
 describe("模拟同板双泵PAR", () => {
   it("默认清洗位移完整完成，两个资源占用且查询保活继续，重复结果不累计", () => {

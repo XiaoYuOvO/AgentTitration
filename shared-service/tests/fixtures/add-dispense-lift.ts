@@ -1,5 +1,5 @@
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
@@ -22,9 +22,9 @@ export function createAddDispenseLiftContext() {
 }
 export async function seedAddDispenseLiftAdvance(store: SimulationBusinessPort) {
   const base = createWaterValveContext(), post = createAddDispenseLiftContext(), parent = post.task.value.progress, path = base.device.value.liquid_path;
-  if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared dispense state required.");
+  if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress || path.knowledge !== StateCertainty.Known) throw new Error("Declared dispense state required.");
   const axis = base.device.value.resources.X;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared reference required.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Declared reference required.");
   const device = { ...base.device, value: { ...base.device.value, platform_version: null, capabilities: { ...base.device.value.capabilities, SYRINGE: base.device.value.capabilities.X },
     resources: { ...base.device.value.resources, SYRINGE: { ...axis, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } },
       Z: { ...axis, resource_version: null, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } } },

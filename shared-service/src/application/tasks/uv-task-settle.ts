@@ -2,7 +2,7 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { CounterSource, EvidenceBasis } from "../../../../contracts/src/device-results.js";
 import { PhysicalBasis } from "../../../../contracts/src/inventory.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { DoneDecision } from "../../../../contracts/src/action-decision.js";
@@ -23,7 +23,7 @@ function settleDevice(context: UvSettlementContext): SimulationDeviceEntity {
   const { input, fact, result, target, boardTarget } = context.state, device = input.device, uv = device.value.resources.UV;
   const deviceVersion = nextUvVersion(device.value.device_state_version);
   function known<T>(value: T, basis: PhysicalBasis.CommandDerived | PhysicalBasis.BoardReported = PhysicalBasis.CommandDerived) {
-    return { knowledge: PhysicalKnowledge.Known as const, value, basis, evidence_ids: [fact.event_id], device_state_version: deviceVersion,
+    return { knowledge: StateCertainty.Known as const, value, basis, evidence_ids: [fact.event_id], device_state_version: deviceVersion,
       candidate: null, unknown_reason: null };
   }
   const basis = result.basis === EvidenceBasis.Board && uv.counter_source === CounterSource.Encoder ? PhysicalBasis.BoardReported : PhysicalBasis.CommandDerived;
@@ -57,7 +57,7 @@ function settleTask(context: UvSettlementContext) {
   const done = completionDecision(context), now = new Date(input.now_ms).toISOString();
   const completed: SimulationTaskEntity = { ...task, version: nextUvVersion(task.version), value: { ...pumping.value,
     status, task_version: nextUvVersion(value.task_version), progress_seq: nextUvVersion(value.progress_seq),
-    progress: done.next_progress, finished_at: status === TaskStatus.Paused ? null : now, updated_at: now,
+    progress: done.result.progress, finished_at: status === TaskStatus.Paused ? null : now, updated_at: now,
   } };
   return { completed, result: done.result };
 }

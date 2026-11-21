@@ -5,7 +5,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { Static, TObject } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ActionType } from "../../contracts/src/plan.js";
-import { RequestResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema } from "../../contracts/src/service-http.js";
+import { RequestResponseSchema, TaskResponseSchema, ApiWriteResponseSchema } from "../../contracts/src/service-http.js";
 import { createValidator } from "../../contracts/src/validation.js";
 import { createHttpCliRuntime } from "../../shared-service/tests/fixtures/http-cli-runtime.js";
 import type { HttpCliRuntime } from "../../shared-service/tests/fixtures/http-cli-runtime.js";
@@ -69,7 +69,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实 
     const env = current(), client = await connect(), request_id = randomUUID();
     const accepted = await call(client, McpToolName.ExecuteMoves, { ...env.plan, confirm: true, async_exec: true,
       service_instance_id: env.service_instance_id, request_id });
-    const task_id = envelope(accepted.body, TaskSubmitResponseSchema).data?.task_id;
+    const task_id = envelope(accepted.body, ApiWriteResponseSchema).data?.task_id;
     if (typeof task_id !== "string") throw new Error("任务标识缺失。");
     await env.motion_started;
     const timed = await call(client, McpToolName.GetExecutionStatus, { task_id, wait_timeout_ms: 100 });

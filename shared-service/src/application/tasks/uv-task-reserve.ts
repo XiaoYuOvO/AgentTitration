@@ -2,7 +2,7 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
@@ -73,9 +73,9 @@ function inspectReservation(prepared: ReturnType<typeof prepareReservation>, ide
     return { progress, decision, inspect };
   } catch (error) { rethrowUvActionError(error); }
 }
-type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: PhysicalKnowledge.Known }>, "basis" | "evidence_ids" | "device_state_version">;
+type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: StateCertainty.Known }>, "basis" | "evidence_ids" | "device_state_version">;
 function reservePhysical<T>(state: PhysicalEvidence & Readonly<{ value: T }>, device_state_version: number) {
-  return { knowledge: PhysicalKnowledge.Unknown as const, value: null, basis: null, evidence_ids: [], device_state_version,
+  return { knowledge: StateCertainty.Unknown as const, value: null, basis: null, evidence_ids: [], device_state_version,
     unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: {
       value: state.value, basis: state.basis, evidence_ids: state.evidence_ids, device_state_version: state.device_state_version,
     } };
@@ -84,9 +84,9 @@ function reserveDevice(context: ActionContext) {
   const device = context.device, deviceVersion = nextUvVersion(device.value.device_state_version), uv = device.value.resources.UV;
   return { ...device, version: nextUvVersion(device.version), value: { ...device.value, device_state_version: deviceVersion,
     resources: { ...device.value.resources, UV: { ...uv,
-      position: uv.position.knowledge === PhysicalKnowledge.Known ? reservePhysical(uv.position, deviceVersion) : uv.position,
-      board_position: uv.board_position.knowledge === PhysicalKnowledge.Known ? reservePhysical(uv.board_position, deviceVersion) : uv.board_position,
-      stopped: uv.stopped.knowledge === PhysicalKnowledge.Known ? reservePhysical(uv.stopped, deviceVersion) : uv.stopped,
+      position: uv.position.knowledge === StateCertainty.Known ? reservePhysical(uv.position, deviceVersion) : uv.position,
+      board_position: uv.board_position.knowledge === StateCertainty.Known ? reservePhysical(uv.board_position, deviceVersion) : uv.board_position,
+      stopped: uv.stopped.knowledge === StateCertainty.Known ? reservePhysical(uv.stopped, deviceVersion) : uv.stopped,
     } },
   } };
 }

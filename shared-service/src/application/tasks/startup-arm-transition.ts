@@ -9,7 +9,7 @@ import { DeviceUnitSchema, ExecutionUnitKind } from "../../../../contracts/src/e
 import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
 import type { DurableReceipt, SavedDeviceFact } from "../../../../contracts/src/journal.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -43,14 +43,14 @@ function readyDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
   check(validDevice(device).valid && device.entity_id === device.value.device_id);
   const current = device.value;
   check(current.comm_state === CommunicationState.Synced && current.communication_generation !== null && current.protocol_state_version !== null
-    && current.mode === MotionMode.Unarmed && current.armed.knowledge === PhysicalKnowledge.Known && current.armed.value === false
+    && current.mode === MotionMode.Unarmed && current.armed.knowledge === StateCertainty.Known && current.armed.value === false
     && current.unresolved_effects.length === 0, StartupArmErrorCode.PreconditionFailed);
   return immutableCopy(device);
 }
 function reservedDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
-  const armed = device.value.armed, version = next(device.value.device_state_version); check(armed.knowledge === PhysicalKnowledge.Known);
+  const armed = device.value.armed, version = next(device.value.device_state_version); check(armed.knowledge === StateCertainty.Known);
   return { ...device, version: next(device.version), value: { ...device.value, device_state_version: version, protocol_state_version: null, mode: null,
-    armed: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
+    armed: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
       unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: armed.value, basis: armed.basis,
         evidence_ids: armed.evidence_ids, device_state_version: armed.device_state_version } } } };
 }

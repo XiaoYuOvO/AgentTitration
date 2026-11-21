@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
@@ -40,8 +40,8 @@ export function createAddCompletionContext(clean = false) {
 function dispenseSeed(): ActionContext {
   const declared = createAddDispenseValveContext(), base = createWaterValveContext(), parent = declared.task.value.progress, contents = declared.device.value.liquid_path.syringe_contents;
   const path = base.device.value.liquid_path, axis = base.device.value.resources.X;
-  if (parent?.action !== ActionType.Add || parent.completed || contents.knowledge !== PhysicalKnowledge.Known || path.knowledge !== PhysicalKnowledge.Known
-    || axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared dispense required.");
+  if (parent?.action !== ActionType.Add || parent.completed || contents.knowledge !== StateCertainty.Known || path.knowledge !== StateCertainty.Known
+    || axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Declared dispense required.");
   const device = { ...base.device, value: { ...base.device.value, capabilities: { ...base.device.value.capabilities, SYRINGE: base.device.value.capabilities.X },
     resources: { ...base.device.value.resources, SYRINGE: { ...axis, resource_version: 2, position: { ...axis.position, value: 100 }, board_position: { ...axis.board_position, value: 0 } } },
     liquid_path: { ...path, skip_basis: null, invalidated_by: null, last_completed_action: null, last_source: declared.device.value.liquid_path.last_source,

@@ -17,11 +17,11 @@ import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/d
 import { Effect, EnableStatus, EvidenceBasis, MotionMode, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../../contracts/src/journal-schema.js";
-import { M1DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
+import { DeviceObservationRecordSchema } from "../../../contracts/src/device-observation.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { TaskView } from "../../../contracts/src/service-requests.js";
 import { RuntimeServiceResultSchema } from "../../../contracts/src/runtime-service.js";
-import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { ReconciliationListResponseSchema, ReconciliationResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind } from "../../../contracts/src/reconciliation-query.js";
 import { ReconciliationSubmittedSchema } from "../../../contracts/src/reconciliation-submit.js";
 import { StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
@@ -163,7 +163,7 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const records: unknown[] = lines.map(line => JSON.parse(line));
     const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    const observations = records.flatMap(record => { const checked = createValidator(M1DeviceObservationRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    const observations = records.flatMap(record => { const checked = createValidator(DeviceObservationRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const clean_records = records.flatMap(record => { const checked = createValidator(SimulationCleanCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
@@ -241,7 +241,7 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
 function acceptedTaskId(result: Awaited<ReturnType<typeof cli>["result"]>): string {
   expect(result.code, result.text).toBe(0);
   if (!result.value || typeof result.value !== "object" || !("value" in result.value)) throw new Error("Invalid CLI submission.");
-  const response = createValidator(TaskSubmitResponseSchema)(result.value.value);
+  const response = createValidator(ApiWriteResponseSchema)(result.value.value);
   if (!response.valid || !response.value.data || response.value.data.task_id === null) throw new Error("Missing accepted task.");
   expect(response.value.request_registered).toBe(true);
   return response.value.data.task_id;
@@ -367,7 +367,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       "--service-instance-id", found.service_instance_id, "--request-id", request_id]).result;
     expect(submitted.code).toBe(0);
     if (!submitted.value || typeof submitted.value !== "object" || !("value" in submitted.value)) throw new Error("Invalid CLI submission.");
-    const accepted = createValidator(TaskSubmitResponseSchema)(submitted.value.value);
+    const accepted = createValidator(ApiWriteResponseSchema)(submitted.value.value);
     if (!accepted.valid || !accepted.value.data || accepted.value.data.task_id === null) throw new Error("Missing accepted task.");
     expect(accepted.value.request_registered).toBe(true);
     const task_id = accepted.value.data.task_id;
@@ -1157,7 +1157,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       signal: AbortSignal.timeout(10000),
     });
     const submitted = await post("", { ...plan, confirm: true });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await submitted.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await submitted.json());
     if (!accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
     const task_id = accepted.value.data.task_id;
     expect((await cue)[0]).toBe(idle ? "dose_window_open" : "dose_registered");
@@ -1321,7 +1321,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ ...plan, confirm: true, service_instance_id: found.service_instance_id, request_id: randomUUID() }) });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
     if (response.status !== 202 || !accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
     const task_id = accepted.value.data.task_id;
     expect((await vision.exited)[0]).toBe(0);
@@ -1360,7 +1360,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ ...plan, confirm: true, service_instance_id: found.service_instance_id, request_id: randomUUID() }) });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
     if (response.status !== 202 || !accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted titration.");
     const task_id = accepted.value.data.task_id, [cue] = await registration;
     expect(cue).toBe("dose_registered");
@@ -1623,7 +1623,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     let task_id: string | undefined;
     if (mode === "active") {
       const response = await submit([{ action: ActionType.Uv, volume_ml: 0.00875 }]);
-      const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+      const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
       if (!accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted UV task.");
       task_id = accepted.value.data.task_id;
     } else running.child.send("fail_idle_sync");
@@ -1681,7 +1681,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }] }), signal: AbortSignal.timeout(10000) });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
     if (!accepted.valid || !accepted.value.data?.task_id) throw new Error("Missing accepted UV task.");
     const result = await running.result;
     expect(result.code).toBe(0); expect(result.value).toMatchObject({ status: "stopped", code: "ok" });
@@ -1711,7 +1711,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }), signal: AbortSignal.timeout(10000) });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
     if (!accepted.valid || !accepted.value.data?.task_id) throw new Error(`Missing accepted water task: ${JSON.stringify(accepted)}`);
     const task_id = accepted.value.data.task_id;
     if (registered) {
@@ -1884,7 +1884,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Wait, seconds: 3600 }] }), signal: AbortSignal.timeout(10000) });
-    const accepted = createValidator(TaskSubmitResponseSchema)(await response.json());
+    const accepted = createValidator(ApiWriteResponseSchema)(await response.json());
     if (!accepted.valid || !accepted.value.data || accepted.value.data.task_id === null) throw new Error("Missing accepted task.");
     const task_id = accepted.value.data.task_id, before = await task(found, token, task_id, TaskStatus.Running);
     const stopped_at = Date.now(); await stopped(running);
@@ -1899,7 +1899,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const fresh = await fetch(`http://127.0.0.1:${next.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }), signal: AbortSignal.timeout(10000) });
-    const busy = createValidator(TaskSubmitResponseSchema)(await fresh.json());
+    const busy = createValidator(ApiWriteResponseSchema)(await fresh.json());
     if (!busy.valid) throw new Error("Invalid busy response.");
     expect(busy.value).toMatchObject({ request_registered: false, error: { code: "EXPERIMENT_BUSY" } });
     const page = async (instance: Discovery, scope: string) => {
@@ -1931,7 +1931,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ service_instance_id: next.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Wait, seconds: 0.01 }] }) });
-    const submittedWait = createValidator(TaskSubmitResponseSchema)(await newTask.json());
+    const submittedWait = createValidator(ApiWriteResponseSchema)(await newTask.json());
     if (!submittedWait.valid || !submittedWait.value.data?.task_id) throw new Error("Missing newly admitted task.");
     await task(next, token, submittedWait.value.data.task_id, TaskStatus.Succeeded);
     await stopped(restarted, "SIGTERM");

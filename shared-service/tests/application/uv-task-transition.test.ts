@@ -1,5 +1,5 @@
 import { MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -33,7 +33,7 @@ const execution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause
 const generation = fixtureId(304), eventId = fixtureId(305);
 const dispatch: UvDispatchBinding = { ...execution, service_instance_id: fixtureId(307), communication_generation: generation, pico_request_id: 5 };
 function known<T>(value: T) {
-  return { knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.CommandDerived as const,
+  return { knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.CommandDerived as const,
     evidence_ids: [fixtureId(205)], device_state_version: 4, candidate: null, unknown_reason: null };
 }
 function acceptedContext(): ActionContext {

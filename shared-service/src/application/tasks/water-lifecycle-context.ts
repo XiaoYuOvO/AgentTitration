@@ -4,7 +4,7 @@ import { Uuid } from "../../../../contracts/src/common.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -42,10 +42,10 @@ function sourceBudget(task: SimulationTaskEntity, parent: Parent, requested: big
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): number {
   const value = device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
   check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === PhysicalKnowledge.Known && capability.value && profile.capabilities.motion
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === PhysicalKnowledge.Known && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value, Code.PreconditionFailed);
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
   return pump.position.value;
 }
@@ -62,7 +62,7 @@ export function initialWaterProgress(definition: ValidatedTaskDefinition, action
 export class WaterLifecycleContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Parent, readonly action: ReturnType<typeof parentState>["action"], readonly source: ReturnType<typeof sourceBudget>["source"], readonly budget_index: number,
-    readonly path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>, readonly position: number, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
+    readonly path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>, readonly position: number, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   nextBatchIndex(): number {
     const parent = this.parent;
     if (parent.stage === WaterStage.Inspect) {
@@ -97,7 +97,7 @@ export class WaterLifecycleContext {
     const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = immutableCopy({ task, device: input.device }), { parent, action } = parentState(copied.task, definition);
     const selected = sourceBudget(copied.task, parent, volumeMlToNl(action.volume_ml)), position = readyPump(copied.device, definition);
-    const path = copied.device.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known, Code.PreconditionFailed);
+    const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, numerator = BigInt(contents.volume_nl.numerator), denominator = BigInt(contents.volume_nl.denominator);
     check(numerator <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * denominator, Code.PreconditionFailed);
     check(numerator === 0n || (contents.source_id === selected.source.source_id && contents.batch_id === selected.source.batch_id), Code.PreconditionFailed);

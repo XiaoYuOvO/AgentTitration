@@ -5,7 +5,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionAdvanceDraftSchema, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionAdvanceDraft, SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -41,7 +41,7 @@ function rejectReplay(env: Runtime, candidate: SimulationPositionEffectDraft | S
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const current = views(env); expect(current.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean, delivered_steps: "100",
     pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } } });
-  expect(current.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.inventories).toEqual(before.inventories);
   expect(current.device.value.liquid_path).toEqual(before.device.value.liquid_path);
 }
@@ -55,7 +55,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -before.device.value.resources.Z.position.value! } });
       const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, action_index: 0, progress: { stage: AddStage.PostClean, completed: false, delivered_steps: "100",
         pending_unit_id: null, clean_progress: { stage: CleanStage.Done, pending_unit_id: null, cycle_count: 1, cycle_index: 0 } } });
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(after.task.value.progress?.dependency_versions).toEqual(parallelPumpDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.task.value.progress?.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
@@ -164,7 +164,7 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id } }); expect(task?.value.budgets).toEqual(before.task.value.budgets);
-      expect(device?.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
+      expect(device?.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
       for (const inventory of before.inventories) { if (!inventory) throw new Error("Inventory required."); expect(writer.readInventory(inventory.entity_id)).toEqual(inventory); }
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }

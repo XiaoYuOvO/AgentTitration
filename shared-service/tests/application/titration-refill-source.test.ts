@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
@@ -116,12 +116,12 @@ describe("滴定补取来源机械链", () => {
     const firstSegment = env.writer.readTitrationSegment(env.seed.first_input.request.request_id);
     expect(firstSegment).not.toBeNull();
     expect(baseline.task.value.budgets).toMatchObject([{ budget_nl: "575", used_steps: "4", reserved_steps: "0" }]);
-    expect(baseline.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(baseline.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "801", denominator: "2" } } });
     expect(baseline.device.value.resources.SYRINGE.position.value).toBe(96);
     expect((await env.writer.startTitrationRefill(env.session, env.binding_id, identity)).status).toBe(WriteStatus.Durable);
     const history = env.writer.readTitrationRefill(env.request.request_id);
-    expect(history).toMatchObject({ segment_accepted: false, draft: { commit_id: identity.commit_id,
+    expect(history).toMatchObject({ segment_accepted: false, commit: { commit_id: identity.commit_id,
       correlation: { operation_id: identity.operation_id }, payload: { transfer_node_id: identity.transfer_node_id } } });
     expectRefill(env, TransferStage.Lift, baseline);
     expect(visionObservationViews(env).inventories).toEqual(baseline.inventories);
@@ -199,21 +199,21 @@ describe("滴定补取来源机械链", () => {
       const pumped = capture(env), dependency = parent(pumped.current.task).dependency_versions.sources[0]!;
       const stockBefore = inventories(beforePump).find(value => value.entity_id === dependency.inventory_id)!;
       const stockAfter = inventories(pumped).find(value => value.entity_id === dependency.inventory_id)!;
-      if (stockBefore.value.knowledge !== PhysicalKnowledge.Known || stockAfter.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known settled refill inventory required.");
+      if (stockBefore.value.knowledge !== StateCertainty.Known || stockAfter.value.knowledge !== StateCertainty.Known) throw new Error("Known settled refill inventory required.");
       const remaining = stockBefore.value.remaining;
       expect(stockAfter.value.remaining).toEqual({ numerator: (BigInt(remaining.numerator) - 4997600n * BigInt(remaining.denominator)).toString(), denominator: remaining.denominator });
       expect(stockAfter.value.reserved).toEqual(stockBefore.value.reserved);
       expect(dependency.inventory_version).toBe(stockAfter.version);
       for (const inventory of inventories(beforePump).filter(value => value.entity_id !== stockAfter.entity_id))
         expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);
-      expect(env.current().device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+      expect(env.current().device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
         value: { volume_nl: { numerator: "9996001", denominator: "2" }, source_id: stockAfter.value.source_id, batch_id: stockAfter.value.batch_id } });
       await env.command({ operation: NativeOperation.Ping, params: {} });
       const liftBefore = parent(env.current().task);
       expect((await new TitrationIntakeLiftExecutor({ ...env.options, store: env.writer }).execute(executionRequest(env))).status).toBe(PositionStatus.Succeeded);
       expect(parent(env.current().task).node_index).toBe(liftBefore.node_index + 1);
       expectRefill(env, TransferStage.Done, baseline);
-      expect(env.current().device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(env.current().device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(env.current().device.value.liquid_path).toEqual(pumped.current.device.value.liquid_path);
       expect(env.current().device.value.resources.SYRINGE).toEqual(pumped.current.device.value.resources.SYRINGE);
       expect(visionObservationViews(env).inventories).toEqual(pumped.current.inventories);
@@ -269,7 +269,7 @@ describe("滴定补取来源机械链", () => {
       transfer_progress: { stage: TransferStage.Pump, pending_unit_id: expect.any(String), selected_steps: "199904", confirmed_steps: "0" } } });
     expect(inventories(prefix).find(value => value.entity_id === sourceId)?.value).toMatchObject({ remaining: originalStock.value.remaining,
       reserved: { numerator: "4997600", denominator: "1" } });
-    expect(prefix.current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+    expect(prefix.current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown,
       candidate: { value: before.current.device.value.liquid_path.syringe_contents.value } });
     expectReplay(env, prefix);
     const source = replayVisionObservation(env, prefix.bytes, 2), files = new MemoryJournalFiles(), segment = randomUUID();
@@ -284,9 +284,9 @@ describe("滴定补取来源机械链", () => {
         vision_session_id: progress.vision_session_id, refill_request: progress.refill_request } });
     expect(task.value.acceptance_resources).toEqual(prefix.current.task.value.acceptance_resources);
     expect(task.value.snapshot).toEqual(prefix.current.task.value.snapshot);
-    expect(stock.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, reserved: { numerator: "4997600", denominator: "1" },
+    expect(stock.value).toMatchObject({ knowledge: StateCertainty.Unknown, reserved: { numerator: "4997600", denominator: "1" },
       unresolved_effects: [settlement.correlation.operation_id] });
-    expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+    expect(device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown,
       candidate: { value: before.current.device.value.liquid_path.syringe_contents.value } });
     expect(writer.readTitrationRefill(env.request.request_id)).toEqual(source.readTitrationRefill(env.request.request_id));
     expect(writer.readTitrationSegment(env.seed.first_input.request.request_id)).toEqual(source.readTitrationSegment(env.seed.first_input.request.request_id));

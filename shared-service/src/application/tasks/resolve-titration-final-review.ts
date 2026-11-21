@@ -3,8 +3,8 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
-import { FinalReviewOutcome, TitrationFinalReviewResolutionCommitSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { SavedFinalReviewStart, TitrationFinalReviewResolutionCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { FinalReviewOutcome, TitrationFinalReviewResolutionDraftSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedFinalReviewStart, TitrationFinalReviewResolutionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -13,10 +13,10 @@ import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "./titr
 
 export type FinalReviewResolutionInput = Readonly<{ commit_id: string; operation_id: string; final_review_id: string;
   outcome: FinalReviewOutcome; pause_id: string | null; now_ms: number }>;
-const validCommit = createValidator(TitrationFinalReviewResolutionCommitSchema);
+const validCommit = createValidator(TitrationFinalReviewResolutionDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
 function unresolvedReview(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput) {
-  check(sameValue(task, saved.draft.changes[0].replacement));
+  check(sameValue(task, saved.commit.changes[0].replacement));
   const value = task.value, parent = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.FinalReview && parent.endpoint === null);
@@ -49,7 +49,7 @@ class CompletedReview extends Resolution {
     return { status: TaskStatus.Running, pause: null, progress: { ...parent, stage: TitrationStage.Residue,
       final_review: { ...review, conclusion: TitrationConclusion.Completed }, endpoint: { conclusion: TitrationConclusion.Completed,
         event_id: input.commit_id, vision_session_id: parent.vision_session_id, plan_revision: parent.plan_revision,
-        binding_id: saved.draft.payload.binding.binding_id } } };
+        binding_id: saved.commit.payload.binding.binding_id } } };
   }
 }
 const resolutions: Readonly<Record<FinalReviewOutcome, Resolution>> = Object.freeze({
@@ -57,8 +57,8 @@ const resolutions: Readonly<Record<FinalReviewOutcome, Resolution>> = Object.fre
   [FinalReviewOutcome.Completed]: new CompletedReview(),
   [FinalReviewOutcome.Timeout]: new BudgetPause(null),
 });
-export function prepareFinalReviewResolution(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput): TitrationFinalReviewResolutionCommit {
-  const review = unresolvedReview(task, saved, input), binding = saved.draft.payload.binding;
+export function prepareFinalReviewResolution(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput): TitrationFinalReviewResolutionDraft {
+  const review = unresolvedReview(task, saved, input), binding = saved.commit.payload.binding;
   check(Object.hasOwn(resolutions, input.outcome));
   const transition = resolutions[input.outcome].transition(review, input, saved);
   const progress = transition.progress;

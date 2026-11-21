@@ -4,7 +4,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import { TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "./local-task-context.js";
@@ -23,7 +23,7 @@ function pausedAction(task: SimulationTaskEntity) {
 }
 
 export function cancelPausedTitration(task: SimulationTaskEntity, expected_task_version: number, identity: Identity):
-  Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }> {
+  Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }> {
   const { value } = task, { correlation, commit_id, now_ms } = identity;
   checkLocal(value.task_version === expected_task_version, Code.VersionConflict);
   const action_id = pausedAction(task);

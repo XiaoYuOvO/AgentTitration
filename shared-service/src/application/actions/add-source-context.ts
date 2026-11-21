@@ -4,7 +4,7 @@ import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -71,11 +71,11 @@ export class AddSourceContext {
   }
   preconditionFailure(): AddSourcePositionDecision | null {
     const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
-    if (path.knowledge === PhysicalKnowledge.Unknown || pump.position.knowledge === PhysicalKnowledge.Unknown || pump.stopped.knowledge === PhysicalKnowledge.Unknown
+    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
       || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
     if (BigInt(path.syringe_contents.value.volume_nl.numerator) !== 0n || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
-    if (pump.resource_version === null || path.valve.valve_version === null || !pump.stopped.value || pump.reference.knowledge !== PhysicalKnowledge.Known
-      || pump.reference.value === ReferenceKind.None || capability.knowledge !== PhysicalKnowledge.Known || !capability.value
+    if (pump.resource_version === null || path.valve.valve_version === null || !pump.stopped.value || pump.reference.knowledge !== StateCertainty.Known
+      || pump.reference.value === ReferenceKind.None || capability.knowledge !== StateCertainty.Known || !capability.value
       || !this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
     return null;
   }

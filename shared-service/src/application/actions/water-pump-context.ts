@@ -7,7 +7,7 @@ import type { NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -49,11 +49,11 @@ function selectedAmount(task: SimulationTaskEntity, parent: WaterPumpParent, tra
   return { steps, budget_index: task.value.budgets.indexOf(budget), amount: nominalVolumeNl(steps, calibration) };
 }
 function remainingContents(task: SimulationTaskEntity, device: SimulationDeviceEntity, transfer: TargetTransfer, amount: NonNegativeRationalValue): Readonly<{
-  remaining: NonNegativeRationalValue; path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>;
+  remaining: NonNegativeRationalValue; path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 }> {
   const snapshot = task.value.snapshot, source = findUnique(snapshot.sources, item => item.source_id === snapshot.bindings.valve_water), path = device.value.liquid_path;
   requirePump(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && transfer.source_id === source.source_id && transfer.batch_id === source.batch_id);
-  requirePump(path.knowledge === PhysicalKnowledge.Known, WaterPumpErrorCode.PreconditionFailed);
+  requirePump(path.knowledge === StateCertainty.Known, WaterPumpErrorCode.PreconditionFailed);
   const contents = path.syringe_contents.value;
   requirePump(contents.source_id === source.source_id && contents.batch_id === source.batch_id, WaterPumpErrorCode.PreconditionFailed);
   const denominator = BigInt(contents.volume_nl.denominator), amountDenominator = BigInt(amount.denominator), volume = BigInt(contents.volume_nl.numerator);
@@ -67,7 +67,7 @@ function remainingContents(task: SimulationTaskEntity, device: SimulationDeviceE
 export class WaterPumpContext {
   private constructor(readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity, readonly parent: WaterPumpParent, readonly transfer: TargetTransfer,
     readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly steps: bigint, readonly budget_index: number, readonly remaining: NonNegativeRationalValue,
-    readonly path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>) { Object.freeze(this); }
+    readonly path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) { Object.freeze(this); }
   static create(input: Pick<WaterPumpInput, "task" | "device">, definition?: ValidatedTaskDefinition): WaterPumpContext {
     const fixed = definition ?? ValidatedTaskDefinition.create(input.task); requirePump(fixed instanceof ValidatedTaskDefinition);
     const task = fixed.current(input.task); requirePump(task !== undefined);

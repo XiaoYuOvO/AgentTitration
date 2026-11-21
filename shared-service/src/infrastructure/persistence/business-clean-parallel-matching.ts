@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { CleanParallelReservationLike } from "../../application/tasks/clean-parallel-reservation.js";
@@ -15,7 +15,7 @@ import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts
 type ParallelState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
   settlements: ReadonlyMap<string, PublishedEffectSettlement>; facts: ReadonlyMap<string, DurableFact> }>;
 type PublishedReservation = PublishedCleanParallelSettlement & Readonly<{ parallel_before: CleanParallelBefore }>;
-export function isCleanParallelEffect(draft: SimulationBusinessCommit): draft is SimulationCleanParallelDraft {
+export function isCleanParallelEffect(draft: SimulationBusinessDraft): draft is SimulationCleanParallelDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanParallelPump;
 }
 class ParallelEffectContext {

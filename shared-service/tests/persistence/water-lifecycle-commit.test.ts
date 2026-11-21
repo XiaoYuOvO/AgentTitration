@@ -4,11 +4,11 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
-import type { WaterBatchCommit, WaterCompletionCommit, WaterLifecycleCommit } from "../../../contracts/src/water-lifecycle-commit.js";
+import type { WaterBatchDraft, WaterCompletionDraft, WaterLifecycleDraft } from "../../../contracts/src/water-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation, TaskCommitPhase } from "../../../contracts/src/task-commit.js";
 import { EntityKind } from "../../../contracts/src/common.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WaterBatchDecisionKind } from "../../src/application/tasks/water-lifecycle-types.js";
 import { prepareWaterBatchCommit, completeWaterTaskCommit } from "../../src/application/tasks/water-lifecycle-draft.js";
 import { WaterDispenseDriver } from "../../src/application/tasks/water-dispense-driver.js";
@@ -26,7 +26,7 @@ async function setup(worker = false, zero = false) {
 }
 type Environment = Awaited<ReturnType<typeof setup>>;
 function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
-function prepare(env: Environment): WaterBatchCommit {
+function prepare(env: Environment): WaterBatchDraft {
   const decision = prepareWaterBatchCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: fixtureId(202), transfer_node_id: fixtureId(210), correlation: {} });
   if (decision.kind !== WaterBatchDecisionKind.Prepared) throw new Error("Prepared water unavailable."); return decision.draft;
 }
@@ -41,7 +41,7 @@ async function finished(zero = false) {
     return env;
   } catch (error) { await env.port.close(); throw error; }
 }
-function completion(env: Environment): WaterCompletionCommit {
+function completion(env: Environment): WaterCompletionDraft {
   const anchor = records(env).filter(record => record.event_type === JournalEventType.EffectCommitted && (record.payload.operation === SimulationEffectOperation.PositionAdvance
     || (record.payload.operation === SimulationEffectOperation.Position && record.payload.phase === EffectCommitPhase.Settle))).at(-1);
   if (!anchor) throw new Error("Position anchor unavailable.");
@@ -54,12 +54,12 @@ function replay(env: Environment) {
   return source;
 }
 function views(env: Environment) { return { task: env.current().task, device: env.current().device, inventories: env.input.inventories.map(value => env.writer.readInventory(value.entity_id)) }; }
-function encoded(env: Environment, draft: WaterLifecycleCommit, event_id: string) {
+function encoded(env: Environment, draft: WaterLifecycleDraft, event_id: string) {
   const boundary = replay(env).status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
   return env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
     prev_record_hash: boundary.record_hash, event_id, service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
 }
-function expectReplayReject(env: Environment, draft: WaterLifecycleCommit) {
+function expectReplayReject(env: Environment, draft: WaterLifecycleDraft) {
   const source = replay(env), before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id)], boundary = source.status().last_verified_boundary;
   const bytes = encoded(env, draft, draft.payload.operation === WaterLifecycleOperation.Complete ? draft.payload.completion_event_id : randomUUID()).bytes;
   expect(() => source.consumeLine(bytes, env.segment)).toThrow("Water lifecycle does not match");
@@ -106,10 +106,10 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
     const env = await setup();
     try {
       const draft = prepare(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: WaterBatchCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
-        (copy: WaterBatchCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-        (copy: WaterBatchCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-        (copy: WaterBatchCommit) => Reflect.set(copy.payload, "parent_node_id", fixtureId(2500))];
+      const edits = [(copy: WaterBatchDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
+        (copy: WaterBatchDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
+        (copy: WaterBatchDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
+        (copy: WaterBatchDraft) => Reflect.set(copy.payload, "parent_node_id", fixtureId(2500))];
       for (const edit of edits) { const copy = structuredClone(draft); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
     } finally { await env.port.close(); }
@@ -127,7 +127,7 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
     const env = await setup();
     try {
       const input = env.current(), path = input.device.value.liquid_path, before = views(env);
-      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path unavailable.");
+      if (path.knowledge !== StateCertainty.Known) throw new Error("Known path unavailable.");
       const decision = prepareWaterBatchCommit({ ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...path,
         syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "0", denominator: "1" } } } } } } },
         { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: fixtureId(202), transfer_node_id: fixtureId(210), correlation: {} });
@@ -147,10 +147,10 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
     const env = await finished();
     try {
       const draft = completion(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: WaterCompletionCommit) => Reflect.set(copy.payload, "position_commit_id", fixtureId(2500)),
-        (copy: WaterCompletionCommit) => Reflect.set(copy.changes[1].replacement.value.liquid_path.syringe_contents.value!.volume_nl, "numerator", "1"),
-        (copy: WaterCompletionCommit) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "event_id", fixtureId(2500)),
-        (copy: WaterCompletionCommit) => Reflect.set(copy.payload, "completion_event_id", fixtureId(2500))];
+      const edits = [(copy: WaterCompletionDraft) => Reflect.set(copy.payload, "position_commit_id", fixtureId(2500)),
+        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.syringe_contents.value!.volume_nl, "numerator", "1"),
+        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "event_id", fixtureId(2500)),
+        (copy: WaterCompletionDraft) => Reflect.set(copy.payload, "completion_event_id", fixtureId(2500))];
       for (const edit of edits) { const copy = structuredClone(draft); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
       expect(() => encoded(env, draft, fixtureId(2500))).toThrow();

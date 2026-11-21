@@ -1,13 +1,12 @@
 import { mkdir, open } from "node:fs/promises";
 import { writeSchemaIndex } from "./write-schema-index.mjs";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
-import { StartupInspectionCommitSchema, StartupInspectionRecordSchema, StartupArmReserveCommitSchema, StartupArmReserveRecordSchema, StartupArmSettleCommitSchema, StartupArmSettleRecordSchema, StartupLifecycleCommitSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
-import { TitrationInspectionCommitSchema, TitrationInspectionRecordSchema, TitrationIntakeCommitSchema, TitrationIntakeRecordSchema, TitrationTargetCommitSchema, TitrationTargetRecordSchema, TitrationRefillCommitSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartCommitSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionCommitSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueCommitSchema, TitrationResidueRecordSchema, TitrationCompletionCommitSchema, TitrationCompletionRecordSchema, TitrationLifecycleCommitSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
-import { TitrationRefillWriteSchema } from "../dist/contracts/src/titration-refill.js";
+import { StartupInspectionDraftSchema, StartupInspectionRecordSchema, StartupArmReserveDraftSchema, StartupArmReserveRecordSchema, StartupArmSettleDraftSchema, StartupArmSettleRecordSchema, StartupLifecycleDraftSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
+import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema, TitrationIntakeDraftSchema, TitrationIntakeRecordSchema, TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationRefillDraftSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionDraftSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueDraftSchema, TitrationResidueRecordSchema, TitrationCompletionDraftSchema, TitrationCompletionRecordSchema, TitrationLifecycleDraftSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
 import { TaskPauseSchema, TaskStatusSchema } from "../dist/contracts/src/task-state.js";
-import { ActionResultSchema, NonVisualDecisionSchema } from "../dist/contracts/src/action-decision.js";
+import { ActionResultSchema } from "../dist/contracts/src/action-decision.js";
 import { SimulationTaskEntitySchema, SimulationTaskSchema } from "../dist/contracts/src/simulation-task.js";
 import { SimulationInventoryEntitySchema, SimulationInventorySchema } from "../dist/contracts/src/inventory.js";
 import { LiquidPathSchema } from "../dist/contracts/src/liquid-path.js";
@@ -17,7 +16,7 @@ import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema } from "../dist/contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
 import { ReconciliationSubmitHttpSchema, ReconciliationSubmittedSchema, ReconciliationSubmitRecordSchema } from "../dist/contracts/src/reconciliation-submit.js";
@@ -25,29 +24,29 @@ import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "
 import { SegmentPublishedRecordSchema } from "../dist/contracts/src/segment-publication.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
 import { VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
-import { WaitTaskControlHttpSchema, WaitTaskControlViewSchema } from "../dist/contracts/src/wait-task-control.js";
+import { TaskControlHttpSchema, TaskControlViewSchema } from "../dist/contracts/src/task-control.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
 import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcceptanceContextSchema } from "../dist/contracts/src/plan-analysis.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
-import { TailIsolationEvidenceSchema, TailIsolationPayloadSchema, TailIsolationRecordSchema } from "../dist/contracts/src/tail-isolation.js";
-import { M1DeviceObservationSchema, M1DeviceObservationRecordSchema, M1FactDraftSchema } from "../dist/contracts/src/device-observation.js";
-import { RecoveryCommitSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectDraftSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpDraftSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitDraftSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelDraftSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleDraftSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionDraftSchema, SimulationCleanCompletionRecordSchema, SimulationTitrationSegmentReserveDraftSchema, SimulationTitrationSegmentSettleDraftSchema, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../dist/contracts/src/simulation-commit.js";
-import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
+import { TailQuarantineEvidenceSchema, TailQuarantinePayloadSchema, TailQuarantineRecordSchema } from "../dist/contracts/src/tail-quarantine.js";
+import { DeviceObservationSchema, DeviceObservationRecordSchema, FactDraftSchema } from "../dist/contracts/src/device-observation.js";
+import { RecoveryDraftSchema, RecoveryRecordSchema, SimulationBusinessEntitySchema, SimulationEntityChangeSchema, SimulationBusinessDraftSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationPositionEffectRecordSchema, SimulationPositionAdvanceDraftSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectDraftSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectDraftSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpDraftSchema, SimulationIntakePumpRecordSchema, SimulationCleanWaitDraftSchema, SimulationCleanWaitRecordSchema, SimulationCleanParallelDraftSchema, SimulationCleanParallelRecordSchema, SimulationCleanCycleDraftSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionDraftSchema, SimulationCleanCompletionRecordSchema, SimulationTitrationSegmentReserveDraftSchema, SimulationTitrationSegmentSettleDraftSchema, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../dist/contracts/src/simulation-commit.js";
+import { TaskBusinessDraftSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, LocalTaskPayloadSchema, TaskAcceptedPayloadSchema } from "../dist/contracts/src/task-commit.js";
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "../dist/contracts/src/task-position-refresh.js";
-import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
+import { DeviceStateDraftSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
 import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } from "../dist/contracts/src/simulation-liquid-reset.js";
-import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
-import { ShakeCompletionCommitSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
+import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleDraftSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
+import { ShakeCompletionDraftSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
-import { DropwiseInspectionCommitSchema, DropwiseInspectionRecordSchema, DropwiseIntakeCommitSchema, DropwiseIntakeRecordSchema, DropwiseTargetCommitSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishCommitSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionCommitSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleCommitSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionCommitSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleCommitSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionDraftSchema, DropwiseInspectionRecordSchema, DropwiseIntakeDraftSchema, DropwiseIntakeRecordSchema, DropwiseTargetDraftSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishDraftSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionDraftSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleDraftSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionDraftSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleDraftSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
-import { AddInspectionCommitSchema, AddInspectionRecordSchema, AddIntakeCommitSchema, AddIntakeRecordSchema, AddTargetCommitSchema, AddTargetRecordSchema, AddBatchFinishCommitSchema, AddBatchFinishRecordSchema, AddLifecycleCommitSchema, AddLifecycleRecordSchema, AddCompletionCommitSchema, AddCompletionRecordSchema, AddPreCleanCycleCommitSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
+import { AddInspectionDraftSchema, AddInspectionRecordSchema, AddIntakeDraftSchema, AddIntakeRecordSchema, AddTargetDraftSchema, AddTargetRecordSchema, AddBatchFinishDraftSchema, AddBatchFinishRecordSchema, AddLifecycleDraftSchema, AddLifecycleRecordSchema, AddCompletionDraftSchema, AddCompletionRecordSchema, AddPreCleanCycleDraftSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectGetInputSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
-import { TitrationSegmentRequestSchema, TitrationSegmentIdentitySchema, TitrationSegmentWriteSchema } from "../dist/contracts/src/titration-segment.js";
-import { VisionWindowIdentitySchema, InitialVisionWindowCommitSchema, InitialVisionWindowRecordSchema, NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, RefillVisionWindowCommitSchema, RefillVisionWindowRecordSchema, VisionWindowCommitSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
-import { ResumeVisionWindowCommitSchema, ResumeVisionWindowIdentitySchema, ResumeVisionWindowRecordSchema, TitrationResumeInputSchema } from "../dist/contracts/src/vision-window-commit.js";
+import { TitrationSegmentRequestSchema } from "../dist/contracts/src/titration-segment.js";
+import { InitialVisionWindowDraftSchema, InitialVisionWindowRecordSchema, NextVisionWindowDraftSchema, NextVisionWindowRecordSchema, RefillVisionWindowDraftSchema, RefillVisionWindowRecordSchema, VisionWindowDraftSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
+import { ResumeVisionWindowDraftSchema, ResumeVisionWindowRecordSchema, TitrationResumeInputSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
@@ -57,7 +56,7 @@ import { SourceCatalogSchema, InitialInventoryViewSchema, RuntimeInitializationR
 
 import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-service.js";
 
-import { TitrationBudgetRevisionInputSchema, TitrationBudgetRevisionCommitSchema, TitrationBudgetRevisionRecordSchema } from "../dist/contracts/src/titration-budget-revision.js";
+import { TitrationBudgetRevisionInputSchema, TitrationBudgetRevisionDraftSchema, TitrationBudgetRevisionRecordSchema } from "../dist/contracts/src/titration-budget-revision.js";
 
 import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema, TitrationBudgetManagementInputSchema } from "../dist/contracts/src/titration-management.js";
 
@@ -66,94 +65,89 @@ const schemas = {
   TitrationBudgetManagementHttp: TitrationBudgetManagementHttpSchema,
   TitrationBudgetManagementInput: TitrationBudgetManagementInputSchema,
   TitrationBudgetRevisionInput: TitrationBudgetRevisionInputSchema,
-  TitrationBudgetRevisionCommit: TitrationBudgetRevisionCommitSchema,
+  TitrationBudgetRevisionDraft: TitrationBudgetRevisionDraftSchema,
   TitrationBudgetRevisionRecord: TitrationBudgetRevisionRecordSchema,
-  TitrationRefillWrite: TitrationRefillWriteSchema,
-  TitrationRefillCommit: TitrationRefillCommitSchema,
+  TitrationRefillDraft: TitrationRefillDraftSchema,
   TitrationRefillRecord: TitrationRefillRecordSchema,
-  TitrationFinalReviewStartCommit: TitrationFinalReviewStartCommitSchema,
+  TitrationFinalReviewStartDraft: TitrationFinalReviewStartDraftSchema,
   TitrationFinalReviewStartRecord: TitrationFinalReviewStartRecordSchema,
-  TitrationFinalReviewResolutionCommit: TitrationFinalReviewResolutionCommitSchema,
+  TitrationFinalReviewResolutionDraft: TitrationFinalReviewResolutionDraftSchema,
   TitrationFinalReviewResolutionRecord: TitrationFinalReviewResolutionRecordSchema,
-  TitrationResidueCommit: TitrationResidueCommitSchema,
+  TitrationResidueDraft: TitrationResidueDraftSchema,
   TitrationResidueRecord: TitrationResidueRecordSchema,
-  TitrationCompletionCommit: TitrationCompletionCommitSchema,
+  TitrationCompletionDraft: TitrationCompletionDraftSchema,
   TitrationCompletionRecord: TitrationCompletionRecordSchema,
   TitrationSegmentRequest: TitrationSegmentRequestSchema,
-  TitrationSegmentIdentity: TitrationSegmentIdentitySchema,
-  TitrationSegmentWrite: TitrationSegmentWriteSchema,
   SimulationTitrationSegmentReserveDraft: SimulationTitrationSegmentReserveDraftSchema,
   SimulationTitrationSegmentSettleDraft: SimulationTitrationSegmentSettleDraftSchema,
   SimulationTitrationSegmentDraft: SimulationTitrationSegmentDraftSchema,
   SimulationTitrationSegmentRecord: SimulationTitrationSegmentRecordSchema,
-  VisionWindowIdentity: VisionWindowIdentitySchema,
-  InitialVisionWindowCommit: InitialVisionWindowCommitSchema,
+  InitialVisionWindowDraft: InitialVisionWindowDraftSchema,
   InitialVisionWindowRecord: InitialVisionWindowRecordSchema,
-  NextVisionWindowCommit: NextVisionWindowCommitSchema,
+  NextVisionWindowDraft: NextVisionWindowDraftSchema,
   NextVisionWindowRecord: NextVisionWindowRecordSchema,
-  RefillVisionWindowCommit: RefillVisionWindowCommitSchema,
+  RefillVisionWindowDraft: RefillVisionWindowDraftSchema,
   RefillVisionWindowRecord: RefillVisionWindowRecordSchema,
   TitrationResumeInput: TitrationResumeInputSchema,
-  ResumeVisionWindowIdentity: ResumeVisionWindowIdentitySchema,
-  ResumeVisionWindowCommit: ResumeVisionWindowCommitSchema,
+  ResumeVisionWindowDraft: ResumeVisionWindowDraftSchema,
   ResumeVisionWindowRecord: ResumeVisionWindowRecordSchema,
-  VisionWindowCommit: VisionWindowCommitSchema,
+  VisionWindowDraft: VisionWindowDraftSchema,
   VisionWindowRecord: VisionWindowRecordSchema,
   VisionReadyObservationDraft: VisionReadyObservationDraftSchema,
   VisionReadyObservationRecord: VisionReadyObservationRecordSchema,
   VisionBinding: VisionBindingSchema,
   VisionReady: VisionReadySchema,
-  TitrationTargetCommit: TitrationTargetCommitSchema,
+  TitrationTargetDraft: TitrationTargetDraftSchema,
   TitrationTargetRecord: TitrationTargetRecordSchema,
-  TitrationIntakeCommit: TitrationIntakeCommitSchema,
+  TitrationIntakeDraft: TitrationIntakeDraftSchema,
   TitrationIntakeRecord: TitrationIntakeRecordSchema,
-  TitrationInspectionCommit: TitrationInspectionCommitSchema,
+  TitrationInspectionDraft: TitrationInspectionDraftSchema,
   TitrationInspectionRecord: TitrationInspectionRecordSchema,
-  TitrationLifecycleCommit: TitrationLifecycleCommitSchema,
+  TitrationLifecycleDraft: TitrationLifecycleDraftSchema,
   TitrationLifecycleRecord: TitrationLifecycleRecordSchema,
-  DropwisePostCleanCycleCommit: DropwisePostCleanCycleCommitSchema,
+  DropwisePostCleanCycleDraft: DropwisePostCleanCycleDraftSchema,
   DropwisePostCleanCycleRecord: DropwisePostCleanCycleRecordSchema,
-  DropwiseCompletionCommit: DropwiseCompletionCommitSchema,
+  DropwiseCompletionDraft: DropwiseCompletionDraftSchema,
   DropwiseCompletionRecord: DropwiseCompletionRecordSchema,
-  DropwiseNextPortionCommit: DropwiseNextPortionCommitSchema,
+  DropwiseNextPortionDraft: DropwiseNextPortionDraftSchema,
   DropwiseNextPortionRecord: DropwiseNextPortionRecordSchema,
-  DropwiseBatchFinishCommit: DropwiseBatchFinishCommitSchema,
+  DropwiseBatchFinishDraft: DropwiseBatchFinishDraftSchema,
   DropwiseBatchFinishRecord: DropwiseBatchFinishRecordSchema,
-  DropwiseTargetCommit: DropwiseTargetCommitSchema,
+  DropwiseTargetDraft: DropwiseTargetDraftSchema,
   DropwiseTargetRecord: DropwiseTargetRecordSchema,
-  DropwiseIntakeCommit: DropwiseIntakeCommitSchema,
+  DropwiseIntakeDraft: DropwiseIntakeDraftSchema,
   DropwiseIntakeRecord: DropwiseIntakeRecordSchema,
-  DropwiseLifecycleCommit: DropwiseLifecycleCommitSchema,
+  DropwiseLifecycleDraft: DropwiseLifecycleDraftSchema,
   DropwiseLifecycleRecord: DropwiseLifecycleRecordSchema,
-  DropwiseInspectionCommit: DropwiseInspectionCommitSchema,
+  DropwiseInspectionDraft: DropwiseInspectionDraftSchema,
   DropwiseInspectionRecord: DropwiseInspectionRecordSchema,
-  ShakeCompletionCommit: ShakeCompletionCommitSchema,
+  ShakeCompletionDraft: ShakeCompletionDraftSchema,
   ShakeCompletionRecord: ShakeCompletionRecordSchema,
   TaskLogEntry: TaskLogEntrySchema,
   TaskLogsGetInput: TaskLogsGetInputSchema,
   TaskLogsPage: TaskLogsPageSchema,
   TaskLogsResponse: TaskLogsResponseSchema,
-  AddPreCleanCycleCommit: AddPreCleanCycleCommitSchema,
+  AddPreCleanCycleDraft: AddPreCleanCycleDraftSchema,
   AddPreCleanCycleRecord: AddPreCleanCycleRecordSchema,
-  AddInspectionCommit: AddInspectionCommitSchema,
+  AddInspectionDraft: AddInspectionDraftSchema,
   AddInspectionRecord: AddInspectionRecordSchema,
-  AddCompletionCommit: AddCompletionCommitSchema,
+  AddCompletionDraft: AddCompletionDraftSchema,
   AddCompletionRecord: AddCompletionRecordSchema,
-  AddBatchFinishCommit: AddBatchFinishCommitSchema,
+  AddBatchFinishDraft: AddBatchFinishDraftSchema,
   AddBatchFinishRecord: AddBatchFinishRecordSchema,
-  AddTargetCommit: AddTargetCommitSchema,
+  AddTargetDraft: AddTargetDraftSchema,
   AddTargetRecord: AddTargetRecordSchema,
-  StartupInspectionCommit: StartupInspectionCommitSchema,
+  StartupInspectionDraft: StartupInspectionDraftSchema,
   StartupInspectionRecord: StartupInspectionRecordSchema,
-  StartupArmReserveCommit: StartupArmReserveCommitSchema,
+  StartupArmReserveDraft: StartupArmReserveDraftSchema,
   StartupArmReserveRecord: StartupArmReserveRecordSchema,
-  StartupArmSettleCommit: StartupArmSettleCommitSchema,
+  StartupArmSettleDraft: StartupArmSettleDraftSchema,
   StartupArmSettleRecord: StartupArmSettleRecordSchema,
-  StartupLifecycleCommit: StartupLifecycleCommitSchema,
+  StartupLifecycleDraft: StartupLifecycleDraftSchema,
   StartupLifecycleRecord: StartupLifecycleRecordSchema,
-  AddLifecycleCommit: AddLifecycleCommitSchema,
+  AddLifecycleDraft: AddLifecycleDraftSchema,
   AddLifecycleRecord: AddLifecycleRecordSchema,
-  AddIntakeCommit: AddIntakeCommitSchema,
+  AddIntakeDraft: AddIntakeDraftSchema,
   AddIntakeRecord: AddIntakeRecordSchema,
   SimulationCleanParallelDraft: SimulationCleanParallelDraftSchema,
   SimulationCleanParallelRecord: SimulationCleanParallelRecordSchema,
@@ -165,13 +159,13 @@ const schemas = {
   SimulationCleanWaitRecord: SimulationCleanWaitRecordSchema,
   SimulationLiquidResetDraft: SimulationLiquidResetDraftSchema,
   SimulationLiquidResetRecord: SimulationLiquidResetRecordSchema,
-  WaterIntakeCommit: WaterIntakeCommitSchema,
+  WaterIntakeDraft: WaterIntakeDraftSchema,
   WaterIntakeRecord: WaterIntakeRecordSchema,
-  WaterBatchCommit: WaterBatchCommitSchema,
-  WaterCompletionCommit: WaterCompletionCommitSchema,
+  WaterBatchDraft: WaterBatchDraftSchema,
+  WaterCompletionDraft: WaterCompletionDraftSchema,
   WaterBatchRecord: WaterBatchRecordSchema,
   WaterCompletionRecord: WaterCompletionRecordSchema,
-  WaterLifecycleCommit: WaterLifecycleCommitSchema,
+  WaterLifecycleDraft: WaterLifecycleDraftSchema,
   WaterLifecycleRecord: WaterLifecycleRecordSchema,
   SimulationIntakePumpDraft: SimulationIntakePumpDraftSchema,
   SimulationIntakePumpRecord: SimulationIntakePumpRecordSchema,
@@ -185,7 +179,7 @@ const schemas = {
   TaskPositionRefreshRecord: TaskPositionRefreshRecordSchema,
   SimulationPositionEffectDraft: SimulationPositionEffectDraftSchema,
   SimulationPositionEffectRecord: SimulationPositionEffectRecordSchema,
-  DeviceStateCommit: DeviceStateCommitSchema,
+  DeviceStateDraft: DeviceStateDraftSchema,
   DeviceStateRecord: DeviceStateRecordSchema,
   RuntimeServiceResult: RuntimeServiceResultSchema,
   ServiceConfig: ServiceConfigSchema,
@@ -198,7 +192,6 @@ const schemas = {
   TaskStatus: TaskStatusSchema,
   TaskPause: TaskPauseSchema,
   ActionResult: ActionResultSchema,
-  NonVisualDecision: NonVisualDecisionSchema,
   SimulationTask: SimulationTaskSchema,
   SimulationTaskEntity: SimulationTaskEntitySchema,
   SimulationInventory: SimulationInventorySchema,
@@ -226,8 +219,8 @@ const schemas = {
   RequestRecord: RequestRecordSchema,
   ServiceSnapshot: ServiceSnapshotSchema,
   TaskSubmitHttp: TaskSubmitHttpSchema,
-  WaitTaskControlHttp: WaitTaskControlHttpSchema,
-  WaitTaskControlView: WaitTaskControlViewSchema,
+  TaskControlHttp: TaskControlHttpSchema,
+  TaskControlView: TaskControlViewSchema,
   ServiceResponse: ServiceResponseSchema,
   SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,
@@ -243,7 +236,7 @@ const schemas = {
   PlanPreviewResponse: PlanPreviewResponseSchema,
   TaskResponse: TaskResponseSchema,
   RequestResponse: RequestResponseSchema,
-  TaskSubmitResponse: TaskSubmitResponseSchema,
+  ApiWriteResponse: ApiWriteResponseSchema,
   Calibration: CalibrationSchema,
   SimulationProfile: SimulationProfileSchema,
   SimulationSnapshot: SimulationSnapshotSchema,
@@ -256,19 +249,19 @@ const schemas = {
   SnapshotValidationIssues: SnapshotValidationIssuesSchema,
   RegisteredRecord: RegisteredRecordSchema,
   SendIntentRecord: SendIntentRecordSchema,
-  M1DeviceObservation: M1DeviceObservationSchema,
-  M1DeviceObservationRecord: M1DeviceObservationRecordSchema,
-  M1FactDraft: M1FactDraftSchema,
+  DeviceObservation: DeviceObservationSchema,
+  DeviceObservationRecord: DeviceObservationRecordSchema,
+  FactDraft: FactDraftSchema,
   SimulationBusinessEntity: SimulationBusinessEntitySchema,
   SimulationEntityChange: SimulationEntityChangeSchema,
-  SimulationBusinessCommit: SimulationBusinessCommitSchema,
+  SimulationBusinessDraft: SimulationBusinessDraftSchema,
   SimulationBusinessRecord: SimulationBusinessRecordSchema,
-  RecoveryCommit: RecoveryCommitSchema,
+  RecoveryDraft: RecoveryDraftSchema,
   RecoveryRecord: RecoveryRecordSchema,
-  TailIsolationEvidence: TailIsolationEvidenceSchema,
-  TailIsolationPayload: TailIsolationPayloadSchema,
-  TailIsolationRecord: TailIsolationRecordSchema,
-  TaskBusinessCommit: TaskBusinessCommitSchema,
+  TailQuarantineEvidence: TailQuarantineEvidenceSchema,
+  TailQuarantinePayload: TailQuarantinePayloadSchema,
+  TailQuarantineRecord: TailQuarantineRecordSchema,
+  TaskBusinessDraft: TaskBusinessDraftSchema,
   TaskBusinessRecord: TaskBusinessRecordSchema,
   TaskEntityChange: TaskEntityChangeSchema,
   LocalTaskPayload: LocalTaskPayloadSchema,

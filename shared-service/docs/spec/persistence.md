@@ -158,9 +158,9 @@ reason 为 incomplete_tail。长度均为安全整数。原文件和尾片段长
 
 ## 尾隔离候选准备
 
-准备入口 prepareTailIsolation 接收已完成读取的 PublishedJournalReader、同一文件会话和目标名称。文件会话复用 open、openExisting、read、createExclusive、appendFull、sync 和 close。目标父目录由运行目录装配预建。
+准备入口 prepareTailQuarantine 接收已完成读取的 PublishedJournalReader、同一文件会话和目标名称。文件会话复用 open、openExisting、read、createExclusive、appendFull、sync 和 close。目标父目录由运行目录装配预建。
 
-PublishedJournalReader 在 incomplete_tail 完成后私存发布描述和末段报告的副本。静态 claimTailIsolation 只认领真实读取器的私有状态。认领要求本次读取已结束、没有读取故障、确有尾片段，且文件会话为原对象。公开读取结果的后续修改不能改变私存副本。
+PublishedJournalReader 在 incomplete_tail 完成后私存发布描述和末段报告的副本。静态 claimTailQuarantine 只认领真实读取器的私有状态。认领要求本次读取已结束、没有读取故障、确有尾片段，且文件会话为原对象。公开读取结果的后续修改不能改变私存副本。
 
 输入采用闭合 Schema，包含 evidence_id、tail_path、replacement_path。有有效前缀时 replacement_path 必须为路径；空前缀时必须为 null。输入路径使用运行路径规范化。目标路径彼此不同，并与当前发布入口、代次、基线、日志段及既有证据路径分开。evidence_id 不能复用已发布证据 ID。
 
@@ -219,9 +219,9 @@ generation_id 与全部已发布代次不同。新活动段 ID 与原发布段�
 
 ## 尾隔离维护记录
 
-新代次发布并重新验证后，JournalWriter.recordTailIsolation(evidence_id) 为已声明证据保存 tail_isolated。维护入口与业务写入共用有界队列、序号和故障冻结。普通事实入口仍只接受设备事实。
+新代次发布并重新验证后，JournalWriter.recordTailQuarantine(evidence_id) 为已声明证据保存 tail_isolated。维护入口与业务写入共用有界队列、序号和故障冻结。普通事实入口仍只接受设备事实。
 
-contracts 定义闭合的 TailIsolationEvidenceSchema。字段与 SourceEvidence 中的同名字段共用定义：
+contracts 定义闭合的 TailQuarantineEvidenceSchema。字段与 SourceEvidence 中的同名字段共用定义：
 
 - evidence_id 与原 segment_id。
 - source_byte_length 与 source_sha256。
@@ -233,7 +233,7 @@ SourceEvidence 另保存路径和原因。日志 payload 包含 evidence 及 pre
 
 PublishedJournalReader 验证全部证据文件后，向重放器配置证据引用副本。配置只能发生在消费首行前，且只能配置一次。直接使用日志段或逐行重放器时，调用方负责先配置已验证引用。引用核对源长度、尾长度与有效前缀的关系，并核对前缀边界。
 
-TailIsolationJournalState 保存证据引用和按 evidence_id 索引的回执。写入器只从该状态生成草稿。恢复源交接时，维护状态与业务状态一起复制，保留已记录证据的原回执。
+TailQuarantineJournalState 保存证据引用和按 evidence_id 索引的回执。写入器只从该状态生成草稿。恢复源交接时，维护状态与业务状态一起复制，保留已记录证据的原回执。
 
 首次维护写入要求恢复门禁仍关闭。未知证据 ID 被拒绝。记录序号必须晚于证据末边界；相邻记录还须匹配证据末哈希。追加与同步成功后才发布回执。维护记录不改变实体和 recovery_pending。同一证据 ID 重试返回原 durable 回执，且不再次追加。
 

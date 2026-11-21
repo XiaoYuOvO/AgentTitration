@@ -2,7 +2,7 @@ import { SavedObservationStatus } from "../../../contracts/src/journal.js";
 import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { MotionMode } from "../../../contracts/src/device-results.js";
 import { ReferenceKind } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { CommunicationState, CounterSource } from "../../../contracts/src/device-results.js";
@@ -31,7 +31,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { Credentials, Principal } from "../../../contracts/src/runtime.js";
 import type { SimulationInitializationDraft } from "../../../contracts/src/simulation-commit.js";
-import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, TaskSubmitResponseSchema } from "../../../contracts/src/service-http.js";
+import { PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
@@ -52,7 +52,7 @@ import { createSimulationInventories } from "../../src/infrastructure/simulation
 import type { DeviceDescriptor, DeviceEvidence, DevicePort } from "../../src/ports/device.js";
 import type { FileResult, RuntimeLease } from "../../src/ports/platform.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
-import { createM1HttpService } from "../../src/service/m1-http-service.js";
+import { createHttpService } from "../../src/service/http-service.js";
 import { RequestAdmission } from "../../src/service/request-admission.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 
@@ -70,7 +70,7 @@ const file_worker = new URL("../../../dist/shared-service/src/infrastructure/pla
 const pico_worker = new URL("../../../dist/shared-service/src/infrastructure/simulation/simulated-pico-worker.js", import.meta.url);
 const cli_entry = fileURLToPath(new URL("../../../dist/shared-service/src/cli.js", import.meta.url));
 const hash = (input: object) => createHash("sha256").update(canonicalJson(input)).digest("hex");
-for (const schema of [ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, RequestResponseSchema, TaskSubmitResponseSchema]) createValidator(schema);
+for (const schema of [ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, RequestResponseSchema, ApiWriteResponseSchema]) createValidator(schema);
 function value<T>(result: FileResult<T>): T {
   if (result.status === FileStatus.Fault) throw new Error(`文件夹具失败：${result.error.code}`);
   return result.value;
@@ -141,7 +141,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
     if (armed.operation !== NativeOperation.Arm || armed.result_code !== TerminalCode.Ok) throw new Error("模拟设备许可未确认。");
     const ready = createActionContext(), snapshot = ready.task.value.snapshot, declaration = randomUUID();
     const inventories = createSimulationInventories(declaration);
-    const known = <T>(input: T) => ({ knowledge: PhysicalKnowledge.Known as const, value: input, basis: PhysicalBasis.OperatorDeclared as const,
+    const known = <T>(input: T) => ({ knowledge: StateCertainty.Known as const, value: input, basis: PhysicalBasis.OperatorDeclared as const,
       evidence_ids: [declaration], device_state_version: 1, candidate: null, unknown_reason: null });
     const device = { ...ready.device, version: 1 as const, value: { ...ready.device.value, comm_state: CommunicationState.Synced as const,
       communication_generation: synchronized.communication_generation, protocol_state_version: armed.payload.state_version,
@@ -188,7 +188,7 @@ export async function createHttpCliRuntime(): Promise<HttpCliRuntime> {
           layout_hash: hash(input.snapshot.layout), calibration_hash: hash(input.snapshot.calibrations) } }) });
     application = app;
     const identity = lease.identity;
-    server = await createM1HttpService({ application: app, authority, service_instance_id, runtime_identity: identity,
+    server = await createHttpService({ application: app, authority, service_instance_id, runtime_identity: identity,
       snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
         storage_epoch: writer.status().storage_epoch, device_ready: true, device_mode: DeviceMode.Simulated, hardware_verified: false,
         capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_plans: [SupportedPlan.AllWait, SupportedPlan.SingleUv] } }) });

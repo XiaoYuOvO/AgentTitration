@@ -4,7 +4,7 @@ import type { ExactRational } from "./numeric.js";
 import { NumericError, decimalToScaledInteger, parsePositiveRatio } from "./numeric-primitives.js";
 
 export type AxisQuantization = Readonly<{
-  requested_micro_logic: bigint;
+  requested_scaled_coordinate: bigint;
   target_steps: bigint;
   error_logic: ExactRational;
 }>;
@@ -13,10 +13,10 @@ export function quantizeAxisPosition(
   coordinate: unknown, stepsPerLogic: ExactRational, direction: number,
 ): AxisQuantization {
   const magnitude = decimalToScaledInteger(typeof coordinate === "number" ? Math.abs(coordinate) : coordinate, 6);
-  return quantizeAxisMicroPosition(typeof coordinate === "number" && coordinate < 0 ? -magnitude : magnitude, stepsPerLogic, direction);
+  return quantizeScaledAxisPosition(typeof coordinate === "number" && coordinate < 0 ? -magnitude : magnitude, stepsPerLogic, direction);
 }
 
-export function quantizeAxisMicroPosition(
+export function quantizeScaledAxisPosition(
   requested: bigint, stepsPerLogic: ExactRational, direction: number,
 ): AxisQuantization {
   const ratio = parsePositiveRatio(stepsPerLogic.numerator, stepsPerLogic.denominator);
@@ -31,7 +31,7 @@ export function quantizeAxisMicroPosition(
     (2n * (exactNumerator % exactDenominator) >= exactDenominator ? 1n : 0n);
   const target = sign * BigInt(direction) * rounded;
   return {
-    requested_micro_logic: requested,
+    requested_scaled_coordinate: requested,
     target_steps: target,
     error_logic: {
       numerator: (target * BigInt(direction) * denominator * 1_000_000n - requested * numerator).toString(),

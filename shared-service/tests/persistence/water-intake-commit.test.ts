@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
-import type { WaterIntakeCommit } from "../../../contracts/src/water-lifecycle-commit.js";
+import type { WaterIntakeDraft } from "../../../contracts/src/water-lifecycle-commit.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { prepareWaterIntakeCommit } from "../../src/application/tasks/water-lifecycle-draft.js";
 import { reserveUvTask } from "../../src/application/tasks/uv-task-reserve.js";
@@ -26,7 +26,7 @@ async function setup() {
   const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: instance, segment_id: segment,
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_simulation_commits: true });
   const base = createWaterPositionContext(), path = base.device.value.liquid_path;
-  if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+  if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
   const { content_hash: _hash, ...content } = base.task.value.snapshot, snapshotContent = { ...content, bindings: { ...content.bindings, uv_pump: fixtureId(43) } };
   const snapshot = { ...snapshotContent, content_hash: createHash("sha256").update(canonicalJson(snapshotContent)).digest("hex") };
   const input = await seedWaterPosition(writer, { ...base, task: { ...base.task, value: { ...base.task.value, snapshot, progress: null,
@@ -39,7 +39,7 @@ async function setup() {
   return { files, codec, writer, segment, instance, input, current };
 }
 type Environment = Awaited<ReturnType<typeof setup>>;
-function draft(env: Environment, input = env.current()): WaterIntakeCommit {
+function draft(env: Environment, input = env.current()): WaterIntakeDraft {
   return prepareWaterIntakeCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: fixtureId(202), transfer_node_id: fixtureId(3002),
     correlation: { unit_id: fixtureId(3003), communication_generation: fixtureId(3004), pico_request_id: 99 } });
 }
@@ -49,7 +49,7 @@ function replay(env: Environment) {
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   return source;
 }
-function expectReplayReject(env: Environment, candidate: WaterIntakeCommit) {
+function expectReplayReject(env: Environment, candidate: WaterIntakeDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(fixtureId(43))];
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
@@ -105,12 +105,12 @@ describe("固定水源取液准备提交", () => {
   });
   it("篡改选量、预算、库存依赖及版本在写入器与合法哈希重放中均拒绝", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    const edits = [(copy: WaterIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-      (copy: WaterIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "100"),
-      (copy: WaterIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
-      (copy: WaterIntakeCommit) => Reflect.set(copy.payload, "expected_inventory_version", 2),
-      (copy: WaterIntakeCommit) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
-      (copy: WaterIntakeCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+    const edits = [(copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
+      (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "100"),
+      (copy: WaterIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2),
+      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
+      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
+      (copy: WaterIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
     for (const edit of edits) { const copy = structuredClone(candidate); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
   });
@@ -118,7 +118,7 @@ describe("固定水源取液准备提交", () => {
     const env = await setup(), candidate = draft(env), bytes = Buffer.from(env.files.bytes);
     for (const invalid of [{ ...candidate, correlation: { ...candidate.correlation, unit_id: randomUUID() } }, { ...candidate, extra: true },
       { ...candidate, changes: [...candidate.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(43), expected_version: 1, replacement: env.current().inventories[2] }] }]) {
-      expect((await env.writer.commit(invalid as WaterIntakeCommit)).status).toBe(WriteStatus.Rejected);
+      expect((await env.writer.commit(invalid as WaterIntakeDraft)).status).toBe(WriteStatus.Rejected);
     }
     expect(env.files.bytes).toEqual(bytes);
   });

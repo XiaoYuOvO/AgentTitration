@@ -1,6 +1,6 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema } from "../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit, SimulationTitrationSegmentDraft, SimulationTitrationSegmentReserveDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationTitrationSegmentDraft, SimulationTitrationSegmentReserveDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { TitrationSegmentIdentity, TitrationSegmentRequest } from "../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -22,12 +22,12 @@ export function titrationSegmentEffectDraft(transition: PumpTransition, input: T
       binding: input.binding, window_commit_id: input.window_commit_id, now_ms: input.now_ms } });
   requirePump(checked.valid); return immutableCopy(checked.value);
 }
-export function isTitrationSegmentEffect(draft: SimulationBusinessCommit): draft is SimulationTitrationSegmentDraft {
+export function isTitrationSegmentEffect(draft: SimulationBusinessDraft): draft is SimulationTitrationSegmentDraft {
   return draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.TitrationSegment;
 }
-export function isTitrationSegmentNotSent(draft: SimulationBusinessCommit): boolean {
+export function isTitrationSegmentNotSent(draft: SimulationBusinessDraft): boolean {
   return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Settle && draft.correlation.pico_request_id === undefined;
 }
-export function isTitrationSegmentReserve(draft: SimulationBusinessCommit): draft is SimulationTitrationSegmentReserveDraft {
+export function isTitrationSegmentReserve(draft: SimulationBusinessDraft): draft is SimulationTitrationSegmentReserveDraft {
   return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve;
 }

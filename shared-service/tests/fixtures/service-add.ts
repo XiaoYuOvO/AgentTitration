@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { SupportedPlan } from "../../../contracts/src/service-requests.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
@@ -24,7 +24,7 @@ export async function serviceAddRuntime(initial: Readonly<{ nonempty?: boolean; 
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
   const seed = { ...base, inventories: base.inventories.map(entry => {
     if (!initial.partial_stock || entry.entity_id !== fixtureId(41)) return entry;
-    if (entry.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+    if (entry.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
     return { ...entry, value: { ...entry.value, remaining: { numerator: "1250", denominator: "1" } } };
   }) };
   const env = await waterPositionRuntime(true, { prepare_valve: true, syringe_position: 0, water_position: 0, device_only: true }, seed);

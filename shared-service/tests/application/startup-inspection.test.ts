@@ -3,7 +3,7 @@ import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { StartupStage } from "../../../contracts/src/action-progress.js";
 import { CommunicationState } from "../../../contracts/src/device-results.js";
 import { DeviceResource, type ReferenceResource } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType, type Action } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { initialStartupProgress, StartupInspectionContext, StartupInspectionError, StartupInspectionErrorCode,
@@ -96,8 +96,8 @@ describe("启动资源规划与就绪复用检查", () => {
     expect(checked.device).toEqual(before.device);
     expect(checked.task.value.budgets).toEqual(before.task.value.budgets);
     if (action.action === ActionType.Water) expect(checked.task.value.budgets).toHaveLength(1);
-    expect(checked.device.value.resources.UV.stopped.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(checked.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(checked.device.value.resources.UV.stopped.knowledge).toBe(StateCertainty.Unknown);
+    expect(checked.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   });
 
   it("同一上下文捕获隔离输入修改，返回进度也与捕获隔离", () => {
@@ -120,7 +120,7 @@ describe("启动资源规划与就绪复用检查", () => {
 
   it("已知非空液路保持原值，不触发清洗或清零", () => {
     const input = createStartupInspectionInput([{ action: ActionType.Clean, cycles: 1 }]), path = input.device.value.liquid_path;
-    const changed = withDevice(input, { ...input.device.value, liquid_path: { ...path, knowledge: PhysicalKnowledge.Known,
+    const changed = withDevice(input, { ...input.device.value, liquid_path: { ...path, knowledge: StateCertainty.Known,
       syringe_contents: startupKnown({ volume_nl: { numerator: "123", denominator: "1" }, source_id: fixtureId(41), batch_id: fixtureId(51) }),
       valve: { valve_version: 8, output_us: startupKnown(1500) } } });
     const before = structuredClone(changed), checked = StartupInspectionContext.create(changed);

@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextAddDispenseLift, AddDispenseLiftContext } from "../../src/application/actions/add-dispense-lift.js";
@@ -31,9 +31,9 @@ describe("添加排液后安全抬针", () => {
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.Dispense, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: reservation.unit.unit_id } } });
-    expect(state.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(7301)), task = result.changes[0].replacement, device = result.changes[1].replacement;
-    expect(device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+    expect(device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
     expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { stage: AddStage.Dispense, completed: false, pending_unit_id: null,
       delivered_steps: "100", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100", selected_steps: "100", pending_unit_id: null } } });
     expect(task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(device, parent(input).dependency_versions.sources));

@@ -3,7 +3,7 @@ import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PostCleanContext } from "../../src/application/actions/post-clean-position.js";
 import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
@@ -21,7 +21,7 @@ describe("添加后置清洗首次排液阀候选", () => {
     expect(task.replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null, pending_unit_id: reservation.unit.unit_id } } });
     expect(reservation.unit.next_progress.clean_progress?.stage).toBe(CleanStage.ParallelDispense);
-    expect(task.replacement.value.budgets).toEqual(input.task.value.budgets); expect(device.replacement.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(task.replacement.value.budgets).toEqual(input.task.value.budgets); expect(device.replacement.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
     expect(device.replacement.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents); expect(input).toEqual(before);
   });
   it("完整成功进入双泵阶段，保持精确清洗液与来源依赖", () => {
@@ -31,7 +31,7 @@ describe("添加后置清洗首次排液阀候选", () => {
     expect(result.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(result.changes[0].replacement.value.progress?.dependency_versions.sources).toEqual(input.task.value.progress?.dependency_versions.sources);
     const path = result.changes[1].replacement.value.liquid_path;
-    expect(path.knowledge).toBe(PhysicalKnowledge.Known); expect(path.valve.output_us.value).toBe(1900); expect(path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
+    expect(path.knowledge).toBe(StateCertainty.Known); expect(path.valve.output_us.value).toBe(1900); expect(path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(path.last_source).toEqual(input.device.value.liquid_path.last_source); expect(result.changes[1].replacement.value.resources).toEqual(input.device.value.resources);
     expect(() => PostCleanContext.createFilled(input)).toThrow(); expect(() => CleanValveReservation.createPost(input)).toThrow(); expect(() => CleanValveReservation.create(input)).toThrow();
   });

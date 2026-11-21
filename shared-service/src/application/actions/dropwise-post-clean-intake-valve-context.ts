@@ -1,7 +1,7 @@
 import { CleanStage, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { CleanPositionInput } from "./clean-position.js";
@@ -19,7 +19,7 @@ export class DropwisePostCleanIntakeValveContext {
     const context = DropwisePostCleanContext.createIntake(input, fixed), { device, progress: parent, definition, clean } = context;
     check(clean.stage === CleanStage.IntakeValve);
     const contents = device.value.liquid_path.syringe_contents, version = device.value.liquid_path.valve.valve_version;
-    check(contents.knowledge === PhysicalKnowledge.Known && BigInt(contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
+    check(contents.knowledge === StateCertainty.Known && BigInt(contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
     check(sameValue(parent.dependency_versions, intakeDependencyVersions(device, parent.dependency_versions.sources))
       && valveReady(device) && version !== null, Code.PreconditionFailed);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });

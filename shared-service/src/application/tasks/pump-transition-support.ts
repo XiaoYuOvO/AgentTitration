@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import type { NonNegativeRationalValue } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../contracts/src/physical-state.js";
-import type { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import type { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -27,7 +27,7 @@ export function pumpTransition(phase: EffectCommitPhase, unit: SyringePumpUnit, 
   ] });
 }
 export function settledDispenseDevice(context: Readonly<{ device: SimulationDeviceEntity; remaining: NonNegativeRationalValue;
-  path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }> }>, current: SimulationDeviceEntity, unit: SyringePumpUnit,
+  path: Extract<LiquidPath, { knowledge: StateCertainty.Known }> }>, current: SimulationDeviceEntity, unit: SyringePumpUnit,
   binding: PumpDispatchBinding, saved: SavedPumpObservation, commit_id: string): SimulationDeviceEntity {
   const previous = context.path, { device: projected, evidence } = projectSyringeSuccess(context.device, current, unit, binding, saved, commit_id);
   const version = projected.value.device_state_version, liquidVersion = projected.value.liquid_path.version, skip = previous.skip_basis;

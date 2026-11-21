@@ -6,7 +6,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { DeviceUnitSchema } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -49,8 +49,8 @@ describe("前置清洗取液阀候选", () => {
     expect(reservation.reservation.phase).toBe(EffectCommitPhase.Reserve);
     expect(task.replacement.value).toMatchObject({ inflight_unit: unit, progress: { node_index: parent(input).node_index,
       pending_unit_id: unit.unit_id, clean_progress: { stage: CleanStage.IntakeValve, pending_unit_id: unit.unit_id } } });
-    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
-      valve: { output_us: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: 1500 } } } });
+    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown,
+      valve: { output_us: { knowledge: StateCertainty.Unknown, candidate: { value: 1500 } } } });
     expect(device.replacement.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(task.replacement.value.budgets).toEqual(input.task.value.budgets); expect(reservation.resources).toEqual([DeviceResource.Valve]);
     expect(Object.isFrozen(unit.next_progress.clean_progress)).toBe(true); expect(input).toEqual(before);
@@ -63,21 +63,21 @@ describe("前置清洗取液阀候选", () => {
       pending_unit_id: null, delivered_steps: "0", batch_steps: "0", clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: null, cycle_index: 0 } } });
     expect(parent({ ...input, task: task.replacement }).clean_progress).toEqual({ ...parent(input).clean_progress, stage: CleanStage.Aspirate, pending_unit_id: null });
     expect(task.replacement.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(device.replacement, []));
-    expect(path).toMatchObject({ knowledge: PhysicalKnowledge.Known, version: 9, valve: { valve_version: 4, output_us: { value: 700, knowledge: PhysicalKnowledge.Known } } });
+    expect(path).toMatchObject({ knowledge: StateCertainty.Known, version: 9, valve: { valve_version: 4, output_us: { value: 700, knowledge: StateCertainty.Known } } });
     expect(path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents); expect(path.last_completed_action).toBeNull();
     expect(device.replacement.value.resources).toEqual(input.device.value.resources); expect(result.changes).toHaveLength(2);
     expect(task.replacement.value.budgets).toEqual(input.task.value.budgets); expect(Object.isFrozen(path)).toBe(true);
   });
   it("非空针筒拒绝准备", () => {
     const input = fixture(), contents = input.device.value.liquid_path.syringe_contents;
-    if (contents.knowledge !== PhysicalKnowledge.Known) throw new Error("Known contents required.");
+    if (contents.knowledge !== StateCertainty.Known) throw new Error("Known contents required.");
     Reflect.set(contents.value, "volume_nl", { numerator: "1", denominator: "7" });
     expect(() => CleanValveReservation.create(input)).toThrow();
   });
   it("未知针筒即使保留空候选也拒绝准备", () => {
     const input = fixture(), path = input.device.value.liquid_path, contents = path.syringe_contents;
-    if (contents.knowledge !== PhysicalKnowledge.Known) throw new Error("Known contents required.");
-    Reflect.set(path, "knowledge", PhysicalKnowledge.Unknown); Reflect.set(path, "syringe_contents", { knowledge: PhysicalKnowledge.Unknown, value: null,
+    if (contents.knowledge !== StateCertainty.Known) throw new Error("Known contents required.");
+    Reflect.set(path, "knowledge", StateCertainty.Unknown); Reflect.set(path, "syringe_contents", { knowledge: StateCertainty.Unknown, value: null,
       basis: null, evidence_ids: [], device_state_version: 1, candidate: { value: contents.value, basis: contents.basis, evidence_ids: contents.evidence_ids, device_state_version: 1 },
       unknown_reason: PhysicalUnknownReason.OperationUnknown }); expect(() => CleanValveReservation.create(input)).toThrow();
   });
@@ -87,11 +87,11 @@ describe("前置清洗取液阀候选", () => {
   });
   it("未到废液位拒绝准备", () => {
     const input = fixture(), position = input.device.value.resources.X.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     Reflect.set(position, "value", position.value + 1); expect(() => CleanValveReservation.create(input)).toThrow();
   });
   it("下针停止未知拒绝准备", () => {
-    const input = fixture(); Reflect.set(input.device.value.resources.Z, "stopped", { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null,
+    const input = fixture(); Reflect.set(input.device.value.resources.Z, "stopped", { knowledge: StateCertainty.Unknown, value: null, basis: null,
       evidence_ids: [], device_state_version: 1, candidate: null, unknown_reason: PhysicalUnknownReason.OperationUnknown });
     expect(() => CleanValveReservation.create(input)).toThrow();
   });

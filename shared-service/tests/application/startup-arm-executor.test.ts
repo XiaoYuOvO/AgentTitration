@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, MotionMode, TerminalCode } from "../../../contra
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, JournalEventType, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { StartupArmExecutionCode as Code, StartupArmExecutionStatus as Status } from "../../src/application/tasks/startup-arm-execution.js";
@@ -37,7 +37,7 @@ function expectReservation(env: StartupArmExecutorStore) {
   expect(env.current().task).toEqual(reserve.payload.changes[0].replacement);
   expect(env.current().device).toEqual(reserve.payload.changes[1].replacement);
   expect(env.current().task.value.inflight_unit).toMatchObject({ unit_id: env.request.execution_identity.unit_id });
-  expect(env.current().device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: false } });
+  expect(env.current().device.value.armed).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: false } });
 }
 const syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null,
   message: "Injected startup ARM failure.", write_outcome: WriteOutcome.Uncertain };
@@ -74,7 +74,7 @@ describe("启动ARM端口执行器", () => {
       const after = env.current();
       expect(after.task.value).toMatchObject({ status: TaskStatus.Running, action_index: 0, inflight_unit: null,
         progress: { node_id: req.identity.node_id, stage: StartupStage.Inspect, completed: false, pending_unit_id: null }, budgets: before.task.value.budgets });
-      expect(after.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: PhysicalKnowledge.Known, value: true } });
+      expect(after.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true } });
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(after.inventories).toEqual(before.inventories);
       replay(env, req.task_id, before.device.entity_id, before.inventories.map(item => item.entity_id));
@@ -107,7 +107,7 @@ describe("启动ARM端口执行器", () => {
       await Promise.race([settleEntered.promise, pending.then(result => { throw new Error(`Settle sync unavailable: ${JSON.stringify(result)}`); })]);
       const reserve = records(env).find(record => record.payload.operation === StartupLifecycleOperation.ReserveArm);
       expect(env.current().task).toEqual(reserve.payload.changes[0].replacement); expect(env.current().device).toEqual(reserve.payload.changes[1].replacement);
-      expect(env.current().device.value.armed.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().device.value.armed.knowledge).toBe(StateCertainty.Unknown);
       expect(env.submitted).toHaveLength(1); expect(env.submitted[0]).toMatchObject({ operation_id: original.execution_identity.operation_id,
         reservation_commit_ids: [original.reserve_commit_id], snapshot_refs: snapshots });
       settleRelease.release(); expect((await pending).status).toBe(Status.Succeeded);
@@ -271,7 +271,7 @@ describe("启动ARM端口执行器", () => {
       if (system.operation !== NativeOperation.State || system.result_code === TerminalCode.Rejected || !("state_version" in system.payload)) throw new Error("SYSTEM baseline required.");
       const before = env.current(), inventories = env.input.inventories.map(item => env.writer.readInventory(item.entity_id));
       expect(before.device.value).toMatchObject({ mode: MotionMode.Unarmed, protocol_state_version: system.payload.state_version,
-        armed: { knowledge: PhysicalKnowledge.Known, value: false } });
+        armed: { knowledge: StateCertainty.Known, value: false } });
       const offset = records(env).length, req = startupArmRequest(before.task), actor = new StartupArmExecutor({ ...env.options });
       const result = await actor.execute(req);
       expect(result).toMatchObject({ status: Status.Succeeded, receipt: { storage_epoch: 1 } });
@@ -291,7 +291,7 @@ describe("启动ARM端口执行器", () => {
       expect(after.task.value).toMatchObject({ status: TaskStatus.Running, action_index: 0, inflight_unit: null,
         progress: { stage: StartupStage.Inspect, completed: false, node_id: req.identity.node_id }, budgets: before.task.value.budgets });
       expect(after.device.value).toMatchObject({ mode: MotionMode.Idle, protocol_state_version: terminal.payload.observation.result.payload.state_version,
-        armed: { knowledge: PhysicalKnowledge.Known, value: true, evidence_ids: [terminal.event_id] } });
+        armed: { knowledge: StateCertainty.Known, value: true, evidence_ids: [terminal.event_id] } });
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(env.input.inventories.map(item => env.writer.readInventory(item.entity_id))).toEqual(inventories);
       const inspect = prepareStartupInspectionCommit(after, { ...startupInspectionIdentity(), parent_node_id: req.identity.node_id });

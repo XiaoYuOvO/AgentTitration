@@ -1,10 +1,10 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import type { TitrationInspectionCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationInspectionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { prepareTitrationInspectionCommit } from "../../application/tasks/titration-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";
 
-export function titrationInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: TitrationInspectionCommit): boolean {
+export function titrationInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: TitrationInspectionDraft): boolean {
   const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
   try {

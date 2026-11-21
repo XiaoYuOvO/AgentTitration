@@ -4,11 +4,11 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../../contracts/src/device.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
 import type { Layout } from "../../../../contracts/src/layout.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
 import { ConfigurationBasis, INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
-import type { CandidateResourceConfiguration, ServiceConfig } from "../../../../contracts/src/service-config.js";
+import type { UnverifiedResourceConfiguration, ServiceConfig } from "../../../../contracts/src/service-config.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -35,8 +35,8 @@ export function createInitialRuntimeBundle() {
   const catalog: SourceCatalog = { schema_version: 1, drugs: [], batches: [], sources: [water, uv].map(source_id => ({
     schema_version: 1, source_id, version: 1, kind: SourceContainerKind.Fixed, batch_id: null, grid: null, capacity_ml: null, active: true })) };
   const inventory: InitialInventoryView = { schema_version: 1, inventories: [water, uv].map(source_id => ({
-    source_id, version: 1, knowledge: PhysicalKnowledge.Unknown, remaining: null, reserved: { numerator: "0", denominator: "1" }, basis: null, evidence_ids: [] })) };
-  function resource(name: ReferenceResource): CandidateResourceConfiguration {
+    source_id, version: 1, knowledge: StateCertainty.Unknown, remaining: null, reserved: { numerator: "0", denominator: "1" }, basis: null, evidence_ids: [] })) };
+  function resource(name: ReferenceResource): UnverifiedResourceConfiguration {
     const profile = snapshot.resource_profiles[name];
     return { board: profile.board, channels: [...profile.channels], direction: profile.direction, logic_to_steps: { ...profile.logic_to_steps },
       min_position: null, max_position: null, min_speed: null, max_speed: null, max_delta: null, operation_timeout_ms: null,

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
-import { AddBatchFinishCommitSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddBatchFinishCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddBatchFinishDraftSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddBatchFinishDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -14,22 +14,22 @@ import { addBatchFinishRuntime as setup } from "../fixtures/add-batch-finish.js"
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-const validDraft = createValidator(AddBatchFinishCommitSchema, true);
+const validDraft = createValidator(AddBatchFinishDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) }; }
-function draft(env: Runtime): AddBatchFinishCommit {
+function draft(env: Runtime): AddBatchFinishDraft {
   const input = env.current(), parent = input.task.value.progress;
   if (parent?.action !== ActionType.Add || parent.completed || !parent.transfer_progress) throw new Error("Completed add batch required.");
   return prepareAddBatchFinishCommit(input, { parent_node_id: parent.node_id, transfer_node_id: parent.transfer_progress.node_id,
     clean_node_id: randomUUID(), operation_id: randomUUID(), commit_id: randomUUID(), correlation: {} });
 }
-function progress(candidate: AddBatchFinishCommit) { const value = candidate.changes[0].replacement.value.progress; if (value?.action !== ActionType.Add || value.completed) throw new Error("Post-clean required."); return value; }
+function progress(candidate: AddBatchFinishDraft) { const value = candidate.changes[0].replacement.value.progress; if (value?.action !== ActionType.Add || value.completed) throw new Error("Post-clean required."); return value; }
 function replay(env: Runtime) {
   const source = new SimulationJournalReplay(2);
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   const current = views(env); expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
 }
-function rejectReplay(env: Runtime, candidate: AddBatchFinishCommit) {
+function rejectReplay(env: Runtime, candidate: AddBatchFinishDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -66,10 +66,10 @@ describe("添加首次排液批次收尾提交与重放", () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const mutate of [(value: AddBatchFinishCommit) => Reflect.set(progress(value), "stage", AddStage.Source),
-        (value: AddBatchFinishCommit) => Reflect.set(progress(value).clean_progress!, "cycle_count", 3),
-        (value: AddBatchFinishCommit) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-        (value: AddBatchFinishCommit) => { const source = progress(value).dependency_versions.sources[0]!; return Reflect.set(source, "inventory_version", source.inventory_version + 1); }]) {
+      for (const mutate of [(value: AddBatchFinishDraft) => Reflect.set(progress(value), "stage", AddStage.Source),
+        (value: AddBatchFinishDraft) => Reflect.set(progress(value).clean_progress!, "cycle_count", 3),
+        (value: AddBatchFinishDraft) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
+        (value: AddBatchFinishDraft) => { const source = progress(value).dependency_versions.sources[0]!; return Reflect.set(source, "inventory_version", source.inventory_version + 1); }]) {
         const forged = structuredClone(candidate); expect(mutate(forged)).toBe(true); expect(validDraft(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
       }

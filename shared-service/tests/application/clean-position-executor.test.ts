@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -147,7 +147,7 @@ describe("前置清洗定位发送执行器", () => {
       await env.advance(); env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Settle) env.files.syncFault = {
         operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected settlement failure.", write_outcome: WriteOutcome.Uncertain }; };
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
-      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }
   });

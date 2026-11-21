@@ -3,17 +3,17 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../contracts/src/task-state.js";
-import type { WaitTaskControlOperation } from "../../../../contracts/src/wait-task-control.js";
+import type { TaskControlOperation } from "../../../../contracts/src/task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "./local-task-context.js";
 import { nextPositionVersion } from "./position-transition-support.js";
 
-type Operation = Extract<LocalTaskOperation, { kind: WaitTaskControlOperation }>;
-type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+type Operation = Extract<LocalTaskOperation, { kind: TaskControlOperation }>;
+type Control = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 type Identity = Readonly<{ commit_id: string; now_ms: number; correlation: Correlation & { operation_id: string } }>;
 export type DeviceBoundary = Readonly<{ action: ActionType; unit(task: SimulationTaskEntity): { unit_id: string } | null;
   paused(task: SimulationTaskEntity): boolean; idle?(task: SimulationTaskEntity): boolean }>;
@@ -42,8 +42,8 @@ export function deviceBoundarySettlement(reserved: SimulationTaskEntity, current
   if (status === TaskStatus.Cancelling && sameValue(current, update(reserved, updated_at, status, null))) return TaskStatus.Cancelled;
   return null;
 }
-type OperationOf<K extends WaitTaskControlOperation> = Extract<Operation, { kind: K }>;
-abstract class BoundaryControl<K extends WaitTaskControlOperation> {
+type OperationOf<K extends TaskControlOperation> = Extract<Operation, { kind: K }>;
+abstract class BoundaryControl<K extends TaskControlOperation> {
   abstract apply(scope: DeviceBoundary, task: SimulationTaskEntity, now: string, action_id: string, operation: OperationOf<K>): SimulationTaskEntity;
 }
 class PauseBoundary extends BoundaryControl<TaskCommitOperation.Pause> {
@@ -67,10 +67,10 @@ class CancelBoundary extends BoundaryControl<TaskCommitOperation.Cancel> {
     return update(task, now, TaskStatus.Cancelling, null);
   }
 }
-const handlers: { readonly [K in WaitTaskControlOperation]: BoundaryControl<K> } = Object.freeze({
+const handlers: { readonly [K in TaskControlOperation]: BoundaryControl<K> } = Object.freeze({
   [TaskCommitOperation.Pause]: new PauseBoundary(), [TaskCommitOperation.Resume]: new ResumeBoundary(), [TaskCommitOperation.Cancel]: new CancelBoundary(),
 });
-function dispatch<K extends WaitTaskControlOperation>(kind: K, scope: DeviceBoundary, task: SimulationTaskEntity, now: string, action_id: string, operation: OperationOf<K>) {
+function dispatch<K extends TaskControlOperation>(kind: K, scope: DeviceBoundary, task: SimulationTaskEntity, now: string, action_id: string, operation: OperationOf<K>) {
   return handlers[kind].apply(scope, task, now, action_id, operation);
 }
 export function deviceBoundaryControl(scope: DeviceBoundary) {

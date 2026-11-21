@@ -4,7 +4,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind, LiquidPathEffect } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
@@ -35,7 +35,7 @@ describe("前置清洗定位两实体候选", () => {
     expect(task.replacement).toMatchObject({ version: 2, value: { task_version: 2, progress_seq: 1, inflight_unit: unit,
       progress: { node_index: 1, pending_unit_id: identity.unit_id, clean_progress: { stage, pending_unit_id: identity.unit_id } } } });
     for (const axis of reservation.resources) {
-      expect(device.replacement.value.resources[axis].position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
+      expect(device.replacement.value.resources[axis].position).toMatchObject({ knowledge: StateCertainty.Unknown,
         unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: input.device.value.resources[axis].position.value } });
     }
     const result = reservation.settle(current(input, reservation), binding, saved(reservation), fixtureId(1100));
@@ -56,7 +56,7 @@ describe("前置清洗定位两实体候选", () => {
   });
   it("停止未知时的 MZ0 成功建立停止依据", () => {
     const base = fixture(CleanStage.Lift), axis = base.device.value.resources.Z;
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     const input: ActionContext = { ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       Z: { ...axis, position: { ...axis.position, value: 0 }, stopped: createActionContext().device.value.resources.Z.stopped } } } } };
     const reservation = CleanPositionReservation.create(input), good = saved(reservation), observation = good.fact.observation;
@@ -64,12 +64,12 @@ describe("前置清洗定位两实体候选", () => {
     const result = reservation.settle(current(input, reservation), binding, { ...good, fact: { ...good.fact,
       observation: { ...observation, result: { ...observation.result, effect: Effect.None } } } }, fixtureId(1100));
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: 0 } });
-    expect(result.changes[1].replacement.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+    expect(result.changes[1].replacement.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
   });
   it("advance 和缺少执行身份均不创建预留", () => {
     expectCode(() => CleanPositionReservation.create(fixture()), Code.PreconditionFailed);
     const base = fixture(CleanStage.Lift), z = base.device.value.resources.Z;
-    if (z.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (z.position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     const atHeight: ActionContext = { ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       Z: { ...z, position: { ...z.position, value: 0 } } } } } };
     expect(nextPreCleanPosition(atHeight).kind).toBe(TransferPositionDecisionKind.Advance);
@@ -109,7 +109,7 @@ describe("前置清洗定位两实体候选", () => {
     const input = fixture(CleanStage.Lift), reservation = CleanPositionReservation.create(input), state = current(input, reservation), good = saved(reservation);
     expectCode(() => reservation.settle({ ...state, task: { ...state.task, version: state.task.version + 1 } }, binding, good, fixtureId(1100)), Code.InvalidState);
     const position = input.device.value.resources.Z.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     Reflect.set(position, "value", 999);
     const result = reservation.settle(state, binding, good, fixtureId(1100));
     expect(result.changes[1].replacement.value.resources.Z.position.value).toBe(0);

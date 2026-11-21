@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit } from "../../../../contracts/src/device-state-commit.js";
+import type { DeviceStateDraft } from "../../../../contracts/src/device-state-commit.js";
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -63,7 +63,7 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
       && candidate.draft.payload.observed_communication_generation === draft.correlation.communication_generation && candidate.draft.payload.pico_request_id === draft.correlation.pico_request_id
       && candidate.receipt.record_seq > intent.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq);
     if (!registration) return false;
-    const deviceDraft: DeviceStateCommit = { event_type: JournalEventType.DeviceStateCommitted, commit_id: draft.commit_id,
+    const deviceDraft: DeviceStateDraft = { event_type: JournalEventType.DeviceStateCommitted, commit_id: draft.commit_id,
       correlation: { operation_id: draft.correlation.operation_id, communication_generation: draft.correlation.communication_generation, pico_request_id: draft.correlation.pico_request_id },
       input_event_ids: draft.input_event_ids, settlement_keys: [], changes: [draft.changes[1]], payload: { operation: DeviceStateOperation.Observe,
         mock: true, resource: draft.payload.resource, service_instance_id: draft.payload.service_instance_id, communication_generation: draft.payload.communication_generation } };

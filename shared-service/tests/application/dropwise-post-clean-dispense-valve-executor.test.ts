@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -53,7 +53,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
     clean_progress: { stage: CleanStage.DispenseValve, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: expect.any(String) } } });
   const unit = after.task.value.inflight_unit!, parent = dropwiseParent(after);
   expect(parent.pending_unit_id).toBe(unit.unit_id); expect(parent.clean_progress?.pending_unit_id).toBe(unit.unit_id);
-  expect(after.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(parent.dependency_versions.sources).toEqual(dropwiseParent(before).dependency_versions.sources);
   expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
   expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.inventories).toEqual(before.inventories);
@@ -69,13 +69,13 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
     try {
       await env.pauseHeartbeat(); const before = views(env), configuration = before.task.value.snapshot.actions.post_clean;
       const actor = new DropwisePostCleanDispenseValveExecutor(env.options), submit = vi.spyOn(env.port, "submit");
-      expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 23 });
+      expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: 23 });
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(before.task.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null } });
       expect(before.task.value.budgets).toMatchObject([{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }]); expect(env.options.now()).toBe(env.deadline);
       const source = before.inventories.find(entry => entry.entity_id === before.task.value.snapshot.bindings.syringe_clean);
       if (!source) throw new Error("Clean inventory required.");
-      expect(before.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+      expect(before.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
         value: { source_id: source.value.source_id, batch_id: source.value.batch_id, volume_nl: { numerator: "5000000", denominator: "1" } } });
       expect(dropwiseParent(before).dependency_versions.sources).toMatchObject([{ source_id: source.value.source_id, inventory_id: source.entity_id, inventory_version: source.version }]);
       expect((await actor.execute(env.request())).status).toBe(Status.Succeeded);
@@ -179,7 +179,7 @@ describe("滴加后置清洗首次排液阀发送与重放", () => {
         pending_unit_id: request.execution_identity.unit_id, clean_progress: { stage: CleanStage.DispenseValve, pending_unit_id: request.execution_identity.unit_id } } });
       expect(task?.value.budgets).toEqual(before.task.value.budgets); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
       const contents = before.device.value.liquid_path.syringe_contents;
-      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, value: null,
+      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, value: null,
         unknown_reason: PhysicalUnknownReason.RecoveryRequired, candidate: { value: contents.value, basis: contents.basis,
           evidence_ids: contents.evidence_ids, device_state_version: contents.device_state_version } });
       for (const inventory of before.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);

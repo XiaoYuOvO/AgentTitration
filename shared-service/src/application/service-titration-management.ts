@@ -11,7 +11,7 @@ import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../..
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationResumeInputSchema } from "../../../contracts/src/vision-window-commit.js";
 import type { ResumeVisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
-import type { WaitTaskControlView } from "../../../contracts/src/wait-task-control.js";
+import type { TaskControlView } from "../../../contracts/src/task-control.js";
 import { sameValue } from "../domain/collections.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, SerialCoordinator } from "../ports/admission.js";
@@ -28,7 +28,7 @@ const validateRevision = createValidator(TitrationBudgetManagementInputSchema);
 const validateResume = createValidator(TitrationResumeInputSchema);
 const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const rejected = (failure: ApiError) => ({ status: AdmissionStatus.Rejected, request_registered: false, error: failure } as const);
-function taskView({ value }: SimulationTaskEntity): AdmissionExecution<WaitTaskControlView> {
+function taskView({ value }: SimulationTaskEntity): AdmissionExecution<TaskControlView> {
   const { task_id, task_version, plan_revision, progress_seq, status } = value;
   return { status: RequestStatus.Succeeded, task_id, result: { task_id, task_version, plan_revision, progress_seq, status }, error: null };
 }
@@ -43,7 +43,7 @@ class ManagementError extends Error { constructor(readonly failure: ApiError) { 
 function requireManagement(condition: boolean, code: ApiErrorCode, message: string): asserts condition {
   if (!condition) throw new ManagementError(error(code, message));
 }
-function executionError(task_id: string, status: RequestStatus.Failed | RequestStatus.Unknown, failure: ApiError): AdmissionExecution<WaitTaskControlView> {
+function executionError(task_id: string, status: RequestStatus.Failed | RequestStatus.Unknown, failure: ApiError): AdmissionExecution<TaskControlView> {
   return { status, task_id, result: null, error: failure };
 }
 
@@ -136,9 +136,9 @@ export class ServiceTitrationManagement {
     return task;
   }
   private admit<Input extends TitrationResumeInput>(context: RequestContext, operation: TitrationManagementOperation, input: Input,
-    prepare: (task: SimulationTaskEntity) => () => Promise<AdmissionExecution<WaitTaskControlView>>) {
-    let execute: (() => Promise<AdmissionExecution<WaitTaskControlView>>) | undefined;
-    return this.serial.run(() => this.options.admission.admit<WaitTaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
+    prepare: (task: SimulationTaskEntity) => () => Promise<AdmissionExecution<TaskControlView>>) {
+    let execute: (() => Promise<AdmissionExecution<TaskControlView>>) | undefined;
+    return this.serial.run(() => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
       validateCurrentIdentity: principal => this.permission(principal),
       check: () => {
         try { execute = prepare(this.paused(input)); return null; }

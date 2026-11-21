@@ -90,7 +90,7 @@ class RuntimeJournalRecovery {
   private async commit(writer: JournalWriter, publication: PublicationView): Promise<DurableReceipt> {
     this.phase = RuntimeRecoveryPhase.Maintenance;
     for (const evidence of publication.generation.source_evidence) {
-      const saved = await writer.recordTailIsolation(evidence.evidence_id);
+      const saved = await writer.recordTailQuarantine(evidence.evidence_id);
       if (saved.status !== WriteStatus.Durable) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.WriteFailed, { write_result: saved });
     }
     this.phase = RuntimeRecoveryPhase.Commit;

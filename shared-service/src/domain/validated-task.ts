@@ -1,14 +1,13 @@
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import type { FixedPlan, SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
-import { TaskRuntimeEntitySchema } from "../../../contracts/src/task-runtime-schema.js";
+import type { TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "./collections.js";
 import { resolveTransferPosition } from "./transfer-location.js";
 import type { ResolvedTransferPosition } from "./transfer-location.js";
 
 const validateTask = createValidator(SimulationTaskEntitySchema);
-const validateCurrent = createValidator(TaskRuntimeEntitySchema);
 type FixedTaskData = Readonly<{
   task_id: string; plan: FixedPlan; snapshot: SimulationSnapshot; action_ids: readonly string[];
 }>;
@@ -30,10 +29,10 @@ export class ValidatedTaskDefinition {
   get snapshot(): SimulationSnapshot { return this.fixed.snapshot; }
   get action_ids(): readonly string[] { return this.fixed.action_ids; }
 
-  resolvePosition(request: unknown): ResolvedTransferPosition { return resolveTransferPosition(this.snapshot, request); }
+  resolvePosition(request: TransferPositionRequest): ResolvedTransferPosition { return resolveTransferPosition(this.snapshot, request); }
 
   current(entity: unknown): SimulationTaskEntity | undefined {
-    const checked = validateCurrent(entity);
+    const checked = validateTask(entity);
     if (!checked.valid) return undefined;
     const value = checked.value.value;
     if (checked.value.entity_id !== this.task_id || value.task_id !== this.task_id

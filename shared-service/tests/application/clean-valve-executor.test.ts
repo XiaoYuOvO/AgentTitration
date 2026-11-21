@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -68,7 +68,7 @@ describe("前置清洗取液阀发送执行器", () => {
         clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: null, cycle_index: 0 } });
       expect(after.task.value.inflight_unit).toBeNull(); expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, []));
       expect(after.device.value.liquid_path.valve).toMatchObject({ valve_version: before.device.value.liquid_path.valve.valve_version! + 2,
-        output_us: { knowledge: PhysicalKnowledge.Known, value: fixed.intake_us } });
+        output_us: { knowledge: StateCertainty.Known, value: fixed.intake_us } });
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device.value.resources).toEqual(before.device.value.resources);
       expect(env.input.inventories.map(inventory => env.writer.readInventory(inventory.entity_id))).toEqual(env.input.inventories);
@@ -96,7 +96,7 @@ describe("前置清洗取液阀发送执行器", () => {
   it("加水和清洗固定入口双向拒绝另一类有效阀任务", async () => {
     const clean = await setup(), seed = createWaterValveContext(), z = seed.device.value.resources.Z.position;
     try {
-      if (z.knowledge !== PhysicalKnowledge.Known) throw new Error("Known target depth required.");
+      if (z.knowledge !== StateCertainty.Known) throw new Error("Known target depth required.");
       const water = await waterPositionRuntime(true, { prepare_valve: true, target_xy: true, z: z.value }, seed);
       try {
         const task = water.current().task, progress = task.value.progress;
@@ -145,7 +145,7 @@ describe("前置清洗取液阀发送执行器", () => {
         recordRegistered(...args) { env.files.syncFault = fault; return env.policy.recordRegistered(...args); }, recordObservation: env.policy.recordObservation.bind(env.policy) } });
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.RegistrationNotDurable });
       expect(env.policy.unpersistedEvidence().some(item => "event_type" in item && item.event_type === JournalEventType.DeviceObservation && item.payload.observation.kind === ObservationKind.Terminal)).toBe(true);
-      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }
   }, 30000);
@@ -166,7 +166,7 @@ describe("前置清洗取液阀发送执行器", () => {
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Settle) env.files.syncFault = fault; };
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.SettleNotDurable });
       expect(env.current().task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.IntakeValve, pending_unit_id: expect.any(String) } });
-      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }
   }, 30000);

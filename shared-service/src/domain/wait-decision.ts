@@ -48,7 +48,7 @@ export function decideWait(
   }
   const next_progress = { ...progress, node_index: progress.node_index + 1, stage: WaitStage.Done as const, completed: true as const };
   return {
-    schema_version: 1, kind: ActionDecisionKind.Done, next_progress,
+    schema_version: 1, kind: ActionDecisionKind.Done,
     result: { schema_version: 1, completed_at: new Date(now_ms).toISOString(), progress: next_progress, evidence_ids: [] },
   };
 }

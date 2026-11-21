@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
@@ -95,7 +95,7 @@ describe("清洗取液泵三实体提交", () => {
     const env = await reserved(true), draft = await settlement(env); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
     const after = env.current(); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", pending_unit_id: null,
       clean_progress: { stage: CleanStage.Settle, pending_unit_id: null, deadline_at: "1970-01-01T00:00:04.500Z" } } });
-    expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, skip_basis: null,
+    expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, skip_basis: null,
       syringe_contents: { value: { volume_nl: { numerator: "5000000", denominator: "1" }, source_id: fixtureId(43) } } });
     expect(after.inventory.value).toMatchObject({ remaining: { numerator: "1", denominator: "3" }, reserved: { numerator: "1", denominator: "3" } });
     expect(after.task.value.progress?.dependency_versions).toMatchObject({ device_state_version: after.device.value.device_state_version,
@@ -158,7 +158,7 @@ describe("清洗取液泵三实体提交", () => {
       storage_epoch: 2, service_instance_id: fixtureId(3193), segment_id: fixtureId(3194), enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(3195), commit_id: fixtureId(3196), operation_id: fixtureId(3197), now_ms: 5000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: env.correlation.operation_id } });
-    expect(writer.readInventory(env.current().inventory.entity_id)?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, remaining: null,
+    expect(writer.readInventory(env.current().inventory.entity_id)?.value).toMatchObject({ knowledge: StateCertainty.Unknown, remaining: null,
       reserved: env.current().inventory.value.reserved, unresolved_effects: [env.correlation.operation_id] });
     const before = [writer.readTask(env.input.task.entity_id), writer.readDevice(env.input.device.entity_id), writer.readInventory(env.current().inventory.entity_id)], bytes = Buffer.from(files.bytes);
     expect((await writer.commit(draft)).status).toBe(WriteStatus.Rejected);

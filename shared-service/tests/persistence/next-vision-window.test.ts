@@ -8,7 +8,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { CommitResult } from "../../../contracts/src/journal.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -22,9 +22,9 @@ import { TitrationConclusion } from "../../../contracts/src/titration-progress.j
 import type { SavedTitrationSegment } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
-import { NextVisionWindowCommitSchema, NextVisionWindowRecordSchema, ResumeVisionWindowRecordSchema, VisionContextOperation, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
+import { NextVisionWindowDraftSchema, NextVisionWindowRecordSchema, ResumeVisionWindowRecordSchema, VisionContextOperation, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
 import { TitrationDoseDriver, TitrationDoseStatus } from "../../src/application/tasks/titration-dose-driver.js";
-import type { NextVisionWindowCommit, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
+import type { NextVisionWindowDraft, VisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import { prepareNextVisionWindowCommit } from "../../src/application/tasks/prepare-next-vision-window.js";
 import { prepareTitrationFinalReview } from "../../src/application/tasks/prepare-titration-final-review.js";
 import { prepareFinalReviewResolution } from "../../src/application/tasks/resolve-titration-final-review.js";
@@ -48,7 +48,7 @@ import { rehashVisionWindowRecord, visionWindowBlockingFact } from "../fixtures/
 
 type Runtime = Awaited<ReturnType<typeof titrationSegmentRuntime>>;
 type Chain = Readonly<{ first_input: TitrationSegmentExecutionRequest; first_bytes: Buffer; first_segment: SavedTitrationSegment;
-  next_bytes: Buffer; next_draft: NextVisionWindowCommit; identity: VisionWindowIdentity }>;
+  next_bytes: Buffer; next_draft: NextVisionWindowDraft; identity: VisionWindowIdentity }>;
 const runtimes: Runtime[] = [], chains: Chain[] = [];
 let nextId = 90000;
 function id(): string { return fixtureId(nextId++); }
@@ -59,9 +59,9 @@ function currentRequest(env: VisionObservationJournal): TitrationSegmentExecutio
   const { task } = env.current(), parent = segmentParent({ task }), action = task.value.plan.move_list[task.value.action_index];
   const window = env.writer.readLatestVisionWindow(task.entity_id);
   if (!window || action?.action !== ActionType.Titrate) throw new Error("Current titration plan and private window required.");
-  return { request: { service_instance_id: window.draft.payload.binding.service_instance_id, request_id: id(), task_id: task.entity_id,
+  return { request: { service_instance_id: window.commit.payload.binding.service_instance_id, request_id: id(), task_id: task.entity_id,
     action_id: task.value.action_ids[task.value.action_index]!, vision_session_id: parent.vision_session_id,
-    plan_revision: task.value.plan_revision, dose_epoch: window.draft.payload.dose_epoch, logical_operation_id: id(), volume_ml: 0.0001 },
+    plan_revision: task.value.plan_revision, dose_epoch: window.commit.payload.dose_epoch, logical_operation_id: id(), volume_ml: 0.0001 },
     execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() };
 }
 function recordAt(env: VisionObservationJournal, record_seq: number) {
@@ -158,7 +158,7 @@ async function verifyBudgetResume(env: Runtime) {
 }
 async function verifyEndpointLift(env: Runtime) {
   const before = visionObservationViews(env), parent = segmentParent(before), z = before.device.value.resources.Z.position;
-  if (z.knowledge !== PhysicalKnowledge.Known) throw new Error("Known target depth required.");
+  if (z.knowledge !== StateCertainty.Known) throw new Error("Known target depth required.");
   expect(z.value).not.toBe(0);
   const operation_id = id(), node_id = parent.node_id, now_ms = identity(env).now_ms;
   const atZero = structuredClone(before.device);
@@ -173,8 +173,8 @@ async function verifyEndpointLift(env: Runtime) {
   expect(result, JSON.stringify(result)).toMatchObject({ status: WaterPositionExecutionStatus.Succeeded });
   const after = visionObservationViews(env);
   expect(segmentParent(after)).toMatchObject({ stage: TitrationStage.PostClean, transfer_progress: null, endpoint: parent.endpoint });
-  expect(after.device.value.resources.Z).toMatchObject({ position: { knowledge: PhysicalKnowledge.Known, value: 0 },
-    stopped: { knowledge: PhysicalKnowledge.Known, value: true } });
+  expect(after.device.value.resources.Z).toMatchObject({ position: { knowledge: StateCertainty.Known, value: 0 },
+    stopped: { knowledge: StateCertainty.Known, value: true } });
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(after.inventories).toEqual(before.inventories);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
@@ -184,7 +184,7 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
   const before = visionObservationViews(env), eventId = saved.receipt.event_id;
   const input = { commit_id: id(), operation_id: id(), pause_id: id(), now_ms: identity(env).now_ms };
   const uncertain = structuredClone(before.device), stopped = uncertain.value.resources.SYRINGE.stopped;
-  Reflect.set(uncertain.value.resources.SYRINGE, "stopped", { ...stopped, knowledge: PhysicalKnowledge.Unknown,
+  Reflect.set(uncertain.value.resources.SYRINGE, "stopped", { ...stopped, knowledge: StateCertainty.Unknown,
     value: null, basis: null, candidate: null, unknown_reason: PhysicalUnknownReason.CommunicationLost });
   const locked = prepareTitrationResidue({ task: before.task, device: uncertain }, saved, input);
   expect(locked.changes[0].replacement.value.pause).toMatchObject({ reason: PauseReason.DeviceUnknown, locked: true });
@@ -293,14 +293,14 @@ describe("后续机械就绪窗口与连续加液段", () => {
     const calls = env.files.calls.length, opened = await env.writer.openNextVisionWindow(env.session, env.binding_id, first.request.request_id, nextIdentity);
     if (opened.status !== WriteStatus.Durable) throw new Error("Durable subsequent window required.");
     expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
-    expect(env.writer.readVisionWindow(nextIdentity.commit_id)).toEqual({ draft: candidate, receipt: opened.receipt });
+    expect(env.writer.readVisionWindow(nextIdentity.commit_id)).toEqual({ commit: candidate, receipt: opened.receipt });
     expect(candidate.payload).toMatchObject({ operation: VisionContextOperation.NextWindow, action_result: null,
       segment_request_id: first.request.request_id, settlement_event_id: saved.settle.receipt.event_id, dose_epoch: nextIdentity.dose_epoch,
-      binding: { ...env.window.draft.payload.binding, task_version: settled.task.value.task_version,
+      binding: { ...env.window.commit.payload.binding, task_version: settled.task.value.task_version,
         device_version: settled.device.version, progress_seq: settled.task.value.progress_seq } });
     expect(candidate.input_event_ids).toEqual([saved.settle.receipt.event_id]);
     expect(candidate.settlement_keys).toEqual([`vision/settlement/${saved.settle.receipt.event_id}/open_window`]);
-    expect(candidate.payload.dose_epoch).not.toBe(env.window.draft.payload.dose_epoch);
+    expect(candidate.payload.dose_epoch).not.toBe(env.window.commit.payload.dose_epoch);
     expect(visionObservationViews(env)).toEqual({ ...settled, task: candidate.changes[0].replacement });
     const next_bytes = Buffer.from(env.files.bytes), closedCalls = env.files.calls.length;
     chains[Number(completed)] = { first_input: first, first_bytes, first_segment: saved, next_bytes, next_draft: candidate, identity: nextIdentity };
@@ -323,17 +323,17 @@ describe("后续机械就绪窗口与连续加液段", () => {
     expect(parent.dependency_versions.sources).toHaveLength(completed ? 1 : 0);
     expect(current.task.value.inflight_unit).toBeNull(); expect(current.inventories).toEqual(before.inventories);
     const position = before.device.value.resources.SYRINGE.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Original known syringe position required.");
-    expect(current.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: position.value - 8 });
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Original known syringe position required.");
+    expect(current.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: position.value - 8 });
     const originalContents = before.device.value.liquid_path.syringe_contents, contents = current.device.value.liquid_path.syringe_contents;
-    if (originalContents.knowledge !== PhysicalKnowledge.Known || contents.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe contents required.");
+    if (originalContents.knowledge !== StateCertainty.Known || contents.knowledge !== StateCertainty.Known) throw new Error("Known syringe contents required.");
     const originalVolume = originalContents.value.volume_nl, remaining = contents.value.volume_nl;
     expect(BigInt(remaining.numerator) * BigInt(originalVolume.denominator)).toBe(
       (BigInt(originalVolume.numerator) - 200n * BigInt(originalVolume.denominator)) * BigInt(remaining.denominator));
     expect(contents.value.source_id).toBe(originalContents.value.source_id); expect(contents.value.batch_id).toBe(originalContents.value.batch_id);
-    expect(secondSaved?.reserve.draft.payload.binding).toEqual(candidate.payload.binding);
-    expect(secondSaved?.reserve.draft.payload.window_commit_id).toBe(nextIdentity.commit_id);
-    expect(env.session.connectedBinding(env.binding_id)).toEqual(env.window.draft.payload.binding);
+    expect(secondSaved?.reserve.commit.payload.binding).toEqual(candidate.payload.binding);
+    expect(secondSaved?.reserve.commit.payload.window_commit_id).toBe(nextIdentity.commit_id);
+    expect(env.session.connectedBinding(env.binding_id)).toEqual(env.window.commit.payload.binding);
     const afterBytes = Buffer.from(env.files.bytes), afterCalls = env.files.calls.length;
     expect(await actor.execute(env.session, env.binding_id, first)).toEqual(firstResult);
     expect(await actor.execute(env.session, env.binding_id, second)).toEqual(secondResult);
@@ -345,14 +345,14 @@ describe("后续机械就绪窗口与连续加液段", () => {
     const replay = expectReplay(env);
     expect(replay.readTitrationSegment(first.request.request_id)).toEqual(saved);
     expect(replay.readTitrationSegment(second.request.request_id)).toEqual(secondSaved);
-    expect(replay.readLatestVisionWindow(current.task.entity_id)).toEqual({ draft: candidate, receipt: opened.receipt });
+    expect(replay.readLatestVisionWindow(current.task.entity_id)).toEqual({ commit: candidate, receipt: opened.receipt });
   }, 60000);
 
   it("纯候选仅推进任务版本、进度与窗口，当前实体或原段不匹配时拒绝", async () => {
     const env = await settledPrefix(), before = visionObservationViews(env), nextIdentity = identity(env);
     try {
       const draft = prepareNextVisionWindowCommit(env.current(), env.saved, nextIdentity), parent = segmentParent(before), replacement = draft.changes[0].replacement;
-      expect(createValidator(NextVisionWindowCommitSchema)(draft).valid).toBe(true);
+      expect(createValidator(NextVisionWindowDraftSchema)(draft).valid).toBe(true);
       expect(draft.changes).toHaveLength(1); expect(draft.changes[0].expected_version).toBe(before.task.version);
       expect(replacement).toEqual({ ...before.task, version: before.task.version + 1, value: { ...before.task.value,
         task_version: before.task.value.task_version + 1, progress_seq: before.task.value.progress_seq + 1,
@@ -364,7 +364,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       expect(() => prepareNextVisionWindowCommit({ ...env.current(), device: { ...before.device, version: before.device.version + 1 } }, env.saved, nextIdentity)).toThrow();
       expect(() => prepareNextVisionWindowCommit(env.current(), { ...env.saved, settle: null }, nextIdentity)).toThrow();
       const stale = structuredClone(env.saved);
-      Reflect.set(stale.settle!.draft.changes[0].replacement.value, "plan_revision", before.task.value.plan_revision + 1);
+      Reflect.set(stale.settle!.commit.changes[0].replacement.value, "plan_revision", before.task.value.plan_revision + 1);
       expect(() => prepareNextVisionWindowCommit(env.current(), stale, nextIdentity)).toThrow();
     } finally { env.session.release(env.binding_id); }
   });
@@ -389,17 +389,17 @@ describe("后续机械就绪窗口与连续加液段", () => {
     const env = await settledPrefix(), nextIdentity = identity(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     const draft = prepareNextVisionWindowCommit(env.current(), env.saved, nextIdentity), request_id = chains[0]!.first_input.request.request_id;
     try {
-      expect(createValidator(NextVisionWindowCommitSchema)(draft).valid).toBe(true);
+      expect(createValidator(NextVisionWindowDraftSchema)(draft).valid).toBe(true);
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
-      const forged = Object.setPrototypeOf({ connectedBinding: () => env.saved.reserve.draft.payload.binding }, TitrationVisionSession.prototype);
+      const forged = Object.setPrototypeOf({ connectedBinding: () => env.saved.reserve.commit.payload.binding }, TitrationVisionSession.prototype);
       const idle = createVisionObservationSession(env);
-      Reflect.set(idle.session, "connectedBinding", () => env.saved.reserve.draft.payload.binding);
+      Reflect.set(idle.session, "connectedBinding", () => env.saved.reserve.commit.payload.binding);
       for (const session of [draft, env.saved, forged, idle.session])
         expect((await env.writer.openNextVisionWindow(session as TitrationVisionSession, env.binding_id, request_id, nextIdentity)).status).toBe(WriteStatus.Rejected);
       const copy = env.writer.readTitrationSegment(request_id)!;
-      Reflect.set(copy.settle!.receipt, "event_id", id()); Reflect.set(copy.reserve.draft.payload.binding, "project_hash", "f".repeat(64));
+      Reflect.set(copy.settle!.receipt, "event_id", id()); Reflect.set(copy.reserve.commit.payload.binding, "project_hash", "f".repeat(64));
       expect(env.writer.readTitrationSegment(request_id)).toEqual(env.saved);
-      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.saved.reserve.draft.payload.binding);
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.saved.reserve.commit.payload.binding);
       expect((await env.writer.openNextVisionWindow(env.session, env.binding_id, request_id, nextIdentity)).status).toBe(WriteStatus.Rejected);
       env.session.release(env.binding_id);
       expect((await env.writer.openNextVisionWindow(env.session, env.binding_id, request_id, nextIdentity)).status).toBe(WriteStatus.Rejected);
@@ -490,7 +490,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       const input = { commit_id: id(), operation_id: id(), final_review_id: review.final_review_id, outcome,
         pause_id: outcome === FinalReviewOutcome.Completed ? null : id(), now_ms: timeout ? deadline : deadline - 1 };
       const resolve = () => env.writer.resolveTitrationFinalReview(env.session, env.binding_id, started.receipt.event_id, input);
-      const saved = { draft: start, receipt: started.receipt }, draft = prepareFinalReviewResolution(before.task, saved, input);
+      const saved = { commit: start, receipt: started.receipt }, draft = prepareFinalReviewResolution(before.task, saved, input);
       expect(() => prepareFinalReviewResolution(before.task, saved, { ...input, now_ms: timeout ? deadline - 1 : deadline })).toThrow();
       if (!timeout) {
         expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
@@ -522,7 +522,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       const altered = structuredClone(record.value);
       Reflect.set(altered.payload, "start_event_id", id());
       expect(() => replayVisionObservation(env, resolution.prefix).consumeLine(rehashVisionWindowRecord(altered), env.segment)).toThrow();
-      if (outcome === FinalReviewOutcome.Completed) await verifyResidue(env, { draft, receipt: result.receipt }, remaining === "1150");
+      if (outcome === FinalReviewOutcome.Completed) await verifyResidue(env, { commit: draft, receipt: result.receipt }, remaining === "1150");
       if (heartbeat) {
         await verifyBudgetRevision(env);
         await verifyBudgetResume(env);
@@ -586,7 +586,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       record => { Reflect.set(record.payload.binding, "task_version", record.payload.binding.task_version + 1); },
       record => { Reflect.set(record.payload.binding, "connection_id", id()); },
       record => { Reflect.set(record.payload.changes[0].replacement.value.budgets[0]!, "used_steps", "5"); },
-      record => { Reflect.set(record.payload, "dose_epoch", env.window.draft.payload.dose_epoch); },
+      record => { Reflect.set(record.payload, "dose_epoch", env.window.commit.payload.dose_epoch); },
     ];
     for (const edit of edits) {
       const record = structuredClone(template); edit(record); const altered = rehashVisionWindowRecord(record);
@@ -615,7 +615,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
     expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: before.value.budgets,
       progress: { ...before.value.progress, dose_epoch: null }, inflight_unit: null });
     expect(task.value.budgets[0]).toMatchObject({ used_steps: "4", reserved_steps: "0" });
-    expect(writer.readVisionWindow(env.window.draft.commit_id)).toEqual(source.readVisionWindow(env.window.draft.commit_id));
+    expect(writer.readVisionWindow(env.window.commit.commit_id)).toEqual(source.readVisionWindow(env.window.commit.commit_id));
     expect(writer.readLatestVisionWindow(before.entity_id)).toEqual(saved); expect(writer.readTitrationSegment(chain.first_input.request.request_id)).toEqual(first);
     expect(() => prepareNextVisionWindowCommit({ task, device }, chain.first_segment, chain.identity)).toThrow();
     expect((await writer.openNextVisionWindow(env.session, env.binding_id, chain.first_input.request.request_id, chain.identity)).status).toBe(WriteStatus.Rejected);

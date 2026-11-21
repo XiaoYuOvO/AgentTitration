@@ -4,7 +4,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -114,7 +114,7 @@ describe("独立清洗定位推进查询与派发", () => {
       else {
         expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) },
           progress: { action: ActionType.Clean, stage: CleanStage.Lift, pending_unit_id: expect.any(String) } });
-        expect(env.current().device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+        expect(env.current().device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
       }
       expect(await env.position.execute(env.request())).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked });
     } finally { await env.port.close(); }

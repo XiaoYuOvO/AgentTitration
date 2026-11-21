@@ -38,7 +38,7 @@ describe("Axis 固定参数与精确坐标", () => {
     expect(reverse.validatePosition(500_000n)).toMatchObject({ valid: true, value: { target_steps: -1n } });
     expect(reverse.validatePosition(-500_000n)).toMatchObject({ valid: true, value: { target_steps: 1n } });
     expect(axis.validatePosition(1_500_000n)).toMatchObject({ valid: false,
-      issues: [{ code: AxisValidationCode.OutOfRange, requested_micro_logic: 1_500_000n, target_steps: 2n }] });
+      issues: [{ code: AxisValidationCode.OutOfRange, requested_scaled_coordinate: 1_500_000n, target_steps: 2n }] });
   });
 
   it("Z 深度检查正值至少 1 步，保留零深度与错误顺序", () => {
@@ -57,7 +57,7 @@ describe("Axis 固定参数与精确坐标", () => {
       min_position: 0, max_position: 2_147_483_647 });
     const requested = 9_007_199_994_999_999n;
     expect(axis.validatePosition(requested)).toMatchObject({ valid: true,
-      value: { requested_micro_logic: requested, target_steps: 900_719_999n } });
+      value: { requested_scaled_coordinate: requested, target_steps: 900_719_999n } });
     expect(axis.validatePosition(requested + 1n)).toMatchObject({ valid: true,
       value: { target_steps: 900_720_000n } });
   });

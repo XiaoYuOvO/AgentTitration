@@ -1,10 +1,10 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import type { DropwiseInspectionCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseInspectionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { prepareDropwiseInspectionCommit } from "../../application/tasks/dropwise-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";
 
-export function dropwiseInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: DropwiseInspectionCommit): boolean {
+export function dropwiseInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: DropwiseInspectionDraft): boolean {
   const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
   try {

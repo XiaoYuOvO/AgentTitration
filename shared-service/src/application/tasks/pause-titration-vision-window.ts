@@ -1,33 +1,33 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { MotionMode } from "../../../../contracts/src/device-results.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
-import { TitrationLifecycleOperation, TitrationVisionWindowPauseCommitSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationVisionWindowPauseCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationLifecycleOperation, TitrationVisionWindowPauseDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { TitrationVisionWindowPauseDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
-const validate = createValidator(TitrationVisionWindowPauseCommitSchema);
+const validate = createValidator(TitrationVisionWindowPauseDraftSchema);
 
 function confirmedStop(device: SimulationDeviceEntity): boolean {
   const { mode, armed, resources } = device.value;
   const stopped = resources.SYRINGE.stopped;
-  return mode === MotionMode.Hold && armed.knowledge === PhysicalKnowledge.Known && !armed.value
-    && stopped.knowledge === PhysicalKnowledge.Known && stopped.value && stopped.basis === PhysicalBasis.BoardReported
+  return mode === MotionMode.Hold && armed.knowledge === StateCertainty.Known && !armed.value
+    && stopped.knowledge === StateCertainty.Known && stopped.value && stopped.basis === PhysicalBasis.BoardReported
     && sameValue(armed.evidence_ids, stopped.evidence_ids);
 }
 
 export function pauseTitrationVisionWindow(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
-  identity: Identity): TitrationVisionWindowPauseCommit | null {
-  const current = task.value, progress = current.progress, { binding, dose_epoch } = window.draft.payload;
-  if (!sameValue(task, window.draft.changes[0].replacement) || current.status !== TaskStatus.Running || current.inflight_unit !== null
+  identity: Identity): TitrationVisionWindowPauseDraft | null {
+  const current = task.value, progress = current.progress, { binding, dose_epoch } = window.commit.payload;
+  if (!sameValue(task, window.commit.changes[0].replacement) || current.status !== TaskStatus.Running || current.inflight_unit !== null
     || progress?.action !== ActionType.Titrate || progress.stage !== TitrationStage.Vision || progress.dose_epoch !== dose_epoch
     || device.entity_id !== binding.device_id || identity.now_ms < Date.parse(current.updated_at)) return null;
   const stopped = confirmedStop(device);

@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -47,7 +47,7 @@ function unknownValve(result: NativeResult): NativeResult { return result.operat
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { unit_id: expect.any(String) }, progress: { stage: DropwiseStage.Target, pending_unit_id: expect.any(String),
     portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", transfer_progress: { stage: TransferStage.Valve, selected_steps: "2", confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
+  expect(after.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
 const fault: NonNullable<MemoryJournalFiles["syncFault"]> = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected dropwise dispense valve fault.", write_outcome: WriteOutcome.Uncertain };
@@ -58,7 +58,7 @@ describe("滴加目标排液阀发送与持久化", () => {
       const before = views(env), request = env.request(); expect((await actor.execute(request)).status).toBe(Status.Succeeded); const after = views(env), configuration = before.task.value.snapshot.actions.transfer_valve!;
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Dispense, node_index: before.task.value.progress!.node_index + 1, pending_unit_id: null,
         portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", batch_index: 0, transfer_progress: { stage: TransferStage.Pump, selected_steps: "2", confirmed_steps: "0", pending_unit_id: null } } });
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, valve: { output_us: { knowledge: PhysicalKnowledge.Known, value: configuration.dispense_us } } });
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, valve: { output_us: { knowledge: StateCertainty.Known, value: configuration.dispense_us } } });
       expect(after.device.value.liquid_path.valve.valve_version).toBe(before.device.value.liquid_path.valve.valve_version! + 2);
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.resources).toEqual(before.device.value.resources);

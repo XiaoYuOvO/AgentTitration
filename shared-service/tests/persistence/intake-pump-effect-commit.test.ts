@@ -4,7 +4,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -26,7 +26,7 @@ import { seedWaterPosition } from "../fixtures/water-position-store.js";
 const segment = fixtureId(1800), hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 async function setup() {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), raw = createWaterIntakePumpContext(), path = raw.device.value.liquid_path;
-  if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known fixture required.");
+  if (path.knowledge !== StateCertainty.Known) throw new Error("Known fixture required.");
   const device = { ...raw.device, version: 1, value: { ...raw.device.value, liquid_path: { ...path,
     syringe_contents: { ...path.syringe_contents, basis: raw.inventories[0]!.value.basis!, evidence_ids: [fixtureId(205)] },
     valve: { ...path.valve, output_us: { ...path.valve.output_us, basis: raw.inventories[0]!.value.basis!, evidence_ids: [fixtureId(205)] } },
@@ -174,7 +174,7 @@ describe("针筒取液三实体提交与重放", () => {
       recovery_source: recovery, service_instance_id: fixtureId(4301), segment_id: fixtureId(4302) });
     expect((await writer.commitRecovery({ recovery_event_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), now_ms: 5000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(env.input.task.entity_id)?.value.status).toBe(TaskStatus.Interrupted);
-    expect(writer.readInventory(fixtureId(43))?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, remaining: null,
+    expect(writer.readInventory(fixtureId(43))?.value).toMatchObject({ knowledge: StateCertainty.Unknown, remaining: null,
       reserved: current(env).inventory.value.reserved, unresolved_effects: [env.correlation.operation_id], candidate: { remaining: env.input.inventories.find(entry => entry.entity_id === fixtureId(43))!.value.remaining } });
     const before = [writer.readTask(env.input.task.entity_id), writer.readDevice(env.input.device.entity_id), writer.readInventory(fixtureId(43))], bytes = Buffer.from(files.bytes);
     expect((await writer.commit(draft)).status).toBe(WriteStatus.Rejected); expect([writer.readTask(env.input.task.entity_id), writer.readDevice(env.input.device.entity_id), writer.readInventory(fixtureId(43))]).toEqual(before); expect(files.bytes).toEqual(bytes);

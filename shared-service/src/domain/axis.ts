@@ -1,7 +1,7 @@
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { ResourceConfiguration, SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
-import { quantizeAxisMicroPosition } from "./axis-quantization.js";
+import { quantizeScaledAxisPosition } from "./axis-quantization.js";
 import type { AxisQuantization } from "./axis-quantization.js";
 import { NumericError, decimalToScaledInteger } from "./numeric-primitives.js";
 
@@ -18,7 +18,7 @@ export enum AxisValidationCode {
 export type AxisValidationIssue = Readonly<{
   code: AxisValidationCode;
   message: string;
-  requested_micro_logic?: bigint;
+  requested_scaled_coordinate?: bigint;
   target_steps?: bigint;
   min_position?: number;
   max_position?: number;
@@ -56,13 +56,13 @@ export abstract class Axis {
 
   protected validateTarget(requested: bigint, depth: boolean): AxisValidationResult<AxisQuantization> {
     const profile = this.#profile;
-    const value = quantizeAxisMicroPosition(requested, profile.logic_to_steps, profile.direction);
+    const value = quantizeScaledAxisPosition(requested, profile.logic_to_steps, profile.direction);
     const issues = this.targetIssues(requested, value, depth);
     return issues.length === 0 ? { valid: true, value } : { valid: false, issues };
   }
 
   protected targetDetails(requested: bigint, value: AxisQuantization) {
-    return { requested_micro_logic: requested, target_steps: value.target_steps,
+    return { requested_scaled_coordinate: requested, target_steps: value.target_steps,
       min_position: this.#profile.min_position, max_position: this.#profile.max_position };
   }
 

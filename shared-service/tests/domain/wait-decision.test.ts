@@ -1,15 +1,13 @@
 import { WaitStage } from "../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
+import { ActionDecisionKind, decisionProgress } from "../../../contracts/src/action-decision.js";
 import { describe, expect, it } from "vitest";
-import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import type { WaitProgress } from "../../../contracts/src/action-progress.js";
 import { NumericError } from "../../src/domain/numeric.js";
 import { decideWait, WaitDecisionError } from "../../src/domain/wait-decision.js";
 
 const action = { action: ActionType.Wait, seconds: 0.001 } as const;
 const deadline = "1970-01-01T01:00:01.001+01:00";
-const validate = createNonVisualDecisionValidator();
 function progress(deadline_at: string | null = null): WaitProgress {
   return {
     schema_version: 1, action: ActionType.Wait, action_id: "00000000-0000-4000-8000-000000000001", action_index: 0,
@@ -20,8 +18,9 @@ function progress(deadline_at: string | null = null): WaitProgress {
   };
 }
 function nextWait(decision: ReturnType<typeof decideWait>): WaitProgress {
-  if (decision.next_progress.action !== ActionType.Wait) throw new Error("等待决策返回了其他动作。");
-  return decision.next_progress;
+  const next = decisionProgress(decision);
+  if (next.action !== ActionType.Wait) throw new Error("等待决策返回了其他动作。");
+  return next;
 }
 
 describe("纯等待决策", () => {
@@ -33,7 +32,6 @@ describe("纯等待决策", () => {
       next_progress: { ...input, deadline_at: new Date(milliseconds).toISOString() } });
     expect(decideWait(description, input, 0)).toEqual(decision);
     expect(input.deadline_at).toBeNull();
-    expect(validate(decision).valid).toBe(true);
   });
 
   it.each([1000, 1001, 1002, 100_000])("保存后在 %s ms 判定，暂停耗时不重置截止点", (now) => {
@@ -43,17 +41,16 @@ describe("纯等待决策", () => {
     const decision = decideWait({ ...action, seconds: 999 }, input, now);
     expect(decision.kind).toBe(now < 1001 ? "wait" : "done");
     expect(nextWait(decision).deadline_at).toBe(deadline);
-    expect(decision.next_progress.action_id).toBe(input.action_id);
-    expect(decision.next_progress.node_id).toBe(input.node_id);
-    expect(decision.next_progress.dependency_versions).toEqual(input.dependency_versions);
-    expect(decision.next_progress.node_index).toBe(now < 1001 ? 7 : 8);
+    expect(decisionProgress(decision).action_id).toBe(input.action_id);
+    expect(decisionProgress(decision).node_id).toBe(input.node_id);
+    expect(decisionProgress(decision).dependency_versions).toEqual(input.dependency_versions);
+    expect(decisionProgress(decision).node_index).toBe(now < 1001 ? 7 : 8);
     if (decision.kind === ActionDecisionKind.Done) {
       expect(decision.result).toEqual({ schema_version: 1, completed_at: new Date(now).toISOString(),
-        progress: decision.next_progress, evidence_ids: [] });
-      expect(decision.next_progress).toMatchObject({ stage: "done", completed: true, pending_unit_id: null });
+        progress: decisionProgress(decision), evidence_ids: [] });
+      expect(decisionProgress(decision)).toMatchObject({ stage: "done", completed: true, pending_unit_id: null });
     }
     expect(input).toEqual(before);
-    expect(validate(decision).valid).toBe(true);
   });
 
   it("拒绝已完成或在途进度", () => {
@@ -75,7 +72,6 @@ describe("纯等待决策", () => {
 
   it.each([-62_167_219_200_000, 253_402_300_799_998])("保留四位年边界 %s", (now) => {
     const decision = decideWait(action, progress(), now);
-    expect(validate(decision).valid).toBe(true);
     expect(Date.parse(nextWait(decision).deadline_at!)).toBe(now + 1);
   });
 
@@ -92,7 +88,7 @@ describe("纯等待决策", () => {
   });
 
   it("未到期不增加已到上限的节点下标", () => {
-    expect(decideWait(action, { ...progress(deadline), node_index: Number.MAX_SAFE_INTEGER }, 0).next_progress.node_index)
+    expect(nextWait(decideWait(action, { ...progress(deadline), node_index: Number.MAX_SAFE_INTEGER }, 0)).node_index)
       .toBe(Number.MAX_SAFE_INTEGER);
   });
 

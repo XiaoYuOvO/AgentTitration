@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { M1DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
+import { DeviceObservationSchema } from "../../../contracts/src/device-observation.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
@@ -65,7 +65,7 @@ it.skipIf(process.platform !== "win32" || !names)("经 com0com 串口与独立�
     expect(recovered.result).toMatchObject({ operation: NativeOperation.Result, result_code: TerminalCode.Ok,
       payload: { target_id: stopped.pico_request_id, operation: NativeOperation.Halt, result_code: TerminalCode.Ok,
         original_data: { payload: stopped.result.payload } } });
-    expect(createValidator(M1DeviceObservationSchema)({ kind: ObservationKind.Terminal, result: recovered.result }).valid).toBe(true);
+    expect(createValidator(DeviceObservationSchema)({ kind: ObservationKind.Terminal, result: recovered.result }).valid).toBe(true);
     child.send("stop");
     expect((await exited)[0]).toBe(0);
     const afterExit = port.submit(descriptor());

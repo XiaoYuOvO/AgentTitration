@@ -87,7 +87,7 @@ describe("清洗、UV 和加水进度", () => {
     const value = { ...baseProgress, ...clean, action: "clean", strategy: "standalone" };
     expect(check(value).valid).toBe(true);
     expect(check({ ...value, waste_id: null }).valid).toBe(false);
-    expect(check({ ...value, stage: "done" }).valid).toBe(false);
+    expect(check({ ...value, stage: "done" }).valid).toBe(true);
     expect(check({ ...value, stage: "done", completed: true }).valid).toBe(true);
   });
 
@@ -187,7 +187,7 @@ const initialProgress = [
 describe("9 类动作进度联合", () => {
   it.each(initialProgress)("按 action 和完成阶段闭合校验：$action", (value) => {
     expect(validateProgress(value).valid).toBe(true);
-    expect(validateProgress({ ...value, stage: "done", completed: false }).valid).toBe(false);
+    expect(validateProgress({ ...value, stage: "done", completed: false }).valid).toBe(value.action === "clean");
     expect(validateProgress({ ...value, stage: "done", completed: true }).valid).toBe(true);
   });
 

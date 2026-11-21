@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ShakeCompletionCommit } from "../../../contracts/src/shake-completion-commit.js";
+import type { ShakeCompletionDraft } from "../../../contracts/src/shake-completion-commit.js";
 import { completeShakeTaskCommit } from "../../src/application/tasks/shake-completion.js";
 import { shakeDependencyVersions } from "../../src/application/tasks/shake-position-transition.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
@@ -27,7 +27,7 @@ function replay(env: Runtime) {
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) reader.consumeLine(Buffer.from(`${line}\n`), shakeSegment);
   return reader;
 }
-function encoded(env: Runtime, draft: ShakeCompletionCommit, event_id = draft.payload.completion_event_id) {
+function encoded(env: Runtime, draft: ShakeCompletionDraft, event_id = draft.payload.completion_event_id) {
   const boundary = replay(env).status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
   return createSimulationJournalCodec().encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
     prev_record_hash: boundary.record_hash, event_id, service_instance_id: env.options.service_instance_id, segment_id: shakeSegment, recorded_at: new Date().toISOString() });

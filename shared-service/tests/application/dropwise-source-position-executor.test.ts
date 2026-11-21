@@ -7,7 +7,7 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -142,7 +142,7 @@ describe("滴加来源定位发送与重放", () => {
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterPositionErrorCode.InvalidFact });
       const current = env.current(); expect(current.task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { pending_unit_id: request.execution_identity.unit_id,
         portion_steps: "2", delivered_steps: "0", transfer_progress: { stage: TransferStage.Move, pending_unit_id: request.execution_identity.unit_id, selected_steps: "23", confirmed_steps: "0" } } });
-      expect(current.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(current.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(StateCertainty.Unknown);
       expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); replay(env);
     } finally { await env.port.close(); }

@@ -3,7 +3,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
 import type { AddExecutionRequest } from "../../src/application/tasks/add-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -27,11 +27,11 @@ export async function addDriverRuntime(configuration: Configuration = {}) {
     plan: { ...base.task.value.plan, move_list: configuration.following_wait ? [...actions, { action: ActionType.Wait, seconds: 1 } as const] : actions },
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } };
   const unknown = createActionContext().device.value.liquid_path.syringe_contents;
-  if (unknown.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown fixture required.");
+  if (unknown.knowledge !== StateCertainty.Unknown) throw new Error("Unknown fixture required.");
   const device: typeof base.device = configuration.unknown_contents ? { ...base.device, value: { ...base.device.value, liquid_path: { ...base.device.value.liquid_path,
-    knowledge: PhysicalKnowledge.Unknown, syringe_contents: unknown } } } : base.device;
+    knowledge: StateCertainty.Unknown, syringe_contents: unknown } } } : base.device;
   const inventories = base.inventories.map(entry => { if (!configuration.partial_stock || entry.entity_id !== fixtureId(41)) return entry;
-    if (entry.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known source required.");
+    if (entry.value.knowledge !== StateCertainty.Known) throw new Error("Known source required.");
     return { ...entry, value: { ...entry.value, remaining: { numerator: "1250", denominator: "1" } } }; });
   const env = await waterPositionRuntime(true, { prepare_valve: !configuration.unknown_contents, syringe_position: 0, water_position: 0, device_only: true }, { ...base, task, device, inventories });
   try {

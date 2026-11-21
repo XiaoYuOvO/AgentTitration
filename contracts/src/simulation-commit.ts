@@ -1,4 +1,4 @@
-import { EntityKind } from "./common.js";
+import { EntityKind, UnixMilliseconds } from "./common.js";
 import { JournalEventType } from "./journal-schema.js";
 export enum SimulationOperation {
   Initialize = "initialize",
@@ -16,24 +16,23 @@ import type { Static, TProperties, TSchema, TUnion } from "@sinclair/typebox";
 import { ActionResultSchema } from "./action-decision.js";
 import { CleanActionProgressSchema } from "./action-progress.js";
 import { NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid } from "./common.js";
-import { RecoveryInputSchema } from "./recovery-input.js";
 import type { DeepReadonly } from "./common.js";
 import { SimulationInventoryEntitySchema } from "./inventory.js";
 import { CorrelationSchema, createJournalRecordSchema } from "./journal-schema.js";
 import { SimulationDeviceEntitySchema } from "./simulation-device.js";
 import { SimulationSnapshotSchema } from "./simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "./simulation-task.js";
-import { TaskBusinessCommitSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, TaskCommitOperation } from "./task-commit.js";
-import { DeviceStateCommitSchema, DeviceStateRecordSchema } from "./device-state-commit.js";
+import { TaskBusinessDraftSchema, TaskBusinessRecordSchema, TaskEntityChangeSchema, TaskCommitOperation } from "./task-commit.js";
+import { DeviceStateDraftSchema, DeviceStateRecordSchema } from "./device-state-commit.js";
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "./task-position-refresh.js";
-import { WaterLifecycleCommitSchema, WaterLifecycleRecordSchema } from "./water-lifecycle-commit.js";
-import { ShakeCompletionCommitSchema, ShakeCompletionRecordSchema } from "./shake-completion-commit.js";
-import { AddLifecycleCommitSchema, AddLifecycleRecordSchema } from "./add-lifecycle-commit.js";
-import { DropwiseLifecycleCommitSchema, DropwiseLifecycleRecordSchema } from "./dropwise-lifecycle-commit.js";
-import { TitrationLifecycleCommitSchema, TitrationLifecycleRecordSchema } from "./titration-lifecycle-commit.js";
-import { TitrationBudgetRevisionCommitSchema, TitrationBudgetRevisionRecordSchema } from "./titration-budget-revision.js";
-import { StartupLifecycleCommitSchema, StartupLifecycleRecordSchema } from "./startup-lifecycle-commit.js";
-import { VisionWindowCommitSchema, VisionWindowRecordSchema } from "./vision-window-commit.js";
+import { WaterLifecycleDraftSchema, WaterLifecycleRecordSchema } from "./water-lifecycle-commit.js";
+import { ShakeCompletionDraftSchema, ShakeCompletionRecordSchema } from "./shake-completion-commit.js";
+import { AddLifecycleDraftSchema, AddLifecycleRecordSchema } from "./add-lifecycle-commit.js";
+import { DropwiseLifecycleDraftSchema, DropwiseLifecycleRecordSchema } from "./dropwise-lifecycle-commit.js";
+import { TitrationLifecycleDraftSchema, TitrationLifecycleRecordSchema } from "./titration-lifecycle-commit.js";
+import { TitrationBudgetRevisionDraftSchema, TitrationBudgetRevisionRecordSchema } from "./titration-budget-revision.js";
+import { StartupLifecycleDraftSchema, StartupLifecycleRecordSchema } from "./startup-lifecycle-commit.js";
+import { VisionWindowDraftSchema, VisionWindowRecordSchema } from "./vision-window-commit.js";
 import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } from "./simulation-liquid-reset.js";
 import { RequestId } from "./device.js";
 import { TitrationSegmentRequestSchema } from "./titration-segment.js";
@@ -88,7 +87,7 @@ const titrationSegmentCorrelation = closed({ task_id: Uuid, action_id: Uuid, req
 function titrationSegmentEffect<const P extends EffectCommitPhase.Reserve | EffectCommitPhase.Settle, I extends TSchema>(phase: P, input_event_ids: I) {
   const payload = closed({ operation: Type.Literal(SimulationEffectOperation.TitrationSegment), phase: Type.Literal(phase),
     action_result: Type.Null(), request: TitrationSegmentRequestSchema, binding: VisionBindingSchema,
-    window_commit_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms });
+    window_commit_id: Uuid, now_ms: UnixMilliseconds });
   const fields = { ...effectFields, changes: twoEntityChanges, input_event_ids };
   const draft = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: titrationSegmentCorrelation, ...fields, payload });
   const envelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...payload.properties, ...fields }));
@@ -106,7 +105,7 @@ export type SimulationTitrationSegmentSettleDraft = DeepReadonly<Static<typeof S
 export type SimulationTitrationSegmentDraft = DeepReadonly<Static<typeof SimulationTitrationSegmentDraftSchema>>;
 function twoEntityEffect<const O extends SimulationEffectOperation.Position | SimulationEffectOperation.Valve | SimulationEffectOperation.Pump, const P extends EffectCommitPhase>(operation: O, phase: P) {
   const payload = closed({ operation: Type.Literal(operation), phase: Type.Literal(phase),
-    action_result: Type.Null(), now_ms: RecoveryInputSchema.properties.now_ms });
+    action_result: Type.Null(), now_ms: UnixMilliseconds });
   const fields = { ...effectFields, changes: twoEntityChanges,
     input_event_ids: phase === EffectCommitPhase.Reserve ? Type.Tuple([]) : Type.Tuple([Uuid]) };
   const draft = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: effectCorrelation, ...fields, payload });
@@ -124,7 +123,7 @@ export const SimulationPositionEffectDraftSchema = Type.Union([positionReserve.d
 export const SimulationPositionEffectRecordSchema = Type.Union([positionReserve.record, positionSettle.record]);
 function intakePumpEffect<const P extends EffectCommitPhase>(phase: P) {
   const payload = closed({ operation: Type.Literal(SimulationEffectOperation.IntakePump), phase: Type.Literal(phase),
-    action_result: Type.Null(), now_ms: RecoveryInputSchema.properties.now_ms });
+    action_result: Type.Null(), now_ms: UnixMilliseconds });
   const fields = { ...effectFields, changes: updatedChanges, input_event_ids: phase === EffectCommitPhase.Reserve ? Type.Tuple([]) : Type.Tuple([Uuid]) };
   const draft = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: effectCorrelation, ...fields, payload });
   const envelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...payload.properties, ...fields }));
@@ -135,7 +134,7 @@ export const SimulationIntakePumpDraftSchema = Type.Union([intakeReserve.draft, 
 export const SimulationIntakePumpRecordSchema = Type.Union([intakeReserve.record, intakeSettle.record]);
 function cleanParallelEffect<const P extends EffectCommitPhase>(phase: P) {
   const payload = closed({ operation: Type.Literal(SimulationEffectOperation.CleanParallelPump), phase: Type.Literal(phase),
-    action_result: Type.Null(), now_ms: RecoveryInputSchema.properties.now_ms });
+    action_result: Type.Null(), now_ms: UnixMilliseconds });
   const key = Type.String({ minLength: 1, maxLength: 256 });
   const fields = { commit_id: Uuid, settlement_keys: Type.Tuple([key, key], { uniqueItems: true }), changes: updatedChanges,
     input_event_ids: phase === EffectCommitPhase.Reserve ? Type.Tuple([]) : Type.Tuple([Uuid, Uuid, Uuid], { uniqueItems: true }) };
@@ -150,14 +149,14 @@ export type SimulationCleanParallelDraft = DeepReadonly<Static<typeof Simulation
 const positionAdvanceCorrelation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
 const positionAdvancePayload = closed({ operation: Type.Literal(SimulationEffectOperation.PositionAdvance), phase: Type.Null(), action_result: Type.Null(),
-  device_id: Uuid, expected_device_version: PositiveInteger, now_ms: RecoveryInputSchema.properties.now_ms });
+  device_id: Uuid, expected_device_version: PositiveInteger, now_ms: UnixMilliseconds });
 const positionAdvanceFields = { commit_id: Uuid, input_event_ids: Type.Tuple([]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([updatedChanges.items[0]]) };
 export const SimulationPositionAdvanceDraftSchema = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: positionAdvanceCorrelation,
   ...positionAdvanceFields, payload: positionAdvancePayload });
 const positionAdvanceEnvelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...positionAdvancePayload.properties, ...positionAdvanceFields }));
 export const SimulationPositionAdvanceRecordSchema = closed({ ...positionAdvanceEnvelope.properties, correlation: positionAdvanceCorrelation });
 const cleanWaitPayload = closed({ operation: Type.Literal(SimulationEffectOperation.CleanWait), phase: Type.Null(), action_result: Type.Null(),
-  device_id: Uuid, expected_device_version: PositiveInteger, inventory_id: Uuid, expected_inventory_version: PositiveInteger, now_ms: RecoveryInputSchema.properties.now_ms });
+  device_id: Uuid, expected_device_version: PositiveInteger, inventory_id: Uuid, expected_inventory_version: PositiveInteger, now_ms: UnixMilliseconds });
 export const SimulationCleanWaitDraftSchema = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: positionAdvanceCorrelation,
   ...positionAdvanceFields, payload: cleanWaitPayload });
 const cleanWaitEnvelope = createJournalRecordSchema(JournalEventType.EffectCommitted, closed({ ...cleanWaitPayload.properties, ...positionAdvanceFields }));
@@ -172,7 +171,7 @@ export const SimulationCleanCycleRecordSchema = closed({ ...cleanCycleEnvelope.p
 export type SimulationCleanCycleDraft = DeepReadonly<Static<typeof SimulationCleanCycleDraftSchema>>;
 const cleanCompletionPayload = closed({ operation: Type.Literal(SimulationEffectOperation.CleanComplete), phase: Type.Null(),
   action_result: closed({ ...ActionResultSchema.properties, progress: CleanActionProgressSchema.anyOf[1] }), device_id: Uuid,
-  expected_device_version: PositiveInteger, now_ms: RecoveryInputSchema.properties.now_ms, completion_event_id: Uuid });
+  expected_device_version: PositiveInteger, now_ms: UnixMilliseconds, completion_event_id: Uuid });
 const cleanCompletionFields = { ...positionAdvanceFields, changes: twoEntityChanges };
 export const SimulationCleanCompletionDraftSchema = closed({ event_type: Type.Literal(JournalEventType.EffectCommitted), correlation: cleanCycleCorrelation,
   ...cleanCompletionFields, payload: cleanCompletionPayload });
@@ -180,18 +179,18 @@ const cleanCompletionEnvelope = createJournalRecordSchema(JournalEventType.Effec
 export const SimulationCleanCompletionRecordSchema = closed({ ...cleanCompletionEnvelope.properties, correlation: cleanCycleCorrelation });
 export type SimulationCleanCompletionDraft = DeepReadonly<Static<typeof SimulationCleanCompletionDraftSchema>>;
 export const RecoveryPayloadSchema = closed({ operation: Type.Literal(RecoveryOperation.Recover), mock: Type.Literal(true),
-  recovery_event_id: Uuid, now_ms: RecoveryInputSchema.properties.now_ms, recovered_at: Timestamp,
+  recovery_event_id: Uuid, now_ms: UnixMilliseconds, recovered_at: Timestamp,
   previous_boundary: closed({ record_seq: NonNegativeInteger, record_hash: Sha256 }),
   interrupted_task_ids: Type.Array(Uuid, { uniqueItems: true }), unresolved_operation_ids: Type.Array(Uuid, { uniqueItems: true }) });
 const recoveryFields = { commit_id: Uuid, input_event_ids: Type.Array(Uuid, { maxItems: 0 }),
   settlement_keys: Type.Array(Type.String(), { maxItems: 0 }), changes: Type.Array(Type.Union(updatedChanges.items), { minItems: 1 }) };
-export const RecoveryCommitSchema = closed({ event_type: Type.Literal(JournalEventType.RecoveryCommitted),
+export const RecoveryDraftSchema = closed({ event_type: Type.Literal(JournalEventType.RecoveryCommitted),
   correlation: initialCorrelation, ...recoveryFields, payload: RecoveryPayloadSchema });
 const recoveryEnvelope = createJournalRecordSchema(JournalEventType.RecoveryCommitted, closed({ ...RecoveryPayloadSchema.properties, ...recoveryFields }));
 export const RecoveryRecordSchema = closed({ ...recoveryEnvelope.properties, correlation: initialCorrelation });
-export type RecoveryCommit = DeepReadonly<Static<typeof RecoveryCommitSchema>>;
-export const SimulationBusinessCommitSchema: TUnion<[typeof TaskBusinessCommitSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryCommitSchema, typeof DeviceStateCommitSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema, typeof SimulationPositionAdvanceDraftSchema, typeof SimulationValveEffectDraftSchema, typeof SimulationPumpEffectDraftSchema, typeof SimulationIntakePumpDraftSchema, typeof WaterLifecycleCommitSchema, typeof AddLifecycleCommitSchema, typeof DropwiseLifecycleCommitSchema, typeof TitrationLifecycleCommitSchema, typeof StartupLifecycleCommitSchema, typeof SimulationLiquidResetDraftSchema, typeof SimulationCleanWaitDraftSchema, typeof SimulationCleanCycleDraftSchema, typeof SimulationCleanCompletionDraftSchema, typeof SimulationCleanParallelDraftSchema, typeof ShakeCompletionCommitSchema, typeof VisionWindowCommitSchema, typeof SimulationTitrationSegmentDraftSchema, typeof TitrationBudgetRevisionCommitSchema]>
-  = Type.Union([TaskBusinessCommitSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryCommitSchema, DeviceStateCommitSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, WaterLifecycleCommitSchema, AddLifecycleCommitSchema, DropwiseLifecycleCommitSchema, TitrationLifecycleCommitSchema, StartupLifecycleCommitSchema, SimulationLiquidResetDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanCycleDraftSchema, SimulationCleanCompletionDraftSchema, SimulationCleanParallelDraftSchema, ShakeCompletionCommitSchema, VisionWindowCommitSchema, SimulationTitrationSegmentDraftSchema, TitrationBudgetRevisionCommitSchema]);
+export type RecoveryDraft = DeepReadonly<Static<typeof RecoveryDraftSchema>>;
+export const SimulationBusinessDraftSchema: TUnion<[typeof TaskBusinessDraftSchema, typeof SimulationInitializationDraftSchema, typeof SimulationEffectDraftSchema, typeof RecoveryDraftSchema, typeof DeviceStateDraftSchema, typeof SimulationPositionEffectDraftSchema, typeof TaskPositionRefreshDraftSchema, typeof SimulationPositionAdvanceDraftSchema, typeof SimulationValveEffectDraftSchema, typeof SimulationPumpEffectDraftSchema, typeof SimulationIntakePumpDraftSchema, typeof WaterLifecycleDraftSchema, typeof AddLifecycleDraftSchema, typeof DropwiseLifecycleDraftSchema, typeof TitrationLifecycleDraftSchema, typeof StartupLifecycleDraftSchema, typeof SimulationLiquidResetDraftSchema, typeof SimulationCleanWaitDraftSchema, typeof SimulationCleanCycleDraftSchema, typeof SimulationCleanCompletionDraftSchema, typeof SimulationCleanParallelDraftSchema, typeof ShakeCompletionDraftSchema, typeof VisionWindowDraftSchema, typeof SimulationTitrationSegmentDraftSchema, typeof TitrationBudgetRevisionDraftSchema]>
+  = Type.Union([TaskBusinessDraftSchema, SimulationInitializationDraftSchema, SimulationEffectDraftSchema, RecoveryDraftSchema, DeviceStateDraftSchema, SimulationPositionEffectDraftSchema, TaskPositionRefreshDraftSchema, SimulationPositionAdvanceDraftSchema, SimulationValveEffectDraftSchema, SimulationPumpEffectDraftSchema, SimulationIntakePumpDraftSchema, WaterLifecycleDraftSchema, AddLifecycleDraftSchema, DropwiseLifecycleDraftSchema, TitrationLifecycleDraftSchema, StartupLifecycleDraftSchema, SimulationLiquidResetDraftSchema, SimulationCleanWaitDraftSchema, SimulationCleanCycleDraftSchema, SimulationCleanCompletionDraftSchema, SimulationCleanParallelDraftSchema, ShakeCompletionDraftSchema, VisionWindowDraftSchema, SimulationTitrationSegmentDraftSchema, TitrationBudgetRevisionDraftSchema]);
 export const SimulationBusinessRecordSchema: TUnion<[typeof TaskBusinessRecordSchema, typeof SimulationInitializationRecordSchema, typeof SimulationEffectRecordSchema, typeof RecoveryRecordSchema, typeof DeviceStateRecordSchema, typeof SimulationPositionEffectRecordSchema, typeof TaskPositionRefreshRecordSchema, typeof SimulationPositionAdvanceRecordSchema, typeof SimulationValveEffectRecordSchema, typeof SimulationPumpEffectRecordSchema, typeof SimulationIntakePumpRecordSchema, typeof WaterLifecycleRecordSchema, typeof AddLifecycleRecordSchema, typeof DropwiseLifecycleRecordSchema, typeof TitrationLifecycleRecordSchema, typeof StartupLifecycleRecordSchema, typeof SimulationLiquidResetRecordSchema, typeof SimulationCleanWaitRecordSchema, typeof SimulationCleanCycleRecordSchema, typeof SimulationCleanCompletionRecordSchema, typeof SimulationCleanParallelRecordSchema, typeof ShakeCompletionRecordSchema, typeof VisionWindowRecordSchema, typeof SimulationTitrationSegmentRecordSchema, typeof TitrationBudgetRevisionRecordSchema]>
   = Type.Union([TaskBusinessRecordSchema, SimulationInitializationRecordSchema, SimulationEffectRecordSchema, RecoveryRecordSchema, DeviceStateRecordSchema, SimulationPositionEffectRecordSchema, TaskPositionRefreshRecordSchema, SimulationPositionAdvanceRecordSchema, SimulationValveEffectRecordSchema, SimulationPumpEffectRecordSchema, SimulationIntakePumpRecordSchema, WaterLifecycleRecordSchema, AddLifecycleRecordSchema, DropwiseLifecycleRecordSchema, TitrationLifecycleRecordSchema, StartupLifecycleRecordSchema, SimulationLiquidResetRecordSchema, SimulationCleanWaitRecordSchema, SimulationCleanCycleRecordSchema, SimulationCleanCompletionRecordSchema, SimulationCleanParallelRecordSchema, ShakeCompletionRecordSchema, VisionWindowRecordSchema, SimulationTitrationSegmentRecordSchema, TitrationBudgetRevisionRecordSchema]);
 export type SimulationBusinessEntity = DeepReadonly<Static<typeof SimulationBusinessEntitySchema>>;
@@ -203,8 +202,8 @@ export type SimulationValveEffectDraft = DeepReadonly<Static<typeof SimulationVa
 export type SimulationPumpEffectDraft = DeepReadonly<Static<typeof SimulationPumpEffectDraftSchema>>;
 export type SimulationIntakePumpDraft = DeepReadonly<Static<typeof SimulationIntakePumpDraftSchema>>;
 export type SimulationPositionAdvanceDraft = DeepReadonly<Static<typeof SimulationPositionAdvanceDraftSchema>>;
-export type SimulationBusinessCommit = DeepReadonly<Static<typeof SimulationBusinessCommitSchema>>;
-export type SimulationBusinessPayload = SimulationBusinessCommit["payload"];
+export type SimulationBusinessDraft = DeepReadonly<Static<typeof SimulationBusinessDraftSchema>>;
+export type SimulationBusinessPayload = SimulationBusinessDraft["payload"];
 
 export function singleMemberSettlementKey(operation_id: string, phase: EffectCommitPhase.Reserve | EffectCommitPhase.Settle): string {
   return `${operation_id}/0/${phase}`;

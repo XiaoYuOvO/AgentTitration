@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -25,7 +25,7 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 type Runtime = Awaited<ReturnType<typeof setup>>;
 function views(env: Runtime) {
   const { task, device } = env.current(), id = task.value.progress!.dependency_versions.sources[0]!.inventory_id, inventory = env.writer.readInventory(id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known grid inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known grid inventory required.");
   return { task, device, inventory: { ...inventory, value: inventory.value } };
 }
 function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
@@ -53,7 +53,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.Aspirate,
     pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
   expect(after.inventory.value).toMatchObject({ remaining: before.inventory.value.remaining, reserved: { numerator: "2500", denominator: "1" } });
-  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected add intake pump failure.", write_outcome: WriteOutcome.Uncertain };
@@ -65,7 +65,7 @@ describe("添加网格来源取液发送及持久化", () => {
       const after = views(env);
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: AddStage.Aspirate, delivered_steps: "0", pending_unit_id: null,
         transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: null } } });
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { value: {
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: {
         volume_nl: { numerator: "2500", denominator: "1" }, source_id: after.inventory.value.source_id, batch_id: after.inventory.value.batch_id } } });
       expect(after.inventory.value).toMatchObject({ remaining: { numerator: (BigInt(before.inventory.value.remaining.numerator) - 2500n).toString(), denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, [{ ...before.task.value.progress!.dependency_versions.sources[0]!, inventory_version: after.inventory.version }]));
@@ -164,7 +164,7 @@ describe("添加网格来源取液发送及持久化", () => {
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const stock = writer.readInventory(before.inventory.entity_id)!, task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
-      expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(stock.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, reserved: { numerator: "2500", denominator: "1" }, unresolved_effects: [captured[0]!.correlation.operation_id] });
+      expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(stock.value).toMatchObject({ knowledge: StateCertainty.Unknown, reserved: { numerator: "2500", denominator: "1" }, unresolved_effects: [captured[0]!.correlation.operation_id] });
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task);
       expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(writer.readInventory(before.inventory.entity_id)).toEqual(stock); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }

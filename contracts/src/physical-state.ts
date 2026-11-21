@@ -1,4 +1,4 @@
-export enum PhysicalKnowledge {
+export enum StateCertainty {
   Known = "known",
   Unknown = "unknown",
 }
@@ -31,12 +31,12 @@ export function createPhysicalStateSchema<T extends TSchema>(value: T) {
   }, { additionalProperties: false });
   return Type.Union([
     Type.Object({
-      knowledge: Type.Literal(PhysicalKnowledge.Known), value, basis: PhysicalBasisSchema,
+      knowledge: Type.Literal(StateCertainty.Known), value, basis: PhysicalBasisSchema,
       evidence_ids: knownEvidence, device_state_version: PositiveInteger,
       candidate: Type.Null(), unknown_reason: Type.Null(),
     }, { additionalProperties: false }),
     Type.Object({
-      knowledge: Type.Literal(PhysicalKnowledge.Unknown), value: Type.Null(), basis: Type.Null(),
+      knowledge: Type.Literal(StateCertainty.Unknown), value: Type.Null(), basis: Type.Null(),
       evidence_ids: Type.Array(Uuid, { uniqueItems: true }), device_state_version: PositiveInteger,
       candidate: Type.Union([candidate, Type.Null()]), unknown_reason: PhysicalUnknownReasonSchema,
     }, { additionalProperties: false }),

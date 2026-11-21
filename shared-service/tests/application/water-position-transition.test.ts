@@ -7,7 +7,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { DeviceUnitSchema } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind, LiquidPathEffect } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
@@ -51,9 +51,9 @@ describe("加水目标定位的纯预留与成功结算", () => {
       inflight_unit: unit, progress: { node_index: 5, pending_unit_id: execution.unit_id, transfer_progress: { stage, pending_unit_id: execution.unit_id } } } } });
     const axes = stage === TransferStage.Move ? ["X", "Y"] as const : ["Z"] as const;
     for (const axis of axes) {
-      expect(device.replacement.value.resources[axis].position).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown,
+      expect(device.replacement.value.resources[axis].position).toMatchObject({ knowledge: StateCertainty.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown,
         device_state_version: 2, candidate: { value: input.device.value.resources[axis].position.value } });
-      expect(device.replacement.value.resources[axis].stopped).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: true } });
+      expect(device.replacement.value.resources[axis].stopped).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: true } });
     }
     const state = current(input, reservation), result = reservation.settle(state, binding, saved(reservation), fixtureId(1100));
     const [settledTask, settledDevice] = result.changes;
@@ -94,12 +94,12 @@ describe("加水目标定位的纯预留与成功结算", () => {
     const board = result.changes[1].replacement.value.resources.Z.board_position;
     if (mode === "unknown") {
       expect(reservation.reservation.changes[1].replacement.value.resources.Z.board_position).toEqual(input.device.value.resources.Z.board_position);
-      expect(board).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: null });
-    } else expect(board).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0, basis: PhysicalBasis.BoardReported });
+      expect(board).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: null });
+    } else expect(board).toMatchObject({ knowledge: StateCertainty.Known, value: 0, basis: PhysicalBasis.BoardReported });
   });
   it("零位移或缺少许可不创建在途单元", () => {
     const input = fixture(), z = input.device.value.resources.Z, position = z.position, armed = input.device.value.armed;
-    if (position.knowledge !== PhysicalKnowledge.Known || armed.knowledge !== PhysicalKnowledge.Known) throw new Error("Known state unavailable.");
+    if (position.knowledge !== StateCertainty.Known || armed.knowledge !== StateCertainty.Known) throw new Error("Known state unavailable.");
     expect(() => WaterPositionReservation.create(withZ(input, { ...z, position: { ...position, value: 0 } }))).toThrow(WaterPositionErrorCode.PreconditionFailed);
     expect(() => WaterPositionReservation.create({ ...input, device: { ...input.device, value: { ...input.device.value, armed: { ...armed, value: false } } } })).toThrow(WaterPositionErrorCode.PreconditionFailed);
   });
@@ -144,7 +144,7 @@ describe("加水目标定位的纯预留与成功结算", () => {
       expect(() => reservation.settle(state, binding, { ...good, fact: { ...good.fact, observation: { kind: ObservationKind.Terminal, result: altered } } }, fixtureId(1100))).toThrow(WaterPositionErrorCode.InvalidFact);
     }
     expect(reservation.reservation).toEqual(before); expect(state.task.value.inflight_unit).toEqual(reservation.unit);
-    expect(state.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   });
   it("原输入后续修改不能改变预留基值、命令及成功进度", () => {
     const input = fixture(), reservation = WaterPositionReservation.create(input), progress = parent(input);

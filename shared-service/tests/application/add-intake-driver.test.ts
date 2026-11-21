@@ -7,7 +7,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
@@ -37,7 +37,7 @@ function intents(env: Runtime) { return records(env).slice(env.offset).filter(re
 function views(env: Runtime) {
   const current = env.current(), source_id = current.task.value.progress?.dependency_versions.sources[0]?.inventory_id;
   if (!source_id) throw new Error("Grid dependency required."); const inventory = env.writer.readInventory(source_id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
   return { task: current.task, device: current.device, inventory: { ...inventory, value: inventory.value } };
 }
 function replay(env: Runtime) {
@@ -49,7 +49,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const current = views(env); expect(current.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.Aspirate,
     transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
   expect(current.inventory.value).toMatchObject({ remaining: before.inventory.value.remaining, reserved: { numerator: "2500", denominator: "1" } });
-  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown); expect(current.task.value.budgets).toEqual(before.task.value.budgets);
+  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown); expect(current.task.value.budgets).toEqual(before.task.value.budgets);
   expect(intents(env).at(-1).payload.command.operation).toBe(NativeOperation.PumpMove);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -66,8 +66,8 @@ describe("添加来源取液连续驱动", () => {
       if (result.status !== Status.Succeeded) throw new Error(JSON.stringify(result)); const current = views(env);
       expect(current.task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null, progress: { stage: AddStage.Aspirate, completed: false,
         delivered_steps: "0", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
-      expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: {
+      expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: {
         volume_nl: { numerator: "2500", denominator: "1" }, source_id: current.inventory.value.source_id, batch_id: current.inventory.value.batch_id } });
       expect(current.inventory.value).toMatchObject({ remaining: { numerator: (BigInt(before.inventory.value.remaining.numerator) - 2500n).toString(), denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(current.task.value.progress?.dependency_versions.sources).toEqual([{ ...before.task.value.progress!.dependency_versions.sources[0]!, inventory_version: current.inventory.version }]);

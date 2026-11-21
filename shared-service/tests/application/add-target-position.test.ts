@@ -8,7 +8,7 @@ import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AddTargetPositionContext, nextAddTargetPosition } from "../../src/application/actions/add-target-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -80,7 +80,7 @@ describe("添加首次目标管定位", () => {
     expect(() => reservation.settle({ ...state, device: { ...state.device, version: state.device.version + 1 } }, binding, good, fixtureId(6901))).toThrow(WaterPositionError);
     const unknown = { ...good, fact: { ...good.fact, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } } } as const;
     expect(() => reservation.settle(state, binding, unknown, fixtureId(6901))).toThrow(WaterPositionError);
-    expect(state.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     expect(state.task.value.progress?.action).toBe(ActionType.Add);
   });
 });

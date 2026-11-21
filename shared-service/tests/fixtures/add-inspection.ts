@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
@@ -17,7 +17,7 @@ import { seedWaterPosition } from "./water-position-store.js";
 export function addInspectionIdentity() { return { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: randomUUID(), clean_node_id: randomUUID(), pause_id: randomUUID(), correlation: { request_id: randomUUID() } }; }
 export function createAddInspectionInput(skip = false): ActionContext {
   const base = createCleanIntakeValveContext(), path = base.device.value.liquid_path, layout = base.task.value.snapshot.layout;
-  if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inspection path required.");
+  if (path.knowledge !== StateCertainty.Known) throw new Error("Known inspection path required.");
   return { ...base, now_ms: 10000, task: { ...base.task, version: 1, value: { ...base.task.value, status: TaskStatus.Accepted,
     task_version: 1, progress_seq: 0, progress: null, started_at: null } }, device: { ...base.device, value: { ...base.device.value, liquid_path: { ...path,
     invalidated_by: null, last_source: { source_id: fixtureId(41), batch_id: fixtureId(51), layout_id: layout.layout_id, layout_version: layout.version },
@@ -26,7 +26,7 @@ export function createAddInspectionInput(skip = false): ActionContext {
 }
 export function nonemptyInspection(input = createAddInspectionInput()): ActionContext {
   const path = input.device.value.liquid_path;
-  if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inspection path required.");
+  if (path.knowledge !== StateCertainty.Known) throw new Error("Known inspection path required.");
   return { ...input, device: { ...input.device, value: { ...input.device.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
     value: { ...path.syringe_contents.value, volume_nl: { numerator: "1", denominator: "1000" } } } } } } };
 }

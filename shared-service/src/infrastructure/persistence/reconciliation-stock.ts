@@ -1,5 +1,5 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ReconciliationItemKind } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationCase, ReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
@@ -22,7 +22,7 @@ function stockUpdate(declaration: Declaration, entities: Entities, sources: Simu
   const source = sources.find(candidate => candidate.source_id.toLowerCase() === id);
   if (entity?.entity_kind !== EntityKind.Inventory || !source?.active || entity.version >= Number.MAX_SAFE_INTEGER) return null;
   const current = entity.value;
-  if (current.knowledge !== PhysicalKnowledge.Unknown || current.reserved.numerator === "0" || current.unresolved_effects.length > 0
+  if (current.knowledge !== StateCertainty.Unknown || current.reserved.numerator === "0" || current.unresolved_effects.length > 0
     || !sameBatch(current.batch_id, declaration.batch_id) || !sameBatch(source.batch_id, declaration.batch_id)) return null;
   try {
     const volume = volumeMlToNl(declaration.declared_volume_ml);
@@ -50,7 +50,7 @@ export function planInventoryReconciliation(current: ReconciliationCase, input: 
 }
 
 export function resolvedStock({ entity, volume }: StockUpdate, event_id: string, device_state_version: number): SimulationInventoryEntity {
-  return { ...entity, version: entity.version + 1, value: { ...entity.value, knowledge: PhysicalKnowledge.Known,
+  return { ...entity, version: entity.version + 1, value: { ...entity.value, knowledge: StateCertainty.Known,
     remaining: { numerator: volume.toString(), denominator: "1" }, reserved: zero, basis: PhysicalBasis.OperatorDeclared,
     device_state_version, candidate: null, unknown_reason: null, unresolved_effects: [],
     evidence_ids: [event_id] } };

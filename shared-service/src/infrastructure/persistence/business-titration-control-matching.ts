@@ -1,7 +1,7 @@
 import { ClientPurpose, EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { cancelPausedTitration } from "../../application/tasks/cancel-paused-titration.js";
@@ -11,7 +11,7 @@ import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { hasTaskUnitRegistration } from "./business-uv-control-matching.js";
 
-export function titrationControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessCommit): boolean {
+export function titrationControlMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: SimulationBusinessDraft): boolean {
   if (draft.event_type !== JournalEventType.TaskControlCommitted) return true;
   const [change] = draft.changes, task = entities.get(`task/${change.entity_id}`);
   if (task?.entity_kind !== EntityKind.Task || task.value.plan.move_list[task.value.action_index]?.action !== ActionType.Titrate) return true;
@@ -25,7 +25,7 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
   catch { return false; }
 }
 
-type Control = Extract<SimulationBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+type Control = Extract<SimulationBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 type Operation = Parameters<typeof prepareTitrationSegmentControl>[1];
 type Identity = Parameters<typeof prepareTitrationSegmentControl>[2];
 

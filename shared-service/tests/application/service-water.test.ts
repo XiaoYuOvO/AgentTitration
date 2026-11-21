@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { QueryStatus, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
@@ -100,8 +100,8 @@ describe("单加水服务受理", { timeout: 60000 }, () => {
       const { water_factory: _factory, ...missing } = env.options;
       expect(await new ServiceApplication(missing).submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "PRECONDITION_FAILED" } });
       const app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task), path = current.device.value.liquid_path;
-        return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path, knowledge: PhysicalKnowledge.Unknown,
-          syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], candidate: null, device_state_version: current.device.value.device_state_version, unknown_reason: PhysicalUnknownReason.OperationUnknown } } } } }; } });
+        return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path, knowledge: StateCertainty.Unknown,
+          syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], candidate: null, device_state_version: current.device.value.device_state_version, unknown_reason: PhysicalUnknownReason.OperationUnknown } } } } }; } });
       expect(await app.submit(ServiceOperation.TaskSubmit, env.request(), input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "PRECONDITION_FAILED" } });
       expect(env.factory).not.toHaveBeenCalled(); expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes); expect(env.writer.unfinishedTaskIds()).toEqual([]);
     } finally { await env.close(); }

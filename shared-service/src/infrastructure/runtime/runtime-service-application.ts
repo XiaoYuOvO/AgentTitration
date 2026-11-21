@@ -9,7 +9,7 @@ import { storageDiagnostics } from "./storage-fault-diagnostics.js";
 import { ReadOnlyServiceApplication } from "../../application/read-only-service-application.js";
 import type { ServiceApplicationPort } from "../../ports/requests.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
-import type { M1VisionSocket } from "../../service/m1-vision-socket.js";
+import type { VisionSocket } from "../../service/vision-socket.js";
 import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 import { RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
@@ -24,7 +24,7 @@ export abstract class RuntimeApplicationHost {
   constructor(readonly authority: CredentialAuthority, readonly recovery_error: FailedRuntimeRecovery | null = null) {}
   abstract snapshot(): ServiceSnapshot;
   diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
-  visionSocket(): M1VisionSocket | undefined { return undefined; }
+  visionSocket(): VisionSocket | undefined { return undefined; }
   activate(): void {}
   stop(): void {}
   async drain(): Promise<void> {}

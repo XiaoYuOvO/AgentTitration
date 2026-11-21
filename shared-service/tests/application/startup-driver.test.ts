@@ -5,7 +5,7 @@ import { CommunicationState, MotionMode, TerminalCode } from "../../../contracts
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -86,7 +86,7 @@ describe("启动ARM与Inspect父驱动", () => {
       const after = env.current();
       expect(after.task.value).toMatchObject({ status: TaskStatus.Running, action_index: 1, progress: null, inflight_unit: null, pause: null });
       expect(after.task.version).toBe(before.task.version + 3); expect(after.task.value.task_version).toBe(before.task.value.task_version + 3);
-      expect(after.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: PhysicalKnowledge.Known, value: true } });
+      expect(after.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(env.listeners.size).toBe(0);
@@ -165,7 +165,7 @@ describe("启动ARM与Inspect父驱动", () => {
       expect(env.current().task).toEqual(reserve.payload.changes[0].replacement);
       expect(env.current().device).toEqual(reserve.payload.changes[1].replacement);
       expect(env.current().task.value.inflight_unit).toMatchObject({ unit_id: env.submitted[0]?.unit_id, operation_id: env.submitted[0]?.operation_id });
-      expect(env.current().device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: false } });
+      expect(env.current().device.value.armed).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: false } });
       expect(chain.filter(record => record.payload.operation === StartupLifecycleOperation.SettleArm || record.payload.operation === StartupLifecycleOperation.Inspect)).toHaveLength(0);
       const failure = actor.status().code, bytes = Buffer.from(env.files.bytes);
       expect(failure).not.toBeNull(); expect(await actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked });
@@ -193,7 +193,7 @@ describe("启动ARM与Inspect父驱动", () => {
       expect(after.task).toEqual(settle.payload.changes[0].replacement); expect(after.device).toEqual(settle.payload.changes[1].replacement);
       expect(after.task.value).toMatchObject({ status: TaskStatus.Running, action_index: 0, inflight_unit: null,
         progress: { stage: StartupStage.Inspect, completed: false, node_id: env.request.identity.node_id } });
-      expect(after.device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(after.device.value.armed).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(env.files.bytes.length).toBeGreaterThan(durablePrefix.length);
@@ -223,7 +223,7 @@ describe("启动ARM与Inspect父驱动", () => {
       const chain = records(env), settle = chain.find(record => record.payload.operation === StartupLifecycleOperation.SettleArm);
       expect(settle).toBeDefined(); expect(env.current().task).toEqual(settle.payload.changes[0].replacement);
       expect(env.current().device).toEqual(settle.payload.changes[1].replacement);
-      expect(env.current().device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(env.current().device.value.armed).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(env.current().task.value.progress).toMatchObject({ stage: StartupStage.Inspect, node_id: env.request.identity.node_id });
       expect(chain.filter(record => record.payload.operation === StartupLifecycleOperation.Inspect)).toHaveLength(0);
       expect(await actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked });
@@ -298,7 +298,7 @@ describe("启动ARM与Inspect父驱动", () => {
       if (system.operation !== NativeOperation.State || system.result_code === TerminalCode.Rejected || !("state_version" in system.payload)) throw new Error("SYSTEM baseline required.");
       const before = env.current(), inventories = env.input.inventories.map(item => env.writer.readInventory(item.entity_id)), offset = records(env).length;
       expect(before.device.value).toMatchObject({ mode: MotionMode.Unarmed, protocol_state_version: system.payload.state_version,
-        armed: { knowledge: PhysicalKnowledge.Known, value: false } });
+        armed: { knowledge: StateCertainty.Known, value: false } });
       const request = startupDriverRequest(before.task), actor = new StartupDriver({ ...env.options, next_id: randomUUID });
       expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded, task: env.current().task, receipt: { storage_epoch: 1 } });
       const chain = records(env).slice(offset), intents = chain.filter(record => record.event_type === JournalEventType.SendIntent);

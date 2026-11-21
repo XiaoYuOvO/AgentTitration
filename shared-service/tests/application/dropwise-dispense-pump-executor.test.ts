@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPumpEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -46,7 +46,7 @@ function unknownPump(result: NativeResult): NativeResult { return result.operati
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { unit_id: expect.any(String) }, progress: { stage: DropwiseStage.Dispense, pending_unit_id: expect.any(String),
     portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", transfer_progress: { stage: TransferStage.Pump, selected_steps: "2", confirmed_steps: "0", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, syringe_contents: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } } });
+  expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown, syringe_contents: { knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } } });
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
 const fault: NonNullable<MemoryJournalFiles["syncFault"]> = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected dropwise dispense pump fault.", write_outcome: WriteOutcome.Uncertain };
@@ -60,7 +60,7 @@ describe("滴加份内实际排液发送与持久化", () => {
         transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
       expect(after.task.value.progress).toMatchObject({ deadline_at: new Date(Date.parse(after.task.value.updated_at) + after.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, syringe_contents: { value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: before.device.value.liquid_path.syringe_contents.value!.source_id, batch_id: before.device.value.liquid_path.syringe_contents.value!.batch_id } } });
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: before.device.value.liquid_path.syringe_contents.value!.source_id, batch_id: before.device.value.liquid_path.syringe_contents.value!.batch_id } } });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(before.device.value.resources.SYRINGE.position.value! - 2);
       for (const field of ["valve", "last_source", "last_completed_action", "invalidated_by"] as const) expect(after.device.value.liquid_path[field]).toEqual(before.device.value.liquid_path[field]);
       expect(after.inventories).toEqual(before.inventories); expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: -2 } }); replay(env);
@@ -99,7 +99,7 @@ describe("滴加份内实际排液发送与持久化", () => {
               if (field === "budget") Reflect.set(task.value.budgets[0]!, "used_steps", "1");
               else if (field === "source") Reflect.set(next.dependency_versions.sources[0]!, "inventory_version", 999);
               else if (field === "deadline") Reflect.set(next, "deadline_at", new Date(50000).toISOString());
-              else if (field === "contents") { const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents, value = contents.knowledge === PhysicalKnowledge.Known ? contents.value : contents.candidate?.value;
+              else if (field === "contents") { const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents, value = contents.knowledge === StateCertainty.Known ? contents.value : contents.candidate?.value;
                 if (!value) throw new Error("Syringe contents required."); Reflect.set(value, "volume_nl", { numerator: "101", denominator: "2" }); }
               else Reflect.set(next, field, "0");
               expect(validDraft(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);

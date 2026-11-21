@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { DropwiseIntakeCommitSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseIntakeCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseIntakeDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseIntakeDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -18,12 +18,12 @@ import { createDropwiseIntakeStore as setup, replayDropwiseIntake as replay } fr
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Environment = Awaited<ReturnType<typeof setup>>;
-function draft(env: Environment, input = env.current()): DropwiseIntakeCommit {
+function draft(env: Environment, input = env.current()): DropwiseIntakeDraft {
   const parent = input.task.value.progress; if (!parent) throw new Error("Current dropwise required.");
   return prepareDropwiseIntakeCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id: randomUUID(),
     correlation: { unit_id: randomUUID(), communication_generation: randomUUID(), pico_request_id: 9, member_index: 1 } });
 }
-function progress(candidate: DropwiseIntakeCommit) {
+function progress(candidate: DropwiseIntakeDraft) {
   const parent = candidate.changes[0].replacement.value.progress;
   if (parent?.action !== ActionType.Dropwise || parent.completed) throw new Error("Dropwise progress required."); return parent;
 }
@@ -34,7 +34,7 @@ function expectReplay(env: Environment) {
   const source = replay(env), current = views(env); expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory); return source;
 }
-function rejectReplay(env: Environment, candidate: DropwiseIntakeCommit) {
+function rejectReplay(env: Environment, candidate: DropwiseIntakeDraft) {
   const source = expectReplay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -72,16 +72,16 @@ describe("滴加来源补取准备提交", () => {
   });
   it("传输量、份状态、预算、来源依赖和旧版本在私存与合法哈希重放中拒绝", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    const edits = [(copy: DropwiseIntakeCommit) => Reflect.set(progress(copy).transfer_progress!, "selected_steps", "22"),
-      (copy: DropwiseIntakeCommit) => Reflect.set(progress(copy), "portion_steps", "3"),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-      (copy: DropwiseIntakeCommit) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 2),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy.payload, "expected_inventory_version", 2),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
+    const edits = [(copy: DropwiseIntakeDraft) => Reflect.set(progress(copy).transfer_progress!, "selected_steps", "22"),
+      (copy: DropwiseIntakeDraft) => Reflect.set(progress(copy), "portion_steps", "3"),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
+      (copy: DropwiseIntakeDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 2),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "expected_inventory_version", 2),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "inventory_id", fixtureId(44)),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
     for (const edit of edits) {
-      const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseIntakeCommitSchema)(altered).valid).toBe(true);
+      const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseIntakeDraftSchema)(altered).valid).toBe(true);
       expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
     }
   });
@@ -93,10 +93,10 @@ describe("滴加来源补取准备提交", () => {
   });
   it("闭合变体、未知操作和本地任务模式保持拒绝语义", async () => {
     const env = await setup(), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    for (const edit of [(copy: DropwiseIntakeCommit) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy, "extra", true), (copy: DropwiseIntakeCommit) => Reflect.set(copy.payload, "operation", "unsupported"),
-      (copy: DropwiseIntakeCommit) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(41), expected_version: 1, replacement: env.writer.readInventory(fixtureId(41)) }])]) {
-      const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseIntakeCommitSchema)(altered).valid).toBe(false); expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
+    for (const edit of [(copy: DropwiseIntakeDraft) => Reflect.set(copy.correlation, "unit_id", randomUUID()),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy, "extra", true), (copy: DropwiseIntakeDraft) => Reflect.set(copy.payload, "operation", "unsupported"),
+      (copy: DropwiseIntakeDraft) => Reflect.set(copy, "changes", [...copy.changes, { entity_kind: EntityKind.Inventory, entity_id: fixtureId(41), expected_version: 1, replacement: env.writer.readInventory(fixtureId(41)) }])]) {
+      const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseIntakeDraftSchema)(altered).valid).toBe(false); expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
     }
     const files = new MemoryJournalFiles(), local = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
       storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });

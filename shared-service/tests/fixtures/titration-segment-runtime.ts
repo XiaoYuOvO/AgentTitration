@@ -13,7 +13,7 @@ import { createVisionObservationSession, restoreVisionObservationJournal } from 
 import type { VisionObservationJournal, VisionObservationSeed } from "./vision-ready-observation.js";
 
 export function segmentExecutionRequest(window: SavedVisionWindow, volume_ml = 0.0001): TitrationSegmentExecutionRequest {
-  const { binding, dose_epoch } = window.draft.payload;
+  const { binding, dose_epoch } = window.commit.payload;
   return { request: { service_instance_id: binding.service_instance_id, request_id: randomUUID(), task_id: binding.task_id,
     action_id: binding.action_id, vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision,
     dose_epoch, logical_operation_id: randomUUID(), volume_ml }, execution_identity: { unit_id: randomUUID(), operation_id: randomUUID() },
@@ -44,8 +44,8 @@ export function segmentReservationDraft(env: VisionObservationJournal & { window
   const generation = current.device.value.communication_generation;
   if (generation === null) throw new Error("Segment communication generation required.");
   const reservation = TitrationSegmentReservation.create({ ...current, window: env.window, request: input.request, execution_identity: input.execution_identity, now_ms });
-  const draft = titrationSegmentEffectDraft(reservation.reservation, { commit_id: input.reserve_commit_id, window_commit_id: env.window.draft.commit_id,
-    binding: env.window.draft.payload.binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms });
+  const draft = titrationSegmentEffectDraft(reservation.reservation, { commit_id: input.reserve_commit_id, window_commit_id: env.window.commit.commit_id,
+    binding: env.window.commit.payload.binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms });
   return { input, reservation, draft, write: segmentWriteInput(input, now_ms) };
 }
 export async function titrationSegmentRuntime(completed_intake = false, remaining_numerator = "1151", operation_delay_ms?: number) {

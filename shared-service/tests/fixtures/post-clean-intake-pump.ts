@@ -8,7 +8,7 @@ import { createWaterValveObservation, waterValveBinding } from "./water-valve.js
 import { waterPumpBinding } from "./water-pump.js";
 import { fixtureId } from "./action-context.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { createPostCleanPositionContext } from "./post-clean-position.js";
@@ -27,8 +27,8 @@ export function createPostCleanIntakePumpContext() {
 }
 export function configuredPostCleanSeed(water_source_id?: string, post_clean_count?: number, zero_lift = false): ActionContext {
   const declared = createPostCleanPositionContext(), base = createWaterValveContext(), parent = declared.task.value.progress, path = base.device.value.liquid_path, axis = base.device.value.resources.X;
-  if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress || path.knowledge !== PhysicalKnowledge.Known
-    || axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Declared post-clean state required.");
+  if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress || path.knowledge !== StateCertainty.Known
+    || axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Declared post-clean state required.");
   const sources = parent.dependency_versions.sources.map(source => ({ ...source, inventory_version: 1 })), source = sources[0]; if (!source) throw new Error("Drug source required.");
   const device = { ...base.device, value: { ...base.device.value, capabilities: { ...base.device.value.capabilities, SYRINGE: base.device.value.capabilities.X },
     resources: { ...base.device.value.resources, SYRINGE: { ...axis, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } } },

@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -37,7 +37,7 @@ function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const current = views(env);
   expect(current.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { action: ActionType.Clean,
     stage: CleanStage.DispenseValve, pending_unit_id: expect.any(String), cycle_index: 0, cycle_count: 2 } });
-  expect(current.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
   expect(current.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
   expect(current.inventories).toEqual(before.inventories); expect(current.task.value.budgets).toEqual(before.task.value.budgets);
 }
@@ -167,7 +167,7 @@ describe("独立清洗首次排液阀", () => {
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id },
         progress: { action: ActionType.Clean, stage: CleanStage.DispenseValve, pending_unit_id: request.execution_identity.unit_id } });
-      expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id); expect(device?.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id); expect(device?.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
       expect(before.inventories.map(value => value && writer.readInventory(value.entity_id))).toEqual(before.inventories);
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }

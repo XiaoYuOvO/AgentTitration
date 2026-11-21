@@ -1,7 +1,7 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../../contracts/src/simulation-snapshot.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
@@ -32,9 +32,9 @@ function ready(context: AddIntakeLiftContext): number {
   const device = context.device.value, pump = device.resources.SYRINGE, capability = device.capabilities.SYRINGE;
   check(context.preconditionFailure() === null, Code.PreconditionFailed);
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
-  check(pump.position.knowledge === PhysicalKnowledge.Known && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value !== ReferenceKind.None
-    && capability.knowledge === PhysicalKnowledge.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(pump.position.knowledge === StateCertainty.Known && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+    && capability.knowledge === StateCertainty.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
   return pump.position.value;
 }
 function returnStroke(context: AddIntakeLiftContext, position: number): void {

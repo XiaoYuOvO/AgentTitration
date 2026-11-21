@@ -4,7 +4,7 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationPositionAdvanceDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { WaterPositionQueryRequest } from "../../src/application/tasks/water-position-query-executor.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { TaskPositionRefreshDraftSchema } from "../../../contracts/src/task-position-refresh.js";
 import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-position-refresh.js";
@@ -34,7 +34,7 @@ function zeroContext(stage: TransferStage) {
   if (!definition) throw new Error("Fixture definition unavailable.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 });
   const at = (axis: typeof input.device.value.resources.Z, position: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
     return { ...axis, resource_version: null, position: { ...axis.position, value: position } };
   };
   return { ...input, device: { ...input.device, value: { ...input.device.value, platform_version: null, resources: { ...input.device.value.resources,

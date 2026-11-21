@@ -2,7 +2,7 @@ import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import type { WaterProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -53,7 +53,7 @@ export class WaterDispenseContext {
   completedTask(): SimulationTaskEntity {
     const z = this.device.value.resources.Z;
     check(this.parent.stage === WaterStage.Dispense && this.transfer.stage === TransferStage.Done && this.transfer.confirmed_steps === this.transfer.selected_steps
-      && z.position.knowledge === PhysicalKnowledge.Known && z.position.value === 0 && z.stopped.knowledge === PhysicalKnowledge.Known && z.stopped.value);
+      && z.position.knowledge === StateCertainty.Known && z.position.value === 0 && z.stopped.knowledge === StateCertainty.Known && z.stopped.value);
     return this.task;
   }
 }

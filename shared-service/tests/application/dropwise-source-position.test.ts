@@ -3,7 +3,7 @@ import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { TransferStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextDropwiseSourcePosition, DropwiseSourcePositionContext } from "../../src/application/actions/dropwise-source-position.js";
@@ -56,7 +56,7 @@ describe("滴加来源定位纯候选", () => {
     const current = input(), captured = DropwiseSourcePositionContext.create(current);
     expect(captured.request).toEqual({ kind: TransferLocationKind.Source, source_id: fixtureId(41), depth_z: 1 });
     Reflect.set(current.device.value, "unresolved_effects", [fixtureId(6301)]); expect(captured.device.value.unresolved_effects).toEqual([]);
-    expect(captured.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Known); expect(Object.isFrozen(captured.progress.dependency_versions.sources)).toBe(true);
+    expect(captured.device.value.liquid_path.knowledge).toBe(StateCertainty.Known); expect(Object.isFrozen(captured.progress.dependency_versions.sources)).toBe(true);
     expect(() => nextDropwiseSourcePosition(input(TransferStage.Valve))).toThrow(TransferPositionError);
   });
 });

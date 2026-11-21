@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
@@ -33,7 +33,7 @@ describe("清洗双泵三实体提交", () => {
     expect(after.device.value.resources).toMatchObject({
       SYRINGE: { resource_version: 6, position: { value: 0, evidence_ids: [first] }, board_position: { value: 0, evidence_ids: [first] }, stopped: { value: true } },
       WATER: { resource_version: 4, position: { value: 100000, evidence_ids: [second] }, board_position: { value: 100000, evidence_ids: [second] }, stopped: { value: true } } });
-    expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null }, evidence_ids: [first] });
     expect(after.device.value.liquid_path.evidence_ids).toEqual(expect.arrayContaining([first, second, group]));
     expect(after.inventory.value).toMatchObject({ remaining: { numerator: "1", denominator: "3" }, reserved: { numerator: "1", denominator: "3" }, evidence_ids: expect.arrayContaining([second]) });
@@ -115,9 +115,9 @@ describe("清洗双泵三实体提交", () => {
     const cleanBefore = env.writer.readInventory(fixtureId(43));
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(5166), commit_id: fixtureId(5167), operation_id: fixtureId(5168), now_ms: 8000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: env.correlation.operation_id } });
-    expect(writer.readDevice(env.input.device.entity_id)?.value).toMatchObject({ resources: { SYRINGE: { position: { knowledge: PhysicalKnowledge.Unknown } },
-      WATER: { position: { knowledge: PhysicalKnowledge.Unknown } } }, liquid_path: { syringe_contents: { knowledge: PhysicalKnowledge.Unknown } }, unresolved_effects: [env.correlation.operation_id] });
-    expect(writer.readInventory(env.current().inventory.entity_id)?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, remaining: null,
+    expect(writer.readDevice(env.input.device.entity_id)?.value).toMatchObject({ resources: { SYRINGE: { position: { knowledge: StateCertainty.Unknown } },
+      WATER: { position: { knowledge: StateCertainty.Unknown } } }, liquid_path: { syringe_contents: { knowledge: StateCertainty.Unknown } }, unresolved_effects: [env.correlation.operation_id] });
+    expect(writer.readInventory(env.current().inventory.entity_id)?.value).toMatchObject({ knowledge: StateCertainty.Unknown, remaining: null,
       reserved: env.current().inventory.value.reserved, unresolved_effects: [env.correlation.operation_id] });
     expect(writer.readInventory(fixtureId(43))).toEqual(cleanBefore);
     const before = [writer.readTask(env.input.task.entity_id), writer.readDevice(env.input.device.entity_id), writer.readInventory(env.current().inventory.entity_id)], bytes = Buffer.from(files.bytes);

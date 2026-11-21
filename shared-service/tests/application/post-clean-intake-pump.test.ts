@@ -3,7 +3,7 @@ import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PostCleanContext } from "../../src/application/actions/post-clean-position.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
@@ -28,7 +28,7 @@ describe("添加后置清洗首次取液和原期限等待候选", () => {
     expect(input.task.value.snapshot.actions.pre_clean.aspirate.delta_steps).toBe(200000);
     expect(changes).toHaveLength(3); expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100",
       pending_unit_id: reservation.unit.unit_id, clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: reservation.unit.unit_id } } });
-    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     expect(changes[2].replacement.value.reserved).toEqual({ numerator: "250000", denominator: "1" });
     expect(changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(input).toEqual(before);
   });

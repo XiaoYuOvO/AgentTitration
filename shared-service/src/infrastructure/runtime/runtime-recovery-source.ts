@@ -4,7 +4,7 @@ import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import { PublicationReadStatus } from "../persistence/publication-types.js";
 import type { PublicationReadResult } from "../persistence/publication-types.js";
 import type { PublishedJournalReader } from "../persistence/published-journal-reader.js";
-import { prepareTailIsolation } from "../persistence/tail-isolation.js";
+import { prepareTailQuarantine } from "../persistence/tail-quarantine.js";
 import { prepareCompletePublication, prepareTailPublication } from "../persistence/tail-publication.js";
 import type { TailPublicationPreparation, TailPublicationTargets } from "../persistence/tail-publication-types.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure } from "./runtime-recovery-types.js";
@@ -28,7 +28,7 @@ class TailPreparation extends SourcePreparation<PublicationReadStatus.Incomplete
       if (directory.status === FileStatus.Fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.FileFailed, { platform_fault: directory.error });
     }
     const id = randomUUID(), summary = loaded.segments.at(-1)!;
-    const isolated = await prepareTailIsolation(reader, files, { evidence_id: id, tail_path: `recovery/tails/${id}.bin`,
+    const isolated = await prepareTailQuarantine(reader, files, { evidence_id: id, tail_path: `recovery/tails/${id}.bin`,
       replacement_path: summary.valid_prefix_bytes === 0 ? null : `journal/isolated-${id}.jsonl` });
     if (isolated.status !== CandidatePreparationStatus.Prepared) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.CandidateFailed, { isolation: isolated });
     return prepareTailPublication(isolated, files, targets);

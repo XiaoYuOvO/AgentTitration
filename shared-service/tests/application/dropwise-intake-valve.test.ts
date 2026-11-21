@@ -5,7 +5,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { DropwiseIntakeValveContext } from "../../src/application/actions/dropwise-intake-valve-context.js";
 import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
@@ -31,7 +31,7 @@ describe("滴加来源取液阀候选", () => {
     expect(reservation.unit).toMatchObject({ node_id: fixtureId(6400), command: { operation: NativeOperation.Valve, params: { pulse_width_us: input.task.value.snapshot.actions.transfer_valve!.intake_us } },
       next_progress: { stage: DropwiseStage.Aspirate, portion_steps: "2", delivered_steps: "0", transfer_progress: { stage: TransferStage.Pump, selected_steps: "23" } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Source, pending_unit_id: reservation.unit.unit_id, transfer_progress: { pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
+    expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(pending.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(6600)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Aspirate, node_index: context.source.progress.node_index + 1, pending_unit_id: null,
       portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", transfer_progress: { stage: TransferStage.Pump, pending_unit_id: null, selected_steps: "23", confirmed_steps: "0" } } });

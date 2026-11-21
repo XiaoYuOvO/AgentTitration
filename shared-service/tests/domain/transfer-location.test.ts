@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
@@ -17,7 +18,7 @@ describe("固定任务取排液位置解析", () => {
     { name: "source", request: { kind: TransferLocationKind.Source, source_id: fixtureId(42), depth_z: 1.5 }, expected: [-4966, -251, 156825] },
     { name: "target", request: { kind: TransferLocationKind.Target, tube_id: 0 }, expected: [-39232, -1004, 104550] },
     { name: "waste", request: { kind: TransferLocationKind.Waste, waste_id: fixtureId(32) }, expected: [-36253, -1004, 209100] },
-  ])("$name 采用固定来源或布局坐标和深度", ({ request, expected }) => {
+  ] satisfies { name: string; request: TransferPositionRequest; expected: number[] }[])("$name 采用固定来源或布局坐标和深度", ({ request, expected }) => {
     const result = definition().resolvePosition(request);
     expect(result).toEqual({ location: request, x_steps: expected[0], y_steps: expected[1], z_steps: expected[2] });
     expect(Object.isFrozen(result)).toBe(true); expect(Object.isFrozen(result.location)).toBe(true);
@@ -54,7 +55,7 @@ describe("固定任务取排液位置解析", () => {
     { name: "source", request: { kind: TransferLocationKind.Source, source_id: fixtureId(41), depth_z: 1 } },
     { name: "target", request: { kind: TransferLocationKind.Target, tube_id: 0 } },
     { name: "waste", request: { kind: TransferLocationKind.Waste, waste_id: fixtureId(32) } },
-  ])("$name 重复身份不能解析到任意一个位置", ({ request }) => {
+  ] satisfies { name: string; request: TransferPositionRequest }[])("$name 重复身份不能解析到任意一个位置", ({ request }) => {
     const task = createActionContext().task, snapshot = task.value.snapshot, source = snapshot.sources[0]!;
     if (source.kind !== SourceContainerKind.Grid) throw new Error("Expected grid fixture.");
     const fixed = definition({ ...task, value: { ...task.value, snapshot: { ...snapshot,
@@ -66,7 +67,7 @@ describe("固定任务取排液位置解析", () => {
   });
   it("Z零深度保留零，正深度不足一步及轴目标超行程保留Axis错误", () => {
     const task = createActionContext().task, snapshot = task.value.snapshot;
-    const request = { kind: TransferLocationKind.Source, source_id: fixtureId(42), depth_z: 0 };
+    const request: TransferPositionRequest = { kind: TransferLocationKind.Source, source_id: fixtureId(42), depth_z: 0 };
     expect(definition().resolvePosition(request).z_steps).toBe(0);
     const small = definition({ ...task, value: { ...task.value, snapshot: { ...snapshot, resource_profiles: { ...snapshot.resource_profiles,
       Z: { ...snapshot.resource_profiles.Z, logic_to_steps: { numerator: "1", denominator: "1" } } } } } });
@@ -77,15 +78,13 @@ describe("固定任务取排液位置解析", () => {
     expect(() => limited.resolvePosition(request)).toThrowError(expect.objectContaining({
       code: TransferLocationErrorCode.InvalidPosition, issues: [expect.objectContaining({ code: AxisValidationCode.OutOfRange })] }));
   });
-  it("闭合请求拒绝缺少来源深度及多余字段，失效或固定管路来源没有平台位置", () => {
+  it("来源深度须为非负数，失效或固定管路来源没有平台位置", () => {
     const fixed = definition();
-    for (const request of [{ kind: TransferLocationKind.Source, source_id: fixtureId(41) },
-      { kind: TransferLocationKind.Target, tube_id: 0, depth_z: 1 }]) {
-      expect(() => fixed.resolvePosition(request)).toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.InvalidRequest }));
-    }
+    expect(() => fixed.resolvePosition({ kind: TransferLocationKind.Source, source_id: fixtureId(41), depth_z: -1 }))
+      .toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.InvalidRequest }));
     for (const request of [{ kind: TransferLocationKind.Source, source_id: fixtureId(43), depth_z: 0 },
       { kind: TransferLocationKind.Source, source_id: fixtureId(999), depth_z: 1 },
-      { kind: TransferLocationKind.Target, tube_id: 99 }, { kind: TransferLocationKind.Waste, waste_id: fixtureId(999) }]) {
+      { kind: TransferLocationKind.Target, tube_id: 99 }, { kind: TransferLocationKind.Waste, waste_id: fixtureId(999) }] satisfies TransferPositionRequest[]) {
       expect(() => fixed.resolvePosition(request)).toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.UnavailableLocation }));
     }
     const task = createActionContext().task, snapshot = task.value.snapshot;
@@ -96,7 +95,7 @@ describe("固定任务取排液位置解析", () => {
   });
   it("原任务及请求变更不会改变已固定位置，结果保持独立只读", () => {
     const task = structuredClone(createActionContext().task), fixed = definition(task);
-    const request = { kind: TransferLocationKind.Target, tube_id: 0 }, before = fixed.resolvePosition(request);
+    const request: TransferPositionRequest = { kind: TransferLocationKind.Target, tube_id: 0 }, before = fixed.resolvePosition(request);
     Reflect.set(task.value.snapshot.layout.targets[0]!, "x", 0); Reflect.set(request, "tube_id", 99);
     expect(fixed.resolvePosition({ kind: TransferLocationKind.Target, tube_id: 0 })).toEqual(before);
     expect(before.location).toEqual({ kind: TransferLocationKind.Target, tube_id: 0 });

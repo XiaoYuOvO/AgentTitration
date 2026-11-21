@@ -12,25 +12,25 @@ import type { PublicationGeneration, PublicationView } from "./publication-types
 import type { SourceEvidence } from "./source-evidence-types.js";
 import type { PublicationChainProvenance } from "./publication-chain.js";
 
-export interface TailIsolationFiles extends JournalReadPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
+export interface TailQuarantineFiles extends JournalReadPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {}
 const path = Type.String({ minLength: 1 });
-export const TailIsolationTargetsSchema = Type.Object({ evidence_id: Uuid, tail_path: path,
+export const TailQuarantineTargetsSchema = Type.Object({ evidence_id: Uuid, tail_path: path,
   replacement_path: Type.Union([path, Type.Null()]) }, { additionalProperties: false });
-export type TailIsolationTargets = Static<typeof TailIsolationTargetsSchema>;
-export type TailIsolationContext = Readonly<{ publication: PublicationView; provenance: PublicationChainProvenance; evidence: SourceEvidence; replacement_path: string | null }>;
-export type TailIsolationCandidate = Readonly<{ path: string; state: CandidateCreationState }>;
-export type TailIsolationCloseFault = Readonly<{ path: string; fault: PlatformFault }>;
-export type TailIsolationPreparation =
+export type TailQuarantineTargets = Static<typeof TailQuarantineTargetsSchema>;
+export type TailQuarantineContext = Readonly<{ publication: PublicationView; provenance: PublicationChainProvenance; evidence: SourceEvidence; replacement_path: string | null }>;
+export type TailQuarantineCandidate = Readonly<{ path: string; state: CandidateCreationState }>;
+export type TailQuarantineCloseFault = Readonly<{ path: string; fault: PlatformFault }>;
+export type TailQuarantinePreparation =
   | Readonly<{ status: CandidatePreparationStatus.Prepared; publication: PublicationView; provenance: PublicationChainProvenance; evidence: SourceEvidence;
     replacement: PublicationGeneration["closed_segments"][number] | null }>
   | Readonly<{ status: CandidatePreparationStatus.Failed; path: string | null; error: CandidateError;
-    candidates: readonly TailIsolationCandidate[]; close_faults: readonly TailIsolationCloseFault[] }>;
-export type PreparedTailIsolation = Extract<TailIsolationPreparation, { status: CandidatePreparationStatus.Prepared }>;
-export class TailIsolationFailure extends Error {
+    candidates: readonly TailQuarantineCandidate[]; close_faults: readonly TailQuarantineCloseFault[] }>;
+export type PreparedTailQuarantine = Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Prepared }>;
+export class TailQuarantineFailure extends Error {
   constructor(readonly error: CandidateError, readonly path: string | null) {
-    super(`Tail isolation failed at ${error.phase}: ${error.code}`); this.name = "TailIsolationFailure";
+    super(`Tail isolation failed at ${error.phase}: ${error.code}`); this.name = "TailQuarantineFailure";
   }
 }
-export function rejectTailIsolation(phase: CandidatePhase, code: CandidateErrorCode, path: string | null = null): never {
-  throw new TailIsolationFailure(candidateError(phase, code, WriteOutcome.NotStarted), path);
+export function rejectTailQuarantine(phase: CandidatePhase, code: CandidateErrorCode, path: string | null = null): never {
+  throw new TailQuarantineFailure(candidateError(phase, code, WriteOutcome.NotStarted), path);
 }

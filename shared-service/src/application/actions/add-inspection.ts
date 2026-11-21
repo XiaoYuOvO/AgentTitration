@@ -4,7 +4,7 @@ import type { AddProgress } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { CleanSkipBasisKind } from "../../../../contracts/src/liquid-path.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
@@ -23,7 +23,7 @@ export type AddInspectionDecision = Readonly<{ kind: AddInspectionDecisionKind.A
   | Readonly<{ kind: ActionDecisionKind.Pause; reason: Reason; locked: boolean; next_progress: AddProgress }>;
 type GridSource = Extract<SourceContainer, { kind: SourceContainerKind.Grid }>;
 type Bases = { readonly [K in CleanSkipBasisKind]: Extract<NonNullable<LiquidPath["skip_basis"]>, { kind: K }> };
-type SkipContext = Readonly<{ path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>; source: GridSource; inspection: AddInspectionContext }>;
+type SkipContext = Readonly<{ path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>; source: GridSource; inspection: AddInspectionContext }>;
 const validProgress = createValidator(AddProgressSchema);
 abstract class CleanSkipRule<K extends CleanSkipBasisKind> { abstract matches(basis: Bases[K], context: SkipContext): boolean; }
 class SameSourceRule extends CleanSkipRule<CleanSkipBasisKind.SameSource> {
@@ -45,7 +45,7 @@ const rules: { readonly [K in CleanSkipBasisKind]: CleanSkipRule<K> } = Object.f
 function matches<K extends CleanSkipBasisKind>(kind: K, basis: Bases[K], context: SkipContext): boolean { return rules[kind].matches(basis, context); }
 function skipClean(inspection: AddInspectionContext, source: GridSource): boolean {
   const path = inspection.device.value.liquid_path, basis = path.skip_basis;
-  if (path.knowledge !== PhysicalKnowledge.Known || path.invalidated_by !== null || basis === null || basis.liquid_path_version !== path.version
+  if (path.knowledge !== StateCertainty.Known || path.invalidated_by !== null || basis === null || basis.liquid_path_version !== path.version
     || !basis.evidence_ids.every(event_id => path.evidence_ids.includes(event_id))) return false;
   return matches(basis.kind, basis, { path, source, inspection });
 }
@@ -58,7 +58,7 @@ function wasteAvailable(context: AddInspectionContext): boolean {
 }
 export function inspectAdd(input: AddInspectionInput, clean_node_id: string, definition?: ValidatedTaskDefinition): AddInspectionDecision {
   const context = AddInspectionContext.create(input, clean_node_id, definition), { device, progress } = context, contents = device.value.liquid_path.syringe_contents;
-  if (contents.knowledge === PhysicalKnowledge.Unknown || device.value.unresolved_effects.length > 0) return pause(context, PauseReason.DeviceUnknown, true);
+  if (contents.knowledge === StateCertainty.Unknown || device.value.unresolved_effects.length > 0) return pause(context, PauseReason.DeviceUnknown, true);
   if (BigInt(contents.value.volume_nl.numerator) > 0n) return pause(context, PauseReason.PreconditionFailed);
   const source = findUnique(context.definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid
     && entry.grid.x === context.action.source.x && entry.grid.y === context.action.source.y);

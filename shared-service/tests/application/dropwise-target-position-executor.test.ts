@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -49,7 +49,7 @@ function unknownMove(result: NativeResult): NativeResult { return result.operati
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: DropwiseStage.Target,
     pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.Move, selected_steps: "2", pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
+  expect(after.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
 }
 const fault: NonNullable<MemoryJournalFiles["syncFault"]> = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected target position fault.", write_outcome: WriteOutcome.Uncertain };

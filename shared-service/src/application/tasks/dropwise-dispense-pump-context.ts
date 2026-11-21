@@ -2,7 +2,7 @@ import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { NativeCommandOf, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -22,7 +22,7 @@ function targetContext(input: DropwiseTargetInput, fixed?: ValidatedTaskDefiniti
 }
 export class DropwiseDispensePumpContext {
   private constructor(readonly before: DropwiseTargetContext, readonly command: NativeCommandOf<NativeOperation.PumpMove>, readonly steps: bigint,
-    readonly budget_index: number, readonly remaining: NonNegativeRationalValue, readonly path: Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>) { Object.freeze(this); }
+    readonly budget_index: number, readonly remaining: NonNegativeRationalValue, readonly path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) { Object.freeze(this); }
   get task() { return this.before.task; }
   get device() { return this.before.device; }
   static create(input: DropwiseDispensePumpInput, fixed?: ValidatedTaskDefinition): DropwiseDispensePumpContext {
@@ -44,7 +44,7 @@ export class DropwiseDispensePumpContext {
     const before = targetContext(input, fixed); check(before.transfer.stage === TransferStage.Pump);
     check(before.preconditionFailure() === null, Code.PreconditionFailed);
     check(atDispenseTarget(before.device, before.definition.resolvePosition(before.request)), Code.PreconditionFailed);
-    const path = before.device.value.liquid_path; check(path.knowledge === PhysicalKnowledge.Known, Code.PreconditionFailed);
+    const path = before.device.value.liquid_path; check(path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     const steps = BigInt(before.transfer.selected_steps), remaining = adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, before.definition.snapshot.calibrations.SYRINGE), -1);
     check(remaining !== null, Code.PreconditionFailed);
     const budget = findUnique(before.task.value.budgets, entry => entry.action_id === before.progress.action_id && entry.action_index === before.progress.action_index); check(budget !== undefined);

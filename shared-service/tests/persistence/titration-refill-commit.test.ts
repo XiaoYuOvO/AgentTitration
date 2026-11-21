@@ -5,10 +5,10 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { pauseTitrationVisionWindow } from "../../src/application/tasks/pause-titration-vision-window.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { TitrationLifecycleOperation, TitrationRefillCommitSchema, TitrationRefillRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
+import { TitrationLifecycleOperation, TitrationRefillDraftSchema, TitrationRefillRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { titrationRefillSettlementKey } from "../../../contracts/src/titration-refill.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -55,8 +55,8 @@ describe("滴定补取专用提交与请求处理历史", () => {
   it("真实100nl后450nl补取只发布Refill/Lift，保留4步用量和设备库存并整链重放", async () => {
     const env = runtime, before = visionObservationViews(env), identity = refillWriteInput(env), input = refillPreparationInput(env, identity);
     const candidate = prepareTitrationRefillCommit(input, identity), calls = env.files.calls.length, bytes = Buffer.from(env.files.bytes);
-    expect(createValidator(TitrationRefillCommitSchema)(candidate).valid).toBe(true); expectDeepFrozen(candidate);
-    expect(input.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(createValidator(TitrationRefillDraftSchema)(candidate).valid).toBe(true); expectDeepFrozen(candidate);
+    expect(input.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "801", denominator: "2" } } });
     expect(input.device.value.resources.SYRINGE.position.value).toBe(96);
     expect(input.task.value.snapshot.resource_profiles.SYRINGE.max_position).toBe(200000);
@@ -64,8 +64,8 @@ describe("滴定补取专用提交与请求处理历史", () => {
     expect(segmentParent(input)).toMatchObject({ stage: TitrationStage.Vision, used_steps: "4", reserved_steps: "0",
       active_segment: null, transfer_progress: { stage: TransferStage.Done } });
     expect(candidate.payload).toMatchObject({ operation: TitrationLifecycleOperation.PrepareRefill, action_result: null,
-      segment_accepted: false, request: identity.request, binding: env.window.draft.payload.binding,
-      window_commit_id: env.window.draft.commit_id, device_id: input.device.entity_id, expected_device_version: input.device.version,
+      segment_accepted: false, request: identity.request, binding: env.window.commit.payload.binding,
+      window_commit_id: env.window.commit.commit_id, device_id: input.device.entity_id, expected_device_version: input.device.version,
       transfer_node_id: identity.transfer_node_id, now_ms: identity.now_ms });
     const inventory = input.inventories.find(value => value.entity_id === candidate.payload.inventory_id);
     if (!inventory) throw new Error("Selected refill inventory required.");
@@ -83,7 +83,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     if (committed.status !== WriteStatus.Durable) throw new Error(`Durable refill required: ${JSON.stringify(committed)}`);
     expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
     const current = visionObservationViews(env), saved = env.writer.readTitrationRefill(env.request.request_id);
-    expect(saved).toEqual({ segment_accepted: false, draft: candidate, receipt: committed.receipt });
+    expect(saved).toEqual({ segment_accepted: false, commit: candidate, receipt: committed.receipt });
     expect(current.task).toEqual(candidate.changes[0].replacement);
     expect(segmentParent(current)).toMatchObject({ stage: TitrationStage.Refill, refill_stage: RefillStage.Lift, dose_epoch: null,
       used_steps: "4", reserved_steps: "0", active_segment: null, pending_unit_id: null,
@@ -109,7 +109,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     const reordered = Object.fromEntries(Object.entries(env.request).reverse()) as typeof env.request;
     for (const request of [env.request, reordered]) {
       expect(await env.writer.startTitrationRefill(env.session, env.binding_id, { ...refillWriteInput(env), request })).toEqual({
-        status: WriteStatus.AlreadyCommitted, commit_id: saved.draft.commit_id, receipt: saved.receipt });
+        status: WriteStatus.AlreadyCommitted, commit_id: saved.commit.commit_id, receipt: saved.receipt });
     }
     for (const patch of [{ volume_ml: 0.0004 }, { logical_operation_id: randomUUID() }, { dose_epoch: randomUUID() }])
       expect((await env.writer.startTitrationRefill(env.session, env.binding_id, { ...refillWriteInput(env), request: { ...env.request, ...patch } })).status).toBe(WriteStatus.Rejected);
@@ -120,7 +120,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
       expect((await env.writer.startTitrationRefill(env.session, env.binding_id, { ...refillWriteInput(env), request })).status).toBe(WriteStatus.Rejected);
     const copy = env.writer.readTitrationRefill(env.request.request_id)!;
     Reflect.set(copy, "segment_accepted", true); Reflect.set(copy.receipt, "event_id", randomUUID());
-    Reflect.set(copy.draft.payload.request, "volume_ml", 0.0001);
+    Reflect.set(copy.commit.payload.request, "volume_ml", 0.0001);
     expect(env.writer.readTitrationRefill(env.request.request_id)).toEqual(saved);
     expect(env.files.bytes).toEqual(bytes); expect(env.files.calls).toHaveLength(calls); expect(visionObservationViews(env)).toEqual(before);
     expect(segmentParent(env.current()).dose_epoch).toBeNull(); expectReplay(env);
@@ -153,12 +153,12 @@ describe("滴定补取专用提交与请求处理历史", () => {
     const candidate = prepareTitrationRefillCommit(refillPreparationInput(env, identity), identity), calls = env.files.calls.length;
     try {
       expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
-      const forged = Object.setPrototypeOf({ connectedBinding: () => env.window.draft.payload.binding }, TitrationVisionSession.prototype);
+      const forged = Object.setPrototypeOf({ connectedBinding: () => env.window.commit.payload.binding }, TitrationVisionSession.prototype);
       const idle = createVisionObservationSession(env);
-      Reflect.set(idle.session, "connectedBinding", () => env.window.draft.payload.binding);
+      Reflect.set(idle.session, "connectedBinding", () => env.window.commit.payload.binding);
       for (const session of [candidate, env.window, forged, idle.session])
         expect((await env.writer.startTitrationRefill(session as TitrationVisionSession, env.binding_id, identity)).status).toBe(WriteStatus.Rejected);
-      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.draft.payload.binding);
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.commit.payload.binding);
       expect((await env.writer.startTitrationRefill(env.session, env.binding_id, identity)).status).toBe(WriteStatus.Rejected);
       env.session.release(env.binding_id);
       expect((await env.writer.startTitrationRefill(env.session, env.binding_id, identity)).status).toBe(WriteStatus.Rejected);
@@ -281,7 +281,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
   it("Ledger fork深复制历史与请求结算索引，发布副本不影响原前缀", () => {
     const env = runtime, saved = originalRefill(), replay = replayVisionObservation(env, env.seed.bytes);
     const state = SimulationJournalReplay.claimRecoveryState(replay.sealForRecovery(), 1, replay.status().last_verified_boundary, randomUUID()).business;
-    const copy = state.fork(), prepared = copy.prepare(snapshotBusinessCommit(saved.draft, true));
+    const copy = state.fork(), prepared = copy.prepare(snapshotBusinessCommit(saved.commit, true));
     expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Prepared refill fork required.");
     prepared.publish(saved.receipt);
@@ -289,7 +289,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     expect(copy.fork().readTitrationRefill(env.request.request_id)).toEqual(saved);
     expect(state.readTitrationRefill(env.request.request_id)).toBeNull();
     expect(state.readTask(env.request.task_id)).toEqual(replay.readTask(env.request.task_id));
-    expect(copy.readTask(env.request.task_id)).toEqual(saved.draft.changes[0].replacement);
+    expect(copy.readTask(env.request.task_id)).toEqual(saved.commit.changes[0].replacement);
     const historical = copy.fork().readTitrationRefill(env.request.request_id)!;
     Reflect.set(historical.receipt, "event_id", randomUUID());
     expect(copy.readTitrationRefill(env.request.request_id)).toEqual(saved);
@@ -303,7 +303,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
       enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
     const identity = refillWriteInput(env);
     expect((await writer.startTitrationRefill(env.session, env.binding_id, identity)).status).toBe(WriteStatus.Rejected);
-    expect((await writer.commit(originalRefill().draft)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);
+    expect((await writer.commit(originalRefill().commit)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(),
       now_ms: Math.max(Date.now(), Date.parse(before.value.updated_at)) + 10000 })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(before.entity_id)!, device = writer.readDevice(env.seed.device_id)!, bytes = Buffer.from(files.bytes);

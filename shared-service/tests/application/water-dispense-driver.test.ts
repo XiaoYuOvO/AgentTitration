@@ -5,7 +5,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { WaterDispenseDriver } from "../../src/application/tasks/water-dispense-driver.js";
@@ -45,7 +45,7 @@ describe("加水目标管排液阶段驱动", () => {
         progress: { completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
       const device = env.current().device.value;
       expect(device.resources.Z.position.value).toBe(0); expect(device.resources.SYRINGE.position.value).toBe(0);
-      expect(device.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
+      expect(device.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(device.liquid_path.last_source).toEqual(env.input.device.value.liquid_path.last_source);
       expect(device.liquid_path.last_completed_action).toEqual(env.input.device.value.liquid_path.last_completed_action);
       expect(env.input.inventories.map(inventory => env.writer.readInventory(inventory.entity_id))).toEqual(env.input.inventories);

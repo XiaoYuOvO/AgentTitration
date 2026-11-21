@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { TaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -144,7 +144,7 @@ describe("滴定初始进度与首次检查", () => {
 
   it("不同来源、不同批次和精确超容量普通暂停并保留初值", () => {
     const original = running(createTitrationInspectionInput("25")), path = original.device.value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known contents required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known contents required.");
     const differentBatch: ActionContext = { ...original, device: { ...original.device, value: { ...original.device.value,
       liquid_path: { ...path, syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, batch_id: fixtureId(52) } } } } } };
     for (const input of [running(createTitrationInspectionInput("25", "1", fixtureId(42))), differentBatch, running(createTitrationInspectionInput("10000001", "2"))]) {

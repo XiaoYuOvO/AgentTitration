@@ -6,7 +6,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { DropwisePostCleanDriver } from "../../src/application/tasks/dropwise-post-clean-driver.js";
 import { DropwisePostCleanDriverCode as Code, DropwisePostCleanDriverStatus as Status } from "../../src/application/tasks/dropwise-post-clean-driver-execution.js";
@@ -68,7 +68,7 @@ describe("滴加后置清洗连续子驱动", () => {
       expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(parent(after).dependency_versions.sources.map(source => source.source_id).sort()).toEqual([clean_id, water_id].sort());
       for (const source of parent(after).dependency_versions.sources) expect(source.inventory_version).toBe(env.writer.readInventory(source.inventory_id)?.version);
-      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(after.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(200000);
       expect(after.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       for (const [id, remaining] of [[clean_id, "90000000"], [water_id, "96500000"]])

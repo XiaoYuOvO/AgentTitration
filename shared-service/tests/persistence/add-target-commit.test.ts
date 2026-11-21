@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { AddTargetCommitSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
-import type { AddTargetCommit } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddTargetDraftSchema, AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
+import type { AddTargetDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -16,14 +16,14 @@ import { addTargetRuntime as setup } from "../fixtures/add-target.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function targetProgress(draft: AddTargetCommit) {
+function targetProgress(draft: AddTargetDraft) {
   const progress = draft.changes[0].replacement.value.progress;
   if (progress?.action !== ActionType.Add || progress.completed || !progress.transfer_progress) throw new Error("Target transfer required."); return progress;
 }
 function views(env: Runtime) {
   const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) };
 }
-function draft(env: Runtime): AddTargetCommit {
+function draft(env: Runtime): AddTargetDraft {
   const input = env.current(); return prepareAddTargetCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(),
     parent_node_id: input.task.value.progress!.node_id, transfer_node_id: randomUUID(), correlation: {} });
 }
@@ -34,7 +34,7 @@ function replay(env: Runtime) {
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
   return source;
 }
-function rejectReplay(env: Runtime, candidate: AddTargetCommit) {
+function rejectReplay(env: Runtime, candidate: AddTargetDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, before = views(env), { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -79,13 +79,13 @@ describe("添加首次目标批次准备提交与重放", () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: AddTargetCommit) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", AddStage.Dispense),
-        (copy: AddTargetCommit) => Reflect.set(targetProgress(copy).transfer_progress!.location, "tube_id", 1),
-        (copy: AddTargetCommit) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
-        (copy: AddTargetCommit) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions, "sources", []),
-        (copy: AddTargetCommit) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+      const edits = [(copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", AddStage.Dispense),
+        (copy: AddTargetDraft) => Reflect.set(targetProgress(copy).transfer_progress!.location, "tube_id", 1),
+        (copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
+        (copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions, "sources", []),
+        (copy: AddTargetDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
       for (const edit of edits) {
-        const altered = structuredClone(candidate); edit(altered); expect(createValidator(AddTargetCommitSchema)(altered).valid).toBe(true);
+        const altered = structuredClone(candidate); edit(altered); expect(createValidator(AddTargetDraftSchema)(altered).valid).toBe(true);
         expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
       }
       expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
@@ -110,7 +110,7 @@ describe("添加首次目标批次准备提交与重放", () => {
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
       for (const altered of [{ ...candidate, payload: { ...candidate.payload, inventory_id: randomUUID() } }, { ...candidate, correlation: { ...candidate.correlation, unit_id: randomUUID() } }]) {
-        expect(createValidator(AddTargetCommitSchema)(altered).valid).toBe(false);
+        expect(createValidator(AddTargetDraftSchema)(altered).valid).toBe(false);
         expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected);
       }
       expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);

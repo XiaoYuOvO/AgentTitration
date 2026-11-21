@@ -20,7 +20,7 @@ DevicePumpStopPreparation 使用闭合 Schema，只接受成功无活动 HALT �
 
 ## 提交与兼容
 
-DeviceStateCommit 的 payload 按 operation 保持判别关联。observe 保留当前资源范围，confirm_pump_stop 只允许 SYSTEM。记录 Schema 使用对应变体并沿用同一日志事件。
+DeviceStateDraft 的 payload 按 operation 保持判别关联。observe 保留当前资源范围，confirm_pump_stop 只允许 SYSTEM。记录 Schema 使用对应变体并沿用同一日志事件。
 
 应用层使用冻结的完整操作处理器表选择具体构造类。持久化层按草稿 operation 重算提交。两个操作均核对实例、通信代次、操作身份和请求编号。发送意图须为 HALT 0，且请求版本小于终态版本。意图、登记、观测按日志顺序递增。已有在途任务单元时仍拒绝状态提交。
 

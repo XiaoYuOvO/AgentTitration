@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationPositionAdvanceDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -32,7 +32,7 @@ function zeroContext(stage = CleanStage.Lift): ActionContext {
   if (!context) throw new Error("Fixed task required.");
   const target = context.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.snapshot.actions.pre_clean.waste_id });
   const at = (axis: typeof input.device.value.resources.Z, value: number) => {
-    if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known position required.");
+    if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known position required.");
     return { ...axis, resource_version: null, position: { ...axis.position, value } };
   };
   const resources = input.device.value.resources;

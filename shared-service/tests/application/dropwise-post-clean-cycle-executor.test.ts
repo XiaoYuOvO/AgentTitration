@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { DropwiseLifecycleOperation, DropwisePostCleanCycleCommitSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwisePostCleanCycleCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwisePostCleanCycleDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -22,7 +22,7 @@ function views(env: Runtime) { const { task, device } = env.current(); return { 
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function stock(env: Runtime, id: string) {
   const inventory = env.writer.readInventory(id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
   return { ...inventory, value: inventory.value };
 }
 function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
@@ -32,7 +32,7 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
 }
-function rejectReplay(env: Runtime, candidate: DropwisePostCleanCycleCommit, bytes: Buffer, current: ReturnType<typeof views>) {
+function rejectReplay(env: Runtime, candidate: DropwisePostCleanCycleDraft, bytes: Buffer, current: ReturnType<typeof views>) {
   const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -72,7 +72,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.task.value.inflight_unit).toBeNull();
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(200000);
       for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) expect(after.device.value.resources[resource]).toEqual(before.device.value.resources[resource]);
-      expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+      expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
         value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
       expect(stock(env, cleanId).value.remaining).toEqual({ numerator: independent ? "90000000" : "86500000", denominator: "1" });
       if (independent) expect(stock(env, waterId).value.remaining).toEqual({ numerator: "96500000", denominator: "1" });
@@ -95,8 +95,8 @@ describe("滴加后置清洗循环交接与原执行器", () => {
   }, 90000);
 
   it("次数、预算、来源捕获及下一阶段篡改在私存和合法 hash 重放中拒绝", async () => {
-    const env = await setup(true), validate = createValidator(DropwisePostCleanCycleCommitSchema, true);
-    const cases: { draft: DropwisePostCleanCycleCommit; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
+    const env = await setup(true), validate = createValidator(DropwisePostCleanCycleDraftSchema, true);
+    const cases: { draft: DropwisePostCleanCycleDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
     try {
       await env.ping(); await env.pauseHeartbeat(); const candidate = env.cycleCandidate(), submit = vi.spyOn(env.port, "submit");
       for (const kind of [0, 1, 2, 3, 4]) {

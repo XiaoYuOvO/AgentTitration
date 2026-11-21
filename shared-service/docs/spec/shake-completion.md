@@ -4,7 +4,7 @@
 
 将[振荡循环](<shake-driver.md>)的 Done 进度接入父动作结果与任务完成。[执行记录](<execution-records.md>)增加 shake_lifecycle_committed，操作使用单成员原生枚举 ShakeLifecycleOperation.Complete，值为 complete。
 
-ShakeCompletionCommitSchema 与 RecordSchema 为闭合对象。关联固定 task_id、action_id、operation_id，保留原请求追踪，去掉原生单元、成员、通信代次和 Pico 编号。input_event_ids 与 settlement_keys 为空，changes 只含已有任务的一个替换。payload 保存 device_id、expected_device_version、now_ms、completion_event_id 和限定为已完成振荡的 action_result。
+ShakeCompletionDraftSchema 与 RecordSchema 为闭合对象。关联固定 task_id、action_id、operation_id，保留原请求追踪，去掉原生单元、成员、通信代次和 Pico 编号。input_event_ids 与 settlement_keys 为空，changes 只含已有任务的一个替换。payload 保存 device_id、expected_device_version、now_ms、completion_event_id 和限定为已完成振荡的 action_result。
 
 完成事件身份由应用层注入，写入器将其用作实际记录 event_id；Codec 核对记录头与 payload。完成结果 evidence_ids 保存该身份及末次 RACK 停止事实。生成独立草稿与记录 Schema，旧事件及旧运行数据保持原格式。
 

@@ -4,7 +4,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { prepareAddBatchFinish } from "../../src/application/tasks/add-batch-finish.js";
 import { prepareAddBatchFinishCommit } from "../../src/application/tasks/add-lifecycle-draft.js";
@@ -25,7 +25,7 @@ export function createPostCleanPositionContext(stage = CleanStage.Inspect) {
   if (parent?.action !== ActionType.Add || parent.completed || !parent.clean_progress) throw new Error("Post-clean required.");
   const definition = ValidatedTaskDefinition.create(task); if (!definition) throw new Error("Fixed post-clean task required.");
   const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: waste.waste_id }), resources = base.device.value.resources;
-  const at = (axis: typeof resources.X, value: number) => { if (axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+  const at = (axis: typeof resources.X, value: number) => { if (axis.position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
     return { ...axis, position: { ...axis.position, value } }; };
   const positioned = { ...base.device, value: { ...base.device.value, platform_version: 4 } };
   const device = stage === CleanStage.Lower ? { ...positioned, value: { ...positioned.value, resources: { ...resources,

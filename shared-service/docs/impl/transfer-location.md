@@ -4,7 +4,7 @@
 
 ## 请求与解析
 
-[公共取排液契约](<../../../contracts/src/action-subprogress.ts>)提供闭合 TransferPositionRequestSchema。来源请求单独携带动作下针深度，目标及废液深度取自布局。原 TransferProgress 的位置结构保持原值。
+[公共取排液契约](<../../../contracts/src/action-subprogress.ts>)提供只读类型 TransferPositionRequest。来源请求单独携带动作下针深度，目标及废液深度取自布局。原 TransferProgress 的位置结构保持原值。
 
 [位置解析器](<../../src/domain/transfer-location.ts>)在入口校验请求并复制为只读值。LocationContext 持有本次固定快照和 Axis。SourceLocationResolver、TargetLocationResolver、WasteLocationResolver 通过完整静态表选择，各自返回整数微逻辑坐标。
 

@@ -3,9 +3,9 @@ import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
-import { DropwiseLifecycleOperation, DropwisePostCleanCycleCommitSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -22,7 +22,7 @@ import { createDropwisePostCleanCycleCandidate as fixture, createDropwisePostCle
 type Input = ReturnType<typeof createDropwisePostCleanCycleInput>;
 function stock(input: Input, id: string) {
   const inventory = input.inventories.find(entry => entry.value.source_id === id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known source inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known source inventory required.");
   return { ...inventory, value: inventory.value };
 }
 function finalPortion(input: Pick<Input, "task">) {
@@ -39,7 +39,7 @@ describe("滴加后置清洗循环交接候选", () => {
     expect(DropwisePostCleanContext.createCycle(input).progress).toEqual(parent);
     expect(parent.clean_progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null });
     expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
-    expect(createValidator(DropwisePostCleanCycleCommitSchema)(candidate).valid).toBe(true);
+    expect(createValidator(DropwisePostCleanCycleDraftSchema)(candidate).valid).toBe(true);
     expect(candidate).toMatchObject({ event_type: JournalEventType.DropwiseLifecycleCommitted, input_event_ids: [], settlement_keys: [], payload: {
       operation: DropwiseLifecycleOperation.ContinuePostClean, action_result: null, device_id: input.device.entity_id, expected_device_version: input.device.version,
       inventory_id: clean.entity_id, expected_inventory_version: clean.version, parent_node_id: parent.node_id, clean_node_id: parent.clean_progress!.node_id, now_ms: input.now_ms } });
@@ -77,7 +77,7 @@ describe("滴加后置清洗循环交接候选", () => {
     expect(after.device.value.resources.SYRINGE.position.value).toBe(startPosition);
     expect(after.device.value.resources.WATER.position.value).toBe(14000);
     for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) expect(after.device.value.resources[resource]).toEqual(input.device.value.resources[resource]);
-    expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+    expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
       value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
     expect(after.task.value.budgets).toEqual(input.task.value.budgets); expect(finalPortion(after)).toEqual(finalPortion(input));
     expect(() => prepareDropwisePostCleanCycleCommit(after, dropwisePostCleanCycleIdentity(after))).toThrow();
@@ -95,7 +95,7 @@ describe("滴加后置清洗循环交接候选", () => {
       input => Reflect.set(dropwiseParent(input), "portion_delivered_steps", "2"),
       input => Reflect.set(input.task.value.budgets[0]!, "used_steps", "22"),
       input => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" }),
-      input => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", PhysicalKnowledge.Unknown),
+      input => Reflect.set(input.device.value.liquid_path.syringe_contents, "knowledge", StateCertainty.Unknown),
       input => Reflect.set(input.device.value.resources.WATER.stopped, "value", false),
       input => Reflect.set(input.device.value.resources.Z.position, "value", 0),
       input => Reflect.set(input.device.value.armed, "value", false),

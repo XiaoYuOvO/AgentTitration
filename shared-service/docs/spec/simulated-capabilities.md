@@ -16,7 +16,7 @@ WATER 与 UV 报告已验证的模拟 PMOVE 能力。unit 为 STEP，can_move、
 
 ## 事实契约
 
-M1DeviceObservationSchema 增加 CAPS 非拒绝终态，保留全部能力字段。拒绝终态沿用原分支。页与资源、单位、能力位及未知数值使用现有 AT1 类型和边界。
+DeviceObservationSchema 增加 CAPS 非拒绝终态，保留全部能力字段。拒绝终态沿用原分支。页与资源、单位、能力位及未知数值使用现有 AT1 类型和边界。
 
 DeviceStateObservationSchema 接收成功泵、三轴、平台及阀 CAPS 终态。kind=terminal、operation=CAPS 和具体载荷保持关联。状态提交只更新一个已有设备，input_event_ids 只含该终态事件。payload 的 resource 使用结果资源。泵与平台按 STEP 字段投影，遵守[三泵能力](<pump-state-commit.md#能力契约>)与[平台能力](<platform-state-commit.md#能力与兼容>)。阀按 US 输出字段投影，遵守[阀能力状态投影](<valve-capability-commit.md>)。
 

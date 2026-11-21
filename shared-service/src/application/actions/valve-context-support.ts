@@ -1,6 +1,6 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { DeviceResource } from "../../../../contracts/src/device.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 
 export enum WaterValveErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }
@@ -11,12 +11,12 @@ export function requireValve(condition: boolean, code = WaterValveErrorCode.Inva
 export function valveReady(device: SimulationDeviceEntity): boolean {
   const value = device.value, capability = value.capabilities.VALVE;
   return value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value && value.unresolved_effects.length === 0
-    && capability.knowledge === PhysicalKnowledge.Known && capability.value;
+    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0
+    && capability.knowledge === StateCertainty.Known && capability.value;
 }
 export function valveAt(device: SimulationDeviceEntity, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean {
   const axis = device.value.resources[resource];
-  return axis.reference.knowledge === PhysicalKnowledge.Known && axis.reference.value !== ReferenceKind.None
-    && axis.position.knowledge === PhysicalKnowledge.Known && axis.position.value === position
-    && axis.stopped.knowledge === PhysicalKnowledge.Known && axis.stopped.value;
+  return axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None
+    && axis.position.knowledge === StateCertainty.Known && axis.position.value === position
+    && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { initialAddProgress } from "../../src/application/actions/add-inspection-context.js";
@@ -21,7 +21,7 @@ import { seedWaterPosition } from "./water-position-store.js";
 
 function skippedSource(): ActionContext {
   const base = createCleanIntakeValveContext(), definition = ValidatedTaskDefinition.create(base.task), path = base.device.value.liquid_path;
-  if (!definition || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Fixed known add required.");
+  if (!definition || path.knowledge !== StateCertainty.Known) throw new Error("Fixed known add required.");
   const input: ActionContext = { ...base, task: { ...base.task, value: { ...base.task.value, progress: initialAddProgress(definition, 0, fixtureId(202)) } },
     device: { ...base.device, value: { ...base.device.value, liquid_path: { ...path, invalidated_by: null,
       last_source: { source_id: fixtureId(41), batch_id: fixtureId(51), layout_id: definition.snapshot.layout.layout_id, layout_version: definition.snapshot.layout.version },

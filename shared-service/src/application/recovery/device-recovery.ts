@@ -1,6 +1,6 @@
 import { CommunicationState, CounterSource } from "../../../../contracts/src/device-results.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity, ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
 import type { SyringeContents } from "../../../../contracts/src/liquid-path.js";
 import { recoverPhysical } from "./physical-recovery.js";
@@ -23,8 +23,8 @@ export function recoverDevice(entity: SimulationDeviceEntity, event_id: string, 
     armed: recoverPhysical<boolean>(value.armed, version, event_id),
     resources: mapRecord(value.resources, resource => resourceRecovery(resource, version, event_id)),
     capabilities: mapRecord(value.capabilities, capability => recoverPhysical<boolean>(capability, version, event_id)),
-    unresolved_effects, liquid_path: { ...liquid, version: nextRecoveryVersion(liquid.version), knowledge: PhysicalKnowledge.Unknown,
-      syringe_contents: recoverPhysical<Extract<SyringeContents, { knowledge: PhysicalKnowledge.Known }>["value"]>(liquid.syringe_contents, version, event_id),
+    unresolved_effects, liquid_path: { ...liquid, version: nextRecoveryVersion(liquid.version), knowledge: StateCertainty.Unknown,
+      syringe_contents: recoverPhysical<Extract<SyringeContents, { knowledge: StateCertainty.Known }>["value"]>(liquid.syringe_contents, version, event_id),
       valve: { valve_version: null, output_us: recoverPhysical<number>(liquid.valve.output_us, version, event_id) }, skip_basis: null,
       invalidated_by: { operation_id: null, event_id, reason: LiquidPathInvalidationReason.RecoveryRequired },
       evidence_ids: [...new Set([...liquid.evidence_ids, event_id])] },

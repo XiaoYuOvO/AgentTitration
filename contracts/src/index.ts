@@ -14,7 +14,7 @@ export * from "./service-http.js";
 export * from "./journal.js";
 export * from "./journal-schema.js";
 export * from "./task-log.js";
-export * from "./tail-isolation.js";
+export * from "./tail-quarantine.js";
 export * from "./device-observation.js";
 export * from "./device-state-commit.js";
 export * from "./task-position-refresh.js";

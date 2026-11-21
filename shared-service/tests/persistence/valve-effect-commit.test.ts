@@ -8,7 +8,7 @@ import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.j
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
 import { WaterValveReservation } from "../../src/application/tasks/water-valve-transition.js";
@@ -87,7 +87,7 @@ describe("阀两实体提交的私存重算与重放", () => {
     const task = state.writer.readTask(state.input.task.entity_id), device = state.writer.readDevice(state.input.device.entity_id);
     expect(task?.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null, progress_seq: 3,
       progress: { stage: WaterStage.Dispense, transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0" } }, budgets: state.input.task.value.budgets });
-    expect(device?.value.liquid_path).toMatchObject({ version: 9, knowledge: PhysicalKnowledge.Known, invalidated_by: null,
+    expect(device?.value.liquid_path).toMatchObject({ version: 9, knowledge: StateCertainty.Known, invalidated_by: null,
       valve: { valve_version: 4, output_us: { value: 1500, evidence_ids: [saved.receipt.event_id] } }, skip_basis: { liquid_path_version: 9 } });
     expect(device?.value.liquid_path.syringe_contents).toEqual(state.input.device.value.liquid_path.syringe_contents);
     expect(device?.value.liquid_path.last_source).toEqual(state.input.device.value.liquid_path.last_source);

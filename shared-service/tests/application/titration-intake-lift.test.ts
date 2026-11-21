@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextTitrationIntakeLift, TitrationIntakeLiftContext } from "../../src/application/actions/titration-intake-lift.js";
@@ -41,9 +41,9 @@ describe("滴定取液后安全抬针", () => {
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index,
       budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.LiftAfter, selected_steps, confirmed_steps: selected_steps, pending_unit_id: reservation.unit.unit_id } } });
-    expect(state.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(6800)), [task, device] = result.changes;
-    expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+    expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { stage: TitrationStage.Aspirate, completed: false, node_index: initial.node_index + 1,
       budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: null,
       transfer_progress: { stage: TransferStage.Done, selected_steps, confirmed_steps: selected_steps, pending_unit_id: null } } });

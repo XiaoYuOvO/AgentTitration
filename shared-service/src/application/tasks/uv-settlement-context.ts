@@ -4,14 +4,14 @@ import { DeviceResource, NativeOperation } from "../../../../contracts/src/devic
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { uvSettlementStatus } from "./uv-task-control.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { Uuid } from "../../../../contracts/src/common.js";
-import { M1DeviceObservationSchema } from "../../../../contracts/src/device-observation.js";
+import { DeviceObservationSchema } from "../../../../contracts/src/device-observation.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
@@ -24,7 +24,7 @@ function ensure(condition: boolean, code: UvTransitionErrorCode = UvTransitionEr
   if (!condition) throw new UvTransitionError(code);
 }
 
-const validId = createValidator(Uuid), validObservation = createValidator(M1DeviceObservationSchema);
+const validId = createValidator(Uuid), validObservation = createValidator(DeviceObservationSchema);
 function resolveTaskAction(input: ActionContext) {
   const value = input.task.value, action = value.plan.move_list[0], action_id = value.action_ids[0];
   ensure(value.plan.move_list.length === 1 && action?.action === ActionType.Uv && value.action_index === 0 && action_id !== undefined);
@@ -93,7 +93,7 @@ function resolveInventory(input: ActionContext, { source, dependency }: ReturnTy
   const inventory = findUnique(input.inventories, entry => entry.value.source_id === source.source_id);
   ensure(inventory !== undefined && inventory.entity_id === dependency.inventory_id
     && inventory.value.batch_id === source.batch_id, UvTransitionErrorCode.InvalidIdentity);
-  ensure(inventory.value.knowledge === PhysicalKnowledge.Known && inventory.value.unresolved_effects.length === 0
+  ensure(inventory.value.knowledge === StateCertainty.Known && inventory.value.unresolved_effects.length === 0
     && input.device.value.unresolved_effects.length === 0);
   return { ...inventory, value: inventory.value };
 }
@@ -128,7 +128,7 @@ function checkResult(result: ReturnType<typeof resolveFact>["result"], reservati
 }
 function resolveTarget(device: SimulationDeviceEntity, reservation: Reservation, quantity: Quantity): number {
   const uv = device.value.resources.UV, position = uv.position;
-  ensure(uv.resource_version === reservation.params.pump_version && position.knowledge === PhysicalKnowledge.Unknown && position.candidate !== null
+  ensure(uv.resource_version === reservation.params.pump_version && position.knowledge === StateCertainty.Unknown && position.candidate !== null
     && position.unknown_reason === PhysicalUnknownReason.OperationUnknown && position.device_state_version === device.value.device_state_version);
   const target = position.candidate.value + Number(quantity.delta);
   ensure(Number.isInteger(target) && target >= quantity.profile.min_position && target <= quantity.profile.max_position
@@ -137,7 +137,7 @@ function resolveTarget(device: SimulationDeviceEntity, reservation: Reservation,
 }
 function resolveBoardTarget(device: SimulationDeviceEntity, delta: bigint): number | null {
   const position = device.value.resources.UV.board_position;
-  if (position.knowledge !== PhysicalKnowledge.Unknown || position.candidate === null
+  if (position.knowledge !== StateCertainty.Unknown || position.candidate === null
     || position.unknown_reason !== PhysicalUnknownReason.OperationUnknown || position.device_state_version !== device.value.device_state_version) return null;
   const target = position.candidate.value + Number(delta);
   ensure(Number.isInteger(target) && target >= -2_147_483_648 && target <= 2_147_483_647);

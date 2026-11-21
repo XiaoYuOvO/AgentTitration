@@ -144,7 +144,7 @@ export class TitrationRunDriver {
     const { store, client } = this.options, task_id = task.entity_id;
     const saved = store.readLatestVisionWindow(task_id);
     if (!saved) throw new RunError(TitrationRunCode.InvalidWindow);
-    const { binding, dose_epoch } = saved.draft.payload;
+    const { binding, dose_epoch } = saved.commit.payload;
     if (!sameVisionScope(binding, session.connectedBinding(binding_id))) throw new RunError(TitrationRunCode.VisionUnavailable);
     const { request_id, logical_operation_id, volume_ml, brake } = await client.nextDose(readWindow(store.readTask(task_id), binding, dose_epoch), signal);
     const request: TitrationSegmentRequest = { request_id, logical_operation_id, volume_ml, dose_epoch, task_id,

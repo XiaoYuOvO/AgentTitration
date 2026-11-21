@@ -4,7 +4,7 @@ import { Effect, OperationPhase, TerminalCode } from "../../../contracts/src/dev
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/clean-parallel-pump-executor.js";
@@ -23,9 +23,9 @@ function expectReserved(env: Runtime) {
   expect(current.task).toEqual(reserve.payload.changes[0].replacement); expect(current.device).toEqual(reserve.payload.changes[1].replacement);
   expect(env.writer.readInventory(water_id)).toEqual(reserve.payload.changes[2].replacement);
   expect(current.task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: expect.any(String) } });
-  expect(current.device.value.resources.SYRINGE.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-  expect(current.device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.device.value.resources.SYRINGE.position.knowledge).toBe(StateCertainty.Unknown);
+  expect(current.device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
+  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   expect(env.writer.readInventory(water_id)?.value.reserved).toEqual({ numerator: "1750000", denominator: "1" });
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }

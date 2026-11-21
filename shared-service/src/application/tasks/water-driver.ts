@@ -4,7 +4,7 @@ import type { SimulationInventoryEntity } from "../../../../contracts/src/invent
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { WaterLifecycleCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
+import type { WaterLifecycleDraft } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { WaterContext } from "./water-context.js";
@@ -66,7 +66,7 @@ export class WaterDriver {
     return { ...context.childRequest(session.request), execution_identity: { unit_id: this.options.next_id(), operation_id: this.options.next_id() },
       reserve_commit_id: this.options.next_id(), settle_commit_id: this.options.next_id() };
   }
-  private async publish(context: WaterContext, session: Session, draft: WaterLifecycleCommit, inventory?: SimulationInventoryEntity): Promise<DurableReceipt> {
+  private async publish(context: WaterContext, session: Session, draft: WaterLifecycleDraft, inventory?: SimulationInventoryEntity): Promise<DurableReceipt> {
     this.ready(session); const result = await this.options.store.commit(draft);
     check(result.status === WriteStatus.Durable || result.status === WriteStatus.AlreadyCommitted, Code.LifecycleNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);

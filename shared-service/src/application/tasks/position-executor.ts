@@ -1,6 +1,6 @@
 import { Uuid } from "../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../contracts/src/device-results.js";
-import type { TaskFaultLockCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskFaultLockDraft } from "../../../../contracts/src/task-commit.js";
 import { preparePositionFaultPause } from "./position-fault-pause.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt, SavedDeviceObservationResult } from "../../../../contracts/src/journal.js";
@@ -112,7 +112,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
     return current !== null && sameValue(current.task, changes[0].replacement) && sameValue(current.device, changes[1].replacement)
       && this.options.device.snapshot().communication_generation === stage.generation;
   }
-  private async commit(draft: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft | TaskFaultLockCommit): Promise<CommitResult | null> {
+  private async commit(draft: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft | TaskFaultLockDraft): Promise<CommitResult | null> {
     try { return await this.options.store.commit(draft); } catch { return null; }
   }
   private async run(request: PositionExecutionRequest<A>): Promise<WaterPositionExecutionResult> {
@@ -180,7 +180,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
       return this.block(Code.DeviceTerminalUnavailable);
     }
     const store = this.options.store, { task_id, settle_commit_id } = stage.request;
-    const candidate: { draft?: TaskFaultLockCommit } = {};
+    const candidate: { draft?: TaskFaultLockDraft } = {};
     const build = () => {
       const task = store.readTask(task_id);
       if (this.options.device.snapshot().communication_generation !== stage.generation) throw new PositionGenerationChanged();

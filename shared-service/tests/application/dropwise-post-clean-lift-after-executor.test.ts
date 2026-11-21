@@ -4,11 +4,11 @@ import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
-import { DropwiseCompletionCommitSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseCompletionCommit } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseCompletionDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -28,8 +28,8 @@ import { dropwisePostCleanLiftAfterRuntime as setup } from "../fixtures/dropwise
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-type Draft = SimulationPositionEffectDraft | DropwiseCompletionCommit;
-const validPosition = createValidator(SimulationPositionEffectDraftSchema, true), validComplete = createValidator(DropwiseCompletionCommitSchema, true);
+type Draft = SimulationPositionEffectDraft | DropwiseCompletionDraft;
+const validPosition = createValidator(SimulationPositionEffectDraftSchema, true), validComplete = createValidator(DropwiseCompletionDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function phase(env: Runtime) { return records(env).at(-1)!.payload.phase; }
@@ -53,7 +53,7 @@ function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: {
     stage: DropwiseStage.PostClean, completed: false, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
     pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
 }
@@ -77,8 +77,8 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       const lifted = views(env), next = dropwiseParent(lifted);
       expect(next).toMatchObject({ stage: DropwiseStage.PostClean, completed: false, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
         pending_unit_id: null, clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null } });
-      expect(lifted.task.value.inflight_unit).toBeNull(); expect(lifted.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(lifted.device.value.resources.Z.stopped).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(lifted.task.value.inflight_unit).toBeNull(); expect(lifted.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(lifted.device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       expect(next.dependency_versions).toEqual(parallelPumpDependencyVersions(lifted.device, parent.dependency_versions.sources));
       expect(lifted.task.value.budgets).toEqual(before.task.value.budgets); expect(lifted.inventories).toEqual(before.inventories);
       expect(lifted.device.value.liquid_path).toEqual(before.device.value.liquid_path);
@@ -227,7 +227,7 @@ describe("滴加真实两次后置清洗末次抬针与正次数完成", () => {
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);
       expect(task?.value.progress).toMatchObject({ stage: DropwiseStage.PostClean, clean_progress: { stage: holdSettle ? CleanStage.LiftAfter : CleanStage.Done, cycle_index: 1 } });
-      if (holdSettle) { expect(device?.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id); }
+      if (holdSettle) { expect(device?.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id); }
       for (const inventory of before.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);
       expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task);
       expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes.equals(bytes)).toBe(true);

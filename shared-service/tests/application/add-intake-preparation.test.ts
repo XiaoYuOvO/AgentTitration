@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { InventoryUnknownReason } from "../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -19,7 +19,7 @@ function parent(input: ActionContext) {
 }
 function inventory(input: ActionContext) {
   const value = input.inventories.find(entry => entry.entity_id === fixtureId(41));
-  if (!value || value.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known grid inventory required."); return value;
+  if (!value || value.value.knowledge !== StateCertainty.Known) throw new Error("Known grid inventory required."); return value;
 }
 function selected(input: ActionContext) { return prepareAddIntake(input, child).changes[0].replacement.value.progress; }
 function failure(input: ActionContext, code = Code.PreconditionFailed) {
@@ -74,7 +74,7 @@ describe("添加首次网格来源批次准备", () => {
     const input = fixture(), stock = inventory(input);
     failure({ ...input, inventories: input.inventories.map(entry => entry.entity_id === stock.entity_id ? { ...entry, value: { ...entry.value, batch_id: fixtureId(6111) } } : entry) });
     failure({ ...input, inventories: [...input.inventories, stock] });
-    failure({ ...input, inventories: input.inventories.map(entry => entry.entity_id === stock.entity_id ? { ...entry, value: { ...entry.value, knowledge: PhysicalKnowledge.Unknown,
+    failure({ ...input, inventories: input.inventories.map(entry => entry.entity_id === stock.entity_id ? { ...entry, value: { ...entry.value, knowledge: StateCertainty.Unknown,
       remaining: null, basis: null, unknown_reason: InventoryUnknownReason.RecoveryRequired, candidate: null } } : entry) });
     const inactive = structuredClone(input); Reflect.set(inactive.task.value.snapshot.sources.find(source => source.source_id === fixtureId(41))!, "active", false); failure(inactive);
   });

@@ -2,7 +2,6 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { TaskStatus, PauseReason, TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { describe, expect, it } from "vitest";
-import { createNonVisualDecisionValidator } from "../../../contracts/src/action-decision.js";
 import { WaitProgressSchema } from "../../../contracts/src/action-progress.js";
 import { SimulationInventoryEntitySchema } from "../../../contracts/src/inventory.js";
 import { SimulationDeviceEntitySchema } from "../../../contracts/src/simulation-device.js";
@@ -14,7 +13,6 @@ import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { createActionContext, fixtureId, waitAction, waitIdentity } from "../fixtures/action-context.js";
 
 const command = new WaitAction();
-const validate = createNonVisualDecisionValidator();
 function freeze(value: object): void {
   for (const child of Object.values(value)) if (child !== null && typeof child === "object") freeze(child);
   Object.freeze(value);
@@ -47,10 +45,8 @@ describe("无状态 WaitAction", () => {
     const first = command.next(waitAction, progress, context);
     if (first.kind !== ActionDecisionKind.Wait || first.next_progress.action !== ActionType.Wait) throw new Error("首次决策必须等待。");
     expect(first.deadline_at).toBe("1970-01-01T00:00:01.029Z");
-    expect(validate(first).valid).toBe(true);
     const waiting = command.next(waitAction, first.next_progress, { ...context, now_ms: 1028 });
     expect(waiting).toEqual(first);
-    expect(validate(waiting).valid).toBe(true);
     const paused: ActionContext = { ...context, now_ms, task: { ...context.task, version: 2, value: {
       ...context.task.value, status: TaskStatus.Paused, task_version: 2, progress_seq: 1, progress: first.next_progress,
       pause: { pause_id: fixtureId(206), action_id: waitIdentity.action_id, reason: PauseReason.ManualPause, locked: false,
@@ -61,10 +57,9 @@ describe("无状态 WaitAction", () => {
     if (done.kind !== ActionDecisionKind.Done) throw new Error("到期计算必须返回候选 done。");
     expect(paused.task.value.status).toBe("paused");
     expect(paused).toEqual(pausedBefore);
-    expect(done.next_progress).toEqual({ ...first.next_progress, node_index: 1, stage: "done", completed: true });
-    expect(done.result.progress).toEqual(done.next_progress);
+    expect(done.result.progress).toEqual({ ...first.next_progress, node_index: 1, stage: "done", completed: true });
+    expect(done).not.toHaveProperty("next_progress");
     expect(done.result.completed_at).toBe(new Date(now_ms).toISOString());
-    expect(validate(done).valid).toBe(true);
     expect(progress.deadline_at).toBeNull();
   });
   it("同一实例交错处理不同进度时保持各自身份和截止点", () => {
@@ -75,8 +70,7 @@ describe("无状态 WaitAction", () => {
     const other = command.initialProgress(waitAction, otherIdentity, otherContext);
     const expected = command.next(waitAction, first, context);
     const second = command.next(waitAction, other, otherContext);
-    expect(second.next_progress).toMatchObject({ ...otherIdentity, deadline_at: "1970-01-01T00:00:05.029Z" });
-    expect(validate(second).valid).toBe(true);
+    expect(second).toMatchObject({ kind: ActionDecisionKind.Wait, next_progress: { ...otherIdentity, deadline_at: "1970-01-01T00:00:05.029Z" } });
     expect(command.next(waitAction, first, context)).toEqual(expected);
     expect(first.deadline_at).toBeNull();
     expect(other.deadline_at).toBeNull();
@@ -88,7 +82,6 @@ describe("无状态 WaitAction", () => {
     const progress = command.initialProgress(input.action, input.identity, input.context);
     const saved = structuredClone(progress);
     freeze(progress);
-    expect(validate(command.next(input.action, progress, input.context)).valid).toBe(true);
     expect(input).toEqual(before);
     expect(progress).toEqual(saved);
   });

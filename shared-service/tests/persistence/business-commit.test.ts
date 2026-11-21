@@ -12,7 +12,7 @@ import { RegisteredRecordSchema } from "../../../contracts/src/journal-schema.js
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import type { CompletedActionProgress } from "../../../contracts/src/action-progress.js";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema } from "../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit, TaskBusinessPayload } from "../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft, TaskBusinessPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
@@ -22,7 +22,7 @@ import { createActionContext, fixtureId, waitAction } from "../fixtures/action-c
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Draft = BusinessCommitDraft<SimulationTaskEntity, TaskBusinessPayload>;
-function accepted(task_id = fixtureId(203), commit_id = fixtureId(601)): TaskBusinessCommit {
+function accepted(task_id = fixtureId(203), commit_id = fixtureId(601)): TaskBusinessDraft {
   const base = createActionContext().task;
   return {
     event_type: JournalEventType.TaskAccepted, correlation: { task_id, operation_id: fixtureId(600) },
@@ -34,7 +34,7 @@ function accepted(task_id = fixtureId(203), commit_id = fixtureId(601)): TaskBus
     payload: { operation: TaskCommitOperation.Accept, phase: null, action_result: null, submitted_plan: { move_list: [waitAction] } },
   };
 }
-function update(version = 1, commit_id = fixtureId(602)): TaskBusinessCommit {
+function update(version = 1, commit_id = fixtureId(602)): TaskBusinessDraft {
   const initial = accepted().changes[0].replacement;
   return { event_type: JournalEventType.TaskControlCommitted, correlation: { task_id: initial.entity_id, operation_id: fixtureId(610) },
     commit_id, input_event_ids: [], settlement_keys: [],
@@ -87,7 +87,7 @@ function doneProgress(action_id = fixtureId(201)): Extract<CompletedActionProgre
     dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null,
       valve_version: null, liquid_path_version: null, sources: [] } };
 }
-function setVersion(draft: TaskBusinessCommit, version: number): Draft {
+function setVersion(draft: TaskBusinessDraft, version: number): Draft {
   const change = draft.changes[0];
   return { ...draft, changes: [{ ...change, replacement: { ...change.replacement, version } }] };
 }

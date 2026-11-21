@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { SimulationBusinessCommit, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import type { TitrationRefillCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
+import type { TitrationRefillDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration-refill-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
@@ -16,10 +16,10 @@ export class TitrationRefillLedger {
   private keys = new Set<string>();
   has(key: string): boolean { return this.keys.has(key); }
   read(request_id: string): SavedTitrationRefill | null { const value = this.records.get(request_id); return value ? structuredClone(value) : null; }
-  matches(state: TitrationRefillState, draft: TitrationRefillCommit): boolean {
+  matches(state: TitrationRefillState, draft: TitrationRefillDraft): boolean {
     try {
       const payload = draft.payload, request = payload.request, window = state.windows.readLatestWindow(request.task_id);
-      if (!window || window.draft.commit_id !== payload.window_commit_id || !sameValue(window.draft.payload.binding, payload.binding)
+      if (!window || window.commit.commit_id !== payload.window_commit_id || !sameValue(window.commit.payload.binding, payload.binding)
         || this.records.has(request.request_id) || state.segments.read(request.request_id) !== null || this.windows.has(payload.window_commit_id)) return false;
       if ([...state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
       const task = state.entities.get(`task/${request.task_id}`), device = state.entities.get(`device/${payload.device_id}`);
@@ -29,9 +29,9 @@ export class TitrationRefillLedger {
         request, commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, transfer_node_id: payload.transfer_node_id, now_ms: payload.now_ms }));
     } catch { return false; }
   }
-  remember(draft: SimulationBusinessCommit, receipt: DurableReceipt): void {
+  remember(draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (!isTitrationRefill(draft)) return;
-    this.records.set(draft.payload.request.request_id, immutableCopy({ segment_accepted: false, draft, receipt }));
+    this.records.set(draft.payload.request.request_id, immutableCopy({ segment_accepted: false, commit: draft, receipt }));
     this.windows.add(draft.payload.window_commit_id); for (const key of draft.settlement_keys) this.keys.add(key);
   }
   fork(): TitrationRefillLedger {

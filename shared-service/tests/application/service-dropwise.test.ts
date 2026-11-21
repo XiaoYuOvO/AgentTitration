@@ -7,7 +7,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -77,7 +77,7 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
       expect(lifecycle(env, id, DropwiseLifecycleOperation.ContinuePostClean)).toHaveLength(postCount ? 1 : 0);
       expect(lifecycle(env, id, DropwiseLifecycleOperation.Complete)).toHaveLength(1);
       if (postCount) expect(task.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.Done, cycle_index: 1, cycle_count: 2 } });
-      expect(device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+      expect(device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
       expect(device.value.resources.SYRINGE.position.value).toBe(0); expect(device.value.resources.WATER.position.value).toBe(postCount ? 200000 : 0);
       expect(device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "9999425", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
@@ -143,10 +143,10 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
       await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
       const { supported_plans: _supported, ...defaults } = env.options, { dropwise_factory: _factory, ...missing } = env.options;
       const unknown = createActionContext().device.value.liquid_path.syringe_contents;
-      if (unknown.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown required.");
+      if (unknown.knowledge !== StateCertainty.Unknown) throw new Error("Unknown required.");
       const unknownApp = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task);
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...current.device.value.liquid_path,
-          knowledge: PhysicalKnowledge.Unknown, syringe_contents: unknown } } } }; } });
+          knowledge: StateCertainty.Unknown, syringe_contents: unknown } } } }; } });
       for (const [app, code] of [[new ServiceApplication(defaults), ApiErrorCode.UnsupportedAction], [new ServiceApplication(missing), ApiErrorCode.PreconditionFailed],
         [env.app, ApiErrorCode.PreconditionFailed], [unknownApp, ApiErrorCode.PreconditionFailed]] as const) {
         const request = env.request();
@@ -163,7 +163,7 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
     try {
       await env.pauseHeartbeat(); const submit = vi.spyOn(env.port, "submit"), device = env.writer.readDevice(env.input.device.entity_id);
       app = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task), path = current.device.value.liquid_path;
-        if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+        if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
         return { ...current, device: { ...current.device, value: { ...current.device.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
           value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } } } } }; } });
       const request = env.request(), accepted = await app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await app.drain();
@@ -217,12 +217,12 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
         expect(task.value).toMatchObject({ budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { stage: DropwiseStage.Aspirate, delivered_steps: "0",
           pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0" } } });
         expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "10000000", denominator: "1" }, reserved: { numerator: "575", denominator: "1" } });
-        expect(device.value.resources.SYRINGE.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+        expect(device.value.resources.SYRINGE.position.knowledge).toBe(StateCertainty.Unknown);
         expect(lifecycle(env, id, DropwiseLifecycleOperation.PrepareTarget)).toHaveLength(0);
       } else {
         expect(task.value).toMatchObject({ budgets: [{ used_steps: "23", reserved_steps: "0" }], progress: { stage: DropwiseStage.PostClean, delivered_steps: "23",
           clean_progress: { stage: CleanStage.ParallelDispense, cycle_index: 0, pending_unit_id: expect.any(String) } } });
-        expect(device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+        expect(device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
         expect(env.writer.readInventory(fixtureId(43))?.value).toMatchObject({ remaining: { numerator: "95000000", denominator: "1" }, reserved: { numerator: "1750000", denominator: "1" } });
         expect(lifecycle(env, id, DropwiseLifecycleOperation.ContinuePostClean)).toHaveLength(0);
       }

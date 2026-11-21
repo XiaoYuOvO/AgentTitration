@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { WaterPumpErrorCode as Code } from "../../src/application/actions/water-pump-context.js";
@@ -32,11 +32,11 @@ describe("滴加来源取液泵候选", () => {
     expect(pending.task.value).toMatchObject({ inflight_unit: { unit_id: binding.unit_id }, progress: { stage: DropwiseStage.Aspirate, portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0",
       pending_unit_id: binding.unit_id, transfer_progress: { stage: TransferStage.Pump, selected_steps: "23", confirmed_steps: "0", pending_unit_id: binding.unit_id } } });
     expect(pending.inventory.value).toMatchObject({ remaining: inventory(input).value.remaining, reserved: { numerator: "575", denominator: "1" } });
-    expect(pending.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
+    expect(pending.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
     const [task, device, stock] = result.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Aspirate, portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0", batch_index: 0,
       pending_unit_id: null, transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "23", confirmed_steps: "23", pending_unit_id: null }, dependency_versions: { sources: [{ inventory_version: stock.replacement.version }] } } });
-    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Known, invalidated_by: null,
+    expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, invalidated_by: null,
       syringe_contents: { value: { volume_nl: fraction ? { numerator: "1151", denominator: "2" } : { numerator: "575", denominator: "1" }, source_id: stock.entity_id, batch_id: stock.replacement.value.batch_id } },
       last_source: { source_id: stock.entity_id }, skip_basis: { kind: CleanSkipBasisKind.SameSource, action: ActionType.Dropwise } });
     expect(stock.replacement.value.reserved).toEqual({ numerator: "0", denominator: "1" });

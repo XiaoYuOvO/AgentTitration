@@ -4,7 +4,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { CleanValveContext } from "../../src/application/actions/clean-valve-context.js";
@@ -36,8 +36,8 @@ describe("滴加后置清洗首次取液阀候选", () => {
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.PostClean, portion_index: 9,
       portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: reservation.unit.unit_id,
       clean_progress: { stage: CleanStage.IntakeValve, cycle_index: 0, cycle_count: 2, pending_unit_id: reservation.unit.unit_id } } });
-    expect(pending.task.value.budgets).toEqual(input.task.value.budgets); expect(pending.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(pending.task.value.budgets).toEqual(input.task.value.budgets); expect(pending.device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
+    expect(pending.device.value.liquid_path.valve.output_us.knowledge).toBe(StateCertainty.Unknown);
     expect(pending.device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(pending.device.value.liquid_path.last_source).toEqual(input.device.value.liquid_path.last_source);
     expect(pending.task.value.progress?.dependency_versions.sources).toEqual(sources);

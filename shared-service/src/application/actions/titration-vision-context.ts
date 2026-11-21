@@ -1,7 +1,7 @@
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import type { TitrationProgress } from "../../../../contracts/src/action-progress.js";
 import { TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { titrationResumeState } from "./titration-resume-state.js";
@@ -34,7 +34,7 @@ function mechanicalContext(input: TitrationVisionInput, progress: Parent): Titra
 }
 function initialVisionState(input: TitrationVisionInput, parent: Parent) {
   const mechanical = mechanicalContext(input, parent), output = mechanical.device.value.liquid_path.valve.output_us;
-  requireVision(output.knowledge === PhysicalKnowledge.Known && output.value === mechanical.command.params.pulse_width_us);
+  requireVision(output.knowledge === StateCertainty.Known && output.value === mechanical.command.params.pulse_width_us);
   return { task: mechanical.task, device: mechanical.device, definition: mechanical.target.definition };
 }
 export class TitrationVisionContext {
@@ -63,7 +63,7 @@ export class TitrationVisionContext {
   }
   delivery(binding: VisionBinding): VisionProjectDelivery {
     requireVision(sameValue(binding, this.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), TitrationVisionErrorCode.InvalidInput);
-    const contents = this.device.value.liquid_path.syringe_contents; requireVision(contents.knowledge === PhysicalKnowledge.Known);
+    const contents = this.device.value.liquid_path.syringe_contents; requireVision(contents.knowledge === StateCertainty.Known);
     return immutableCopy({ binding, project: this.project, models: this.models, layout: this.task.value.snapshot.layout,
       mechanical_stage: TitrationStage.Vision, dose_epoch: null, budget_nl: this.progress.budget_nl, used_steps: this.progress.used_steps,
       reserved_steps: this.progress.reserved_steps, syringe_capacity_nl: this.task.value.snapshot.actions.syringe_capacity_nl, syringe_contents: contents });

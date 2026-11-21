@@ -4,7 +4,7 @@ import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextTitrationSourcePosition, TitrationSourcePositionContext } from "../../src/application/actions/titration-source-position.js";
@@ -71,7 +71,7 @@ describe("滴定首次来源定位纯候选", () => {
     expect(captured.request).toEqual({ kind: TransferLocationKind.Source, source_id: fixtureId(41), depth_z: 1 });
     Reflect.set(current.device.value, "unresolved_effects", [fixtureId(6401)]); Reflect.set(current.task.value.progress!, "vision_session_id", fixtureId(6402));
     expect(captured.device).toEqual(before.device); expect(captured.progress).toEqual(before.task.value.progress);
-    expect(captured.device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Known);
+    expect(captured.device.value.liquid_path.knowledge).toBe(StateCertainty.Known);
     for (const value of [captured, captured.progress, captured.transfer, captured.progress.dependency_versions.sources]) expect(Object.isFrozen(value)).toBe(true);
     const valve = structuredClone(before); Reflect.set(transfer(valve), "stage", TransferStage.Valve);
     expect(() => nextTitrationSourcePosition(valve)).toThrow(TransferPositionError);

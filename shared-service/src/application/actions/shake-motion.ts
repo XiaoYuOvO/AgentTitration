@@ -7,7 +7,7 @@ import { DeviceResource, NativeCommandSchema, NativeOperation, Steps } from "../
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
@@ -42,16 +42,16 @@ function pause(reason: Pause["reason"]): Pause {
 }
 function systemReady(device: SimulationDeviceEntity["value"]): boolean {
   return device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value;
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value;
 }
 function referenceReady(rack: SimulationDeviceEntity["value"]["resources"]["RACK"]): boolean {
-  return rack.reference.knowledge === PhysicalKnowledge.Known && rack.reference.value !== ReferenceKind.None
-    && rack.stopped.knowledge === PhysicalKnowledge.Known && rack.stopped.value;
+  return rack.reference.knowledge === StateCertainty.Known && rack.reference.value !== ReferenceKind.None
+    && rack.stopped.knowledge === StateCertainty.Known && rack.stopped.value;
 }
 function rackReady(device: SimulationDeviceEntity["value"]): Readonly<{ position: number; version: number }> | Pause {
   const rack = device.resources.RACK, capability = device.capabilities.RACK;
-  if (capability.knowledge !== PhysicalKnowledge.Known || !capability.value || !referenceReady(rack)) return pause(PauseReason.DeviceNotReady);
-  if (rack.position.knowledge !== PhysicalKnowledge.Known || rack.resource_version === null) return pause(PauseReason.DeviceNotReady);
+  if (capability.knowledge !== StateCertainty.Known || !capability.value || !referenceReady(rack)) return pause(PauseReason.DeviceNotReady);
+  if (rack.position.knowledge !== StateCertainty.Known || rack.resource_version === null) return pause(PauseReason.DeviceNotReady);
   return { position: rack.position.value, version: rack.resource_version };
 }
 class ShakeMotionContext {

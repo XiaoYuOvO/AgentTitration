@@ -282,7 +282,7 @@ SYNC 使用新 challenge，并由 decodeSyncResult(frame,challenge) 核对 R/0/O
 
 JournalWriter 仅依赖文件 appendFull 与 sync。JournalWriterOptions.files 使用这两个方法的类型子集，允许绑定真实追加会话。权威代次切换使用 CreateOnlyPublicationPort 与[连续不可变发布记录](<publication-chain.md>)。AtomicFilePort 的完整替换能力不作为可写恢复的前提。
 
-createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 M1DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、MZ、MXY、RMOVE、VALVE、双泵 PAR、PING、CAPS、STATE、无活动 HALT、RECOVER、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。RMOVE 采用[模拟 RACK 规格](<simulated-rack.md>)的有限单轴载荷，其 reason 沿用 ResultHead 的 AT1 扩展原因边界。M1DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
+createDeviceJournalCodec 提供发送意图、登记与观测的闭合校验器。公共 DeviceObservationSchema 覆盖传输阶段、系统与资源状态。终态覆盖 PMOVE、MZ、MXY、RMOVE、VALVE、双泵 PAR、PING、CAPS、STATE、无活动 HALT、RECOVER、REF、ARM、DISARM、ENABLE，另接受原生命令的明确拒绝。RMOVE 采用[模拟 RACK 规格](<simulated-rack.md>)的有限单轴载荷，其 reason 沿用 ResultHead 的 AT1 扩展原因边界。DeviceObservationRecordSchema 复用共同事实身份与日志信封。未支持的观测拒绝写入。生成命令发布这两个 Schema。
 
 JournalDevicePolicy 实现 DeviceSendPolicy。构造参数为 writer、service_instance_id 与可选 now。writer 使用 JournalWriter 的 recordFact 和 status。authorization 从当前写入器故障与 storage_epoch 生成许可。beforeSend 保存 send_intent，并补齐操作、通信代次和编号的 correlation。返回真实写入器结果。
 
@@ -389,7 +389,7 @@ task_accepted 是本片唯一创建入口，使用 expected_version=0 且不能�
 
 ### 模拟实体初始化与设备提交
 
-SimulationBusinessEntity 是 task、device、inventory 联合。SimulationBusinessCommit 与记录联合保留原任务分支，新增 simulation_initialized 和 reserve、settle。JournalWriter 增加 enable_simulation_commits，缺省关闭。新旧业务开关均只在 initial_offset=0、last_durable_boundary=null 时启用。旧本地任务模式保持原范围。
+SimulationBusinessEntity 是 task、device、inventory 联合。SimulationBusinessDraft 与记录联合保留原任务分支，新增 simulation_initialized 和 reserve、settle。JournalWriter 增加 enable_simulation_commits，缺省关闭。新旧业务开关均只在 initial_offset=0、last_durable_boundary=null 时启用。旧本地任务模式保持原范围。
 
 simulation_initialized 仅创建 1 个 device 和非空 inventory 集合。changes 的 expected_version 为 0，replacement.version 为 1。payload 保存 operation=initialize、mock=true、initialization_evidence_id 与完整 snapshot。correlation 要求独立 operation_id。input_event_ids、settlement_keys 为空。声明 UUID 由该记录拥有，初始 operator_declared 库存引用该值。声明不作为板反馈或实测依据。设备已知值须引用该声明或本写入器已刷盘事实；其他值保持 unknown。该初始化只创建一次，不能覆盖已有设备或库存。
 
@@ -397,7 +397,7 @@ simulation_initialized 仅创建 1 个 device 和非空 inventory 集合。chang
 
 统一状态表按 entity_kind 与 entity_id 索引。prepare 先检查同 commit_id 的内容，再检查结算键、事实关联和全部版本。不同提交复用已生效结算键时整条拒绝。创建仅由任务受理或模拟初始化完成。写入同步成功后，一次切换实体、提交与结算索引。readTask、readDevice、readInventory 均返回独立副本。
 
-recordFact 仍只接受 3 类设备事实。新增 M1FactDraftSchema 提供闭合草稿校验。写入器仅在追加与同步成功后登记事实索引。索引保存实际事件、回执与原业务关联。settle 必须匹配当前在途单元、已提交 reserve 和原 send_intent。输入事实须匹配原服务实例、通信代次、Pico 编号与 operation_id。事实可以多次引用，结算键控制业务只生效一次。失败同步的完整行不能进入事实索引。
+recordFact 仍只接受 3 类设备事实。新增 FactDraftSchema 提供闭合草稿校验。写入器仅在追加与同步成功后登记事实索引。索引保存实际事件、回执与原业务关联。settle 必须匹配当前在途单元、已提交 reserve 和原 send_intent。输入事实须匹配原服务实例、通信代次、Pico 编号与 operation_id。事实可以多次引用，结算键控制业务只生效一次。失败同步的完整行不能进入事实索引。
 
 createSimulationJournalCodec 装配全部当前事实与业务记录。createDeviceJournalCodec 保持只装配事实。初始化与设备结算均通过原写入队列，不设置内存种子或旁路实体发布。
 
@@ -652,7 +652,7 @@ SnapshotValidationIssue 包含以下闭合字段。每次调用按固定遍历�
 
 布局通过 createAxes 取得快照绑定的具体轴对象。来源下针深度由计划分析调用 ZAxis.validateDepth。接口、结构化结果和检查顺序见[Axis 规格](<domain-objects-and-contexts.md#axis>)。
 
-底层 `quantizeAxisMicroPosition(requested, ratio, direction)` 接收有符号 bigint 微逻辑坐标，返回 AxisQuantization。数值入口 `quantizeAxisPosition` 解析 JSON 数字后复用同一整数计算。两入口继续作为精确算法，取整规则见[数值契约](<../../../docs/spec/numeric-contract.md#来源与轴位置>)。
+底层 `quantizeScaledAxisPosition(requested, ratio, direction)` 接收有符号 bigint 微逻辑坐标，返回 AxisQuantization。数值入口 `quantizeAxisPosition` 解析 JSON 数字后复用同一整数计算。两入口继续作为精确算法，取整规则见[数值契约](<../../../docs/spec/numeric-contract.md#来源与轴位置>)。
 
 M1 资源拓扑保持 XYZ 位于 B1，其余 5 个运动资源位于 B2。X 使用 2 个通道，其余各用 1 个；同板通道不得冲突。同板内可重新绑定通道。每资源检查最小位置不大于最大位置、最小速度不大于最大速度，默认速度处于区间内。
 

@@ -8,7 +8,7 @@ import type { SavedVisionReady } from "../../../contracts/src/vision-ready-obser
 import type { SimulationBusinessEntity } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { VisionWindowCommitSchema, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
+import { VisionWindowDraftSchema, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
 import { prepareVisionWindowCommit } from "../../src/application/tasks/prepare-vision-window.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
@@ -62,7 +62,7 @@ describe("首次视觉窗口持久化", () => {
     expect(env.writer.readLatestVisionWindow(before.task.entity_id)).toBeNull();
     const result = await env.writer.openVisionWindow(env.session, visionBindingId, identity);
     if (result.status !== WriteStatus.Durable) throw new Error("Durable first vision window required.");
-    const saved = { draft: candidate, receipt: result.receipt }, bytes = Buffer.from(env.files.bytes);
+    const saved = { commit: candidate, receipt: result.receipt }, bytes = Buffer.from(env.files.bytes);
     expect(result.receipt.record_seq).toBe(boundary.record_seq + 1); expect(Object.isFrozen(result.receipt)).toBe(true);
     expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
     expect(visionObservationViews(env)).toEqual({ ...before, task: candidate.changes[0].replacement });
@@ -80,11 +80,11 @@ describe("首次视觉窗口持久化", () => {
       expect((await env.writer.openVisionWindow(env.session, visionBindingId, changed)).status).toBe(WriteStatus.Rejected);
     expect(env.files.bytes).toEqual(bytes); expect(env.files.calls.slice(calls)).toEqual(["append", "sync"]);
     const copy = env.writer.readVisionWindow(identity.commit_id)!, latest = env.writer.readLatestVisionWindow(before.task.entity_id)!;
-    expect(copy.draft).not.toBe(latest.draft); Reflect.set(copy.draft.payload.binding, "project_hash", "f".repeat(64));
-    Reflect.set(copy.receipt, "event_id", randomUUID()); Reflect.set(latest.draft.changes[0].replacement.value, "task_version", 1);
+    expect(copy.commit).not.toBe(latest.commit); Reflect.set(copy.commit.payload.binding, "project_hash", "f".repeat(64));
+    Reflect.set(copy.receipt, "event_id", randomUUID()); Reflect.set(latest.commit.changes[0].replacement.value, "task_version", 1);
     expect(env.writer.readVisionWindow(identity.commit_id)).toEqual(saved); expect(env.writer.readLatestVisionWindow(before.task.entity_id)).toEqual(saved);
     const replay = expectReplay(env), replayCopy = replay.readLatestVisionWindow(before.task.entity_id)!;
-    Reflect.set(replayCopy.draft.payload, "dose_epoch", randomUUID()); Reflect.set(replayCopy.receipt, "record_seq", 1);
+    Reflect.set(replayCopy.commit.payload, "dose_epoch", randomUUID()); Reflect.set(replayCopy.receipt, "record_seq", 1);
     expect(replay.readVisionWindow(identity.commit_id)).toEqual(saved); expect(replay.readLatestVisionWindow(before.task.entity_id)).toEqual(saved);
     env.session.release(visionBindingId);
     expect((await env.writer.openVisionWindow(env.session, visionBindingId, identity)).status).toBe(WriteStatus.Rejected);
@@ -94,7 +94,7 @@ describe("首次视觉窗口持久化", () => {
   it("通用commit、rawDTO、伪造原型和普通同名状态不能代替真实会话私有状态", async () => {
     const env = await setup(), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     const candidate = prepareVisionWindowCommit(env.current(), env.saved, env.identity);
-    expect(createValidator(VisionWindowCommitSchema)(candidate).valid).toBe(true);
+    expect(createValidator(VisionWindowDraftSchema)(candidate).valid).toBe(true);
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
     const forged = Object.setPrototypeOf({ status: () => ({ binding: env.ready.binding }), ready: () => env.ready }, TitrationVisionSession.prototype);
     expect(forged instanceof TitrationVisionSession).toBe(true);
@@ -173,7 +173,7 @@ describe("首次视觉窗口持久化", () => {
       expect(env.writer.status().last_durable_boundary).toEqual(status.last_durable_boundary);
       expect(env.writer.status().durable_offset).toBe(status.durable_offset);
       released.release(); expect((await pending).status).toBe(WriteStatus.Durable);
-      expect(env.writer.readLatestVisionWindow(before.task.entity_id)?.draft.payload.dose_epoch).toBe(env.identity.dose_epoch);
+      expect(env.writer.readLatestVisionWindow(before.task.entity_id)?.commit.payload.dose_epoch).toBe(env.identity.dose_epoch);
       expectReplay(env);
     } finally { released.release(); await pending; env.session.release(visionBindingId); }
   });
@@ -203,7 +203,7 @@ describe("首次视觉窗口持久化", () => {
     const source = replayVisionObservation(env), business = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 1, boundary, randomUUID()).business;
     expect(business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
     const changed = structuredClone(draft); Reflect.set(changed.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1");
-    expect(createValidator(VisionWindowCommitSchema)(changed).valid).toBe(true);
+    expect(createValidator(VisionWindowDraftSchema)(changed).valid).toBe(true);
     expect(business.prepare(snapshotBusinessCommit(changed, true)).status).toBe(WriteStatus.Rejected);
     const edits: ((record: typeof template) => void)[] = [
       record => { Reflect.set(record, "service_instance_id", randomUUID()); },
@@ -246,7 +246,7 @@ describe("首次视觉窗口持久化", () => {
     const fork = ledger.fork(), saved = env.writer.readVisionWindow(next.identity.commit_id);
     expect(fork.readWindow(next.identity.commit_id)).toEqual(saved); expect(fork.readLatestWindow(input.task.entity_id)).toEqual(saved);
     expect(fork.has(candidate.settlement_keys[0])).toBe(true);
-    const copy = fork.readLatestWindow(input.task.entity_id)!; Reflect.set(copy.draft.payload.binding, "task_version", 1);
+    const copy = fork.readLatestWindow(input.task.entity_id)!; Reflect.set(copy.commit.payload.binding, "task_version", 1);
     expect(fork.readWindow(next.identity.commit_id)).toEqual(saved); expect(ledger.readWindow(next.identity.commit_id)).toEqual(saved);
     const epochLedger = new VisionReadyLedger(); epochLedger.rememberWindow(candidate, opened.receipt);
     epochLedger.replay(entities, { event_type: JournalEventType.VisionReadyObserved, ...visionObservationDraft(env.ready) }, env.saved.receipt, env.service_instance_id);

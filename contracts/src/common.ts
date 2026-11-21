@@ -28,6 +28,7 @@ export const Uuid = Type.String({
   pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
   minLength: 36, maxLength: 36,
 });
+export const UnixMilliseconds = Type.Integer({ minimum: -62_167_219_200_000, maximum: 253_402_300_799_999 });
 export const Timestamp = Type.String({ format: "date-time" });
 export const Sha256 = Type.String({ pattern: "^[0-9a-f]{64}$", minLength: 64, maxLength: 64 });
 export const Rational = Type.Object(

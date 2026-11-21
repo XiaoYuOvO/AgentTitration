@@ -12,16 +12,16 @@ import { canonicalJson } from "./canonical-json.js";
 import { publicationHash } from "./publication-validation.js";
 import { readPublicationChain } from "./read-publication-chain.js";
 import { verifySourceFile, verifyTailFile } from "./source-evidence-reader.js";
-import { claimPreparedTail, snapshotPreparedTail } from "./tail-isolation.js";
-import { TailIsolationFailure, rejectTailIsolation } from "./tail-isolation-types.js";
-import type { PreparedTailIsolation, TailIsolationCandidate, TailIsolationFiles } from "./tail-isolation-types.js";
+import { claimPreparedTail, snapshotPreparedTail } from "./tail-quarantine.js";
+import { TailQuarantineFailure, rejectTailQuarantine } from "./tail-isolation-types.js";
+import type { PreparedTailQuarantine, TailQuarantineCandidate, TailQuarantineFiles } from "./tail-isolation-types.js";
 import { createTailPublicationPlan, createCompletePublicationPlan } from "./tail-publication-plan.js";
 import type { PreparedTailPublication, TailPublicationCommitResult, TailPublicationFiles, TailPublicationPreparation, TailPublicationPlan } from "./tail-publication-types.js";
 import { TailPublicationSource, CompletePublicationCommitSource } from "./publication-commit-source.js";
 import type { PublicationCommitSource } from "./publication-commit-source.js";
 
 type CommitFailure = Exclude<TailPublicationCommitResult, { status: PublicationStatus.Published }>;
-type StoredPublication = { files: TailIsolationFiles; value: PreparedTailPublication; source: PublicationCommitSource;
+type StoredPublication = { files: TailQuarantineFiles; value: PreparedTailPublication; source: PublicationCommitSource;
   state: CandidateState; failure: CommitFailure | null };
 const preparedPublications = new WeakMap<PreparedTailPublication, StoredPublication>();
 
@@ -32,7 +32,7 @@ const readPhases = Object.freeze({
 } satisfies Readonly<Record<JournalReadPhase, CandidatePhase>>);
 
 function failureError(cause: unknown, read_error: JournalReadError | null, publication_error: PublicationReadError | null, phase: CandidatePhase): CandidateError {
-  if (cause instanceof TailIsolationFailure) return cause.error;
+  if (cause instanceof TailQuarantineFailure) return cause.error;
   if (publication_error) return { ...candidateError(read_error ? readPhases[read_error.phase] : CandidatePhase.Verify,
     publication_error.code, WriteOutcome.NotStarted, read_error?.platform_fault ?? null), close_fault: read_error?.close_fault ?? null };
   if (read_error) return { ...candidateError(readPhases[read_error.phase], read_error.platform_fault?.code ?? CandidateErrorCode.InvalidReadResult,
@@ -46,9 +46,9 @@ abstract class PublicationPreparationAttempt {
   protected phase = CandidatePhase.Prepare;
   protected path: string | null = null;
   protected publicationError: PublicationReadError | null = null;
-  private readonly candidates: TailIsolationCandidate[] = [];
+  private readonly candidates: TailQuarantineCandidate[] = [];
   private readonly preparations: CandidatePreparations;
-  constructor(protected readonly files: TailIsolationFiles) {
+  constructor(protected readonly files: TailQuarantineFiles) {
     this.preparations = new CandidatePreparations(files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 });
   }
   protected async finish(source: PublicationCommitSource, plan: TailPublicationPlan): Promise<PreparedTailPublication> {
@@ -66,7 +66,7 @@ abstract class PublicationPreparationAttempt {
     const result = await this.preparations.prepare(path, bytes);
     if (result.status === CandidatePreparationStatus.Failed) {
       this.candidates.push({ path, state: result.candidate_state });
-      throw new TailIsolationFailure(result.error, path);
+      throw new TailQuarantineFailure(result.error, path);
     }
     this.candidates.push({ path, state: CandidateCreationState.Created });
     return result.reference;
@@ -75,14 +75,14 @@ abstract class PublicationPreparationAttempt {
     const read_error = this.publicationError?.detail ?? (cause instanceof JournalReadFailure ? cause.detail : null);
     const error = failureError(cause, read_error, this.publicationError, this.phase);
     const write_outcome = this.candidates.some(candidate => candidate.state !== CandidateCreationState.NotCreated) ? WriteOutcome.Uncertain : WriteOutcome.NotStarted;
-    return { status: CandidatePreparationStatus.Failed, path: cause instanceof TailIsolationFailure ? cause.path : this.path,
+    return { status: CandidatePreparationStatus.Failed, path: cause instanceof TailQuarantineFailure ? cause.path : this.path,
       error: { ...error, write_outcome }, read_error: read_error ? structuredClone(read_error) : null,
       publication_error: this.publicationError ? structuredClone(this.publicationError) : null,
       message: cause instanceof Error ? cause.message : "Publication candidate preparation failed.", candidates: structuredClone(this.candidates) };
   }
 }
 class TailPublicationAttempt extends PublicationPreparationAttempt {
-  async run(source: PreparedTailIsolation, input: unknown): Promise<TailPublicationPreparation> {
+  async run(source: PreparedTailQuarantine, input: unknown): Promise<TailPublicationPreparation> {
     try {
       const snapshot = snapshotPreparedTail(source, this.files), plan = createTailPublicationPlan(snapshot, input);
       await this.preflight(snapshot);
@@ -90,7 +90,7 @@ class TailPublicationAttempt extends PublicationPreparationAttempt {
       return await this.finish(new TailPublicationSource(claimed), plan);
     } catch (cause) { return this.failed(cause); }
   }
-  private async preflight(source: PreparedTailIsolation): Promise<void> {
+  private async preflight(source: PreparedTailQuarantine): Promise<void> {
     this.phase = CandidatePhase.Read; this.path = PUBLICATION_MANIFEST_PATH;
     const current = await readPublicationChain(this.files);
     if (!current.ok) {
@@ -98,7 +98,7 @@ class TailPublicationAttempt extends PublicationPreparationAttempt {
       throw new PublicationReadFailure(current.error.code, current.error.message, current.error.detail);
     }
     if (canonicalJson(current.chain) !== canonicalJson(source.provenance.tip) || canonicalJson(current.publication) !== canonicalJson(source.publication)) {
-      rejectTailIsolation(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
+      rejectTailQuarantine(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
     }
     this.phase = CandidatePhase.Verify; this.path = source.evidence.source_path;
     await verifySourceFile(this.files, source.evidence, source.replacement?.sha256 ?? publicationHash(new Uint8Array()));
@@ -108,7 +108,7 @@ class TailPublicationAttempt extends PublicationPreparationAttempt {
       this.path = source.replacement.path;
       const checked = await verifyCandidateFile(this.files, source.replacement, { read_chunk_bytes: 65536,
         max_file_bytes: Math.max(PUBLICATION_FILE_LIMIT, source.replacement.byte_length) });
-      if (!checked.ok) throw new TailIsolationFailure(checked.error, this.path);
+      if (!checked.ok) throw new TailQuarantineFailure(checked.error, this.path);
     }
   }
 }
@@ -124,16 +124,16 @@ class CompletePublicationAttempt extends PublicationPreparationAttempt {
         this.path = result.error.path;
         throw new PublicationReadFailure(result.error.code, result.error.message, result.error.detail);
       }
-      if (result.status !== source.status) rejectTailIsolation(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
+      if (result.status !== source.status) rejectTailQuarantine(CandidatePhase.Verify, CandidateErrorCode.HashMismatch, this.path);
       source.assertCurrent(current, this.files);
       return await this.finish(source, plan);
     } catch (cause) { return this.failed(cause); }
   }
 }
-export function prepareCompletePublication(source: PublishedJournalReader, files: TailIsolationFiles, input: unknown): Promise<TailPublicationPreparation> {
+export function prepareCompletePublication(source: PublishedJournalReader, files: TailQuarantineFiles, input: unknown): Promise<TailPublicationPreparation> {
   return new CompletePublicationAttempt(files).run(source, input);
 }
-export function prepareTailPublication(source: PreparedTailIsolation, files: TailIsolationFiles, input: unknown): Promise<TailPublicationPreparation> {
+export function prepareTailPublication(source: PreparedTailQuarantine, files: TailQuarantineFiles, input: unknown): Promise<TailPublicationPreparation> {
   return new TailPublicationAttempt(files).run(source, input);
 }
 
@@ -160,11 +160,11 @@ class RecoveryPublicationCommitAttempt {
         expected_source: { byte_length: reference.byte_length, sha256: reference.sha256 } });
       if (result.status === PublicationStatus.Unchanged && result.error?.write_outcome !== WriteOutcome.Uncertain) {
         this.dispatched = false;
-        throw new TailIsolationFailure(candidateError(this.phase, result.error?.code ?? CandidateErrorCode.PublicationUnchanged,
+        throw new TailQuarantineFailure(candidateError(this.phase, result.error?.code ?? CandidateErrorCode.PublicationUnchanged,
           WriteOutcome.NotStarted, result.error), this.path);
       }
       if (result.status !== PublicationStatus.Published || result.error !== null) {
-        throw new TailIsolationFailure(candidateError(this.phase, result.error?.code ?? CandidateErrorCode.PublicationUncertain,
+        throw new TailQuarantineFailure(candidateError(this.phase, result.error?.code ?? CandidateErrorCode.PublicationUncertain,
           WriteOutcome.Uncertain, result.error), this.path);
       }
       const reader = await this.readback();
@@ -187,7 +187,7 @@ class RecoveryPublicationCommitAttempt {
     if (result.status !== source.status) {
       this.path = result.error?.path ?? this.path;
       if (result.error) throw new PublicationReadFailure(result.error.code, result.error.message, result.error.detail);
-      rejectTailIsolation(this.phase, CandidateErrorCode.HashMismatch, this.path);
+      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
     }
     source.assertCurrent(reader, this.files);
     for (const reference of [value.active_segment_file, value.generation_file, value.publication_candidate, ...source.extra_files]) {
@@ -198,7 +198,7 @@ class RecoveryPublicationCommitAttempt {
     this.path = reference.path;
     const result = await verifyCandidateFile(this.files, reference, { read_chunk_bytes: 65536,
       max_file_bytes: Math.max(PUBLICATION_FILE_LIMIT, reference.byte_length) });
-    if (!result.ok) throw new TailIsolationFailure(result.error, this.path);
+    if (!result.ok) throw new TailQuarantineFailure(result.error, this.path);
   }
   private async readback(): Promise<PublishedJournalReader> {
     this.phase = CandidatePhase.PostPublishVerify; this.path = this.stored.value.publication_path;
@@ -208,7 +208,7 @@ class RecoveryPublicationCommitAttempt {
       throw new PublicationReadFailure(selected.error.code, selected.error.message, selected.error.detail);
     }
     if (canonicalJson(selected.chain) !== canonicalJson(this.stored.value.next_chain)) {
-      rejectTailIsolation(this.phase, CandidateErrorCode.HashMismatch, this.path);
+      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
     }
     const reader = new PublishedJournalReader(this.files, this.epoch), result = await reader.read();
     this.publicationError = result.error;
@@ -221,7 +221,7 @@ class RecoveryPublicationCommitAttempt {
     const expected = this.stored.source.boundary;
     if (canonicalJson(result.publication) !== canonicalJson(this.stored.value.publication)
       || boundary.record_seq !== expected.record_seq || boundary.record_hash !== expected.record_hash) {
-      rejectTailIsolation(this.phase, CandidateErrorCode.HashMismatch, this.path);
+      rejectTailQuarantine(this.phase, CandidateErrorCode.HashMismatch, this.path);
     }
     return reader;
   }

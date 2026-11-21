@@ -1,4 +1,4 @@
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { CommunicationState, MotionMode, ReferenceKind, CounterSource } from "../../../contracts/src/device-results.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
@@ -37,7 +37,7 @@ function scenario(supported_plans: readonly SupportedPlan[] = Object.values(Supp
     storage_epoch: 1, enable_simulation_commits: true });
   const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: "active", updated_at: "1970-01-01T00:00:00.000Z" });
   const authority = new CredentialAuthority({ schema_version: 1, entries: { management: entry("a"), mcp: entry("b"), vision: entry("c") } });
-  const known = <T>(value: T) => ({ knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
+  const known = <T>(value: T) => ({ knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null });
   const device = { ...base.device, value: { ...base.device.value, comm_state: CommunicationState.Synced as const,
     communication_generation: fixtureId(304), protocol_state_version: 4, armed: known(true), mode: MotionMode.Idle as const,

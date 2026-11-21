@@ -4,7 +4,7 @@ import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { adjustVolumeNl } from "../../domain/numeric.js";
@@ -15,8 +15,8 @@ import type { TitrationSourceContext } from "../actions/titration-source-context
 import { valveAt } from "../actions/valve-context-support.js";
 import { WaterPumpErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
 
-export type KnownSourcePath = Extract<LiquidPath, { knowledge: PhysicalKnowledge.Known }>;
-export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+export type KnownSourcePath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
+export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 type SourceContext = AddSourceContext | DropwiseSourceContext | TitrationSourceContext;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function sourceIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
@@ -24,7 +24,7 @@ export function sourceIntakeVolume(current: NonNegativeRationalValue, amount: No
 }
 export function sourceIntakeInventory(inventories: readonly SimulationInventoryEntity[], context: SourceContext): KnownSourceInventory {
   const inventory = findUnique(inventories, value => value.value.source_id === context.transfer.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
+  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === StateCertainty.Known
     && inventory.value.batch_id === context.transfer.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   return immutableCopy({ ...inventory, value: inventory.value });
 }
@@ -36,8 +36,8 @@ function atSource(context: SourceContext): boolean {
 export function sourceIntakeCommand(context: SourceContext, path: KnownSourcePath): NativeCommandOf<NativeOperation.PumpMove> {
   const device = context.device.value, pump = device.resources.SYRINGE, profile = context.definition.snapshot.resource_profiles.SYRINGE, valve = context.definition.snapshot.actions.transfer_valve;
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value, Code.PreconditionFailed);
-  check(pump.position.knowledge === PhysicalKnowledge.Known && pump.resource_version !== null && valve !== undefined
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
+  check(pump.position.knowledge === StateCertainty.Known && pump.resource_version !== null && valve !== undefined
     && path.valve.valve_version !== null && path.valve.output_us.value === valve.intake_us && atSource(context), Code.PreconditionFailed);
   const delta = pumpDelta(context, pump.position.value);
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: delta, speed_raw: profile.speed_raw,

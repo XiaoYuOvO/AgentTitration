@@ -5,19 +5,19 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
-import { TitrationBudgetRevisionCommitSchema, TitrationBudgetRevisionInputSchema } from "../../../../contracts/src/titration-budget-revision.js";
-import type { TitrationBudgetRevisionCommit, TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
+import { TitrationBudgetRevisionDraftSchema, TitrationBudgetRevisionInputSchema } from "../../../../contracts/src/titration-budget-revision.js";
+import type { TitrationBudgetRevisionDraft, TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { nominalVolumeNl, NumericError, volumeMlToNl } from "../../domain/numeric.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "./titration-segment-context.js";
 import { nextTitrationIntakeVersion as next } from "./titration-intake-context.js";
 
-type Authority = Pick<TitrationBudgetRevisionCommit["correlation"], "purpose" | "session_id" | "request_id" | "operation_id">;
+type Authority = Pick<TitrationBudgetRevisionDraft["correlation"], "purpose" | "session_id" | "request_id" | "operation_id">;
 type Identity = Authority & Readonly<{ commit_id: string; new_pause_id: string; now_ms: number }>;
 type Current = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
 const validateInput = createValidator(TitrationBudgetRevisionInputSchema);
-const validateCommit = createValidator(TitrationBudgetRevisionCommitSchema);
+const validateCommit = createValidator(TitrationBudgetRevisionDraftSchema);
 
 function check(condition: boolean, code = Code.InvalidState): asserts condition {
   if (!condition) throw new TitrationSegmentError(code);
@@ -84,7 +84,7 @@ function revisedVolume(task: SimulationTaskEntity, input: TitrationBudgetRevisio
   }
 }
 
-export function prepareTitrationBudgetRevision(current: Current, input: TitrationBudgetRevisionInput, identity: Identity): TitrationBudgetRevisionCommit {
+export function prepareTitrationBudgetRevision(current: Current, input: TitrationBudgetRevisionInput, identity: Identity): TitrationBudgetRevisionDraft {
   check(validateInput(input).valid && input.reason.trim().length > 0 && input.authorization_source.trim().length > 0, Code.InvalidInput);
   const { task, device } = current, context = pausedTitration(current, input, identity);
   const { budget, total, declared_current_nl, additional_budget_nl } = revisedVolume(task, input, context);

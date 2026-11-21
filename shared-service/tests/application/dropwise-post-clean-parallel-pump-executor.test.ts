@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationCleanParallelDraftSchema, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
@@ -30,7 +30,7 @@ const validDraft = createValidator(SimulationCleanParallelDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function stock(env: Runtime, id = env.current().task.value.snapshot.bindings.water_pump) {
   const inventory = env.writer.readInventory(id);
-  if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known inventory required.");
+  if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known inventory required.");
   return { ...inventory, value: inventory.value };
 }
 function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
@@ -59,9 +59,9 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
     portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: expect.any(String),
     clean_progress: { stage: CleanStage.ParallelDispense, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: expect.any(String) } } });
   expect(parent.pending_unit_id).toBe(after.task.value.inflight_unit?.unit_id); expect(parent.clean_progress?.pending_unit_id).toBe(parent.pending_unit_id);
-  expect(after.device.value.resources.SYRINGE.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-  expect(after.device.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown);
-  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, value: null,
+  expect(after.device.value.resources.SYRINGE.position.knowledge).toBe(StateCertainty.Unknown);
+  expect(after.device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
+  expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, value: null,
     candidate: { value: before.device.value.liquid_path.syringe_contents.value } });
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(water.value).toMatchObject({ remaining: before.inventories.find(entry => entry.entity_id === water.entity_id)!.value.remaining,
@@ -78,9 +78,9 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
     try {
       await env.pauseHeartbeat(); const before = views(env), water = stock(env), clean_id = before.task.value.snapshot.bindings.syringe_clean, clean = stock(env, clean_id);
       const configuration = before.task.value.snapshot.actions.post_clean, request = env.request(), actor = new DropwisePostCleanParallelPumpExecutor(env.options), submit = vi.spyOn(env.port, "submit");
-      expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 23 });
-      expect(env.inspection.device.value.resources.WATER.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(env.inspection.device.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: true });
+      expect(env.inspection.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: 23 });
+      expect(env.inspection.device.value.resources.WATER.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(env.inspection.device.value.capabilities.PAR_SYRINGE_WATER).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       const preparation = records(env), seeded = preparation.findIndex(record => record.event_type === JournalEventType.SimulationInitialized);
       expect(seeded).toBeGreaterThanOrEqual(0);
       expect(preparation.slice(0, seeded).filter(record => record.event_type === JournalEventType.SendIntent
@@ -114,7 +114,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
         portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23", pending_unit_id: null,
         clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null, pending_unit_id: null } } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets);
-      expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known,
+      expect(after.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known,
         value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } });
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(100000);
       for (const field of ["last_source", "last_completed_action", "skip_basis", "invalidated_by"] as const)
@@ -165,7 +165,7 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
               const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
               if (next?.action !== ActionType.Dropwise || next.completed || !next.clean_progress) throw new Error("Dropwise post-clean next progress required.");
               const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents;
-              const value = contents.knowledge === PhysicalKnowledge.Known ? contents.value : contents.candidate?.value;
+              const value = contents.knowledge === StateCertainty.Known ? contents.value : contents.candidate?.value;
               if (!value) throw new Error("Reserved or settled contents required.");
               expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "22") : kind === 1 ? Reflect.set(next.dependency_versions, "sources", [])
                 : kind === 2 ? Reflect.set(forged.changes[2].replacement.value, "reserved", { numerator: "1", denominator: "1" })
@@ -248,10 +248,10 @@ describe("滴加后置清洗首次双泵发送与重放", () => {
         pending_unit_id: request.execution_identity.unit_id, clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: request.execution_identity.unit_id } } });
       expect(task?.value.budgets).toEqual(before.task.value.budgets);
       const contents = before.device.value.liquid_path.syringe_contents;
-      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, value: null,
+      expect(device?.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, value: null,
         unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: contents.value, basis: contents.basis,
           evidence_ids: contents.evidence_ids, device_state_version: contents.device_state_version } });
-      expect(water?.value).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, remaining: null, reserved: { numerator: "1750000", denominator: "1" },
+      expect(water?.value).toMatchObject({ knowledge: StateCertainty.Unknown, remaining: null, reserved: { numerator: "1750000", denominator: "1" },
         candidate: { remaining: stock(env).value.remaining }, unresolved_effects: [request.execution_identity.operation_id] });
       expect(writer.readInventory(clean_id)).toEqual(clean); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected);

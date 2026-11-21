@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { DropwiseDispenseLiftContext, nextDropwiseDispenseLift } from "../../src/application/actions/dropwise-dispense-lift.js";
@@ -37,9 +37,9 @@ describe("滴加排液后安全抬针", () => {
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
       pending_unit_id: reservation.unit.unit_id, portion_delivered_steps: "2", delivered_steps: "2", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "2", pending_unit_id: reservation.unit.unit_id } } });
-    expect(state.device.value.resources.Z.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(7401)), task = result.changes[0].replacement, device = result.changes[1].replacement;
-    expect(device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
+    expect(device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
     expect(task.value).toMatchObject({ inflight_unit: null, progress: { stage: DropwiseStage.Dispense, completed: false, pending_unit_id: null,
       node_index: parent(input).node_index + 1, portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0,
       transfer_progress: { stage: TransferStage.Done, confirmed_steps: "2", selected_steps: "2", pending_unit_id: null } } });

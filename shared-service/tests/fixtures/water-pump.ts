@@ -1,7 +1,7 @@
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/water-pump-transition.js";
 import type { SyringePumpUnit } from "../../src/application/tasks/water-syringe-motion.js";
@@ -12,7 +12,7 @@ import { createWaterValveContext, createWaterValveObservation, waterValveBinding
 export const waterPumpBinding: PumpDispatchBinding = { ...waterValveBinding, unit_id: fixtureId(1401), operation_id: fixtureId(1402), pico_request_id: 8 };
 export function createWaterPumpContext(): ActionContext {
   const base = createWaterValveContext(), axis = base.device.value.resources.X;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis unavailable.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known axis unavailable.");
   const input = { ...base, device: { ...base.device, value: { ...base.device.value, capabilities: { ...base.device.value.capabilities, SYRINGE: base.device.value.capabilities.X },
     resources: { ...base.device.value.resources, SYRINGE: { ...axis, position: { ...axis.position, value: 100 }, board_position: { ...axis.board_position, value: 0 } } } } } };
   const valve = WaterValveReservation.create(input), changes = valve.reservation.changes;

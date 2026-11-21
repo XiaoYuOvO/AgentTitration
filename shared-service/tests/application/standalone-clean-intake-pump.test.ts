@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
@@ -27,7 +27,7 @@ import { createStandaloneCleanIntakePumpContext as fixture, standaloneCleanIntak
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
 const valid = createValidator(SimulationIntakePumpDraftSchema), amount = { numerator: "1000000", denominator: "1" };
-function stock(env: Runtime) { const inventory = env.writer.readInventory(env.current().task.value.snapshot.bindings.syringe_clean); if (!inventory || inventory.value.knowledge !== PhysicalKnowledge.Known) throw new Error("Known stock required."); return inventory; }
+function stock(env: Runtime) { const inventory = env.writer.readInventory(env.current().task.value.snapshot.bindings.syringe_clean); if (!inventory || inventory.value.knowledge !== StateCertainty.Known) throw new Error("Known stock required."); return inventory; }
 function replay(env: Runtime, bytes = env.files.bytes) {
   const source = new SimulationJournalReplay(2), current = env.current();
   for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);

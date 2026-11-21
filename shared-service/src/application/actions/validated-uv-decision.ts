@@ -1,4 +1,4 @@
-import { ActionDecisionKind, createNonVisualDecisionValidator } from "../../../../contracts/src/action-decision.js";
+import { ActionDecisionKind, decisionProgress } from "../../../../contracts/src/action-decision.js";
 import type { DoneDecision, NonVisualDecision, PauseDecision } from "../../../../contracts/src/action-decision.js";
 import { UvStage } from "../../../../contracts/src/action-progress.js";
 import type { UvProgress } from "../../../../contracts/src/action-progress.js";
@@ -9,10 +9,9 @@ import { sameValue } from "../../domain/collections.js";
 import type { ActionContext } from "./action-command.js";
 import { UvActionError, UvActionErrorCode } from "./uv-context.js";
 
-const validateDecision = createNonVisualDecisionValidator();
 function check(condition: boolean): asserts condition { if (!condition) throw new UvActionError(UvActionErrorCode.InvalidProgress); }
 function decisionIdentity(input: UvProgress, context: ActionContext, decision: NonVisualDecision) {
-  const next = decision.next_progress, execution = context.execution_identity;
+  const next = decisionProgress(decision), execution = context.execution_identity;
   check(execution !== undefined && next.action === ActionType.Uv && next.action_id === input.action_id
     && next.action_index === input.action_index && next.node_id === input.node_id && next.pending_unit_id === null
     && next.total_steps === input.total_steps);
@@ -23,7 +22,7 @@ function checkPause(input: UvProgress, next: UvProgress, execution: NonNullable<
 }
 function checkDevice(input: UvProgress, next: UvProgress, context: ActionContext,
   execution: NonNullable<ActionContext["execution_identity"]>, decision: Extract<NonVisualDecision, { kind: ExecutionUnitKind.Device }>): void {
-  check(input.stage === UvStage.Inspect && next.stage === UvStage.Pump && next.confirmed_steps === input.total_steps
+  check(input.stage === UvStage.Inspect && next.stage === UvStage.Pump && !next.completed && next.confirmed_steps === input.total_steps
     && decision.unit_id === execution.unit_id && decision.operation_id === execution.operation_id && decision.node_id === input.node_id
     && decision.plan_revision === context.task.value.plan_revision && sameValue(next.dependency_versions, decision.dependency_versions)
     && decision.command.operation === NativeOperation.PumpMove && decision.command.params.pump === DeviceResource.Uv);
@@ -33,10 +32,8 @@ function checkCompletion(input: UvProgress, next: UvProgress, context: ActionCon
     && next.confirmed_steps === input.confirmed_steps && sameValue(next.dependency_versions, input.dependency_versions)
     && Date.parse(decision.result.completed_at) === context.now_ms);
 }
-export function validateUvActionDecision(input: UvProgress, context: ActionContext, output: unknown): NonVisualDecision {
-  const checked = validateDecision(output);
-  check(checked.valid);
-  const decision = checked.value, { next, execution } = decisionIdentity(input, context, decision);
+export function validateUvActionDecision(input: UvProgress, context: ActionContext, decision: NonVisualDecision): NonVisualDecision {
+  const { next, execution } = decisionIdentity(input, context, decision);
   if (decision.kind === ActionDecisionKind.Pause) {
     checkPause(input, next, execution, decision);
     return decision;

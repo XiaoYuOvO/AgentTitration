@@ -6,7 +6,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationIntakePumpDraftSchema, SimulationCleanWaitDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationIntakePumpDraft, SimulationCleanWaitDraft } from "../../../contracts/src/simulation-commit.js";
@@ -55,7 +55,7 @@ function deadline(env: Runtime) { const progress = env.current().task.value.prog
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean,
     delivered_steps: "100", pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.Aspirate, pending_unit_id: expect.any(String) } } });
-  expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
+  expect(after.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
   expect(BigInt(inventory(env).value.reserved.numerator)).toBeGreaterThan(0n);
 }
 function unknownPump(result: NativeResult): NativeResult { return result.operation === NativeOperation.PumpMove && result.result_code === TerminalCode.Ok
@@ -119,7 +119,7 @@ describe("添加后置清洗首次取液与原期限等待发送", () => {
             const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
             if (next?.action !== ActionType.Add || next.completed || !next.clean_progress) throw new Error("Post-clean next progress required.");
             const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents;
-            const value = contents.knowledge === PhysicalKnowledge.Known ? contents.value : contents.candidate?.value;
+            const value = contents.knowledge === StateCertainty.Known ? contents.value : contents.candidate?.value;
             if (!value) throw new Error("Reserved or settled content required.");
             expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "99") : kind === 1 ? Reflect.set(forged.changes[2].replacement.value, "reserved", { numerator: "1", denominator: "1" })
               : kind === 2 ? Reflect.set(next.dependency_versions, "sources", []) : kind === 3 ? Reflect.set(next.clean_progress, "deadline_at", next.clean_progress.deadline_at === null ? new Date(1).toISOString() : new Date(Date.parse(next.clean_progress.deadline_at) + 1).toISOString())

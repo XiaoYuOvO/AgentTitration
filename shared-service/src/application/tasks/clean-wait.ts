@@ -3,7 +3,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationCleanWaitDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -26,7 +26,7 @@ function sourceFor(context: CleanContext, inventories: CleanWaitInput["inventori
   const source = findUnique(definition.snapshot.sources, value => value.source_id === definition.snapshot.bindings.syringe_clean);
   check(source !== undefined && source.active);
   const inventory = findUnique(inventories, value => value.value.source_id === source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === PhysicalKnowledge.Known
+  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === StateCertainty.Known
     && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0);
   return { source, inventory };
 }

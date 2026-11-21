@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { AddTargetCommitSchema } from "../../../contracts/src/add-lifecycle-commit.js";
+import { AddTargetDraftSchema } from "../../../contracts/src/add-lifecycle-commit.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { createHash } from "node:crypto";
 import { prepareAddTarget } from "../../src/application/tasks/add-target-preparation.js";
@@ -42,7 +42,7 @@ describe("添加首次目标批次准备", () => {
   it("提交固定动作及父节点并清理原生关联", () => {
     const input = fixture(), identity = { parent_node_id: input.task.value.progress!.node_id, transfer_node_id: fixtureId(6801), commit_id: fixtureId(6802), operation_id: fixtureId(6803),
       correlation: { unit_id: fixtureId(6804), communication_generation: fixtureId(6805), pico_request_id: 8, member_index: 1 } };
-    const draft = prepareAddTargetCommit(input, identity); expect(createValidator(AddTargetCommitSchema)(draft).valid).toBe(true);
+    const draft = prepareAddTargetCommit(input, identity); expect(createValidator(AddTargetDraftSchema)(draft).valid).toBe(true);
     expect(draft.correlation).toEqual({ task_id: input.task.entity_id, action_id: input.task.value.progress!.action_id, operation_id: identity.operation_id });
     expect(draft.payload).not.toHaveProperty("inventory_id"); expect(draft.changes).toHaveLength(1);
     expect(() => prepareAddTargetCommit(input, { ...identity, parent_node_id: fixtureId(6899) })).toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));
@@ -62,7 +62,7 @@ describe("添加首次目标批次准备", () => {
   it.each([AxisDirection.Positive, AxisDirection.Negative])("资源方向 %s 的返回行程须覆盖原本批量", direction => {
     const input = structuredClone(fixture()), pump = input.device.value.resources.SYRINGE;
     Reflect.set(input.task.value.snapshot.resource_profiles.SYRINGE, "direction", direction); rehash(input);
-    if (pump.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known pump required.");
+    if (pump.position.knowledge !== StateCertainty.Known) throw new Error("Known pump required.");
     Reflect.set(pump.position, "value", direction === AxisDirection.Positive ? 100 : 0);
     Reflect.set(input.task.value.progress!, "dependency_versions", intakeDependencyVersions(input.device, input.task.value.progress!.dependency_versions.sources));
     expect(prepareAddTarget(input, fixtureId(6801)).changes[0].replacement.value.budgets[0]!.reserved_steps).toBe("100");

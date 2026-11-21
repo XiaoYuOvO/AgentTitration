@@ -11,16 +11,16 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import type { TaskBusinessCommit } from "../../../../contracts/src/task-commit.js";
+import type { TaskBusinessDraft } from "../../../../contracts/src/task-commit.js";
 import type { LocalTaskOperation } from "../../../../contracts/src/task-runtime-schema.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../contracts/src/task-state.js";
-import type { WaitTaskControlOperation } from "../../../../contracts/src/wait-task-control.js";
+import type { TaskControlOperation } from "../../../../contracts/src/task-control.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "./local-task-context.js";
 import { nextPumpVersion as next } from "./water-syringe-motion.js";
 
-type Control = Extract<TaskBusinessCommit, { event_type: JournalEventType.TaskControlCommitted }>;
+type Control = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 function waterVerticalMotion(stage: WaterProgress["stage"], transfer: TransferStage): boolean {
   if (stage === WaterStage.Source) return transfer === TransferStage.Lift;
   if (stage === WaterStage.Target) return transfer === TransferStage.Lift || transfer === TransferStage.Lower;
@@ -65,8 +65,8 @@ export function waterIntakeCancellationMatches(reserved: SimulationTaskEntity, c
   return current.value.status === TaskStatus.Cancelling && validLocalTime(now) && now >= Date.parse(reserved.value.updated_at)
     && sameValue(current, cancelling(reserved, current.value.updated_at));
 }
-type ControlOperation = Extract<LocalTaskOperation, { kind: WaitTaskControlOperation }>;
-type Operation<K extends WaitTaskControlOperation> = Extract<ControlOperation, { kind: K }>;
+type ControlOperation = Extract<LocalTaskOperation, { kind: TaskControlOperation }>;
+type Operation<K extends TaskControlOperation> = Extract<ControlOperation, { kind: K }>;
 function pausing(task: SimulationTaskEntity, now: string, pause_id: string, action_id: string): SimulationTaskEntity {
   const pause: TaskPause = { pause_id, action_id, reason: PauseReason.ManualPause, locked: false,
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel], required_items: [], reconciliation_id: null };
@@ -88,7 +88,7 @@ function settlePauseControl(task: SimulationTaskEntity, now: string, status: Tas
   return { ...task, version: next(task.version), value: { ...task.value, status, pause: null, cancel_intent: cancelled,
     finished_at: cancelled ? now : null, task_version: next(task.value.task_version), updated_at: now } };
 }
-abstract class WaterIntakeControl<K extends WaitTaskControlOperation> {
+abstract class WaterIntakeControl<K extends TaskControlOperation> {
   abstract apply(task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>): SimulationTaskEntity;
 }
 class PauseIntake extends WaterIntakeControl<TaskCommitOperation.Pause> {
@@ -112,10 +112,10 @@ class CancelIntake extends WaterIntakeControl<TaskCommitOperation.Cancel> {
     return cancelling(task, now);
   }
 }
-const handlers: { readonly [K in WaitTaskControlOperation]: WaterIntakeControl<K> } = Object.freeze({
+const handlers: { readonly [K in TaskControlOperation]: WaterIntakeControl<K> } = Object.freeze({
   [TaskCommitOperation.Pause]: new PauseIntake(), [TaskCommitOperation.Resume]: new ResumeIntake(), [TaskCommitOperation.Cancel]: new CancelIntake(),
 });
-function dispatch<K extends WaitTaskControlOperation>(kind: K, task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>) {
+function dispatch<K extends TaskControlOperation>(kind: K, task: SimulationTaskEntity, now: string, action_id: string, operation: Operation<K>) {
   return handlers[kind].apply(task, now, action_id, operation);
 }
 export function prepareWaterBoundaryControl(task: SimulationTaskEntity, operation: ControlOperation, identity: Readonly<{

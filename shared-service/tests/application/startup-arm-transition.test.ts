@@ -6,7 +6,7 @@ import { CommunicationState, Effect, EvidenceBasis, MotionMode, ReferenceKind, T
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
@@ -72,7 +72,7 @@ describe("启动ARM纯对象预留与成功结算候选", () => {
       task_version: input.task.value.task_version + 1, progress_seq: input.task.value.progress_seq + 1,
       progress: { ...progress, stage: StartupStage.Arm, pending_unit_id: unit.unit_id,
         dependency_versions: unit.dependency_versions }, inflight_unit: unit } });
-    expect(device.value.armed).toMatchObject({ knowledge: PhysicalKnowledge.Unknown, value: null, basis: null,
+    expect(device.value.armed).toMatchObject({ knowledge: StateCertainty.Unknown, value: null, basis: null,
       device_state_version: input.device.value.device_state_version + 1, unknown_reason: PhysicalUnknownReason.OperationUnknown,
       candidate: { value: false, basis: input.device.value.armed.basis, evidence_ids: input.device.value.armed.evidence_ids,
         device_state_version: input.device.value.armed.device_state_version } });
@@ -97,7 +97,7 @@ describe("启动ARM纯对象预留与成功结算候选", () => {
     expect(settled.changes.map(change => [change.entity_kind, change.expected_version])).toEqual([
       [EntityKind.Task, current.task.version], [EntityKind.Device, current.device.version] ]);
     expect(device).toEqual(projected.changes[0].replacement);
-    expect(device.value.armed).toEqual({ knowledge: PhysicalKnowledge.Known, value: true, basis: PhysicalBasis.CommandDerived,
+    expect(device.value.armed).toEqual({ knowledge: StateCertainty.Known, value: true, basis: PhysicalBasis.CommandDerived,
       evidence_ids: [event_id], device_state_version: input.device.value.device_state_version + 2, candidate: null, unknown_reason: null });
     expect(task).toEqual({ ...current.task, version: current.task.version + 1, value: { ...current.task.value,
       inflight_unit: null, progress: reservation.unit.next_progress, updated_at: new Date(current.now_ms).toISOString(),
@@ -143,7 +143,7 @@ describe("启动ARM纯对象预留与成功结算候选", () => {
 
   it("拒绝非Unarmed、非可信false、失步、缺协议版本与未决影响设备", () => {
     const input = createStartupArmInput(), value = input.device.value;
-    const unknown = { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [],
+    const unknown = { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [],
       device_state_version: value.device_state_version, candidate: null, unknown_reason: PhysicalUnknownReason.OperationUnknown } as const;
     for (const changed of [{ ...value, mode: MotionMode.Idle }, { ...value, armed: startupKnown(true) },
       { ...value, armed: unknown }, { ...value, comm_state: CommunicationState.Unsynced },
@@ -236,7 +236,7 @@ describe("启动ARM纯对象预留与成功结算候选", () => {
 
   it("预算、非空及未知液路与其他设备字段在预留及结算中保持原值", () => {
     const base = createStartupArmInput(), path = base.device.value.liquid_path;
-    const nonempty = { ...path, knowledge: PhysicalKnowledge.Known,
+    const nonempty = { ...path, knowledge: StateCertainty.Known,
       syringe_contents: startupKnown({ volume_nl: { numerator: "25", denominator: "1" }, source_id: randomUUID(), batch_id: randomUUID() }),
       valve: { valve_version: 3, output_us: startupKnown(1500) } } as const;
     for (const liquid_path of [path, nonempty]) {

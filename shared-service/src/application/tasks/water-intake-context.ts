@@ -1,6 +1,6 @@
 import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { nominalVolumeNl } from "../../domain/numeric.js";
@@ -11,12 +11,12 @@ import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { requireWaterLifecycle as check, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
 
 export type WaterIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
-type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: PhysicalKnowledge.Known }> }>;
+type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validInventory = createValidator(SimulationInventoryEntitySchema);
 function inventoryFor(input: WaterIntakeInput, context: WaterLifecycleContext): KnownInventory {
   const inventory = findUnique(input.inventories, entry => entry.value.source_id === context.source.source_id);
   check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.value.knowledge === PhysicalKnowledge.Known && inventory.value.batch_id === context.source.batch_id
+  check(inventory.value.knowledge === StateCertainty.Known && inventory.value.batch_id === context.source.batch_id
     && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
   return immutableCopy({ ...inventory, value: inventory.value });
 }

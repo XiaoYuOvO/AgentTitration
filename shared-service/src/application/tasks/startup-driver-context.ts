@@ -1,5 +1,5 @@
 import { CommunicationState, MotionMode } from "../../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -26,7 +26,7 @@ export class StartupDriverContext {
   get needsArm(): boolean {
     const value = this.device.value;
     return value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.protocol_state_version !== null
-      && value.mode === MotionMode.Unarmed && value.armed.knowledge === PhysicalKnowledge.Known && value.armed.value === false
+      && value.mode === MotionMode.Unarmed && value.armed.knowledge === StateCertainty.Known && value.armed.value === false
       && value.unresolved_effects.length === 0;
   }
 }

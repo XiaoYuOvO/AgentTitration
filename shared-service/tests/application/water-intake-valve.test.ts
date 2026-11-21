@@ -4,7 +4,7 @@ import { WaterStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
@@ -73,7 +73,7 @@ describe("固定水源取液阀切换", () => {
       expect(progress?.dependency_versions.resource_versions[DeviceResource.Syringe]).toBe(before.device.value.resources.SYRINGE.resource_version);
       expect(progress?.dependency_versions).toMatchObject({ device_state_version: after.device.value.device_state_version,
         valve_version: after.device.value.liquid_path.valve.valve_version, liquid_path_version: after.device.value.liquid_path.version });
-      expect(after.device.value.liquid_path.valve.output_us).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 500 });
+      expect(after.device.value.liquid_path.valve.output_us).toMatchObject({ knowledge: StateCertainty.Known, value: 500 });
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
       expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
@@ -128,8 +128,8 @@ describe("固定水源取液阀切换", () => {
       const after = views(env); expect(submit).toHaveBeenCalledTimes(1); expect(after.task.value.inflight_unit).not.toBeNull();
       expect(after.task.value.progress).toMatchObject({ stage: WaterStage.Source, transfer_progress: { stage: TransferStage.Valve },
         dependency_versions: { sources: before.task.value.progress!.dependency_versions.sources } });
-      expect(after.device.value.liquid_path).toMatchObject({ knowledge: PhysicalKnowledge.Unknown,
-        valve: { output_us: { knowledge: PhysicalKnowledge.Unknown, candidate: { value: before.device.value.liquid_path.valve.output_us.value } } } });
+      expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Unknown,
+        valve: { output_us: { knowledge: StateCertainty.Unknown, candidate: { value: before.device.value.liquid_path.valve.output_us.value } } } });
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.inventories).toEqual(before.inventories);
       expect(await env.valve.execute(request(env))).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); expect(submit).toHaveBeenCalledTimes(1);

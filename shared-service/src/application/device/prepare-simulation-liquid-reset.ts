@@ -4,7 +4,7 @@ import { SimulationInventoryEntitySchema } from "../../../../contracts/src/inven
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -24,18 +24,18 @@ function check(condition: boolean, code = SimulationLiquidResetCode.Precondition
 function next(value: number) { check(Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER, SimulationLiquidResetCode.InvalidState); return value + 1; }
 function readyPump(current: SimulationDeviceEntity["value"]) {
   const pump = current.resources.SYRINGE;
-  check(current.capabilities.SYRINGE.knowledge === PhysicalKnowledge.Known && current.capabilities.SYRINGE.value && pump.resource_version !== null
-    && pump.reference.knowledge === PhysicalKnowledge.Known && pump.reference.value === ReferenceKind.Manual
-    && pump.position.knowledge === PhysicalKnowledge.Known && pump.position.value === 0 && pump.stopped.knowledge === PhysicalKnowledge.Known && pump.stopped.value);
+  check(current.capabilities.SYRINGE.knowledge === StateCertainty.Known && current.capabilities.SYRINGE.value && pump.resource_version !== null
+    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value === ReferenceKind.Manual
+    && pump.position.knowledge === StateCertainty.Known && pump.position.value === 0 && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value);
 }
 function ready(input: SimulationLiquidResetInput) {
   check(validDevice(input.device).valid && input.inventories.every(entry => validInventory(entry).valid), SimulationLiquidResetCode.InvalidState);
   const current = input.device.value, path = current.liquid_path;
   check(current.mock && current.device_mode === DeviceMode.Simulated && !current.hardware_verified && current.comm_state === CommunicationState.Synced
     && current.communication_generation === input.communication_generation && current.mode === MotionMode.Idle);
-  check(current.armed.knowledge === PhysicalKnowledge.Known && current.armed.value && current.unresolved_effects.length === 0 && input.unfinished_task_ids.length === 0);
+  check(current.armed.knowledge === StateCertainty.Known && current.armed.value && current.unresolved_effects.length === 0 && input.unfinished_task_ids.length === 0);
   readyPump(current);
-  check(path.valve.valve_version !== null && path.valve.output_us.knowledge === PhysicalKnowledge.Known);
+  check(path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known);
   check(input.inventories.every(entry => entry.value.reserved.numerator === "0" && entry.value.unresolved_effects.length === 0));
   return { valve_version: path.valve.valve_version, output_us: path.valve.output_us };
 }
@@ -43,8 +43,8 @@ export function prepareSimulationLiquidReset(source: SimulationLiquidResetInput)
   const input = immutableCopy(source), valve = ready(input);
   const { device } = input, current = device.value, previous = current.liquid_path, version = next(current.device_state_version);
   const replacement: SimulationDeviceEntity = { ...device, version: next(device.version), value: { ...current, device_state_version: version,
-    liquid_path: { ...previous, version: next(previous.version), knowledge: PhysicalKnowledge.Known, valve,
-      syringe_contents: { knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null },
+    liquid_path: { ...previous, version: next(previous.version), knowledge: StateCertainty.Known, valve,
+      syringe_contents: { knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null },
         basis: PhysicalBasis.SimulationDeclared, evidence_ids: [input.reset_event_id], device_state_version: version, candidate: null, unknown_reason: null },
       last_source: null, last_completed_action: null, skip_basis: null,
       invalidated_by: { operation_id: input.operation_id, event_id: input.reset_event_id, reason: LiquidPathInvalidationReason.ExternalOperation }, evidence_ids: [input.reset_event_id] } } };

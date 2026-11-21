@@ -7,7 +7,7 @@ import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStat
 import type { AcquireRuntimeResult, PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import { JournalReadFailure } from "../persistence/journal-segment-types.js";
 import type { JournalReadError } from "../persistence/journal-segment-types.js";
-import { createM1HttpService } from "../../service/m1-http-service.js";
+import { createHttpService } from "../../service/http-service.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import { WindowsRuntimeOwnership } from "../platform/runtime-ownership.js";
 import { startRuntimeAppendSession } from "../platform/runtime-read-session.js";
@@ -85,7 +85,7 @@ class RuntimeService {
     if (this.application.recovery_error) this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
     const host = this.application, vision = host.visionSocket();
     try {
-      this.server = await createM1HttpService({ application: host.application, authority: host.authority,
+      this.server = await createHttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
         requestStop: () => this.managementStop.abort(), diagnostics: view => host.diagnostics(view),
         ...(vision ? { vision } : {}) });

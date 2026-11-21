@@ -2,21 +2,21 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
-import { DeviceStateOperation, DeviceStatePreparationSchema } from "../../../../contracts/src/device-state-commit.js";
-import type { DeviceStateCommit, DeviceStateCapabilityResource, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
+import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
+import type { DeviceStateDraft, DeviceStateCapabilityResource, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { LiquidPathInvalidationReason } from "../../../../contracts/src/liquid-path.js";
-import { PhysicalBasis, PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDevice, ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
 
-const validateInput = createValidator(DeviceStatePreparationSchema), validateDevice = createValidator(SimulationDeviceEntitySchema);
-type Known<T> = Readonly<{ knowledge: PhysicalKnowledge.Known; value: T; basis: PhysicalBasis; evidence_ids: readonly string[];
+const validateDevice = createValidator(SimulationDeviceEntitySchema);
+type Known<T> = Readonly<{ knowledge: StateCertainty.Known; value: T; basis: PhysicalBasis; evidence_ids: readonly string[];
   device_state_version: number; candidate: null; unknown_reason: null }>;
-type Physical<T> = Known<T> | Readonly<{ knowledge: PhysicalKnowledge.Unknown; value: null; basis: null;
+type Physical<T> = Known<T> | Readonly<{ knowledge: StateCertainty.Unknown; value: null; basis: null;
   evidence_ids: readonly string[]; device_state_version: number; unknown_reason: PhysicalUnknownReason;
   candidate: Readonly<{ value: T; basis: PhysicalBasis; evidence_ids: readonly string[]; device_state_version: number }> | null }>;
 function requireState(condition: boolean): asserts condition { if (!condition) throw new Error("Invalid current device observation."); }
@@ -24,7 +24,6 @@ function requireState(condition: boolean): asserts condition { if (!condition) t
 export class DeviceStateContext {
   private constructor(readonly input: DeviceStatePreparation, readonly version: number) { Object.freeze(this); }
   static create(input: DeviceStatePreparation): DeviceStateContext {
-    requireState(validateInput(input).valid);
     const copy = immutableCopy(input), device = copy.device, fact = copy.evidence.fact;
     requireState(device.version < Number.MAX_SAFE_INTEGER && device.value.device_state_version < Number.MAX_SAFE_INTEGER);
     requireState(fact.originating_communication_generation === fact.observed_communication_generation);
@@ -34,21 +33,21 @@ export class DeviceStateContext {
   protocol(version: number): void { requireState(version >= (this.input.device.value.protocol_state_version ?? 0)); }
   connected(): void { requireState(this.input.device.value.comm_state === CommunicationState.Synced && this.input.device.value.communication_generation !== null); }
   known<T>(value: T, basis: PhysicalBasis): Known<T> {
-    return { knowledge: PhysicalKnowledge.Known, value, basis, evidence_ids: [this.input.evidence.event_id],
+    return { knowledge: StateCertainty.Known, value, basis, evidence_ids: [this.input.evidence.event_id],
       device_state_version: this.version, candidate: null, unknown_reason: null };
   }
   reported<T extends NonNullable<unknown>>(value: T | null, previous: Physical<T>, basis: PhysicalBasis): Physical<T> {
     if (value !== null) return this.known(value, basis);
     return this.unknown(previous);
   }
-  unknown<T>(previous: Physical<T>, reason = PhysicalUnknownReason.EvidenceInvalidated): Extract<Physical<T>, { knowledge: PhysicalKnowledge.Unknown }> {
-    const candidate = previous.knowledge === PhysicalKnowledge.Known ? { value: previous.value, basis: previous.basis,
+  unknown<T>(previous: Physical<T>, reason = PhysicalUnknownReason.EvidenceInvalidated): Extract<Physical<T>, { knowledge: StateCertainty.Unknown }> {
+    const candidate = previous.knowledge === StateCertainty.Known ? { value: previous.value, basis: previous.basis,
       evidence_ids: previous.evidence_ids, device_state_version: previous.device_state_version } : previous.candidate;
-    return { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [this.input.evidence.event_id],
+    return { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [this.input.evidence.event_id],
       device_state_version: this.version, candidate, unknown_reason: reason };
   }
 }
-type ProjectedResource = DeviceStateCommit["payload"]["resource"];
+type ProjectedResource = DeviceStateDraft["payload"]["resource"];
 type StateKind = DeviceStateObservation["kind"];
 type StateMap = { readonly [K in StateKind]: Extract<DeviceStateObservation, { kind: K }> };
 abstract class StateProjector<K extends StateKind> {
@@ -190,7 +189,7 @@ class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
   override project(context: DeviceStateContext, { payload }: TerminalMap[NativeOperation.Arm]): SimulationDevice {
     context.connected();
     const current = context.input.device.value;
-    requireState(current.mode === MotionMode.Unarmed && current.armed.knowledge === PhysicalKnowledge.Known && current.armed.value === false
+    requireState(current.mode === MotionMode.Unarmed && current.armed.knowledge === StateCertainty.Known && current.armed.value === false
       && current.protocol_state_version !== null && payload.state_version > current.protocol_state_version && current.unresolved_effects.length === 0);
     return { ...current, device_state_version: context.version, protocol_state_version: payload.state_version, mode: payload.mode,
       armed: context.known(true, PhysicalBasis.CommandDerived) };
@@ -250,9 +249,9 @@ class ValveOutputProjector extends TerminalProjector<NativeOperation.Valve> {
       invalidated_by: { operation_id: context.input.evidence.fact.operation_id, event_id: context.input.evidence.event_id,
         reason: LiquidPathInvalidationReason.ExternalOperation },
       evidence_ids: [...new Set([...previous.evidence_ids, context.input.evidence.event_id])] };
-    const liquid_path = contents.knowledge === PhysicalKnowledge.Known
-      ? { ...fields, knowledge: PhysicalKnowledge.Known, syringe_contents: contents } as const
-      : { ...fields, knowledge: PhysicalKnowledge.Unknown, syringe_contents: contents } as const;
+    const liquid_path = contents.knowledge === StateCertainty.Known
+      ? { ...fields, knowledge: StateCertainty.Known, syringe_contents: contents } as const
+      : { ...fields, knowledge: StateCertainty.Unknown, syringe_contents: contents } as const;
     return { ...current, device_state_version: context.version, liquid_path };
   }
 }
@@ -261,7 +260,7 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.PumpMove], current: SimulationDevice): boolean {
     return command.operation === NativeOperation.PumpMove && command.params.pump === DeviceResource.Syringe
       && command.params.delta_steps === result.payload.requested_steps && command.params.pump_version === current.resources.SYRINGE.resource_version
-      && command.params.valve_version === current.liquid_path.valve.valve_version && current.liquid_path.valve.output_us.knowledge === PhysicalKnowledge.Known
+      && command.params.valve_version === current.liquid_path.valve.valve_version && current.liquid_path.valve.output_us.knowledge === StateCertainty.Known
       && result.payload.resource_version > command.params.pump_version;
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.PumpMove]): SimulationDevice {
@@ -285,13 +284,13 @@ class SyringeMotionProjector extends TerminalProjector<NativeOperation.PumpMove>
         unresolved_effects: [...new Set([...current.unresolved_effects, context.input.evidence.fact.operation_id])] } : {}) };
   }
   private moved(context: DeviceStateContext, previous: ResourcePhysicalState["position"], delta: number, basis: PhysicalBasis): ResourcePhysicalState["position"] {
-    return context.reported<number>(previous.knowledge === PhysicalKnowledge.Known ? previous.value + delta : null, previous, basis);
+    return context.reported<number>(previous.knowledge === StateCertainty.Known ? previous.value + delta : null, previous, basis);
   }
   private liquid(context: DeviceStateContext, delta: number, unknown: boolean): SimulationDevice["liquid_path"] {
     const previous = context.input.device.value.liquid_path;
     if (!unknown && delta === 0) return previous;
     requireState(previous.version < Number.MAX_SAFE_INTEGER);
-    return { ...previous, version: previous.version + 1, knowledge: PhysicalKnowledge.Unknown,
+    return { ...previous, version: previous.version + 1, knowledge: StateCertainty.Unknown,
       syringe_contents: context.unknown<NonNullable<SimulationDevice["liquid_path"]["syringe_contents"]["value"]>>(previous.syringe_contents, unknown ? PhysicalUnknownReason.OperationUnknown : PhysicalUnknownReason.EvidenceInvalidated),
       skip_basis: null, invalidated_by: { operation_id: context.input.evidence.fact.operation_id, event_id: context.input.evidence.event_id,
         reason: unknown ? LiquidPathInvalidationReason.OperationUnknown : LiquidPathInvalidationReason.ExternalOperation },
@@ -309,7 +308,7 @@ function movedPosition(context: DeviceStateContext, resource: DeviceResource.X |
   resource_version: number | null, delta: number, unknown: boolean, basis: EvidenceBasis): ResourcePhysicalState {
   const previous = context.input.device.value.resources[resource], reason = PhysicalUnknownReason.OperationUnknown;
   const moved = (physical: ResourcePhysicalState["position"], source: PhysicalBasis) => unknown ? context.unknown<number>(physical, reason)
-    : context.reported<number>(physical.knowledge === PhysicalKnowledge.Known ? physical.value + delta : null, physical, source);
+    : context.reported<number>(physical.knowledge === StateCertainty.Known ? physical.value + delta : null, physical, source);
   return { ...previous, resource_version,
     reference: unknown ? context.unknown<Exclude<ReferenceKind, ReferenceKind.Unknown>>(previous.reference, reason) : previous.reference,
     position: moved(previous.position, PhysicalBasis.CommandDerived),
@@ -394,7 +393,7 @@ function matches<K extends StateKind>(kind: K, command: NativeCommandDescription
 export function deviceStateCommandMatches(command: NativeCommandDescription, observation: DeviceStateObservation, current: SimulationDevice): boolean {
   return matches(observation.kind, command, observation, current);
 }
-export function prepareDeviceStateCommit(input: DeviceStatePreparation): DeviceStateCommit {
+export function prepareDeviceStateCommit(input: DeviceStatePreparation): DeviceStateDraft {
   const context = DeviceStateContext.create(input), { device, evidence, commit_id } = context.input, fact = evidence.fact;
   const replacement = { ...device, version: device.version + 1, value: project(fact.observation.kind, fact.observation, context) };
   requireState(validateDevice(replacement).valid);

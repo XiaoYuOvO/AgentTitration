@@ -5,7 +5,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { CleanParallelReservation } from "../../src/application/tasks/clean-parallel-transition.js";
 import { createCleanParallelReservation } from "../../src/application/tasks/clean-parallel-reservation.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -32,8 +32,8 @@ describe("添加后置清洗首次双泵候选", () => {
       clean_progress: { stage: CleanStage.ParallelDispense, pending_unit_id: reservation.unit.unit_id } } });
     expect(changes[2].replacement.value.reserved).toEqual({ numerator: "122500", denominator: "1" });
     expect(changes[2].replacement.value.remaining).toEqual(stock(input).value.remaining); expect(changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
-    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
-    expect(changes[1].replacement.value.resources.WATER.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(input).toEqual(before);
+    expect(changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
+    expect(changes[1].replacement.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown); expect(input).toEqual(before);
   });
   it.each([false, true])("共用或独立来源 %s 只结算 WATER，成功排空并保留已送量和预算", independent => {
     const input = fixture(independent), clean = stock(input, input.task.value.snapshot.bindings.syringe_clean), reservation = CleanParallelReservation.createPost(input);

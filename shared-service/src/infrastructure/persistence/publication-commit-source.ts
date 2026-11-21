@@ -5,8 +5,8 @@ import { PUBLICATION_MANIFEST_PATH, PublicationReadStatus } from "./publication-
 import type { PublicationView } from "./publication-types.js";
 import type { PublicationChainProvenance } from "./publication-chain.js";
 import { PublishedJournalReader } from "./published-journal-reader.js";
-import { rejectTailIsolation } from "./tail-isolation-types.js";
-import type { PreparedTailIsolation, TailIsolationFiles } from "./tail-isolation-types.js";
+import { rejectTailQuarantine } from "./tail-isolation-types.js";
+import type { PreparedTailQuarantine, TailQuarantineFiles } from "./tail-isolation-types.js";
 import { completePublicationBoundary } from "./complete-publication-types.js";
 import type { CompletePublicationSource } from "./complete-publication-types.js";
 
@@ -16,18 +16,18 @@ export interface PublicationCommitSource {
   readonly status: PublicationReadStatus.VerifiedPrefix | PublicationReadStatus.IncompleteTail;
   readonly boundary: Readonly<{ record_seq: number; record_hash: string }>;
   readonly extra_files: readonly FileReference[];
-  assertCurrent(reader: PublishedJournalReader, files: TailIsolationFiles): void;
+  assertCurrent(reader: PublishedJournalReader, files: TailQuarantineFiles): void;
 }
 function assertPublication(expected: PublicationCommitSource, current: { publication: PublicationView; provenance: PublicationChainProvenance }): void {
   if (canonicalJson(current.provenance.tip) !== canonicalJson(expected.provenance.tip)
     || canonicalJson(current.publication) !== canonicalJson(expected.publication)) {
-    rejectTailIsolation(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
+    rejectTailQuarantine(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
   }
 }
 export class TailPublicationSource implements PublicationCommitSource {
   readonly status = PublicationReadStatus.IncompleteTail;
-  private readonly source: PreparedTailIsolation;
-  constructor(source: PreparedTailIsolation) { this.source = structuredClone(source); }
+  private readonly source: PreparedTailQuarantine;
+  constructor(source: PreparedTailQuarantine) { this.source = structuredClone(source); }
   get publication() { return this.source.publication; }
   get provenance() { return this.source.provenance; }
   get boundary() { return { record_seq: this.source.evidence.last_record_seq, record_hash: this.source.evidence.last_record_hash }; }
@@ -36,13 +36,13 @@ export class TailPublicationSource implements PublicationCommitSource {
     return [...(source.replacement ? [source.replacement] : []),
       { path: evidence.tail_path, byte_length: evidence.tail_byte_length, sha256: evidence.tail_sha256 }];
   }
-  assertCurrent(reader: PublishedJournalReader, files: TailIsolationFiles): void {
+  assertCurrent(reader: PublishedJournalReader, files: TailQuarantineFiles): void {
     const source = this.source;
-    const current = PublishedJournalReader.claimTailIsolation(reader, files, { evidence_id: source.evidence.evidence_id,
+    const current = PublishedJournalReader.claimTailQuarantine(reader, files, { evidence_id: source.evidence.evidence_id,
       replacement_path: source.replacement?.path ?? null, tail_path: source.evidence.tail_path });
     assertPublication(this, current);
     if (canonicalJson(current.evidence) !== canonicalJson(source.evidence)) {
-      rejectTailIsolation(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
+      rejectTailQuarantine(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
     }
   }
 }
@@ -59,11 +59,11 @@ export class CompletePublicationCommitSource implements PublicationCommitSource 
   get publication() { return this.source.publication; }
   get provenance() { return this.source.provenance; }
   get boundary() { return completePublicationBoundary(this.source); }
-  assertCurrent(reader: PublishedJournalReader, files: TailIsolationFiles): void {
+  assertCurrent(reader: PublishedJournalReader, files: TailQuarantineFiles): void {
     const current = PublishedJournalReader.claimCompletePublication(reader, files);
     assertPublication(this, current);
     if (completeFingerprint(current) !== completeFingerprint(this.source)) {
-      rejectTailIsolation(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
+      rejectTailQuarantine(CandidatePhase.PrePublishVerify, CandidateErrorCode.HashMismatch, PUBLICATION_MANIFEST_PATH);
     }
   }
 }

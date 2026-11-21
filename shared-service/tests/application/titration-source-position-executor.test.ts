@@ -7,9 +7,9 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationBusinessCommitSchema, SimulationBusinessRecordSchema } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationBusinessDraftSchema, SimulationBusinessRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -51,7 +51,7 @@ function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | 
 }
 async function rejectCandidate(env: Runtime, candidate: Parameters<typeof rejectReplay>[1]) {
   const before = env.current(), bytes = Buffer.from(env.files.bytes);
-  expect(createValidator(SimulationBusinessCommitSchema)(candidate).valid).toBe(true);
+  expect(createValidator(SimulationBusinessDraftSchema)(candidate).valid).toBe(true);
   expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
   expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, candidate);
 }
@@ -170,7 +170,7 @@ describe("滴定首次来源定位发送与重放", () => {
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterPositionErrorCode.InvalidFact });
       const current = env.current(); expect(current.task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { pending_unit_id: request.execution_identity.unit_id,
         budget_nl: "575", used_steps: "0", reserved_steps: "0", transfer_progress: { stage: TransferStage.Move, pending_unit_id: request.execution_identity.unit_id, selected_steps: "200000", confirmed_steps: "0" } } });
-      expect(current.device.value.resources.X.position.knowledge).toBe(PhysicalKnowledge.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(current.device.value.resources.X.position.knowledge).toBe(StateCertainty.Unknown); expect(current.device.value.resources.Y.position.knowledge).toBe(StateCertainty.Unknown);
       expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.device.value.liquid_path).toEqual(before.device.value.liquid_path);
       expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: Code.ExecutorBlocked }); replay(env);
     } finally { await env.port.close(); }

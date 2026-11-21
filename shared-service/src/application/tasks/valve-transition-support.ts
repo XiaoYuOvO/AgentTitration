@@ -10,7 +10,7 @@ import type { DeviceUnit } from "../../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
@@ -41,10 +41,10 @@ export function updatedValveTask<P extends ActionProgress>(task: SimulationTaskE
 }
 export function reserveValveDevice(device: SimulationDeviceEntity): SimulationDeviceEntity {
   const previous = device.value.liquid_path, output = previous.valve.output_us, version = nextValveVersion(device.value.device_state_version);
-  const candidate = output.knowledge === PhysicalKnowledge.Known ? { value: output.value, basis: output.basis,
+  const candidate = output.knowledge === StateCertainty.Known ? { value: output.value, basis: output.basis,
     evidence_ids: output.evidence_ids, device_state_version: output.device_state_version } : output.candidate;
-  const liquid_path = { ...previous, knowledge: PhysicalKnowledge.Unknown, version: nextValveVersion(previous.version), valve: { ...previous.valve,
-    output_us: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
+  const liquid_path = { ...previous, knowledge: StateCertainty.Unknown, version: nextValveVersion(previous.version), valve: { ...previous.valve,
+    output_us: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
       candidate, unknown_reason: PhysicalUnknownReason.OperationUnknown } } } as const;
   const checked = validDevice({ ...device, version: nextValveVersion(device.version), value: { ...device.value, device_state_version: version, liquid_path } });
   requireValve(checked.valid); return checked.value;

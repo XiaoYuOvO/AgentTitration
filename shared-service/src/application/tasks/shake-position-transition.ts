@@ -4,7 +4,7 @@ import type { DependencyVersions } from "../../../../contracts/src/action-subpro
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -42,7 +42,7 @@ class ShakeTransitionContext {
     if (parent.stage === ShakeStage.Inspect) {
       check(parent.cycle_index === 0 && origin == null && parent.deadline_at === null);
       const position = copy.device.value.resources.RACK.position;
-      check(position.knowledge === PhysicalKnowledge.Known, WaterPositionErrorCode.PreconditionFailed); origin = position.value;
+      check(position.knowledge === StateCertainty.Known, WaterPositionErrorCode.PreconditionFailed); origin = position.value;
       check(sameValue(parent.dependency_versions, { device_state_version: null, resource_versions: {}, platform_version: null,
         valve_version: null, liquid_path_version: null, sources: [] }));
     }

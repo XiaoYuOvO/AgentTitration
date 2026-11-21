@@ -28,7 +28,7 @@ AxisValidationResult<T> 是只读判别联合：
 - valid=true 时返回 value: T。
 - valid=false 时返回只读 issues 数组。
 
-AxisValidationIssue 包含 code 与 message。code 使用 AxisValidationCode，技术值为 INVALID_PRECISION、ZERO_STEPS、OUT_OF_RANGE。量化诊断可包含 requested_micro_logic、target_steps、min_position 和 max_position。bigint 诊断值在 JSON 边界转换为规范文本。
+AxisValidationIssue 包含 code 与 message。code 使用 AxisValidationCode，技术值为 INVALID_PRECISION、ZERO_STEPS、OUT_OF_RANGE。量化诊断可包含 requested_scaled_coordinate、target_steps、min_position 和 max_position。bigint 诊断值在 JSON 边界转换为规范文本。
 
 预期坐标输入错误通过结构化结果报告。底层数值算法继续使用领域异常。字段路径与错误列表由布局或计划分析调用方维护。
 

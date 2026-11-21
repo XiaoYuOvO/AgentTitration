@@ -9,7 +9,7 @@ import { PublicationReadStatus } from "../../src/infrastructure/persistence/publ
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
-import { prepareTailIsolation } from "../../src/infrastructure/persistence/tail-isolation.js";
+import { prepareTailQuarantine } from "../../src/infrastructure/persistence/tail-quarantine.js";
 import type { TailPublicationFiles } from "../../src/infrastructure/persistence/tail-publication-types.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createJournalPublication, fileHash, missingPublicationFileFault } from "../fixtures/journal-publication.js";
@@ -115,7 +115,7 @@ describe("尾隔离候选准备", () => {
     const env = fixture(empty, 120), read = await env.reader.read();
     expect(read.status).toBe("incomplete_tail");
     const manifest = Buffer.from(env.files.data.get("journal/manifest.json")!);
-    const prepared = await prepareTailIsolation(env.reader, env.files, { ...targets, replacement_path: empty ? null : prefixPath });
+    const prepared = await prepareTailQuarantine(env.reader, env.files, { ...targets, replacement_path: empty ? null : prefixPath });
     if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
     expect(prepared.evidence).toMatchObject({ source_byte_length: env.original.length, valid_prefix_bytes: env.prefix.length,
       last_record_seq: empty ? 0 : 120, reason: "incomplete_tail" });
@@ -134,31 +134,31 @@ describe("尾隔离候选准备", () => {
     if (read.status !== PublicationReadStatus.IncompleteTail) throw new Error("Expected incomplete tail.");
     read.publication.generation.active_segment.path = "journal/injected.jsonl";
     Object.assign(read.segments.at(-1)!, { valid_prefix_bytes: 0, observed_bytes: 1 });
-    const prepared = await prepareTailIsolation(env.reader, env.files, targets);
+    const prepared = await prepareTailQuarantine(env.reader, env.files, targets);
     expect(prepared).toMatchObject({ status: "prepared", evidence: { source_path: sourcePath, valid_prefix_bytes: env.prefix.length } });
     const calls = env.files.calls.length;
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" }, candidates: [] });
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", error: { code: "candidate_not_ready" }, candidates: [] });
     expect(env.files.calls).toHaveLength(calls);
   });
   it("未读取、伪造来源及其他文件会话不能认领", async () => {
     const env = fixture();
-    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe("failed");
-    expect((await prepareTailIsolation(Object.create(PublishedJournalReader.prototype) as PublishedJournalReader, env.files, targets)).status).toBe("failed");
+    expect((await prepareTailQuarantine(env.reader, env.files, targets)).status).toBe("failed");
+    expect((await prepareTailQuarantine(Object.create(PublishedJournalReader.prototype) as PublishedJournalReader, env.files, targets)).status).toBe("failed");
     await env.reader.read();
-    expect((await prepareTailIsolation(env.reader, new Files({}), targets)).status).toBe("failed");
-    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe("prepared");
+    expect((await prepareTailQuarantine(env.reader, new Files({}), targets)).status).toBe("failed");
+    expect((await prepareTailQuarantine(env.reader, env.files, targets)).status).toBe("prepared");
   });
   it("目标与原文件冲突时不消耗来源", async () => {
     const env = fixture(); await env.reader.read();
-    expect(await prepareTailIsolation(env.reader, env.files, { ...targets, replacement_path: sourcePath })).toMatchObject({
+    expect(await prepareTailQuarantine(env.reader, env.files, { ...targets, replacement_path: sourcePath })).toMatchObject({
       status: "failed", error: { code: "invalid_publication_target", write_outcome: "not_started" }, candidates: [] });
-    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe("prepared");
+    expect((await prepareTailQuarantine(env.reader, env.files, targets)).status).toBe("prepared");
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
   });
   it("已有候选文件保持原值，不追加或覆盖", async () => {
     const env = fixture(); await env.reader.read();
     const existing = Buffer.from("existing bytes"); env.files.data.set(prefixPath, existing);
-    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe("failed");
+    expect((await prepareTailQuarantine(env.reader, env.files, targets)).status).toBe("failed");
     expect(env.files.data.get(prefixPath)).toEqual(existing);
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
     expect(env.files.calls.some(call => call.phase === CandidatePhase.Append)).toBe(false);
@@ -167,7 +167,7 @@ describe("尾隔离候选准备", () => {
   it("原文件变化时保留候选并拒绝准备结果", async () => {
     const env = fixture(); await env.reader.read();
     const changed = Buffer.from(env.original); changed[0] = 33; env.files.data.set(sourcePath, changed);
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: sourcePath,
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: sourcePath,
       error: { code: "hash_mismatch", write_outcome: "uncertain" } });
     expect(env.files.data.get(sourcePath)).toEqual(changed);
     expect(env.files.data.has(prefixPath)).toBe(true);
@@ -177,7 +177,7 @@ describe("尾隔离候选准备", () => {
   it.each([CandidatePhase.Append, CandidatePhase.Sync])("%s失败时保留文件与平台错误", async phase => {
     const env = fixture(); await env.reader.read();
     env.files.faults.set(`${phase}:${prefixPath}`, fault(phase));
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: prefixPath,
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: prefixPath,
       error: { phase, platform_fault: fault(phase), write_outcome: "uncertain" } });
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
     expect(env.files.data.has(prefixPath)).toBe(true);
@@ -185,19 +185,19 @@ describe("尾隔离候选准备", () => {
   });
   it("追加回执偏移不符时拒绝准备结果", async () => {
     const env = fixture(); await env.reader.read(); env.files.offsetDelta = 1;
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", error: { phase: "append", code: "offset_mismatch" } });
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", error: { phase: "append", code: "offset_mismatch" } });
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
   });
   it("同步后候选内容变化时重读拒绝", async () => {
     const env = fixture(); await env.reader.read();
     env.files.onSync = path => { if (path === tailPath) env.files.data.get(path)![0] = 33; };
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: tailPath, error: { code: "hash_mismatch" } });
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: tailPath, error: { code: "hash_mismatch" } });
     expect(env.files.handles.size).toBe(0);
   });
   it("候选关闭失败时不返回准备成功", async () => {
     const env = fixture(); await env.reader.read();
     env.files.faults.set(`${CandidatePhase.Close}:${prefixPath}`, fault(CandidatePhase.Close));
-    expect(await prepareTailIsolation(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: prefixPath,
+    expect(await prepareTailQuarantine(env.reader, env.files, targets)).toMatchObject({ status: "failed", path: prefixPath,
       error: { phase: "close" }, close_faults: [{ path: prefixPath }] });
     expect(env.files.calls.some(call => call.phase === CandidatePhase.Open && call.path === prefixPath)).toBe(false);
     expect(env.files.data.get(sourcePath)).toEqual(env.original);
@@ -206,7 +206,7 @@ describe("尾隔离候选准备", () => {
     const env = fixture(); await env.reader.read();
     env.files.faults.set(`${CandidatePhase.Append}:${prefixPath}`, fault(CandidatePhase.Append));
     for (const path of [sourcePath, prefixPath]) env.files.faults.set(`${CandidatePhase.Close}:${path}`, fault(CandidatePhase.Close));
-    const failed = await prepareTailIsolation(env.reader, env.files, targets);
+    const failed = await prepareTailQuarantine(env.reader, env.files, targets);
     if (failed.status !== CandidatePreparationStatus.Failed) throw new Error("Expected failed preparation.");
     expect(failed.error).toMatchObject({ phase: "append", platform_fault: fault(CandidatePhase.Append), close_fault: fault(CandidatePhase.Close) });
     expect(failed.close_faults.map(entry => entry.path)).toEqual([prefixPath, sourcePath]);
@@ -234,7 +234,7 @@ async function preparedFixture(empty = false, published = false) {
   const env = fixture(empty);
   if (published) await advanceFixture(env, fixtureId(6010));
   await env.reader.read();
-  const prepared = await prepareTailIsolation(env.reader, env.files, { ...targets, replacement_path: empty ? null : prefixPath });
+  const prepared = await prepareTailQuarantine(env.reader, env.files, { ...targets, replacement_path: empty ? null : prefixPath });
   if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
   return { ...env, prepared };
 }
@@ -380,7 +380,7 @@ async function secondCommitFixture() {
   env.files.data.set(env.bundle.active_segment_file.path, Buffer.from('{"second_tail":'));
   const reader = new PublishedJournalReader(env.files, 4);
   expect((await reader.read()).status).toBe(PublicationReadStatus.IncompleteTail);
-  const isolated = await prepareTailIsolation(reader, env.files, { evidence_id: fixtureId(6500),
+  const isolated = await prepareTailQuarantine(reader, env.files, { evidence_id: fixtureId(6500),
     replacement_path: null, tail_path: "recovery/tail2.bin" });
   if (isolated.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(isolated));
   const bundle = await prepareTailPublication(isolated, env.files, { generation_id: fixtureId(6501),
@@ -577,9 +577,9 @@ describe("隔离后发布候选准备", () => {
   });
   it("隔离目标拒绝发布命名空间，失败后仍可认领", async () => {
     const env = fixture(); await env.reader.read();
-    expect(await prepareTailIsolation(env.reader, env.files, { ...targets, tail_path: publicationRecordPath(1) }))
+    expect(await prepareTailQuarantine(env.reader, env.files, { ...targets, tail_path: publicationRecordPath(1) }))
       .toMatchObject({ status: "failed", error: { code: "invalid_publication_target" }, candidates: [] });
-    expect((await prepareTailIsolation(env.reader, env.files, targets)).status).toBe(CandidatePreparationStatus.Prepared);
+    expect((await prepareTailQuarantine(env.reader, env.files, targets)).status).toBe(CandidatePreparationStatus.Prepared);
   });
   it("链尾前进后停止准备，复核失败不消耗凭据", async () => {
     const env = await preparedFixture(false, true), changed = await advanceFixture(env, fixtureId(6020));

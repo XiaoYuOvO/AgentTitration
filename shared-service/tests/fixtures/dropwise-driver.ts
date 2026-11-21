@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwiseDriver } from "../../src/application/tasks/dropwise-driver.js";
 import type { DropwiseExecutionRequest } from "../../src/application/tasks/dropwise-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -28,9 +28,9 @@ export async function dropwiseDriverRuntime(configuration: Configuration = {}) {
       ? { ...action, post_clean_count: configuration.post_count ?? 0 } : action) },
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } };
   const unknown = createActionContext().device.value.liquid_path.syringe_contents;
-  if (unknown.knowledge !== PhysicalKnowledge.Unknown) throw new Error("Unknown contents fixture required.");
+  if (unknown.knowledge !== StateCertainty.Unknown) throw new Error("Unknown contents fixture required.");
   const device: typeof base.device = configuration.unknown_contents ? { ...base.device, value: { ...base.device.value,
-    liquid_path: { ...base.device.value.liquid_path, knowledge: PhysicalKnowledge.Unknown, syringe_contents: unknown } } } : base.device;
+    liquid_path: { ...base.device.value.liquid_path, knowledge: StateCertainty.Unknown, syringe_contents: unknown } } } : base.device;
   const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: !configuration.unknown_contents,
     syringe_position: configuration.empty ? 0 : 100,
     ...(configuration.water_position === undefined ? {} : { water_position: configuration.water_position }),

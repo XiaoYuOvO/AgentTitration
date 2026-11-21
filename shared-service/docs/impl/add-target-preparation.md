@@ -16,7 +16,7 @@ AddTargetContext 在本次决策中检查同步、空闲和运动许可。Z 须�
 
 [添加生命周期契约](<../../../contracts/src/add-lifecycle-commit.ts>)为 PrepareTarget 定义具体草稿及记录。payload 保存设备版本、父子节点及本次时间，changes 恰好替换一个已有任务。目标分支不接收库存版本字段。
 
-[草稿入口](<../../src/application/tasks/add-lifecycle-draft.ts>)固定任务、动作及操作关联，并清理原生关联字段。原取液准备继续使用原具体 Schema。模拟业务联合使用完整 AddLifecycleCommitSchema 和 AddLifecycleRecordSchema。
+[草稿入口](<../../src/application/tasks/add-lifecycle-draft.ts>)固定任务、动作及操作关联，并清理原生关联字段。原取液准备继续使用原具体 Schema。模拟业务联合使用完整 AddLifecycleDraftSchema 和 AddLifecycleRecordSchema。
 
 [运行校验分派](<../../src/infrastructure/persistence/add-lifecycle-validation.ts>)使用完整静态操作表。取液与目标准备由具体类分别编译，草稿和记录复用同一分派。生成入口输出两个具体变体及生命周期联合。
 

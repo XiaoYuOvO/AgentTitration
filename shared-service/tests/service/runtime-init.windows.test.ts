@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CredentialsSchema } from "../../../contracts/src/runtime.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ServiceConfigSchema } from "../../../contracts/src/service-config.js";
 import { InitialInventoryViewSchema, RuntimeInitializationResultSchema, SourceCatalogSchema } from "../../../contracts/src/runtime-initialization.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -70,7 +70,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     if (!layout.valid) throw new Error("Invalid initial layout.");
     expect(layout.value).toMatchObject({ targets: Array.from({ length: 15 }, (_, tube_id) => ({ tube_id })) });
     expect(catalog.value.sources).toHaveLength(2);
-    expect(inventory.value.inventories.every(entry => entry.knowledge === PhysicalKnowledge.Unknown && entry.remaining === null)).toBe(true);
+    expect(inventory.value.inventories.every(entry => entry.knowledge === StateCertainty.Unknown && entry.remaining === null)).toBe(true);
     const realSources = catalog.value.sources.map(source => source.source_id);
     expect(simulation.value.sources.every(source => !realSources.includes(source.source_id))).toBe(true);
     const tokens = Object.values(credentials.value.entries).map(entry => entry.token!);

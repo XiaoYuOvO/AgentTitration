@@ -1,7 +1,7 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { TitrationProgressSchema, TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -27,7 +27,7 @@ function pause(context: TitrationInspectionContext, reason: Reason): TitrationIn
 }
 export function inspectTitration(input: TitrationInspectionInput, fixed?: ValidatedTaskDefinition): TitrationInspectionDecision {
   const context = TitrationInspectionContext.create(input, fixed), { definition, device, progress, action } = context, path = device.value.liquid_path;
-  if (path.knowledge !== PhysicalKnowledge.Known || device.value.unresolved_effects.length > 0) return pause(context, PauseReason.DeviceUnknown);
+  if (path.knowledge !== StateCertainty.Known || device.value.unresolved_effects.length > 0) return pause(context, PauseReason.DeviceUnknown);
   const contents = path.syringe_contents.value, volume = contents.volume_nl;
   if (BigInt(volume.numerator) > BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(volume.denominator)) return pause(context, PauseReason.PreconditionFailed);
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);

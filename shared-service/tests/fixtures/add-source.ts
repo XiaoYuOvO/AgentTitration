@@ -1,6 +1,6 @@
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
@@ -15,7 +15,7 @@ export function createAddSourceContext(cleaned = true): ActionContext {
   const base = createCleanDoneContext(true);
   if (cleaned) return { ...base, task: preparePositionAdvance(base, fixtureId(6100), { operation_id: fixtureId(6101) }).changes[0].replacement, now_ms: 10000 };
   const definition = ValidatedTaskDefinition.create(base.task), parent = base.task.value.progress, path = base.device.value.liquid_path;
-  if (!definition || !parent || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Fixed empty add required.");
+  if (!definition || !parent || path.knowledge !== StateCertainty.Known) throw new Error("Fixed empty add required.");
   const source = definition.snapshot.sources.find(value => value.kind === SourceContainerKind.Grid && value.grid.x === 0 && value.grid.y === 0);
   const event_id = path.evidence_ids[0]; if (!source || !event_id) throw new Error("Grid source and empty evidence required.");
   const input: ActionContext = { ...base, task: { ...base.task, value: { ...base.task.value, progress: initialAddProgress(definition, 0, parent.node_id) } },

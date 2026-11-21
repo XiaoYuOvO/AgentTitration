@@ -45,7 +45,7 @@ MCP 通过同一 HTTP 接口读取日志；详情模式、静态分派和输出�
 
 ## 实施位置与命令
 
-公共任务日志 Schema 放在 `contracts/src/task-log.ts`，读取核心放在 `shared-service/src/infrastructure/persistence/task-log-reader.ts`，只读应用入口放在 application 层。HTTP 复用[原服务](<../../src/service/m1-http-service.ts>)，运行装配复用[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)。CLI 扩展[既有命令表](<../../src/cli.ts>)，MCP 扩展 dsh 组件中的原服务器及 Schema。
+公共任务日志 Schema 放在 `contracts/src/task-log.ts`，读取核心放在 `shared-service/src/infrastructure/persistence/task-log-reader.ts`，只读应用入口放在 application 层。HTTP 复用[原服务](<../../src/service/http-service.ts>)，运行装配复用[恢复宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)。CLI 扩展[既有命令表](<../../src/cli.ts>)，MCP 扩展 dsh 组件中的原服务器及 Schema。
 
 业务闭合类别、专用上下文和完整静态分派遵守[领域类型规则](<../../../docs/spec/typescript-domain-model.md>)。文件操作沿用受控运行目录端口；生产实现保持原依赖，不引入额外库。
 

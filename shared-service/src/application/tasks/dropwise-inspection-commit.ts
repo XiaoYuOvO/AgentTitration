@@ -1,5 +1,5 @@
-import { DropwiseInspectionCommitSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseInspectionCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionDraftSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseInspectionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
@@ -19,7 +19,7 @@ export type DropwiseInspectionCommitInput = DropwiseInspectionInput & Readonly<{
 export type DropwiseInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new DropwiseInspectionError(); }
 function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
-const validCommit = createValidator(DropwiseInspectionCommitSchema);
+const validCommit = createValidator(DropwiseInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
   check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
@@ -40,7 +40,7 @@ function pause(decision: Extract<DropwiseInspectionDecision, { kind: ActionDecis
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareDropwiseInspectionCommit(input: DropwiseInspectionCommitInput, identity: DropwiseInspectionCommitIdentity): DropwiseInspectionCommit {
+export function prepareDropwiseInspectionCommit(input: DropwiseInspectionCommitInput, identity: DropwiseInspectionCommitIdentity): DropwiseInspectionDraft {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
   const task = definition.current(input.task); check(task !== undefined);
   const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity.parent_node_id, now);

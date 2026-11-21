@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { WaterPositionExecutor } from "../../src/application/tasks/water-position-executor.js";
@@ -44,7 +44,7 @@ function nativeTransport() {
   return { transport, now: () => clock };
 }
 function referenceCounter(axis: ResourcePhysicalState, position: number): ResourcePhysicalState {
-  if (axis.board_position.knowledge !== PhysicalKnowledge.Known || axis.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known reference required.");
+  if (axis.board_position.knowledge !== StateCertainty.Known || axis.position.knowledge !== StateCertainty.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
 export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean; operation_delay_ms?: number }> = {}, seed?: ActionContext) {
@@ -111,13 +111,13 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
     if (initial.prepare_valve) {
       const valve = await command({ operation: NativeOperation.Valve, params: { pulse_width_us: 500, settle_ms: 0, valve_version: 1 } }), path = base.device.value.liquid_path;
       if (valve.operation !== NativeOperation.Valve || valve.payload.applied_us === null || valve.payload.valve_version === null
-        || path.knowledge !== PhysicalKnowledge.Known || path.valve.output_us.knowledge !== PhysicalKnowledge.Known) throw new Error("Valve unavailable.");
+        || path.knowledge !== StateCertainty.Known || path.valve.output_us.knowledge !== StateCertainty.Known) throw new Error("Valve unavailable.");
       prepared = { ...prepared, value: { ...prepared.value, capabilities: { ...prepared.value.capabilities, VALVE: base.device.value.capabilities.X },
         liquid_path: { ...path, valve: { ...path.valve, valve_version: valve.payload.valve_version, output_us: { ...path.valve.output_us, value: valve.payload.applied_us } } } } };
     }
     if (initial.empty_syringe) {
       const path = prepared.value.liquid_path;
-      if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe contents required.");
+      if (path.knowledge !== StateCertainty.Known) throw new Error("Known syringe contents required.");
       prepared = { ...prepared, value: { ...prepared.value, liquid_path: { ...path, syringe_contents: { ...path.syringe_contents,
         value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } } } };
     }

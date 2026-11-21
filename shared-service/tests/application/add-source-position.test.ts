@@ -6,7 +6,7 @@ import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { AddSourcePositionContext, nextAddSourcePosition } from "../../src/application/actions/add-source-position.js";
@@ -32,7 +32,7 @@ describe("添加首次来源定位", () => {
     expect(reservation.unit).toMatchObject({ node_id: fixtureId(6300), next_progress: { stage: AddStage.Source, transfer_progress: { stage: next } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage, pending_unit_id: reservation.unit.unit_id } } });
-    for (const axis of reservation.resources) expect(pending.device.value.resources[axis].position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    for (const axis of reservation.resources) expect(pending.device.value.resources[axis].position.knowledge).toBe(StateCertainty.Unknown);
     const settled = reservation.settle(pending, binding, saved(reservation), fixtureId(6400)), task = settled.changes[0].replacement, device = settled.changes[1].replacement;
     expect(task.value.progress).toMatchObject({ stage: AddStage.Source, node_index: context.progress.node_index + 1, batch_steps: "100", delivered_steps: "0",
       pending_unit_id: null, transfer_progress: { stage: next, selected_steps: "100", confirmed_steps: "0", pending_unit_id: null } });
@@ -44,7 +44,7 @@ describe("添加首次来源定位", () => {
   });
   it("已停安全高度只推进任务，停止未知时生成 MZ0", () => {
     const base = fixture(), position = base.device.value.resources.Z.position;
-    if (position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known Z required.");
+    if (position.knowledge !== StateCertainty.Known) throw new Error("Known Z required.");
     const input = { ...base, device: { ...base.device, value: { ...base.device.value, resources: { ...base.device.value.resources,
       Z: { ...base.device.value.resources.Z, position: { ...position, value: 0 } } } } } };
     expect(nextAddSourcePosition(input).kind).toBe(TransferPositionDecisionKind.Advance);
@@ -55,7 +55,7 @@ describe("添加首次来源定位", () => {
   });
   it("非空针筒、旧完整依赖及未知针筒均暂停并保留进度", () => {
     const input = fixture(), path = input.device.value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const nonempty = { ...input.device, value: { ...input.device.value, liquid_path: { ...path,
       syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "25", denominator: "1" } } } } } };
     const stale = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, version: path.version + 1 } } };

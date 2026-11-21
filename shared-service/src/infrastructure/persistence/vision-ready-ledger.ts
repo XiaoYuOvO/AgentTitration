@@ -8,15 +8,15 @@ import { VisionReadyObservationDraftSchema } from "../../../../contracts/src/vis
 import type { SavedVisionReady, VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { VisionContextOperation, nextVisionWindowSettlementKey, refillVisionWindowSettlementKey, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { SavedVisionWindow, VisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
+import type { SavedVisionWindow, VisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
 import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/prepare-titration-resume-window.js";
 import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
 import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
 import type { SavedRefillValve } from "../../application/tasks/prepare-refill-vision-window.js";
-import type { SavedFinalReviewResolution, SavedFinalReviewStart, TitrationFinalReviewResolutionCommit, TitrationFinalReviewStartCommit } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import type { SavedFinalReviewResolution, SavedFinalReviewStart, TitrationFinalReviewResolutionDraft, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
-import type { InitialVisionWindowCommit, NextVisionWindowCommit, RefillVisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
+import type { InitialVisionWindowDraft, NextVisionWindowDraft, RefillVisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { TitrationVisionContext } from "../../application/actions/titration-vision-context.js";
@@ -41,10 +41,10 @@ function matchesEntities(entities: Entities, ready: VisionReady, service_instanc
 }
 export type ReadRefillWindowBasis = (request_id: string, operation_id: string) => Readonly<{ refill: SavedTitrationRefill; valve: SavedRefillValve }> | null;
 type WindowContext = Readonly<{ ledger: VisionReadyLedger; entities: Entities; segments: Pick<TitrationSegmentLedger, "read">;
-  readRefill: ReadRefillWindowBasis; draft: VisionWindowCommit }>;
-function isInitial(draft: VisionWindowCommit): draft is InitialVisionWindowCommit { return draft.payload.operation === VisionContextOperation.OpenWindow; }
-function isNext(draft: VisionWindowCommit): draft is NextVisionWindowCommit { return draft.payload.operation === VisionContextOperation.NextWindow; }
-function isRefill(draft: VisionWindowCommit): draft is RefillVisionWindowCommit { return draft.payload.operation === VisionContextOperation.RefillWindow; }
+  readRefill: ReadRefillWindowBasis; draft: VisionWindowDraft }>;
+function isInitial(draft: VisionWindowDraft): draft is InitialVisionWindowDraft { return draft.payload.operation === VisionContextOperation.OpenWindow; }
+function isNext(draft: VisionWindowDraft): draft is NextVisionWindowDraft { return draft.payload.operation === VisionContextOperation.NextWindow; }
+function isRefill(draft: VisionWindowDraft): draft is RefillVisionWindowDraft { return draft.payload.operation === VisionContextOperation.RefillWindow; }
 abstract class WindowHandler { abstract matches(context: WindowContext): boolean; }
 class InitialWindowHandler extends WindowHandler {
   override matches(context: WindowContext): boolean { return context.ledger.matchesInitialWindow(context.entities, context.draft); }
@@ -73,16 +73,16 @@ export class VisionReadyLedger {
   has(key: string): boolean { return this.keys.has(key); }
   private finalReviews = new Map<string, SavedFinalReviewStart>();
   private endpoints = new Map<string, SavedFinalReviewResolution>();
-  rememberEndpoint(draft: TitrationFinalReviewResolutionCommit, receipt: DurableReceipt): void {
-    this.endpoints.set(receipt.event_id, immutableCopy({ draft, receipt }));
+  rememberEndpoint(draft: TitrationFinalReviewResolutionDraft, receipt: DurableReceipt): void {
+    this.endpoints.set(receipt.event_id, immutableCopy({ commit: draft, receipt }));
   }
   readEndpoint(event_id: string): SavedFinalReviewResolution | null {
     const saved = this.endpoints.get(event_id);
     return saved ? structuredClone(saved) : null;
   }
-  rememberFinalReview(draft: TitrationFinalReviewStartCommit, receipt: DurableReceipt): void {
+  rememberFinalReview(draft: TitrationFinalReviewStartDraft, receipt: DurableReceipt): void {
     this.keys.add(draft.settlement_keys[0]);
-    this.finalReviews.set(receipt.event_id, immutableCopy({ draft, receipt }));
+    this.finalReviews.set(receipt.event_id, immutableCopy({ commit: draft, receipt }));
   }
   readFinalReview(event_id: string): SavedFinalReviewStart | null {
     const saved = this.finalReviews.get(event_id);
@@ -90,10 +90,10 @@ export class VisionReadyLedger {
   }
   readWindow(commit_id: string): SavedVisionWindow | null { const value = this.windows.get(commit_id); return value ? structuredClone(value) : null; }
   readLatestWindow(task_id: string): SavedVisionWindow | null { const id = this.latestWindow.get(task_id); return id === undefined ? null : this.readWindow(id); }
-  matchesWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, readRefill: ReadRefillWindowBasis, draft: VisionWindowCommit): boolean {
+  matchesWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, readRefill: ReadRefillWindowBasis, draft: VisionWindowDraft): boolean {
     try { return windowHandlers[draft.payload.operation].matches({ ledger: this, entities, segments, readRefill, draft }); } catch { return false; }
   }
-  matchesInitialWindow(entities: Entities, draft: VisionWindowCommit): boolean {
+  matchesInitialWindow(entities: Entities, draft: VisionWindowDraft): boolean {
     try {
       if (!isInitial(draft)) return false;
       const binding = draft.payload.binding, saved = this.observations.get(binding.binding_id);
@@ -105,7 +105,7 @@ export class VisionReadyLedger {
         operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms }));
     } catch { return false; }
   }
-  matchesResumeWindow(entities: Entities, draft: VisionWindowCommit): boolean {
+  matchesResumeWindow(entities: Entities, draft: VisionWindowDraft): boolean {
     if (!isResumeVisionWindow(draft)) return false;
     const { binding, dose_epoch, ready_event_id } = draft.payload;
     const saved = this.observations.get(binding.binding_id);
@@ -115,7 +115,7 @@ export class VisionReadyLedger {
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
     return sameValue(draft, prepareTitrationResumeWindow({ task, device }, saved, savedResumeWindowIdentity(draft)));
   }
-  matchesNextWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, draft: VisionWindowCommit): boolean {
+  matchesNextWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, draft: VisionWindowDraft): boolean {
     if (!isNext(draft)) return false;
     const payload = draft.payload, binding = payload.binding, saved = this.observations.get(binding.binding_id), segment = segments.read(payload.segment_request_id);
     if (!saved || !segment?.settle || this.latest.get(binding.task_id) !== binding.binding_id || !sameVisionScope(saved.ready.binding, binding)
@@ -126,7 +126,7 @@ export class VisionReadyLedger {
     return sameValue(draft, prepareNextVisionWindowCommit({ task, device }, segment, { commit_id: draft.commit_id,
       operation_id: draft.correlation.operation_id, dose_epoch: payload.dose_epoch, now_ms: payload.now_ms }));
   }
-  matchesRefillWindow(entities: Entities, readRefill: ReadRefillWindowBasis, draft: VisionWindowCommit): boolean {
+  matchesRefillWindow(entities: Entities, readRefill: ReadRefillWindowBasis, draft: VisionWindowDraft): boolean {
     if (!isRefill(draft)) return false;
     const payload = draft.payload, binding = payload.binding, saved = this.readLatest(binding.task_id);
     if (!saved || !sameVisionScope(saved.ready.binding, binding) || this.epochs.has(payload.dose_epoch)
@@ -141,12 +141,12 @@ export class VisionReadyLedger {
   canRecordAtomicWindow(binding_id: string, dose_epoch: string): boolean {
     return !this.observations.has(binding_id) && !this.epochs.has(dose_epoch);
   }
-  rememberAtomicWindow(draft: VisionWindowCommit, ready: VisionReady, receipt: DurableReceipt): void {
+  rememberAtomicWindow(draft: VisionWindowDraft, ready: VisionReady, receipt: DurableReceipt): void {
     this.rememberReady(ready, receipt);
     this.rememberWindow(draft, receipt);
   }
-  rememberWindow(draft: VisionWindowCommit, receipt: DurableReceipt): void {
-    this.windows.set(draft.commit_id, immutableCopy({ draft, receipt })); this.latestWindow.set(draft.payload.binding.task_id, draft.commit_id);
+  rememberWindow(draft: VisionWindowDraft, receipt: DurableReceipt): void {
+    this.windows.set(draft.commit_id, immutableCopy({ commit: draft, receipt })); this.latestWindow.set(draft.payload.binding.task_id, draft.commit_id);
     this.keys.add(draft.settlement_keys[0]); this.epochs.add(draft.payload.dose_epoch);
   }
   read(binding_id: string): SavedVisionReady | null { const value = this.observations.get(binding_id); return value ? structuredClone(value) : null; }

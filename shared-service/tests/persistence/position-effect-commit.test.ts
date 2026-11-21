@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CleanStage, CleanStrategy, TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { createStandaloneCleanPositionContext } from "../fixtures/standalone-clean-position.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -298,7 +298,7 @@ describe("独立清洗定位的私存重算与重放", () => {
     const pending = state.writer.readTask(state.input.task.entity_id);
     expect(pending?.value).toMatchObject({ inflight_unit: unit, progress: { action: ActionType.Clean, strategy: CleanStrategy.Standalone,
       stage, node_index: 0, pending_unit_id: unit.unit_id, cycle_count: 2, cycle_index: 0 } });
-    for (const axis of state.reservation.resources) expect(state.writer.readDevice(state.input.device.entity_id)?.value.resources[axis].position.knowledge).toBe(PhysicalKnowledge.Unknown);
+    for (const axis of state.reservation.resources) expect(state.writer.readDevice(state.input.device.entity_id)?.value.resources[axis].position.knowledge).toBe(StateCertainty.Unknown);
     const draft = settlement(state, await evidence(state));
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.Durable);
     const task = state.writer.readTask(state.input.task.entity_id), device = state.writer.readDevice(state.input.device.entity_id);

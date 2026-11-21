@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DropwiseDispenseDriver } from "../../src/application/tasks/dropwise-dispense-driver.js";
 import { DropwiseDispenseExecutionStatus } from "../../src/application/tasks/dropwise-dispense-execution.js";
 import type { DropwiseDispenseExecutionRequest } from "../../src/application/tasks/dropwise-dispense-execution.js";
@@ -24,7 +24,7 @@ export function completionIdentity(input: Parameters<typeof dropwiseParent>[0]) 
 export function createDropwiseCompletionInput(numerator = "0", denominator = "1", completed_intake = false) {
   const input = createDropwiseBatchFinishInput(completed_intake, pump => {
     const parent = dropwiseParent(pump), transfer = parent.transfer_progress, path = pump.device.value.liquid_path;
-    if (!transfer || path.knowledge !== PhysicalKnowledge.Known) throw new Error("Prepared final pump required.");
+    if (!transfer || path.knowledge !== StateCertainty.Known) throw new Error("Prepared final pump required.");
     Object.assign(parent, { portion_index: 9, portion_steps: "3", portion_delivered_steps: "0", delivered_steps: "20",
       deadline_at: new Date(pump.now_ms).toISOString() });
     Object.assign(transfer, { selected_steps: "3", confirmed_steps: "0" });

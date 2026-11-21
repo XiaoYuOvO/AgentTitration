@@ -1,5 +1,5 @@
-import { DropwiseCompletionCommitSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwiseCompletionCommit } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import type { DropwiseCompletionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { ActionResultSchema } from "../../../../contracts/src/action-decision.js";
 import { EntityKind, Uuid } from "../../../../contracts/src/common.js";
@@ -18,7 +18,7 @@ import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code, nextDr
 
 export type DropwiseCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; parent_node_id: string; correlation: Correlation }>;
 const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);
-const validResult = createValidator(ActionResultSchema), validCommit = createValidator(DropwiseCompletionCommitSchema);
+const validResult = createValidator(ActionResultSchema), validCommit = createValidator(DropwiseCompletionDraftSchema);
 function completedDevice(context: DropwiseCompletionContext, event_id: string) {
   const { device, path, parent } = context, version = next(path.version);
   const skip_basis = path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
@@ -27,7 +27,7 @@ function completedDevice(context: DropwiseCompletionContext, event_id: string) {
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } });
   check(checked.valid); return checked.value;
 }
-export function completeDropwiseTaskCommit(input: DropwiseCompletionInput, identity: DropwiseCompletionIdentity): DropwiseCompletionCommit {
+export function completeDropwiseTaskCommit(input: DropwiseCompletionInput, identity: DropwiseCompletionIdentity): DropwiseCompletionDraft {
   const context = DropwiseCompletionContext.create(input), { task, parent, timestamp } = context;
   check(parent.node_id === identity.parent_node_id && validId(identity.completion_event_id).valid, Code.InvalidIdentity);
   const device = completedDevice(context, identity.completion_event_id);

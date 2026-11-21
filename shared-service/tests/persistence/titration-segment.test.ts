@@ -6,7 +6,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ObservationKind, SavedObservationStatus, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -47,11 +47,11 @@ function expectReserved(env: VisionObservationJournal, request_id: string) {
   const saved = env.writer.readTitrationSegment(request_id);
   if (!saved) throw new Error("Published segment reservation required.");
   const current = env.current(), parent = segmentParent(current);
-  expect(current.task).toEqual(saved.reserve.draft.changes[0].replacement); expect(current.device).toEqual(saved.reserve.draft.changes[1].replacement);
+  expect(current.task).toEqual(saved.reserve.commit.changes[0].replacement); expect(current.device).toEqual(saved.reserve.commit.changes[1].replacement);
   expect(current.task.value.budgets[0]).toMatchObject({ used_steps: "0", reserved_steps: "4" });
   expect(parent).toMatchObject({ dose_epoch: null, used_steps: "0", reserved_steps: "4", active_segment: { request_id, reserved_steps: "4" } });
   expect(current.task.value.inflight_unit).not.toBeNull(); expect(saved.settle).toBeNull();
-  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+  expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
   return saved;
 }
 
@@ -69,16 +69,16 @@ describe("滴定有限段持久化与真实派发", () => {
       active_segment: null, pending_unit_id: null, node_index: parent.node_index + 1, transfer_progress: { stage: TransferStage.Done } });
     expect(current.task.value.inflight_unit).toBeNull();
     const originalPosition = before.device.value.resources.SYRINGE.position;
-    if (originalPosition.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe position required.");
-    expect(current.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: originalPosition.value - 4 });
+    if (originalPosition.knowledge !== StateCertainty.Known) throw new Error("Known syringe position required.");
+    expect(current.device.value.resources.SYRINGE.position).toMatchObject({ knowledge: StateCertainty.Known, value: originalPosition.value - 4 });
     const previous = before.device.value.liquid_path.syringe_contents, contents = current.device.value.liquid_path.syringe_contents;
-    if (previous.knowledge !== PhysicalKnowledge.Known || contents.knowledge !== PhysicalKnowledge.Known) throw new Error("Known syringe contents required.");
+    if (previous.knowledge !== StateCertainty.Known || contents.knowledge !== StateCertainty.Known) throw new Error("Known syringe contents required.");
     const volume = previous.value.volume_nl, remaining = contents.value.volume_nl;
     expect(BigInt(remaining.numerator) * BigInt(volume.denominator)).toBe((BigInt(volume.numerator) - 100n * BigInt(volume.denominator)) * BigInt(remaining.denominator));
     expect(visionObservationViews(env).inventories).toEqual(before.inventories);
     expect(saved.settle?.receipt).toEqual("receipt" in result ? result.receipt : null);
-    expect(saved.reserve.draft.correlation.pico_request_id).toBeUndefined(); expect(saved.settle?.draft.correlation.pico_request_id).toBeTypeOf("number");
-    expect(saved.settle?.draft.payload.request).toEqual(input.request);
+    expect(saved.reserve.commit.correlation.pico_request_id).toBeUndefined(); expect(saved.settle?.commit.correlation.pico_request_id).toBeTypeOf("number");
+    expect(saved.settle?.commit.payload.request).toEqual(input.request);
     const chain = records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === input.execution_identity.operation_id);
     expect(chain.map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.SendIntent,
       JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation, JournalEventType.EffectCommitted]);
@@ -92,7 +92,7 @@ describe("滴定有限段持久化与真实派发", () => {
     expect((await new TitrationSegmentExecutor(env.options).execute(env.session, env.binding_id, env.request())).status).toBe(Status.Rejected);
     expect(env.files.bytes).toEqual(bytes); expect(env.files.calls).toHaveLength(calls);
     const replay = expectReplay(env); expect(replay.readTitrationSegment(input.request.request_id)).toEqual(saved);
-    const copy = env.writer.readTitrationSegment(input.request.request_id)!; Reflect.set(copy.reserve.draft.payload.request, "volume_ml", 1);
+    const copy = env.writer.readTitrationSegment(input.request.request_id)!; Reflect.set(copy.reserve.commit.payload.request, "volume_ml", 1);
     expect(env.writer.readTitrationSegment(input.request.request_id)).toEqual(saved);
   }, 30000);
 
@@ -165,7 +165,7 @@ describe("滴定有限段持久化与真实派发", () => {
         .execute(env.session, env.binding_id, input, { signal: brake.signal });
       expect(result.status).toBe(Status.Succeeded);
       const saved = env.writer.readTitrationSegment(input.request.request_id);
-      expect(saved?.settle?.draft.input_event_ids).toHaveLength(natural ? 1 : 2);
+      expect(saved?.settle?.commit.input_event_ids).toHaveLength(natural ? 1 : 2);
       const control = records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === controlId);
       expect(control.map(record => record.event_type)).toEqual(natural ? [] :
         [JournalEventType.SendIntent, JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation]);
@@ -187,18 +187,18 @@ describe("滴定有限段持久化与真实派发", () => {
       const result = await actor.execute(env.session, env.binding_id, input, { signal: brake.signal });
       expect(result.status).toBe(Status.Succeeded);
       const saved = env.writer.readTitrationSegment(input.request.request_id)!;
-      expect(saved.settle?.draft.input_event_ids).toEqual([saved.reserve.receipt.event_id]);
-      expect(saved.settle?.draft.correlation.pico_request_id).toBeUndefined();
+      expect(saved.settle?.commit.input_event_ids).toEqual([saved.reserve.receipt.event_id]);
+      expect(saved.settle?.commit.correlation.pico_request_id).toBeUndefined();
       expect(env.current().task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
         progress: { dose_epoch: null, active_segment: null } });
       expect(env.current().device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
       expect(env.current().device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
-      const { operation_id, unit_id, communication_generation } = saved.reserve.draft.correlation;
-      const unit = saved.reserve.draft.changes[0].replacement.value.inflight_unit!;
+      const { operation_id, unit_id, communication_generation } = saved.reserve.commit.correlation;
+      const unit = saved.reserve.commit.changes[0].replacement.value.inflight_unit!;
       const intent = { operation_id, unit_id, communication_generation, pico_request_id: 500, command: unit.command,
         frame: "test", resources: [], member_effects: unit.member_effects, snapshot_refs: env.options.snapshot_refs,
-        reservation_commit_ids: [saved.reserve.draft.commit_id], target_operation_id: null };
-      expect(await env.writer.recordFact({ event_type: JournalEventType.SendIntent, correlation: saved.reserve.draft.correlation, payload: intent })).toMatchObject({ status: WriteStatus.Rejected });
+        reservation_commit_ids: [saved.reserve.commit.commit_id], target_operation_id: null };
+      expect(await env.writer.recordFact({ event_type: JournalEventType.SendIntent, correlation: saved.reserve.commit.correlation, payload: intent })).toMatchObject({ status: WriteStatus.Rejected });
       expect(records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === operation_id)
         .map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.EffectCommitted]);
       expectReplay(env);
@@ -210,14 +210,14 @@ describe("滴定有限段持久化与真实派发", () => {
     try {
       expect(createValidator(SimulationTitrationSegmentDraftSchema)(stage.draft).valid).toBe(true);
       expect((await env.writer.commit(stage.draft)).status).toBe(WriteStatus.Rejected);
-      const forged = Object.setPrototypeOf({ connectedBinding: () => env.window.draft.payload.binding }, TitrationVisionSession.prototype);
+      const forged = Object.setPrototypeOf({ connectedBinding: () => env.window.commit.payload.binding }, TitrationVisionSession.prototype);
       const idle = createVisionObservationSession(env);
-      Reflect.set(idle.session, "connectedBinding", () => env.window.draft.payload.binding);
+      Reflect.set(idle.session, "connectedBinding", () => env.window.commit.payload.binding);
       for (const session of [forged, idle.session, stage.draft])
         expect((await env.writer.reserveTitrationSegment(session as TitrationVisionSession, env.binding_id, stage.write)).status).toBe(WriteStatus.Rejected);
       const old = { ...stage.write, request: { ...stage.write.request, dose_epoch: randomUUID() } };
       expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, old)).status).toBe(WriteStatus.Rejected);
-      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.draft.payload.binding);
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.commit.payload.binding);
       expect((await env.writer.reserveTitrationSegment(env.session, env.binding_id, stage.write)).status).toBe(WriteStatus.Rejected);
       expect(env.files.bytes).toEqual(bytes); expect(visionObservationViews(env)).toEqual(before);
       expect(env.writer.readTitrationSegment(stage.input.request.request_id)).toBeNull();
@@ -311,7 +311,7 @@ describe("滴定有限段持久化与真实派发", () => {
     try {
       await Promise.race([entered.promise, pending.then(() => { throw new Error("Reserve missed sync."); })]);
       expect(await actor.execute(env.session, env.binding_id, input)).toMatchObject({ status: Status.Rejected, code: Code.ExecutorBusy });
-      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.draft.payload.binding);
+      env.vision.disconnect(); Reflect.set(env.session, "connectedBinding", () => env.window.commit.payload.binding);
       released.release(); expect((await pending).status).toBe(Status.Blocked);
       expect(submitted).toBe(0); expectReserved(env, input.request.request_id); expectReplay(env);
     } finally { released.release(); await pending; env.session.release(env.binding_id); }
@@ -380,7 +380,7 @@ describe("滴定有限段持久化与真实派发", () => {
       expect(current.task.value).toMatchObject({ status: TaskStatus.Paused, pause: { locked: true, reason: "device_unknown" },
         budgets: [{ used_steps: "0", reserved_steps: "4" }], inflight_unit: { operation_id: input.execution_identity.operation_id } });
       expect(segmentParent(current)).toMatchObject({ dose_epoch: null, active_segment: { request_id: input.request.request_id } });
-      expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(current.device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
       expect(env.writer.readTitrationSegment(input.request.request_id)?.settle).toBeNull();
       const journal = records(env.files.bytes);
       const operation = (id: string) => journal.filter(record => (record.correlation as { operation_id?: string }).operation_id === id);
@@ -456,16 +456,16 @@ describe("滴定有限段持久化与真实派发", () => {
     const files = new MemoryJournalFiles(), segment = randomUUID(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
       initial_offset: 0, storage_epoch: 2, last_durable_boundary: source.status().last_verified_boundary,
       service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
-    expect((await writer.commit(saved.settle.draft)).status).toBe(WriteStatus.Rejected);
+    expect((await writer.commit(saved.settle.commit)).status).toBe(WriteStatus.Rejected);
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: Date.now() + 10000 })).status).toBe(WriteStatus.Durable);
-    const task = writer.readTask(saved.reserve.draft.payload.request.task_id)!, device = writer.readDevice(env.current().device.entity_id)!;
+    const task = writer.readTask(saved.reserve.commit.payload.request.task_id)!, device = writer.readDevice(env.current().device.entity_id)!;
     expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ used_steps: "0", reserved_steps: "4" }],
       progress: { dose_epoch: null, reserved_steps: "4", active_segment: { request_id } } });
-    expect(task.value.inflight_unit).not.toBeNull(); expect(device.value.liquid_path.syringe_contents.knowledge).toBe(PhysicalKnowledge.Unknown);
+    expect(task.value.inflight_unit).not.toBeNull(); expect(device.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
     const bytes = Buffer.from(files.bytes);
-    expect((await writer.commit(saved.settle.draft)).status).toBe(WriteStatus.Rejected);
-    expect((await writer.reserveTitrationSegment(env.session, env.binding_id, segmentWriteInput({ request: saved.reserve.draft.payload.request,
-      execution_identity: { unit_id: saved.reserve.draft.correlation.unit_id, operation_id: saved.reserve.draft.correlation.operation_id },
+    expect((await writer.commit(saved.settle.commit)).status).toBe(WriteStatus.Rejected);
+    expect((await writer.reserveTitrationSegment(env.session, env.binding_id, segmentWriteInput({ request: saved.reserve.commit.payload.request,
+      execution_identity: { unit_id: saved.reserve.commit.correlation.unit_id, operation_id: saved.reserve.commit.correlation.operation_id },
       reserve_commit_id: randomUUID(), settle_commit_id: randomUUID() }, Date.now() + 10000))).status).toBe(WriteStatus.Rejected);
     expect(files.bytes).toEqual(bytes); expect(writer.readTitrationSegment(request_id)?.reserve).toEqual(source.readTitrationSegment(request_id)?.reserve);
     const replay = replayVisionObservation(env, Buffer.from(`${lines.slice(0, settleIndex).join("\n")}\n`), 2);

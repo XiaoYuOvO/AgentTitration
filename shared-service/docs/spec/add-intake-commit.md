@@ -6,7 +6,7 @@
 
 ## 闭合契约
 
-contracts/add-lifecycle-commit.ts 定义 AddLifecycleOperation。PrepareIntake 的业务值为 prepare_intake，PrepareTarget 承接[首次目标批次准备](<add-target-preparation.md>)，FinishBatch 承接[首次批次收尾](<add-batch-finish.md>)。事件类型为 add_lifecycle_committed。取液草稿及记录分别采用 AddIntakeCommitSchema 和 AddIntakeRecordSchema。模拟业务联合使用完整生命周期联合，各运行校验通过静态操作表选择具体变体。
+contracts/add-lifecycle-commit.ts 定义 AddLifecycleOperation。PrepareIntake 的业务值为 prepare_intake，PrepareTarget 承接[首次目标批次准备](<add-target-preparation.md>)，FinishBatch 承接[首次批次收尾](<add-batch-finish.md>)。事件类型为 add_lifecycle_committed。取液草稿及记录分别采用 AddIntakeDraftSchema 和 AddIntakeRecordSchema。模拟业务联合使用完整生命周期联合，各运行校验通过静态操作表选择具体变体。
 
 correlation 固定 task_id、action_id 和 operation_id。可保留客户端追踪字段，去除 unit_id、communication_generation、pico_request_id 及 member_index。input_event_ids 和 settlement_keys 均为空，changes 恰好包含一个已有任务替换。
 

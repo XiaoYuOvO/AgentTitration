@@ -18,7 +18,7 @@ PostCleanContext 的共同边界接受 0 到 cycle_count-1 的下标。次数匹
 
 ## 单任务生命周期提交
 
-AddLifecycleOperation 增加 ContinuePostClean，业务值为 continue_post_clean。闭合 AddPostCleanCycleCommit 和 Record 保存设备及清洗液库存身份与预期版本、原父节点、原清洗节点、原时间。日志事件沿用 AddLifecycleCommitted，action_result 为空，输入事实和结算键均为空。
+AddLifecycleOperation 增加 ContinuePostClean，业务值为 continue_post_clean。闭合 AddPostCleanCycleDraft 和 Record 保存设备及清洗液库存身份与预期版本、原父节点、原清洗节点、原时间。日志事件沿用 AddLifecycleCommitted，action_result 为空，输入事实和结算键均为空。
 
 preparePostCleanCycleCommit 使用受控上下文，只增加 cycle_index、父 node_index、任务版本和进度序号。清洗阶段变为 IntakeValve，清洗节点和总次数保持原值，期限为空。设备、库存、液路、预算及已送量保持原值，发送次数为 0。
 

@@ -3,7 +3,7 @@ import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { CleanStage, CleanStrategy } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -42,7 +42,7 @@ describe("独立清洗初始定位", () => {
   });
   it("零步只有停止已确认时推进，否则保留 MZ0", () => {
     const input = fixture(CleanStage.Lift), z = input.device.value.resources.Z;
-    if (z.position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known Z required.");
+    if (z.position.knowledge !== StateCertainty.Known) throw new Error("Known Z required.");
     const device = { ...input.device, value: { ...input.device.value, resources: { ...input.device.value.resources,
       Z: { ...z, position: { ...z.position, value: 0 } } } } };
     expect(nextStandaloneCleanPosition(withDevice(input, device))).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { stage: CleanStage.Waste } });
@@ -56,7 +56,7 @@ describe("独立清洗初始定位", () => {
   });
   it.each([CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower])("%s 前精确非空余液和保存依赖失配时暂停", stage => {
     const input = fixture(stage), path = input.device.value.liquid_path;
-    if (path.knowledge !== PhysicalKnowledge.Known) throw new Error("Known path required.");
+    if (path.knowledge !== StateCertainty.Known) throw new Error("Known path required.");
     const nonempty = withDevice(input, { ...input.device, value: { ...input.device.value, liquid_path: { ...path,
       syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "1", denominator: "1000" } } } } } });
     const result = nextStandaloneCleanPosition(nonempty);
@@ -76,8 +76,8 @@ describe("独立清洗初始定位", () => {
   });
   it.each([CleanStage.Inspect, CleanStage.Lift, CleanStage.Waste, CleanStage.Lower])("%s 前未知余量和设备未决影响保持锁定", stage => {
     const input = fixture(stage), path = input.device.value.liquid_path;
-    const unknown: SimulationDeviceEntity = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, knowledge: PhysicalKnowledge.Unknown,
-      syringe_contents: { knowledge: PhysicalKnowledge.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
+    const unknown: SimulationDeviceEntity = { ...input.device, value: { ...input.device.value, liquid_path: { ...path, knowledge: StateCertainty.Unknown,
+      syringe_contents: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,
         unknown_reason: PhysicalUnknownReason.RecoveryRequired, candidate: null } } } };
     for (const device of [unknown, { ...input.device, value: { ...input.device.value, unresolved_effects: [fixtureId(340)] } }]) {
       const result = nextStandaloneCleanPosition(withDevice(input, device));

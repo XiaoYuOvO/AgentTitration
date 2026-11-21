@@ -4,14 +4,14 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskSubmitResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
   McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import type { WaitTaskControlOperation } from "../../../contracts/src/wait-task-control.js";
+import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
@@ -71,7 +71,7 @@ class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
     signal: AbortSignal): Promise<CallToolResult> {
     const plan = planInput(input);
     const accepted = await connection.client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: input.mock ?? true },
-      request_id, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+      request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 });
     if (accepted.kind === ClientResultKind.Failure || !accepted.value.data?.task_id) return response({ ...accepted, request_id });
     if (input.async_exec || input.wait_timeout_ms === 0) return response({ ...accepted, request_id, return_reason: McpReturnReason.Accepted });
     const result = await waitForTask(connection, accepted.value.data.task_id, input.wait_timeout_ms ?? 30000, signal);
@@ -179,7 +179,7 @@ class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconcilia
       if (expected.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
       if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
       const result = await client.request({ method: HttpMethod.Post, path: `/reconciliations/${reconciliation_id.toLowerCase()}/observations`,
-        request_id, body, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+        request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 });
       return response({ ...result, request_id });
     } catch (error) { return failure(error, request_id); }
   }
@@ -237,7 +237,7 @@ class VisionProjectCreateHandler extends VisionProjectModeHandler<Static<typeof 
       if (expected.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
       if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
       return response({ ...await client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id,
-        body: { project, reason, authorization_source }, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 }), request_id });
+        body: { project, reason, authorization_source }, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 }), request_id });
     } catch (error) { return failure(error, request_id); }
   }
 }
@@ -256,7 +256,7 @@ class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> 
   }
 }
 class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
-  constructor(connect: Connect, readonly name: McpToolName, private readonly operation: WaitTaskControlOperation, readonly description: string) {
+  constructor(connect: Connect, readonly name: McpToolName, private readonly operation: TaskControlOperation, readonly description: string) {
     super(WaitControlSchema, connect);
   }
 
@@ -281,7 +281,7 @@ class ReviseTitrationBudgetTool extends ToolHandler<typeof ReviseTitrationBudget
   }
 }
 type ControlInput = Static<typeof ResumeControlSchema> | Static<typeof ReviseTitrationBudgetSchema>;
-async function submitTaskControl(connect: Connect, input: ControlInput, operation: WaitTaskControlOperation | "budget-revisions", signal: AbortSignal): Promise<CallToolResult> {
+async function submitTaskControl(connect: Connect, input: ControlInput, operation: TaskControlOperation | "budget-revisions", signal: AbortSignal): Promise<CallToolResult> {
   const { task_id, service_instance_id: expectedInstance, request_id: providedId, ...body } = input;
   const request_id = (providedId ?? randomUUID()).toLowerCase();
   try {
@@ -289,7 +289,7 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
     if (expectedInstance.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
     if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
     const result = await client.request({ method: HttpMethod.Post, path: `/tasks/${task_id.toLowerCase()}/${operation}`,
-      body, request_id, response_schema: TaskSubmitResponseSchema, timeout_ms: 10000 });
+      body, request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 });
     return response({ ...result, request_id });
   } catch (error) { return failure(error, request_id); }
 }

@@ -2,7 +2,7 @@ import { Board, DeviceResource, NativeOperation } from "../../../../contracts/sr
 import { CounterSource, Effect, EvidenceBasis, MotionMode, StopState, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { AbortPayload } from "../../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
@@ -61,11 +61,11 @@ export function projectTitrationAbort(before: TitrationSegmentContext, current: 
   const { delta, payload } = confirmedCount(before, binding, facts), steps = BigInt(Math.abs(delta));
   const path = before.path, previous = before.device.value.resources.SYRINGE;
   const remaining = adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, before.definition.snapshot.calibrations.SYRINGE), -1);
-  requirePump(remaining !== null && previous.position.knowledge === PhysicalKnowledge.Known, WaterPumpErrorCode.InvalidFact);
+  requirePump(remaining !== null && previous.position.knowledge === StateCertainty.Known, WaterPumpErrorCode.InvalidFact);
   const version = next(current.value.device_state_version), liquidVersion = next(current.value.liquid_path.version);
   const eventIds = [facts.original.fact.event_id, facts.control.fact.event_id] as const;
   const known = <T>(value: T, basis: PhysicalBasis, evidence_ids: readonly string[] = eventIds) => ({
-    knowledge: PhysicalKnowledge.Known, value, basis, evidence_ids, device_state_version: version, candidate: null, unknown_reason: null,
+    knowledge: StateCertainty.Known, value, basis, evidence_ids, device_state_version: version, candidate: null, unknown_reason: null,
   } as const);
   const boardBasis = previous.counter_source === CounterSource.Encoder ? PhysicalBasis.BoardReported : PhysicalBasis.CommandDerived;
   const device: SimulationDeviceEntity = { ...current, version: next(current.version), value: { ...before.device.value,
@@ -73,7 +73,7 @@ export function projectTitrationAbort(before: TitrationSegmentContext, current: 
     armed: known(payload.mode === MotionMode.Idle, PhysicalBasis.BoardReported, [eventIds[1]]),
     resources: { ...before.device.value.resources, SYRINGE: { ...previous, resource_version: payload.resource_version,
       position: known(previous.position.value + delta, PhysicalBasis.CommandDerived),
-      board_position: previous.board_position.knowledge === PhysicalKnowledge.Known
+      board_position: previous.board_position.knowledge === StateCertainty.Known
         ? known(previous.board_position.value + delta, boardBasis) : previous.board_position,
       stopped: known(true, PhysicalBasis.BoardReported, [eventIds[1]]) } },
     liquid_path: { ...path, version: liquidVersion,

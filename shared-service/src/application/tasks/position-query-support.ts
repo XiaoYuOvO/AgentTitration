@@ -8,7 +8,7 @@ import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
 import type { Correlation, DeviceObservation } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { TaskPositionOperation, TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
@@ -49,7 +49,7 @@ export function positionQueryInput(input: PositionTransitionInput): PositionTran
 export function requirePositionQueryReady(input: PositionTransitionInput): void {
   const device = input.device.value;
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value && device.unresolved_effects.length === 0, WaterPositionErrorCode.PreconditionFailed);
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value && device.unresolved_effects.length === 0, WaterPositionErrorCode.PreconditionFailed);
 }
 export abstract class PositionQueryContext<P extends ActionProgress = ActionProgress> {
   protected constructor(readonly input: PositionTransitionInput, readonly parent: P, private readonly selector: PositionQuerySelector) {

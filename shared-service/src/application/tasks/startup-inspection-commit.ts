@@ -1,5 +1,5 @@
-import { StartupInspectionCommitSchema, StartupLifecycleOperation } from "../../../../contracts/src/startup-lifecycle-commit.js";
-import type { StartupInspectionCommit } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionDraftSchema, StartupLifecycleOperation } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import type { StartupInspectionDraft } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
@@ -15,13 +15,13 @@ import { inspectStartup } from "../actions/startup-inspection.js";
 import type { StartupInspectionDecision } from "../actions/startup-inspection.js";
 
 export type StartupInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
-const validCommit = createValidator(StartupInspectionCommitSchema);
+const validCommit = createValidator(StartupInspectionDraftSchema);
 function pause(decision: Extract<StartupInspectionDecision, { kind: ActionDecisionKind.Pause }>, pause_id: string): TaskPause {
   const fields = { pause_id, action_id: decision.next_progress.action_id, reason: decision.reason, required_items: [], reconciliation_id: null };
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity): StartupInspectionCommit {
+export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity): StartupInspectionDraft {
   const { definition, task, running, now } = StartupTaskContext.create(input, identity.parent_node_id);
   const decision = inspectStartup({ task: running, device: input.device, now_ms: input.now_ms }, definition);
   const paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;

@@ -1,11 +1,11 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
-import { DependencyVersionsSchema, TransferStage, TransferPositionRequestSchema } from "../../../../contracts/src/action-subprogress.js";
+import { DependencyVersionsSchema, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions, TransferPositionRequest } from "../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../contracts/src/execution-unit.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
@@ -33,7 +33,7 @@ export type PositionMotionDecision =
     | Readonly<{ reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed; locked: false }>);
 export type PositionMotionInput = Readonly<{ device: SimulationDeviceEntity; stage: PositionStage;
   request: TransferPositionRequest | null; expected_dependencies: DependencyVersions | null }>;
-const validateDevice = createValidator(SimulationDeviceEntitySchema), validateRequest = createValidator(TransferPositionRequestSchema);
+const validateDevice = createValidator(SimulationDeviceEntitySchema);
 const validateDependencies = createValidator(DependencyVersionsSchema), axes = Object.freeze([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const);
 export function positionDependencyVersions(entity: SimulationDeviceEntity): DependencyVersions {
   const device = entity.value, resource_versions: Partial<Record<PositionAxis, number>> = {};
@@ -63,7 +63,7 @@ export class PositionMotionContext {
     check(definition instanceof ValidatedTaskDefinition && validateDevice(input.device).valid);
     check(input.expected_dependencies === null || validateDependencies(input.expected_dependencies).valid);
     check(input.device.entity_id === input.device.value.device_id && isPositionStage(input.stage));
-    check(input.request === null ? input.stage === TransferStage.Lift : validateRequest(input.request).valid);
+    check(input.request !== null || input.stage === TransferStage.Lift);
     const copied = immutableCopy(input);
     return new PositionMotionContext(definition, copied, copied.request === null ? null : fixedPosition(definition, copied.request));
   }
@@ -71,16 +71,16 @@ export class PositionMotionContext {
   ready(resources: readonly PositionAxis[]): boolean {
     const device = this.input.device.value;
     return device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-      && device.armed.knowledge === PhysicalKnowledge.Known && device.armed.value && resources.every(axis => this.readyAxis(axis));
+      && device.armed.knowledge === StateCertainty.Known && device.armed.value && resources.every(axis => this.readyAxis(axis));
   }
   private readyAxis(axis: PositionAxis): boolean {
     const device = this.input.device.value, resource = device.resources[axis], capability = device.capabilities[axis];
-    return resource.reference.knowledge === PhysicalKnowledge.Known && resource.reference.value !== ReferenceKind.None
-      && resource.position.knowledge === PhysicalKnowledge.Known && capability.knowledge === PhysicalKnowledge.Known && capability.value
+    return resource.reference.knowledge === StateCertainty.Known && resource.reference.value !== ReferenceKind.None
+      && resource.position.knowledge === StateCertainty.Known && capability.knowledge === StateCertainty.Known && capability.value
       && this.definition.snapshot.resource_profiles[axis].capabilities.motion;
   }
-  stopped(axis: PositionAxis): boolean { const value = this.input.device.value.resources[axis].stopped; return value.knowledge === PhysicalKnowledge.Known && value.value; }
-  position(axis: PositionAxis): number { const position = this.input.device.value.resources[axis].position; check(position.knowledge === PhysicalKnowledge.Known); return position.value; }
+  stopped(axis: PositionAxis): boolean { const value = this.input.device.value.resources[axis].stopped; return value.knowledge === StateCertainty.Known && value.value; }
+  position(axis: PositionAxis): number { const position = this.input.device.value.resources[axis].position; check(position.knowledge === StateCertainty.Known); return position.value; }
   parameters(axis: PositionAxis, target: number) {
     const profile = this.definition.snapshot.resource_profiles[axis], current = this.position(axis), delta = target - current;
     return validConfiguration(profile) && withinMotion(current, target, delta, profile) ? { delta, speed: profile.speed_raw, timeout: profile.operation_timeout_ms } : null;
@@ -117,7 +117,7 @@ class MoveHandler extends PositionStageHandler {
   override next(context: PositionMotionContext): PositionMotionDecision {
     if (!context.ready(axes) || context.position(DeviceResource.Z) !== 0) return context.pause(PauseReason.DeviceNotReady);
     const device = context.input.device.value;
-    if (device.capabilities.PLATFORM.knowledge !== PhysicalKnowledge.Known || !device.capabilities.PLATFORM.value) return context.pause(PauseReason.DeviceNotReady);
+    if (device.capabilities.PLATFORM.knowledge !== StateCertainty.Known || !device.capabilities.PLATFORM.value) return context.pause(PauseReason.DeviceNotReady);
     const x = context.parameters(DeviceResource.X, context.target.x_steps), y = context.parameters(DeviceResource.Y, context.target.y_steps);
     if (x === null || y === null) return context.pause(PauseReason.PreconditionFailed);
     if (x.delta === 0 && y.delta === 0 && context.stopped(DeviceResource.X) && context.stopped(DeviceResource.Y)) return context.advance();

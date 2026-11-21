@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/standalone-clean-intake-valve-transition.js";
@@ -17,7 +17,7 @@ export function standaloneCleanPumpSeed(stage = CleanStage.Inspect) {
   const content = { ...snapshot, actions: { ...snapshot.actions, standalone_clean: { ...snapshot.actions.standalone_clean,
     aspirate: { delta_steps: 40000, speed_raw: 1300 }, before_dispense_wait_ms: 73 } } };
   const axis = input.device.value.resources.X;
-  if (axis.position.knowledge !== PhysicalKnowledge.Known || axis.board_position.knowledge !== PhysicalKnowledge.Known) throw new Error("Known axis required.");
+  if (axis.position.knowledge !== StateCertainty.Known || axis.board_position.knowledge !== StateCertainty.Known) throw new Error("Known axis required.");
   const device = { ...input.device, value: { ...input.device.value, capabilities: { ...input.device.value.capabilities, SYRINGE: input.device.value.capabilities.X },
     resources: { ...input.device.value.resources, SYRINGE: { ...axis, position: { ...axis.position, value: 0 }, board_position: { ...axis.board_position, value: 0 } } } } };
   const progress = input.task.value.progress; if (progress?.action !== ActionType.Clean) throw new Error("Standalone clean required.");

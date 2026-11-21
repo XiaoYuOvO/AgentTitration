@@ -1,6 +1,6 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
-import type { AddLifecycleCommit } from "../../../../contracts/src/add-lifecycle-commit.js";
+import type { AddLifecycleDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "../../application/tasks/add-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
@@ -10,9 +10,9 @@ import { completeAddTaskCommit } from "../../application/tasks/add-completion.js
 import { prepareAddInspectionCommit } from "../../application/tasks/add-inspection-commit.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
-abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleCommit): boolean; }
+abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleDraft): boolean; }
 class InspectMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.Inspect) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -23,7 +23,7 @@ class InspectMatcher extends AddLifecycleMatcher {
   }
 }
 class PrepareIntakeMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.PrepareIntake) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
@@ -35,7 +35,7 @@ class PrepareIntakeMatcher extends AddLifecycleMatcher {
   }
 }
 class PrepareTargetMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.PrepareTarget) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -45,7 +45,7 @@ class PrepareTargetMatcher extends AddLifecycleMatcher {
   }
 }
 class FinishBatchMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.FinishBatch) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -56,7 +56,7 @@ class FinishBatchMatcher extends AddLifecycleMatcher {
   }
 }
 class ContinuePostCleanMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.ContinuePostClean) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
@@ -68,7 +68,7 @@ class ContinuePostCleanMatcher extends AddLifecycleMatcher {
   }
 }
 class ContinuePreCleanMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.ContinuePreClean) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`), inventory = entities.get(`inventory/${draft.payload.inventory_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || inventory?.entity_kind !== EntityKind.Inventory
@@ -80,7 +80,7 @@ class ContinuePreCleanMatcher extends AddLifecycleMatcher {
   }
 }
 class CompleteMatcher extends AddLifecycleMatcher {
-  override matches(entities: Entities, draft: AddLifecycleCommit): boolean {
+  override matches(entities: Entities, draft: AddLifecycleDraft): boolean {
     if (draft.payload.operation !== AddLifecycleOperation.Complete) return false;
     const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.payload.device_id}`);
     if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device || device.version !== draft.payload.expected_device_version) return false;
@@ -95,6 +95,6 @@ const matchers: Readonly<Record<AddLifecycleOperation, AddLifecycleMatcher>> = O
   [AddLifecycleOperation.FinishBatch]: new FinishBatchMatcher(), [AddLifecycleOperation.ContinuePostClean]: new ContinuePostCleanMatcher(),
   [AddLifecycleOperation.Complete]: new CompleteMatcher(), [AddLifecycleOperation.ContinuePreClean]: new ContinuePreCleanMatcher(),
 });
-export function addLifecycleMatches(entities: Entities, draft: AddLifecycleCommit): boolean {
+export function addLifecycleMatches(entities: Entities, draft: AddLifecycleDraft): boolean {
   try { return matchers[draft.payload.operation].matches(entities, draft); } catch { return false; }
 }

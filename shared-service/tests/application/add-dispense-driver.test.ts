@@ -7,7 +7,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { AddDispenseDriver } from "../../src/application/tasks/add-dispense-driver.js";
@@ -53,8 +53,8 @@ describe("添加目标排液连续驱动", () => {
       if (result.status !== Status.Succeeded) throw new Error(JSON.stringify(result));
       const current = env.current(); expect(current.task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null,
         budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { stage: AddStage.Dispense, completed: false, delivered_steps: "100", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } } });
-      expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: 0 });
-      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: PhysicalKnowledge.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
+      expect(current.device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });
+      expect(current.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(current.task.value.progress?.dependency_versions.sources).toEqual(before.task.value.progress!.dependency_versions.sources);
       expect(current.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(current.device.value.liquid_path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);
       expect(inventories(env)).toEqual(stock);
@@ -132,7 +132,7 @@ describe("添加目标排液连续驱动", () => {
       } });
       expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
       expect(env.current().task.value.inflight_unit).not.toBeNull(); expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
-      expect(env.current().device.value.liquid_path.knowledge).toBe(PhysicalKnowledge.Unknown); expect(inventories(env)).toEqual(stock);
+      expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown); expect(inventories(env)).toEqual(stock);
       expect(intents(env).at(-1).payload.command.operation).toBe(NativeOperation.PumpMove); expect(await driver.execute(env.driverRequest)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked }); replay(env);
     } finally { await env.port.close(); }
   }, 60000);

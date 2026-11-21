@@ -1,6 +1,6 @@
 import { CommunicationState, CounterSource, MotionMode, ReferenceKind } from "../../../contracts/src/device-results.js";
 import { DeviceResource, type ReferenceResource } from "../../../contracts/src/device.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType, type Action } from "../../../contracts/src/plan.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
@@ -15,7 +15,7 @@ export const startupResources: readonly ReferenceResource[] = [DeviceResource.X,
   DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack];
 export const startupNodeId = fixtureId(801);
 export function startupKnown<T>(value: T) {
-  return { knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.SimulationDeclared,
+  return { knowledge: StateCertainty.Known, value, basis: PhysicalBasis.SimulationDeclared,
     evidence_ids: [fixtureId(802)], device_state_version: 1, candidate: null, unknown_reason: null } as const;
 }
 export function createStartupInspectionInput(

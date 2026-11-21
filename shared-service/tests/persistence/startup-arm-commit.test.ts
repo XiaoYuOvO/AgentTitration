@@ -6,11 +6,11 @@ import { MotionMode, TerminalCode } from "../../../contracts/src/device-results.
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
+import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionEffectDraftSchema, singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessCommit } from "../../../contracts/src/simulation-commit.js";
-import { StartupArmReserveCommitSchema, StartupArmSettleCommitSchema, StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
-import type { StartupArmCommit } from "../../../contracts/src/startup-lifecycle-commit.js";
+import type { SimulationBusinessDraft } from "../../../contracts/src/simulation-commit.js";
+import { StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
+import type { StartupArmDraft } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
@@ -29,10 +29,10 @@ import { createWaterPositionContext } from "../fixtures/water-position.js";
 import { seedWaterPosition } from "../fixtures/water-position-store.js";
 
 const armValidators = {
-  [StartupLifecycleOperation.ReserveArm]: createValidator(StartupArmReserveCommitSchema),
-  [StartupLifecycleOperation.SettleArm]: createValidator(StartupArmSettleCommitSchema),
+  [StartupLifecycleOperation.ReserveArm]: createValidator(StartupArmReserveDraftSchema),
+  [StartupLifecycleOperation.SettleArm]: createValidator(StartupArmSettleDraftSchema),
 };
-function validArm(candidate: StartupArmCommit) { return armValidators[candidate.payload.operation](candidate).valid; }
+function validArm(candidate: StartupArmDraft) { return armValidators[candidate.payload.operation](candidate).valid; }
 function consumeBytes(source: SimulationJournalReplay, bytes: Buffer, segment: string) {
   let start = 0;
   for (let index = 0; index < bytes.length; index += 1) {
@@ -50,7 +50,7 @@ function replay(env: StartupArmCommitStore) {
   const source = new SimulationJournalReplay(2);
   consumeBytes(source, env.files.bytes, env.segment); expectViews(source, env.current()); return source;
 }
-function rejectLine(env: Pick<StartupArmCommitStore, "codec">, source: SimulationJournalReplay, candidate: SimulationBusinessCommit,
+function rejectLine(env: Pick<StartupArmCommitStore, "codec">, source: SimulationJournalReplay, candidate: SimulationBusinessDraft,
   segment: string, instance: string, unchanged: () => void) {
   const boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
@@ -59,7 +59,7 @@ function rejectLine(env: Pick<StartupArmCommitStore, "codec">, source: Simulatio
   expect(() => source.consumeLine(encoded.bytes, segment)).toThrow();
   expect(source.status().last_verified_boundary).toEqual(boundary); unchanged();
 }
-async function rejectCommit(env: StartupArmCommitStore, candidate: SimulationBusinessCommit) {
+async function rejectCommit(env: StartupArmCommitStore, candidate: SimulationBusinessDraft) {
   const before = env.current(), bytes = Buffer.from(env.files.bytes), result = await env.writer.commit(candidate);
   expect(result.status).toBe(WriteStatus.Rejected);
   expect(env.current()).toEqual(before); expect(env.files.bytes).toEqual(bytes);
@@ -71,7 +71,7 @@ function gate() {
   let release = () => {};
   const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release };
 }
-async function publishWithGate(env: StartupArmCommitStore, candidate: StartupArmCommit): Promise<DurableReceipt> {
+async function publishWithGate(env: StartupArmCommitStore, candidate: StartupArmDraft): Promise<DurableReceipt> {
   const before = env.current(), entered = gate(), released = gate();
   env.files.beforeSync = async () => { entered.release(); await released.promise; };
   const pending = env.writer.commit(candidate);
@@ -104,7 +104,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
       expect(current.task.value).toMatchObject({ status: TaskStatus.Running,
         progress: { stage: StartupStage.Arm, pending_unit_id: env.reservation.unit.unit_id }, inflight_unit: env.reservation.unit });
       expect(current.device.value).toMatchObject({ mode: null, protocol_state_version: null,
-        armed: { knowledge: PhysicalKnowledge.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: false } } });
+        armed: { knowledge: StateCertainty.Unknown, unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: false } } });
       const raw = await recordStartupArmFacts(env), { receipts, drafts } = raw;
       expect(receipts[JournalEventType.SendIntent]!.record_seq).toBeGreaterThan(reserved.record_seq);
       expect(receipts[JournalEventType.ProtocolRegistered]!.record_seq).toBeGreaterThan(receipts[JournalEventType.SendIntent]!.record_seq);
@@ -121,7 +121,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
       await publishWithGate(env, settle);
       const settled = env.current();
       expect(settled.task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: null, progress: { stage: StartupStage.Inspect } });
-      expect(settled.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: PhysicalKnowledge.Known, value: true } });
+      expect(settled.device.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true } });
       expect(settled.task.value.started_at).toBe(current.task.value.started_at);
       expect(settled.device.value.resources).toEqual(before.device.value.resources);
       const inspected = prepareStartupInspectionCommit({ ...settled, now_ms: env.armInput.now_ms + 20 },
@@ -185,7 +185,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
 
   it("Reserve与Settle合法结构的预算、进度、设备、节点和键篡改均被私存与合法hash重放拒绝", async () => {
     const env = await createStartupArmCommitStore();
-    const edits: readonly ((copy: StartupArmCommit) => void)[] = [
+    const edits: readonly ((copy: StartupArmDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"); },
       copy => { Reflect.set(copy.changes[0].replacement.value, "progress_seq", copy.changes[0].replacement.value.progress_seq + 1); },
       copy => { Reflect.set(copy.changes[1].replacement.value, "platform_version", 99); },
@@ -305,7 +305,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
       const recovered = { ...original, task: writer.readTask(original.task.entity_id)!, device: writer.readDevice(original.device.entity_id)!,
         inventories: original.inventories.map(inventory => writer.readInventory(inventory.entity_id)!) };
       expect(recovered.task.value.status).toBe(TaskStatus.Interrupted);
-      expect(recovered.device.value.armed.knowledge).toBe(PhysicalKnowledge.Unknown);
+      expect(recovered.device.value.armed.knowledge).toBe(StateCertainty.Unknown);
       expectViews(source, original); expect(env.current()).toEqual(original);
       const bytes = Buffer.from(files.bytes);
       expect(await writer.commit(env.reserve)).toMatchObject({ status: WriteStatus.AlreadyCommitted,

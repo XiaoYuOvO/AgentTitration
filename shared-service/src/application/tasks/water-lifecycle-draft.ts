@@ -1,8 +1,8 @@
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
-import { WaterBatchCommitSchema, WaterIntakeCommitSchema, WaterCompletionCommitSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
-import type { WaterBatchCommit, WaterIntakeCommit, WaterCompletionCommit } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
+import type { WaterBatchDraft, WaterIntakeDraft, WaterCompletionDraft } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -17,9 +17,9 @@ import type { WaterLifecycleInput } from "./water-lifecycle-types.js";
 type Identity = Readonly<{ commit_id: string; operation_id: string; correlation: Correlation }>;
 export type WaterBatchCommitIdentity = Identity & Readonly<{ parent_node_id: string; transfer_node_id: string }>;
 export type WaterCompletionCommitIdentity = Identity & Readonly<{ completion_event_id: string; position_operation_id: string; position_commit_id: string }>;
-export type WaterBatchCommitDecision = Readonly<{ kind: WaterBatchDecisionKind.Prepared; draft: WaterBatchCommit }>
+export type WaterBatchCommitDecision = Readonly<{ kind: WaterBatchDecisionKind.Prepared; draft: WaterBatchDraft }>
   | Readonly<{ kind: WaterBatchDecisionKind.IntakeRequired }>;
-const validPrepare = createValidator(WaterBatchCommitSchema), validIntake = createValidator(WaterIntakeCommitSchema), validComplete = createValidator(WaterCompletionCommitSchema);
+const validPrepare = createValidator(WaterBatchDraftSchema), validIntake = createValidator(WaterIntakeDraftSchema), validComplete = createValidator(WaterCompletionDraftSchema);
 function correlation(input: WaterLifecycleInput, identity: Identity) {
   const action_id = input.task.value.action_ids[input.task.value.action_index]; check(action_id !== undefined);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
@@ -47,7 +47,7 @@ export function prepareWaterBatchCommit(input: WaterLifecycleInput, identity: Wa
       transfer_node_id: identity.transfer_node_id, now_ms: transition.now_ms } });
   check(checked.valid); return immutableCopy({ kind: WaterBatchDecisionKind.Prepared, draft: checked.value });
 }
-export function prepareWaterIntakeCommit(input: WaterIntakeInput, identity: WaterBatchCommitIdentity): WaterIntakeCommit {
+export function prepareWaterIntakeCommit(input: WaterIntakeInput, identity: WaterBatchCommitIdentity): WaterIntakeDraft {
   const transition = prepareWaterIntake({ ...input, task: batchTask(input, identity) }, identity.transfer_node_id);
   const checked = validIntake({ event_type: JournalEventType.WaterLifecycleCommitted, commit_id: identity.commit_id, correlation: correlation(input, identity),
     input_event_ids: [], settlement_keys: [], changes: transition.changes, payload: { operation: WaterLifecycleOperation.PrepareIntake, action_result: null,
@@ -56,7 +56,7 @@ export function prepareWaterIntakeCommit(input: WaterIntakeInput, identity: Wate
       transfer_node_id: identity.transfer_node_id, now_ms: transition.now_ms } });
   check(checked.valid); return immutableCopy(checked.value);
 }
-export function completeWaterTaskCommit(input: WaterLifecycleInput, identity: WaterCompletionCommitIdentity): WaterCompletionCommit {
+export function completeWaterTaskCommit(input: WaterLifecycleInput, identity: WaterCompletionCommitIdentity): WaterCompletionDraft {
   const transition = completeWaterTask(input, identity.completion_event_id);
   const checked = validComplete({ event_type: JournalEventType.WaterLifecycleCommitted, commit_id: identity.commit_id, correlation: correlation(input, identity),
     input_event_ids: [], settlement_keys: [], changes: transition.changes, payload: { operation: WaterLifecycleOperation.Complete,

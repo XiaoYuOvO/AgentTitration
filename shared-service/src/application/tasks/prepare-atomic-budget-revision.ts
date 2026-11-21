@@ -1,10 +1,10 @@
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { TitrationBudgetRevisionCommitSchema } from "../../../../contracts/src/titration-budget-revision.js";
-import type { TitrationBudgetRevisionCommit, TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
+import { TitrationBudgetRevisionDraftSchema } from "../../../../contracts/src/titration-budget-revision.js";
+import type { TitrationBudgetRevisionDraft, TitrationBudgetRevisionInput } from "../../../../contracts/src/titration-budget-revision.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { VisionContextOperation, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
-import type { ResumeVisionWindowCommit } from "../../../../contracts/src/vision-window-commit.js";
+import type { ResumeVisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { TitrationVisionContext, requireVision } from "../actions/titration-vision-context.js";
@@ -12,10 +12,10 @@ import { prepareTitrationBudgetRevision } from "./titration-budget-revision.js";
 
 type Current = Parameters<typeof prepareTitrationBudgetRevision>[0];
 export type AtomicBudgetRevisionIdentity = Parameters<typeof prepareTitrationBudgetRevision>[2] & Readonly<{ dose_epoch: string }>;
-type AtomicDraft = TitrationBudgetRevisionCommit & Readonly<{ payload: { resume: NonNullable<TitrationBudgetRevisionCommit["payload"]["resume"]> } }>;
-const validate = createValidator(TitrationBudgetRevisionCommitSchema);
+type AtomicDraft = TitrationBudgetRevisionDraft & Readonly<{ payload: { resume: NonNullable<TitrationBudgetRevisionDraft["payload"]["resume"]> } }>;
+const validate = createValidator(TitrationBudgetRevisionDraftSchema);
 
-export function isAtomicBudgetRevision(draft: TitrationBudgetRevisionCommit): draft is AtomicDraft {
+export function isAtomicBudgetRevision(draft: TitrationBudgetRevisionDraft): draft is AtomicDraft {
   return draft.payload.resume !== undefined;
 }
 function candidate(current: Current, input: TitrationBudgetRevisionInput, identity: AtomicBudgetRevisionIdentity) {
@@ -41,7 +41,7 @@ export function prepareAtomicBudgetRevision(current: Current, input: TitrationBu
   requireVision(checked.valid && isAtomicBudgetRevision(checked.value));
   return immutableCopy(checked.value);
 }
-export function projectAtomicBudgetWindow(draft: AtomicDraft): ResumeVisionWindowCommit {
+export function projectAtomicBudgetWindow(draft: AtomicDraft): ResumeVisionWindowDraft {
   const { commit_id, correlation, changes, payload } = draft, { ready, dose_epoch } = payload.resume;
   const { binding } = ready;
   return { event_type: JournalEventType.VisionContextCommitted, commit_id, changes,

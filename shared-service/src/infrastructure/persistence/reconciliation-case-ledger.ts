@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectDestinationKind, JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { PhysicalKnowledge } from "../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ReconciliationItemKind, ReconciliationScope, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationCase, ReconciliationItem, ReconciliationSummary, SavedReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -26,7 +26,7 @@ function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
   const tasks = values.filter(value => value.entity_kind === EntityKind.Task)
     .filter(({ entity_id, value }) => !resolvedTasks.has(entity_id) && (value.status === TaskStatus.Interrupted || value.pause?.locked === true));
   const inventories = values.filter(value => value.entity_kind === EntityKind.Inventory)
-    .filter(({ value }) => value.unresolved_effects.length > 0 || (value.knowledge === PhysicalKnowledge.Unknown && value.reserved.numerator !== "0"));
+    .filter(({ value }) => value.unresolved_effects.length > 0 || (value.knowledge === StateCertainty.Unknown && value.reserved.numerator !== "0"));
   if (!device || !(tasks.length || inventories.length || device.value.unresolved_effects.length)) return null;
   return { device, tasks, inventories };
 }
@@ -44,20 +44,20 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
   const resources = new Set(intents.flatMap(intent => intent.resources));
   for (const resource_id of resources) {
     if (resource_id === DeviceResource.Valve) {
-      if (device.value.liquid_path.valve.output_us.knowledge === PhysicalKnowledge.Unknown) items.push({ kind: ReconciliationItemKind.ValveState, resource_id });
+      if (device.value.liquid_path.valve.output_us.knowledge === StateCertainty.Unknown) items.push({ kind: ReconciliationItemKind.ValveState, resource_id });
       continue;
     }
     if (resource_id === DeviceResource.System || resource_id === DeviceResource.Platform) continue;
     const state = device.value.resources[resource_id];
     items.push({ kind: ReconciliationItemKind.Stopped, resource_id, ...(stop ? { evidence_id: stop.event_id } : {}) });
-    if ((unknownDose && resource_id === DeviceResource.Syringe) || state.reference.knowledge === PhysicalKnowledge.Unknown
-      || state.position.knowledge === PhysicalKnowledge.Unknown) {
+    if ((unknownDose && resource_id === DeviceResource.Syringe) || state.reference.knowledge === StateCertainty.Unknown
+      || state.position.knowledge === StateCertainty.Unknown) {
       items.push({ kind: ReconciliationItemKind.AxisReference, resource_id });
     }
   }
   if (ids.size > 0 && resources.size === 0) items.push({ kind: ReconciliationItemKind.Stopped, resource_id: DeviceResource.System,
     ...(stop ? { evidence_id: stop.event_id } : {}) });
-  if (resources.has(DeviceResource.Syringe) && (unknownDose || device.value.liquid_path.syringe_contents.knowledge === PhysicalKnowledge.Unknown)) {
+  if (resources.has(DeviceResource.Syringe) && (unknownDose || device.value.liquid_path.syringe_contents.knowledge === StateCertainty.Unknown)) {
     items.push({ kind: ReconciliationItemKind.SyringeContents, resource_id: DeviceResource.Syringe });
   }
   const tubes = new Set(intents.flatMap(intent => intent.member_effects.flatMap(({ destination }) =>

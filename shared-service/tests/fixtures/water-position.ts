@@ -5,7 +5,7 @@ import { CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, R
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
-import { PhysicalBasis, PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import type { PositionDispatchBinding, SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
@@ -16,7 +16,7 @@ export const waterPositionExecution = { unit_id: fixtureId(301), operation_id: f
 export const waterPositionBinding: PositionDispatchBinding = { ...waterPositionExecution, service_instance_id: fixtureId(900), communication_generation: fixtureId(901), pico_request_id: 7 };
 export function createWaterPositionContext(stage = TransferStage.Lift): ActionContext {
   const base = createActionContext();
-  const known = <const T>(value: T) => ({ knowledge: PhysicalKnowledge.Known, value, basis: PhysicalBasis.OperatorDeclared,
+  const known = <const T>(value: T) => ({ knowledge: StateCertainty.Known, value, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [fixtureId(205)], device_state_version: 1, candidate: null, unknown_reason: null } as const);
   const axis = (value: number) => ({ resource_version: 2, reference: known(ReferenceKind.Manual), position: known(value),
     board_position: known(value), counter_source: CounterSource.Command, stopped: known(true) });
@@ -35,7 +35,7 @@ export function createWaterPositionContext(stage = TransferStage.Lift): ActionCo
     device: { ...base.device, value: { ...base.device.value, comm_state: CommunicationState.Synced, communication_generation: waterPositionBinding.communication_generation,
       protocol_state_version: 8, platform_version: 4, mode: MotionMode.Idle, armed: known(true),
       resources: { ...base.device.value.resources, X: axis(10), Y: axis(-20), Z: axis(stage === TransferStage.Move || stage === TransferStage.Lower ? 0 : 100) },
-      liquid_path: { version: 7, knowledge: PhysicalKnowledge.Known,
+      liquid_path: { version: 7, knowledge: StateCertainty.Known,
         syringe_contents: known({ volume_nl: { numerator: "2500", denominator: "1" }, source_id: fixtureId(43), batch_id: null }),
         valve: { valve_version: 2, output_us: known(1500) },
         last_source: { source_id: fixtureId(43), batch_id: null, layout_id: base.task.value.snapshot.layout.layout_id, layout_version: 1 },

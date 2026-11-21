@@ -5,7 +5,7 @@ import { CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, R
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { PhysicalBasis } from "../../../contracts/src/inventory.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { PhysicalKnowledge } from "../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -27,7 +27,7 @@ function fixed(context: ActionContext): ValidatedTaskDefinition {
   return definition;
 }
 function known<T>(value: T) {
-  return { knowledge: PhysicalKnowledge.Known as const, value, basis: PhysicalBasis.CommandDerived,
+  return { knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.CommandDerived,
     evidence_ids: [fixtureId(205)], device_state_version: 4, candidate: null, unknown_reason: null };
 }
 function uvContext(): ActionContext {
