@@ -9,7 +9,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { ActionRegistry, ActionRegistryError } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry, ActionRegistryError } from "../../src/application/actions/action-decision-registry.js";
 import { AddInspectionContext, AddInspectionError, initialAddProgress } from "../../src/application/actions/add-inspection-context.js";
 import { AddInspectionDecisionKind, inspectAdd } from "../../src/application/actions/add-inspection.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
@@ -52,7 +52,7 @@ describe("添加检查与前置清洗选择", () => {
       clean_progress: { strategy: CleanStrategy.Pre, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: 2, waste_id: fixtureId(32), node_id: cleanId, pending_unit_id: null, deadline_at: null },
       dependency_versions: { device_state_version: 1, resource_versions: { SYRINGE: 4 }, valve_version: 3, liquid_path_version: 1 } });
     expect(input).toEqual(before); expect(Object.isFrozen(progress.clean_progress)).toBe(true);
-    expect(() => new ActionRegistry().resolve(ActionType.Add)).toThrow(ActionRegistryError);
+    expect(() => new ActionDecisionRegistry().resolve(ActionType.Add)).toThrow(ActionRegistryError);
   });
   it("同来源及同批次依据跳过前置清洗，保留后置次数", () => {
     const input = sameSource(), before = structuredClone(input);

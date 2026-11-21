@@ -10,8 +10,8 @@ import { NumericError } from "../../../domain/numeric.js";
 import { WaitDecisionError, WaitDecisionErrorCode } from "../../../domain/wait-decision.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { ActionContext } from "../../actions/action-command.js";
-import { ActionRegistryError } from "../../actions/action-registry.js";
-import type { ActionRegistry } from "../../actions/action-registry.js";
+import { ActionRegistryError } from "../../actions/action-decision-registry.js";
+import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
 import { checkLocal, LocalTaskContext, LocalTaskTransitionError, LocalTaskTransitionErrorCode, WaitAdvanceContext } from "./local-task-context.js";
 
 export { LocalTaskTransitionError, LocalTaskTransitionErrorCode } from "./local-task-context.js";
@@ -41,18 +41,18 @@ function candidate(context: LocalTaskContext, value: SimulationTask, action_resu
 
 type OperationOf<K extends LocalTaskOperation["kind"]> = Extract<LocalTaskOperation, { kind: K }>;
 abstract class LocalTaskHandler<K extends LocalTaskOperation["kind"]> {
-  abstract transition(context: LocalTaskContext, operation: OperationOf<K>, registry: ActionRegistry): LocalTaskTransition | null;
+  abstract transition(context: LocalTaskContext, operation: OperationOf<K>, registry: ActionDecisionRegistry): LocalTaskTransition | null;
   protected management(context: LocalTaskContext, operation: { expected_task_version: number }): void {
     context.checkManagementVersion(operation.expected_task_version);
-    context.localExecution();
+    context.requireWaitExecution();
   }
 }
 class AdvanceHandler extends LocalTaskHandler<TaskCommitOperation.Advance> {
-  override transition(context: LocalTaskContext, operation: OperationOf<TaskCommitOperation.Advance>, registry: ActionRegistry): LocalTaskTransition | null {
+  override transition(context: LocalTaskContext, operation: OperationOf<TaskCommitOperation.Advance>, registry: ActionDecisionRegistry): LocalTaskTransition | null {
     const task = context.task;
     if (task.status !== TaskStatus.Accepted && task.status !== TaskStatus.Running) return null;
     if (task.status === TaskStatus.Accepted) {
-      context.localExecution();
+      context.requireWaitExecution();
       return candidate(context, { ...task, status: TaskStatus.Running, started_at: context.now });
     }
     const wait = WaitAdvanceContext.create(context, registry, operation.node_id), decision = wait.decide();
@@ -103,10 +103,10 @@ const waitErrors: Readonly<Record<WaitDecisionErrorCode, LocalTaskTransitionErro
   [WaitDecisionErrorCode.InvalidTime]: E.InvalidTime,
   [WaitDecisionErrorCode.ResourceExhausted]: E.ResourceExhausted,
 };
-function dispatch<K extends LocalTaskOperation["kind"]>(context: LocalTaskContext, operation: OperationOf<K>, registry: ActionRegistry): LocalTaskTransition | null {
+function dispatch<K extends LocalTaskOperation["kind"]>(context: LocalTaskContext, operation: OperationOf<K>, registry: ActionDecisionRegistry): LocalTaskTransition | null {
   return handlers[operation.kind].transition(context, operation, registry);
 }
-export function transitionValidatedLocalTask(context: LocalTaskContext, registry: ActionRegistry): LocalTaskTransition | null {
+export function transitionValidatedLocalTask(context: LocalTaskContext, registry: ActionDecisionRegistry): LocalTaskTransition | null {
   try { return dispatch(context, context.operation, registry); }
   catch (error) {
     if (error instanceof ActionRegistryError) throw new LocalTaskTransitionError(E.UnregisteredAction);
@@ -115,7 +115,7 @@ export function transitionValidatedLocalTask(context: LocalTaskContext, registry
     throw error;
   }
 }
-export function transitionLocalTask(context: ActionContext, operation: LocalTaskOperation, registry: ActionRegistry,
+export function transitionLocalTask(context: ActionContext, operation: LocalTaskOperation, registry: ActionDecisionRegistry,
   definition?: ValidatedTaskDefinition): LocalTaskTransition | null {
   return transitionValidatedLocalTask(LocalTaskContext.create(context, operation, definition), registry);
 }

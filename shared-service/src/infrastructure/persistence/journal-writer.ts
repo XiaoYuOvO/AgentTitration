@@ -285,7 +285,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const identity = immutableCopy(input), prior = this.business.readVisionWindow(identity.commit_id);
     if (prior !== null) {
       const draft = prior.commit, expected = { commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms };
-      return Promise.resolve(draft.payload.operation === VisionContextOperation.OpenWindow && sameValue(identity, expected) && sameValue(binding, draft.payload.binding)
+      return Promise.resolve(draft.payload.operation === VisionContextOperation.OpenWindow && sameValue(identity, expected) && sameVisionScope(binding, draft.payload.binding)
         ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt }
         : this.rejected("Vision window commit identity already has different content."));
     }
@@ -327,7 +327,7 @@ export class JournalWriter implements AuthoritativeFactPort, SimulationBusinessP
     const identity = immutableCopy(input), prior = this.business.readVisionWindow(identity.commit_id);
     if (prior !== null) {
       const { commit: draft, receipt } = prior;
-      return Promise.resolve(isResumeVisionWindow(draft) && sameValue(identity, savedResumeWindowIdentity(draft)) && sameValue(binding, draft.payload.binding)
+      return Promise.resolve(isResumeVisionWindow(draft) && sameValue(identity, savedResumeWindowIdentity(draft)) && sameVisionScope(binding, draft.payload.binding)
         ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt }
         : this.rejected("Resume window commit identity already has different content."));
     }

@@ -8,7 +8,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { matchesTitrationSourcePhase } from "../../actions/titration-refill-source-state.js";
 import { matchesTitrationTargetPhase } from "../../actions/titration-refill-target-state.js";
 import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
-import { activeDrugPosition, pausedDrugPosition } from "../core/drug-position-control.js";
+import { activeDrugPosition, isPausableTransferStage } from "../core/drug-position-control.js";
 
 function intakeTransfer(task: SimulationTaskEntity, refillStage: RefillStage) {
   const { progress } = task.value;
@@ -87,7 +87,7 @@ function activePosition(task: SimulationTaskEntity) {
 function pausedPosition(task: SimulationTaskEntity): boolean {
   const current = closedTransfer(task);
   if (!current || !isManualBoundaryPause(task, ActionType.Titrate) || current.transfer.pending_unit_id !== null) return false;
-  return locating(current) && pausedDrugPosition(current.transfer)
+  return locating(current) && isPausableTransferStage(current.transfer)
     || liftingAfterIntake(current) && current.transfer.stage === TransferStage.Done;
 }
 const preparePositionControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activePosition, paused: pausedPosition });

@@ -45,8 +45,8 @@ describe("独立清洗父动作收尾", () => {
       if (following) expect(after.task.value.progress).toBeNull(); else expect(after.task.value.progress).toEqual(original.payload.action_result.progress);
       expect(original.payload.action_result.progress.dependency_versions).toEqual(parallelPumpDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toMatchObject({ last_completed_action: { action: ActionType.Clean, action_id: original.correlation.action_id, event_id: record.event_id }, skip_basis: null });
-      expect(after.device.value.liquid_path.invalidated_by).toEqual(before.device.value.liquid_path.invalidated_by);
-      expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source);
+      expect(after.device.value.liquid_path.invalidated_by).toBeNull();
+      expect(after.device.value.liquid_path.last_source).toBeNull();
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       const bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(original)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes).toEqual(bytes);

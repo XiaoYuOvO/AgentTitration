@@ -3,6 +3,7 @@ import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
 import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
+import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { wholeStepsIn } from "../../../domain/intake-volume.js";
 import { nominalVolumeNl, portionSteps } from "../../../domain/numeric.js";
@@ -18,7 +19,7 @@ function postClean(context: DropwiseBatchContext, clean_node_id: string | null):
   if (context.post_clean_count === 0) { check(clean_node_id === null, Code.InvalidIdentity); return null; }
   const { completed: { progress: parent, transfer, definition, device } } = context;
   check(clean_node_id !== null && validId(clean_node_id).valid && clean_node_id !== parent.node_id && clean_node_id !== transfer.node_id, Code.InvalidIdentity);
-  check(device.value.liquid_path.syringe_contents.value !== null && BigInt(device.value.liquid_path.syringe_contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
+  check(device.value.liquid_path.syringe_contents.value !== null, Code.PreconditionFailed);
   const waste_id = definition.snapshot.actions.post_clean.waste_id;
   try { definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id }); }
   catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
@@ -41,8 +42,12 @@ function nextProgress(context: DropwiseBatchContext, clean_node_id: string | nul
 }
 export function prepareDropwiseBatchFinish(input: DropwiseBatchInput, clean_node_id: string | null): DropwiseTargetPreparation {
   const context = DropwiseBatchContext.create(input), { completed: { task, device } } = context, progress = nextProgress(context, clean_node_id);
+  const residue = progress.clean_progress !== null && device.value.liquid_path.syringe_contents.value?.volume_nl.numerator !== "0";
+  const pause = residue ? { pause_id: progress.clean_progress!.node_id, action_id: progress.action_id,
+    reason: PauseReason.ResidueRemaining, locked: false, required_items: [], reconciliation_id: null,
+    allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] } : null;
   const updated = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),
-    updated_at: context.timestamp, progress } };
+    updated_at: context.timestamp, status: pause ? TaskStatus.Paused : TaskStatus.Running, pause, progress } };
   const checked = validTask(updated); check(checked.valid);
   return immutableCopy({ device_id: device.entity_id, expected_device_version: device.version, now_ms: context.now_ms,
     changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: task.version, replacement: checked.value }] });

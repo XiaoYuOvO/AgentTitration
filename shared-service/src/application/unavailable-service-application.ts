@@ -6,7 +6,7 @@ import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionResult } from "../ports/admission.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 
-export class ReadOnlyServiceApplication implements ServiceApplicationPort {
+export class UnavailableServiceApplication implements ServiceApplicationPort {
   constructor(private readonly service_instance_id: string, private readonly validateIdentity: (principal: Principal) => ApiError | null) {}
   async submit<K extends SubmitOperation>(_operation: K, context: RequestContext, _input: OperationInput<K>): Promise<AdmissionResult<OperationOutput<K>>> {
     const invalid = this.validateIdentity(context.principal);

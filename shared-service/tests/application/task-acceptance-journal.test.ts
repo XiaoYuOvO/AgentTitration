@@ -6,7 +6,7 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { describe, expect, it } from "vitest";
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema, TaskBusinessRecordSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ActionRegistry } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";
@@ -58,7 +58,7 @@ describe("原始等待计划到权威任务日志", () => {
     if (initial === null) throw new Error("受理同步后缺少任务。");
     expect(initial).toEqual(draft.changes[0].replacement);
     expect(initial).not.toBe(draft.changes[0].replacement);
-    const registry = new ActionRegistry();
+    const registry = new ActionDecisionRegistry();
     const runner = new LocalTaskRunner({ initial_task: initial, registry, commits: h.writer, context: () => createActionContext(h.clock.now_ms),
       storage: () => { const status = h.writer.status(); return { writable: status.fault === null, storage_epoch: status.storage_epoch }; } });
     for (const [index, now_ms] of [1000, 1000, 2000, 2000, 4000].entries()) {

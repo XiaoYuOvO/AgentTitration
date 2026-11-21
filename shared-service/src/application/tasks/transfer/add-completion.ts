@@ -23,7 +23,7 @@ function completedDevice(context: AddCompletionContext, event_id: string) {
   const { device, path, parent } = context, version = next(path.version);
   const skip_basis = path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
   const checked = validDevice({ ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
-    liquid_path: { ...path, version, last_completed_action: { action: ActionType.Add, action_id: parent.action_id, event_id }, skip_basis,
+    liquid_path: { ...path, version, ...(parent.clean_progress && { invalidated_by: null, last_source: null }), last_completed_action: { action: ActionType.Add, action_id: parent.action_id, event_id }, skip_basis,
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } });
   check(checked.valid); return checked.value;
 }

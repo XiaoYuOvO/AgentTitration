@@ -254,8 +254,8 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       { onRequest: guard(Capability.TaskManage), schema: { params: TaskGetInputSchema, body: TaskControlHttpSchema } }, async (request, reply) => {
         const { service_instance_id, request_id, expected_task_version } = request.body;
         const application = options.application;
-        if (!application.controlWait) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "等待任务控制不可用。"));
-        const result = await application.controlWait(operation, { service_instance_id, request_id, principal: principal(request) },
+        if (!application.controlTask) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "等待任务控制不可用。"));
+        const result = await application.controlTask(operation, { service_instance_id, request_id, principal: principal(request) },
           { task_id: request.params.task_id, expected_task_version });
         if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
         return send(ApiWriteResponseSchema, reply, 202, {
@@ -275,7 +275,7 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       const application = options.application;
       const result = "pause_id" in input
         ? await application.resumeTitration?.(context, { task_id, ...input })
-        : await application.controlWait?.(TaskCommitOperation.Resume, context, { task_id, ...input });
+        : await application.controlTask?.(TaskCommitOperation.Resume, context, { task_id, ...input });
       return result ? controlResponse(request, reply, request_id, result)
         : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "任务恢复不可用。"));
     });

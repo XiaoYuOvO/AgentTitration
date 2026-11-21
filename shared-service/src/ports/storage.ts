@@ -23,6 +23,9 @@ export interface BusinessCommitPort<
 }
 export interface SimulationBusinessPort extends BusinessCommitPort<SimulationBusinessEntity, SimulationBusinessPayload> {
   commitFromCurrent?(build: () => BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>): Promise<CommitResult>;
+  peekTask?(task_id: string): SimulationTaskEntity | null;
+  peekDevice?(device_id: string): SimulationDeviceEntity | null;
+  peekInventory?(source_id: string): SimulationInventoryEntity | null;
   readTask(task_id: string): SimulationTaskEntity | null;
   readDevice(device_id: string): SimulationDeviceEntity | null;
   readInventory(source_id: string): SimulationInventoryEntity | null;

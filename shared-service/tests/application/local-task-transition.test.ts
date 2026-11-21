@@ -13,7 +13,7 @@ import type { SimulationTask, SimulationTaskEntity } from "../../../contracts/sr
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { ActionRegistry } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
 import { LocalTaskTransitionError, transitionLocalTask } from "../../src/application/tasks/actions/local-task-transition.js";
@@ -24,8 +24,8 @@ const advance = { kind: TaskCommitOperation.Advance, node_id: waitIdentity.node_
 const pause = (expected_task_version: number): LocalTaskOperation => ({ kind: TaskCommitOperation.Pause, expected_task_version, pause_id: fixtureId(301) });
 const validateTask = createValidator(SimulationTaskEntitySchema);
 const validateResult = createValidator(ActionResultSchema);
-function registry(): ActionRegistry {
-  return new ActionRegistry();
+function registry(): ActionDecisionRegistry {
+  return new ActionDecisionRegistry();
 }
 function contextWith(value: Partial<SimulationTask> = {}, now_ms = 1000, version = 1): ActionContext {
   const context = createActionContext(now_ms);
@@ -284,7 +284,7 @@ describe("本地等待任务转换候选", () => {
       }
     }
     for (const command of [new WrongIdentity(), new WrongDeadline()]) {
-      const actions = new ActionRegistry({ [ActionType.Wait]: command, [ActionType.Uv]: new UvAction() });
+      const actions = new ActionDecisionRegistry({ [ActionType.Wait]: command, [ActionType.Uv]: new UvAction() });
       expectCode(contextWith(), advance, LocalTaskTransitionErrorCode.InvalidDecision, actions);
     }
   });

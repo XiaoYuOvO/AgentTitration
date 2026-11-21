@@ -13,7 +13,7 @@ import type { ActionContext, SavedActionFact } from "../../src/application/actio
 import { UvAction } from "../../src/application/actions/uv-action.js";
 import { UvActionContext, UvCompletionContext, UvInspectContext } from "../../src/application/actions/uv-context.js";
 import { WaitAction } from "../../src/application/actions/wait-action.js";
-import { ActionRegistry } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
 import { LocalTaskContext, WaitAdvanceContext } from "../../src/application/tasks/actions/local-task-context.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId, waitAction, waitIdentity } from "../fixtures/action-context.js";
@@ -98,7 +98,7 @@ describe("受控执行上下文边界", () => {
       override initialProgress(): WaitProgress { return { ...progress, node_id: fixtureId(999) }; }
     }
     const local = LocalTaskContext.create(context, { kind: TaskCommitOperation.Advance, node_id: identity.node_id }, definition);
-    const registry = new ActionRegistry({ [ActionType.Wait]: new BrokenInitialWait(), [ActionType.Uv]: new UvAction() });
+    const registry = new ActionDecisionRegistry({ [ActionType.Wait]: new BrokenInitialWait(), [ActionType.Uv]: new UvAction() });
     expect(() => WaitAdvanceContext.create(local, registry, identity.node_id))
       .toThrowError(expect.objectContaining({ code: "INVALID_DECISION" }));
   });

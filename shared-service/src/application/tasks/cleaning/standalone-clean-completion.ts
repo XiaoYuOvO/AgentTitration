@@ -19,7 +19,7 @@ export function completeStandaloneCleanTaskCommit(input: StandaloneCleanCompleti
   const { before: { task, device, progress: parent, definition }, path, timestamp } = StandaloneCleanCompletionContext.create(input);
   check([identity.commit_id, identity.operation_id, identity.completion_event_id].every(value => validId(value).valid));
   const completedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
-    liquid_path: { ...path, version: next(path.version), last_completed_action: { action: ActionType.Clean, action_id: parent.action_id, event_id: identity.completion_event_id },
+    liquid_path: { ...path, invalidated_by: null, last_source: null, version: next(path.version), last_completed_action: { action: ActionType.Clean, action_id: parent.action_id, event_id: identity.completion_event_id },
       skip_basis: null, evidence_ids: [...new Set([...path.evidence_ids, identity.completion_event_id])] } } };
   const progress = { ...parent, completed: true, node_index: next(parent.node_index), dependency_versions: parallelPumpDependencyVersions(completedDevice, parent.dependency_versions.sources) };
   const action_result = { schema_version: 1, completed_at: timestamp, progress, evidence_ids: [identity.completion_event_id] };

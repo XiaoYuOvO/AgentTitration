@@ -78,8 +78,8 @@ class ShakePositionPolicy extends PositionExecutionPolicy<ActionType.Shake> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Shake>): boolean {
     const value = task.value, progress = value.progress;
     if (value.task_version !== request.expected_task_version) return false;
-    if (value.status === TaskStatus.Accepted) return value.progress === null && value.action_index === 0
-      && value.plan.move_list[0]?.action === ActionType.Shake && value.action_ids[0] === request.identity.action_id && request.identity.action_index === 0;
+    if (!progress) return (value.status === TaskStatus.Accepted || value.status === TaskStatus.Running)
+      && value.plan.move_list[value.action_index]?.action === ActionType.Shake && value.action_ids[value.action_index] === request.identity.action_id && request.identity.action_index === value.action_index;
     return progress?.action === ActionType.Shake && !progress.completed
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.node_id === request.identity.node_id;
@@ -103,8 +103,8 @@ class StandaloneCleanPositionPolicy extends PositionExecutionPolicy<ActionType.C
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
     const value = task.value, progress = value.progress;
     if (value.task_version !== request.expected_task_version) return false;
-    if (value.status === TaskStatus.Accepted) return progress === null && value.action_index === 0
-      && value.plan.move_list[0]?.action === ActionType.Clean && value.action_ids[0] === request.identity.action_id && request.identity.action_index === 0;
+    if (!progress) return (value.status === TaskStatus.Accepted || value.status === TaskStatus.Running)
+      && value.plan.move_list[value.action_index]?.action === ActionType.Clean && value.action_ids[value.action_index] === request.identity.action_id && request.identity.action_index === value.action_index;
     return progress?.action === ActionType.Clean && !progress.completed
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id
       && (progress.stage === CleanStage.Inspect || progress.stage === CleanStage.Lift || progress.stage === CleanStage.Waste || progress.stage === CleanStage.Lower);

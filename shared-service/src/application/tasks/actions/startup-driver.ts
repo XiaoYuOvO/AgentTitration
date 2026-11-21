@@ -46,7 +46,7 @@ export class StartupDriver {
     this.ready(session); this.stage = StartupStage.Inspect;
     if (context.needsArm) {
       this.stage = StartupStage.Arm;
-      const result = await this.prepareArm(context, session, waitForControl);
+      const result = await this.executeArm(context, session, waitForControl);
       if (!(result instanceof StartupDriverContext)) return result;
       context = result;
     }
@@ -56,7 +56,7 @@ export class StartupDriver {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal && gate.storage_epoch === session.epoch, Code.StorageEpochChanged);
     check(this.options.device.snapshot().communication_generation === session.generation, Code.CommunicationGenerationChanged);
   }
-  private async prepareArm(context: StartupDriverContext, session: Session, waitForControl?: WaitForControl): Promise<StartupDriverContext | StartupDriverResult> {
+  private async executeArm(context: StartupDriverContext, session: Session, waitForControl?: WaitForControl): Promise<StartupDriverContext | StartupDriverResult> {
     this.ready(session); const id = this.options.next_id;
     const result = await this.arm.execute({ ...session.request, expected_task_version: context.task.value.task_version,
       arm_node_id: id(), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() });

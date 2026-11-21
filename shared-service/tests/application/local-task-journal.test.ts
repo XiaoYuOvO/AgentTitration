@@ -11,7 +11,7 @@ import type { SimulationTaskEntity } from "../../../contracts/src/simulation-tas
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema, TaskBusinessRecordSchema } from "../../../contracts/src/task-commit.js";
 import type { TaskAcceptedPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ActionRegistry } from "../../src/application/actions/action-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskRequest } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskOperation } from "../../src/application/tasks/actions/local-task-transition.js";
@@ -53,7 +53,7 @@ async function setup() {
   expect((await writer.commit(accepted)).status).toBe("durable");
   const saved = writer.readTask(initial.entity_id);
   if (saved === null) throw new Error("受理刷盘后缺少任务实体。");
-  const registry = new ActionRegistry();
+  const registry = new ActionDecisionRegistry();
   const runner = new LocalTaskRunner({ initial_task: saved, registry, commits: writer, context: () => createActionContext(clock.now_ms),
     storage: () => { const status = writer.status(); return { writable: status.fault === null, storage_epoch: status.storage_epoch }; } });
   return { files, writer, runner, codec, clock, initial };
@@ -130,7 +130,7 @@ describe("真实日志写入器与等待任务调用路径", () => {
     expect(await first).toMatchObject({ status: "blocked", code: "STORAGE_FAULT", fault: { write_outcome: "uncertain", storage_epoch: 2 } });
     expect((await queued).status).toBe("blocked");
     expect(h.writer.readTask(h.initial.entity_id)).toEqual(before);
-    expect(h.runner.status()).toMatchObject({ task: before, frozen: true });
+    expect(h.runner.status()).toMatchObject({ task: before, blocked: true });
     expect(h.writer.status()).toMatchObject({ storage_epoch: 2, last_durable_boundary: { record_seq: 1 }, fault: { phase: "sync" } });
     expect(records(h.files, h.codec)).toHaveLength(2);
     h.files.syncFault = null;

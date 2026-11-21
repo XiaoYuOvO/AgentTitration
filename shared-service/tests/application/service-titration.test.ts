@@ -68,9 +68,9 @@ async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEn
   expect(task.value.pause).toMatchObject({ reason: PauseReason.BudgetExhausted, locked: false });
   const call = { ...request, request_id: randomUUID() };
   const input = { task_id: task.entity_id, expected_task_version: task.value.task_version };
-  const result = await app.controlWait(TaskCommitOperation.Cancel, call, input);
+  const result = await app.controlTask(TaskCommitOperation.Cancel, call, input);
   expect(result).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Succeeded, result: { status: TaskStatus.Cancelled } } });
-  expect(await app.controlWait(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
+  expect(await app.controlTask(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
 it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单滴定并释放实验名额，预算管理方式 %s", async mode => {

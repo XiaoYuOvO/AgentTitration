@@ -62,7 +62,9 @@ class DispenseHandler extends Handler {
     const parent = current.parent; check(parent !== null);
     const clean_node_id = current.postCleanCount > 0 && parent.delivered_steps === parent.total_steps ? runtime.options.next_id() : null;
     const draft = prepareDropwiseBatchFinishCommit(runtime.input(current), { ...runtime.identity(session), transfer_node_id: transfer.node_id, clean_node_id });
-    await runtime.publish(current, session, draft); return next(runtime.read(session));
+    const published = await runtime.publish(current, session, draft);
+    return published.task.value.status === TaskStatus.Paused
+      ? { continue: false, result: { status: Status.BoundaryPaused, task: published.task } } : next(runtime.read(session));
   }
 }
 class IntervalHandler extends Handler {

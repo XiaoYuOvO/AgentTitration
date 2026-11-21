@@ -76,6 +76,23 @@ function validTransition(context: ActionContext, transition: UvEffectTransition)
 }
 
 describe("单 UV 任务纯预留与成功结算", () => {
+  it("紫外动作按当前下标分配和结算预算，并仅在末条关闭任务", () => {
+    const base = acceptedContext(), value = base.task.value, uv = value.plan.move_list[0]!;
+    const action_ids = [identity.action_id, fixtureId(501), fixtureId(502)];
+    const budgets = [value.budgets[0]!, { ...value.budgets[0]!, action_index: 2, action_id: action_ids[2]! }];
+    const task = { ...base.task, value: { ...value, action_ids, budgets,
+      plan: { ...value.plan, move_list: [uv, { action: ActionType.Wait, seconds: 1 }, uv] } } } as const;
+    const first = reservedContext({ ...base, task }, reserveUvTask({ ...base, task }, identity));
+    expect(first.task.value.budgets.map(budget => budget.reserved_steps)).toEqual(["500", "0"]);
+    const handoff = settleUvTask(first, dispatch, savedObservation()).changes[0].replacement;
+    expect(handoff.value).toMatchObject({ status: TaskStatus.Running, action_index: 1, progress: null, finished_at: null });
+    const afterWait = { ...base, task: { ...handoff, value: { ...handoff.value, action_index: 2 } } };
+    const last = reservedContext(afterWait, reserveUvTask(afterWait, { ...identity, action_index: 2, action_id: action_ids[2]! }));
+    const done = settleUvTask(last, dispatch, savedObservation()).changes[0].replacement;
+    expect(done.value.status).toBe(TaskStatus.Succeeded);
+    expect(done.value.budgets.map(budget => [budget.used_steps, budget.reserved_steps])).toEqual([["500", "0"], ["500", "0"]]);
+  });
+
   it("发送前复核与派发保持同一同步段", async () => {
     let state = acceptedContext(), snapshots = 0, observedGeneration = generation;
     const events: string[] = [];

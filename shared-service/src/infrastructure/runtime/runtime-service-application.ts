@@ -6,7 +6,7 @@ import type { ServiceSnapshot } from "../../../../contracts/src/service-requests
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
 import { storageDiagnostics } from "./storage-fault-diagnostics.js";
-import { ReadOnlyServiceApplication } from "../../application/read-only-service-application.js";
+import { UnavailableServiceApplication } from "../../application/unavailable-service-application.js";
 import type { ServiceApplicationPort } from "../../ports/requests.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import type { VisionSocket } from "../../service/vision-socket.js";
@@ -37,10 +37,10 @@ export class RuntimeApplicationStartupError extends Error {
 }
 export class ReadOnlyApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.ReadOnly;
-  override readonly application: ReadOnlyServiceApplication;
+  override readonly application: UnavailableServiceApplication;
   constructor(private readonly context: RuntimeApplicationContext, private readonly reason: RuntimeStartupBlockReason, recovery_error: FailedRuntimeRecovery | null = null) {
     super(context.authority, recovery_error);
-    this.application = new ReadOnlyServiceApplication(context.service_instance_id, principal => this.authority.validateCurrentIdentity(principal));
+    this.application = new UnavailableServiceApplication(context.service_instance_id, principal => this.authority.validateCurrentIdentity(principal));
   }
   override snapshot(): ServiceSnapshot {
     return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: this.startup_status, startup_blocked: this.reason,

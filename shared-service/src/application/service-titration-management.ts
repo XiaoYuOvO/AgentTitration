@@ -61,7 +61,7 @@ export class ServiceTitrationManagement {
       return this.admitLaunch(context, TitrationManagementOperation.ReviseBudget, { ...request, resume_after_revision }, (task, driver) => {
         const identity = { ...authority(context, uuid()), commit_id: uuid(), dose_epoch: uuid(), new_pause_id: uuid(), now_ms: clock.now() };
         titrationResumeState(previewAtomicBudgetRevision({ task, device: this.options.context(task).device }, request, identity));
-        return (signal, authorize) => driver.prepareAtomicRevision(request, identity, signal, authorize);
+        return (signal, authorize) => driver.reviseAndResume(request, identity, signal, authorize);
       });
     }
     return this.admit(context, TitrationManagementOperation.ReviseBudget, request, task => {
@@ -85,7 +85,7 @@ export class ServiceTitrationManagement {
     return this.admitLaunch(context, TitrationManagementOperation.Resume, request, (task, driver) => {
       titrationResumeState({ task, device: this.options.context(task).device });
       const identity: ResumeVisionWindowIdentity = { ...authority(context, uuid()), commit_id: uuid(), dose_epoch: uuid(), now_ms: clock.now(), input: request };
-      return (signal, authorize) => driver.prepareResume(identity, signal, authorize);
+      return (signal, authorize) => driver.resume(identity, signal, authorize);
     });
   }
 

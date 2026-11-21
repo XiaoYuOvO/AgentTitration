@@ -36,7 +36,7 @@ function draftFor(ready: VisionReady): VisionReadyObservationDraft {
 function matchesEntities(entities: Entities, ready: VisionReady, service_instance_id: string): boolean {
   const binding = ready.binding, task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-  const context = TitrationVisionContext.create({ task, device });
+  const context = TitrationVisionContext.forDelivery({ task, device });
   return sameValue(binding, context.binding(service_instance_id, binding.binding_id, binding.connection_id));
 }
 export type ReadRefillWindowBasis = (request_id: string, operation_id: string) => Readonly<{ refill: SavedTitrationRefill; valve: SavedRefillValve }> | null;

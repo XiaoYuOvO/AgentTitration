@@ -1,3 +1,4 @@
+import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
 import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import { QueryStatus, ServiceCapability, ServiceOperation, SupportedPlan } from "../../../contracts/src/service-requests.js";
@@ -19,7 +20,7 @@ import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUni
 import { prepareShakeTaskControl, shakeActiveHalf, shakeIdleDwell, shakePausedHalf } from "./tasks/actions/shake-task-control.js";
 import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl } from "./tasks/cleaning/standalone-clean-task-control.js";
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/transfer/add-clean-task-control.js";
-import { dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/transfer/dropwise-clean-task-control.js";
+import { dropwiseResiduePause, dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/transfer/dropwise-clean-task-control.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/actions/startup-task-control.js";
 import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -40,7 +41,7 @@ import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { TaskLogQueryPort } from "../ports/task-logs.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/action-command.js";
-import { resolveServiceTaskDriver } from "./service-task-drivers.js";
+import { ActionRegistry } from "./actions/action-registry.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
@@ -117,7 +118,7 @@ export type ServiceApplicationOptions = Readonly<{
   add_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<AddDriver, "execute">;
   dropwise_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<DropwiseDriver, "execute">;
   start_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StartupDriver, "execute">;
-  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "prepareResume" | "prepareAtomicRevision" | "continueResumed">;
+  titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "resume" | "reviseAndResume" | "continueResumed">;
   next_titration_control_signal?: () => AbortSignal;
   shutdown_signal?: AbortSignal;
   shutdown?: Readonly<{ check: () => ApiError | null; closeAdmission: () => void }>;
@@ -297,8 +298,12 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly serial: SerialCoordinator = { run: <T>(operation: () => T | Promise<T>): Promise<T> => {
     const result = this.tail.then(operation); this.tail = result.then(() => {}, () => {}); return result;
   } };
-  private readonly commits: SimulationBusinessPort;
-  private active: string | null;
+  private readonly publishedStore: SimulationBusinessPort;
+  private taskInstance: Readonly<{ definition: ValidatedTaskDefinition; task: SimulationTaskEntity }> | undefined;
+  get supportedActions(): readonly ActionType[] { return this.actionRegistry.supportedActions; }
+  private readonly actionRegistry: ActionRegistry;
+  private readonly serializedStore: SimulationBusinessPort;
+  private activeTaskId: string | null;
   private wait: Readonly<{ task_id: string; runner: ServiceWaitRun }> | null = null;
   private deviceControlWake = new AbortController();
   private titrationControlWake = new AbortController();
@@ -312,17 +317,21 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
-    this.options = { ...options, supported_plans: Object.freeze([...(options.supported_plans ?? [SupportedPlan.AllWait, SupportedPlan.SingleUv])]),
+    const store = this.publishedStore = options.store;
+    this.options = { ...options, store: { readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? store.peekDevice(id) : store.readDevice(id),
+      readInventory: id => store.peekInventory ? store.peekInventory(id) : store.readInventory(id), commit: draft => store.commit(draft),
+      ...(store.commitFromCurrent && { commitFromCurrent: build => store.commitFromCurrent!(build) }) },
       wait_for_device_control: task => this.waitDeviceControl(task),
       device_control_signal: task => this.deviceControlSignal(task),
       next_titration_control_signal: () => (this.titrationControlWake = new AbortController()).signal };
-    this.active = options.initial_active_task_id;
+    this.actionRegistry = new ActionRegistry(this.options);
+    this.activeTaskId = options.initial_active_task_id;
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task, principal) => this.view(task, principal)),
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
-      [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.active),
+      [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.activeTaskId),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
       [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),
       [ServiceOperation.VisionProjectPreview]: new VisionProjectPreviewQuery(this.options),
@@ -331,26 +340,36 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.ReconciliationsList]: new ReconciliationListQuery(this.options),
       [ServiceOperation.ReconciliationGet]: new ReconciliationGetQuery(this.options),
     });
-    if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
-    this.commits = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
+    if (this.activeTaskId !== null) this.blocked.set(this.activeTaskId, ServiceBlockedCode.RecoveryRequired);
+    this.serializedStore = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
       commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
       for (const { task_id } of resolved.tasks) this.blocked.delete(task_id);
-      if (resolved.tasks.some(({ task_id }) => task_id === this.active)) {
-        this.active = this.options.occupied_task_ids?.()[0] ?? null;
-        if (this.active !== null) this.blocked.set(this.active, ServiceBlockedCode.RecoveryRequired);
+      if (resolved.tasks.some(({ task_id }) => task_id === this.activeTaskId)) {
+        this.activeTaskId = this.options.occupied_task_ids?.()[0] ?? null;
+        if (this.activeTaskId !== null) this.blocked.set(this.activeTaskId, ServiceBlockedCode.RecoveryRequired);
       }
     });
-    this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.commits,
-      task_id => this.active === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
+    this.titrationManagement = new ServiceTitrationManagement(this.options, this.serial, this.serializedStore,
+      task_id => this.activeTaskId === task_id && this.blocked.get(task_id) === ServiceTitrationTaskCode.TaskPaused,
       (driver, ready, signal) => {
         const task_id = ready.task.entity_id;
         this.blocked.delete(task_id);
         this.track(task_id, async () => titrationTaskOutcome(await driver.continueResumed(ready, signal)));
       });
+  }
+  private readPublishedTask(store: SimulationBusinessPort, id: string): SimulationTaskEntity | null {
+    const entity = store.peekTask ? store.peekTask(id) : store.readTask(id);
+    if (entity === null || id !== this.activeTaskId) return entity;
+    const previous = this.taskInstance?.definition.task_id === id ? this.taskInstance : undefined;
+    if (previous?.task.version === entity.version) return previous.task;
+    const captured = ValidatedTaskDefinition.capturePublished(entity, previous?.definition);
+    if (!captured) throw new Error("任务发布版本与受理定义不一致。");
+    this.taskInstance = captured;
+    return captured.task;
   }
   reviseTitrationBudget(context: RequestContext, input: TitrationBudgetManagementInput) {
     return this.titrationManagement.revise(context, input);
@@ -386,8 +405,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     }, {
       validateCurrentIdentity: principal => principal.purpose === ClientPurpose.Management ? this.options.validateCurrentIdentity(principal)
         : error(ApiErrorCode.PermissionDenied, "当前用途不能请求停机。"),
-      check: () => this.active !== null
-        ? error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.active }) : shutdown.check(),
+      check: () => this.activeTaskId !== null
+        ? error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.activeTaskId }) : shutdown.check(),
       execute: async () => {
         shutdown.closeAdmission();
         return { status: RequestStatus.Succeeded, task_id: null, result: { status: RequestStatus.Accepted }, error: null };
@@ -395,7 +414,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     }));
   }
 
-  controlWait(operation: TaskControlOperation, context: RequestContext, input: TaskControlInput): Promise<AdmissionResult<TaskControlView>> {
+  controlTask(operation: TaskControlOperation, context: RequestContext, input: TaskControlInput): Promise<AdmissionResult<TaskControlView>> {
     const checked = validateWaitControl(input);
     if (!checked.valid || !validateWaitOperation(operation).valid) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "任务管理请求无效。")));
     const task_id = checked.value.task_id.toLowerCase(), normalized = { ...checked.value, task_id };
@@ -405,7 +424,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       check: () => {
         const task = this.options.store.readTask(task_id);
         if (task === null) return error(ApiErrorCode.TaskNotFound, "任务不存在。");
-        if (this.active !== task_id || !this.taskControlAvailable(task, operation)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
+        if (this.activeTaskId !== task_id || !this.taskControlAvailable(task, operation)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         try {
           const authority = { operation_id: this.options.uuid(), purpose: context.principal.purpose, session_id: context.principal.session_id,
@@ -423,8 +442,8 @@ export class ServiceApplication implements ServiceApplicationPort {
         if (published === null) return { status: RequestStatus.Unknown, task_id, result: null,
           error: error(ApiErrorCode.StorageUnavailable, "任务管理结果尚未确认。") };
         const { task_version, plan_revision, progress_seq, status } = published.value;
-        if (terminal(published) && this.active === task_id && this.titrationClosing !== task_id) {
-          this.active = null;
+        if (terminal(published) && this.activeTaskId === task_id && this.titrationClosing !== task_id) {
+          this.activeTaskId = null;
           this.blocked.delete(task_id);
         }
         return { status: RequestStatus.Succeeded, task_id, result: { task_id, task_version, plan_revision, progress_seq, status }, error: null };
@@ -462,6 +481,10 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation, nextId);
+    if (kind === TaskCommitOperation.Resume && dropwiseResiduePause(task)) {
+      const { liquid_path, unresolved_effects } = this.options.context(task).device.value;
+      if (unresolved_effects.length || liquid_path.syringe_contents.value?.volume_nl.numerator !== "0") return null;
+    }
     if (hasDeviceBoundaryControl(action)) {
       const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
       if (unit ? !this.options.hasTaskUnitRegistration?.(task)
@@ -543,7 +566,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (checked.value.mock === false) return rejected(error(ApiErrorCode.UnsupportedMode, "当前入口只执行模拟任务。"));
     const submitted_plan: Plan = { move_list: checked.value.move_list,
       ...(checked.value.initial_volumes_ml === undefined ? {} : { initial_volumes_ml: checked.value.initial_volumes_ml }) };
-    const fixed_plan = fillPlanDefaults(submitted_plan), driver = resolveServiceTaskDriver(fixed_plan, this.options.supported_plans);
+    const fixed_plan = fillPlanDefaults(submitted_plan), driver = this.actionRegistry.supports(fixed_plan) ? this.actionRegistry : undefined;
     if (driver === undefined) {
       return rejected(error(ApiErrorCode.UnsupportedAction, "当前计划不在本实例支持范围内。"));
     }
@@ -553,8 +576,8 @@ export class ServiceApplication implements ServiceApplicationPort {
       validateCurrentIdentity: (principal) => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal),
       check: () => {
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
-        if (this.active !== null) return error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.active });
-        try { prepared = driver.prepare(this.options, context, submitted_plan); return null; }
+        if (this.activeTaskId !== null) return error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.activeTaskId });
+        try { prepared = driver.prepare(context, submitted_plan); return null; }
         catch (failure) {
           if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
           if (failure instanceof UvTransitionError) return error(uvApiErrors[failure.code], "UV执行前置条件未满足。", failure.pause ?? null);
@@ -573,15 +596,16 @@ export class ServiceApplication implements ServiceApplicationPort {
       execute: async (): Promise<AdmissionExecution<TaskAcceptedView>> => {
         if (prepared === null) throw new Error("受理候选缺失。");
         const task = prepared.draft.changes[0].replacement, task_id = task.entity_id, gate = this.options.storage();
-        this.active = task_id;
+        this.activeTaskId = task_id;
         let committed;
         try { committed = await this.options.store.commit(prepared.draft); }
         catch { return this.unknownAcceptance(task_id, ServiceBlockedCode.CommitOutcomeUnknown); }
         if (committed.status !== WriteStatus.Durable && committed.status !== WriteStatus.AlreadyCommitted) return this.unknownAcceptance(task_id, ServiceBlockedCode.AcceptNotDurable);
-        const after = this.options.storage(), persisted = this.options.store.readTask(task_id);
+        const after = this.options.storage(), persisted = this.publishedStore.peekTask ? this.publishedStore.peekTask(task_id) : this.publishedStore.readTask(task_id);
         if (!after.writable || after.storage_epoch !== gate.storage_epoch || committed.receipt.storage_epoch !== gate.storage_epoch
           || (committed.status === WriteStatus.AlreadyCommitted && committed.commit_id !== prepared.draft.commit_id)
           || persisted?.version !== 1 || persisted.value.status !== TaskStatus.Accepted) return this.unknownAcceptance(task_id, ServiceBlockedCode.AcceptPublicationUnavailable);
+        this.taskInstance = { definition: prepared.definition, task: prepared.draft.changes[0].replacement };
         if (prepared.wait) this.wait = { task_id, runner: prepared.wait };
         launch = prepared;
         return { status: RequestStatus.Succeeded, task_id, result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1,
@@ -597,10 +621,10 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private start(prepared: PreparedServiceTask): void {
     const task_id = prepared.draft.changes[0].entity_id;
-    this.track(task_id, () => prepared.drive(this.commits, this.serial, runner => this.bindWaitStep(task_id, runner)));
+    this.track(task_id, () => prepared.drive(this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)));
   }
   private bindWaitStep(task_id: string, runner: ServiceWaitRun | null): void {
-    if (runner !== null && this.active === task_id) this.wait = { task_id, runner };
+    if (runner !== null && this.activeTaskId === task_id) this.wait = { task_id, runner };
     else if (this.wait?.task_id === task_id) this.wait = null;
   }
   private track(task_id: string, drive: () => Promise<ServiceTaskFailureCode | null>): void {
@@ -609,7 +633,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       if (this.wait?.task_id === task_id) this.wait = null;
       const closedWindow = this.titrationClosing === task_id;
       if (closedWindow) this.titrationClosing = null;
-      if ((code === null || closedWindow) && task && terminal(task)) { if (this.active === task_id) this.active = null; this.blocked.delete(task_id); }
+      if ((code === null || closedWindow) && task && terminal(task)) { if (this.activeTaskId === task_id) this.activeTaskId = null; this.blocked.delete(task_id); }
       else if (code !== null || task?.value.status !== TaskStatus.Paused) this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
     })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);
@@ -621,7 +645,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     if ((pause?.locked || status === TaskStatus.Interrupted) && this.options.reconciliation_writable?.()
       && !this.options.authorize(principal, ServiceCapability.ReconciliationSubmit)
       && this.options.reconciliation?.()?.tasks.some(entry => entry.task_id === task_id)) operations.push(TaskAllowedOperation.Reconcile);
-    if (this.active !== task_id || !this.options.storage().writable || principal.purpose === ClientPurpose.Vision
+    if (this.activeTaskId !== task_id || !this.options.storage().writable || principal.purpose === ClientPurpose.Vision
       || this.options.authorize(principal, ServiceCapability.TaskManage)) return operations;
     operations.push(...this.availableControls(task, principal));
     const titration = this.availableTitrationControl(task);

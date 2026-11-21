@@ -4,7 +4,8 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { SavedVisionReady } from "../../../../../contracts/src/vision-ready-observation.js";
 import { VisionContextOperation, InitialVisionWindowDraftSchema, visionWindowSettlementKey } from "../../../../../contracts/src/vision-window-commit.js";
 import type { InitialVisionWindowDraft, VisionWindowIdentity } from "../../../../../contracts/src/vision-window-commit.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { sameVisionScope } from "../../../domain/vision-binding.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { TitrationVisionContext, TitrationVisionErrorCode as Code, requireVision } from "../../actions/titration-vision-context.js";
 import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
 
@@ -12,8 +13,11 @@ const validCommit = createValidator(InitialVisionWindowDraftSchema);
 function next(value: number): number { requireVision(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
 export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowDraft {
   requireVision(input.task.value.status === TaskStatus.Running);
-  const context = TitrationVisionContext.create(input), ready = saved.ready, binding = ready.binding;
-  requireVision(ready.camera_ready && ready.model_ready && sameValue(binding, context.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), Code.InvalidState);
+  const context = TitrationVisionContext.create(input), ready = saved.ready, origin = ready.binding;
+  const binding = context.binding(origin.service_instance_id, origin.binding_id, origin.connection_id);
+  requireVision(ready.camera_ready && ready.model_ready && sameVisionScope(binding, origin) && origin.task_version <= binding.task_version
+    && (origin.task_version === binding.task_version ? origin.progress_seq === binding.progress_seq && origin.device_version === binding.device_version
+      : origin.progress_seq < binding.progress_seq && origin.device_version < binding.device_version), Code.InvalidState);
   const date = new Date(Math.max(identity.now_ms, Date.parse(context.task.value.updated_at))); requireVision(Number.isFinite(date.getTime()), Code.InvalidInput);
   const task = context.task, replacement = { ...task, version: next(task.version), value: { ...task.value,
     task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq), updated_at: date.toISOString(),

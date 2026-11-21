@@ -1,3 +1,5 @@
+import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
+import { sameVisionScope } from "../../../domain/vision-binding.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { VisionReadySchema } from "../../../../../contracts/src/vision-session.js";
@@ -40,7 +42,7 @@ export class TitrationVisionSession {
         return existing.promise;
       }
       const current = this.#options.read(request.task_id); requireVision(current !== null);
-      const context = TitrationVisionContext.create(current), parent = context.progress;
+      const context = TitrationVisionContext.forDelivery(current), parent = context.progress;
       requireVision(validId(request.binding_id).valid && request.task_id === context.task.entity_id
         && request.expected_task_version === context.task.value.task_version && request.identity.action_id === parent.action_id
         && request.identity.action_index === parent.action_index && request.identity.node_id === parent.node_id
@@ -77,7 +79,15 @@ export class TitrationVisionSession {
   }
   #unchanged(session: Session): void {
     const current = this.#options.read(session.request.task_id);
-    requireVision(current !== null && sameValue(current.task, session.context.task) && sameValue(current.device, session.context.device), Code.StaleContext);
+    requireVision(current !== null, Code.StaleContext);
+    if (session.phase === VisionSessionPhase.Ready && session.context.progress.stage !== TitrationStage.Vision
+      && current.task.value.progress?.stage === TitrationStage.Vision && session.binding) {
+      const mechanical = TitrationVisionContext.create(current), binding = session.binding;
+      requireVision(current.device.value.communication_generation === session.context.device.value.communication_generation
+        && sameVisionScope(binding, mechanical.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), Code.StaleContext);
+      return;
+    }
+    requireVision(sameValue(current.task, session.context.task) && sameValue(current.device, session.context.device), Code.StaleContext);
   }
   #owned(session: Session): void {
     const binding = session.binding;

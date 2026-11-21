@@ -8,6 +8,6 @@ export function activeDrugPosition(operation: NativeOperation, stage: TransferSt
   return positioning && (stage === TransferStage.Lift || stage === TransferStage.Lower) || liftingAfter && stage === TransferStage.LiftAfter;
 }
 
-export function pausedDrugPosition(transfer: TransferProgress): boolean {
+export function isPausableTransferStage(transfer: TransferProgress): boolean {
   return transfer.stage === TransferStage.Move || transfer.stage === TransferStage.Lower || transfer.stage === TransferStage.Valve;
 }

@@ -1,11 +1,10 @@
-import { SupportedPlan } from "../../../contracts/src/service-requests.js";
+import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { UvExecutionStatus } from "./tasks/actions/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/actions/uv-task-types.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
-import type { DeepReadonly } from "../../../contracts/src/common.js";
 import type { RequestContext } from "../../../contracts/src/runtime.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { SerialCoordinator } from "../ports/admission.js";
@@ -48,8 +47,8 @@ import { TitrationRunStatus } from "./tasks/titration/titration-run-driver.js";
 import type { TitrationRunResult } from "./tasks/titration/titration-run-driver.js";
 import { TitrationStartStatus } from "./tasks/titration/titration-start-driver.js";
 
-type PreparedTaskData = Readonly<{
-  draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
+export type PreparedTaskData = Readonly<{
+  definition: ValidatedTaskDefinition; draft: ReturnType<typeof buildResourceTaskAcceptance>; node_ids: readonly string[];
 }>;
 export enum ServiceAddTaskCode { TaskPaused = "task_paused" }
 export enum ServiceCleanTaskCode { CompletionNotDurable = "clean_completion_not_durable" }
@@ -60,50 +59,52 @@ export function titrationTaskOutcome(result: TitrationRunResult) {
   if ("code" in result) return result.code;
   if (result.status === TitrationFinishStatus.Completed || result.status === TitrationStartStatus.Cancelled
     || result.status === TitrationFinishStatus.Cancelled
-    || (result.status === TitrationRunStatus.Controlled && result.task_status === TaskStatus.Cancelled)) return null;
+    || (result.status === TitrationRunStatus.ControlInterrupted && result.task_status === TaskStatus.Cancelled)) return null;
   return ServiceTitrationTaskCode.TaskPaused;
 }
 type TitrationFailure = Extract<TitrationRunResult, { status: TitrationStartStatus.Rejected | TitrationStartStatus.Blocked
   | TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked | TitrationFinishStatus.Blocked | TitrationRunStatus.Blocked }>;
 export type ServiceTaskFailureCode = ServiceSequenceCode | TitrationFailure["code"] | ServiceTitrationTaskCode | LocalTaskFailureCode | UvExecutionFailureCode | WaterExecutionFailureCode | AddExecutionFailure | ServiceAddTaskCode | ShakeDriverFailure | CleanDriverFailure | ServiceCleanTaskCode | DropwiseExecutionFailure | ServiceDropwiseTaskCode | StartupDriverFailure | ServiceStartTaskCode;
 type BindWaitStep = (runner: ServiceWaitRun | null) => void;
-type SequenceStep = (store: SimulationBusinessPort, serial: SerialCoordinator, bindWaitStep: BindWaitStep) => Promise<ServiceTaskFailureCode | null>;
+export type SequenceStep = (store: SimulationBusinessPort, serial: SerialCoordinator, bindWaitStep: BindWaitStep) => Promise<ServiceTaskFailureCode | null>;
 export type PreparedServiceTask = PreparedTaskData & Readonly<{
   wait?: ServiceWaitRun;
   drive: SequenceStep;
 }>;
-function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
+export function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan): PreparedTaskData {
   const fixed = options.resources(), task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
   const correlation = { purpose: context.principal.purpose, session_id: context.principal.session_id,
     request_id: context.request_id.toLowerCase(), task_id, operation_id: options.uuid() };
   const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed,
     context: { task_id, action_ids, commit_id: options.uuid(), now_ms: options.clock.now(), correlation } });
-  return { draft, node_ids: action_ids.map(() => options.uuid()) };
+  return { draft, definition: ValidatedTaskDefinition.create(draft.changes[0].replacement)!, node_ids: action_ids.map(() => options.uuid()) };
 }
-export abstract class ServiceTaskDriver {
-  abstract supports(plan: DeepReadonly<Plan>): boolean;
-  abstract prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask;
+export type PreparedAction = Pick<PreparedServiceTask, "wait" | "drive">;
+abstract class ServiceActionDriver {
+  abstract available(options: ServiceApplicationOptions): boolean;
+  abstract prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction;
 }
-class WaitServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.every((action) => action.action === ActionType.Wait); }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
-    const prepared = prepareTask(options, context, plan);
-    const wait = new ServiceWaitRun(options, prepared.draft.changes[0].replacement, prepared.node_ids, prepared.draft.correlation);
-    return { ...prepared, wait, drive: (_store, serial) => wait.drive(serial) };
+class WaitServiceTaskDriver extends ServiceActionDriver {
+  override available() { return true; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
+    const wait = new ServiceWaitRun(options, task, prepared.node_ids, prepared.draft.correlation);
+    return { wait, drive: async (_store, serial, bind) => {
+      bind(wait);
+      try { return await wait.drive(serial); } finally { bind(null); }
+    } };
   }
 }
-class UvServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Uv; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class UvServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.uv_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.uv_factory;
     if (!factory) throw new UvTransitionError(UvTransitionErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const execution_identity = { unit_id: options.uuid(), operation_id: options.uuid(), pause_id: options.uuid() };
-    const identity = { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! };
+    const identity = { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! };
     reserveUvTask({ ...options.context(task), task, now_ms: options.clock.now(), execution_identity }, identity);
     const request = { task_id: task.entity_id, identity, execution_identity, reserve_commit_id: options.uuid(),
       settle_commit_id: options.uuid(), correlation: prepared.draft.correlation };
-    return { ...prepared, drive: async (_store, serial) => {
+    return { drive: async (_store, serial) => {
       const result = await factory({ store: options.store, serial, snapshot: task.value.snapshot }).execute(request);
       return result.status === UvExecutionStatus.Succeeded ? null : result.code;
     } };
@@ -123,81 +124,27 @@ function waterAction(options: ServiceApplicationOptions, prepared: PreparedTaskD
     return "code" in result ? result.code : null;
   };
 }
-class WaterServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Water; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
+class WaterServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.water_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const water = waterAction(options, prepared, task);
-    return { ...prepared, drive: water };
+    return { drive: water };
   }
 }
 export enum ServiceSequenceCode { InvalidHandoff = "invalid_handoff" }
-type SequenceAction = ActionType.Wait | ActionType.Water;
-const sequenceSteps: Readonly<Record<SequenceAction,
-  (options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity) => SequenceStep>> = Object.freeze({
-  [ActionType.Wait]: (options, prepared, task) => {
-    const wait = new ServiceWaitRun(options, task, prepared.node_ids, prepared.draft.correlation);
-    return async (_store, serial, bindWaitStep) => {
-      bindWaitStep(wait);
-      try { return await wait.drive(serial); }
-      finally { bindWaitStep(null); }
-    };
-  },
-  [ActionType.Water]: waterAction,
-});
-function sequenceAction(action: ActionType | undefined): action is SequenceAction {
-  return action !== undefined && Object.hasOwn(sequenceSteps, action);
-}
-class WaitWaterSequenceDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean {
-    const types = new Set(plan.move_list.map(action => action.action));
-    return types.size === 2 && [...types].every(sequenceAction);
-  }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
-    if (!options.water_factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
-    const action = task.value.plan.move_list[0]?.action;
-    if (!sequenceAction(action)) throw new WaterLifecycleError(WaterLifecycleErrorCode.InvalidState);
-    const first = sequenceSteps[action](options, prepared, task);
-    return { ...prepared, drive: (...runtime) => this.drive(options, prepared, task, first, runtime) };
-  }
-  private async drive(options: ServiceApplicationOptions, prepared: PreparedTaskData, initial: SimulationTaskEntity,
-    first: SequenceStep, runtime: Parameters<SequenceStep>): Promise<ServiceTaskFailureCode | null> {
-    let task = initial, step = first;
-    while (!options.shutdown_signal?.aborted) {
-      const failure = await step(...runtime);
-      if (failure !== null) return failure;
-      const current = runtime[0].readTask(task.entity_id);
-      if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
-      if (options.shutdown_signal?.aborted) break;
-      if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
-        || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;
-      const action = current.value.plan.move_list[current.value.action_index]?.action;
-      if (!sequenceAction(action)) return ServiceSequenceCode.InvalidHandoff;
-      task = current;
-      try { step = sequenceSteps[action](options, prepared, task); }
-      catch (cause) {
-        if (cause instanceof WaterLifecycleError) return cause.code;
-        throw cause;
-      }
-    }
-    return ServiceSequenceCode.InvalidHandoff;
-  }
-}
-class AddServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Add; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class AddServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.add_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.add_factory;
     if (!factory) throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+      identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
     const inspection = prepareAddInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() },
       { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.identity.node_id, clean_node_id: options.uuid(), pause_id: options.uuid(), correlation: prepared.draft.correlation });
     const current = inspection.changes[0].replacement.value;
     if (current.status === TaskStatus.Paused)
       throw new AddIntakeError(AddIntakeErrorCode.PreconditionFailed);
-    return { ...prepared, drive: async store => {
+    return { drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
       while (!options.shutdown_signal?.aborted) {
         const published = store.readTask(task.entity_id);
@@ -221,18 +168,17 @@ class AddServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
-class DropwiseServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Dropwise; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class DropwiseServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.dropwise_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.dropwise_factory;
     if (!factory) throw new DropwiseIntakeError(DropwiseIntakeErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+      identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
     const inspection = prepareDropwiseInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() },
       { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.identity.node_id, pause_id: options.uuid(), correlation: prepared.draft.correlation });
     if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new DropwiseIntakeError(DropwiseIntakeErrorCode.PreconditionFailed);
-    return { ...prepared, drive: async store => {
+    return { drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
       while (!options.shutdown_signal?.aborted) {
         const published = store.readTask(task.entity_id);
@@ -256,14 +202,13 @@ class DropwiseServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
-class StartServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Start; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class StartServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.start_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.start_factory;
     if (!factory) throw new StartupArmError(StartupArmErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+      identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
     const input = { ...options.context(task), task, now_ms: options.clock.now() };
     const inspection = prepareStartupInspectionCommit(input, { commit_id: options.uuid(), operation_id: options.uuid(),
       pause_id: options.uuid(), parent_node_id: request.identity.node_id, correlation: prepared.draft.correlation });
@@ -271,7 +216,7 @@ class StartServiceTaskDriver extends ServiceTaskDriver {
       StartupArmReservation.create({ ...input, parent_node_id: request.identity.node_id, arm_node_id: options.uuid(),
         execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
     }
-    return { ...prepared, drive: async store => {
+    return { drive: async store => {
       const published = store.readTask(task.entity_id); if (published === null) return StartupDriverCode.InvalidState;
       const result = await factory({ store, snapshot: task.value.snapshot }).execute(
         { ...request, expected_task_version: published.value.task_version }, options.wait_for_device_control);
@@ -280,17 +225,16 @@ class StartServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
-class ShakeServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Shake; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class ShakeServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.shake_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.shake_factory;
     if (!factory) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+      identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
     shakePositionPolicy.createReservation({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id,
       execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
-    return { ...prepared, drive: async store => {
+    return { drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
       while (!options.shutdown_signal?.aborted) {
         const published = store.readTask(task.entity_id);
@@ -322,18 +266,17 @@ class ShakeServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
-class CleanServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean { return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Clean; }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
+class CleanServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.clean_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
     const factory = options.clean_factory;
     if (!factory) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed);
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: prepared.node_ids[0]! }, correlation: prepared.draft.correlation };
+      identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
     try { standaloneCleanPositionPolicy.prepareAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
       options.uuid(), { ...prepared.draft.correlation, operation_id: options.uuid() }); }
     catch (error) { if (error instanceof StandaloneCleanError) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed); throw error; }
-    return { ...prepared, drive: async store => {
+    return { drive: async store => {
       const actor = factory({ store, snapshot: task.value.snapshot });
       while (!options.shutdown_signal?.aborted) {
         const published = store.readTask(task.entity_id);
@@ -369,22 +312,19 @@ class CleanServiceTaskDriver extends ServiceTaskDriver {
     return null;
   }
 }
-class TitrationServiceTaskDriver extends ServiceTaskDriver {
-  override supports(plan: DeepReadonly<Plan>): boolean {
-    return plan.move_list.length === 1 && plan.move_list[0]?.action === ActionType.Titrate;
-  }
-  override prepare(options: ServiceApplicationOptions, context: RequestContext, plan: Plan): PreparedServiceTask {
-    const factory = options.titration_factory, action = plan.move_list[0];
+class TitrationServiceTaskDriver extends ServiceActionDriver {
+  override available(options: ServiceApplicationOptions) { return options.titration_factory !== undefined; }
+  override prepare(options: ServiceApplicationOptions, prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
+    const factory = options.titration_factory, action = task.value.plan.move_list[task.value.action_index];
     if (!factory || action?.action !== ActionType.Titrate || (action.post_clean_count ?? 0) !== 0) throw new TitrationInspectionError();
-    const prepared = prepareTask(options, context, plan), task = prepared.draft.changes[0].replacement;
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
-      action_id: task.value.action_ids[0]!, action_index: 0, parent_node_id: prepared.node_ids[0]!, correlation: prepared.draft.correlation };
+      action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, parent_node_id: prepared.node_ids[task.value.action_index]!, correlation: prepared.draft.correlation };
     const inspection = prepareTitrationInspectionCommit({ ...options.context(task), task, now_ms: options.clock.now() }, {
       commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: request.parent_node_id,
       vision_session_id: options.uuid(), pause_id: options.uuid(), correlation: request.correlation,
     });
     if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) throw new TitrationInspectionError();
-    return { ...prepared, drive: async (store, serial) => {
+    return { drive: async (store, serial) => {
       const control_signal = options.next_titration_control_signal?.();
       const wait_for_control = options.wait_for_device_control;
       const driver = factory({ store, serial, snapshot: task.value.snapshot, ...(control_signal ? { control_signal } : {}),
@@ -393,18 +333,10 @@ class TitrationServiceTaskDriver extends ServiceTaskDriver {
     } };
   }
 }
-const drivers: Readonly<Record<SupportedPlan, ServiceTaskDriver>> = Object.freeze({
-  [SupportedPlan.AllWait]: new WaitServiceTaskDriver(),
-  [SupportedPlan.SingleUv]: new UvServiceTaskDriver(),
-  [SupportedPlan.SingleWater]: new WaterServiceTaskDriver(),
-  [SupportedPlan.SingleAdd]: new AddServiceTaskDriver(),
-  [SupportedPlan.SingleShake]: new ShakeServiceTaskDriver(),
-  [SupportedPlan.SingleClean]: new CleanServiceTaskDriver(),
-  [SupportedPlan.SingleDropwise]: new DropwiseServiceTaskDriver(),
-  [SupportedPlan.SingleStart]: new StartServiceTaskDriver(),
-  [SupportedPlan.SingleTitrate]: new TitrationServiceTaskDriver(),
-  [SupportedPlan.WaitWaterSequence]: new WaitWaterSequenceDriver(),
+export const actionDrivers: Readonly<Record<ActionType, ServiceActionDriver>> = Object.freeze({
+  [ActionType.Wait]: new WaitServiceTaskDriver(), [ActionType.Uv]: new UvServiceTaskDriver(),
+  [ActionType.Water]: new WaterServiceTaskDriver(), [ActionType.Add]: new AddServiceTaskDriver(),
+  [ActionType.Shake]: new ShakeServiceTaskDriver(), [ActionType.Clean]: new CleanServiceTaskDriver(),
+  [ActionType.Dropwise]: new DropwiseServiceTaskDriver(), [ActionType.Start]: new StartServiceTaskDriver(),
+  [ActionType.Titrate]: new TitrationServiceTaskDriver(),
 });
-export function resolveServiceTaskDriver(plan: DeepReadonly<Plan>, supported: readonly SupportedPlan[] = [SupportedPlan.AllWait, SupportedPlan.SingleUv]): ServiceTaskDriver | undefined {
-  return supported.map(kind => drivers[kind]).find(driver => driver.supports(plan));
-}

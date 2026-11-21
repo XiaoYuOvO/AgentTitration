@@ -12,7 +12,7 @@ export type VisionConnection = Readonly<{ connection_id: string }> & (
 );
 export type VisionProjectDelivery = Readonly<{
   binding: VisionBinding; project: VisionProjectSnapshot; models: readonly VisionModelSnapshot[];
-  layout: SimulationSnapshot["layout"]; mechanical_stage: TitrationStage.Vision; dose_epoch: null;
+  layout: SimulationSnapshot["layout"]; mechanical_stage: TitrationStage.Source | TitrationStage.Target | TitrationStage.Vision; dose_epoch: null;
   budget_nl: string; used_steps: string; reserved_steps: string; syringe_capacity_nl: string;
   syringe_contents: Extract<SyringeContents, { knowledge: StateCertainty.Known }>;
 }>;

@@ -1,34 +1,65 @@
-import { ActionType, getActionTypeLabel } from "../../../../contracts/src/plan.js";
-import type { ActionName } from "../../../../contracts/src/plan.js";
-import type { ActionCommand } from "./action-command.js";
-import { UvAction } from "./uv-action.js";
-import { WaitAction } from "./wait-action.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import type { Plan } from "../../../../contracts/src/plan.js";
+import type { DeepReadonly } from "../../../../contracts/src/common.js";
+import type { RequestContext } from "../../../../contracts/src/runtime.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import type { ServiceApplicationOptions } from "../service-application.js";
+import { actionDrivers, prepareTask, ServiceSequenceCode } from "../service-task-drivers.js";
+import type { PreparedAction, PreparedServiceTask, PreparedTaskData, SequenceStep, ServiceTaskFailureCode } from "../service-task-drivers.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/transfer/water-lifecycle-types.js";
+import { AddIntakeError } from "../tasks/transfer/add-intake-context.js";
+import { DropwiseIntakeError } from "../tasks/transfer/dropwise-intake-context.js";
+import { UvTransitionError } from "../tasks/actions/uv-task-types.js";
+import { StartupArmError } from "../tasks/actions/startup-arm-transition.js";
+import { WaterPositionError } from "../tasks/primitives/position-transition-support.js";
 
-export enum ActionRegistryErrorCode {
-  UnregisteredAction = "UNREGISTERED_ACTION",
-}
-export type SupportedAction = ActionType.Wait | ActionType.Uv;
-export type SupportedActionMap = { readonly [A in SupportedAction]: ActionCommand<A> };
-type ActionMap = { readonly [A in ActionName]?: ActionCommand<A> };
-const defaults = Object.freeze({
-  [ActionType.Wait]: new WaitAction(), [ActionType.Uv]: new UvAction(),
-} satisfies SupportedActionMap);
-
-export class ActionRegistryError extends Error {
-  constructor(readonly code: ActionRegistryErrorCode, readonly action: ActionName) {
-    super(`动作 ${getActionTypeLabel(action)} 尚未实现。`);
-    this.name = "ActionRegistryError";
-  }
+export function supportedServiceActions(options: ServiceApplicationOptions): readonly ActionType[] {
+  return Object.freeze(Object.values(ActionType).filter(action => actionDrivers[action].available(options)));
 }
 
 export class ActionRegistry {
-  private readonly commands: ActionMap;
-
-  constructor(commands: SupportedActionMap = defaults) { this.commands = Object.freeze({ ...commands }); }
-
-  resolve<A extends ActionName>(action: A): ActionCommand<A> {
-    const command = Object.hasOwn(this.commands, action) ? this.commands[action] : undefined;
-    if (command === undefined) throw new ActionRegistryError(ActionRegistryErrorCode.UnregisteredAction, action);
-    return command;
+  readonly supportedActions: readonly ActionType[];
+  constructor(private readonly options: ServiceApplicationOptions) { this.supportedActions = supportedServiceActions(options); }
+  supports(plan: DeepReadonly<Plan>): boolean {
+    return plan.move_list.length > 0 && plan.move_list.every(action => this.supportedActions.includes(action.action));
+  }
+  private forTask(prepared: PreparedTaskData, task: SimulationTaskEntity): PreparedAction {
+    const action = task.value.plan.move_list[task.value.action_index];
+    if (!action || !this.supportedActions.includes(action.action)) throw new WaterLifecycleError(WaterLifecycleErrorCode.InvalidState);
+    return actionDrivers[action.action].prepare(this.options, prepared, task);
+  }
+  prepare(context: RequestContext, plan: Plan): PreparedServiceTask {
+    const prepared = prepareTask(this.options, context, plan), initial = prepared.draft.changes[0].replacement;
+    const first = this.forTask(prepared, initial);
+    return { ...prepared, ...first, drive: (...runtime) => this.drive(prepared, initial, first, runtime) };
+  }
+  private async afterAction(store: Parameters<SequenceStep>[0], task_id: string) {
+    let current = store.readTask(task_id);
+    while (current?.value.status === TaskStatus.Paused && this.options.wait_for_device_control && !this.options.shutdown_signal?.aborted) {
+      await this.options.wait_for_device_control(current);
+      current = store.readTask(task_id);
+    }
+    return current;
+  }
+  private async drive(prepared: PreparedTaskData, initial: SimulationTaskEntity, first: PreparedAction,
+    runtime: Parameters<SequenceStep>): Promise<ServiceTaskFailureCode | null> {
+    let task = initial, step = first;
+    while (!this.options.shutdown_signal?.aborted) {
+      const failure = await step.drive(...runtime);
+      if (failure !== null) return failure;
+      const current = await this.afterAction(runtime[0], task.entity_id);
+      if (current?.value.status === TaskStatus.Succeeded || current?.value.status === TaskStatus.Cancelled) return null;
+      if (!current || current.value.status !== TaskStatus.Running || current.value.action_index <= task.value.action_index
+        || current.value.progress !== null || current.value.inflight_unit !== null) return ServiceSequenceCode.InvalidHandoff;
+      task = current;
+      try { step = this.forTask(prepared, task); }
+      catch (error) {
+        if (error instanceof WaterLifecycleError || error instanceof AddIntakeError || error instanceof DropwiseIntakeError
+          || error instanceof UvTransitionError || error instanceof WaterPositionError || error instanceof StartupArmError) return error.code;
+        throw error;
+      }
+    }
+    return ServiceSequenceCode.InvalidHandoff;
   }
 }
