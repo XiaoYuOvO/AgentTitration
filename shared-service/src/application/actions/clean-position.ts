@@ -14,7 +14,8 @@ import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { AddPreCleanContext, requirePreClean as check } from "./pre-clean-context.js";
 import type { ActionContext } from "./action-command.js";
-import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
+import { decideCleanMotion } from "./clean-position-motion.js";
+import { positionDependencyVersions, TransferPositionDecisionKind } from "./position-motion.js";
 import type { PositionMotionDecision, PositionStage } from "./position-motion.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
 
@@ -70,11 +71,7 @@ abstract class MotionHandler extends CleanPositionHandler {
   protected abstract readonly motion_stage: PositionStage;
   protected abstract readonly next_stage: CleanStage;
   override next(context: AddCleanPositionContext): CleanPositionDecision {
-    let motion: PositionMotionContext;
-    try { motion = PositionMotionContext.create(context.definition, { device: context.device, stage: this.motion_stage,
-      request: context.request, expected_dependencies: null }); }
-    catch (error) { if (error instanceof TransferPositionError) return context.pause(PauseReason.PreconditionFailed); throw error; }
-    const decision = motion.decide();
+    const decision = decideCleanMotion(context, this.motion_stage, context.request);
     return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage);
   }
 }

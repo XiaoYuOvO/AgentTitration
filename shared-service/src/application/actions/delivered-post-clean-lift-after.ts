@@ -3,7 +3,6 @@ import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js
 import { ActionProgressSchema } from "../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
-import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -12,7 +11,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { DeliveredPostCleanContext } from "./delivered-post-clean-context.js";
-import { PositionMotionContext, TransferPositionError } from "./position-motion.js";
+import { decideCleanMotion, knownCleanLiftState } from "./clean-position-motion.js";
 import type { PositionMotionDecision } from "./position-motion.js";
 import { isAxisAtPosition } from "./valve-context-support.js";
 import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
@@ -38,17 +37,14 @@ export class DeliveredPostCleanPostLiftContext {
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
   decide(): Decision {
-    const contents = this.device.value.liquid_path.syringe_contents, pumps = [this.device.value.resources.SYRINGE, this.device.value.resources.WATER];
-    if (contents.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0
-      || pumps.some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown)) return this.pause(PauseReason.DeviceUnknown);
-    if (BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
+    const state = knownCleanLiftState(this.device);
+    if (state === null) return this.pause(PauseReason.DeviceUnknown);
+    const { contents, pumps } = state;
+    if (BigInt(contents.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
       || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
-    let motion: PositionMotionContext;
-    try { motion = PositionMotionContext.create(this.before.definition, { device: this.device, stage: TransferStage.PostLift,
-      request: { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id }, expected_dependencies: null }); }
-    catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
-    if (!isAxisAtPosition(this.device, DeviceResource.X, motion.target.x_steps) || !isAxisAtPosition(this.device, DeviceResource.Y, motion.target.y_steps)) return this.pause(PauseReason.PreconditionFailed);
-    const decision = motion.decide();
+    const request = { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const;
+    const decision = decideCleanMotion(this.before, TransferStage.PostLift, request, target =>
+      isAxisAtPosition(this.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(this.device, DeviceResource.Y, target.y_steps));
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);
     const dependencies = this.dependencies(), checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1,
       dependency_versions: dependencies, clean_progress: { ...this.clean, stage: CleanStage.Done } });

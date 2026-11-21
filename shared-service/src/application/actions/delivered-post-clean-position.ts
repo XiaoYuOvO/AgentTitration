@@ -11,7 +11,8 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DeliveredPostCleanContext } from "./delivered-post-clean-context.js";
 import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
-import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
+import { decideCleanMotion } from "./clean-position-motion.js";
+import { positionDependencyVersions, TransferPositionDecisionKind } from "./position-motion.js";
 import type { PositionMotionDecision, PositionStage } from "./position-motion.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
@@ -64,11 +65,8 @@ abstract class MotionHandler extends Handler {
   protected abstract readonly motion_stage: PositionStage;
   protected abstract readonly next_stage: CleanStage;
   override next(context: DeliveredPostCleanPositionContext): Decision {
-    let motion: PositionMotionContext;
-    try { motion = PositionMotionContext.create(context.definition, { device: context.device, stage: this.motion_stage,
-      request: context.request, expected_dependencies: null }); }
-    catch (error) { if (error instanceof TransferPositionError) return context.pause(PauseReason.PreconditionFailed); throw error; }
-    const decision = motion.decide(); return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage);
+    const decision = decideCleanMotion(context, this.motion_stage, context.request);
+    return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage);
   }
 }
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }
