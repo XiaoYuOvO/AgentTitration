@@ -10,7 +10,7 @@
 
 ## 能力与有限运动
 
-[模拟能力页](<../../src/infrastructure/simulation/simulated-capabilities.ts>)统一提供 CAPS、行程和速度范围。STATE 返回系统、平台及资源快照，REF 更新模拟参考。有限运动使用独立的[模拟执行单元](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)推进完成时间和截止点，结果报文保留请求位移、已发送位移和可确认计数。
+[模拟能力页](<../../src/infrastructure/simulation/simulated-capabilities.ts>)统一提供 CAPS、行程和速度范围。STATE 返回系统、平台及资源快照，REF 更新模拟人工参考。模拟 Z 轴的 CAPS 页报告专用回零能力。HOME Z 在 IDLE 且已取得运动许可时更新逻辑零位、参考、平台版本和 Z 资源版本，后续 STATE Z 返回独立的板端计数。有限运动使用独立的[模拟执行单元](<../../src/infrastructure/simulation/simulated-pico-unit.ts>)推进完成时间和截止点，结果报文保留请求位移、已发送位移和可确认计数。
 
 - MXY 检查平台版本与 Z 安全高度。MZ 和 RMOVE 分别检查 Z 与 RACK 的参考、资源版本及行程。
 - VALVE 使用微秒脉宽和结算时间。注射泵 PMOVE 检查阀已设置且版本匹配，水泵与 UV 使用各自的边界。
