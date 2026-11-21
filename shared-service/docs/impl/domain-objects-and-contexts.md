@@ -1,6 +1,6 @@
 # 领域对象与执行上下文实现
 
-本实现对应[Axis 与上下文规格](<../spec/domain-objects-and-contexts.md>)、[TypeScript 领域模型](<../../../docs/spec/typescript-domain-model.md>)和[Windows 原生文件原语](<../spec/windows-platform.md#原生文件原语>)。
+本实现对应[Axis 与上下文规格](<../spec/domain-objects-and-contexts.md>)和[TypeScript 领域模型](<../../../docs/spec/typescript-domain-model.md>)。
 
 ## 枚举与静态分派
 
@@ -51,10 +51,6 @@ completion 核对对应事实和确认量，不要求再次运动的就绪条件
 [等待推进](<../../src/application/tasks/local-task-context.ts>)的 decide 校验动作输出与截止点关系。已有进度复用入口保证，仅新建进度时校验初始输出。[UV 输出校验](<../../src/application/actions/validated-uv-decision.ts>)在预留和结算边界分别校验动作输出一次。函数复杂度检查见[代码质量工具](<../../../docs/impl/code-quality.md>)。
 
 Runner 和 Executor 在每次决策前读取动态上下文，异步等待后重读决策所需状态。提交继续核对版本与代次。UV 预留、输出和执行器的阶段划分见[复杂度治理实现](<complexity-reduction.md#uv>)。
-
-## 原生内存登记
-
-[NativeAllocationScope](<../../src/infrastructure/platform/native-allocation-scope.ts>)集中分配登记与反序释放。释放成功后才移除登记，释放异常时保留未释放项。[相对打开绑定](<../../src/infrastructure/platform/nt-relative-native.ts>)与[相对发布绑定](<../../src/infrastructure/platform/nt-publication-native.ts>)继续负责 ABI 参数和原生调用状态。未决调用保留参数与借入句柄，生命周期由原适配器决定。
 
 ## 验证入口
 
