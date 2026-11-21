@@ -1,7 +1,7 @@
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
-import { StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupLifecycleOperation } from "../../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupPreparationReserveDraftSchema, StartupPreparationSettleDraftSchema, StartupLifecycleOperation } from "../../../../../contracts/src/startup-lifecycle-commit.js";
 import type { StartupArmDraft } from "../../../../../contracts/src/startup-lifecycle-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { ValidationResult } from "../../../../../contracts/src/validation.js";
@@ -11,7 +11,7 @@ import type { StartupArmTransition } from "./startup-arm-transition.js";
 
 export type StartupArmCommitIdentity = Readonly<{ commit_id: string; correlation: Correlation; parent_node_id: string; arm_node_id: string; now_ms: number }>;
 abstract class ArmCommitPreparer {
-  abstract readonly operation: StartupLifecycleOperation.ReserveArm | StartupLifecycleOperation.SettleArm;
+  abstract readonly operation: Exclude<StartupLifecycleOperation, StartupLifecycleOperation.Inspect>;
   protected abstract validate(input: unknown): ValidationResult<StartupArmDraft>;
   protected correlation(input: Correlation): Correlation { const { member_index: _member, ...trace } = input; return trace; }
   prepare(transition: StartupArmTransition, identity: StartupArmCommitIdentity): StartupArmDraft {
@@ -39,6 +39,18 @@ class SettleArmPreparer extends ArmCommitPreparer {
 const preparers: Readonly<Record<EffectCommitPhase, ArmCommitPreparer>> = Object.freeze({
   [EffectCommitPhase.Reserve]: new ReserveArmPreparer(), [EffectCommitPhase.Settle]: new SettleArmPreparer(),
 });
+class ReservePreparation extends ArmCommitPreparer {
+  override readonly operation = StartupLifecycleOperation.ReservePreparation;
+  protected override validate = createValidator(StartupPreparationReserveDraftSchema);
+  protected override correlation(input: Correlation): Correlation {
+    const { pico_request_id: _pico, ...trace } = super.correlation(input); return trace;
+  }
+}
+class SettlePreparation extends ArmCommitPreparer {
+  override readonly operation = StartupLifecycleOperation.SettlePreparation;
+  protected override validate = createValidator(StartupPreparationSettleDraftSchema);
+}
+const preparation = Object.freeze({ [EffectCommitPhase.Reserve]: new ReservePreparation(), [EffectCommitPhase.Settle]: new SettlePreparation() });
 export function startupArmCommit(transition: StartupArmTransition, identity: StartupArmCommitIdentity): StartupArmDraft {
-  return preparers[transition.phase].prepare(transition, identity);
+  return (transition.preparation ? preparation : preparers)[transition.phase].prepare(transition, identity);
 }

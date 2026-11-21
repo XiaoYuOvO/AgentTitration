@@ -43,7 +43,7 @@ export function positionIdentity(identity: PositionTransitionInput["execution_id
   requirePosition(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterPositionErrorCode.InvalidIdentity); return identity;
 }
 type PhysicalEvidence = Pick<Extract<ResourcePhysicalState["position"], { knowledge: StateCertainty.Known }>, "basis" | "evidence_ids" | "device_state_version">;
-function reservePhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>, version: number) {
+export function reservePhysical<T>(physical: PhysicalEvidence & Readonly<{ value: T }>, version: number) {
   return { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
     unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: physical.value, basis: physical.basis,
       evidence_ids: physical.evidence_ids, device_state_version: physical.device_state_version } } as const;

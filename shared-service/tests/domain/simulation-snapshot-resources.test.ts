@@ -66,7 +66,7 @@ describe("快照资源拓扑与范围", () => {
   it("期限上界和空 HOME 组固定，其他能力与参考不建立额外关系", () => {
     const snapshot = copy();
     for (const resource of Object.values(snapshot.resource_profiles)) {
-      resource.ref_kind = ReferenceKind.None;
+      resource.home_group = null; resource.ref_kind = ReferenceKind.None;
       resource.capabilities = { motion: false, manual_reference: false, home: false, abort: true, counter: false, stop_feedback: false };
     }
     expect(issues(snapshot)).toEqual([]);

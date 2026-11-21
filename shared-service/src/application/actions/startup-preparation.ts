@@ -1,0 +1,45 @@
+import { Board, DeviceResource, NativeOperation, type NativeCommandOf } from "../../../../contracts/src/device.js";
+import { CommunicationState, MotionMode, ReferenceKind } from "../../../../contracts/src/device-results.js";
+import type { SimulationDevice } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
+import { startupRequiredResources } from "../../domain/startup-resources.js";
+import { startupDependenciesReady, startupResourceReady } from "./startup-inspection.js";
+
+export function startupMayResume(task: SimulationTaskEntity, device: SimulationDevice): boolean {
+  const fixed = ValidatedTaskDefinition.capture(task)?.definition;
+  return fixed !== undefined && supportedResources(fixed, device) !== null;
+}
+export type StartupPreparationCommand = NativeCommandOf<NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.Home | NativeOperation.State>;
+function supportedResources(definition: ValidatedTaskDefinition, device: SimulationDevice) {
+  if (device.unresolved_effects.length || device.comm_state !== CommunicationState.Synced || !device.communication_generation || device.protocol_state_version === null) return null;
+  const idle = device.mode === MotionMode.Idle && device.armed.value === true;
+  const unarmed = device.mode === MotionMode.Unarmed && device.armed.value === false;
+  const resources = startupRequiredResources(definition.plan);
+  if ((!idle && !unarmed) || !startupDependenciesReady(device, resources)) return null;
+  const missing = resources.filter(resource => !startupResourceReady(device, definition.snapshot, resource));
+  if (missing.some(resource => resource !== DeviceResource.Z) || (missing.length && !canPrepareZ(definition, device))) return null;
+  return { resources, prepareZ: missing.length > 0, idle, generation: device.communication_generation, version: device.protocol_state_version };
+}
+export function startupNextCommand(definition: ValidatedTaskDefinition, device: SimulationDevice): StartupPreparationCommand | null {
+  const supported = supportedResources(definition, device);
+  if (!supported || !supported.resources.length) return null;
+  const { resources, prepareZ, idle, generation, version } = supported, { snapshot } = definition;
+  const boards = new Set(resources.map(resource => snapshot.resource_profiles[resource].board));
+  const board = [Board.B1, Board.B2].find(item => boards.has(item) && device.board_enables?.[item]?.generation !== generation);
+  if (board) return idle ? { operation: NativeOperation.Disarm, params: { state_version: version } }
+    : { operation: NativeOperation.Enable, params: { board } };
+  if (!idle) return { operation: NativeOperation.Arm, params: { state_version: version, profile_version: snapshot.profile_version } };
+  if (!prepareZ) return null;
+  const z = device.resources.Z, profile = snapshot.resource_profiles.Z;
+  if (z.reference.value === ReferenceKind.Home) return { operation: NativeOperation.State, params: { resource: DeviceResource.Z } };
+  return { operation: NativeOperation.Home, params: { group: DeviceResource.Z, speed_raw: profile.speed_raw, timeout_ms: profile.operation_timeout_ms } };
+}
+function canPrepareZ(definition: ValidatedTaskDefinition, device: SimulationDevice): boolean {
+  const z = device.resources.Z, profile = definition.snapshot.resource_profiles.Z;
+  const referenceMissing = z.reference.value === null || z.reference.value === ReferenceKind.None;
+  const awaitingState = z.reference.value === ReferenceKind.Home && z.position.value === 0 && z.resource_version === null;
+  return profile.capabilities.home && profile.capabilities.motion && profile.capabilities.counter && profile.home_group === DeviceResource.Z && device.capabilities.Z.value === true
+    && device.z_home_capability?.generation === device.communication_generation && device.z_home_capability?.verified === true
+    && device.platform_version !== null && (referenceMissing || awaitingState);
+}

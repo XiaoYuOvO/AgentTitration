@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { StartupStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, MotionMode, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -25,6 +25,7 @@ import { AdmissionStatus } from "../../src/ports/admission.js";
 import { serviceStartRuntime as setup } from "../fixtures/service-start.js";
 
 const input = { move_list: [{ action: ActionType.Start }], confirm: true } as const;
+const motionInput = { move_list: [{ action: ActionType.Start }, { action: ActionType.Wait, seconds: 0.001 }, { action: ActionType.Shake, cycles: 1 }], confirm: true } as const;
 type Runtime = Awaited<ReturnType<typeof setup>>;
 type Accepted = Awaited<ReturnType<ServiceApplication["submit"]>>;
 function taskId(result: Accepted) {
@@ -61,10 +62,10 @@ async function unarm(env: Runtime) {
   expect(env.writer.readDevice(before.entity_id)?.value).toMatchObject({ mode: MotionMode.Unarmed,
     armed: { knowledge: StateCertainty.Known, value: false } });
 }
-async function retained(env: Runtime, app: ServiceApplication, request: ReturnType<Runtime["request"]>, accepted: Accepted) {
+async function retained(env: Runtime, app: ServiceApplication, request: ReturnType<Runtime["request"]>, accepted: Accepted, prior: typeof input | typeof motionInput = input) {
   const id = taskId(accepted), bytes = Buffer.from(env.files.bytes), calls = env.factory.mock.calls.length;
   expect(env.writer.unfinishedTaskIds()).toEqual([id]);
-  expect(await app.submit(ServiceOperation.TaskSubmit, request, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
+  expect(await app.submit(ServiceOperation.TaskSubmit, request, prior)).toMatchObject({ status: AdmissionStatus.Duplicate });
   expect(await app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), input))
     .toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: ApiErrorCode.ExperimentBusy } });
   await fixedResult(app, request, accepted);
@@ -100,33 +101,65 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     } finally { await env.close(); }
   });
 
-  it("真实DISARM及SYSTEM后受理，经原ARM五记录及Inspect完成且不改库存液路参考", async () => {
+  it("关闭运动许可后 Start 和等待无需设备单元", async () => {
     const env = await setup();
     try {
       await env.pauseHeartbeat(); await unarm(env);
-      const before = env.writer.readDevice(env.input.device.entity_id)!, inventories = env.input.inventories.map(value => env.writer.readInventory(value.entity_id));
-      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted);
-      await env.app.drain(); const log = taskRecords(env, id), intents = log.filter(record => record.event_type === JournalEventType.SendIntent);
-      expect(log.map(record => record.event_type)).toEqual([JournalEventType.TaskAccepted, JournalEventType.StartupLifecycleCommitted,
-        JournalEventType.SendIntent, JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation,
-        JournalEventType.StartupLifecycleCommitted, JournalEventType.StartupLifecycleCommitted]);
-      expect(lifecycle(env, id).map(record => record.payload.operation))
-        .toEqual([StartupLifecycleOperation.ReserveArm, StartupLifecycleOperation.SettleArm, StartupLifecycleOperation.Inspect]);
-      expect(intents).toHaveLength(1);
-      expect(intents[0].payload).toMatchObject({ command: { operation: NativeOperation.Arm, params: {
-        state_version: before.value.protocol_state_version, profile_version: env.writer.readTask(id)!.value.snapshot.profile_version } }, resources: [DeviceResource.System] });
-      expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Succeeded,
-        budgets: [], execution_blocked: null, inflight_unit: null, progress: { stage: StartupStage.Done, completed: true } } });
-      const after = env.writer.readDevice(before.entity_id)!;
-      expect(after.value).toMatchObject({ mode: MotionMode.Idle, armed: { knowledge: StateCertainty.Known, value: true } });
-      expect(after.value.resources).toEqual(before.value.resources); expect(after.value.liquid_path).toEqual(before.value.liquid_path);
-      expect(env.input.inventories.map(value => env.writer.readInventory(value.entity_id))).toEqual(inventories);
-      expect(env.factory).toHaveBeenCalledTimes(1); await fixedResult(env.app, request, accepted); replay(env, id);
+      const before = env.writer.readDevice(env.input.device.entity_id);
+      const id = taskId(await env.app.submit(ServiceOperation.TaskSubmit, env.request(), {
+        move_list: [{ action: ActionType.Start }, { action: ActionType.Wait, seconds: 0.001 }], confirm: true }));
+      await env.app.drain();
+      expect(env.writer.readTask(id)?.value).toMatchObject({ status: TaskStatus.Succeeded, action_index: 1 });
+      expect(env.writer.readDevice(env.input.device.entity_id)).toEqual(before);
+      expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent)).toHaveLength(0);
+      replay(env, id);
+    } finally { await env.close(); }
+  });
+
+  it.each([true, false])("缺少 RACK 参考时，普通暂停接受取消或取得人工参考后再恢复（cancel=%s）", async cancel => {
+    const env = await setup(false), shutdown = new AbortController();
+    const app = new ServiceApplication({ ...env.options, shutdown_signal: shutdown.signal });
+    try {
+      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, env.request(), motionInput));
+      await expect.poll(() => env.writer.readTask(id)?.value.status).toBe(TaskStatus.Paused);
+      const paused = env.writer.readTask(id)!;
+      expect(paused.value.pause).toMatchObject({ locked: false, reason: PauseReason.DeviceNotReady });
+      const control = { task_id: id, expected_task_version: paused.value.task_version };
+      expect(await app.controlTask(TaskCommitOperation.Resume, env.request(), control)).toMatchObject({ status: AdmissionStatus.Rejected });
+      expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent)).toHaveLength(0);
+      if (!cancel) await env.prepareRack();
+      expect(await app.controlTask(cancel ? TaskCommitOperation.Cancel : TaskCommitOperation.Resume, env.request(), control)).toMatchObject({ status: AdmissionStatus.Accepted });
+      await app.drain();
+      expect(env.writer.readTask(id)?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
+      replay(env, id);
+    } finally { shutdown.abort(); await app.drain(); await env.close(); }
+  });
+
+  it("Start 只使能 RACK 所在板，复用真实参考并依次交接等待和振荡", async () => {
+    const env = await setup(true);
+    try {
+      await env.pauseHeartbeat();
+      const rackVersion = env.writer.peekDevice(env.input.device.entity_id)!.value.resources.RACK.resource_version;
+      const id = taskId(await env.app.submit(ServiceOperation.TaskSubmit, env.request(), motionInput));
+      await env.app.drain();
+      const task = env.writer.readTask(id)!;
+      const intents = taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent);
+      expect(intents.map(record => record.payload.command.operation)).toEqual([NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.Arm,
+        NativeOperation.RackMove, NativeOperation.RackMove]);
+      expect(intents[1].payload.command.params.board).toBe(Board.B2);
+      const steps = lifecycle(env, id);
+      expect(steps.map(record => record.payload.operation)).toEqual([StartupLifecycleOperation.ReservePreparation, StartupLifecycleOperation.SettlePreparation,
+        StartupLifecycleOperation.ReservePreparation, StartupLifecycleOperation.SettlePreparation, StartupLifecycleOperation.ReserveArm,
+        StartupLifecycleOperation.SettleArm, StartupLifecycleOperation.Inspect]);
+      expect(steps[0].payload.changes[0].replacement.value.inflight_unit.unit_id).toBe(intents[0].payload.unit_id);
+      expect(steps.at(-1).payload.action_result.progress.dependency_versions.resource_versions.RACK).toBe(rackVersion);
+      expect(task.value).toMatchObject({ status: TaskStatus.Succeeded, action_index: 2, inflight_unit: null });
+      replay(env, id);
     } finally { await env.close(); }
   });
 
   it.each([false, true])("ARM 登记后在单元边界暂停或取消（cancel=%s）", async cancel => {
-    const env = await setup(), entered = gate(), released = gate(), shutdown = new AbortController();
+    const env = await setup(true), entered = gate(), released = gate(), shutdown = new AbortController();
     const app = new ServiceApplication({ ...env.options, shutdown_signal: shutdown.signal });
     env.factory.mockImplementation(candidate => new StartupDriver({ ...env.deviceOptions, store: candidate.store, recorder: {
       async recordRegistered(registered, correlation) {
@@ -140,7 +173,8 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     try {
       await env.pauseHeartbeat();
       await unarm(env);
-      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, env.request(), input));
+      await new RuntimeDeviceCommands({ device: env.port, policy: env.policy, writer: env.writer, device_id: env.input.device.entity_id, snapshot_refs: env.deviceOptions.snapshot_refs }).execute({ operation: NativeOperation.Enable, params: { board: Board.B2 } }, true);
+      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, env.request(), motionInput));
       await Promise.race([entered.promise, app.drain().then(() => { throw new Error("Expected ARM registration."); })]);
       const inFlight = env.writer.readTask(id)!;
       const request = (kind: TaskCommitOperation.Pause | TaskCommitOperation.Resume | TaskCommitOperation.Cancel, version: number) =>
@@ -157,7 +191,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       await app.drain();
       expect(env.writer.readTask(id)?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
       expect(env.writer.readDevice(env.input.device.entity_id)?.value.armed).toMatchObject({ knowledge: StateCertainty.Known, value: true });
-      expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual([NativeOperation.Arm]);
+      expect(taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual(cancel ? [NativeOperation.Arm] : [NativeOperation.Arm, NativeOperation.RackMove, NativeOperation.RackMove]);
       const operations = [StartupLifecycleOperation.ReserveArm, StartupLifecycleOperation.SettleArm];
       if (!cancel) operations.push(StartupLifecycleOperation.Inspect);
       expect(lifecycle(env, id).map(record => record.payload.operation)).toEqual(operations);
@@ -185,20 +219,12 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     } finally { env.files.beforeSync = null; released.release(); try { await pending; await duplicate; } finally { await env.close(); } }
   });
 
-  it("缺少启动工厂、HOLD和检查输入无效均在登记前拒绝且不占名额", async () => {
+  it("缺少启动工厂时登记前拒绝且不占名额", async () => {
     const env = await setup();
     try {
       await env.pauseHeartbeat(); const bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
       const { start_factory: _factory, ...missing } = env.options;
-      const held = new ServiceApplication({ ...env.options, context(task) {
-        const current = env.options.context(task), armed = current.device.value.armed;
-        if (armed.knowledge !== StateCertainty.Known) throw new Error("Known armed state required.");
-        return { ...current, device: { ...current.device, value: { ...current.device.value, mode: MotionMode.Hold, armed: { ...armed, value: false } } } };
-      } });
-      const malformed = new ServiceApplication({ ...env.options, context(task) { const current = env.options.context(task);
-        return { ...current, device: { ...current.device, entity_id: "invalid" } }; } });
-      for (const [app, code] of [[new ServiceApplication(missing), ApiErrorCode.UnsupportedAction],
-        [held, ApiErrorCode.PreconditionFailed], [malformed, "INVALID_STATE"]] as const) {
+      for (const [app, code] of [[new ServiceApplication(missing), ApiErrorCode.UnsupportedAction]] as const) {
         const request = env.request();
         expect(await app.submit(ServiceOperation.TaskSubmit, request, input)).toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code } });
         expect(await app.query(ServiceOperation.RequestGet, request.principal, { purpose: request.principal.purpose, request_id: request.request_id }))
@@ -252,13 +278,13 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     });
     try {
       await env.pauseHeartbeat(); await unarm(env); const before = env.writer.readDevice(env.input.device.entity_id), submit = vi.spyOn(env.port, "submit");
-      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await env.app.drain();
+      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, motionInput), id = taskId(accepted); await env.app.drain();
       expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Paused,
         execution_blocked: ServiceStartTaskCode.TaskPaused, budgets: [], pause: { reason: PauseReason.DeviceNotReady, locked: false },
         progress: { stage: StartupStage.Inspect, completed: false } } });
       expect(lifecycle(env, id).map(record => record.payload.operation)).toEqual([StartupLifecycleOperation.Inspect]);
       expect(env.writer.readDevice(env.input.device.entity_id)).toEqual(before); expect(submit).not.toHaveBeenCalled();
-      expect(env.factory).toHaveBeenCalledTimes(1); expect(execute).toHaveBeenCalledTimes(1); await retained(env, env.app, request, accepted); replay(env, id);
+      expect(env.factory).toHaveBeenCalledTimes(1); expect(execute).toHaveBeenCalledTimes(1); await retained(env, env.app, request, accepted, motionInput); replay(env, id);
     } finally { await env.close(); }
   });
 
@@ -278,7 +304,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
   });
 
   it.each([TerminalCode.Unknown, TerminalCode.Ok])("ARM的%s或错误成功mode保留未知许可、inflight、execution_blocked和名额", async code => {
-    const env = await setup();
+    const env = await setup(true);
     env.factory.mockImplementation(candidate => new StartupDriver({ ...env.deviceOptions, store: candidate.store, recorder: {
       recordRegistered: env.policy.recordRegistered.bind(env.policy),
       recordObservation(evidence, correlation) {
@@ -294,8 +320,9 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
     } }));
     try {
       await env.pauseHeartbeat(); await unarm(env);
+      await new RuntimeDeviceCommands({ device: env.port, policy: env.policy, writer: env.writer, device_id: env.input.device.entity_id, snapshot_refs: env.deviceOptions.snapshot_refs }).execute({ operation: NativeOperation.Enable, params: { board: Board.B2 } }, true);
       const before = env.writer.readDevice(env.input.device.entity_id)!, inventories = env.input.inventories.map(value => env.writer.readInventory(value.entity_id));
-      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await env.app.drain();
+      const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, motionInput), id = taskId(accepted); await env.app.drain();
       expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running,
         execution_blocked: StartupArmErrorCode.InvalidFact, budgets: [], inflight_unit: { operation_id: expect.any(String) },
         progress: { stage: StartupStage.Arm, completed: false, pending_unit_id: expect.any(String) } } });
@@ -307,7 +334,7 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       expect(log.filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command.operation)).toEqual([NativeOperation.Arm]);
       expect(log.find(record => record.event_type === JournalEventType.DeviceObservation).payload.observation.result)
         .toMatchObject(code === TerminalCode.Unknown ? { result_code: TerminalCode.Unknown, effect: Effect.Unknown } : { result_code: TerminalCode.Ok, payload: { mode: MotionMode.Hold } });
-      expect(env.factory).toHaveBeenCalledTimes(1); await retained(env, env.app, request, accepted); replay(env, id);
+      expect(env.factory).toHaveBeenCalledTimes(1); await retained(env, env.app, request, accepted, motionInput); replay(env, id);
     } finally { await env.close(); }
   });
 

@@ -18,13 +18,13 @@ const pumps: Readonly<Record<Pump, Definition & PumpLimits>> = Object.freeze({
 export function simulatedPumpLimits(pump: Pump): PumpLimits { return pumps[pump]; }
 const axisMotion: Definition & PumpLimits = Object.freeze({ ...pumping, min_position: -1000000, max_position: 1000000 });
 const positions: Readonly<Record<SimulatedPositionResource, Definition & PumpLimits>> = Object.freeze({ ...pumps,
-  [DeviceResource.X]: axisMotion, [DeviceResource.Y]: axisMotion, [DeviceResource.Z]: axisMotion, [DeviceResource.Rack]: axisMotion });
+  [DeviceResource.X]: axisMotion, [DeviceResource.Y]: axisMotion, [DeviceResource.Z]: Object.freeze({ ...axisMotion, can_home: true }), [DeviceResource.Rack]: axisMotion });
 export function simulatedPositionLimits(resource: SimulatedPositionResource): PumpLimits { return positions[resource]; }
 const valve: Definition = Object.freeze({ unit: CapabilityUnit.Us, can_move: true, can_home: false, can_abort: false, can_halt: false,
   can_report_executed_steps: false, ref_required: false, min_position: 500, max_position: 2500,
   max_delta: null, min_speed: null, max_speed: null, verified: true });
 const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.freeze({
-  [DeviceResource.Platform]: axisMotion, [DeviceResource.X]: axisMotion, [DeviceResource.Y]: axisMotion, [DeviceResource.Z]: axisMotion,
+  [DeviceResource.Platform]: axisMotion, [DeviceResource.X]: axisMotion, [DeviceResource.Y]: axisMotion, [DeviceResource.Z]: Object.freeze({ ...axisMotion, can_home: true }),
   [DeviceResource.Syringe]: pumps[DeviceResource.Syringe], [DeviceResource.Water]: pumps[DeviceResource.Water], [DeviceResource.Uv]: pumps[DeviceResource.Uv], [DeviceResource.Camera]: unsupported,
   [DeviceResource.Rack]: axisMotion, [DeviceResource.Valve]: valve, [DeviceResource.ParMoveWater]: unsupported,
   [DeviceResource.ParSyringeWater]: Object.freeze({ ...unsupported, can_move: true, can_report_executed_steps: true, ref_required: true, verified: true }),

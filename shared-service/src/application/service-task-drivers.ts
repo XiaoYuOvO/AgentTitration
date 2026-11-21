@@ -37,8 +37,7 @@ import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/transfer/d
 import { prepareDropwiseInspectionCommit } from "./tasks/transfer/dropwise-inspection-commit.js";
 import { StartupDriverCode, StartupDriverStatus } from "./tasks/actions/startup-driver-execution.js";
 import type { StartupDriverFailure } from "./tasks/actions/startup-driver-execution.js";
-import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "./tasks/actions/startup-arm-transition.js";
-import { prepareStartupInspectionCommit } from "./tasks/actions/startup-inspection-commit.js";
+import { StartupArmError, StartupArmErrorCode } from "./tasks/actions/startup-arm-transition.js";
 import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
 import { TitrationFinishStatus } from "./tasks/titration/titration-finish-driver.js";
 import { prepareTitrationInspectionCommit } from "./tasks/titration/titration-inspection-commit.js";
@@ -209,13 +208,6 @@ class StartServiceTaskDriver extends ServiceActionDriver {
     if (!factory) throw new StartupArmError(StartupArmErrorCode.PreconditionFailed);
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
-    const input = { ...options.context(task), task, now_ms: options.clock.now() };
-    const inspection = prepareStartupInspectionCommit(input, { commit_id: options.uuid(), operation_id: options.uuid(),
-      pause_id: options.uuid(), parent_node_id: request.identity.node_id, correlation: prepared.draft.correlation });
-    if (inspection.changes[0].replacement.value.status === TaskStatus.Paused) {
-      StartupArmReservation.create({ ...input, parent_node_id: request.identity.node_id, arm_node_id: options.uuid(),
-        execution_identity: { unit_id: options.uuid(), operation_id: options.uuid() } });
-    }
     return { drive: async store => {
       const published = store.readTask(task.entity_id); if (published === null) return StartupDriverCode.InvalidState;
       const result = await factory({ store, snapshot: task.value.snapshot }).execute(

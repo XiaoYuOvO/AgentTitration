@@ -50,8 +50,8 @@ describe("模拟运行会话双板使能", () => {
       { command: { operation: NativeOperation.Halt, params: { target_id: 0, state_version: 3 } }, project: true, operation: DeviceStateOperation.ConfirmPumpStop },
       { command: { operation: NativeOperation.Recover, params: { state_version: 4, profile_version: 1 } }, project: false, operation: DeviceStateOperation.Observe },
       { command: { operation: NativeOperation.State, params: { resource: DeviceResource.System } }, project: true, operation: DeviceStateOperation.Observe },
-      { command: { operation: NativeOperation.Enable, params: { board: Board.B1 } }, project: false, operation: DeviceStateOperation.Observe },
-      { command: { operation: NativeOperation.Enable, params: { board: Board.B2 } }, project: false, operation: DeviceStateOperation.Observe },
+      { command: { operation: NativeOperation.Enable, params: { board: Board.B1 } }, project: true, operation: DeviceStateOperation.Observe },
+      { command: { operation: NativeOperation.Enable, params: { board: Board.B2 } }, project: true, operation: DeviceStateOperation.Observe },
       { command: { operation: NativeOperation.State, params: { resource: DeviceResource.System } }, project: true, operation: DeviceStateOperation.Observe },
     ]);
     expect(env.current()).toMatchObject({ protocol_state_version: 7, mode: MotionMode.Unarmed, armed: { value: false } });

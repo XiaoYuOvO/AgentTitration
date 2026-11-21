@@ -46,6 +46,18 @@ function gate() {
 }
 
 describe("启动检查纯持久化提交与重放", () => {
+  it("旧检视记录按写入时的使能契约重放", async () => {
+    const base = createStartupInspectionCommitInput(), { board_enables: _oldBoards, ...device } = base.device.value;
+    const env = await createStartupInspectionStore({ ...base, device: { ...base.device, value: device } });
+    try {
+      const legacy = prepareStartupInspectionCommit(env.current(), startupInspectionIdentity(), true);
+      expect(legacy.payload.preparation_version).toBeUndefined();
+      expect(draft(env).changes[0].replacement.value.status).toBe(TaskStatus.Paused);
+      expect((await env.writer.commit(legacy)).status).toBe(WriteStatus.Durable);
+      expect(env.current().task.value.action_index).toBe(1);
+      replay(env);
+    } finally { await env.dispose(); }
+  });
   it.each([false, true])("同步前保Accepted，刷盘完成或交接、同commit幂等并全重放（单Start=%s）", async single => {
     const input = single ? createStartupInspectionCommitInput([]) : createStartupInspectionCommitInput();
     const env = await createStartupInspectionStore(input), before = env.current(), candidate = draft(env), stale = draft(env);

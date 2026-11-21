@@ -25,7 +25,7 @@ function before(entities: Entities, draft: StartupArmDraft): Before | undefined 
   return task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device ? { task, device } : undefined;
 }
 function reservation(draft: StartupArmReserveDraft, input: Before): StartupArmReservation {
-  return StartupArmReservation.create({ ...input, now_ms: draft.payload.now_ms, parent_node_id: draft.payload.parent_node_id, arm_node_id: draft.payload.arm_node_id,
+  return StartupArmReservation.create({ ...input, preparation: draft.payload.operation === StartupLifecycleOperation.ReservePreparation, now_ms: draft.payload.now_ms, parent_node_id: draft.payload.parent_node_id, arm_node_id: draft.payload.arm_node_id,
     execution_identity: { unit_id: draft.correlation.unit_id, operation_id: draft.correlation.operation_id } });
 }
 function transitionMatches(transition: StartupArmTransition, draft: StartupArmDraft, nodes: StartupArmDraft["payload"]): boolean {
@@ -52,8 +52,8 @@ class ReserveArmHandler extends StartupHandler<StartupLifecycleOperation.Reserve
     return immutableCopy({ draft, before: input, receipt });
   }
 }
-class SettleArmHandler extends StartupHandler<StartupLifecycleOperation.SettleArm> {
-  override matches(view: View, draft: CommitMap[StartupLifecycleOperation.SettleArm]): boolean {
+class SettleArmHandler extends StartupHandler<StartupLifecycleOperation.SettleArm | StartupLifecycleOperation.SettlePreparation> {
+  override matches(view: View, draft: CommitMap[StartupLifecycleOperation.SettleArm | StartupLifecycleOperation.SettlePreparation]): boolean {
     const original = view.originals.get(draft.correlation.operation_id), current = before(view.entities, draft);
     if (!original || !current || !sameMemberOwner(original.draft.correlation, draft.correlation)) return false;
     const prepared = reservation(original.draft, original.before);
@@ -65,6 +65,7 @@ class SettleArmHandler extends StartupHandler<StartupLifecycleOperation.SettleAr
   }
 }
 const handlers: { readonly [O in StartupLifecycleOperation]: StartupHandler<O> } = Object.freeze({
+  [StartupLifecycleOperation.ReservePreparation]: new ReserveArmHandler(), [StartupLifecycleOperation.SettlePreparation]: new SettleArmHandler(),
   [StartupLifecycleOperation.Inspect]: new InspectHandler(), [StartupLifecycleOperation.ReserveArm]: new ReserveArmHandler(), [StartupLifecycleOperation.SettleArm]: new SettleArmHandler(),
 });
 function matches<O extends StartupLifecycleOperation>(operation: O, view: View, draft: CommitMap[O]): boolean { return handlers[operation].matches(view, draft); }

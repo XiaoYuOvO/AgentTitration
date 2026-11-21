@@ -122,7 +122,10 @@ abstract class CapabilityProjector<P extends DeviceStateCapabilityResource> {
     this.validate(capability);
     const value = capability.verified ? context.known(capability.can_move, PhysicalBasis.BoardReported)
       : context.reported<boolean>(null, current.capabilities[this.resource], PhysicalBasis.BoardReported);
-    return { ...current, device_state_version: context.nextDeviceStateVersion, capabilities: { ...current.capabilities, [this.resource]: value } };
+    const generation = current.communication_generation;
+    const home = this.resource === DeviceResource.Z && generation !== null && (capability.can_home || current.z_home_capability)
+      ? { z_home_capability: { generation, event_id: context.input.evidence.event_id, verified: capability.verified && capability.can_home } } : {};
+    return { ...current, ...home, device_state_version: context.nextDeviceStateVersion, capabilities: { ...current.capabilities, [this.resource]: value } };
   }
 }
 abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> extends CapabilityProjector<P> {
@@ -197,6 +200,50 @@ class SyringeReferenceProjector extends TerminalProjector<NativeOperation.Refere
       reference: context.known(payload.ref_kind, PhysicalBasis.OperatorDeclared) } } };
   }
 }
+class BoardEnableProjector extends TerminalProjector<NativeOperation.Enable> {
+  override resource(): DeviceResource.System { return DeviceResource.System; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Enable], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.Enable && command.params.board === result.payload.board && current.protocol_state_version !== null
+      && result.payload.state_version > current.protocol_state_version;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Enable]): SimulationDevice {
+    const current = context.input.device.value, generation = current.communication_generation;
+    context.assertConnected();
+    requireState(generation !== null && current.mode === MotionMode.Unarmed && current.armed.value === false
+      && (result.basis === EvidenceBasis.Software || result.basis === EvidenceBasis.Board));
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: result.payload.state_version,
+      board_enables: { ...current.board_enables, [result.payload.board]: { generation, event_id: context.input.evidence.event_id } } };
+  }
+}
+class DisarmStateProjector extends TerminalProjector<NativeOperation.Disarm> {
+  override resource(): DeviceResource.System { return DeviceResource.System; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Disarm], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.Disarm && command.params.state_version === current.protocol_state_version
+      && result.payload.state_version > command.params.state_version;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Disarm]): SimulationDevice {
+    context.assertConnected(); const current = context.input.device.value;
+    requireState(current.mode === MotionMode.Idle && current.armed.value === true);
+    return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: result.payload.state_version,
+      mode: result.payload.mode, armed: context.known(false, PhysicalBasis.CommandDerived) };
+  }
+}
+class HomeStateProjector extends TerminalProjector<NativeOperation.Home> {
+  override resource(): DeviceResource.Z { return DeviceResource.Z; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Home], current: SimulationDevice): boolean {
+    return command.operation === NativeOperation.Home && command.params.group === DeviceResource.Z && current.platform_version !== null
+      && result.payload.platform_version > current.platform_version && current.z_home_capability?.generation === current.communication_generation
+      && current.z_home_capability?.verified === true;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Home]): SimulationDevice {
+    context.assertConnected(); const current = context.input.device.value, z = current.resources.Z;
+    requireState(current.mode === MotionMode.Idle && current.armed.value === true && (result.basis === EvidenceBasis.Board || result.basis === EvidenceBasis.Software));
+    return { ...current, device_state_version: context.nextDeviceStateVersion, platform_version: result.payload.platform_version,
+      resources: { ...current.resources, Z: { ...z, resource_version: null, position: context.known(result.payload.z_est, PhysicalBasis.CommandDerived),
+        reference: context.known(result.payload.z_ref, PhysicalBasis.BoardReported), board_position: context.unknown<number>(z.board_position),
+        counter_source: CounterSource.Unknown, stopped: context.known(true, PhysicalBasis.BoardReported) } } };
+  }
+}
 class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
   override resource(): DeviceResource.System { return DeviceResource.System; }
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Arm], current: SimulationDevice): boolean {
@@ -247,7 +294,7 @@ class UvIdleHaltProjector extends TerminalProjector<NativeOperation.Halt> {
     context.assertConnected(); context.assertProtocolVersion(result.payload.state_version);
     const current = context.input.device.value;
     return { ...current, device_state_version: context.nextDeviceStateVersion, protocol_state_version: result.payload.state_version, mode: result.payload.mode,
-      armed: context.known(false, PhysicalBasis.BoardReported),
+      armed: context.known(false, PhysicalBasis.BoardReported), ...(current.board_enables && { board_enables: {} }),
       resources: { ...current.resources, UV: { ...current.resources.UV, stopped: context.known(true, PhysicalBasis.BoardReported) } } };
   }
 }
@@ -388,6 +435,7 @@ class RackMotionProjector extends TerminalProjector<NativeOperation.RackMove> {
   }
 }
 const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector<O> } = Object.freeze({
+  [NativeOperation.Enable]: new BoardEnableProjector(), [NativeOperation.Disarm]: new DisarmStateProjector(), [NativeOperation.Home]: new HomeStateProjector(),
   [NativeOperation.Arm]: new ArmStateProjector(), [NativeOperation.Reference]: new SyringeReferenceProjector(),
   [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(), [NativeOperation.RackMove]: new RackMotionProjector(),
   [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),

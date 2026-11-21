@@ -52,7 +52,7 @@ export class StartupArmExecutor {
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
     if (![request.reserve_commit_id, request.settle_commit_id].every(id => validId(id).valid) || request.reserve_commit_id === request.settle_commit_id) return { status: Status.Rejected, code: Code.InvalidState };
     try {
-      const reservation = StartupArmReservation.create({ ...current, parent_node_id: request.identity.node_id,
+      const reservation = StartupArmReservation.create({ ...current, preparation: !!request.preparation, parent_node_id: request.identity.node_id,
         arm_node_id: request.arm_node_id, execution_identity: request.execution_identity });
       const { communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = request.correlation;
       const draft = startupArmCommit(reservation.reservation, { commit_id: request.reserve_commit_id, parent_node_id: request.identity.node_id,

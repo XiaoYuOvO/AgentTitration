@@ -1,7 +1,7 @@
 import { mkdir, open } from "node:fs/promises";
 import { writeSchemaIndex } from "./write-schema-index.mjs";
 import { ActionSchema, PlanSchema, SourceSchema } from "../dist/contracts/src/plan.js";
-import { StartupInspectionDraftSchema, StartupInspectionRecordSchema, StartupArmReserveDraftSchema, StartupArmReserveRecordSchema, StartupArmSettleDraftSchema, StartupArmSettleRecordSchema, StartupLifecycleDraftSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionDraftSchema, StartupInspectionRecordSchema, StartupPreparationReserveDraftSchema, StartupPreparationReserveRecordSchema, StartupPreparationSettleDraftSchema, StartupPreparationSettleRecordSchema, StartupArmReserveDraftSchema, StartupArmReserveRecordSchema, StartupArmSettleDraftSchema, StartupArmSettleRecordSchema, StartupLifecycleDraftSchema, StartupLifecycleRecordSchema } from "../dist/contracts/src/startup-lifecycle-commit.js";
 import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema, TitrationIntakeDraftSchema, TitrationIntakeRecordSchema, TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationRefillDraftSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionDraftSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueDraftSchema, TitrationResidueRecordSchema, TitrationDispositionDraftSchema, TitrationDispositionRecordSchema, TitrationCleanCycleDraftSchema, TitrationCleanCycleRecordSchema, TitrationCompletionDraftSchema, TitrationCompletionRecordSchema, TitrationVisionControlDraftSchema, TitrationVisionControlRecordSchema, TitrationLifecycleDraftSchema, TitrationLifecycleRecordSchema } from "../dist/contracts/src/titration-lifecycle-commit.js";
 import { ActionProgressSchema } from "../dist/contracts/src/action-progress.js";
 import { ExecutionUnitSchema } from "../dist/contracts/src/execution-unit.js";
@@ -148,6 +148,10 @@ const schemas = {
   AddTargetRecord: AddTargetRecordSchema,
   StartupInspectionDraft: StartupInspectionDraftSchema,
   StartupInspectionRecord: StartupInspectionRecordSchema,
+  StartupPreparationReserveDraft: StartupPreparationReserveDraftSchema,
+  StartupPreparationReserveRecord: StartupPreparationReserveRecordSchema,
+  StartupPreparationSettleDraft: StartupPreparationSettleDraftSchema,
+  StartupPreparationSettleRecord: StartupPreparationSettleRecordSchema,
   StartupArmReserveDraft: StartupArmReserveDraftSchema,
   StartupArmReserveRecord: StartupArmReserveRecordSchema,
   StartupArmSettleDraft: StartupArmSettleDraftSchema,

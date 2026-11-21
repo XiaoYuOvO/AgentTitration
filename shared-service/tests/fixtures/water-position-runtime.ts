@@ -47,7 +47,7 @@ function referenceCounter(axis: ResourcePhysicalState, position: number): Resour
   if (axis.board_position.knowledge !== StateCertainty.Known || axis.position.knowledge !== StateCertainty.Known) throw new Error("Known reference required.");
   return { ...axis, position: { ...axis.position, value: position }, board_position: { ...axis.board_position, value: 0 } };
 }
-export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean; operation_delay_ms?: number }> = {}, seed?: ActionContext) {
+export async function waterPositionRuntime(worker = false, initial: Readonly<{ z?: number; unreferenced_z?: boolean; target_xy?: boolean; missing_versions?: boolean; prepare_valve?: boolean; syringe_position?: number; water_position?: number; rack_position?: number; water_entry?: boolean; empty_syringe?: boolean; capacity_nl?: string; total_steps?: number; following_wait?: boolean; device_only?: boolean; accepted_only?: boolean; operation_delay_ms?: number }> = {}, seed?: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = fixtureId(1800);
   const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
@@ -83,6 +83,7 @@ export async function waterPositionRuntime(worker = false, initial: Readonly<{ z
       return terminal.result;
     }
     for (const [resource, position_steps] of [[DeviceResource.X, x], [DeviceResource.Y, y], [DeviceResource.Z, z]] as const) {
+      if (resource === DeviceResource.Z && initial.unreferenced_z) continue;
       await command({ operation: NativeOperation.Reference, params: { resource, position_steps, resource_version: 1 } });
     }
     let prepared = base.device;

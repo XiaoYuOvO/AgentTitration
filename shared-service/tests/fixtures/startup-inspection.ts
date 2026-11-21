@@ -40,6 +40,7 @@ export function createStartupInspectionInput(
   return { now_ms: base.now_ms, task: { ...task, value: { ...task.value, progress: initialStartupProgress(definition, startupNodeId) } },
     device: { ...base.device, value: { ...base.device.value, comm_state: CommunicationState.Synced,
       communication_generation: fixtureId(805), protocol_state_version: 3, platform_version: 4,
+      board_enables: { B1: { generation: fixtureId(805), event_id: fixtureId(806) }, B2: { generation: fixtureId(805), event_id: fixtureId(807) } },
       mode: MotionMode.Idle, armed: startupKnown(true),
       resources: { X: resource(DeviceResource.X), Y: resource(DeviceResource.Y), Z: resource(DeviceResource.Z),
         SYRINGE: resource(DeviceResource.Syringe), WATER: resource(DeviceResource.Water), UV: resource(DeviceResource.Uv),

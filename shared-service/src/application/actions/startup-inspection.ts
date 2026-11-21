@@ -17,28 +17,30 @@ export type StartupInspectionDecision = Readonly<{ kind: StartupInspectionDecisi
   | Readonly<{ kind: ActionDecisionKind.Pause; reason: PauseReason.DeviceUnknown; locked: true; next_progress: StartupInspectionContext["progress"] }>
   | Readonly<{ kind: ActionDecisionKind.Pause; reason: PauseReason.DeviceNotReady; locked: false; next_progress: StartupInspectionContext["progress"] }>;
 const validProgress = createValidator(StartupProgressSchema);
-function resourceReady(context: StartupInspectionContext, resource: ReferenceResource): boolean {
-  const state = context.device.value.resources[resource], profile = context.definition.snapshot.resource_profiles[resource], capability = context.device.value.capabilities[resource];
+export function startupResourceReady(device: StartupInspectionContext["device"]["value"], snapshot: StartupInspectionContext["definition"]["snapshot"], resource: ReferenceResource): boolean {
+  const state = device.resources[resource], profile = snapshot.resource_profiles[resource], capability = device.capabilities[resource];
   return profile.capabilities.motion && profile.capabilities.counter && capability.knowledge === StateCertainty.Known && capability.value === true
     && state.resource_version !== null && state.reference.knowledge === StateCertainty.Known
     && (state.reference.value === ReferenceKind.Home || state.reference.value === ReferenceKind.Manual)
     && state.position.knowledge === StateCertainty.Known && state.board_position.knowledge === StateCertainty.Known
     && state.counter_source !== CounterSource.Unknown && state.position.value >= profile.min_position && state.position.value <= profile.max_position;
 }
+export function startupDependenciesReady(device: StartupInspectionContext["device"]["value"], resources: readonly ReferenceResource[]): boolean {
+  const platform = resources.some(resource => resource === DeviceResource.X || resource === DeviceResource.Y || resource === DeviceResource.Z);
+  return (!platform || (device.capabilities.PLATFORM.value === true && device.platform_version !== null))
+    && (!resources.includes(DeviceResource.Syringe) || device.capabilities.VALVE.value === true)
+    && (!resources.includes(DeviceResource.Water) || device.capabilities.PAR_SYRINGE_WATER.value === true);
+}
 class StartupReadyContext {
   private constructor(private readonly context: StartupInspectionContext) {}
-  static create(context: StartupInspectionContext): StartupReadyContext | null {
+  static create(context: StartupInspectionContext, legacy: boolean): StartupReadyContext | null {
     const device = context.device.value, resources = context.required_resources;
-    const capable = (resource: DeviceResource.Platform | DeviceResource.Valve | DeviceResource.ParSyringeWater) => {
-      const value = device.capabilities[resource]; return value.knowledge === StateCertainty.Known && value.value === true;
-    };
+    if (!legacy && resources.length === 0) return new StartupReadyContext(context);
     if (device.comm_state !== CommunicationState.Synced || device.communication_generation === null || device.protocol_state_version === null
       || device.mode !== MotionMode.Idle || device.armed.knowledge !== StateCertainty.Known || device.armed.value !== true) return null;
-    if (!resources.every(resource => resourceReady(context, resource))) return null;
-    const platform = resources.some(resource => resource === DeviceResource.X || resource === DeviceResource.Y || resource === DeviceResource.Z);
-    if (platform && (!capable(DeviceResource.Platform) || device.platform_version === null)) return null;
-    if (resources.includes(DeviceResource.Syringe) && !capable(DeviceResource.Valve)) return null;
-    if (resources.includes(DeviceResource.Water) && !capable(DeviceResource.ParSyringeWater)) return null;
+    if (!resources.every(resource => startupResourceReady(device, context.definition.snapshot, resource))) return null;
+    if (!startupDependenciesReady(device, resources)) return null;
+    if (!legacy && resources.some(resource => device.board_enables?.[context.definition.snapshot.resource_profiles[resource].board]?.generation !== device.communication_generation)) return null;
     return new StartupReadyContext(context);
   }
   complete(): Extract<StartupProgress, { completed: true }> {
@@ -56,9 +58,9 @@ function pause(context: StartupInspectionContext, locked: boolean): StartupInspe
   const state = locked ? { reason: PauseReason.DeviceUnknown, locked: true } as const : { reason: PauseReason.DeviceNotReady, locked: false } as const;
   return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: context.progress, ...state });
 }
-export function inspectStartup(input: StartupInspectionInput, fixed?: ValidatedTaskDefinition): StartupInspectionDecision {
+export function inspectStartup(input: StartupInspectionInput, fixed?: ValidatedTaskDefinition, legacy = false): StartupInspectionDecision {
   const context = StartupInspectionContext.create(input, fixed);
-  if (context.device.value.unresolved_effects.length > 0) return pause(context, true);
-  const ready = StartupReadyContext.create(context);
+  if (context.device.value.unresolved_effects.length > 0 || (!legacy && (context.device.value.mode === MotionMode.Hold || context.device.value.mode === MotionMode.Fault))) return pause(context, true);
+  const ready = StartupReadyContext.create(context, legacy);
   return ready === null ? pause(context, false) : immutableCopy({ kind: StartupInspectionDecisionKind.Ready, next_progress: ready.complete() });
 }

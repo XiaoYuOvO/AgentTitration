@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { StartupStage } from "../../../contracts/src/action-progress.js";
-import { CommunicationState, MotionMode, TerminalCode } from "../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { CommunicationState, MotionMode, ReferenceKind, TerminalCode } from "../../../contracts/src/device-results.js";
+import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
@@ -97,12 +97,13 @@ describe("启动ARM与Inspect父驱动", () => {
     } finally { await env.port.close(); await env.dispose(); }
   });
 
-  it.each(["capability", "unsynced", "unresolved"] as const)("初始化前注入%s，普通或锁定暂停仅保存原Inspect及原权限", async condition => {
-    const base = createStartupInspectionCommitInput(), locked = condition === "unresolved";
+  it.each(["capability", "unsynced", "unresolved", "hold", "fault"] as const)("初始化前注入%s，普通或锁定暂停仅保存原Inspect及原权限", async condition => {
+    const base = createStartupInspectionCommitInput(), locked = ["unresolved", "hold", "fault"].includes(condition);
     const input = { ...base, device: { ...base.device, value: { ...base.device.value,
       ...(condition === "capability" ? { capabilities: { ...base.device.value.capabilities, UV: startupKnown(false) } } : {}),
       ...(condition === "unsynced" ? { comm_state: CommunicationState.Unsynced, communication_generation: null, protocol_state_version: null } : {}),
-      ...(locked ? { mode: MotionMode.Unarmed, armed: startupKnown(false), unresolved_effects: [randomUUID()] } : {}),
+      ...(condition === "hold" ? { mode: MotionMode.Hold } : {}), ...(condition === "fault" ? { mode: MotionMode.Fault } : {}),
+      ...(condition === "unresolved" ? { mode: MotionMode.Unarmed, armed: startupKnown(false), unresolved_effects: [randomUUID()] } : {}),
     } } };
     const env = await createStartupDriverInspectionStore(input), before = env.current(), actor = new StartupDriver(env.options), offset = records(env).length;
     try {
@@ -282,40 +283,31 @@ describe("启动ARM与Inspect父驱动", () => {
     } finally { await env.port.close(); await env.dispose(); }
   });
 
-  it("独立Worker经DISARM和SYSTEM后仅由本Driver一次ARM加Inspect完成单Start，整链可重放", async () => {
-    const base = createWaterPositionContext(), startup = createStartupInspectionCommitInput([]);
-    expect(startup.task.value.snapshot).toEqual(base.task.value.snapshot);
-    const env = await waterPositionRuntime(true, { accepted_only: true }, { ...base, task: startup.task });
+  it("真实 Worker 对无参考 Z 按两板 ENABLE、ARM、HOME、STATE 次序恢复资源版本并交接", async () => {
+    const base = createWaterPositionContext(), startup = createStartupInspectionCommitInput([{ action: ActionType.Water, target_tube: 0, volume_ml: 0.0025 }]);
+    const env = await waterPositionRuntime(true, { accepted_only: true, unreferenced_z: true, missing_versions: true, syringe_position: 0, prepare_valve: true }, { ...base, task: startup.task });
     try {
       const commands = new RuntimeDeviceCommands({ device: env.port, policy: env.policy, writer: env.writer,
         device_id: env.input.device.entity_id, snapshot_refs: env.options.snapshot_refs });
-      const initial = env.current();
-      expect(initial.task.value.status).toBe(TaskStatus.Accepted);
-      if (initial.device.value.protocol_state_version === null) throw new Error("Initial protocol state required.");
-      expect((await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: initial.device.value.protocol_state_version } })).operation).toBe(NativeOperation.Disarm);
-      expect(env.current().device).toEqual(initial.device);
-      const system = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
-      if (system.operation !== NativeOperation.State || system.result_code === TerminalCode.Rejected || !("state_version" in system.payload)) throw new Error("SYSTEM baseline required.");
-      const before = env.current(), inventories = env.input.inventories.map(item => env.writer.readInventory(item.entity_id)), offset = records(env).length;
-      expect(before.device.value).toMatchObject({ mode: MotionMode.Unarmed, protocol_state_version: system.payload.state_version,
-        armed: { knowledge: StateCertainty.Known, value: false } });
+      await commands.execute({ operation: NativeOperation.Capabilities, params: { page: 3 } }, true);
+      for (const resource of [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)
+        await commands.execute({ operation: NativeOperation.State, params: { resource } }, true);
+      const before = env.current(), offset = records(env).length;
+      expect(before.device.value.resources.Z.reference.value).toBe(ReferenceKind.None);
+      expect(before.device.value.z_home_capability).toMatchObject({ verified: true, generation: before.device.value.communication_generation });
       const request = startupDriverRequest(before.task), actor = new StartupDriver({ ...env.options, next_id: randomUUID });
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded, task: env.current().task, receipt: { storage_epoch: 1 } });
-      const chain = records(env).slice(offset), intents = chain.filter(record => record.event_type === JournalEventType.SendIntent);
-      expect(chain.map(record => record.event_type)).toEqual([JournalEventType.StartupLifecycleCommitted, JournalEventType.SendIntent,
-        JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation, JournalEventType.StartupLifecycleCommitted, JournalEventType.StartupLifecycleCommitted]);
-      expect(intents).toHaveLength(1);
-      expect(intents[0].payload).toMatchObject({ command: { operation: NativeOperation.Arm, params: {
-        state_version: before.device.value.protocol_state_version, profile_version: before.task.value.snapshot.profile_version } }, resources: [DeviceResource.System] });
-      expect(chain.filter(record => record.event_type === JournalEventType.DeviceStateCommitted)).toHaveLength(0);
-      expect(chain.filter(record => record.event_type === JournalEventType.StartupLifecycleCommitted).map(record => record.payload.operation))
-        .toEqual([StartupLifecycleOperation.ReserveArm, StartupLifecycleOperation.SettleArm, StartupLifecycleOperation.Inspect]);
-      const after = env.current();
-      expect(after.task.value).toMatchObject({ status: TaskStatus.Succeeded, inflight_unit: null, pause: null,
-        progress: { stage: StartupStage.Done, completed: true, node_id: request.identity.node_id } });
-      expect(after.task.value.budgets).toEqual(before.task.value.budgets);
-      expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
-      expect(env.input.inventories.map(item => env.writer.readInventory(item.entity_id))).toEqual(inventories);
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded });
+      const after = env.current(), chain = records(env).slice(offset);
+      const intents = chain.filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command);
+      expect(intents.map(command => command.operation)).toEqual([NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.Enable,
+        NativeOperation.Arm, NativeOperation.Home, NativeOperation.State]);
+      expect(intents.slice(1, 3).map(command => command.params.board)).toEqual([Board.B1, Board.B2]);
+      expect(intents.at(-1).params.resource).toBe(DeviceResource.Z);
+      const home = chain.find(record => record.payload.changes?.[0]?.replacement.value.inflight_unit?.command.operation === NativeOperation.Home);
+      expect(home.payload.changes[1].replacement.value.resources.Z.resource_version).toBeNull();
+      expect(after.task.value).toMatchObject({ status: TaskStatus.Running, action_index: 1, progress: null, inflight_unit: null });
+      expect(after.device.value.resources.Z).toMatchObject({ resource_version: 2, reference: { value: ReferenceKind.Home }, position: { value: 0 }, board_position: { value: 0 } });
+      expect(chain.at(-1).payload.action_result.progress.dependency_versions.resource_versions.Z).toBe(2);
       replay(env, request.task_id, before.device.entity_id, env.input.inventories.map(item => item.entity_id));
     } finally { await env.port.close(); await env.files.close(); }
   }, 30000);

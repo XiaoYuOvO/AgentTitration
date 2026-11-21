@@ -55,9 +55,9 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = Si
       min_position: limits.min_position, max_position: limits.max_position, max_delta: limits.max_delta,
       min_speed: limits.min_speed, max_speed: limits.max_speed,
       speed_raw: 500, operation_timeout_ms: profile.protocol.max_operation_ms,
-      ref_kind: selected.reference, home_group: null,
+      ref_kind: selected.reference, home_group: name === DeviceResource.Z ? DeviceResource.Z : null,
       capabilities: {
-        motion: true, manual_reference: true, home: false,
+        motion: true, manual_reference: true, home: name === DeviceResource.Z,
         abort: name === DeviceResource.Syringe || name === DeviceResource.Water || name === DeviceResource.Uv,
         stop_feedback: true, counter: true,
       },

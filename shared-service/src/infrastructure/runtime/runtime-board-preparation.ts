@@ -27,7 +27,7 @@ export class RuntimeBoardPreparation {
       && result.payload.state_version > before, Code.DeviceNotReady); return result.payload.state_version;
   }
   private async enable(board: Board, previous: number): Promise<number> {
-    const result = await this.options.commands.execute({ operation: NativeOperation.Enable, params: { board } });
+    const result = await this.options.commands.execute({ operation: NativeOperation.Enable, params: { board } }, true);
     check(result.operation === NativeOperation.Enable && result.result_code === TerminalCode.Ok && result.effect === Effect.Full
       && (result.basis === EvidenceBasis.Software || result.basis === EvidenceBasis.Board), Code.DeviceNotReady);
     check(result.payload.board === board && result.payload.enable_status === EnableStatus.Confirmed && result.payload.state_version > previous, Code.DeviceNotReady);

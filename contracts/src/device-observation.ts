@@ -40,6 +40,10 @@ export const CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next_p
   max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
 export const CapabilityResultSchema = terminal(NativeOperation.Capabilities, CapabilityPayloadSchema);
 export const ReferenceResultSchema = terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) }));
+export const EnableResultSchema = terminal(NativeOperation.Enable, closed({ state_version: ProtocolVersion, board: BoardSchema, enable_status: enumeration([EnableStatus.Confirmed, EnableStatus.Unknown]) }));
+export const DisarmResultSchema = terminal(NativeOperation.Disarm, closed({ state_version: ProtocolVersion, mode }));
+export const HomeResultSchema = terminal(NativeOperation.Home, closed({ platform_version: ProtocolVersion,
+  x_ref: reference, x_est: nullable(Steps), y_ref: reference, y_est: nullable(Steps), z_ref: reference, z_est: nullable(Steps) }));
 export const ArmResultSchema = terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode }));
 export const PlatformStateResultSchema = terminal(NativeOperation.State, platform);
 export const IdleHaltPayloadSchema = closed({ target_id: Type.Literal(0), state_version: ProtocolVersion, mode,
@@ -104,9 +108,9 @@ const terminalResult = Type.Union([
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   ReferenceResultSchema,
   ArmResultSchema,
-  terminal(NativeOperation.Disarm, closed({ state_version: ProtocolVersion, mode })),
+  DisarmResultSchema, HomeResultSchema,
   terminal(NativeOperation.Recover, closed({ state_version: ProtocolVersion, mode })),
-  terminal(NativeOperation.Enable, closed({ state_version: ProtocolVersion, board: BoardSchema, enable_status: enumeration([EnableStatus.Confirmed, EnableStatus.Unknown]) })),
+  EnableResultSchema,
 ]);
 export const DeviceObservationSchema = Type.Union([
   closed({ kind: Type.Literal(ObservationKind.Terminal), result: terminalResult }),

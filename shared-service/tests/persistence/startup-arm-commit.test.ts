@@ -32,7 +32,7 @@ const armValidators = {
   [StartupLifecycleOperation.ReserveArm]: createValidator(StartupArmReserveDraftSchema),
   [StartupLifecycleOperation.SettleArm]: createValidator(StartupArmSettleDraftSchema),
 };
-function validArm(candidate: StartupArmDraft) { return armValidators[candidate.payload.operation](candidate).valid; }
+function validArm(candidate: StartupArmDraft) { const operation = candidate.payload.operation; return (operation === StartupLifecycleOperation.ReserveArm || operation === StartupLifecycleOperation.SettleArm) && armValidators[operation](candidate).valid; }
 function consumeBytes(source: SimulationJournalReplay, bytes: Buffer, segment: string) {
   let start = 0;
   for (let index = 0; index < bytes.length; index += 1) {
@@ -113,7 +113,7 @@ describe("启动ARM预留与结算的纯内存持久化状态提交", () => {
       expect(drafts.intent.payload).toMatchObject({ unit_id: env.reservation.unit.unit_id, command: env.reservation.unit.command,
         resources: [DeviceResource.System], member_effects: env.reservation.unit.member_effects,
         reservation_commit_ids: [env.reserve.commit_id], snapshot_refs: { config_hash: before.task.value.snapshot.content_hash } });
-      expect(raw.saved.fact.observation).toEqual(armObservation(env.reservation.unit.command.params.state_version + 1));
+      expect(raw.saved.fact.observation).toEqual(armObservation(env.armCommand.params.state_version + 1));
       const settle = startupArmSettlement(env, raw);
       expect(settle.payload).toEqual({ operation: StartupLifecycleOperation.SettleArm, action_result: null,
         parent_node_id: env.identity.parent_node_id, arm_node_id: env.identity.arm_node_id, now_ms: env.armInput.now_ms + 10 });
@@ -285,7 +285,7 @@ describe("启动ARM预留与结算的纯内存持久化状态提交", () => {
         const claimed = { ...raw.saved, fact: { ...raw.saved.fact, operation_id: raw.binding.operation_id,
           originating_service_instance_id: env.instance, originating_communication_generation: raw.binding.communication_generation,
           observed_communication_generation: raw.binding.communication_generation, pico_request_id: raw.binding.pico_request_id,
-          observation: armObservation(env.reservation.unit.command.params.state_version + 1) } };
+          observation: armObservation(env.armCommand.params.state_version + 1) } };
         const candidate = startupArmSettlement(env, raw, claimed);
         expect(validArm(candidate)).toBe(true); await rejectCommit(env, candidate);
       } finally { await env.dispose(); }

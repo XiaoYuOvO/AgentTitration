@@ -4,7 +4,7 @@ import { Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, Termi
 import type { WireFrame } from "../../ports/device.js";
 
 export enum PicoFaultCode { None = "NONE", OperationTimeout = "OPERATION_TIMEOUT", HaltRequested = "HALT_REQUESTED" }
-export type AxisMotionState = { version: number; reference: ReferenceKind.None | ReferenceKind.Manual | ReferenceKind.Unknown;
+export type AxisMotionState = { version: number; reference: ReferenceKind;
   position: number | null; counter: number | null; updated_at: number };
 export type PlatformMotionState = { version: number; x: AxisMotionState; y: AxisMotionState };
 export type ValveState = { version: number; output_us: number | null; updated_at: number };

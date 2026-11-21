@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { DeviceResource } from "../../../contracts/src/device.js";
+import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
@@ -20,9 +20,11 @@ export async function createStartupArmCommitStore() {
     const identity = { commit_id: randomUUID(), parent_node_id: input.parent_node_id, arm_node_id: input.arm_node_id,
       now_ms: input.now_ms, correlation: { task_id: input.task.entity_id, action_id: input.task.value.action_ids[0]!,
         unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id, communication_generation: generation } };
+    if (reservation.unit.command.operation !== NativeOperation.Arm) throw new Error("Expected ARM command.");
+    const armCommand = reservation.unit.command;
     const reserve = startupArmCommit(reservation.reservation, identity);
     if (reserve.payload.operation !== StartupLifecycleOperation.ReserveArm) throw new Error("Startup ARM reserve required.");
-    return { ...env, armInput: input, reservation, identity, reserve };
+    return { ...env, armCommand, armInput: input, reservation, identity, reserve };
   } catch (error) { await env.dispose(); throw error; }
 }
 export type StartupArmCommitStore = Awaited<ReturnType<typeof createStartupArmCommitStore>>;
@@ -64,7 +66,7 @@ export async function recordStartupArmFacts(env: StartupArmCommitStore, options:
       fact_key: `${unit.operation_id}/${pico_request_id}/registered`, evidence_id: randomUUID() } },
     terminal: { event_type: JournalEventType.DeviceObservation, correlation: { ...correlation }, payload: { ...identity,
       fact_key: `${unit.operation_id}/${pico_request_id}/terminal`, evidence_id: randomUUID(),
-      observation: armObservation(unit.command.params.state_version + 1) } },
+      observation: armObservation(env.armCommand.params.state_version + 1) } },
   } satisfies StartupArmRawDrafts);
   options.edit?.(drafts);
   const table = { [JournalEventType.SendIntent]: drafts.intent, [JournalEventType.ProtocolRegistered]: drafts.registered,

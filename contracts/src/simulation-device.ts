@@ -5,7 +5,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, SchemaVersion, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
-import { CapabilityResourceSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
+import { BoardSchema, CapabilityResourceSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
 import { LiquidPathSchema } from "./liquid-path.js";
 import { createPhysicalStateSchema } from "./physical-state.js";
 
@@ -25,6 +25,8 @@ export const SimulationDeviceSchema = Type.Object({
   comm_state: Type.Union([Type.Literal(CommunicationState.Unsynced), Type.Literal(CommunicationState.Synced)]),
   communication_generation: Type.Union([Uuid, Type.Null()]),
   armed: createPhysicalStateSchema(Type.Boolean()), mode: Type.Union([mode, Type.Null()]),
+  board_enables: Type.Optional(Type.Partial(Type.Record(BoardSchema, Type.Object({ generation: Uuid, event_id: Uuid }, { additionalProperties: false })))),
+  z_home_capability: Type.Optional(Type.Object({ generation: Uuid, event_id: Uuid, verified: Type.Boolean() }, { additionalProperties: false })),
   resources: Type.Record(ReferenceResourceSchema, ResourcePhysicalStateSchema, { additionalProperties: false }),
   capabilities: Type.Record(CapabilityResourceSchema, createPhysicalStateSchema(Type.Boolean()), { additionalProperties: false }),
   liquid_path: LiquidPathSchema, unresolved_effects: Type.Array(Uuid, { uniqueItems: true }),

@@ -21,9 +21,9 @@ function pause(decision: Extract<StartupInspectionDecision, { kind: ActionDecisi
   return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
-export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity): StartupInspectionDraft {
+export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity, legacy = false): StartupInspectionDraft {
   const { definition, task, running, now } = StartupTaskContext.create(input, identity.parent_node_id);
-  const decision = inspectStartup({ task: running, device: input.device, now_ms: input.now_ms }, definition);
+  const decision = inspectStartup({ task: running, device: input.device, now_ms: input.now_ms }, definition, legacy);
   const paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const result = decision.kind === ActionDecisionKind.Pause ? null : { schema_version: 1, completed_at: now, progress: decision.next_progress, evidence_ids: [] };
   const last = definition.plan.move_list.length === 1, action_index = paused === null && !last ? 1 : 0;
@@ -32,7 +32,7 @@ export function prepareStartupInspectionCommit(input: StartupInspectionInput, id
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validCommit({ event_type: JournalEventType.StartupLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { ...trace, task_id: task.entity_id, action_id: decision.next_progress.action_id, operation_id: identity.operation_id }, input_event_ids: [], settlement_keys: [],
-    payload: { operation: StartupLifecycleOperation.Inspect, action_result: result, device_id: input.device.entity_id,
+    payload: { operation: StartupLifecycleOperation.Inspect, ...(legacy ? {} : { preparation_version: 1 }), action_result: result, device_id: input.device.entity_id,
       expected_device_version: input.device.version, parent_node_id: identity.parent_node_id, pause_id: identity.pause_id, now_ms: input.now_ms },
     changes: [{ entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: task.version, replacement: { ...task, version: next(task.version), value: {
       ...running.value, status: paused !== null ? TaskStatus.Paused : last ? TaskStatus.Succeeded : TaskStatus.Running,

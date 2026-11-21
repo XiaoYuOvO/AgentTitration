@@ -3,7 +3,7 @@ import { VisionWindowDraftSchema } from "../../../../contracts/src/vision-window
 import { TitrationBudgetRevisionDraftSchema } from "../../../../contracts/src/titration-budget-revision.js";
 import { TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTargetDraftSchema, TitrationRefillDraftSchema, TitrationFinalReviewStartDraftSchema, TitrationFinalReviewResolutionDraftSchema, TitrationResidueDraftSchema, TitrationCompletionDraftSchema, TitrationUnknownDoseDraftSchema, TitrationVisionWindowPauseDraftSchema, TitrationDispositionDraftSchema, TitrationCleanCycleDraftSchema, TitrationVisionControlDraftSchema } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
-import { StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupPreparationReserveDraftSchema, StartupPreparationSettleDraftSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
@@ -96,7 +96,7 @@ class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.Si
 }
 class StartupLifecycleValidator extends CommitValidator<JournalEventType.StartupLifecycleCommitted> {
   override readonly event_type = JournalEventType.StartupLifecycleCommitted;
-  private readonly validator = createStartupLifecycleValidator(StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema);
+  private readonly validator = createStartupLifecycleValidator(StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupPreparationReserveDraftSchema, StartupPreparationSettleDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class TitrationLifecycleValidator extends CommitValidator<JournalEventType.TitrationLifecycleCommitted> {

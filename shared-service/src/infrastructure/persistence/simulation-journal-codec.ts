@@ -7,7 +7,7 @@ import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionProjectEventValidator } from "./vision-project-journal.js";
 import { ReconciliationSubmitRecordSchema } from "../../../../contracts/src/reconciliation-submit.js";
 import { VisionWindowEventValidator } from "./vision-window-journal-validator.js";
-import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
+import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema, StartupPreparationReserveRecordSchema, StartupPreparationSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -165,7 +165,7 @@ class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEvent
 }
 class StartupLifecycleEventValidator extends JournalEventValidator<JournalEventType.StartupLifecycleCommitted> {
   override readonly event_type = JournalEventType.StartupLifecycleCommitted;
-  private readonly validator = createStartupLifecycleValidator(StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema);
+  private readonly validator = createStartupLifecycleValidator(StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema, StartupPreparationReserveRecordSchema, StartupPreparationSettleRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum TitrationRefillRecordIssueCode { BindingMismatch = "titration_refill_service_instance_mismatch" }

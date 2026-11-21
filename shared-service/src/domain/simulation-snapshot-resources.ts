@@ -34,8 +34,9 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     if (resource.min_speed > resource.max_speed) invalid(`${path}/max_speed`, "最大速度小于最小速度。");
     speed(name, resource.speed_raw, `${path}/speed_raw`);
     if (resource.operation_timeout_ms > 60_000) out(`${path}/operation_timeout_ms`, "运动期限超过 60000 ms。");
-    if (resource.capabilities.home) invalid(`${path}/capabilities/home`, "M1 模拟设备没有可用回零组。");
-    if (resource.home_group !== null) invalid(`${path}/home_group`, "M1 模拟回零组必须为空。");
+    if (resource.capabilities.home && name !== DeviceResource.Z) invalid(`${path}/capabilities/home`, "仅模拟 Z 轴具有专用回零能力。");
+    if (resource.home_group !== (name === DeviceResource.Z && resource.capabilities.home ? DeviceResource.Z : null))
+      invalid(`${path}/home_group`, "模拟回零配置须与 Z 轴专用组匹配。");
   }
   function zeroTargets(): void {
     for (const name of [DeviceResource.Z, DeviceResource.Syringe] as const) {

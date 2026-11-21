@@ -15,7 +15,7 @@ export enum StartupArmExecutionCode {
   DeviceTerminalUnavailable = "device_terminal_unavailable", ObservationNotDurable = "observation_not_durable",
   SettleNotDurable = "settle_not_durable", ExecutionFailed = "execution_failed",
 }
-export type StartupArmExecutionRequest = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Start>;
+export type StartupArmExecutionRequest = Readonly<{ preparation?: boolean; task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Start>;
   arm_node_id: string; execution_identity: Readonly<{ unit_id: string; operation_id: string }>;
   reserve_commit_id: string; settle_commit_id: string; correlation: Correlation }>;
 export type StartupArmRejectedCode = StartupArmExecutionCode.ExecutorBusy | StartupArmExecutionCode.InvalidState

@@ -1,4 +1,5 @@
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
+import { NativeOperation } from "../../../../../contracts/src/device.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
@@ -31,7 +32,17 @@ export class StartupDriver {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.DriverBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.DriverBusy };
     const request = immutableCopy(input); this.active = true;
-    try { return await this.start(request, waitForControl); }
+    try {
+      let result = await this.start(request, waitForControl);
+      while (waitForControl && result.status === Status.Paused && startupPausedArm(result.task)) {
+        await waitForControl(result.task);
+        const current = this.options.store.readTask(request.task_id);
+        if (current?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: current };
+        if (current?.value.status !== TaskStatus.Running) return result;
+        result = await this.start({ ...request, expected_task_version: current.value.task_version }, waitForControl);
+      }
+      return result;
+    }
     catch (error) { return this.block(error instanceof StartupDriverError || error instanceof StartupInspectionError ? error.code : Code.ExecutionFailed); }
     finally { this.active = false; }
   }
@@ -45,8 +56,8 @@ export class StartupDriver {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable);
     const session: Session = { request, definition: context.definition, epoch: gate.storage_epoch, generation: context.device.value.communication_generation };
     this.ready(session); this.stage = StartupStage.Inspect;
-    if (context.needsArm) {
-      this.stage = StartupStage.Arm;
+    while (context.command) {
+      this.stage = context.command.operation === NativeOperation.Enable ? StartupStage.Enable : context.command.operation === NativeOperation.Home || context.command.operation === NativeOperation.State ? StartupStage.Reference : StartupStage.Arm;
       const result = await this.executeArm(context, session, waitForControl);
       if (!(result instanceof StartupDriverContext)) return result;
       context = result;
@@ -59,7 +70,7 @@ export class StartupDriver {
   }
   private async executeArm(context: StartupDriverContext, session: Session, waitForControl?: WaitForControl): Promise<StartupDriverContext | StartupDriverResult> {
     this.ready(session); const id = this.options.next_id;
-    const result = await this.arm.execute({ ...session.request, expected_task_version: context.task.value.task_version,
+    const result = await this.arm.execute({ ...session.request, preparation: context.command?.operation !== NativeOperation.Arm, expected_task_version: context.task.value.task_version,
       arm_node_id: id(), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() });
     if (result.status !== StartupArmExecutionStatus.Succeeded) throw new StartupDriverError(result.code);
     let task = this.options.store.readTask(context.task.entity_id);
