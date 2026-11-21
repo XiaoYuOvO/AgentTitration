@@ -14,7 +14,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_execution_status | 读取当前状态和允许操作、有界等待、分页读取日志 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
 | get_lab_diagnostics | 查询服务能力、设备、权威存储诊断或指标 | GET /service、GET /devices、GET /diagnostics |
-| pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定视觉窗口恢复另需版本和暂停标识 | POST /tasks/:task_id/pause、/resume、/cancel |
+| pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定恢复按[管理契约](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)核对版本、暂停原因及相应声明 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 | query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |
 | query_lab_data | `vision_projects` 读取指定项目版本，`vision_models` 分页读取模型目录或指定模型 | GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
@@ -128,7 +128,7 @@ scope 默认为 active，只列 accepted、running、pausing、paused、cancelli
 
 ## 任务管理工具
 
-pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。恢复预算已修订的滴定时，resume_execution 同时要求 expected_plan_revision 与 pause_id。request_id 可省略并由适配器生成。
+pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。滴定恢复同时要求 expected_plan_revision 与 pause_id。已知终点余液暂停还须提供 [residue_disposition 现场声明](<../../../docs/spec/reconciliation.md#已知滴定余液>)。request_id 可省略并由适配器生成。
 
 暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
 

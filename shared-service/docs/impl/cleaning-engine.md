@@ -2,7 +2,7 @@
 
 ## 策略与入口
 
-`CleanDriver` 以 `clean_progress.stage` 选择阶段处理器。添加前置、添加后置、滴加后置和独立清洗分别装配自己的上下文，将废液位、循环次数、动作编号和清洗节点带入同一阶段表。前置清洗成功后进入药品来源准备，后置清洗成功后返回所属动作收尾，独立清洗由自己的完成提交结束动作。[清洗驱动](../../src/application/tasks/cleaning/clean-driver.ts) · [策略接口](../../src/application/tasks/cleaning/clean-driver-scope.ts) · [液路与清洗规格](../spec/liquid-path-and-cleaning.md)
+`CleanDriver` 以 `clean_progress.stage` 选择阶段处理器。添加前置、添加后置和独立清洗分别装配所属上下文。滴加与滴定在交付完成后共享[后置清洗策略](../../src/application/tasks/cleaning/delivered-post-clean-driver-scope.ts)，均按原动作身份、废液位和清洗节点执行。滴定的设备执行请求同时核对视觉会话。前置清洗成功后进入药品来源准备，后置清洗成功后返回所属动作收尾，独立清洗由自己的完成提交结束动作。[清洗驱动](../../src/application/tasks/cleaning/clean-driver.ts) · [策略接口](../../src/application/tasks/cleaning/clean-driver-scope.ts) · [液路与清洗规格](../spec/liquid-path-and-cleaning.md)
 
 ## 废液位定位
 
@@ -22,4 +22,4 @@
 
 双泵结算成功后处于本循环的后抬针阶段。仍有循环时，循环提交检查废液位、已清空的针筒及最新来源库存，然后递增循环序号并准备下一轮。末轮执行安全抬针，将清洗子进度置为完成阶段。驱动保留末次定位的依据。只有清洗子阶段结束，所属动作才能另行交接或完成。[循环上下文](../../src/application/tasks/cleaning/clean-cycle-context.ts) · [独立清洗完成](../../src/application/tasks/cleaning/standalone-clean-completion.ts)
 
-三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。独立清洗区分末次抬针后的 `done` 与动作的 `completed=true`。添加和滴加的结果保留各自的来源、交付量与清洗进度。[添加完成](../../src/application/tasks/transfer/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise-completion.ts)
+三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。独立清洗区分末次抬针后的 `done` 与动作的 `completed=true`。添加和滴加的结果保留各自的来源、交付量与清洗进度。滴定在[动作收尾](titration-execution.md#后置清洗与动作交接)保存原终点和已用脉冲。[添加完成](../../src/application/tasks/transfer/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise-completion.ts)
