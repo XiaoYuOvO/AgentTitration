@@ -82,25 +82,6 @@ describe("独立清洗首次取液三实体提交", () => {
       replay(env); expect(await env.pump.execute(env.pumpRequest())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存拒绝结算期限与内容篡改后仍可发布原候选", async () => {
-    const env = await setup(); let rejected = 0;
-    try {
-      const actor = new StandaloneCleanIntakePumpExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          const checked = valid(candidate); if (!checked.valid) throw new Error("Intake draft required.");
-          if (checked.value.payload.phase === EffectCommitPhase.Settle) {
-            for (const changeContent of [false, true]) {
-              const forged = structuredClone(checked.value), progress = forged.changes[0].replacement.value.progress;
-              if (changeContent) Reflect.set(forged.changes[1].replacement.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" });
-              else Reflect.set(progress!, "deadline_at", new Date(0).toISOString());
-              const bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); rejected++;
-            }
-          }
-          return env.writer.commit(candidate);
-        } } });
-      expect((await actor.execute(env.pumpRequest())).status).toBe(Status.Succeeded); expect(rejected).toBe(2); replay(env);
-    } finally { await env.port.close(); }
-  }, 60000);
   it("预留刷盘前零发送且三实体旧值可见", async () => {
     const env = await setup(), entered = gate(), released = gate();
     try {

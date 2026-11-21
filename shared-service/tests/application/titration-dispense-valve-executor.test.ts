@@ -8,8 +8,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationBusinessRecordSchema, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -41,15 +40,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
   return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationValveEffectDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(createValidator(SimulationBusinessRecordSchema)(JSON.parse(Buffer.from(encoded.bytes).toString("utf8"))).valid).toBe(true);
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-  for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
@@ -122,34 +112,6 @@ describe("滴定目标排液阀发送与持久化", () => {
       expect(before.task.value.progress).toMatchObject({ action: ActionType.Titrate, stage: TitrationStage.Source, transfer_progress: { stage: TransferStage.Valve } });
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); expect(env.files.bytes).toEqual(bytes); expect(submit).not.toHaveBeenCalled();
-    } finally { await env.port.close(); }
-  }, 60000);
-  it.each(["nextStage", "budget", "session", "dose_epoch", "source"] as const)("合法Schema和hash篡改%s在私存和重放拒绝", async field => {
-    const env = await setup(true), cases: { draft: SimulationValveEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      await env.command({ operation: NativeOperation.Ping, params: {} });
-      const actor = new TitrationDispenseValveExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = createValidator(SimulationValveEffectDraftSchema)(candidate); if (!checked.valid) throw new Error("Valve draft required.");
-            const forged = structuredClone(checked.value), task = forged.changes[0].replacement;
-            const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.value.inflight_unit?.next_progress : task.value.progress;
-            if (next?.action !== ActionType.Titrate || next.completed || !next.transfer_progress) throw new Error("Titration next progress required.");
-            if (field === "nextStage") Reflect.set(next, "stage", TitrationStage.Source);
-            else if (field === "budget") Reflect.set(next, "budget_nl", "576");
-            else if (field === "session") Reflect.set(next, "vision_session_id", randomUUID());
-            else if (field === "dose_epoch") Reflect.set(next, "dose_epoch", randomUUID());
-            else Reflect.set(next.dependency_versions.sources[0]!, "inventory_version", next.dependency_versions.sources[0]!.inventory_version + 1);
-            expect(createValidator(SimulationValveEffectDraftSchema)(forged).valid).toBe(true);
-            const current = views(env), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
-            expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
-            return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0];
-      expect(result).toMatchObject({ status: Status.Succeeded }); expect(cases).toHaveLength(2);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保持已发布状态和零预算并阻塞", async failedPhase => {

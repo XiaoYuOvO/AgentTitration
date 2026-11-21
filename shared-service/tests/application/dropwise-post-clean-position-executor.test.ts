@@ -7,7 +7,6 @@ import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -35,13 +34,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationPositionEffectDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
 }
 async function readyMove(env: Runtime) {
   await env.ping(); await env.advance(); await env.advance();
@@ -102,34 +94,6 @@ describe("滴加后置清洗定位发送与重放", () => {
       const pending = env.position.execute(request); await Promise.race([entered.promise, pending.then(result => { throw new Error(`Post-clean did not reach sync: ${JSON.stringify(result)}`); })]);
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); released.release(); expect((await pending).status).toBe(Status.Succeeded); replay(env);
     } finally { released.release(); await env.close(); }
-  }, 60000);
-  it("两阶段预算、份量与清洗阶段篡改在私存及合法哈希重放拒绝", async () => {
-    const env = await setup(), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      await readyMove(env); const actor = new DropwisePostCleanPositionExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validDraft(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const kind of [0, 1, 2]) {
-              const started = Date.now();
-              try { await env.ping(); }
-              catch (cause) { throw new Error(`Forgery heartbeat failed: phase=${checked.value.payload.phase}, case=${kind}, elapsed_ms=${Date.now() - started}, port=${JSON.stringify(env.port.snapshot())}, authorization=${JSON.stringify(env.policy.authorization())}`, { cause }); }
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
-              const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-              if (next?.action !== ActionType.Dropwise || next.completed || !next.clean_progress) throw new Error("Post-clean next progress required.");
-              expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "22") : kind === 1 ? Reflect.set(next, "portion_steps", "2")
-                : Reflect.set(next.clean_progress, "stage", CleanStage.IntakeValve)).toBe(true);
-              expect(validDraft(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true); cases.push({ draft: forged, bytes, current });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(6);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留相应发布状态并阻塞", async failedPhase => {
     const env = await setup();

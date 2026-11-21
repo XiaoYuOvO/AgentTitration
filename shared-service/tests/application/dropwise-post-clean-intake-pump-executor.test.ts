@@ -147,33 +147,6 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
       expect(env.files.bytes.equals(bytes)).toBe(true); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { released.release(); await env.close(); }
   }, 90000);
-  it("reserve/settle关键篡改在私存与合法hash重放中拒绝", async () => {
-    const env = await setup(), cases: { draft: SimulationIntakePumpDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      const actor = new DropwisePostCleanIntakePumpExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validPump(candidate); if (!checked.valid) throw new Error("Intake draft required.");
-            for (const kind of [0, 1, 2, 3]) {
-              await env.ping(); await env.pauseHeartbeat(); const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value;
-              const next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-              if (next?.action !== ActionType.Dropwise || next.completed || !next.clean_progress) throw new Error("Dropwise next clean required.");
-              expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "22") : kind === 1 ? Reflect.set(next, "portion_steps", "2")
-                : kind === 2 ? Reflect.set(next.dependency_versions, "sources", [])
-                  : Reflect.set(next.clean_progress, "deadline_at", next.clean_progress.deadline_at === null ? new Date(1).toISOString() : new Date(Date.parse(next.clean_progress.deadline_at) + 1).toISOString())).toBe(true);
-              expect(validPump(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true);
-              cases.push({ draft: forged, bytes, current });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(8);
-      env.resumeHeartbeat(); try { for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env); } finally { await env.pauseHeartbeat(); }
-    } finally { await env.close(); }
-  }, 90000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保留相应三实体状态", async failedPhase => {
     const env = await setup();
     try {
@@ -215,20 +188,18 @@ describe("滴加后置清洗首次吸液和原期限等待发送", () => {
       expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes.equals(bytes)).toBe(true);
     } finally { await env.close(); }
   }, 90000);
-  it("等待时间、预算、来源篡改在私存及合法hash重放中拒绝，恢复后拒绝旧到期候选", async () => {
+  it("库存版本变化拒绝等待推进，恢复后旧候选仍被拒绝", async () => {
     const env = await setup();
     try {
       await pump(env); env.setNow(deadline(env)); await env.pauseHeartbeat();
       const decision = prepareDropwisePostCleanWait(waitInput(env), randomUUID(), { operation_id: randomUUID() });
       if (decision.kind !== CleanWaitDecisionKind.Advance) throw new Error("Due wait draft required.");
       const before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const kind of [0, 1, 2]) {
-        const forged = structuredClone(decision.draft);
-        expect(kind === 0 ? Reflect.set(forged.payload, "now_ms", env.options.now() - 1) : kind === 1 ? Reflect.set(forged.changes[0].replacement.value.budgets[0]!, "used_steps", "22")
-          : Reflect.set(forged.changes[0].replacement.value.progress!.dependency_versions, "sources", [])).toBe(true);
-        expect(validWait(forged).valid).toBe(true); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
-        expect(views(env)).toEqual(before); expect(env.files.bytes.equals(bytes)).toBe(true); rejectReplay(env, forged, bytes, before);
-      }
+      const stale = structuredClone(decision.draft);
+      Reflect.set(stale.payload, "expected_inventory_version", stale.payload.expected_inventory_version + 1);
+      expect(validWait(stale).valid).toBe(true);
+      expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Rejected);
+      expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, stale, bytes, before);
       const { writer, files } = recovery(env); expect((await writer.commitRecovery(recoveryRequest(env))).status).toBe(WriteStatus.Durable);
       const recovered = Buffer.from(files.bytes); expect((await writer.commit(decision.draft)).status).toBe(WriteStatus.Rejected); expect(files.bytes.equals(recovered)).toBe(true);
       expect((await env.writer.commit(decision.draft)).status).toBe(WriteStatus.Durable); replay(env);

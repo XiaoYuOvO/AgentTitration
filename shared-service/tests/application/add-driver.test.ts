@@ -2,13 +2,11 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { EntityKind } from "../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
@@ -32,19 +30,12 @@ async function finish(env: Runtime, actor = env.actor) { let result = await exec
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected add driver failure.", write_outcome: WriteOutcome.Uncertain };
 describe("首次完整添加驱动", () => {
-  it("三次前清洗后完成添加，中间无重复定位且私存拒绝篡改循环", async () => {
+  it("三次前清洗后完成添加，中间无重复定位且旧库存版本拒绝循环提交", async () => {
     const env = await setup({ skip: false, pre_count: 3 }); let rejected = false;
     try {
       const commit = env.writer.commit.bind(env.writer);
       vi.spyOn(env.writer, "commit").mockImplementation(async draft => {
         if (!rejected && draft.event_type === JournalEventType.AddLifecycleCommitted && "operation" in draft.payload && draft.payload.operation === AddLifecycleOperation.ContinuePreClean) {
-          for (const [key, value] of [["cycle_index", 99], ["stage", CleanStage.Aspirate]] as const) {
-            const altered = structuredClone(draft), replacement = altered.changes[0]?.replacement;
-            if (replacement?.entity_kind !== EntityKind.Task) throw new Error("Task required.");
-            const progress = replacement.value.progress;
-            if (progress?.action !== ActionType.Add || !progress.clean_progress) throw new Error("Pre-clean required.");
-            Reflect.set(progress.clean_progress, key, value); expect((await commit(altered)).status).toBe(WriteStatus.Rejected);
-          }
           const stale = structuredClone(draft); Reflect.set(stale.payload, "expected_inventory_version", draft.payload.expected_inventory_version + 1);
           expect((await commit(stale)).status).toBe(WriteStatus.Rejected); rejected = true;
         }

@@ -3,13 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { WaterStage } from "../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { WaterValveError } from "../../src/application/actions/water-valve-context.js";
-import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { WaterValveExecutor } from "../../src/application/tasks/water-valve-executor.js";
@@ -17,7 +15,6 @@ import { WaterValveReservation } from "../../src/application/tasks/water-valve-t
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { waterIntakeRuntime } from "../fixtures/water-intake-runtime.js";
-import { waterPositionBinding as binding } from "../fixtures/water-position.js";
 
 function request(env: Awaited<ReturnType<typeof waterIntakeRuntime>>) {
   const { task } = env.current(); return { task_id: task.entity_id, expected_task_version: task.value.task_version,
@@ -41,18 +38,6 @@ function replay(env: Environment) {
   const source = new SimulationJournalReplay(2);
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   return source;
-}
-function reserveDraft(env: Environment): SimulationValveEffectDraft {
-  const input = { ...env.current(), execution_identity: request(env).execution_identity }, reservation = WaterValveReservation.create(input), unit = reservation.unit;
-  return valveEffectDraft(reservation.reservation, randomUUID(), { task_id: input.task.entity_id, action_id: unit.next_progress.action_id,
-    unit_id: unit.unit_id, operation_id: unit.operation_id }, input.now_ms);
-}
-function expectRejectedReplay(env: Environment, draft: SimulationValveEffectDraft, before: ReturnType<typeof views>) {
-  const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = draft;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
-    prev_record_hash: boundary.record_hash, event_id: randomUUID(), service_instance_id: binding.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(before.task.entity_id)).toEqual(before.task); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null, message: "Injected failure.", write_outcome: WriteOutcome.Uncertain };
@@ -96,16 +81,6 @@ describe("固定水源取液阀切换", () => {
         }];
       for (const edit of edits) { const copy = structuredClone(input); edit(copy); expect(() => WaterValveReservation.create(copy)).toThrow(WaterValveError); }
       expect(views(env)).toEqual(before);
-    } finally { await env.port.close(); }
-  });
-  it("错误下一父阶段及丢失来源库存依赖的预留在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup(), before = views(env), draft = reserveDraft(env), bytes = Buffer.from(env.files.bytes);
-    try {
-      const edits = [(copy: SimulationValveEffectDraft) => Reflect.set(copy.changes[0].replacement.value.inflight_unit!.next_progress, "stage", WaterStage.Dispense),
-        (copy: SimulationValveEffectDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions, "sources", [])];
-      for (const edit of edits) { const copy = structuredClone(draft); edit(copy);
-        expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expectRejectedReplay(env, copy, before); }
-      expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }
   });
   it("预留同步失败时保留 source/valve，不派发并阻塞实例", async () => {

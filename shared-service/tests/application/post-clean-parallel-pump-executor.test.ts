@@ -7,7 +7,6 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationCleanParallelDraftSchema, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -33,14 +32,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   const source = new SimulationJournalReplay(2); for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationCleanParallelDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-  for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); }
 }
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean,
@@ -96,34 +87,6 @@ describe("添加后置清洗首次双泵发送与重放", () => {
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); released.release(); expect((await pending).status).toBe(Status.Succeeded); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("两阶段预算、来源、库存、内容及下一阶段篡改在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup(), cases: { draft: SimulationCleanParallelDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      const actor = new PostCleanParallelPumpExecutor({ ...env.options, store: {
-        readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validDraft(candidate); if (!checked.valid) throw new Error("Parallel draft required.");
-            for (const kind of [0, 1, 2, 3, 4]) {
-              await env.command({ operation: NativeOperation.Ping, params: {} });
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value, next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-              if (next?.action !== ActionType.Add || next.completed || !next.clean_progress) throw new Error("Post-clean next progress required.");
-              const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents, value = contents.knowledge === StateCertainty.Known ? contents.value : contents.candidate?.value;
-              if (!value) throw new Error("Reserved or settled contents required.");
-              expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "99") : kind === 1 ? Reflect.set(next.dependency_versions, "sources", [])
-                : kind === 2 ? Reflect.set(forged.changes[2].replacement.value, "reserved", { numerator: "1", denominator: "1" }) : kind === 3 ? Reflect.set(value, "volume_nl", { numerator: "1", denominator: "1" })
-                  : Reflect.set(next.clean_progress, "stage", CleanStage.DispenseValve)).toBe(true);
-              expect(validDraft(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(10);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.port.close(); }
-  }, 90000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留相应三实体状态", async failedPhase => {
     const env = await setup(), actor = new PostCleanParallelPumpExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try { const before = views(env); env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };

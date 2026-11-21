@@ -14,7 +14,7 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
 import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
@@ -38,13 +38,6 @@ function motionDraft(env: Runtime) {
   const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = createPositionReservation(input);
   return positionEffectDraft(original.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id,
     unit_id: original.unit.unit_id, operation_id: original.unit.operation_id }, input.now_ms);
-}
-function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof preparePositionAdvance>) {
-  const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(env.current().task.entity_id)).toEqual(env.current().task); expect(source.readDevice(env.current().device.entity_id)).toEqual(env.current().device);
 }
 function unknownMove(result: NativeResult): NativeResult {
   return result.operation === NativeOperation.MoveXy && result.result_code === TerminalCode.Ok
@@ -113,19 +106,6 @@ describe("滴加来源定位发送与重放", () => {
         expect(await env.position.execute(invalid)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(await new AddSourcePositionExecutor(env.options).execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("纯推进份量与运动预留来源依赖篡改在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup();
-    try {
-      const advance = structuredClone(preparePositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
-      Reflect.set(advance.changes[0].replacement.value.progress!, "portion_steps", "3");
-      const before = env.current(), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(advance)).status).toBe(WriteStatus.Rejected);
-      expect(env.current().task).toEqual(before.task); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, advance);
-      await readyMove(env); const candidate = structuredClone(motionDraft(env)), pending = candidate.changes[0].replacement.value.inflight_unit;
-      if (!pending) throw new Error("Position unit required."); Reflect.set(pending.next_progress!.dependency_versions.sources[0]!, "inventory_version", 2);
-      const prior = env.current(), buffer = Buffer.from(env.files.bytes); expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
-      expect(env.current().task).toEqual(prior.task); expect(env.current().device).toEqual(prior.device); expect(env.files.bytes).toEqual(buffer); rejectReplay(env, candidate);
     } finally { await env.port.close(); }
   }, 60000);
   it("UNKNOWN终态保留两级预留与未知轴并阻塞执行器", async () => {

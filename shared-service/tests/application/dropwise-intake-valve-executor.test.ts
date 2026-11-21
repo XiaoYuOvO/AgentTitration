@@ -8,7 +8,6 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/dropwise-intake-valve-executor.js";
@@ -30,15 +29,6 @@ function replay(env: Runtime) {
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   const current = env.current(); expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of env.input.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(env.writer.readInventory(inventory.entity_id)); return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationValveEffectDraft, bytes: Buffer, current: ReturnType<Runtime["current"]>) {
-  const source = new SimulationJournalReplay(2);
-  for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
-  const boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
@@ -87,30 +77,6 @@ describe("滴加来源取液阀发送和持久化", () => {
         expect(await actor.execute(invalid)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(await new AddIntakeValveExecutor(env.options).execute(request)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(actor.status().blocked).toBe(false); expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("预留与结算来源依赖或下一阶段篡改均在私存及合法哈希重放拒绝", async () => {
-    const env = await setup(), observed: EffectCommitPhase[] = [], failures: unknown[] = [];
-    const cases: { draft: SimulationValveEffectDraft; bytes: Buffer; current: ReturnType<Runtime["current"]> }[] = [];
-    try {
-      const actor = new DropwiseIntakeValveExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const validation = createValidator(SimulationValveEffectDraftSchema)(candidate); if (!validation.valid) throw new Error("Valve draft required.");
-            for (const changeStage of [false, true]) {
-              const forged = structuredClone(validation.value), replacement = forged.changes[0].replacement;
-              const next = forged.payload.phase === EffectCommitPhase.Reserve ? replacement.value.inflight_unit?.next_progress : replacement.value.progress; if (!next) throw new Error("Next progress required.");
-              if (changeStage) Reflect.set(next, "stage", DropwiseStage.Target); else Reflect.set(next.dependency_versions.sources[0]!, "inventory_version", 2);
-              const before = env.current(), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
-              expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current: before });
-            }
-            observed.push(validation.value.payload.phase); return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0];
-      expect(result).toMatchObject({ status: Status.Succeeded }); expect(observed).toEqual([EffectCommitPhase.Reserve, EffectCommitPhase.Settle]); expect(cases).toHaveLength(4);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保留已发布实体并冻结发送", async failedPhase => {

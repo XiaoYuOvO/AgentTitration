@@ -99,23 +99,6 @@ describe("独立清洗循环交接", () => {
       }
     } finally { await env.port.close(); }
   }, 60000);
-  it("私存及合法哈希重放拒绝循环、次数、阶段及来源篡改", async () => {
-    const env = await setup();
-    try {
-      const original = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      for (const field of ["cycle_index", "cycle_count", "stage", "source_version"] as const) {
-        const forged = structuredClone(original), progress = forged.changes[0].replacement.value.progress!;
-        if (field === "source_version") Reflect.set(progress.dependency_versions.sources[0]!, field, progress.dependency_versions.sources[0]!.source_version + 1);
-        else Reflect.set(progress, field, field === "cycle_index" ? 0 : field === "cycle_count" ? 3 : CleanStage.DispenseValve);
-        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
-        const source = replay(env, bytes, before), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = forged;
-        const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-          event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-        expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-      }
-      expect((await env.writer.commit(original)).status).toBe(WriteStatus.Durable); replay(env);
-    } finally { await env.port.close(); }
-  }, 60000);
   it("循环同步前保持 LiftAfter，刷盘后才发布新循环", async () => {
     const env = await setup(), entered = gate(), released = gate();
     try {

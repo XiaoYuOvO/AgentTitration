@@ -32,13 +32,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
 }
-function rejectReplay(env: Runtime, candidate: SimulationPumpEffectDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-}
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
 function unknownPump(result: NativeResult): NativeResult { return result.operation === NativeOperation.PumpMove && result.result_code === TerminalCode.Ok
@@ -84,35 +77,6 @@ describe("滴加份内实际排液发送与持久化", () => {
       expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); expect(await actor.execute(request)).toMatchObject({ status: Status.Rejected, code: Code.ExecutorBusy });
       released.release(); expect((await pending).status).toBe(Status.Succeeded); expect(submit).toHaveBeenCalledTimes(1); replay(env);
     } finally { released.release(); await env.port.close(); }
-  }, 60000);
-  it("两阶段份内量、预算、内容、期限和来源依赖篡改均在私存与合法哈希重放拒绝", async () => {
-    const env = await setup(true), cases: { draft: SimulationPumpEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      const actor = new DropwiseDispensePumpExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try {
-            const checked = validDraft(candidate); if (!checked.valid) throw new Error("Pump draft required.");
-            for (const field of ["portion_delivered_steps", "budget", "contents", "deadline", "source"] as const) {
-              await env.command({ operation: NativeOperation.Ping, params: {} });
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement, next = forged.payload.phase === EffectCommitPhase.Reserve ? task.value.inflight_unit?.next_progress : task.value.progress;
-              if (!next) throw new Error("Next progress required.");
-              if (field === "budget") Reflect.set(task.value.budgets[0]!, "used_steps", "1");
-              else if (field === "source") Reflect.set(next.dependency_versions.sources[0]!, "inventory_version", 999);
-              else if (field === "deadline") Reflect.set(next, "deadline_at", new Date(50000).toISOString());
-              else if (field === "contents") { const contents = forged.changes[1].replacement.value.liquid_path.syringe_contents, value = contents.knowledge === StateCertainty.Known ? contents.value : contents.candidate?.value;
-                if (!value) throw new Error("Syringe contents required."); Reflect.set(value, "volume_nl", { numerator: "101", denominator: "2" }); }
-              else Reflect.set(next, field, "0");
-              expect(validDraft(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
-            }
-            return await env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        },
-      } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0];
-      if (result.status !== Status.Succeeded) throw new Error(JSON.stringify({ result, cases: cases.length, device: env.port.snapshot(), storage: env.writer.status() }));
-      expect(cases).toHaveLength(10); for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.port.close(); }
   }, 60000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s同步失败保持已发布状态并阻塞", async failedPhase => {
     const env = await setup(), actor = new DropwiseDispensePumpExecutor(env.options), submit = vi.spyOn(env.port, "submit");

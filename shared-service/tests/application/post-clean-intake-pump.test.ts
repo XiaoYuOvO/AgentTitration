@@ -9,7 +9,6 @@ import { PostCleanContext } from "../../src/application/actions/post-clean-posit
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
 import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
 import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/clean-wait.js";
-import { prepareCleanWaitCommit } from "../../src/application/tasks/clean-wait-factory.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanIntakePumpContext as fixture } from "../fixtures/post-clean-intake-pump.js";
 import { createWaterPumpObservation as saved, waterPumpBinding as binding } from "../fixtures/water-pump.js";
@@ -41,7 +40,7 @@ describe("添加后置清洗首次取液和原期限等待候选", () => {
     expect(context.progress.dependency_versions.sources[0]).toMatchObject({ source_id: stock(input).value.source_id, inventory_version: stock(input).version });
     expect(input.task.value.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" }); expect(() => PostCleanContext.create(input)).toThrow();
     expect(preparePostCleanWait({ ...input, now_ms: 34749 }, fixtureId(7711), { operation_id: fixtureId(7712) })).toEqual({ kind: Kind.Waiting, deadline_at: "1970-01-01T00:00:34.750Z", remaining_ms: 1 });
-    const decision = preparePostCleanWait({ ...input, now_ms: 34750 }, fixtureId(7711), { operation_id: fixtureId(7712) }); expect(prepareCleanWaitCommit({ ...input, now_ms: 34750 }, fixtureId(7711), { operation_id: fixtureId(7712) })).toEqual(decision);
+    const decision = preparePostCleanWait({ ...input, now_ms: 34750 }, fixtureId(7711), { operation_id: fixtureId(7712) });
     if (decision.kind !== Kind.Advance) throw new Error("Due post-clean wait required.");
     expect(decision.draft.changes[0].replacement.value.progress).toMatchObject({ stage: AddStage.PostClean, clean_progress: { stage: CleanStage.DispenseValve, deadline_at: null } });
     expect(decision.draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(() => prepareCleanWait(input, fixtureId(7711), { operation_id: fixtureId(7712) })).toThrow();

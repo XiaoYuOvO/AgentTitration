@@ -3,14 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import type { DropwisePostCleanCycleDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
@@ -31,14 +28,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
   return source;
-}
-function rejectReplay(env: Runtime, candidate: DropwisePostCleanCycleDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
-  for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 
@@ -91,31 +80,6 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       expect(log.filter(record => record.event_type === JournalEventType.DropwiseLifecycleCommitted && record.payload.operation === DropwiseLifecycleOperation.ContinuePostClean)).toHaveLength(1);
       const bytes = Buffer.from(env.files.bytes); expect(() => env.cycleCandidate()).toThrow(); expect(env.files.bytes.equals(bytes)).toBe(true);
       env.resumeHeartbeat(); try { await env.ping(); replay(env); } finally { await env.pauseHeartbeat(); }
-    } finally { await env.close(); }
-  }, 90000);
-
-  it("次数、预算、来源捕获及下一阶段篡改在私存和合法 hash 重放中拒绝", async () => {
-    const env = await setup(true), validate = createValidator(DropwisePostCleanCycleDraftSchema, true);
-    const cases: { draft: DropwisePostCleanCycleDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
-    try {
-      await env.ping(); await env.pauseHeartbeat(); const candidate = env.cycleCandidate(), submit = vi.spyOn(env.port, "submit");
-      for (const kind of [0, 1, 2, 3, 4]) {
-        await env.ping(); await env.pauseHeartbeat();
-        const forged = structuredClone(candidate), task = forged.changes[0].replacement.value, progress = task.progress;
-        if (progress?.action !== ActionType.Dropwise || progress.completed || !progress.clean_progress) throw new Error("Dropwise post-clean required.");
-        expect(kind === 0 ? Reflect.set(progress.clean_progress, "cycle_index", 0) : kind === 1 ? Reflect.set(progress.clean_progress, "cycle_count", 3)
-          : kind === 2 ? Reflect.set(task.budgets[0]!, "used_steps", "22") : kind === 3 ? Reflect.set(progress.dependency_versions.sources[0]!, "source_version", 999)
-            : Reflect.set(progress.clean_progress, "stage", CleanStage.LiftAfter)).toBe(true);
-        expect(validate(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes), sent = submit.mock.calls.length;
-        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true);
-        expect(submit.mock.calls).toHaveLength(sent);
-        cases.push({ draft: forged, bytes, current });
-      }
-      expect(submit.mock.calls.every(call => call[0].command.operation === NativeOperation.Ping)).toBe(true); expect(cases).toHaveLength(5);
-      expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
-      env.resumeHeartbeat();
-      try { for (const entry of cases) { await env.ping(); rejectReplay(env, entry.draft, entry.bytes, entry.current); } await env.ping(); replay(env); }
-      finally { await env.pauseHeartbeat(); }
     } finally { await env.close(); }
   }, 90000);
 

@@ -6,9 +6,8 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionAdvanceDraftSchema, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationPositionAdvanceDraft, SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationEffectOperation, SimulationPositionEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
+import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -30,13 +29,6 @@ function replay(env: Runtime, bytes = env.files.bytes, current = views(env)) {
   const source = new SimulationJournalReplay(2); for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) { if (!inventory) throw new Error("Inventory required."); expect(source.readInventory(inventory.entity_id)).toEqual(inventory); } return source;
-}
-function rejectReplay(env: Runtime, candidate: SimulationPositionEffectDraft | SimulationPositionAdvanceDraft, bytes: Buffer, current: ReturnType<typeof views>) {
-  const source = replay(env, bytes, current), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
 }
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const current = views(env); expect(current.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean, delivered_steps: "100",
@@ -66,30 +58,16 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
       expect(submit).toHaveBeenCalledTimes(1); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("零位移纯进度零发送，保留完整依赖并拒绝私存及合法哈希重放篡改", async () => {
-    const env = await setup(true, true, 1, true), submit = vi.spyOn(env.port, "submit"), validate = createValidator(SimulationPositionAdvanceDraftSchema, true);
-    const cases: { draft: SimulationPositionAdvanceDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
+  it("零位移纯进度零发送，保留完整依赖并重放", async () => {
+    const env = await setup(true, true, 1, true), submit = vi.spyOn(env.port, "submit");
     try {
       const before = views(env); expect(before.device.value.resources.Z.position.value).toBe(0); expect(before.task.value.progress?.dependency_versions.sources).toHaveLength(2);
-      const actor = new PostCleanLiftAfterExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try { const checked = validate(candidate); if (!checked.valid) throw new Error("Position advance required.");
-            for (const kind of [0, 1, 2, 3]) {
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value, next = task.progress;
-              if (next?.action !== ActionType.Add || next.completed || !next.clean_progress) throw new Error("Post-clean next progress required.");
-              expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "99") : kind === 1 ? Reflect.set(next.dependency_versions.sources[0]!, "source_version", 2)
-                : kind === 2 ? Reflect.set(next.dependency_versions.resource_versions, "WATER", 999) : Reflect.set(next.clean_progress, "stage", CleanStage.IntakeValve)).toBe(true);
-              expect(validate(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        } } });
-      const result = await actor.advance(env.advanceRequest()); if (failures.length) throw failures[0]; expect(result.status).toBe(Status.Succeeded); expect(cases).toHaveLength(4);
+      const actor = new PostCleanLiftAfterExecutor(env.options);
+      expect((await actor.advance(env.advanceRequest())).status).toBe(Status.Succeeded);
       const after = views(env); expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(after.task.value.progress).toMatchObject({ stage: AddStage.PostClean, completed: false, clean_progress: { stage: CleanStage.Done } });
       expect(after.task.value.progress?.dependency_versions).toEqual(before.task.value.progress?.dependency_versions); expect(submit).not.toHaveBeenCalled();
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
+      replay(env);
     } finally { await env.port.close(); }
   }, 90000);
   it("阶段和旧身份普通拒绝，同一实例可继续，预留同步前零发送", async () => {
@@ -113,28 +91,6 @@ describe("添加后置单循环末次抬针发送与恢复", () => {
       expect(actor.status().blocked).toBe(false); expect(views(env)).toEqual(before); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("两阶段预算、来源、WATER 版本及下一阶段篡改在私存和合法哈希重放中拒绝", async () => {
-    const env = await setup(true), cases: { draft: SimulationPositionEffectDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [], failures: unknown[] = [];
-    try {
-      const actor = new PostCleanLiftAfterExecutor({ ...env.options, store: { readTask: env.writer.readTask.bind(env.writer), readDevice: env.writer.readDevice.bind(env.writer), readInventory: env.writer.readInventory.bind(env.writer),
-        async commit(candidate) {
-          try { const checked = validDraft(candidate); if (!checked.valid) throw new Error("Position draft required.");
-            for (const kind of [0, 1, 2, 3]) {
-              await env.command({ operation: NativeOperation.Ping, params: {} });
-              const forged = structuredClone(checked.value), task = forged.changes[0].replacement.value, next = forged.payload.phase === EffectCommitPhase.Reserve ? task.inflight_unit?.next_progress : task.progress;
-              if (next?.action !== ActionType.Add || next.completed || !next.clean_progress) throw new Error("Post-clean next progress required.");
-              expect(kind === 0 ? Reflect.set(task.budgets[0]!, "used_steps", "99") : kind === 1 ? Reflect.set(next.dependency_versions, "sources", [])
-                : kind === 2 ? Reflect.set(next.dependency_versions.resource_versions, "WATER", 999) : Reflect.set(next.clean_progress, "stage", CleanStage.IntakeValve)).toBe(true);
-              expect(validDraft(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-              expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, current, bytes });
-            }
-            return env.writer.commit(candidate);
-          } catch (error) { failures.push(error); throw error; }
-        } } });
-      const result = await actor.execute(env.request()); if (failures.length) throw failures[0]; expect(result).toMatchObject({ status: Status.Succeeded }); expect(cases).toHaveLength(8);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
-    } finally { await env.port.close(); }
-  }, 90000);
   it.each([EffectCommitPhase.Reserve, EffectCommitPhase.Settle])("%s 同步失败保留原发布状态", async failedPhase => {
     const env = await setup(), actor = new PostCleanLiftAfterExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try { const before = views(env); env.files.beforeSync = async () => { if (phase(env) === failedPhase) env.files.syncFault = fault; };

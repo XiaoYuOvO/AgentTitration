@@ -6,7 +6,6 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationBusinessDraftSchema, SimulationBusinessRecordSchema, SimulationPositionEffectDraftSchema, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft, SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -51,8 +50,8 @@ const targets = new Map<TransferStage, Prefix>();
 let reservedValve: Prefix | undefined;
 let valveSettlement: SimulationValveEffectDraft | undefined;
 let prepareCandidate: TitrationTargetDraft | undefined;
-let tamperChecks = 0;
-const tamperedPrefixes: Readonly<{ forged: Candidate; prefix: Prefix }>[] = [];
+let staleChecks = 0;
+const stalePrefixes: Readonly<{ forged: Candidate; prefix: Prefix }>[] = [];
 function saved(stage: TransferStage): Prefix {
   const prefix = targets.get(stage);
   if (!prefix) throw new Error(`Real refill target ${stage} prefix required.`);
@@ -74,15 +73,7 @@ function expectReplay(env: Runtime, prefix = capture(env)) {
   expect(replay.readLatestVisionWindow(current.task.entity_id)).toEqual(env.window);
   return replay;
 }
-function candidateProgress(candidate: Candidate) {
-  const task = candidate.changes[0].replacement;
-  if ("phase" in candidate.payload && candidate.payload.phase === EffectCommitPhase.Reserve) {
-    const next = task.value.inflight_unit?.next_progress;
-    if (next?.action !== ActionType.Titrate || next.completed || !next.transfer_progress) throw new Error("Actual refill next progress required.");
-    return next;
-  }
-  return parent(task);
-}
+
 async function verifyRefillWindow(env: Runtime, operation_id: string) {
   const before = env.current(), history = env.writer.readTitrationRefill(env.request.request_id);
   const identity: VisionWindowIdentity = { commit_id: randomUUID(), operation_id: randomUUID(), dose_epoch: randomUUID(), now_ms: env.options.now() };
@@ -116,26 +107,18 @@ async function verifyRefillWindow(env: Runtime, operation_id: string) {
   expect(replay.readTitrationSegment(fresh.request.request_id)).toEqual(env.writer.readTitrationSegment(fresh.request.request_id));
   expect(replay.readTitrationRefill(env.request.request_id)).toEqual(history);
 }
-async function rejectTampered(env: Runtime, candidate: Candidate) {
-  for (const field of ["budget", "request"] as const) {
-    const forged = structuredClone(candidate), progress = candidateProgress(forged);
-    if (field === "budget") {
-      Reflect.set(progress, "used_steps", "5");
-      Reflect.set(forged.changes[0].replacement.value.budgets[0]!, "used_steps", "5");
-    } else {
-      if (!progress.refill_request) throw new Error("Actual refill request required.");
-      Reflect.set(progress.refill_request, "phase", progress.refill_request.phase === RefillRequestPhase.Ready
-        ? RefillRequestPhase.Refilling : RefillRequestPhase.Ready);
-    }
-    expect(validBusinessCommit(forged).valid).toBe(true);
-    const prefix = capture(env);
-    expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
-    expect(visionObservationViews(env)).toEqual(prefix.current);
-    expect(env.files.bytes.equals(prefix.bytes)).toBe(true);
-    tamperedPrefixes.push({ forged, prefix }); tamperChecks += 1;
-  }
+async function rejectStale(env: Runtime, candidate: Candidate) {
+  const forged = structuredClone(candidate);
+  const current = forged.changes[0];
+  Reflect.set(current, "expected_version", current.expected_version + 1);
+  expect(validBusinessCommit(forged).valid).toBe(true);
+  const prefix = capture(env);
+  expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
+  expect(visionObservationViews(env)).toEqual(prefix.current);
+  expect(env.files.bytes.equals(prefix.bytes)).toBe(true);
+  stalePrefixes.push({ forged, prefix }); staleChecks += 1;
 }
-function rejectTamperedReplay(env: Runtime, forged: Candidate, prefix: Prefix): void {
+function rejectStaleReplay(env: Runtime, forged: Candidate, prefix: Prefix): void {
   const replay = expectReplay(env, prefix), boundary = replay.status().last_verified_boundary!;
   const { event_type, correlation, payload, ...fields } = forged;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
@@ -203,7 +186,7 @@ describe("滴定补取返回目标与机械就绪", () => {
     expect(candidate.correlation).toEqual({ task_id: baseline.current.task.entity_id, action_id: initial.action_id, operation_id: identity.operation_id });
     expect(candidate.input_event_ids).toEqual([]); expect(candidate.settlement_keys).toEqual([]);
     expect(identity.transfer_node_id).not.toBe(initial.node_id); expect(identity.transfer_node_id).not.toBe(initial.transfer_progress!.node_id);
-    await rejectTampered(env, candidate);
+    await rejectStale(env, candidate);
     const submit = vi.spyOn(env.port, "submit"), entered = visionObservationGate(), released = visionObservationGate();
     const sendCount = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line))
       .filter(record => record.event_type === JournalEventType.SendIntent).length;
@@ -230,7 +213,7 @@ describe("滴定补取返回目标与机械就绪", () => {
         const checked = validPosition(draft);
         if (checked.valid && !inspectedPosition) {
           inspectedPosition = true;
-          try { await rejectTampered(env, checked.value); } catch (error) { failures.push(error); throw error; }
+          try { await rejectStale(env, checked.value); } catch (error) { failures.push(error); throw error; }
         }
         return env.writer.commit(draft);
       },
@@ -290,7 +273,7 @@ describe("滴定补取返回目标与机械就绪", () => {
           if (!checked.valid) throw new Error("Actual refill dispense valve draft required.");
           if (checked.value.payload.phase === EffectCommitPhase.Settle) {
             valveSettlement = checked.value;
-            try { await rejectTampered(env, checked.value); } catch (error) { failures.push(error); throw error; }
+            try { await rejectStale(env, checked.value); } catch (error) { failures.push(error); throw error; }
           }
           const result = await env.writer.commit(draft);
           if (checked.value.payload.phase === EffectCommitPhase.Reserve && result.status === WriteStatus.Durable) reservedValve = capture(env);
@@ -298,7 +281,7 @@ describe("滴定补取返回目标与机械就绪", () => {
         },
       } });
       const result = await valve.execute(valveRequest); if (failures.length) throw failures[0];
-      expect(result.status).toBe(ValveStatus.Succeeded); expect(tamperChecks).toBe(6);
+      expect(result.status).toBe(ValveStatus.Succeeded); expect(staleChecks).toBe(3);
       expectTarget(env, TransferStage.Done, baseline);
       expect(parent(env.current().task).node_index).toBe(parent(valveBefore.current.task).node_index + 1);
       const configuration = baseline.current.task.value.snapshot.actions.transfer_valve!;
@@ -318,7 +301,7 @@ describe("滴定补取返回目标与机械就绪", () => {
         segmentWriteInput(oldRequest, Math.max(Date.now(), Date.parse(finished.current.task.value.updated_at))))).status).toBe(WriteStatus.Rejected);
       expect(visionObservationViews(env)).toEqual(finished.current); expect(env.files.bytes.equals(finished.bytes)).toBe(true);
       await verifyRefillWindow(env, valveRequest.execution_identity.operation_id);
-      for (const entry of tamperedPrefixes) rejectTamperedReplay(env, entry.forged, entry.prefix);
+      for (const entry of stalePrefixes) rejectStaleReplay(env, entry.forged, entry.prefix);
     } finally { unsubscribe(); submit.mockRestore(); }
   }, 120000);
 

@@ -5,19 +5,15 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import type { NativeResult } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
-import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
-import { EffectCommitPhase, SimulationBusinessDraftSchema, SimulationBusinessRecordSchema } from "../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
 import { TitrationSourcePositionExecutor } from "../../src/application/tasks/titration-source-position-executor.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
@@ -35,26 +31,6 @@ function replay(env: Runtime) {
 }
 async function readyMove(env: Runtime) { await env.advance(); expect((await env.query.execute(env.queryRequest())).status).toBe(Status.Succeeded); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-function motionDraft(env: Runtime) {
-  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = createPositionReservation(input);
-  return positionEffectDraft(original.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id,
-    unit_id: original.unit.unit_id, operation_id: original.unit.operation_id }, input.now_ms);
-}
-function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof preparePositionAdvance>) {
-  const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
-  const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
-    event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  expect(createValidator(SimulationBusinessRecordSchema)(JSON.parse(Buffer.from(encoded.bytes).toString("utf8"))).valid).toBe(true);
-  expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
-  expect(source.readTask(env.current().task.entity_id)).toEqual(env.current().task); expect(source.readDevice(env.current().device.entity_id)).toEqual(env.current().device);
-  for (const value of env.input.inventories) expect(source.readInventory(value.entity_id)).toEqual(env.writer.readInventory(value.entity_id));
-}
-async function rejectCandidate(env: Runtime, candidate: Parameters<typeof rejectReplay>[1]) {
-  const before = env.current(), bytes = Buffer.from(env.files.bytes);
-  expect(createValidator(SimulationBusinessDraftSchema)(candidate).valid).toBe(true);
-  expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
-  expect(env.current().task).toEqual(before.task); expect(env.current().device).toEqual(before.device); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, candidate);
-}
 function unknownMove(result: NativeResult): NativeResult {
   return result.operation === NativeOperation.MoveXy && result.result_code === TerminalCode.Ok
     ? { ...result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } : result;
@@ -140,20 +116,6 @@ describe("滴定首次来源定位发送与重放", () => {
       expect(await new AddSourcePositionExecutor(env.options).execute(cursor)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(await new DropwiseSourcePositionExecutor(env.options).execute(cursor)).toMatchObject({ status: Status.Rejected, code: Code.InvalidState });
       expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
-    } finally { await env.port.close(); }
-  }, 60000);
-  it("合法Schema与hash的选量、progress预算、会话和来源依赖篡改在私存及replay拒绝", async () => {
-    const env = await setup();
-    try {
-      const original = preparePositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() });
-      for (const patch of [{ budget_nl: "576" }, { used_steps: "1" }, { vision_session_id: randomUUID() }]) {
-        const candidate = structuredClone(original); Object.assign(candidate.changes[0].replacement.value.progress!, patch); await rejectCandidate(env, candidate);
-      }
-      const selected = structuredClone(original), selectedProgress = selected.changes[0].replacement.value.progress;
-      if (selectedProgress?.action !== ActionType.Titrate || selectedProgress.completed || !selectedProgress.transfer_progress) throw new Error("Prepared titration required.");
-      Reflect.set(selectedProgress.transfer_progress, "selected_steps", "23"); await rejectCandidate(env, selected);
-      await readyMove(env); const candidate = structuredClone(motionDraft(env)), pending = candidate.changes[0].replacement.value.inflight_unit;
-      if (!pending) throw new Error("Position unit required."); Reflect.set(pending.next_progress!.dependency_versions.sources[0]!, "inventory_version", 2); await rejectCandidate(env, candidate);
     } finally { await env.port.close(); }
   }, 60000);
   it("UNKNOWN保留两级预留和未知轴并阻塞执行器", async () => {

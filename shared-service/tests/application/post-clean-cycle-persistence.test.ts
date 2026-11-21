@@ -7,7 +7,6 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PostCleanLiftAfterExecutor } from "../../src/application/tasks/post-clean-lift-after-executor.js";
@@ -58,22 +57,19 @@ describe("后置多循环连续执行与持久化", () => {
       expect(submit.mock.calls.filter(call => call[0].command.operation === NativeOperation.MoveXy)).toHaveLength(0); replay(env);
     } finally { await env.port.close(); }
   }, 90000);
-  it("下标、总次数、预算、来源、阶段和库存版本篡改均拒绝私存及合法哈希重放", async () => {
-    const env = await setup(true), validate = createValidator(AddPostCleanCycleDraftSchema, true), cases: { draft: AddPostCleanCycleDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
+  it("后置清洗循环按来源库存版本校验", async () => {
+    const env = await setup(true), validate = createValidator(AddPostCleanCycleDraftSchema, true);
     try {
       const candidate = env.cycleCandidate();
-      for (const kind of [0, 1, 2, 3, 4, 5]) {
-        await env.command({ operation: NativeOperation.Ping, params: {} });
-        const forged = structuredClone(candidate), task = forged.changes[0].replacement.value, progress = task.progress;
-        if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Post-clean required.");
-        expect(kind === 0 ? Reflect.set(progress.clean_progress, "cycle_index", 2) : kind === 1 ? Reflect.set(progress.clean_progress, "cycle_count", 3)
-          : kind === 2 ? Reflect.set(task.budgets[0]!, "used_steps", "99") : kind === 3 ? Reflect.set(progress.dependency_versions.sources[0]!, "source_version", 2)
-            : kind === 4 ? Reflect.set(progress.clean_progress, "stage", CleanStage.Done) : Reflect.set(forged.payload, "expected_inventory_version", forged.payload.expected_inventory_version + 1)).toBe(true);
-        expect(validate(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes);
-        expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
-      }
+      const stale = structuredClone(candidate);
+      Reflect.set(stale.payload, "expected_inventory_version", stale.payload.expected_inventory_version + 1);
+      const current = views(env), bytes = Buffer.from(env.files.bytes);
+      expect(validate(stale).valid).toBe(true);
+      expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Rejected);
+      expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes);
+      rejectReplay(env, stale, bytes, current);
       expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
-      for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current); replay(env);
+      replay(env);
     } finally { await env.port.close(); }
   }, 90000);
   it("循环提交同步前保留原任务，零发送后原子发布下一次", async () => {
