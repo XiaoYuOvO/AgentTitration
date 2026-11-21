@@ -30,7 +30,8 @@ export class CleanParallelObservations {
   }
   private async saveOne(value: DeviceEvidence | null, recorder: DeviceFactRecorder, correlation: Correlation): Promise<Saved> {
     if (value === null) return null;
-    try { const result = await recorder.recordObservation(value, correlation); return result.status === SavedObservationStatus.Saved ? result : null; } catch { return null; }
+    const result = await recorder.recordObservation(value, correlation);
+    return result.status === SavedObservationStatus.Saved ? result : null;
   }
   async save(recorder: DeviceFactRecorder, correlation: Correlation): Promise<SavedTriple> {
     return [await this.saveOne(this.values[0], recorder, correlation), await this.saveOne(this.values[1], recorder, correlation),

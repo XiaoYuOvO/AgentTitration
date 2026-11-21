@@ -5,7 +5,7 @@ import { TransferStage } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { titrationResumeState } from "./titration-resume-state.js";
+import { TitrationResumeStateError, titrationResumeState } from "./titration-resume-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { VisionModelSnapshot, VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { VisionBindingSchema } from "../../../../contracts/src/vision-session.js";
@@ -15,8 +15,12 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { VisionProjectDelivery } from "../../ports/vision.js";
 import type { TitrationTargetInput } from "./titration-target-context.js";
-import { TitrationDispenseValveContext } from "./titration-dispense-valve-context.js";
-import { ValveContextError } from "./valve-context-support.js";
+import { TitrationTargetContext } from "./titration-target-context.js";
+import { TransferPositionError } from "./position-motion.js";
+import { PumpContextError } from "./pump-context-support.js";
+import { TransferLocationError } from "../../domain/transfer-location.js";
+import { atDispenseTarget, requireSyringeDispenseReady } from "./syringe-dispense-command.js";
+import { valveReady } from "./valve-context-support.js";
 
 export enum TitrationVisionErrorCode {
   InvalidInput = "invalid_input", InvalidState = "invalid_state", Busy = "busy", ConnectionOccupied = "connection_occupied",
@@ -30,16 +34,19 @@ export type TitrationVisionInput = TitrationTargetInput;
 type Parent = Extract<TitrationProgress, { completed: false }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 const validBinding = createValidator(VisionBindingSchema);
-function mechanicalContext(input: TitrationVisionInput, progress: Parent): TitrationDispenseValveContext {
+function mechanicalContext(input: TitrationVisionInput) {
   try {
-    return TitrationDispenseValveContext.create({ ...input, task: { ...input.task, value: { ...input.task.value,
-      progress: { ...progress, stage: TitrationStage.Target, transfer_progress: { ...progress.transfer_progress!, stage: TransferStage.Valve } } } } });
-  } catch (error) { if (error instanceof ValveContextError) throw new TitrationVisionError(TitrationVisionErrorCode.InvalidState); throw error; }
-}
-function initialVisionState(input: TitrationVisionInput, parent: Parent) {
-  const mechanical = mechanicalContext(input, parent), output = mechanical.device.value.liquid_path.valve.output_us;
-  requireVision(output.knowledge === StateCertainty.Known && output.value === mechanical.command.params.pulse_width_us);
-  return { task: mechanical.task, device: mechanical.device, definition: mechanical.target.definition };
+    if (input.task.value.status === TaskStatus.Paused) return titrationResumeState(input);
+    const context = TitrationTargetContext.forInitialWindow(input), { definition, device } = context;
+    requireVision(context.preconditionFailure() === null && valveReady(device));
+    requireSyringeDispenseReady(definition, device);
+    requireVision(atDispenseTarget(device, definition.resolvePosition(context.request)));
+    return context;
+  } catch (error) {
+    if (error instanceof TitrationResumeStateError || error instanceof TransferPositionError || error instanceof PumpContextError || error instanceof TransferLocationError)
+      throw new TitrationVisionError(TitrationVisionErrorCode.InvalidState);
+    throw error;
+  }
 }
 export class TitrationVisionContext {
   private constructor(readonly task: TitrationVisionInput["task"], readonly device: TitrationVisionInput["device"], readonly progress: Parent,
@@ -62,7 +69,7 @@ export class TitrationVisionContext {
   static create(input: TitrationVisionInput): TitrationVisionContext {
     const parent = input.task.value.progress;
     requireVision(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.Vision && parent.transfer_progress?.stage === TransferStage.Done);
-    const mechanical = input.task.value.status === TaskStatus.Paused ? titrationResumeState(input) : initialVisionState(input, parent);
+    const mechanical = mechanicalContext(input);
     const action = mechanical.definition.plan.move_list[parent.action_index];
     requireVision(action?.action === ActionType.Titrate);
     const project = mechanical.definition.project(action.vision_project_id, action.vision_project_version);

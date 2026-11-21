@@ -38,7 +38,7 @@ describe("添加首次目标排液泵候选", () => {
     const result = reservation.settle(pending, binding, saved(reservation), fixtureId(7201)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { stage: AddStage.Dispense, completed: false,
       delivered_steps: "100", node_index: context.before.progress.node_index + 1, pending_unit_id: null,
-      transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: null } } });
+      transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100", pending_unit_id: null } } });
     expect(task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(device, before.task.value.progress!.dependency_versions.sources));
     expect(device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known,
       syringe_contents: { basis: PhysicalBasis.CommandDerived, value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: context.before.transfer.source_id, batch_id: context.before.transfer.batch_id } } });

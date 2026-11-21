@@ -1,3 +1,4 @@
+import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { TransferDirection } from "../../../../../contracts/src/action-subprogress.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -8,7 +9,7 @@ import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../..
 import type { SavedVisionWindow, VisionWindowIdentity } from "../../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
-import { prepareNextVisionWindowCommit } from "../core/prepare-next-vision-window.js";
+import { requireExecutableVisionWindow, settledVisionBasis } from "../core/prepare-next-vision-window.js";
 import { prepareTitrationFinalReview } from "./prepare-titration-final-review.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import { TitrationSegmentExecutionStatus } from "./titration-segment-execution.js";
@@ -104,7 +105,11 @@ export class TitrationDoseDriver {
   private async afterSegment({ session, binding_id }: Binding, request: TitrationSegmentRequest, saved: SavedTitrationSegment, receipt: DurableReceipt): Promise<TitrationDoseResult> {
     const { store, next_id: id } = this.options, current = this.current(request.task_id), identity = this.identity();
     requireDose(sameVisionScope(session.connectedBinding(binding_id), saved.reserve.commit.payload.binding), TitrationDoseCode.VisionUnavailable);
-    try { prepareNextVisionWindowCommit(current, saved, identity); }
+    try {
+      const { parent } = settledVisionBasis(current, saved), definition = ValidatedTaskDefinition.create(current.task);
+      requireDose(definition !== undefined);
+      requireExecutableVisionWindow(current, parent, definition);
+    }
     catch (error) {
       if (error instanceof TitrationSegmentError && error.code === TitrationSegmentErrorCode.RefillRequired) return { status: TitrationDoseStatus.RefillRequired, receipt };
       if (!(error instanceof TitrationSegmentError) || error.code !== TitrationSegmentErrorCode.BudgetExceeded) throw error;

@@ -17,7 +17,7 @@ class WaterDispenseScope extends DispenseDriverScope<ActionType.Water> {
   }
   override executors(options: WaterDispenseExecutorOptions) {
     const position = new WaterPositionExecutor(options);
-    return { position: Object.freeze({ [TransferStage.Lift]: position, [TransferStage.Move]: position, [TransferStage.Lower]: position, [TransferStage.LiftAfter]: position }),
+    return { position: Object.freeze({ [TransferStage.Lift]: position, [TransferStage.Move]: position, [TransferStage.Lower]: position, [TransferStage.PostLift]: position }),
       query: new WaterPositionQueryExecutor(options), valve: new WaterValveExecutor(options), pump: new WaterPumpExecutor(options) };
   }
 }

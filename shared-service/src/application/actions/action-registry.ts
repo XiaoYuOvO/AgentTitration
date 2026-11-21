@@ -47,7 +47,7 @@ export class ActionRegistry {
     }
     return current;
   }
-  private async drive(prepared: PreparedTaskData, initial: SimulationTaskEntity, first: PreparedAction,
+  async drive(prepared: PreparedTaskData, initial: SimulationTaskEntity, first: PreparedAction,
     runtime: Parameters<SequenceStep>): Promise<ServiceTaskFailureCode | null> {
     let task = initial, step = first;
     while (!this.options.shutdown_signal?.aborted) {

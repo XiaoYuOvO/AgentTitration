@@ -12,8 +12,8 @@ export class PostCleanLiftAfterContext extends AddCleanPositionContext {
     return this.fromParent(AddPostCleanContext.createLiftAfter(input, fixed));
   }
   static override fromParent(context: AddPostCleanContext): PostCleanLiftAfterContext {
-    requirePreClean(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count);
-    return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.LiftAfter);
+    requirePreClean(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count);
+    return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.PostLift);
   }
   override get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
   override dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }

@@ -738,7 +738,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const cancel = mode === "cancel", terminal = cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded;
     await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
     const boundary = await task(found, token, task_id, cancel ? terminal : TaskStatus.Paused);
-    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Clean, stage: CleanStage.LiftAfter } });
+    expect(boundary).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Clean, stage: CleanStage.PostLift } });
     if (!cancel) {
       await controlTask(runtime, found, "resume", boundary, TaskStatus.Running);
       await task(found, token, task_id, terminal, 75000);
@@ -780,7 +780,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await controlTask(runtime, found, "pause", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Pausing);
       const paused = await task(found, token, task_id, TaskStatus.Paused);
       expect(paused).toMatchObject({ inflight_unit: null, progress: { action: ActionType.Add, delivered_steps: "0",
-        clean_progress: { stage: CleanStage.LiftAfter } } });
+        clean_progress: { stage: CleanStage.PostLift } } });
       await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
       try { await Promise.race([nextGroup(), exit]); }
       catch (cause) {
@@ -792,7 +792,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await controlTask(runtime, found, "cancel", await task(found, token, task_id, TaskStatus.Running), TaskStatus.Cancelling);
       expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
         budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { action: ActionType.Add, delivered_steps: "100",
-          clean_progress: { stage: CleanStage.LiftAfter } } });
+          clean_progress: { stage: CleanStage.PostLift } } });
     } finally { await events.return?.(); }
     await stopped(running);
     const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
@@ -923,7 +923,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await controlTask(runtime, found, "pause", await registered(aspirateStage), TaskStatus.Pausing);
       const paused = await task(found, token, task_id, TaskStatus.Paused);
       expect(paused).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0",
-        transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: dropwise ? "23" : "100" } } });
+        transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: dropwise ? "23" : "100" } } });
       await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
       let dispense = await registered(dispenseStage);
       if (dropwise) {
@@ -938,7 +938,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await controlTask(runtime, found, "cancel", dispense, TaskStatus.Cancelling);
       expect(await task(found, token, task_id, TaskStatus.Cancelled)).toMatchObject({ inflight_unit: null,
         budgets: [{ used_steps: usedSteps, reserved_steps: "0" }], progress: { delivered_steps: usedSteps,
-          transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: dropwise ? "2" : "100" } } });
+          transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: dropwise ? "2" : "100" } } });
     } finally { await events.return?.(); }
     await stopped(running);
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
@@ -1014,7 +1014,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(notice).toBe("water_position_registered");
     const active = await task(found, token, task_id, TaskStatus.Running);
     expect(active.progress).toMatchObject({ action, stage: cancel ? DropwiseStage.Dispense : AddStage.Source,
-      transfer_progress: { stage: cancel ? TransferStage.LiftAfter : TransferStage.Move } });
+      transfer_progress: { stage: cancel ? TransferStage.PostLift : TransferStage.Move } });
     await controlTask(runtime, found, cancel ? "cancel" : "pause", active, cancel ? TaskStatus.Cancelling : TaskStatus.Pausing);
     running.child.send("water_position_control_committed");
     const boundary = await task(found, token, task_id, cancel ? TaskStatus.Cancelled : TaskStatus.Paused);
@@ -1202,8 +1202,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: remaining, denominator: "1" });
   }, 100000);
   it.each([
-    { name: "滴定首次取液结算边界执行 pause", operation: "pause", command: NativeOperation.PumpMove, stage: TransferStage.LiftAfter },
-    { name: "滴定首次取液结算边界执行 cancel", operation: "cancel", command: NativeOperation.PumpMove, stage: TransferStage.LiftAfter },
+    { name: "滴定首次取液结算边界执行 pause", operation: "pause", command: NativeOperation.PumpMove, stage: TransferStage.PostLift },
+    { name: "滴定首次取液结算边界执行 cancel", operation: "cancel", command: NativeOperation.PumpMove, stage: TransferStage.PostLift },
     { name: "滴定阀结算边界执行首次取液暂停", operation: "pause", command: NativeOperation.Valve, stage: TransferStage.Pump },
     { name: "滴定阀结算边界执行首次排液取消", operation: "cancel", command: NativeOperation.Valve, stage: TransferStage.Done },
     { name: "滴定定位结算边界执行来源平移暂停", operation: "pause", command: NativeOperation.MoveXy, stage: TransferStage.Lower },
@@ -1521,7 +1521,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await controlTask(runtime, found, "pause", await task(found, token, first_id, TaskStatus.Running), TaskStatus.Pausing);
     const paused = await task(found, token, first_id, TaskStatus.Paused);
     expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "23", reserved_steps: "0" }],
-      progress: { stage: DropwiseStage.PostClean, delivered_steps: "23", clean_progress: { stage: CleanStage.LiftAfter } } });
+      progress: { stage: DropwiseStage.PostClean, delivered_steps: "23", clean_progress: { stage: CleanStage.PostLift } } });
     await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
     const completed = await task(found, token, first_id, TaskStatus.Succeeded, 60000);
     expect(completed).toMatchObject({ budgets: [{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }], progress: { action: ActionType.Dropwise, stage: DropwiseStage.Done, completed: true,
@@ -1724,7 +1724,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
         const paused = await task(found, token, task_id, TaskStatus.Paused);
         expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: dispense ? "100" : "0", reserved_steps: "0" }],
           progress: { action: ActionType.Water, stage: dispense ? WaterStage.Dispense : WaterStage.Aspirate,
-            transfer_progress: { stage: dispense ? TransferStage.LiftAfter : TransferStage.Done, confirmed_steps: "100" } } });
+            transfer_progress: { stage: dispense ? TransferStage.PostLift : TransferStage.Done, confirmed_steps: "100" } } });
         await controlTask(runtime, found, cancel ? "cancel" : "resume", paused, cancel ? TaskStatus.Cancelled : TaskStatus.Running);
       } else {
         await controlTask(runtime, found, "cancel", active, TaskStatus.Cancelling);

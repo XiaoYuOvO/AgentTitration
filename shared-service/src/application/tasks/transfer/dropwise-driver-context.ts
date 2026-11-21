@@ -15,8 +15,7 @@ import { requireDropwiseExecution as check } from "./dropwise-execution.js";
 import type { DropwiseExecutionRequest, DropwiseExecutorOptions } from "./dropwise-execution.js";
 
 type Parent = Extract<DropwiseProgress, { completed: false }>;
-const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), stages = new Set<string>(Object.values(DropwiseStage));
-export function isDropwiseDriverStage(stage: string): stage is DropwiseStage { return stages.has(stage); }
+const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema);
 function running(task: SimulationTaskEntity): void {
   const value = task.value;
   check((value.status === TaskStatus.Running && value.started_at !== null)
@@ -33,17 +32,17 @@ function currentParent(task: SimulationTaskEntity, request: DropwiseExecutionReq
 export class DropwiseDriverContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Parent | null, readonly now_ms: number) { Object.freeze(this); }
-  get stage(): DropwiseStage { const stage = this.parent?.stage ?? DropwiseStage.Inspect; check(isDropwiseDriverStage(stage)); return stage; }
+  get stage(): DropwiseStage { return this.parent?.stage ?? DropwiseStage.Inspect; }
   static initial(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, fixed?: ValidatedTaskDefinition): DropwiseDriverContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
-    const context = this.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id), fixed); check(captured !== undefined && validId(request.identity.node_id).valid);
+    const context = this.read(options, request, captured.definition, captured.task);
     const waiting = (context.stage === DropwiseStage.Dispense && context.parent?.transfer_progress?.stage === TransferStage.Pump)
       || (context.stage === DropwiseStage.PostClean && (context.parent?.clean_progress?.stage === CleanStage.Settle
         || (fixed !== undefined && (context.parent?.clean_progress?.stage === CleanStage.Inspect || isCleanBoundaryStage(context.parent?.clean_progress?.stage)))));
     check(context.task.value.task_version === request.expected_task_version && (context.stage === DropwiseStage.Inspect || waiting)); return context;
   }
-  static read(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, definition: ValidatedTaskDefinition): DropwiseDriverContext {
-    const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id); check(task !== undefined && device !== null && validDevice(device).valid);
+  static read(options: DropwiseExecutorOptions, request: DropwiseExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): DropwiseDriverContext {
+    const task = definition.current(source), device = options.store.readDevice(options.device_id); check(task !== undefined && device !== null && validDevice(device).valid);
     running(task); const parent = currentParent(task, request), action = definition.plan.move_list[task.value.action_index];
     check(action?.action === ActionType.Dropwise && device.entity_id === device.value.device_id);
     return new DropwiseDriverContext(definition, task, immutableCopy(device), parent, options.now());

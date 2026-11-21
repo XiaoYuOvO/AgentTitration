@@ -1,3 +1,4 @@
+import { publishedEntity } from "../domain/published-entity.js";
 import { pausedForTitrationReadiness } from "./tasks/titration/titration-readiness-control.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
@@ -298,6 +299,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly serial: SerialCoordinator = { run: <T>(operation: () => T | Promise<T>): Promise<T> => {
     const result = this.tail.then(operation); this.tail = result.then(() => {}, () => {}); return result;
   } };
+  private activePlan: PreparedServiceTask | null = null;
   private readonly publishedStore: SimulationBusinessPort;
   private taskInstance: Readonly<{ definition: ValidatedTaskDefinition; task: SimulationTaskEntity }> | undefined;
   get supportedActions(): readonly ActionType[] { return this.actionRegistry.supportedActions; }
@@ -318,8 +320,8 @@ export class ServiceApplication implements ServiceApplicationPort {
   constructor(options: ServiceApplicationOptions) {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     const store = this.publishedStore = options.store;
-    this.options = { ...options, store: { readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? store.peekDevice(id) : store.readDevice(id),
-      readInventory: id => store.peekInventory ? store.peekInventory(id) : store.readInventory(id), commit: draft => store.commit(draft),
+    this.options = { ...options, store: { readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? publishedEntity(store.peekDevice(id)) : store.readDevice(id),
+      readInventory: id => store.peekInventory ? publishedEntity(store.peekInventory(id)) : store.readInventory(id), commit: draft => store.commit(draft),
       ...(store.commitFromCurrent && { commitFromCurrent: build => store.commitFromCurrent!(build) }) },
       wait_for_device_control: task => this.waitDeviceControl(task),
       device_control_signal: task => this.deviceControlSignal(task),
@@ -358,18 +360,22 @@ export class ServiceApplication implements ServiceApplicationPort {
       (driver, ready, signal) => {
         const task_id = ready.task.entity_id;
         this.blocked.delete(task_id);
-        this.track(task_id, async () => titrationTaskOutcome(await driver.continueResumed(ready, signal)));
+        const prepared = this.activePlan;
+        const resumed = async () => titrationTaskOutcome(await driver.continueResumed(ready, signal));
+        this.track(task_id, () => prepared && prepared.definition.task_id === task_id
+          ? this.actionRegistry.drive(prepared, ready.task, { drive: resumed }, [this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)])
+          : resumed());
       });
   }
   private readPublishedTask(store: SimulationBusinessPort, id: string): SimulationTaskEntity | null {
     const entity = store.peekTask ? store.peekTask(id) : store.readTask(id);
     if (entity === null || id !== this.activeTaskId) return entity;
     const previous = this.taskInstance?.definition.task_id === id ? this.taskInstance : undefined;
-    if (previous?.task.version === entity.version) return previous.task;
+    if (previous?.task.version === entity.version) return publishedEntity(previous.task);
     const captured = ValidatedTaskDefinition.capturePublished(entity, previous?.definition);
     if (!captured) throw new Error("任务发布版本与受理定义不一致。");
     this.taskInstance = captured;
-    return captured.task;
+    return publishedEntity(captured.task);
   }
   reviseTitrationBudget(context: RequestContext, input: TitrationBudgetManagementInput) {
     return this.titrationManagement.revise(context, input);
@@ -621,6 +627,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private start(prepared: PreparedServiceTask): void {
     const task_id = prepared.draft.changes[0].entity_id;
+    this.activePlan = prepared;
     this.track(task_id, () => prepared.drive(this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)));
   }
   private bindWaitStep(task_id: string, runner: ServiceWaitRun | null): void {
@@ -633,7 +640,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       if (this.wait?.task_id === task_id) this.wait = null;
       const closedWindow = this.titrationClosing === task_id;
       if (closedWindow) this.titrationClosing = null;
-      if ((code === null || closedWindow) && task && terminal(task)) { if (this.activeTaskId === task_id) this.activeTaskId = null; this.blocked.delete(task_id); }
+      if ((code === null || closedWindow) && task && terminal(task)) { if (this.activeTaskId === task_id) { this.activeTaskId = null; this.activePlan = null; } this.blocked.delete(task_id); }
       else if (code !== null || task?.value.status !== TaskStatus.Paused) this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
     })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
     this.background.add(pending);

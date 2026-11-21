@@ -16,14 +16,14 @@ export class WaterContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly parent: Extract<WaterProgress, { completed: false }> | null, readonly now_ms: number) { Object.freeze(this); }
   static initial(options: WaterExecutorOptions, request: WaterExecutionRequest): WaterContext {
-    const definition = ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined && validId(request.identity.node_id).valid);
-    const context = WaterContext.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id)); check(captured !== undefined && validId(request.identity.node_id).valid);
+    const context = WaterContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && (context.parent === null
       || (context.parent.stage === WaterStage.Inspect && context.parent.transfer_progress === null)));
     return context;
   }
-  static read(options: WaterExecutorOptions, request: WaterExecutionRequest, definition: ValidatedTaskDefinition): WaterContext {
-    const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id);
+  static read(options: WaterExecutorOptions, request: WaterExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): WaterContext {
+    const task = definition.current(source), device = options.store.readDevice(options.device_id);
     check(task !== undefined && device !== null);
     const value = task.value, parent = value.progress;
     check(value.status === TaskStatus.Running || (value.status === TaskStatus.Accepted && parent === null && value.started_at === null));

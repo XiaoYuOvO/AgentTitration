@@ -55,7 +55,7 @@ describe("添加首次目标排液发送及持久化", () => {
       expect(await actor.execute(env.request())).toMatchObject({ status: Status.Succeeded });
       const after = env.current();
       expect(after.task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { stage: AddStage.Dispense, completed: false,
-        delivered_steps: "100", pending_unit_id: null, transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: null } } });
+        delivered_steps: "100", pending_unit_id: null, transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100", pending_unit_id: null } } });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
       expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.device.value.liquid_path.valve).toEqual(before.device.value.liquid_path.valve);

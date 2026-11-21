@@ -56,7 +56,7 @@ describe("独立清洗首次双泵", () => {
       const amount = nominalVolumeNl(9000n, before.task.value.snapshot.calibrations.WATER); expect(BigInt(amount.numerator)).toBe(157500n * BigInt(amount.denominator));
       expect(stock(env).value.remaining).toEqual(adjustVolumeNl(water.value.remaining, amount, -1)); expect(stock(env).value.reserved).toEqual({ numerator: "1", denominator: "3" });
       if (independent) expect(stock(env, clean_id)).toEqual(clean);
-      const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: CleanStage.LiftAfter, node_index: 9,
+      const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: CleanStage.PostLift, node_index: 9,
         pending_unit_id: null, cycle_index: 0, cycle_count: 2, deadline_at: null } });
       expect(after.task.value.progress?.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(9000);

@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -7,7 +8,7 @@ import { FinalReviewOutcome, TitrationFinalReviewResolutionDraftSchema, Titratio
 import type { SavedFinalReviewStart, TitrationFinalReviewResolutionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { nextTitrationIntakeVersion as next } from "../titration/titration-intake-context.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "../titration/titration-segment-context.js";
 
@@ -16,7 +17,7 @@ export type FinalReviewResolutionInput = Readonly<{ commit_id: string; operation
 const validCommit = createValidator(TitrationFinalReviewResolutionDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
 function unresolvedReview(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput) {
-  check(sameValue(task, saved.commit.changes[0].replacement));
+  check(matchesPublishedEntity(task, saved.commit.changes[0].replacement));
   const value = task.value, parent = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(parent?.action === ActionType.Titrate && !parent.completed && parent.stage === TitrationStage.FinalReview && parent.endpoint === null);

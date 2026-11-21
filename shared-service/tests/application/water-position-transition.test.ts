@@ -39,7 +39,7 @@ describe("加水目标定位的纯预留与成功结算", () => {
     { stage: TransferStage.Lift, next: TransferStage.Move, z: 0 },
     { stage: TransferStage.Move, next: TransferStage.Lower, z: 0 },
     { stage: TransferStage.Lower, next: TransferStage.Valve, z: 104550 },
-    { stage: TransferStage.LiftAfter, next: TransferStage.Done, z: 0 },
+    { stage: TransferStage.PostLift, next: TransferStage.Done, z: 0 },
   ])("$stage 装入完整父进度并从预留前位置结算", ({ stage, next, z }) => {
     const input = fixture(stage), before = structuredClone(input), reservation = WaterPositionReservation.create(input), unit = reservation.unit;
     const [task, device] = reservation.reservation.changes, transfer = parent(input).transfer_progress;
@@ -117,7 +117,7 @@ describe("加水目标定位的纯预留与成功结算", () => {
       : field === "phase" ? { ...progress, stage: WaterStage.Source }
       : { ...progress, transfer_progress: field === "source" ? { ...transfer, source_id: fixtureId(44) }
         : field === "target" ? { ...transfer, location: { kind: TransferLocationKind.Target, tube_id: 7 } }
-        : { ...transfer, stage: TransferStage.LiftAfter, selected_steps: "100", confirmed_steps: "99" },
+        : { ...transfer, stage: TransferStage.PostLift, selected_steps: "100", confirmed_steps: "99" },
         stage: field === "confirmed" ? WaterStage.Dispense : progress.stage };
     expect(() => WaterPositionReservation.create(withProgress(input, invalid))).toThrow(WaterPositionErrorCode.InvalidState);
   });

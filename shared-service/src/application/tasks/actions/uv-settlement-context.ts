@@ -159,10 +159,11 @@ export class UvSettlementContext {
 
   static create(input: ActionContext, dispatch: UvDispatchBinding, saved: SavedUvObservation,
     definition?: ValidatedTaskDefinition): UvSettlementContext {
-    const fixed = definition ?? ValidatedTaskDefinition.create(input.task);
-    ensure(fixed !== undefined);
-    const current = fixed.current(input.task);
-    ensure(current !== undefined);
-    return new UvSettlementContext(immutableCopy(resolveSettlement({ ...input, task: current }, dispatch, saved)));
+    const capture = ValidatedTaskDefinition.capture(input.task, definition);
+    ensure(capture !== undefined);
+    const { task: _task, ...dynamic } = input;
+    const current = Object.freeze({ task: capture.task, ...immutableCopy(dynamic) });
+    const { input: _current, ...settled } = resolveSettlement(current, dispatch, saved);
+    return new UvSettlementContext(Object.freeze({ input: current, ...immutableCopy(settled) }));
   }
 }

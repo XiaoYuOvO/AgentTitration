@@ -62,7 +62,7 @@ describe("添加后置清洗首次双泵发送与重放", () => {
       const facts = records(env).filter(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === request.execution_identity.operation_id);
       expect(facts.map(record => record.payload.observation.kind)).toEqual([ObservationKind.Member, ObservationKind.Member, ObservationKind.Terminal]);
       expect(records(env).at(-1).payload.input_event_ids).toEqual(facts.map(record => record.event_id));
-      expect(env.current().task.value.progress).toMatchObject({ stage: AddStage.PostClean, delivered_steps: "100", clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: null } });
+      expect(env.current().task.value.progress).toMatchObject({ stage: AddStage.PostClean, delivered_steps: "100", clean_progress: { stage: CleanStage.PostLift, pending_unit_id: null } });
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets); expect(env.current().device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
       const amount = nominalVolumeNl(BigInt(configuration.water_dispense.delta_steps), before.task.value.snapshot.calibrations.WATER);
       expect(stock(env).value.remaining).toEqual(adjustVolumeNl(water.value.remaining, amount, -1)); replay(env);

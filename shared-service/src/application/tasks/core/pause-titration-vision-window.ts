@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { MotionMode } from "../../../../../contracts/src/device-results.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
@@ -27,7 +28,7 @@ function confirmedStop(device: SimulationDeviceEntity): boolean {
 export function pauseTitrationVisionWindow(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
   identity: Identity): TitrationVisionWindowPauseDraft | null {
   const current = task.value, progress = current.progress, { binding, dose_epoch } = window.commit.payload;
-  if (!sameValue(task, window.commit.changes[0].replacement) || current.status !== TaskStatus.Running || current.inflight_unit !== null
+  if (!matchesPublishedEntity(task, window.commit.changes[0].replacement) || current.status !== TaskStatus.Running || current.inflight_unit !== null
     || progress?.action !== ActionType.Titrate || progress.stage !== TitrationStage.Vision || progress.dose_epoch !== dose_epoch
     || device.entity_id !== binding.device_id || identity.now_ms < Date.parse(current.updated_at)) return null;
   const stopped = confirmedStop(device);

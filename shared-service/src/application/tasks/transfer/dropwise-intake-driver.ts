@@ -19,7 +19,7 @@ class DropwiseIntakeScope extends DispenseDriverScope<ActionType.Dropwise> {
   override executors(options: WaterDispenseExecutorOptions) {
     const position = new DropwiseSourcePositionExecutor(options);
     return { position: Object.freeze({ [TransferStage.Lift]: position, [TransferStage.Move]: position, [TransferStage.Lower]: position,
-      [TransferStage.LiftAfter]: new DropwiseIntakeLiftExecutor(options) }), query: new DropwiseSourcePositionQueryExecutor(options),
+      [TransferStage.PostLift]: new DropwiseIntakeLiftExecutor(options) }), query: new DropwiseSourcePositionQueryExecutor(options),
       valve: new DropwiseIntakeValveExecutor(options), pump: new DropwiseIntakePumpExecutor(options) };
   }
 }

@@ -61,7 +61,7 @@ export class ServiceReconciliationSubmission {
         if (payload.refresh_evidence) return this.capture(payload.reconciliation_id, permitted);
         const result = await record_reconciliation({ event_type: JournalEventType.ReconciliationCommitted,
           correlation: { purpose, request_id: context.request_id.toLowerCase() }, payload }, () => permitted() === null);
-        return this.completed(result, payload.reconciliation_id);
+        return this.toAdmissionExecution(result, payload.reconciliation_id);
       },
     }));
   }
@@ -93,7 +93,7 @@ export class ServiceReconciliationSubmission {
       ...(system_state_event_id ? { system_state_event_id } : {}) }, error: null };
   }
 
-  private completed(result: WriteResult, id: string): AdmissionExecution<ReconciliationSubmitted> {
+  private toAdmissionExecution(result: WriteResult, id: string): AdmissionExecution<ReconciliationSubmitted> {
     const current = result.status === WriteStatus.Durable ? this.options.reconciliation?.(id) : null;
     if (current) return this.succeeded(current);
     const failure = result.status === WriteStatus.Rejected && result.code === WriteRejectionCode.VersionConflict

@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import type { WaterProgress } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -16,7 +17,7 @@ import type { LocalTaskOperation } from "../../../../../contracts/src/task-runti
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import type { TaskControlOperation } from "../../../../../contracts/src/task-control.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "../actions/local-task-context.js";
 import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
 
@@ -24,7 +25,7 @@ type Control = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskCon
 function waterVerticalMotion(stage: WaterProgress["stage"], transfer: TransferStage): boolean {
   if (stage === WaterStage.Source) return transfer === TransferStage.Lift;
   if (stage === WaterStage.Target) return transfer === TransferStage.Lift || transfer === TransferStage.Lower;
-  return stage === WaterStage.Dispense && transfer === TransferStage.LiftAfter;
+  return stage === WaterStage.Dispense && transfer === TransferStage.PostLift;
 }
 export function waterControlUnit(task: SimulationTaskEntity) {
   const { progress, inflight_unit: unit } = task.value;
@@ -53,7 +54,7 @@ function resumeWaterPhase(stage: WaterProgress["stage"], transfer: TransferProgr
   if (stage === WaterStage.Target) return transfer.stage === TransferStage.Move || transfer.stage === TransferStage.Lower || transfer.stage === TransferStage.Valve;
   if (transfer.stage === TransferStage.Pump) return transfer.confirmed_steps === "0" && (stage === WaterStage.Aspirate || stage === WaterStage.Dispense);
   if (stage === WaterStage.Aspirate) return transfer.stage === TransferStage.Done;
-  return stage === WaterStage.Dispense && (transfer.stage === TransferStage.LiftAfter || transfer.stage === TransferStage.Done)
+  return stage === WaterStage.Dispense && (transfer.stage === TransferStage.PostLift || transfer.stage === TransferStage.Done)
     && transfer.confirmed_steps === transfer.selected_steps;
 }
 function cancelling(task: SimulationTaskEntity, now: string): SimulationTaskEntity {
@@ -63,7 +64,7 @@ function cancelling(task: SimulationTaskEntity, now: string): SimulationTaskEnti
 export function waterIntakeCancellationMatches(reserved: SimulationTaskEntity, current: SimulationTaskEntity): boolean {
   const now = Date.parse(current.value.updated_at);
   return current.value.status === TaskStatus.Cancelling && validLocalTime(now) && now >= Date.parse(reserved.value.updated_at)
-    && sameValue(current, cancelling(reserved, current.value.updated_at));
+    && matchesPublishedEntity(current, cancelling(reserved, current.value.updated_at));
 }
 type ControlOperation = Extract<LocalTaskOperation, { kind: TaskControlOperation }>;
 type Operation<K extends TaskControlOperation> = Extract<ControlOperation, { kind: K }>;
@@ -78,7 +79,7 @@ export function waterIntakePauseMatches(reserved: SimulationTaskEntity, current:
   const action_id = reserved.value.action_ids[reserved.value.action_index], now = Date.parse(updated_at);
   return status === TaskStatus.Pausing && pause !== null && action_id !== undefined
     && validLocalTime(now) && now >= Date.parse(reserved.value.updated_at)
-    && sameValue(current, pausing(reserved, updated_at, pause.pause_id, action_id));
+    && matchesPublishedEntity(current, pausing(reserved, updated_at, pause.pause_id, action_id));
 }
 function runningIntake(task: SimulationTaskEntity): boolean {
   return waterControlUnit(task) !== null && task.value.status === TaskStatus.Running && !task.value.cancel_intent && task.value.pause === null;

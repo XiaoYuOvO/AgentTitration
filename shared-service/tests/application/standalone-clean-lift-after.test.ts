@@ -36,7 +36,7 @@ function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8"
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env); expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { action: ActionType.Clean,
-    stage: CleanStage.LiftAfter, cycle_index: 1, pending_unit_id: expect.any(String), completed: false } });
+    stage: CleanStage.PostLift, cycle_index: 1, pending_unit_id: expect.any(String), completed: false } });
   expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
 }
@@ -80,7 +80,7 @@ describe("独立清洗末次抬针", () => {
       expect(env.current().task.value.progress).toMatchObject({ stage: CleanStage.Done, completed: false, pending_unit_id: null });
       expect(env.current().device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
       const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === EffectCommitPhase.Reserve);
-      expect(reserve.payload.changes[0].replacement.value.progress).toMatchObject({ stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) });
+      expect(reserve.payload.changes[0].replacement.value.progress).toMatchObject({ stage: CleanStage.PostLift, pending_unit_id: expect.any(String) });
       expect(reserve.payload.changes[1].replacement.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { if (env) await env.port.close(); await original.port.close(); }
   }, 60000);
@@ -202,7 +202,7 @@ describe("独立清洗末次抬针", () => {
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
-      expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id }, progress: { stage: CleanStage.LiftAfter, pending_unit_id: request.execution_identity.unit_id } });
+      expect(task?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: request.execution_identity.operation_id }, progress: { stage: CleanStage.PostLift, pending_unit_id: request.execution_identity.unit_id } });
       expect(device?.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); expect(device?.value.unresolved_effects).toContain(request.execution_identity.operation_id);
       expect((await writer.commit(captured[0]!)).status).toBe(WriteStatus.Rejected); expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device); expect(files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }

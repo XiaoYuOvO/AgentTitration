@@ -50,7 +50,7 @@ function unknownZ(result: NativeResult): NativeResult {
 function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env);
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.Aspirate,
-    pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: expect.any(String) } } });
+    pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100", pending_unit_id: expect.any(String) } } });
   expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.inventories).toEqual(before.inventories);
   expect(after.task.value.budgets).toEqual(before.task.value.budgets);

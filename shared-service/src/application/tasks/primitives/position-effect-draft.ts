@@ -1,3 +1,4 @@
+import { TransferPositionDecisionKind, type PositionMotionDecision } from "../../actions/position-motion.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -10,7 +11,7 @@ import { JournalEventType } from "../../../../../contracts/src/journal-schema.js
 import { SimulationEffectOperation, SimulationPositionEffectDraftSchema, SimulationPositionAdvanceDraftSchema } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft, SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { WaterPositionError, WaterPositionErrorCode, updatedPositionTask } from "./position-transition-support.js";
+import { requirePosition, WaterPositionError, WaterPositionErrorCode, updatedPositionTask } from "./position-transition-support.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { PositionTransition, PositionTransitionInput } from "./position-transition-support.js";
 
@@ -44,4 +45,11 @@ export function positionAdvanceDraft(input: PositionTransitionInput, progress: A
       device_id: input.device.entity_id, expected_device_version: input.device.version, now_ms: input.now_ms } });
   if (!checked.valid) throw new WaterPositionError(WaterPositionErrorCode.InvalidState);
   return immutableCopy(checked.value);
+}
+
+export function advancePositionFrom(context: Pick<PositionTransitionInput, "task" | "device"> & { decide(): PositionMotionDecision & { next_progress: ActionProgress } },
+  now_ms: number, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
+  const decision = context.decide();
+  requirePosition(decision.kind === TransferPositionDecisionKind.Advance, WaterPositionErrorCode.PreconditionFailed);
+  return positionAdvanceDraft({ task: context.task, device: context.device, now_ms }, decision.next_progress, commit_id, correlation);
 }

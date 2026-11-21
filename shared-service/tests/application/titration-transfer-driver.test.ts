@@ -33,7 +33,7 @@ it("同一驱动完成真实补取、返回目标及开窗并可重放", async (
     const source = await actor.execute({ ...refillTargetCursor(env), correlation: {}, direction: TransferDirection.Aspirate,
       position_anchor: { position_operation_id: refill.operation_id, position_commit_id: refill.commit_id } });
     expect(source, JSON.stringify(source)).toMatchObject({ status: Status.Succeeded, task: { value: { progress: {
-      stage: TitrationStage.Refill, refill_stage: RefillStage.LiftAfter, transfer_progress: { stage: TransferStage.Done }, used_steps: "4" } } } });
+      stage: TitrationStage.Refill, refill_stage: RefillStage.PostLift, transfer_progress: { stage: TransferStage.Done }, used_steps: "4" } } } });
     const current = env.current(), parent = current.task.value.progress!;
     const prepare = prepareTitrationTargetCommit({ ...current, now_ms: env.options.now() }, {
       commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id: randomUUID(), correlation: {},

@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../../contracts/src/journal.js";
@@ -57,8 +58,8 @@ export abstract class PositionQueryExecutor<A extends PositionAction> {
       const registered = await ticket.registered;
       let registrationDurable = false;
       if (registered.status === DeviceTicketStatus.Registered && registered.operation_id === request.operation_id && registered.communication_generation === stage.generation) {
-        try { const saved = await this.options.recorder.recordRegistered(registered, correlation);
-          registrationDurable = saved.status === WriteStatus.Durable && saved.receipt.storage_epoch === stage.epoch; } catch { registrationDurable = false; }
+        const saved = await this.options.recorder.recordRegistered(registered, correlation);
+        registrationDurable = saved.status === WriteStatus.Durable && saved.receipt.storage_epoch === stage.epoch;
       }
       const terminal = await ticket.terminal, evidence = observations.find(item => item.observation.kind === ObservationKind.Terminal);
       const selected = observations.find(item => context.accepts(item.observation));
@@ -86,7 +87,7 @@ export abstract class PositionQueryExecutor<A extends PositionAction> {
     if (!this.authorized(stage)) return this.block(Code.StorageEpochChanged);
     if (this.options.device.snapshot().communication_generation !== stage.generation) return this.block(Code.CommunicationGenerationChanged);
     const current = this.current(stage.request), before = stage.context.input;
-    if (!current || !sameValue(current.task, before.task) || !sameValue(current.device, before.device)) return this.block(Code.ReservationInvalidated);
+    if (!current || !matchesPublishedEntity(current.task, before.task) || !matchesPublishedEntity(current.device, before.device)) return this.block(Code.ReservationInvalidated);
     const draft = this.policy.createQuery(current).prepare(saved, stage.request, correlation);
     const result = await this.options.store.commit(draft);
     if (result.status !== WriteStatus.Durable && result.status !== WriteStatus.AlreadyCommitted) return this.block(Code.RefreshNotDurable);

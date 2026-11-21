@@ -102,7 +102,7 @@ describe("滴定首次目标机械准备", () => {
   });
   it("未完整确认、未Done、未安全抬针或重复目标传输拒绝", async () => {
     const input = await intake(true);
-    const early = structuredClone(input); Reflect.set(parent(early).transfer_progress!, "stage", TransferStage.LiftAfter); fail(early, Code.InvalidState);
+    const early = structuredClone(input); Reflect.set(parent(early).transfer_progress!, "stage", TransferStage.PostLift); fail(early, Code.InvalidState);
     const partial = structuredClone(input); Reflect.set(parent(partial).transfer_progress!, "confirmed_steps", "1"); fail(partial, Code.InvalidState);
     for (const edit of [(copy: Input) => Reflect.set(copy.device.value.resources.Z.position, "value", 1),
       (copy: Input) => Reflect.set(copy.device.value.resources.Z.stopped, "value", false),

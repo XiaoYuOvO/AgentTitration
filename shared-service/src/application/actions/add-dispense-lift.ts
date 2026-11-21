@@ -14,12 +14,12 @@ import { nextTransferPosition } from "./transfer-position.js";
 const validProgress = createValidator(AddProgressSchema);
 export class AddDispenseLiftContext extends AddTargetContext {
   static override create(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddDispenseLiftContext {
-    return AddDispenseLiftContext.captureStage(AddTargetContext.createDispenseLift(input, fixed), TransferStage.LiftAfter);
+    return AddDispenseLiftContext.captureStage(AddTargetContext.createDispenseLift(input, fixed), TransferStage.PostLift);
   }
   static createDone(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddDispenseLiftContext {
     return AddDispenseLiftContext.captureStage(AddTargetContext.createDispenseLift(input, fixed), TransferStage.Done);
   }
-  private static captureStage(context: AddTargetContext, stage: TransferStage.LiftAfter | TransferStage.Done): AddDispenseLiftContext {
+  private static captureStage(context: AddTargetContext, stage: TransferStage.PostLift | TransferStage.Done): AddDispenseLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
     return new AddDispenseLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.target_tube);
   }

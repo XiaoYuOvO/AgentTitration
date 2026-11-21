@@ -40,7 +40,7 @@ describe("添加后置清洗首次双泵候选", () => {
     expect(stock(input).value.remaining).toEqual({ numerator: independent ? "98250000" : "94750000", denominator: "1" });
     const result = reservation.settle(current(reservation), binding, saved(reservation), fixtureId(7910)), [task, device, inventory] = result.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "100", pending_unit_id: null,
-      clean_progress: { stage: CleanStage.LiftAfter, deadline_at: null, pending_unit_id: null } } });
+      clean_progress: { stage: CleanStage.PostLift, deadline_at: null, pending_unit_id: null } } });
     expect(task.replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(device.replacement.value.liquid_path.syringe_contents.value).toEqual({ volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null });
     expect(device.replacement.value.resources.SYRINGE.position.value).toBe(0); expect(device.replacement.value.resources.WATER.position.value).toBe(7000);

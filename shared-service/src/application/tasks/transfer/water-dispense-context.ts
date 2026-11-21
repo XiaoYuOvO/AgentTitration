@@ -22,14 +22,14 @@ export class WaterDispenseContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity,
     readonly device: SimulationDeviceEntity, readonly parent: Parent, readonly transfer: TargetTransfer, readonly now_ms: number) { Object.freeze(this); }
   static initial(options: WaterDispenseExecutorOptions, request: WaterDispenseExecutionRequest): WaterDispenseContext {
-    const definition = ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
-    const context = WaterDispenseContext.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id)); check(captured !== undefined);
+    const context = WaterDispenseContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && context.parent.stage === WaterStage.Target && context.transfer.stage === TransferStage.Lift);
     return context;
   }
-  static read(options: WaterDispenseExecutorOptions, request: WaterDispenseExecutionRequest, definition: ValidatedTaskDefinition): WaterDispenseContext {
-    const task = definition.current(options.store.readTask(request.task_id)), device = options.store.readDevice(options.device_id);
-    check(task !== undefined && device !== null);
+  static read(options: WaterDispenseExecutorOptions, request: WaterDispenseExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): WaterDispenseContext {
+    const task = definition.current(source), device = options.store.readDevice(options.device_id);
+    check(task !== undefined); check(device !== null);
     const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
     check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
     check(action?.action === ActionType.Water && parent?.action === ActionType.Water && !parent.completed);

@@ -51,7 +51,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       const submit = vi.spyOn(env.port, "submit"), candidate = env.cycleCandidate();
       expect(env.portions).toHaveLength(10); expect(env.portions.at(-1)).toEqual({ portion_index: 9, selected_steps: "3", delivered_steps: "23" });
       expect(before.task.value.budgets).toMatchObject([{ budget_nl: "575", used_steps: "23", reserved_steps: "0" }]);
-      expect(parent.clean_progress).toMatchObject({ stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2, deadline_at: null });
+      expect(parent.clean_progress).toMatchObject({ stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2, deadline_at: null });
       expect(parent.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
       expect(stock(env, cleanId).value.remaining).toEqual({ numerator: independent ? "95000000" : "93250000", denominator: "1" });
       if (independent) expect(stock(env, waterId).value.remaining).toEqual({ numerator: "98250000", denominator: "1" });
@@ -67,7 +67,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       await env.runCycle();
       const after = views(env), final = dropwiseParent(after);
       expect(final).toMatchObject({ stage: DropwiseStage.PostClean, completed: false, portion_index: 9, portion_steps: "3", portion_delivered_steps: "3", delivered_steps: "23",
-        pending_unit_id: null, clean_progress: { node_id: parent.clean_progress!.node_id, stage: CleanStage.LiftAfter, cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null } });
+        pending_unit_id: null, clean_progress: { node_id: parent.clean_progress!.node_id, stage: CleanStage.PostLift, cycle_index: 1, cycle_count: 2, deadline_at: null, pending_unit_id: null } });
       expect(final.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.task.value.inflight_unit).toBeNull();
       expect(after.device.value.resources.SYRINGE.position.value).toBe(0); expect(after.device.value.resources.WATER.position.value).toBe(200000);
@@ -105,7 +105,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
         if (progress?.action !== ActionType.Dropwise || progress.completed || !progress.clean_progress) throw new Error("Dropwise post-clean required.");
         expect(kind === 0 ? Reflect.set(progress.clean_progress, "cycle_index", 0) : kind === 1 ? Reflect.set(progress.clean_progress, "cycle_count", 3)
           : kind === 2 ? Reflect.set(task.budgets[0]!, "used_steps", "22") : kind === 3 ? Reflect.set(progress.dependency_versions.sources[0]!, "source_version", 999)
-            : Reflect.set(progress.clean_progress, "stage", CleanStage.LiftAfter)).toBe(true);
+            : Reflect.set(progress.clean_progress, "stage", CleanStage.PostLift)).toBe(true);
         expect(validate(forged).valid).toBe(true); const current = views(env), bytes = Buffer.from(env.files.bytes), sent = submit.mock.calls.length;
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(current); expect(env.files.bytes.equals(bytes)).toBe(true);
         expect(submit.mock.calls).toHaveLength(sent);
@@ -126,7 +126,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const pending = env.writer.commit(candidate);
       await Promise.race([entered.promise, pending.then(result => { throw new Error(`Dropwise cycle did not reach sync: ${JSON.stringify(result)}`); })]);
-      expect(views(env)).toEqual(before); expect(dropwiseParent(env.current()).clean_progress?.stage).toBe(CleanStage.LiftAfter); expect(submit).not.toHaveBeenCalled();
+      expect(views(env)).toEqual(before); expect(dropwiseParent(env.current()).clean_progress?.stage).toBe(CleanStage.PostLift); expect(submit).not.toHaveBeenCalled();
       released.release(); expect((await pending).status).toBe(WriteStatus.Durable);
       const after = views(env); expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories); expect(submit).not.toHaveBeenCalled();
       expect(dropwiseParent(after).clean_progress).toMatchObject({ stage: CleanStage.IntakeValve, cycle_index: 1 });
@@ -158,7 +158,7 @@ describe("滴加后置清洗循环交接与原执行器", () => {
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), inventories = before.inventories.map(entry => writer.readInventory(entry.entity_id));
       const bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);
-      expect(task?.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0 } });
+      expect(task?.value.progress).toMatchObject({ clean_progress: { stage: CleanStage.PostLift, cycle_index: 0 } });
       expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
       expect(writer.readTask(before.task.entity_id)).toEqual(task); expect(writer.readDevice(before.device.entity_id)).toEqual(device);
       expect(before.inventories.map(entry => writer.readInventory(entry.entity_id))).toEqual(inventories); expect(files.bytes.equals(bytes)).toBe(true);

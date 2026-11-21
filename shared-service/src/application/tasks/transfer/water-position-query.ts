@@ -9,11 +9,11 @@ import { waterPositionProgress } from "./water-position-state.js";
 import { requirePosition as check } from "../primitives/position-transition-support.js";
 import type { WaterPositionInput } from "./water-position-transition.js";
 
-type QueryStage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower | TransferStage.LiftAfter;
+type QueryStage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower | TransferStage.PostLift;
 type Parent = ReturnType<typeof waterPositionProgress>["parent"];
 const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.freeze({
   [TransferStage.Lift]: new ZQuerySelector(), [TransferStage.Move]: new PlatformQuerySelector(),
-  [TransferStage.Lower]: new ZQuerySelector(), [TransferStage.LiftAfter]: new ZQuerySelector(),
+  [TransferStage.Lower]: new ZQuerySelector(), [TransferStage.PostLift]: new ZQuerySelector(),
 });
 function queryStage(stage: TransferStage): stage is QueryStage { return Object.hasOwn(selectors, stage); }
 export type WaterPositionQueryIdentity = PositionQueryIdentity;

@@ -40,7 +40,7 @@ function rejectReplay(env: Runtime, candidate: SimulationPositionEffectDraft | S
 }
 function reserved(env: Runtime, before: ReturnType<typeof views>) {
   const current = views(env); expect(current.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PostClean, delivered_steps: "100",
-    pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: expect.any(String) } } });
+    pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.PostLift, pending_unit_id: expect.any(String) } } });
   expect(current.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(current.task.value.budgets).toEqual(before.task.value.budgets); expect(current.inventories).toEqual(before.inventories);
   expect(current.device.value.liquid_path).toEqual(before.device.value.liquid_path);

@@ -39,7 +39,7 @@ describe("滴定取液后安全抬针", () => {
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index,
       budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: reservation.unit.unit_id,
-      transfer_progress: { stage: TransferStage.LiftAfter, selected_steps, confirmed_steps: selected_steps, pending_unit_id: reservation.unit.unit_id } } });
+      transfer_progress: { stage: TransferStage.PostLift, selected_steps, confirmed_steps: selected_steps, pending_unit_id: reservation.unit.unit_id } } });
     expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(6800)), [task, device] = result.changes;
     expect(device.replacement.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });

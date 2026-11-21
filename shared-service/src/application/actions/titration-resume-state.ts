@@ -14,8 +14,9 @@ import type { TitrationTargetInput } from "./titration-target-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 const validDevice = createValidator(SimulationDeviceEntitySchema);
+export class TitrationResumeStateError extends Error {}
 function requireState(ok: boolean): asserts ok {
-  if (!ok) throw new Error("Titration budget resume conditions are not met.");
+  if (!ok) throw new TitrationResumeStateError("Titration budget resume conditions are not met.");
 }
 function pausedProgress({ task }: TitrationTargetInput) {
   const { status, pause, progress, cancel_intent, inflight_unit, plan_revision, action_index, action_ids } = task.value;

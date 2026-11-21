@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { TitrationInspectionDraftSchema, TitrationLifecycleOperation } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationInspectionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
@@ -20,7 +21,7 @@ export type TitrationInspectionCommitIdentity = Readonly<{
   commit_id: string; operation_id: string; parent_node_id: string; vision_session_id: string; pause_id: string; correlation: Correlation;
 }>;
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationInspectionError(); }
-function next(value: number): number { check(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+const next = versionIncrement(check);
 const validCommit = createValidator(TitrationInspectionDraftSchema);
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {
   const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
@@ -44,8 +45,8 @@ function pause(decision: Extract<TitrationInspectionDecision, { kind: ActionDeci
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
 export function prepareTitrationInspectionCommit(input: TitrationInspectionCommitInput, identity: TitrationInspectionCommitIdentity): TitrationInspectionDraft {
-  const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
-  const task = definition.current(input.task); check(task !== undefined);
+  const captured = ValidatedTaskDefinition.capture(input.task); check(captured !== undefined);
+  const { definition, task } = captured;
   const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity, now);
   const decision = inspectTitration({ task: running, device: input.device }, definition), paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;

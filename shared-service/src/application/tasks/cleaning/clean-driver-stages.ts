@@ -28,7 +28,7 @@ function base<A extends CleanDriverAction>(context: CleanDriverContext<A>, servi
 function effect<A extends CleanDriverAction>(context: CleanDriverContext<A>, services: CleanDriverServices<A>) {
   const id = services.options.next_id; return { ...base(context, services), execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() };
 }
-function isPosition(stage: CleanStage): stage is CleanPositionStage { return stage === CleanStage.Inspect || stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.LiftAfter; }
+function isPosition(stage: CleanStage): stage is CleanPositionStage { return stage === CleanStage.Inspect || stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.PostLift; }
 export abstract class CleanStageHandler<A extends CleanDriverAction = ActionType.Add> { abstract run(context: CleanDriverContext<A>, services: CleanDriverServices<A>): Promise<CleanDriverStep>; }
 class MotionHandler<A extends CleanDriverAction> extends CleanStageHandler<A> {
   override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>): Promise<CleanDriverStep> {
@@ -72,5 +72,5 @@ export function createCleanStages<A extends CleanDriverAction = ActionType.Add>(
   const positioning = new CleanPositionStageHandler<A>();
   return Object.freeze({ [CleanStage.Inspect]: positioning, [CleanStage.Lift]: positioning, [CleanStage.Waste]: positioning, [CleanStage.Lower]: positioning,
     [CleanStage.IntakeValve]: new IntakeValveHandler<A>(), [CleanStage.Aspirate]: new IntakeHandler<A>(), [CleanStage.Settle]: new WaitHandler<A>(),
-    [CleanStage.DispenseValve]: new DispenseValveHandler<A>(), [CleanStage.ParallelDispense]: new ParallelHandler<A>(), [CleanStage.LiftAfter]: lift, [CleanStage.Done]: new DoneHandler<A>() });
+    [CleanStage.DispenseValve]: new DispenseValveHandler<A>(), [CleanStage.ParallelDispense]: new ParallelHandler<A>(), [CleanStage.PostLift]: lift, [CleanStage.Done]: new DoneHandler<A>() });
 }

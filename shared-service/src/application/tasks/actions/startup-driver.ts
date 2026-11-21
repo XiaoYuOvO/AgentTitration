@@ -1,9 +1,10 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { startupPausedArm } from "./startup-task-control.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import { StartupInspectionError } from "../../actions/startup-inspection-context.js";
@@ -89,8 +90,8 @@ export class StartupDriver {
     check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.InspectionNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
     const task = session.definition.current(this.options.store.readTask(context.task.entity_id));
-    check(task !== undefined && sameValue(task, draft.changes[0].replacement)
-      && sameValue(this.options.store.readDevice(context.device.entity_id), context.device), Code.StateChanged);
+    check(task !== undefined && matchesPublishedEntity(task, draft.changes[0].replacement)
+      && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), context.device), Code.StateChanged);
     const paused = task.value.status === TaskStatus.Paused; this.stage = paused ? StartupStage.Inspect : StartupStage.Done;
     return paused ? { status: Status.Paused, task: structuredClone(task), receipt: structuredClone(result.receipt) }
       : { status: Status.Succeeded, task: structuredClone(task), receipt: structuredClone(result.receipt) };

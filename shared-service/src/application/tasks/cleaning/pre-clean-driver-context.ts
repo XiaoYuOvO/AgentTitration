@@ -30,7 +30,7 @@ const positioning = new PositionReader(), general = new Reader();
 const readers: Readonly<Record<CleanStage, Reader>> = Object.freeze({
   [CleanStage.Inspect]: positioning, [CleanStage.Lift]: positioning, [CleanStage.Waste]: positioning, [CleanStage.Lower]: positioning,
   [CleanStage.IntakeValve]: general, [CleanStage.Aspirate]: general, [CleanStage.Settle]: general, [CleanStage.DispenseValve]: general,
-  [CleanStage.ParallelDispense]: general, [CleanStage.LiftAfter]: positioning, [CleanStage.Done]: new DoneReader(),
+  [CleanStage.ParallelDispense]: general, [CleanStage.PostLift]: positioning, [CleanStage.Done]: new DoneReader(),
 });
 export class PreCleanDriverContext implements CleanDriverContext {
   private constructor(private readonly current: Captured, readonly now_ms: number) { Object.freeze(this); }
@@ -40,12 +40,12 @@ export class PreCleanDriverContext implements CleanDriverContext {
   get progress() { return this.current.progress; }
   get clean() { return this.current.clean; }
   static initial(options: CleanDriverOptions, request: CleanDriverRequest, fixed?: ValidatedTaskDefinition): PreCleanDriverContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
-    const context = PreCleanDriverContext.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id), fixed); check(captured !== undefined);
+    const context = PreCleanDriverContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && (context.clean.stage === CleanStage.Inspect || context.clean.stage === CleanStage.Settle || (fixed !== undefined && isCleanBoundaryStage(context.clean.stage)))); return context;
   }
-  static read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition): PreCleanDriverContext {
-    const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
+  static read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): PreCleanDriverContext {
+    const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
     let current: Captured;
     try { const context = AddPreCleanContext.create({ task, device }, fixed); current = readers[context.clean.stage].capture(context, fixed); }
     catch (error) { if (error instanceof CleanPositionError) throw new CleanDriverError(Code.InvalidState); throw error; }

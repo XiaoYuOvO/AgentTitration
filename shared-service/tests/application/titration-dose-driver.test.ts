@@ -62,7 +62,7 @@ it("补取泵暂停后沿原请求抬针并重新开窗", async () => {
       async wait_for_control(task) {
         paused = true;
         expect(task.value).toMatchObject({ status: TaskStatus.Paused, inflight_unit: null,
-          progress: { stage: TitrationStage.Refill, refill_stage: RefillStage.LiftAfter, dose_epoch: null, used_steps: "4" } });
+          progress: { stage: TitrationStage.Refill, refill_stage: RefillStage.PostLift, dose_epoch: null, used_steps: "4" } });
         const draft = prepareTitrationIntakeControl(task, { kind: TaskCommitOperation.Resume,
           expected_task_version: task.value.task_version }, identity());
         expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);

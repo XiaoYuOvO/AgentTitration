@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import type { DropwiseLifecycleDraft } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
@@ -5,7 +6,6 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { WaterExecutionStatus } from "./water-execution.js";
 import { settledPumpControl } from "../core/dispense-driver.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { sameValue } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import { DropwiseDriverContext } from "./dropwise-driver-context.js";
 import { DropwiseExecutionError, DropwiseExecutionStatus, DropwiseExecutionCode as Code, requireDropwiseExecution as check } from "./dropwise-execution.js";
@@ -49,7 +49,7 @@ export class DropwiseDriverRuntime {
     check(result.status === WriteStatus.Durable || (result.status === WriteStatus.AlreadyCommitted && result.commit_id === draft.commit_id), Code.LifecycleNotDurable);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged);
     const task = session.definition.current(this.options.store.readTask(context.task.entity_id)); check(task !== undefined);
-    check(sameValue(task, draft.changes[0].replacement) && sameValue(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
+    check(matchesPublishedEntity(task, draft.changes[0].replacement) && matchesPublishedEntity(this.options.store.readDevice(context.device.entity_id), draft.changes[1]?.replacement ?? context.device), Code.StateChanged);
     return { task, receipt: result.receipt };
   }
   async child(context: DropwiseDriverContext, session: DropwiseDriverSession, actor: Child, request = context.childRequest(session.request)): Promise<DropwiseChildResult> {
@@ -61,12 +61,12 @@ export class DropwiseDriverRuntime {
     if ("code" in result) throw new DropwiseExecutionError(result.code);
     if (result.status === CleanDriverStatus.Paused || result.status === CleanDriverStatus.Cancelled
       || result.status === WaterExecutionStatus.Paused || result.status === WaterExecutionStatus.Cancelled) {
-      check(sameValue(this.options.store.readTask(context.task.entity_id), result.task), Code.StateChanged);
+      check(matchesPublishedEntity(this.options.store.readTask(context.task.entity_id), result.task), Code.StateChanged);
       const status = result.status === CleanDriverStatus.Paused || result.status === WaterExecutionStatus.Paused
         ? DropwiseExecutionStatus.BoundaryPaused : DropwiseExecutionStatus.Cancelled;
       return { control: { status, task: result.task } };
     }
-    const current = this.read(session); check(sameValue(current.task, result.task), Code.StateChanged);
+    const current = this.read(session); check(matchesPublishedEntity(current.task, result.task), Code.StateChanged);
     if ("deadline_at" in result) return { waiting: true, task: current.task, deadline_at: result.deadline_at, remaining_ms: result.remaining_ms };
     check(current.task.version > context.task.version, Code.StateChanged); return { waiting: false, context: current };
   }

@@ -117,7 +117,7 @@ class StandaloneCleanLiftAfterPolicy extends PositionExecutionPolicy<ActionType.
   override createQuery(_input: PositionTransitionInput): never { throw new WaterPositionError(WaterPositionErrorCode.InvalidState); }
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Clean>): boolean {
     const progress = task.value.progress;
-    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.LiftAfter
+    return progress?.action === ActionType.Clean && !progress.completed && progress.stage === CleanStage.PostLift
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
   }
@@ -161,7 +161,7 @@ class PostCleanLiftAfterPolicy extends PositionExecutionPolicy<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PostClean
-      && progress.clean_progress?.stage === CleanStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.clean_progress?.stage === CleanStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.clean_progress.node_id === request.identity.node_id;
   }
@@ -218,7 +218,7 @@ class DropwisePostCleanLiftAfterPolicy extends PositionExecutionPolicy<ActionTyp
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.PostClean
-      && progress.clean_progress?.stage === CleanStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.clean_progress?.stage === CleanStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.clean_progress.node_id === request.identity.node_id;
   }
@@ -255,7 +255,7 @@ class TitrationIntakeLiftPolicy extends PositionExecutionPolicy<ActionType.Titra
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationSourcePhase(progress, TitrationStage.Aspirate)
-      && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id && progress.vision_session_id === request.identity.vision_session_id;
   }
@@ -310,7 +310,7 @@ class DropwiseIntakeLiftPolicy extends PositionExecutionPolicy<ActionType.Dropwi
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.Aspirate
-      && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id;
   }
@@ -324,7 +324,7 @@ class DropwiseDispenseLiftPolicy extends PositionExecutionPolicy<ActionType.Drop
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Dropwise && !progress.completed && progress.stage === DropwiseStage.Dispense
-      && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id;
   }
@@ -338,7 +338,7 @@ class AddIntakeLiftPolicy extends PositionExecutionPolicy<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.Aspirate
-      && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id;
   }
@@ -363,7 +363,7 @@ class AddDispenseLiftPolicy extends PositionExecutionPolicy<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.Dispense
-      && progress.transfer_progress?.stage === TransferStage.LiftAfter && task.value.task_version === request.expected_task_version
+      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress.node_id === request.identity.node_id;
   }

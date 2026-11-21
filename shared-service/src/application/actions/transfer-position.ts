@@ -16,7 +16,7 @@ type PositionStateInput = Omit<TransferPositionInput, "request">;
 const validateProgress = createValidator(TransferProgressSchema);
 const nextStages: Readonly<Record<PositionStage, TransferStage>> = Object.freeze({
   [TransferStage.Lift]: TransferStage.Move, [TransferStage.Move]: TransferStage.Lower,
-  [TransferStage.Lower]: TransferStage.Valve, [TransferStage.LiftAfter]: TransferStage.Done,
+  [TransferStage.Lower]: TransferStage.Valve, [TransferStage.PostLift]: TransferStage.Done,
 });
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function checkedProgress(progress: TransferProgress): Readonly<{ progress: TransferProgress; stage: PositionStage }> {

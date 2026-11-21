@@ -66,7 +66,7 @@ abstract class MotionHandler extends Handler {
   override next(context: DropwisePostCleanPositionContext): Decision {
     let motion: PositionMotionContext;
     try { motion = PositionMotionContext.create(context.definition, { device: context.device, stage: this.motion_stage,
-      request: context.request, expected_dependencies: positionDependencyVersions(context.device) }); }
+      request: context.request, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return context.pause(PauseReason.PreconditionFailed); throw error; }
     const decision = motion.decide(); return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage);
   }

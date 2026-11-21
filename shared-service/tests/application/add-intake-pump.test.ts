@@ -38,7 +38,7 @@ describe("添加首次网格来源取液候选", () => {
     expect(reserved.device.value.liquid_path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Unknown, candidate: { value: { volume_nl: { numerator: "0", denominator: "1" } } } });
     const [task, device, stock] = result.changes;
     expect(task.replacement.value).toMatchObject({ inflight_unit: null, progress: { stage: AddStage.Aspirate, delivered_steps: "0", pending_unit_id: null,
-      transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", selected_steps: "100", pending_unit_id: null },
+      transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "100", selected_steps: "100", pending_unit_id: null },
       dependency_versions: { sources: [{ inventory_version: stock.replacement.version }] } } });
     expect(device.replacement.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, invalidated_by: null,
       syringe_contents: { value: { volume_nl: { numerator: "2500", denominator: "1" }, source_id: stock.entity_id, batch_id: stock.replacement.value.batch_id } },

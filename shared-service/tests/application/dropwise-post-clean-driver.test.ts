@@ -131,7 +131,7 @@ describe("滴加后置清洗连续子驱动", () => {
         } };
       env.resumeHeartbeat(); expect(await finish(env)).toMatchObject({ status: Status.Blocked, code: Code.CycleNotDurable }); await env.pauseHeartbeat();
       expect(injected).toBe(true); expect(parent(env.current())).toMatchObject({ stage: DropwiseStage.PostClean, completed: false,
-        delivered_steps: "23", pending_unit_id: null, clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, pending_unit_id: null } });
+        delivered_steps: "23", pending_unit_id: null, clean_progress: { stage: CleanStage.PostLift, cycle_index: 0, pending_unit_id: null } });
       expect(env.current().task.value.inflight_unit).toBeNull(); expect(() => env.completeCandidate()).toThrow();
       const log = records(env), pars = log.filter(record => record.event_type === JournalEventType.SendIntent && record.payload.command.operation === NativeOperation.Parallel);
       expect(pars).toHaveLength(1);

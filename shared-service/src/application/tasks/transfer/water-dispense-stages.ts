@@ -87,6 +87,6 @@ class DoneStageHandler extends StageHandler {
 }
 const positioning = new PositionStageHandler();
 export const waterDispenseStages: Readonly<Record<TransferStage, StageHandler>> = Object.freeze({
-  [TransferStage.Lift]: positioning, [TransferStage.Move]: positioning, [TransferStage.Lower]: positioning, [TransferStage.LiftAfter]: positioning,
+  [TransferStage.Lift]: positioning, [TransferStage.Move]: positioning, [TransferStage.Lower]: positioning, [TransferStage.PostLift]: positioning,
   [TransferStage.Valve]: new ValveStageHandler(), [TransferStage.Pump]: new PumpStageHandler(), [TransferStage.Done]: new DoneStageHandler(),
 });

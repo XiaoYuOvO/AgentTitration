@@ -8,8 +8,7 @@ import { AddTargetPositionContext } from "../../actions/add-target-position.js";
 import { AddDispenseLiftContext } from "../../actions/add-dispense-lift.js";
 import { TransferPositionError } from "../../actions/position-motion.js";
 import type { PositionMotionDecision } from "../../actions/position-motion.js";
-import { AddTargetPositionQueryContext } from "./add-target-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
+import { transferPositionQueryNeeded } from "../primitives/position-query-support.js";
 import { AddIntakeError } from "./add-intake-context.js";
 import { AddBatchContext } from "./add-batch-context.js";
 import type { DispenseContext, DispenseExecutionRequest } from "../core/dispense-driver-scope.js";
@@ -36,7 +35,7 @@ class LiftReader extends StageReader {
 const target = new TargetReader(), lift = new LiftReader();
 const readers: Readonly<Record<TransferStage, StageReader>> = Object.freeze({
   [TransferStage.Lift]: target, [TransferStage.Move]: target, [TransferStage.Lower]: target, [TransferStage.Valve]: target,
-  [TransferStage.Pump]: new PumpReader(), [TransferStage.LiftAfter]: lift, [TransferStage.Done]: lift,
+  [TransferStage.Pump]: new PumpReader(), [TransferStage.PostLift]: lift, [TransferStage.Done]: lift,
 });
 export class AddDispenseContext implements DispenseContext {
   private constructor(private readonly current: AddTargetContext, readonly now_ms: number) { Object.freeze(this); }
@@ -45,13 +44,13 @@ export class AddDispenseContext implements DispenseContext {
   get device() { return this.current.device; }
   get transfer() { return this.current.transfer; }
   static initial(options: WaterDispenseExecutorOptions, request: AddDispenseExecutionRequest): AddDispenseContext {
-    const definition = ValidatedTaskDefinition.create(options.store.readTask(request.task_id)); check(definition !== undefined);
-    const context = AddDispenseContext.read(options, request, definition);
+    const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id)); check(captured !== undefined);
+    const context = AddDispenseContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && context.current.progress.stage === AddStage.Target && context.transfer.stage === TransferStage.Lift);
     return context;
   }
-  static read(options: WaterDispenseExecutorOptions, request: AddDispenseExecutionRequest, fixed: ValidatedTaskDefinition): AddDispenseContext {
-    const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
+  static read(options: WaterDispenseExecutorOptions, request: AddDispenseExecutionRequest, fixed: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): AddDispenseContext {
+    const task = source, device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
     const parent = task.value.progress;
     check(parent?.action === ActionType.Add && !parent.completed && parent.transfer_progress !== null);
     let current: AddTargetContext;
@@ -63,8 +62,7 @@ export class AddDispenseContext implements DispenseContext {
   }
   positionDecision(): PositionMotionDecision { return readers[this.transfer.stage].position(this.current); }
   canQueryPosition(): boolean {
-    try { AddTargetPositionQueryContext.create(this); return true; }
-    catch (error) { if (error instanceof WaterPositionError || error instanceof TransferPositionError) return false; throw error; }
+    return transferPositionQueryNeeded(this.device, this.transfer.stage) && this.current.preconditionFailure() === null;
   }
   completedTask() {
     try { AddBatchContext.create(this); }

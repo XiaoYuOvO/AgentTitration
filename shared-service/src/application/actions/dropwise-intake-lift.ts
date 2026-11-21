@@ -16,12 +16,12 @@ import { nextTransferPosition } from "./transfer-position.js";
 const validProgress = createValidator(DropwiseProgressSchema);
 export class DropwiseIntakeLiftContext extends DropwiseSourceContext {
   static override create(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseIntakeLiftContext {
-    return DropwiseIntakeLiftContext.fromParent(DropwiseSourceContext.createIntakeLift(input, fixed), TransferStage.LiftAfter);
+    return DropwiseIntakeLiftContext.fromParent(DropwiseSourceContext.createIntakeLift(input, fixed), TransferStage.PostLift);
   }
   static createDone(input: DropwiseSourceInput, fixed?: ValidatedTaskDefinition): DropwiseIntakeLiftContext {
     return DropwiseIntakeLiftContext.fromParent(DropwiseSourceContext.createIntakeLift(input, fixed), TransferStage.Done);
   }
-  static fromParent(context: DropwiseSourceContext, stage: TransferStage.LiftAfter | TransferStage.Done = TransferStage.LiftAfter): DropwiseIntakeLiftContext {
+  static fromParent(context: DropwiseSourceContext, stage: TransferStage.PostLift | TransferStage.Done = TransferStage.PostLift): DropwiseIntakeLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
     return new DropwiseIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
   }

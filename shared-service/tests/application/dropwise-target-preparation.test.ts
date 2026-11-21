@@ -83,7 +83,7 @@ describe("滴加目标份内排液准备", () => {
       (input: ActionContext) => Reflect.set(input.device.value.liquid_path.valve, "valve_version", null)]) { const input = direct(); edit(input); fail(input); }
   });
   it("取液未Done或未在安全高度拒绝，已有目标传输不重复准备", () => {
-    const early = intake(); Reflect.set(parent(early).transfer_progress!, "stage", TransferStage.LiftAfter); fail(early, Code.InvalidState);
+    const early = intake(); Reflect.set(parent(early).transfer_progress!, "stage", TransferStage.PostLift); fail(early, Code.InvalidState);
     const unsafe = intake(); Reflect.set(unsafe.device.value.resources.Z.position, "value", 1); fail(unsafe);
     for (const numerator of ["574", "600"]) {
       const mismatch = intake(); Reflect.set(mismatch.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator, denominator: "1" }); fail(mismatch);

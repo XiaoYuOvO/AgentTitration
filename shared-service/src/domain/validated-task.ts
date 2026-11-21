@@ -19,12 +19,16 @@ export class ValidatedTaskDefinition {
   static readonly #plans = new WeakMap<object, ValidatedTaskDefinition>();
   readonly axes: Axes;
   readonly #projects: ReadonlyMap<string, VisionProjectSnapshot>;
-  readonly #models: ReadonlyMap<string, VisionModelSnapshot>;
+  readonly #models: ReadonlyMap<VisionProjectSnapshot, readonly VisionModelSnapshot[]>;
 
   private constructor(private readonly fixed: FixedTaskData) {
     this.axes = createAxes(fixed.snapshot.resource_profiles);
     this.#projects = new Map(fixed.acceptance_resources?.projects.map(p => [`${p.vision_project_id}/${p.vision_project_version}`, p]));
-    this.#models = new Map(fixed.acceptance_resources?.models.map(m => [m.model_id, m]));
+    const byId = new Map(fixed.acceptance_resources?.models.map(m => [m.model_id, m]));
+    this.#models = new Map(Array.from(this.#projects.values(), project => {
+      const ids = new Set(project.content.end_points.map(point => point.model_id));
+      return [project, Object.freeze(Array.from(ids, id => byId.get(id)!))];
+    }));
     ValidatedTaskDefinition.#plans.set(fixed.plan, this);
     Object.freeze(this);
   }
@@ -93,8 +97,8 @@ export class ValidatedTaskDefinition {
   get acceptance_resources() { return this.fixed.acceptance_resources; }
   project(id: string, version: number) { return this.#projects.get(`${id}/${version}`); }
   models(project: VisionProjectSnapshot): readonly VisionModelSnapshot[] {
-    const ids = new Set(project.content.end_points.map(point => point.model_id));
-    return Object.freeze(Array.from(ids, id => this.#models.get(id)!));
+    const fixed = this.project(project.vision_project_id, project.vision_project_version);
+    return fixed ? this.#models.get(fixed)! : [];
   }
   resolvePosition(request: TransferPositionRequest): ResolvedTransferPosition {
     return resolveTransferPosition(this.snapshot, request, this.axes);

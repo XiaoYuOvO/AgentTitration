@@ -24,7 +24,7 @@ describe("清洗双泵三实体提交", () => {
     const env = await reserved(true), draft = await settlement(env), result = await env.writer.commit(draft);
     expect(result.status).toBe(WriteStatus.Durable); const after = env.current(), [first, second, group] = draft.input_event_ids;
     expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { delivered_steps: "0", pending_unit_id: null,
-      clean_progress: { stage: CleanStage.LiftAfter, pending_unit_id: null, deadline_at: null } } });
+      clean_progress: { stage: CleanStage.PostLift, pending_unit_id: null, deadline_at: null } } });
     expect(after.device.value.resources).toMatchObject({
       SYRINGE: { resource_version: 6, position: { value: 0, evidence_ids: [first] }, board_position: { value: 0, evidence_ids: [first] }, stopped: { value: true } },
       WATER: { resource_version: 4, position: { value: 100000, evidence_ids: [second] }, board_position: { value: 100000, evidence_ids: [second] }, stopped: { value: true } } });

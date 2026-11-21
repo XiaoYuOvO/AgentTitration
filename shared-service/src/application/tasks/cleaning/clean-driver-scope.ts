@@ -23,7 +23,7 @@ export interface CleanDriverContext<A extends CleanDriverAction = ActionType.Add
   positionDecision(): PositionMotionDecision;
   canQueryPosition(): boolean;
 }
-export type CleanPositionStage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.LiftAfter;
+export type CleanPositionStage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.PostLift;
 export type CleanDriverExecutors<A extends CleanDriverAction = ActionType.Add> = Readonly<{
   position: Readonly<Record<CleanPositionStage, Pick<PositionExecutor<A>, "execute" | "advance">>>;
   query: Pick<PositionQueryExecutor<A>, "execute">;

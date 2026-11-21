@@ -156,7 +156,7 @@ class DoneStage extends StageHandler {
 const locate = new LocateStage();
 const handlers: Readonly<Record<TransferStage, StageHandler>> = Object.freeze({
   [TransferStage.Lift]: locate, [TransferStage.Move]: locate, [TransferStage.Lower]: locate,
-  [TransferStage.Valve]: new ValveStage(), [TransferStage.Pump]: new PumpStage(), [TransferStage.LiftAfter]: new IntakeLiftStage(), [TransferStage.Done]: new DoneStage(),
+  [TransferStage.Valve]: new ValveStage(), [TransferStage.Pump]: new PumpStage(), [TransferStage.PostLift]: new IntakeLiftStage(), [TransferStage.Done]: new DoneStage(),
 });
 function advanced(before: Context, after: Context, result: Step): boolean {
   return after.task.version === before.task.version + result.task_delta && after.task.value.task_version === before.task.value.task_version + result.task_delta

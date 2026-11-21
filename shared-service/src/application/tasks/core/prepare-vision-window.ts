@@ -1,3 +1,4 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
@@ -10,7 +11,7 @@ import { TitrationVisionContext, TitrationVisionErrorCode as Code, requireVision
 import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
 
 const validCommit = createValidator(InitialVisionWindowDraftSchema);
-function next(value: number): number { requireVision(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER, Code.InvalidInput); return value + 1; }
+const next = versionIncrement(valid => requireVision(valid, Code.InvalidInput));
 export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowDraft {
   requireVision(input.task.value.status === TaskStatus.Running);
   const context = TitrationVisionContext.create(input), ready = saved.ready, origin = ready.binding;

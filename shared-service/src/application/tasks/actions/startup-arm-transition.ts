@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
 import type { StartupProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
@@ -19,7 +20,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../device/prepare-device-state.js";
@@ -90,7 +91,7 @@ export class StartupArmReservation {
   }
   settle(current: StartupInspectionInput, binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string): StartupArmTransition {
     const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
-    check(status !== null && sameValue(current.device, this.reservation.changes[1].replacement));
+    check(status !== null && matchesPublishedEntity(current.device, this.reservation.changes[1].replacement));
     const now = startupTaskTimestamp(current.task, current.now_ms); check(validId(commit_id).valid, StartupArmErrorCode.InvalidIdentity);
     const baseline = { ...this.before.device, version: current.device.version, value: { ...this.before.device.value, device_state_version: current.device.value.device_state_version } };
     const { event_id, ...fact } = saved.fact, checked = validEvidence({ event_id, fact });

@@ -49,7 +49,7 @@ describe("添加首次目标批次准备", () => {
   });
   it("非 Done、错误确认量、内容、安全高度及旧依赖均阻止准备", () => {
     const input = fixture(), edits = [
-      (copy: typeof input) => Reflect.set(parent(copy).transfer_progress!, "stage", TransferStage.LiftAfter),
+      (copy: typeof input) => Reflect.set(parent(copy).transfer_progress!, "stage", TransferStage.PostLift),
       (copy: typeof input) => Reflect.set(parent(copy).transfer_progress!, "confirmed_steps", "99"),
       (copy: typeof input) => Reflect.set(copy.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "2499", denominator: "1" }),
       (copy: typeof input) => Reflect.set(copy.device.value.resources.Z.position, "value", 1),

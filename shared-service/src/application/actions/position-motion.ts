@@ -22,7 +22,7 @@ export class TransferPositionError extends Error {
   constructor() { super(TransferPositionErrorCode.InvalidInput); this.name = "TransferPositionError"; }
 }
 export enum TransferPositionDecisionKind { Advance = "advance" }
-export type PositionStage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower | TransferStage.LiftAfter;
+export type PositionStage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower | TransferStage.PostLift;
 type PositionAxis = DeviceResource.X | DeviceResource.Y | DeviceResource.Z;
 type PositionCommand = NativeCommandOf<NativeOperation.MoveXy | NativeOperation.MoveZ>;
 export type PositionMotionDecision =
@@ -128,5 +128,5 @@ class MoveHandler extends PositionStageHandler {
 }
 const handlers: { readonly [S in PositionStage]: PositionStageHandler } = Object.freeze({
   [TransferStage.Lift]: new LiftHandler(), [TransferStage.Move]: new MoveHandler(),
-  [TransferStage.Lower]: new LowerHandler(), [TransferStage.LiftAfter]: new LiftHandler(),
+  [TransferStage.Lower]: new LowerHandler(), [TransferStage.PostLift]: new LiftHandler(),
 });

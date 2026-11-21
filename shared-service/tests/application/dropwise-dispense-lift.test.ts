@@ -36,7 +36,7 @@ describe("滴加排液后安全抬针", () => {
     expect(context.decide()).toEqual(nextDropwiseDispenseLift(input)); expect(dropwiseDispenseLiftPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
-      pending_unit_id: reservation.unit.unit_id, portion_delivered_steps: "2", delivered_steps: "2", transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "2", pending_unit_id: reservation.unit.unit_id } } });
+      pending_unit_id: reservation.unit.unit_id, portion_delivered_steps: "2", delivered_steps: "2", transfer_progress: { stage: TransferStage.PostLift, confirmed_steps: "2", pending_unit_id: reservation.unit.unit_id } } });
     expect(state.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
     const result = reservation.settle(state, binding, saved(reservation), fixtureId(7401)), task = result.changes[0].replacement, device = result.changes[1].replacement;
     expect(device.value.resources.Z.position).toMatchObject({ knowledge: StateCertainty.Known, value: 0 });

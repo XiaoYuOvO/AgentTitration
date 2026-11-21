@@ -44,7 +44,7 @@ describe("取排液定位阶段决策", () => {
   it.each([
     { stage: TransferStage.Lift, z: 100, next: TransferStage.Move, dz: -100 },
     { stage: TransferStage.Lower, z: 0, next: TransferStage.Valve, dz: 104550 },
-    { stage: TransferStage.LiftAfter, z: 104550, next: TransferStage.Done, dz: -104550 },
+    { stage: TransferStage.PostLift, z: 104550, next: TransferStage.Done, dz: -104550 },
   ])("$stage 使用Z当前版本生成相对运动并保留确认量", ({ stage, z, next, dz }) => {
     const { definition, input } = fixture(stage, 0, 0, z), before = structuredClone(input);
     const result = nextTransferPosition(definition, input);
@@ -67,7 +67,7 @@ describe("取排液定位阶段决策", () => {
     { stage: TransferStage.Lift, x: 0, y: 0, z: 0, next: TransferStage.Move },
     { stage: TransferStage.Move, x: -39232, y: -1004, z: 0, next: TransferStage.Lower },
     { stage: TransferStage.Lower, x: 0, y: 0, z: 104550, next: TransferStage.Valve },
-    { stage: TransferStage.LiftAfter, x: 0, y: 0, z: 0, next: TransferStage.Done },
+    { stage: TransferStage.PostLift, x: 0, y: 0, z: 0, next: TransferStage.Done },
   ])("$stage 已到位时只生成进度候选，不要求未使用的版本", ({ stage, x, y, z, next }) => {
     const { definition, input } = fixture(stage, x, y, z), device = input.device;
     const result = nextTransferPosition(definition, { ...input, device: { ...device, value: { ...device.value, platform_version: null,
@@ -94,7 +94,7 @@ describe("取排液定位阶段决策", () => {
   });
   it.each([
     { stage: TransferStage.Lift, z: 0 }, { stage: TransferStage.Move, z: 0 },
-    { stage: TransferStage.Lower, z: 104550 }, { stage: TransferStage.LiftAfter, z: 0 },
+    { stage: TransferStage.Lower, z: 104550 }, { stage: TransferStage.PostLift, z: 0 },
   ])("$stage 零位移仍拒绝许可关闭、未知参考及能力撤销", ({ stage, z }) => {
     const { base, definition, input } = fixture(stage, -39232, -1004, z), value = input.device.value;
     const armed = value.armed, capability = value.capabilities.Z;

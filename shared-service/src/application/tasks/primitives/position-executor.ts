@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations, settleTerminalTicket } from "./durable-device-transaction.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
@@ -7,7 +8,7 @@ import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../.
 import type { CommitResult, DurableReceipt, SavedDeviceObservationResult } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft, SimulationPositionEffectDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { DeviceEvidence, Registered } from "../../../ports/device.js";
 import type { PositionReservation } from "./position-execution-policy.js";
@@ -69,7 +70,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
   }
   private advanceControlChanged(task: PositionTransitionInput["task"], device: PositionTransitionInput["device"], epoch: number, generation: string): boolean {
     return this.authorized(epoch) && this.options.device.snapshot().communication_generation === generation
-      && sameValue(this.options.store.readDevice(this.options.device_id), device)
+      && matchesPublishedEntity(this.options.store.readDevice(this.options.device_id), device)
       && this.policy.advanceControlChanged(task, this.options.store.readTask(task.entity_id));
   }
   private context(request: PositionExecutionRequest<A>): PositionTransitionInput | null {
@@ -170,10 +171,12 @@ export abstract class PositionExecutor<A extends PositionAction> {
       const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await this.commit(build());
       const written = this.resolveDurableReceipt(result, stage, Code.SettleNotDurable);
       if ("status" in written) return written;
-      const published = candidate.draft && sameValue(store.readTask(task_id), candidate.draft.changes[0].replacement);
+      const published = candidate.draft && matchesPublishedEntity(store.readTask(task_id), candidate.draft.changes[0].replacement);
       return this.block(published ? WaterPositionErrorCode.InvalidFact : Code.SettleNotDurable);
     } catch (error) {
-      return this.block(error instanceof PositionGenerationChanged ? Code.CommunicationGenerationChanged : Code.SettleNotDurable);
+      if (error instanceof PositionGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      if (error instanceof WaterPositionError) return this.block(Code.SettleNotDurable);
+      throw error;
     }
   }
   private block(code: WaterPositionBlockedCode): Failure { this.blocked = code; return { status: Status.Blocked, code }; }

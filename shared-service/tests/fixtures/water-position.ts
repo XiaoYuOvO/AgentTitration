@@ -22,11 +22,11 @@ export function createWaterPositionContext(stage = TransferStage.Lift): ActionCo
     board_position: known(value), counter_source: CounterSource.Command, stopped: known(true) });
   const progress: WaterProgress = { schema_version: 1, action: ActionType.Water, action_id: fixtureId(201), action_index: 0,
     node_id: fixtureId(202), node_index: 5, pending_unit_id: null, completed: false,
-    stage: stage === TransferStage.LiftAfter ? WaterStage.Dispense : WaterStage.Target,
+    stage: stage === TransferStage.PostLift ? WaterStage.Dispense : WaterStage.Target,
     total_steps: "100", delivered_steps: "0", batch_steps: "100", batch_index: 0,
     dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null, valve_version: null, liquid_path_version: null, sources: [] },
     transfer_progress: { stage, direction: TransferDirection.Dispense, location: { kind: TransferLocationKind.Target, tube_id: 0 },
-      selected_steps: "100", confirmed_steps: stage === TransferStage.LiftAfter ? "100" : "0", source_id: fixtureId(43), batch_id: null,
+      selected_steps: "100", confirmed_steps: stage === TransferStage.PostLift ? "100" : "0", source_id: fixtureId(43), batch_id: null,
       calibration_id: fixtureId(71), calibration_version: 1, node_id: fixtureId(210), pending_unit_id: null } };
   return { ...base, execution_identity: waterPositionExecution,
     task: { ...base.task, value: { ...base.task.value, plan: { move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: {} },

@@ -115,7 +115,7 @@ class AddValveFactory extends ValveReservationFactory {
 const unsupported = new UnsupportedValveFactory();
 const refillFactories: Readonly<Record<RefillStage, ValveReservationFactory>> = Object.freeze({
   [RefillStage.Inspect]: unsupported, [RefillStage.Lift]: unsupported, [RefillStage.Source]: unsupported, [RefillStage.LowerSource]: unsupported,
-  [RefillStage.IntakeValve]: new TitrationIntakeValveFactory(), [RefillStage.Aspirate]: unsupported, [RefillStage.LiftAfter]: unsupported,
+  [RefillStage.IntakeValve]: new TitrationIntakeValveFactory(), [RefillStage.Aspirate]: unsupported, [RefillStage.PostLift]: unsupported,
   [RefillStage.Target]: unsupported, [RefillStage.LowerTarget]: unsupported, [RefillStage.DispenseValve]: new TitrationDispenseValveFactory(), [RefillStage.Done]: unsupported,
 });
 const titrationFactories: Readonly<Record<TitrationStage, ValveReservationFactory>> = Object.freeze({
@@ -132,17 +132,17 @@ function isDropwiseStage(stage: string): stage is DropwiseStage { return Object.
 const dropwisePostCleanFactories: Readonly<Record<CleanStage, ValveReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
   [CleanStage.IntakeValve]: new DropwisePostCleanIntakeValveFactory(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
-  [CleanStage.DispenseValve]: new DropwisePostCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+  [CleanStage.DispenseValve]: new DropwisePostCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: unsupported, [CleanStage.Done]: unsupported,
 });
 const standaloneCleanFactories: Readonly<Record<CleanStage, ValveReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
   [CleanStage.IntakeValve]: new StandaloneCleanIntakeValveFactory(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
-  [CleanStage.DispenseValve]: new StandaloneCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+  [CleanStage.DispenseValve]: new StandaloneCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: unsupported, [CleanStage.Done]: unsupported,
 });
 const postCleanFactories: Readonly<Record<CleanStage, ValveReservationFactory>> = Object.freeze({
   [CleanStage.Inspect]: unsupported, [CleanStage.Lift]: unsupported, [CleanStage.Waste]: unsupported, [CleanStage.Lower]: unsupported,
   [CleanStage.IntakeValve]: new PostCleanIntakeValveFactory(), [CleanStage.Aspirate]: unsupported, [CleanStage.Settle]: unsupported,
-  [CleanStage.DispenseValve]: new PostCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.LiftAfter]: unsupported, [CleanStage.Done]: unsupported,
+  [CleanStage.DispenseValve]: new PostCleanDispenseValveFactory(), [CleanStage.ParallelDispense]: unsupported, [CleanStage.PostLift]: unsupported, [CleanStage.Done]: unsupported,
 });
 const addFactories: Readonly<Record<AddStage, ValveReservationFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanValveFactory(), [AddStage.Source]: new AddIntakeValveFactory(),

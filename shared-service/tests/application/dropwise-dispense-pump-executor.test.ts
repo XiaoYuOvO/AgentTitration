@@ -57,7 +57,7 @@ describe("滴加份内实际排液发送与持久化", () => {
       const before = views(env), request = env.request(); expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded }); const after = views(env);
       expect(after.task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "2", reserved_steps: "0" }], progress: { stage: DropwiseStage.Dispense,
         node_index: before.task.value.progress!.node_index + 1, pending_unit_id: null, portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", batch_index: 0,
-        transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
+        transfer_progress: { stage: TransferStage.PostLift, selected_steps: "2", confirmed_steps: "2", pending_unit_id: null } } });
       expect(after.task.value.progress).toMatchObject({ deadline_at: new Date(Date.parse(after.task.value.updated_at) + after.task.value.snapshot.actions.dropwise_interval_ms).toISOString() });
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, before.task.value.progress!.dependency_versions.sources));
       expect(after.device.value.liquid_path).toMatchObject({ knowledge: StateCertainty.Known, syringe_contents: { value: { volume_nl: { numerator: "1051", denominator: "2" }, source_id: before.device.value.liquid_path.syringe_contents.value!.source_id, batch_id: before.device.value.liquid_path.syringe_contents.value!.batch_id } } });

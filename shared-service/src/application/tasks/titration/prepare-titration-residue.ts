@@ -1,3 +1,4 @@
+import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
@@ -11,7 +12,7 @@ import { FinalReviewOutcome, TitrationLifecycleOperation, TitrationResidueDraftS
 import type { SavedFinalReviewResolution, TitrationResidueDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy } from "../../../domain/collections.js";
 import { nextTitrationIntakeVersion as next } from "./titration-intake-context.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "./titration-segment-context.js";
 
@@ -20,7 +21,7 @@ export type TitrationResidueIdentity = Readonly<{ commit_id: string; operation_i
 const validate = createValidator(TitrationResidueDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
 function confirmedEndpoint({ task, device }: Input, saved: SavedFinalReviewResolution) {
-  check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && sameValue(task, saved.commit.changes[0].replacement));
+  check(saved.commit.payload.outcome === FinalReviewOutcome.Completed && matchesPublishedEntity(task, saved.commit.changes[0].replacement));
   check(saved.commit.payload.binding.device_id === device.entity_id);
   const { progress, status, pause, inflight_unit, cancel_intent } = task.value;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);

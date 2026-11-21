@@ -12,8 +12,7 @@ import { initialShakeTask } from "./shake-start.js";
 import { requireShakeDriver as check } from "./shake-driver-execution.js";
 import type { ShakeDriverOptions, ShakeDriverRequest } from "./shake-driver-execution.js";
 
-const validDevice = createValidator(SimulationDeviceEntitySchema), stages = Object.freeze(Object.values(ShakeStage));
-function isStage(stage: string): stage is ShakeStage { return stages.some(value => value === stage); }
+const validDevice = createValidator(SimulationDeviceEntitySchema);
 function matchesIdentity(task: SimulationTaskEntity, progress: ShakeProgress, request: ShakeDriverRequest): boolean {
   return progress.action_index === task.value.action_index && progress.action_id === task.value.action_ids[task.value.action_index]
     && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
@@ -29,7 +28,7 @@ export class ShakeDriverContext {
     const task = initialShakeTask(current, request.identity.node_id, now_ms);
     const value = task.value, progress = value.progress, action = definition.plan.move_list[value.action_index];
     check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-    check(action?.action === ActionType.Shake && progress?.action === ActionType.Shake && progress.pending_unit_id === null && isStage(progress.stage));
+    check(action?.action === ActionType.Shake && progress?.action === ActionType.Shake && progress.pending_unit_id === null);
     check(matchesIdentity(task, progress, request));
     check(progress.cycle_count === action.cycles && progress.completed === (progress.stage === ShakeStage.Done)
       && (progress.completed ? progress.cycle_index === progress.cycle_count : progress.cycle_index < progress.cycle_count));

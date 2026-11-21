@@ -56,9 +56,9 @@ const faults: { name: string; matches: (line: Line) => boolean; code: PostCleanD
   { name: "取液阀预留", matches: line => line.payload.operation === SimulationEffectOperation.Valve && line.payload.phase === EffectCommitPhase.Reserve, code: WaterValveExecutionCode.ReserveNotDurable, stage: CleanStage.IntakeValve, commands: 4 },
   { name: "取液结算", matches: line => line.payload.operation === SimulationEffectOperation.IntakePump && line.payload.phase === EffectCommitPhase.Settle, code: WaterPumpExecutionCode.SettleNotDurable, stage: CleanStage.Aspirate, commands: 6 },
   { name: "双泵结算", matches: line => line.payload.operation === SimulationEffectOperation.CleanParallelPump && line.payload.phase === EffectCommitPhase.Settle, code: WaterPumpExecutionCode.SettleNotDurable, stage: CleanStage.ParallelDispense, commands: 8 },
-  { name: "循环交接", matches: line => line.payload.operation === AddLifecycleOperation.ContinuePostClean, code: Code.CycleNotDurable, stage: CleanStage.LiftAfter, commands: 8 },
+  { name: "循环交接", matches: line => line.payload.operation === AddLifecycleOperation.ContinuePostClean, code: Code.CycleNotDurable, stage: CleanStage.PostLift, commands: 8 },
   { name: "末次抬针预留", matches: line => line.payload.operation === SimulationEffectOperation.Position && line.payload.phase === EffectCommitPhase.Reserve
-    && line.payload.changes?.[0]?.replacement.value.progress.clean_progress.stage === CleanStage.LiftAfter, code: WaterPositionExecutionCode.ReserveNotDurable, stage: CleanStage.LiftAfter, commands: 12 },
+    && line.payload.changes?.[0]?.replacement.value.progress.clean_progress.stage === CleanStage.PostLift, code: WaterPositionExecutionCode.ReserveNotDurable, stage: CleanStage.PostLift, commands: 12 },
 ];
 describe("添加后置清洗连续驱动", () => {
   it.each([false, true])("独立 Worker 串联 2 次清洗、原期限及末次抬针，独立来源 %s", async independent => {

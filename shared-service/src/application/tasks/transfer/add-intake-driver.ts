@@ -20,7 +20,7 @@ class AddIntakeScope extends DispenseDriverScope<ActionType.Add> {
   override executors(options: WaterDispenseExecutorOptions) {
     const position = new AddSourcePositionExecutor(options);
     return { position: Object.freeze({ [TransferStage.Lift]: position, [TransferStage.Move]: position, [TransferStage.Lower]: position,
-      [TransferStage.LiftAfter]: new AddIntakeLiftExecutor(options) }), query: new AddSourcePositionQueryExecutor(options),
+      [TransferStage.PostLift]: new AddIntakeLiftExecutor(options) }), query: new AddSourcePositionQueryExecutor(options),
       valve: new AddIntakeValveExecutor(options), pump: new AddIntakePumpExecutor(options) };
   }
 }

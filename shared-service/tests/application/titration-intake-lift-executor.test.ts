@@ -56,7 +56,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env), initial = parent(before.task);
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: TitrationStage.Aspirate,
     budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: expect.any(String),
-    transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "199999", confirmed_steps: "199999", pending_unit_id: expect.any(String) } } });
+    transfer_progress: { stage: TransferStage.PostLift, selected_steps: "199999", confirmed_steps: "199999", pending_unit_id: expect.any(String) } } });
   expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
@@ -69,7 +69,7 @@ describe("滴定取液后安全抬针发送及持久化", () => {
     const env = await setup(fraction), actor = new TitrationIntakeLiftExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try {
       const before = views(env), initial = parent(before.task), request = env.request(), selected_steps = fraction ? "199999" : "200000";
-      expect(initial).toMatchObject({ stage: TitrationStage.Aspirate, node_index: 7, transfer_progress: { stage: TransferStage.LiftAfter, selected_steps, confirmed_steps: selected_steps } });
+      expect(initial).toMatchObject({ stage: TitrationStage.Aspirate, node_index: 7, transfer_progress: { stage: TransferStage.PostLift, selected_steps, confirmed_steps: selected_steps } });
       expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded }); const after = views(env);
       expect(after.task.value).toMatchObject({ inflight_unit: null, progress: { stage: TitrationStage.Aspirate, node_index: initial.node_index + 1, completed: false,
         budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: initial.vision_session_id, pending_unit_id: null,

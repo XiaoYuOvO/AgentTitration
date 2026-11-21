@@ -51,7 +51,7 @@ function expectReserved(env: Runtime, before: ReturnType<typeof views>) {
   const after = views(env);
   expect(after.task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: DropwiseStage.Dispense,
     portion_index: 0, portion_steps: "2", portion_delivered_steps: "2", delivered_steps: "2", pending_unit_id: expect.any(String),
-    transfer_progress: { stage: TransferStage.LiftAfter, selected_steps: "2", confirmed_steps: "2", pending_unit_id: expect.any(String) } } });
+    transfer_progress: { stage: TransferStage.PostLift, selected_steps: "2", confirmed_steps: "2", pending_unit_id: expect.any(String) } } });
   expect(after.device.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown);
   expect(after.device.value.liquid_path).toEqual(before.device.value.liquid_path); expect(after.device.value.resources.SYRINGE).toEqual(before.device.value.resources.SYRINGE);
   expect(after.inventories).toEqual(before.inventories); expect(after.task.value.budgets).toEqual(before.task.value.budgets);

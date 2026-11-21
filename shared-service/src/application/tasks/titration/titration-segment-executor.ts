@@ -3,8 +3,8 @@ import { Uuid } from "../../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import { pauseUnknownTitrationDose } from "./pause-unknown-titration-dose.js";
 import { ObservationKind, SavedObservationStatus, WriteStatus } from "../../../../../contracts/src/journal.js";
-import type { CommitResult, DurableReceipt, SavedDeviceFact } from "../../../../../contracts/src/journal.js";
-import type { SimulationTitrationSegmentDraft } from "../../../../../contracts/src/simulation-commit.js";
+import type { CommitResult, Correlation, DurableReceipt, SavedDeviceFact } from "../../../../../contracts/src/journal.js";
+import type { TitrationSegmentDraftInput } from "./titration-segment-effect-draft.js";
 import type { SavedTitrationSegment, TitrationSegmentWriteInput } from "../../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
@@ -17,7 +17,7 @@ import { watchRegisteredTitrationBrake } from "./titration-brake-dispatch.js";
 import { TitrationSegmentError } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";
 import { watchTitrationVisionLoss } from "./titration-fault-halt.js";
-import { titrationSegmentEffectDraft } from "./titration-segment-effect-draft.js";
+import { segmentCorrelation, titrationSegmentEffectDraft } from "./titration-segment-effect-draft.js";
 import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "./titration-segment-execution.js";
 import type { TitrationBrakeControl, TitrationSegmentCode, TitrationSegmentExecutionRequest, TitrationSegmentExecutionResult, TitrationSegmentExecutorOptions } from "./titration-segment-execution.js";
 import { TitrationSegmentReservation } from "./titration-segment-transition.js";
@@ -27,7 +27,7 @@ import type { SavedPumpObservation } from "../primitives/water-syringe-motion.js
 
 type Failure = Extract<TitrationSegmentExecutionResult, { code: TitrationSegmentCode }>;
 type PreparedExecution = Readonly<{ input: TitrationSegmentExecutionRequest; transaction: TitrationSegmentReservation;
-  draft: SimulationTitrationSegmentDraft; write: TitrationSegmentWriteInput; binding: VisionBinding; epoch: number; generation: string }>;
+  draft_input: TitrationSegmentDraftInput; correlation: Correlation; write: TitrationSegmentWriteInput; binding: VisionBinding; epoch: number; generation: string }>;
 const validId = createValidator(Uuid);
 class SegmentGenerationChanged extends Error {}
 export class TitrationSegmentExecutor {
@@ -44,7 +44,7 @@ export class TitrationSegmentExecutor {
     finally { this.active = false; }
   }
   private connected(session: TitrationVisionSession, binding_id: string, binding: VisionBinding): boolean {
-    try { return sameVisionScope(TitrationVisionSession.prototype.connectedBinding.call(session, binding_id), binding); } catch { return false; }
+    return sameVisionScope(TitrationVisionSession.connectedBindingOf(session, binding_id), binding);
   }
   private current(input: TitrationSegmentExecutionRequest) {
     const task = this.options.store.readTask(input.request.task_id), device = this.options.store.readDevice(this.options.device_id);
@@ -73,9 +73,9 @@ export class TitrationSegmentExecutor {
     const generation = current.device.value.communication_generation;
     if (generation === null || this.options.device.snapshot().communication_generation !== generation) return { status: Status.Rejected, code: Code.CommunicationGenerationChanged };
     if (![input.reserve_commit_id, input.settle_commit_id].every(id => validId(id).valid)) return { status: Status.Rejected, code: Code.InvalidState };
-    const draft = titrationSegmentEffectDraft(reservation.reservation, { commit_id: input.reserve_commit_id, window_commit_id: window.commit.commit_id,
-      binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms: write.now_ms });
-    return { input, transaction: reservation, draft, write, binding, epoch: gate.storage_epoch, generation };
+    const draft_input = { commit_id: input.reserve_commit_id, window_commit_id: window.commit.commit_id,
+      binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms: write.now_ms };
+    return { input, transaction: reservation, draft_input, correlation: segmentCorrelation(draft_input), write, binding, epoch: gate.storage_epoch, generation };
   }
   private isReservationCurrent(stage: PreparedExecution): boolean {
     const current = this.current(stage.input), changes = stage.transaction.reservation.changes;
@@ -121,7 +121,7 @@ export class TitrationSegmentExecutor {
     if (!current) return this.block(Code.ReservationInvalidated);
     const commit_id = stage.input.settle_commit_id;
     const transition = stage.transaction.settleNotSent(current, reserve.event_id, commit_id);
-    const draft = titrationSegmentEffectDraft(transition, { ...stage.draft.payload, commit_id, now_ms: current.now_ms,
+    const draft = titrationSegmentEffectDraft(transition, { ...stage.draft_input, commit_id, now_ms: current.now_ms,
       execution_identity: stage.input.execution_identity, communication_generation: stage.generation });
     const result = await this.options.store.settleNotSentTitrationSegment(session, binding_id, draft);
     const receipt = this.resolveDurableReceipt(result, stage, Code.SettleNotDurable);
@@ -142,11 +142,11 @@ export class TitrationSegmentExecutor {
   }
   private watchBrake(stage: PreparedExecution, registered: Registered, observations: readonly DeviceEvidence[], brake?: TitrationBrakeControl, loss?: AbortSignal) {
     const { device, recorder, snapshot_refs, next_id } = this.options;
-    const capabilities = stage.draft.changes[0].replacement.value.snapshot.resource_profiles.SYRINGE.capabilities;
+    const capabilities = stage.transaction.reservation.changes[0].replacement.value.snapshot.resource_profiles.SYRINGE.capabilities;
     if (!brake || !next_id || !capabilities.abort || !capabilities.stop_feedback || !capabilities.counter) return;
     if (observations.length > 0 || loss?.aborted) return;
     const finish = watchRegisteredTitrationBrake({ device, recorder, snapshot_refs, next_id }, {
-      target: registered, correlation: stage.draft.correlation, storage_epoch: stage.epoch,
+      target: registered, correlation: stage.correlation, storage_epoch: stage.epoch,
       allowed: () => observations.length === 0 && !loss?.aborted && this.storageHealthy(stage.epoch) && this.authorized(stage.epoch),
     }, brake.signal);
     brake.registered?.();
@@ -155,18 +155,18 @@ export class TitrationSegmentExecutor {
   private async observeDispatch(stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl) {
     const { unit } = stage.transaction, { device, recorder, snapshot_refs, next_id } = this.options;
     const ticket = device.submit({ operation_id: unit.operation_id, unit_id: unit.unit_id,
-      command: unit.command, resources: stage.transaction.resources, member_effects: unit.member_effects, correlation: stage.draft.correlation,
+      command: unit.command, resources: stage.transaction.resources, member_effects: unit.member_effects, correlation: stage.correlation,
       snapshot_refs, reservation_commit_ids: [stage.input.reserve_commit_id], target_operation_id: null });
     const finishWatching = loss && next_id ? watchTitrationVisionLoss({ device, recorder, snapshot_refs, next_id }, {
-      ticket, generation: stage.generation, correlation: stage.draft.correlation, hasTerminal: () => observations.length > 0,
+      ticket, generation: stage.generation, correlation: stage.correlation, hasTerminal: () => observations.length > 0,
     }, loss) : undefined;
-    const registration = await awaitAndRecordRegistration(ticket, { operation_id: stage.transaction.unit.operation_id, correlation: stage.draft.correlation, epoch: stage.epoch, generation: stage.generation }, this.options.recorder, epoch => this.storageHealthy(epoch));
+    const registration = await awaitAndRecordRegistration(ticket, { operation_id: stage.transaction.unit.operation_id, correlation: stage.correlation, epoch: stage.epoch, generation: stage.generation }, this.options.recorder, epoch => this.storageHealthy(epoch));
     const finishBrake = registration?.durable ? this.watchBrake(stage, registration.registered, observations, brake, loss) : undefined;
     const terminal = await ticket.terminal;
     const abort = await finishBrake?.();
     await finishWatching?.();
     const evidence = observations[0];
-    const saved = evidence ? await recorder.recordObservation(evidence, stage.draft.correlation) : null;
+    const saved = evidence ? await recorder.recordObservation(evidence, stage.correlation) : null;
     const control = abort && await recorder.recordObservation(abort.evidence, abort.correlation);
     return { registration, terminal, evidence, saved, control };
   }
@@ -207,7 +207,7 @@ export class TitrationSegmentExecutor {
       const transition = control
         ? stage.transaction.settleAbort(current, binding, { original: saved, control }, commit_id)
         : stage.transaction.settle(current, binding, saved, commit_id);
-      return titrationSegmentEffectDraft(transition, { commit_id, window_commit_id: stage.draft.payload.window_commit_id,
+      return titrationSegmentEffectDraft(transition, { commit_id, window_commit_id: stage.draft_input.window_commit_id,
         binding: stage.binding, request: stage.input.request, execution_identity: stage.input.execution_identity, communication_generation: stage.generation,
         pico_request_id: registered.pico_request_id, now_ms: current.now_ms });
     };

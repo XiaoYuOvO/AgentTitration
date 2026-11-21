@@ -89,7 +89,7 @@ async function completeRefillSource(env: Runtime) {
   if ((await new TitrationIntakePumpExecutor(options).execute(refillTargetExecutionRequest(env))).status !== WaterPumpExecutionStatus.Succeeded)
     throw new Error("Real refill intake pump required.");
   await env.command({ operation: NativeOperation.Ping, params: {} });
-  source_prefixes.set(TransferStage.LiftAfter, captureRefillTarget(env));
+  source_prefixes.set(TransferStage.PostLift, captureRefillTarget(env));
   if ((await new TitrationIntakeLiftExecutor(options).execute(refillTargetExecutionRequest(env))).status !== WaterPositionExecutionStatus.Succeeded)
     throw new Error("Real refill safety lift required.");
   source_prefixes.set(TransferStage.Done, captureRefillTarget(env));

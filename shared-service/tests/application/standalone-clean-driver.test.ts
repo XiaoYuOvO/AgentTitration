@@ -147,7 +147,7 @@ describe("独立清洗连续驱动", () => {
     try {
       env.files.beforeSync = async () => { if (!injected && records(env).at(-1)?.payload.operation === SimulationEffectOperation.CleanCycle) { injected = true; env.files.syncFault = fault; } };
       expect(await finish(env)).toMatchObject({ status: Status.Blocked, code: Code.CycleNotDurable }); expect(injected).toBe(true);
-      expect(env.current().task.value.progress).toMatchObject({ completed: false, stage: CleanStage.LiftAfter, cycle_index: 0 });
+      expect(env.current().task.value.progress).toMatchObject({ completed: false, stage: CleanStage.PostLift, cycle_index: 0 });
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.Parallel)).toHaveLength(1);
       const calls = submit.mock.calls.length; expect(await env.driver.execute(env.driverRequest())).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked }); expect(submit).toHaveBeenCalledTimes(calls);
     } finally { await env.port.close(); }

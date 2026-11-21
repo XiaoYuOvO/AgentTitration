@@ -1,11 +1,9 @@
+import { versionIncrement } from "../../../domain/numeric.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
-import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
-import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
-import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../../../contracts/src/device.js";
@@ -32,18 +30,16 @@ export type SyringeIntakeTransition = Readonly<{ phase: EffectCommitPhase; actio
     Extract<SimulationEntityChange, { entity_kind: EntityKind.Inventory }>] }>;
 export type PumpDispatchBinding = Readonly<{ operation_id: string; unit_id: string; service_instance_id: string; communication_generation: string; pico_request_id: number }>;
 export type SavedPumpObservation = Readonly<{ fact: SavedActionFact; receipt: DurableReceipt }>;
-const validEvidence = createValidator(DeviceStateEvidenceSchema), validTask = createValidator(SimulationTaskEntitySchema);
-const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
+const validEvidence = createValidator(DeviceStateEvidenceSchema);
 export function intakePumpTransition(phase: EffectCommitPhase, unit: SyringePumpUnit, before: Omit<SyringeIntakeCurrent, "now_ms">,
   after: Omit<SyringeIntakeCurrent, "now_ms">, input_event_ids: readonly string[]): SyringeIntakeTransition {
-  requirePump(validTask(after.task).valid && validDevice(after.device).valid && validInventory(after.inventory).valid);
   return immutableCopy({ phase, action_result: null, input_event_ids, settlement_keys: [singleMemberSettlementKey(unit.operation_id, phase)], changes: [
     { entity_kind: EntityKind.Task, entity_id: before.task.entity_id, expected_version: before.task.version, replacement: after.task },
     { entity_kind: EntityKind.Device, entity_id: before.device.entity_id, expected_version: before.device.version, replacement: after.device },
     { entity_kind: EntityKind.Inventory, entity_id: before.inventory.entity_id, expected_version: before.inventory.version, replacement: after.inventory },
   ] });
 }
-export function nextPumpVersion(value: number): number { requirePump(Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER); return value + 1; }
+export const nextPumpVersion = versionIncrement(requirePump);
 export function updatedSyringeTask<P extends ActionProgress>(task: SimulationTaskEntity, progress: P, inflight_unit: (ExecutionUnit & Readonly<{ next_progress: P }>) | null, now_ms: number): SimulationTaskEntity {
   requirePump(Number.isSafeInteger(now_ms)); const date = new Date(now_ms); requirePump(Number.isFinite(date.getTime()));
   return { ...task, version: nextPumpVersion(task.version), value: { ...task.value, task_version: nextPumpVersion(task.value.task_version),

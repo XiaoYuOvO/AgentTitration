@@ -65,7 +65,7 @@ describe("首次完整添加驱动", () => {
       env.files.beforeSync = async () => { if (records(env).at(-1)?.payload.operation === AddLifecycleOperation.ContinuePreClean) env.files.syncFault = fault; };
       const result = await finish(env); expect(result.status).toBe(Status.Blocked);
       expect(env.current().task.value).toMatchObject({ budgets: [{ used_steps: "0", reserved_steps: "0" }], progress: { stage: AddStage.PreClean,
-        clean_progress: { stage: CleanStage.LiftAfter, cycle_index: 0, cycle_count: 2 } } });
+        clean_progress: { stage: CleanStage.PostLift, cycle_index: 0, cycle_count: 2 } } });
       expect(env.writer.readInventory(fixtureId(43))?.value.remaining).toEqual({ numerator: "99627500", denominator: "1" });
     } finally { await env.close(); }
   }, 90000);

@@ -25,8 +25,8 @@ export function titrationActiveIntake(task: SimulationTaskEntity) {
 }
 
 export function titrationPausedIntake(task: SimulationTaskEntity): boolean {
-  const transfer = intakeTransfer(task, RefillStage.LiftAfter);
-  return transfer?.stage === TransferStage.LiftAfter && transfer.pending_unit_id === null
+  const transfer = intakeTransfer(task, RefillStage.PostLift);
+  return transfer?.stage === TransferStage.PostLift && transfer.pending_unit_id === null
     && transfer.confirmed_steps === transfer.selected_steps && isManualBoundaryPause(task, ActionType.Titrate);
 }
 
